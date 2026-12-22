@@ -635,6 +635,7 @@ public sealed partial class Binding
         {
             var binders = binding.RegionBinders(region);
             Debug.Assert(binding.BindersCover(region, binders), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
+            Debug.Assert(binders.Less(binding.PairMask(region)).IsNone, "A region's value depends on borrows alone, never on PairBinder.Other (InternalInvariant; SPEC 8.15.2).");
             return binders;
         }
 

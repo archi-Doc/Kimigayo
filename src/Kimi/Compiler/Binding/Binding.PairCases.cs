@@ -269,24 +269,7 @@ public sealed partial class Binding
             return cases == SlotPresence.Every ? BorrowPattern.None : null;
         }
 
-        var binders = this.RentBinders();
-        try
-        {
-            this.PairBinders(use.Scope(this), comparison.Scope, binders);
-            for (var i = 0; i < binders.Count; i++)
-            {
-                if (ReferenceEquals(binders[i].Target.WholeType, whole))
-                {
-                    return binders[i].Bit;
-                }
-            }
-
-            return BorrowPattern.All;
-        }
-        finally
-        {
-            this.ReturnBinders(binders);
-        }
+        return this.Numbered(whole, ref use, comparison)?.Bit ?? BorrowPattern.All;
     }
 
     /// <summary>Gets the admitted cases of its binder a pair layer's outer-Origin slot exists in at a use (SPEC 8.1.2, 15.6.5), from the
@@ -455,25 +438,7 @@ public sealed partial class Binding
 
     // The case with every pair binder in scope of `entry` a borrow, the join of their numbers (PairBinder.Bit; All with a binder that has
     // none): a Condition at `entry` is within it, and a case of its binders is too (a request is clipped to it once where it enters).
-    internal BorrowPattern EveryBorrow(Koto entry)
-    {
-        var binders = this.RentBinders();
-        try
-        {
-            this.PairBinders(entry, binders);
-            var every = BorrowPattern.None;
-            for (var i = 0; i < binders.Count; i++)
-            {
-                every |= binders[i].Bit;
-            }
-
-            return every;
-        }
-        finally
-        {
-            this.ReturnBinders(binders);
-        }
-    }
+    internal BorrowPattern EveryBorrow(Koto entry) => this.EveryNumber(entry).Borrows;
 
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case. Never a premise's: a relation
     // given under All is given in no case, so a premise reads the slot's raw Condition (PairSlotCondition).
@@ -556,6 +521,64 @@ public sealed partial class Binding
     // The slot whole: its Parameter without an Origin of its own, the one Type its argument is in every case.
     private static bool IsWhole(BoundType type, BindingSymbol slot) => type is { Kind: BoundTypeKind.Parameter, Origin: null } && ReferenceEquals(type.Symbol, slot);
 
+    // SPEC 8.15.2: the cases in which a Type, a layer or an argument of a pair slot, is `owner`, as the numbers absent there (PairBinder.NotOwner): None for
+    // every case, null for none, All where no number names them (a family, SPEC 13.5.5, or a binder without one), which a use owes in every
+    // case and nothing gives. PairSlotCondition's counterpart, by the same scopes.
+    private BorrowPattern? OwnerCase(BoundType type, ref UseScope use, in CallableInstance comparison)
+    {
+        if (!TryPairLayer(type, out var whole, out _))
+        {
+            return type.Kind == BoundTypeKind.SemanticsAdaptation ? BorrowPattern.All : type.Semantics == SemanticsKind.Owner ? BorrowPattern.None : null;
+        }
+
+        var admitted = this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison)));
+        return !admitted.Contains(SemanticsKind.Owner) ? null : !MixesOwner(admitted) ? BorrowPattern.None : this.Numbered(whole, ref use, comparison)?.NotOwner(admitted) ?? BorrowPattern.All;
+    }
+
+    // The binder of `whole` with its numbers, in the use's list or its comparison's; null for one that neither holds.
+    private PairBinder? Numbered(BoundType whole, ref UseScope use, in CallableInstance comparison)
+    {
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(use.Scope(this), comparison.Scope, binders);
+            foreach (var binder in binders)
+            {
+                if (ReferenceEquals(binder.Target.WholeType, whole))
+                {
+                    return binder;
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
+    }
+
+    // EveryBorrow's binders, and the numbers of those that may be neither a borrow nor `owner` (PairBinder.Other).
+    private (BorrowPattern Borrows, BorrowPattern Others) EveryNumber(Koto entry)
+    {
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(entry, binders);
+            var (every, others) = (BorrowPattern.None, BorrowPattern.None);
+            for (var i = 0; i < binders.Count; i++)
+            {
+                (every, others) = (every | binders[i].Bit, others | binders[i].Other);
+            }
+
+            return (every, others);
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
+    }
+
     // A Condition or a case (the pair binders in scope of `use`) in `body`'s binders, MirBody.Binders' order: one numbering in every scope
     // (PairBinder.Bit), so it is returned as is after its contract test, within the case with every binder of the body's root a borrow (a
     // prefix of the use's list, outer scopes first). A row with no body root (a header's, or one stamped Declarations: a body's per-call row,
@@ -567,7 +590,8 @@ public sealed partial class Binding
             return condition;
         }
 
-        if (!condition.Less(this.EveryBorrow(this.BodyRoot(body) ?? use)).IsNone)
+        var (borrows, others) = this.EveryNumber(this.BodyRoot(body) ?? use);
+        if (!condition.Less(borrows | others).IsNone)
         {
             this.BrokenContract(use);
         }
@@ -658,7 +682,7 @@ public sealed partial class Binding
     // pair layer that binder's Bit at `use` (PairSlotCondition: All for one the use does not number, which a premise never uses and a
     // bound never reads), and any other Type every case where it takes a borrow (TakesBorrow). A binder the occurrence does not bind keeps no bit. Null where an argument selects no borrow case, so the row never applies. A
     // declared clause holds in every case (None). Its FixedBinders are read by the same answer from the other side: an argument that is always a borrow
-    // selects none of the row's cases, one that is never one all of them, and a pair layer those where its own binder is none; one that the occurrence
+    // selects none of the row's cases, an `owner` one all of them, and a pair layer those where its own binder is `owner` (OwnerCase); one that the occurrence
     // does not bind is itself there. A row that is given in no case (All) stays so at every occurrence.
     private (BorrowPattern Condition, BorrowPattern FixedBinders)? FormationCase(in CallSubstitution occurrence, in OriginRelation row, Koto use, in CallableInstance comparison)
     {
@@ -676,23 +700,23 @@ public sealed partial class Binding
             for (var i = 0; i < binders.Count; i++)
             {
                 ReadOnlySpan<BoundType?> column = default;
-                var slot = binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(given | row.FixedBinders) ? -1 : occurrence.Slot(binders[i].Target, out column, out _);
-                if (slot < 0 && (binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(row.FixedBinders)))
+                var borrows = !binders[i].Bit.IsNone && binders[i].Bit.PresentIn(given);
+                var owner = !(binders[i].Numbers & row.FixedBinders).IsNone;
+                var slot = borrows || owner ? occurrence.Slot(binders[i].Target, out column, out _) : -1;
+                if (slot < 0 && !owner)
                 {
                     continue;
                 }
 
                 var argument = ((uint)slot < (uint)column.Length ? column[slot] : null) ?? binders[i].Target.WholeType!;
                 var at = new UseScope(use);
-                BorrowPattern? selected = TryPairLayer(argument, out _, out _) ? this.PairSlotCondition(argument, ref at, comparison) : this.TakesBorrow(argument) ? BorrowPattern.None : null;
-                var borrows = binders[i].Bit.PresentIn(given);
-                if (borrows ? selected is null : selected is { IsNone: true })
+                if ((!borrows ? this.OwnerCase(argument, ref at, comparison) : TryPairLayer(argument, out _, out _) ? this.PairSlotCondition(argument, ref at, comparison)
+                    : this.TakesBorrow(argument) ? BorrowPattern.None : null) is not { } bit)
                 {
                     return null; // The argument selects none of the row's cases.
                 }
 
                 // All: a binder the use does not number, whose row is given in no case (PairSlotCondition's contract), whichever side it names.
-                var bit = selected ?? BorrowPattern.None;
                 (condition, fixedBinders) = borrows || bit == BorrowPattern.All ? (condition | bit, fixedBinders) : (condition, fixedBinders | bit);
             }
 
@@ -752,9 +776,10 @@ public sealed partial class Binding
     }
 
     // The pair binders in scope of a constraint scope, outer to inner in slot order, then those of a comparison's scope that it does not list
-    // (a required signature's Types name the conforming Type's), each with its admitted set and its number (PairBinder.Collect). The count is
+    // (a required signature's Types name the conforming Type's), each with its admitted set and its numbers (PairBinder.Collect). The count is
     // the numbering's one owner and the one caller of BorrowPattern.Of(int): the n-th binder whose set in its own declaring scope mixes
-    // (PairBinder.MixesBorrow) is Of(n) below 64 and All from the 65th on (no number), one that does not mix None.
+    // (PairBinder.MixesBorrow) is Of(n), the n-th that admits `owner` and one that is neither it nor a borrow (AdmitsOther) Of(63 - n) beside it, and All (no
+    // number) once the two counts are 64 together; one that does not mix None.
     private void PairBinders(BindingScope scope, BindingScope? comparison, List<PairBinder> binders)
     {
         binders.Clear();
@@ -764,14 +789,16 @@ public sealed partial class Binding
             this.AddBinders(comparison, binders);
         }
 
-        var number = 0;
+        var (number, other) = (0, 0); // From 0 up and from 63 down: an enclosing scope's stay a prefix of each.
         for (var i = 0; i < binders.Count; i++)
         {
             var (target, admitted) = (binders[i].Target, binders[i].Admitted);
             var declared = ReferenceEquals(target.Scope, scope) ? admitted : this.AdmittedSemantics(target.WholeType!, target.Scope);
             binders[i] = binders[i] with
             {
-                Bit = !PairBinder.MixesBorrow(declared) ? BorrowPattern.None : number < 64 ? BorrowPattern.Of(number++) : BorrowPattern.All,
+                Bit = !PairBinder.MixesBorrow(declared) ? BorrowPattern.None : number + other < 64 ? BorrowPattern.Of(number++) : BorrowPattern.All,
+                Other = !declared.Contains(SemanticsKind.Owner) || !PairBinder.AdmitsOther(declared) ? BorrowPattern.None
+                    : number + other < 64 ? BorrowPattern.Of(63 - other++) : BorrowPattern.All,
             };
         }
     }
@@ -802,7 +829,7 @@ public sealed partial class Binding
                     at++;
                 }
 
-                binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope), BorrowPattern.None));
+                binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope), BorrowPattern.None, BorrowPattern.None));
                 count++;
             }
         }
@@ -1398,7 +1425,7 @@ public sealed partial class Binding
 
         // The binders that are borrows in the current case (PairBinder.Borrows), so an entry of Condition c is present in the case where
         // c.PresentIn(Borrows) holds (G944; CheckCaseConstraints).
-        internal readonly BorrowPattern Borrows => PairBinder.Borrows(this.binders, this.Current);
+        internal readonly BorrowPattern Borrows => PairBinder.Borrows(this.binders, this.Current).Borrows;
 
         public readonly ResolvedCases GetEnumerator() => this;
 

@@ -1213,6 +1213,11 @@ public sealed partial class Binding
             var (pattern, first) = (BorrowPattern.None, this.retentionClosureNodes.Count);
             do
             {
+                if (!closure.IsCase(closure.OwnerCases.Less(pattern)))
+                {
+                    continue;
+                }
+
                 closure.Close(target, -1, CaseSet(BorrowPattern.All.Less(pattern), BorrowPattern.All), excluded);
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 for (var k = 0; k < closure.LastWork.Insertions; k++)

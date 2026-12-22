@@ -116,7 +116,7 @@ public sealed partial class Binding
         {
             foreach (var binder in this.caseBinders!)
             {
-                if (binder.Bit == BorrowPattern.All)
+                if (binder.Bit == BorrowPattern.All || (MixesOwner(binder.Admitted) && binder.NotOwner(binder.Admitted) == BorrowPattern.All))
                 {
                     this.Fail(binder.Target.Declaration, BindingFailure.Unsupported);
                 }

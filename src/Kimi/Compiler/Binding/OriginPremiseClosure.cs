@@ -136,6 +136,7 @@ internal sealed class OriginPremiseClosure
 {
     private readonly Dictionary<BoundOrigin, int> index = new(ReferenceEqualityComparer.Instance);
     private readonly List<int> again = new(); // Close's nodes to expand once more: reached past a fixed node, then by a chain through none.
+    private readonly List<BorrowPattern> exclusive = []; // The numbers that no case has together (Exclude).
     private BoundOrigin?[] nodes = new BoundOrigin?[32];
     private int[] firstIncoming = new int[32];
     private int[] firstMeet = new int[32];
@@ -248,6 +249,7 @@ internal sealed class OriginPremiseClosure
         this.operandNodeCount = 0;
         this.topCount = 0;
         (this.borrowCases, this.ownerCases) = (BorrowPattern.None, BorrowPattern.None);
+        this.exclusive.Clear();
         this.edgeRules = 0;
         this.Body = default;
         this.kindCount = 0;
@@ -548,10 +550,37 @@ internal sealed class OriginPremiseClosure
         return false;
     }
 
+    /// <summary>States a binder's two numbers, which no case has together (<see cref="PairBinder.Other"/>), where an edge fixes both. A split varies what an
+    /// edge fixes alone (<see cref="OwnerCases"/>), so a binder that no row names costs none, whatever it admits.</summary>
+    /// <param name="numbers">The numbers; fewer than two, or All, a binder without one, state nothing.</param>
+    internal void Exclude(BorrowPattern numbers)
+    {
+        if (numbers.Count == 2 && !this.exclusive.Contains(numbers))
+        {
+            this.exclusive.Add(numbers);
+        }
+    }
+
+    /// <summary>Whether a pattern of <see cref="OwnerCases"/> is a Semantics case (SPEC 8.15.2), which every walk over them asks.</summary>
+    /// <param name="present">The numbers present.</param>
+    /// <returns>Whether some instance has it.</returns>
+    internal bool IsCase(BorrowPattern present)
+    {
+        foreach (var pair in this.exclusive)
+        {
+            if (pair.PresentIn(present))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Whether `longer >= shorter` is entailed in every case of <paramref name="cases"/>: whether the closure from <paramref
     /// name="shorter"/> over all of them reaches it, else whether, for each pattern of the binders an edge fixes as no borrow (OwnerCases) that
     /// the cases leave free, the one over the pattern's cases does. No edge fixes any other binder so, so each part's least case follows the
-    /// fewest edges and decides the rest: the answer is each case's own. Beyond PairBinder.CaseBound patterns no part is asked, and the answer
+    /// fewest edges and decides the rest: the answer is each case's own. A pattern that is no case (IsCase) is skipped. Beyond PairBinder.CaseBound cases no part is asked, and the answer
     /// is Undecided. (Merging, in one closure, an edge that fixes a binder as no borrow with one that needs its borrow would lift that limit.)
     /// </summary>
     /// <param name="longer">The longer node.</param>
@@ -563,14 +592,20 @@ internal sealed class OriginPremiseClosure
     {
         var entailed = this.Close(shorter, longer, cases, excluded);
         var split = this.ownerCases & cases.Free;
-        if (entailed || split.IsNone || !split.WithinCaseBound)
+        if (entailed || split.IsNone || !this.WithinCaseBound(split))
         {
             return entailed ? OriginEntailment.Proven : split.IsNone ? OriginEntailment.Unproven : OriginEntailment.Undecided;
         }
 
         var (pattern, work) = (BorrowPattern.None, this.LastWork);
+        entailed = true; // What is no case refuses nothing.
         do
         {
+            if (!this.IsCase(cases.Fixed | pattern))
+            {
+                continue;
+            }
+
             entailed = this.Close(shorter, longer, (cases.Fixed | pattern, cases.Free.Less(split)), excluded);
             var part = this.LastWork;
             work = (work.Closes + 1, work.Insertions + part.Insertions, work.Activations + part.Activations, work.Decrements + part.Decrements);
@@ -759,6 +794,18 @@ internal sealed class OriginPremiseClosure
         {
             Array.Resize(ref array, Math.Max(count, array.Length * 2));
         }
+    }
+
+    // Whether the Semantics cases that `split` varies are at most PairBinder.CaseBound: a binder with both numbers in it has three, not four (Exclude).
+    private bool WithinCaseBound(BorrowPattern split)
+    {
+        var cases = Math.ScaleB(1, split.Count);
+        foreach (var pair in this.exclusive)
+        {
+            cases *= pair.PresentIn(split) ? 0.75 : 1;
+        }
+
+        return cases <= PairBinder.CaseBound;
     }
 
     private OriginAtomKind Kind(int node) => node < this.kindCount ? this.kinds[node] : OriginAtomKind.Inferred;

@@ -901,6 +901,11 @@ public sealed partial class Binding
     private void AddPremise(
         OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginPremiseRule rule, BorrowPattern condition, BorrowPattern fixedBinders = default)
     {
+        if (!fixedBinders.IsNone && !this.HoldsInScope(environment, ref fixedBinders))
+        {
+            return;
+        }
+
         var a = this.PremiseNode(environment, longer);
         var b = this.PremiseNode(environment, shorter);
         AddPremiseEdge(environment, a, b, rule, CaseSet(condition, fixedBinders));
@@ -908,6 +913,28 @@ public sealed partial class Binding
         {
             AddPremiseEdge(environment, b, a, rule, CaseSet(condition, fixedBinders));
         }
+    }
+
+    // Whether a premise that needs the binders of `fixedBinders` to be `owner` (PairBinder.NotOwner) holds in some Semantics case of the environment's scope (SPEC 8.15.2),
+    // with the numbers that tell its cases apart there: one of a Semantics that the binder does not admit in the scope is absent in every case, and a binder's two
+    // stand together in none, which the closure is told (Exclude).
+    private bool HoldsInScope(OriginPremiseEnvironment environment, ref BorrowPattern fixedBinders)
+    {
+        var (binders, holds) = (this.RentBinders(), true);
+        this.PairBinders(environment.At.Scope(this), environment.Comparison.Scope, binders);
+        foreach (var binder in binders)
+        {
+            if (!(binder.Numbers & fixedBinders).IsNone)
+            {
+                var needed = binder.NotOwner(binder.Admitted);
+                fixedBinders = fixedBinders.Less(binder.Numbers.Less(needed));
+                holds &= binder.Admitted.Contains(SemanticsKind.Owner);
+                environment.Closure.Exclude(needed);
+            }
+        }
+
+        this.ReturnBinders(binders);
+        return holds;
     }
 
     // The catalog's context-dependent premises from `from` outward (for a request, its use), but the contract the requests judge (the
