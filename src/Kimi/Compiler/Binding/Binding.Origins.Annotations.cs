@@ -728,14 +728,19 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.4, 15.4 (DECISIONS R7-M579): a set named in a nested signature belongs, with its slots, to the enclosing declaration,
-        // whichever occurrence of its name binds it first, and omits none: each slot is one of the position the signature stands in, a
-        // function's Constraint and its result giving its callers an Origin of no input; in a body, a region of it.
+        // SPEC 15.3.4, 15.4 (DECISIONS R7-M579): a set named in a nested signature of an input or a Constraint belongs, with its slots, to the
+        // enclosing declaration, whichever occurrence of its name binds it first, and omits none: each slot is one of the input's position, in
+        // a function's Constraint an Origin of no input, which its callers choose, in a Type's a fixed one; in a body, a region of it. In a
+        // result and in a stored Type it keeps its signature's default until the owner's answer to O-1116 (PLAN G2974).
         var namesSet = use is TypeSemanticsKoto { BindingSetName: not null };
         if (namesSet && !this.formingBody.IsBody && PremiseSignature(use) is (FunctionTypeKoto or FunctionKoto { IsAnonymous: true }) and { } signature)
         {
-            context = this.DeclarationContext(signature, scope) with { Direct = false };
-            context = context is { Position: TypePosition.Explicit or TypePosition.Result, Owner: FunctionKoto or PropertyAccessorKoto } ? new(TypePosition.Parameter, context.Owner, -1) : context;
+            context = this.DeclarationContext(signature, scope) switch
+            {
+                { Position: TypePosition.Explicit, Owner: FunctionKoto function } => new(TypePosition.Parameter, function, -1),
+                var place when place.Position == TypePosition.Parameter || this.ConstraintSet(use) => place with { Direct = false },
+                _ => context,
+            };
         }
 
         if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)

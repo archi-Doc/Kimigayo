@@ -138,6 +138,7 @@ public class SpecializationBindingTest
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: () -> View<i32>{c}, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(f: () -> View<i32>{c}, y: ref/i32, d: i32) -> i32 => 0")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: () -> View<i32>{c}, y: ref/i32, d: T) -> () -> View<i32>{e}\n    origin c.s == y\n    origin e.s == y\n    return f@move\nspecialize func w<i32>(f: () -> View<i32>, y: ref/i32, d: i32) -> () -> View<i32>{e} => f@move")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nopen struct A\n    public init() => ()\n    public virtual func on(self: objref/Self, f: (ref/i32) -> View<i32>{c}, y: ref/i32) -> i32\n        origin c.s == y\n        return 0\nstruct C: A\n    public init() => ()\n    override func on(self: objref/Self, f: (ref/i32) -> View<i32>{c}, y: ref/i32) -> i32\n        origin c.s == y\n        return 1")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(x: View<i32>{c}, y: ref/i32, d: i32) -> i32 => 0")]
     public void RestatedFunctionTypesInheritTheOriginalContract(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -145,12 +146,17 @@ public class SpecializationBindingTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
-    // A set written in the restated signature is the header's (SPEC 15.3.4), so it states another contract than an omitted per-call Origin.
+    // A set written in the restated signature is the header's (SPEC 15.3.4), so it states another contract than an omitted per-call Origin; a set
+    // in any position is inherited under the original's name for it (SPEC 8.13.2), so another name is another contract too.
     [Theory]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>{c}, d: i32) -> i32 => 0")]
     [InlineData("func each<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func each<ref/i32>(f: (ref/i32 during q) -> ref/i32 during q, x: ref/i32) -> ref/i32 => f(x)")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: () -> View<i32>{c}, g: () -> View<i32>, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(f: () -> View<i32>, g: () -> View<i32>{c}, y: ref/i32, d: i32) -> i32 => 0")]
     [InlineData("func pick<B>(f: () -> B, g: () -> B) -> B => f()\nspecialize func pick<ref/i32>(f: () -> ref/i32, g: () -> ref/i32) -> ref/i32\n    let n: i32 = 5\n    return n@ref")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, f: () -> View<i32>{e}, d: T) -> i32\n    origin e.s == c.s\n    return 0\nspecialize func w<i32>(x: View<i32>, f: () -> View<i32>{c}, d: i32) -> i32 => 0")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>, d: T) -> (ref/i32) -> View<i32> => f@move\nspecialize func w<i32>(f: (ref/i32) -> View<i32>, d: i32) -> (ref/i32) -> View<i32>{c} => f@move")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, z: View<i32>{e}, d: T) -> i32 => 0\nspecialize func w<i32>(x: View<i32>{c}, z: View<i32>{c}, d: i32) -> i32 => 0")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(x: View<i32>{e}, y: ref/i32, d: i32) -> i32 => 0")]
     public void RestatedFunctionTypesKeepTheOriginalContract(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -324,6 +330,8 @@ public class SpecializationBindingTest
     [InlineData("C12 n03", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> i32 => 0\n    specialize func m<Box during static>(self: ref/Self, x: ref/Box) -> i32 => 1", "specialize func m<Box during static>(self: ref/Self, x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C13 i3", "specialize func f<Box>(x: ref/i32) -> i32 => 1", "specialize func f<Box>(x: ref/i32) -> i32 => 1", Kimi.DiagnosticCode.SpecializationInputMismatch_Kd)]
     [InlineData("C14 r12", "specialize func f<Box during x>(x: ref/Box) -> i32 => 1", "specialize func f<Box during x>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
+    [InlineData("G2974 set", "specialize func f<Box{c}>(x: ref/Box) -> i32 => 1", "specialize func f<Box{c}>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
+    [InlineData("G2974 nested set", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> Box{c}>(f: () -> Box) -> i32 => 1", "specialize func apply<() -> Box{c}>(f: () -> Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C14 n09", "func first<T>(values: ref/[3 of T] during source) -> i32 => 0\nspecialize func first<Box during source>(values: ref/[3 of Box] during source) -> i32 => 1", "specialize func first<Box during source>(values: ref/[3 of Box] during source) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C14 n02", "func p<s/T>(x: s/T) -> i32 => 0\nspecialize func p<ref/Box during static>(x: ref/Box) -> i32 => 1", "specialize func p<ref/Box during static>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C14 i1", "specialize func f<Box during source>(x: ref/(Box during source)) -> i32 => 1", "specialize func f<Box during source>(x: ref/(Box during source)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]

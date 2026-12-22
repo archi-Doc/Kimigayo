@@ -488,13 +488,13 @@ public sealed partial class Binding
 
         // SPEC 8.13.2: whether every Origin node of a Type argument is the call's: the header's universal input Origin at the
         // argument, one bound inside it (a Function Type's per-call input) or their meet (whose operands are nodes too). Any other
-        // (static, a parameter's, a binder's; written in the header or stated by what the argument names) restricts the original.
+        // (static, a parameter's, a binder's, a named set's; written in the header or stated by what the argument names) restricts the original.
         static bool Unwritten(BoundOrigin[] nodes, FunctionKoto function, Koto argument)
         {
             foreach (var origin in nodes)
             {
                 if (origin.Kind != OriginKind.Intersection && !(origin is { Kind: OriginKind.Input, Binder: { } binder } &&
-                    (ReferenceEquals(binder, function) ? origin.Occurrence is { } at && IsWithin(at, argument) : IsWithin(binder, argument))))
+                    (ReferenceEquals(binder, function) ? origin.Occurrence is { } at && IsWithin(at, argument) && at is not TypeSemanticsKoto { BindingSetName: not null } : IsWithin(binder, argument))))
                 {
                     return false;
                 }
