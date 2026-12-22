@@ -767,9 +767,9 @@ public sealed partial class Binding
         var rows = this.RowsOf(type, SlotScope.At(inference.Use, inference.Comparison));
         for (var i = 0; i < inference.Positions.Count; i++)
         {
-            var (variable, row) = inference.Positions[i];
+            var (variable, row, later) = inference.Positions[i];
             var at = rows.GetValueOrDefault(variable);
-            inference.Positions[i] = (variable, row.Join(result ? new(at.Contravariant, default) : at));
+            inference.Positions[i] = result ? (variable, row.Join(new(at.Contravariant, default)), later.Join(at.Covariant)) : (variable, row.Join(at), later);
         }
     }
 
@@ -2164,10 +2164,12 @@ public sealed partial class Binding
         // - Writer: Binding.PlacePositions alone, after the run's relations and before its opening (CollectPositions in SolveCallOrigins: a
         //   named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
         //   (BeginOriginInference). Readers: the reach walk's row of a call variable (RowOf).
+        // - Later: the cases in which the call's result names the variable at a covariant place, so that a use of the result bounds it from below: no position
+        //   (above), but a lower bound that no row of the solve has (IndexCallRows).
         // - Prohibited: another writer, or position cases derived elsewhere (Discover's Polarity is the union, no case's row); a body
         //   variable's row, which stays the region table's.
         // - Solves that write none: a comparison's (one Origin for every case, SPEC 15.3.7).
-        internal List<(BoundOrigin Variable, RegionRow Row)> Positions { get; } = new();
+        internal List<(BoundOrigin Variable, RegionRow Row, PositionCases Later)> Positions { get; } = new();
 
         // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
         // its Condition names (a bound's, above), its longer end read at its value where LongerVariable (a bound's flag: an own end of
@@ -2612,7 +2614,7 @@ public sealed partial class Binding
             {
                 if (variable && this.IsVariable(end) && !Named(end))
                 {
-                    this.Positions.Add((end, default));
+                    this.Positions.Add((end, default, default));
                 }
 
                 for (var i = 0; variable && i < end.Operands.Count; i++)
@@ -2623,7 +2625,7 @@ public sealed partial class Binding
 
             bool Named(BoundOrigin origin)
             {
-                foreach (var (named, _) in this.Positions)
+                foreach (var (named, _, _) in this.Positions)
                 {
                     if (ReferenceEquals(named, origin))
                     {
@@ -2638,7 +2640,7 @@ public sealed partial class Binding
         // `variable`'s row (Positions): its entry's, none (no position in any case) where it has none.
         internal RegionRow RowOf(BoundOrigin variable)
         {
-            foreach (var (placed, row) in this.Positions)
+            foreach (var (placed, row, _) in this.Positions)
             {
                 if (ReferenceEquals(placed, variable))
                 {

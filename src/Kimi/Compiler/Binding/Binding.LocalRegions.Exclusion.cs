@@ -411,6 +411,16 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 15.3.6 ("Lower bounds in an executable body": every fixed Origin that "the body's relations lead to from it"): what the uses of the result give
+        // a variable that the result names (OriginInference.Positions' Later) is not known at the call, so it is an end, in each of its cases.
+        foreach (var (variable, _, later) in inference.Positions)
+        {
+            for (var left = later; left != default && rows.GetValueOrDefault(variable) is { } named; left = new(left.Binders.Less(left.Binders.Lowest), false))
+            {
+                named.Targets.Add(new(BoundOrigin.Static, left.Zero ? BorrowPattern.None : left.Binders.Lowest));
+            }
+        }
+
         foreach (var premise in inference.WellFormed)
         {
             if (rows.GetValueOrDefault(premise.Shorter) is { } shorter)
