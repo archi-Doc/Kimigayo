@@ -606,8 +606,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 (PLAN G3008): one stored Type's visit of the slot fixed point for each slot's Layers, a walk beside the variance's over stored
-    // content alone: a callable's signature stores nothing, and a virtual slot is no storage. Each distinct part once per state of what stands
-    // above it. An unsettled slot of a nested declaration is read as it stands: it only gains, and its consumers are visited again.
+    // content: a virtual slot is no storage, and a callable's signature stores nothing, so what it names has Signature alone, whatever stands
+    // above the callable. Each distinct part once per state of what stands above it. An unsettled slot of a nested declaration is read as it stands: it only gains, and its consumers are visited again.
     private bool AccumulateLayers(BoundType type, DeclarationSchema schema)
     {
         var changed = false;
@@ -626,7 +626,13 @@ public sealed partial class Binding
 
     private void LayersPart(BoundType type, DeclarationSchema schema, PositionLayers above, ref bool changed, uint query)
     {
-        if (!type.CarriesOriginOrSlot || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem || !this.FirstVisit(type, query, (byte)(1 << (int)above)))
+        if ((above & PositionLayers.Signature) != 0 && above != PositionLayers.Signature)
+        {
+            this.LayersPart(type, schema, PositionLayers.Signature, ref changed, query); // A nested declaration both stores the slot and names it so.
+            above &= ~PositionLayers.Signature;
+        }
+
+        if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(above == PositionLayers.Signature ? 1 << 7 : 1 << (int)above)))
         {
             return;
         }
@@ -645,7 +651,9 @@ public sealed partial class Binding
 
         // SPEC 8.5.4: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, for its
         // subject and for its Origin arguments; nor does it show what a stored Closure holds.
-        var own = above | (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? PositionLayers.Open : this.LayersOf(type));
+        var signature = above == PositionLayers.Signature || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem;
+        var own = signature ? PositionLayers.Signature
+            : above | (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? PositionLayers.Open : this.LayersOf(type));
         if (type.Origin is { } origin)
         {
             AddLayers(origin, schema, own, ref changed);
@@ -654,12 +662,12 @@ public sealed partial class Binding
         var (parts, declared) = (this.PartsOf(type), DeclaredSlots(type));
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            AddLayers(parts.Origins[i], schema, own | (i < declared?.Origins.Count ? declared.Origins[i].Layers : PositionLayers.None), ref changed);
+            AddLayers(parts.Origins[i], schema, own | (!signature && i < declared?.Origins.Count ? declared.Origins[i].Layers : PositionLayers.None), ref changed);
         }
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            this.LayersPart(parts.Types[i], schema, own | (i < declared?.GenericSlots.Count ? declared.GenericSlots[i].Layers : PositionLayers.None), ref changed, query);
+            this.LayersPart(parts.Types[i], schema, own | (!signature && i < declared?.GenericSlots.Count ? declared.GenericSlots[i].Layers : PositionLayers.None), ref changed, query);
         }
     }
 

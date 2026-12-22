@@ -304,6 +304,10 @@ public enum PositionLayers : byte
     /// <summary>The outermost borrow layer above the position is a shared one that the Type itself has: past it nothing is written that is not Open.
     /// Never of a slot: a shared layer in a Field of a declared Type does not count.</summary>
     BelowShared = 4,
+
+    /// <summary>A stored callable's signature names the slot. That is no storage: it says what a call of the callable writes, whatever layers stand
+    /// above the callable.</summary>
+    Signature = 8,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>

@@ -37,8 +37,9 @@ internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidd
     /// <summary>Gets a value indicating whether only shared layers stand there, and it is not open.</summary>
     internal bool Shared => (this.Layers & (PositionLayers.Exclusive | PositionLayers.Open)) == 0;
 
-    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer only an open one.</summary>
-    internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Open)) != PositionLayers.BelowShared;
+    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer only an open one or one that a
+    /// stored callable's signature names.</summary>
+    internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Open | PositionLayers.Signature)) != PositionLayers.BelowShared;
 }
 
 /// <summary>Per position of a part, the positions of the whole Type it stands for, or <see cref="Static"/>; valid until the next pass.</summary>

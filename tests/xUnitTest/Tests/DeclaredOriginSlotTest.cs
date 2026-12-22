@@ -211,7 +211,8 @@ public class DeclaredOriginSlotTest
     // raw layer that the value owns, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the
     // whole may write there: not where the outermost borrow layer that the Type itself has above it is a shared one, unless it is open. What
     // stands past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value; a shared layer
-    // in a Field of a declared Type does not count (View).
+    // in a Field of a declared Type does not count (View). What a stored callable's signature names is written by its call, whatever stands
+    // above the callable (Reads, Cb).
     [Theory]
     [InlineData("v: ref/(ref/i32 during a) during b", "shared shared")]
     [InlineData("v: uniq/(ref/i32 during a) during b", "uniq uniq!")]
@@ -239,6 +240,11 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Both during a", "uniq!")]
     [InlineData("v: Node during a", "uniq!")]
     [InlineData("v: Reads during a", "shared!")]
+    [InlineData("v: ref/(Reads during a) during b", "shared shared!")]
+    [InlineData("v: ref/(uniq/(Reads during a) during c) during b", "shared uniq uniq!")]
+    [InlineData("v: ref/(Reader during a) during b", "shared shared!")]
+    [InlineData("v: ref/Call<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/Cb<ref/i32 during a, ref/i32 during d> during b", "shared shared! shared!")]
     [InlineData("v: Cel<ref/i32 during a>", "open!")]
     [InlineData("v: ref/Cel<ref/i32 during a> during b", "shared open!")]
     [InlineData("v: ref/Outer<ref/i32 during a> during b", "shared open!")]
@@ -256,6 +262,8 @@ public class DeclaredOriginSlotTest
             "struct Node {w}\n    let s: ref/i32 during w\n    let next: Option<uniq/(Node during w) during w>\nstruct Reads {w}\n    let r: ref/i32 during w\n    let call: (ref/i32 during w) -> i32\n" +
             "struct Holds<X>\n    let at: X\nstruct Mut<X> {w}\n    let u: Option<uniq/X during w>\n" +
             "struct View<X> {w}\n    let r: ref/X during w\nstruct Two<X> {w}\n    let r: ref/Array<X> during w\n    let u: uniq/Array<X> during w\n" +
+            "struct Reader {w}\n    let r: Option<Reads during w>\nstruct Call<X>\n    let f: (uniq/X) -> ()\n" +
+            "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
             "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
             "contract Keeper\n    associate Kept\n    associate Cell(q)\nstruct Key {k}\n    Self is Keeper\n    associate Kept is ref/i32 during k\n    associate Cell(q) is ref/i32 during q\n    let r: ref/i32 during k\n" +
             "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {w}\n    T is Keeper\n    let s: ref/i32 during w\n    let item: T.Cell(w)\n" +
