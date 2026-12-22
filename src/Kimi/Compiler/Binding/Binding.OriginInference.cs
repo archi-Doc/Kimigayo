@@ -1952,7 +1952,7 @@ public sealed partial class Binding
     // candidate, X's lower side where Y takes part in X's. One entry per least case (OriginInference.Bounds' Sides), both sides in one
     // entry where their cases agree, none for a side that takes part in no case. An upper side present in some cases only is a case limit,
     // which the opening reads (CollectCaseLimits; K2) and step five reads per case; the solve reads a lower side wherever it is collected
-    // (Floor: one solution for every case, PLAN G<solve>). Every answer is asked before any bound changes, as each walk reads the bounds as
+    // (Floor: one solution for every case, PLAN G2880). Every answer is asked before any bound changes, as each walk reads the bounds as
     // collected. Written at the opening, the one writer, after the run's last bound but the waiting part's, whose variables (`waited`)
     // reach in every case (CallTakesPart). An upper side that takes part in no case is published (OriginInference.Untaken), which the call's
     // relations read after the solve (CallRelationRow; PLAN G2090).

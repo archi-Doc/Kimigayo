@@ -50,7 +50,7 @@ namespace Kimi.Compiler;
 // writes and no candidate reads; PLAN G2420), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
 // candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
 // gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists, reachStanding), and the
-// upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds). A solver call's
+// upper bounds a candidate reads by them (takenRows: region and variable to their list, TakenBounds). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). A region with no answer yet (NoAnswerYet) has no row: its reads keep that gate inside them.
 // Validity (RS-4b c3b): one table in every context, whose key names all that a row reads there, so a nested body's rows hold while its
@@ -101,7 +101,7 @@ public sealed partial class Binding
 
     // The existence rows and the upper bounds a candidate reads by them (above; Exclusion.cs, HasCandidateBy, TakenBounds).
     private readonly Dictionary<(BoundOrigin Region, bool Lowers, BorrowPattern Borrows), bool> reachRows = new();
-    private readonly Dictionary<BoundOrigin, List<RegionBound>> takenRows = new();
+    private readonly Dictionary<(BoundOrigin Region, BoundOrigin Variable), List<RegionBound>> takenRows = new();
 
     // StandingCandidate by operand and case, kept as strongestRows.
     private readonly Dictionary<(BoundOrigin Operand, BorrowPattern Borrows), BoundOrigin?> standingRows = new();
@@ -334,7 +334,7 @@ public sealed partial class Binding
     // `borrows`, reads that variable in its own request or fill at the borrows `least`: a candidate region with an answer, whose clip of
     // `least` to its pair binders is `borrows`.
     private bool ReadsSetAt(BoundOrigin member, BorrowPattern least, BorrowPattern borrows)
-        => this.ReadsVarPath(member, this.Region(member)) && (least & this.EveryBorrow(member.Binder!)) == borrows;
+        => this.ReadsVarPath(member, this.Region(member)) && (least & this.PairMask(member)) == borrows;
 
     // The floor of `region` in the request whose least case has the borrows `least` (T5): CandidateEntries' entries, reading and `Opposite`
     // (the meet, none for a lower reading, whose other end is the request's Ceiling), a row where the table holds, else a scratch range.
@@ -527,8 +527,18 @@ public sealed partial class Binding
         BorrowPattern Mask() => mask ??= this.PairMask(origin);
     }
 
-    // An Origin's pair binders (EveryBorrow of its binder; none without one).
-    private BorrowPattern PairMask(BoundOrigin origin) => origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None;
+    // The one answer to which pair binders a reading of `origin` can depend on, total over the keys of the region rows: its binder's (EveryBorrow), a
+    // meet's, which has no binder, its operands', and none for any other Origin without one.
+    private BorrowPattern PairMask(BoundOrigin origin)
+    {
+        var mask = origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None;
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            mask |= this.PairMask(origin.Operands[i]);
+        }
+
+        return mask;
+    }
 
     // The bits of a request's Free set `free` that change `region`'s row (RegionTable.Binders; no walk where no pair binder is among them),
     // the one rule of which cases above its least one a request reads (RS-6g c1): a row that depends on no binder above its least case has
@@ -564,7 +574,7 @@ public sealed partial class Binding
             try
             {
                 this.OutlivesCycles(origin, body);
-                var (variable, mask) = (this.regionVariables[origin], this.EveryBorrow(origin.Binder!));
+                var (variable, mask) = (this.regionVariables[origin], this.PairMask(origin));
                 if (!this.outlivesVariables[variable].Lowers && mask.IsNone)
                 {
                     return this.BoundConditions(variable) & mask;

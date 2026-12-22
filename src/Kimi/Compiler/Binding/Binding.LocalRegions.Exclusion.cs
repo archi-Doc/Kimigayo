@@ -26,7 +26,7 @@ namespace Kimi.Compiler;
 //   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
 //   For a call's own regions: its solve's bounds by side, input premises, variables and per-case positions (OriginInference.Positions,
 //   PlacePositions the one writer), and J2's waiting set; a call variable is read by its row in the case (RegionRow.At: with no position
-//   there, its every-borrow variance, the one the solve forms its candidate from, PLAN G<solve>).
+//   there, its every-borrow variance, the one the solve forms its candidate from, PLAN G2880).
 // - Outputs: the bounds that take part; whether a region's reading in a case may leave one out (ReadsShorter), a function of its rows, kept
 //   per member and case where the table holds (RegionTable's leftRows); whether a region has a candidate by a side in a case (HasCandidateBy),
 //   kept as a row of the table too (reachRows), with the walk that answered it (reachExists, reachStanding), which KeepTable clears with the
@@ -845,8 +845,13 @@ public sealed partial class Binding
     // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none is own, else a row of the table
     // (takenRows), read and written as the existence rows are, a new list at each fill, as a reader may hold the last one's span while it publishes another
     // region (VisitWaiting): the one allocation, per fill of a row with an own bound.
-    private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region)
+    private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region) => this.TakenBounds(region, region);
+
+    // TakenBounds over the row of `region` for the candidate of `variable`: the region itself, or, for a meet that a call's region is one variable with
+    // (LocalRegionSources), that region. A candidate is a variable's (SPEC 15.3.6), so a meet is never asked for one: its row is an edge.
+    private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region, BoundOrigin variable)
     {
+        Debug.Assert(variable.Kind != OriginKind.Intersection, "A meet has no candidate (SPEC 15.3.6; InternalInvariant).");
         var row = this.Region(region);
         if (row is null || !row.Parents.Exists(static x => x.Own))
         {
@@ -855,9 +860,9 @@ public sealed partial class Binding
 
         this.KeepTable();
         var (began, visits) = (this.tableAt, this.reachVisits);
-        if (this.TableHolds() && this.takenRows.TryGetValue(region, out var known))
+        if (this.TableHolds() && this.takenRows.TryGetValue((region, variable), out var known))
         {
-            Debug.Assert(this.ExclusionOpen || this.Recomputes(true, (region, known), static (b, s) => b.TakenBounds(s.region).SequenceEqual(CollectionsMarshal.AsSpan(s.known))), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.ExclusionOpen || this.Recomputes(true, (region, variable, known), static (b, s) => b.TakenBounds(s.region, s.variable).SequenceEqual(CollectionsMarshal.AsSpan(s.known))), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return CollectionsMarshal.AsSpan(known);
         }
 
@@ -872,13 +877,17 @@ public sealed partial class Binding
 
         for (var i = 0; i < count; i++)
         {
-            if (!row.Parents[i].Own || row.Row.At(BorrowPattern.All) == OriginVariance.Contravariant)
+            if (!row.Parents[i].Own || this.Region(variable)!.Row.At(BorrowPattern.All) == OriginVariance.Contravariant)
             {
                 continue;
             }
 
             var (bound, from) = (row.Parents[i], cases.Count);
-            this.CandidateCases(region, bound.Condition, cases);
+            if (this.HasCandidateBy(variable, false, this.PairMask(variable)))
+            {
+                this.LeastCases(variable, bound.Condition, new UpperCandidate(variable), cases); // CandidateCases, whose CandidateLasts asks this for an own bound of its own row
+            }
+
             for (var k = from; k < cases.Count; k++)
             {
                 taken.Add(bound with { Condition = cases[k] });
@@ -889,7 +898,7 @@ public sealed partial class Binding
 
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
-            this.takenRows[region] = taken;
+            this.takenRows[(region, variable)] = taken;
         }
 
         return CollectionsMarshal.AsSpan(taken);
@@ -955,7 +964,7 @@ public sealed partial class Binding
     // has none, in any case: a valid program lost at worst. It asks the top case alone: where the candidate ends in one case and another bound brings it back
     // in a larger one, the own bound still stands alone in the first (an invalid program accepted; the value per case, RS-7f c1b-2).
     private bool CandidateLasts(BoundOrigin region)
-        => !this.Region(region)!.Parents.Exists(static x => x.Own) || this.HasCandidateBy(region, false, this.EveryBorrow(region.Binder!));
+        => !this.Region(region)!.Parents.Exists(static x => x.Own) || this.HasCandidateBy(region, false, this.PairMask(region));
 
     // SPEC 15.3.6: whether `atom`, a region that stands met as a bound of `region` in the case, is a bound there of the variable that `region` is by the ordinary
     // relations: the regions of its cycle (CycleOf), whose earliest declaration the exclusion asks for (TakesNoPart).
@@ -1148,7 +1157,7 @@ public sealed partial class Binding
             return false;
         }
 
-        borrows &= this.EveryBorrow(origin.Binder!);
+        borrows &= this.PairMask(origin);
         this.KeepTable();
         if (this.TableHolds() && this.leftRows.TryGetValue((origin, borrows), out var known))
         {

@@ -231,6 +231,9 @@ public sealed partial class Binding
     // returned one, which names that region, so the other variable leaves it out (TakesNoPart, ReachedRegion) and the relation is still
     // judged. Everywhere else, also where the variable's value names a region of the call (it still waits) or the variable takes part in
     // some case (the case limits' answer, OpenedLimit), it returns `row`. One region per variable, whichever statement forms it first.
+    // The plain row still bounds the other's candidate, a valid program refused, in two cases that this rule does not reach (PLAN G2090): the
+    // variable has no evidence, or `.None` alone, so its value is that region itself; and a value call whose argument is a `let` whose value
+    // came from another `let` without a candidate.
     private BindingObligation CallRelationRow(in BindingObligation row, BoundOrigin? variable, BoundOrigin? other, OriginInference? solved)
     {
         if (row.Equality || variable is null || other is null || solved is null || !solved.IsVariable(variable) || !NamesRegionOf(row.Shorter!, solved.Use) ||

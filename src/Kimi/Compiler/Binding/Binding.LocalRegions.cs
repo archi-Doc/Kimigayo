@@ -397,8 +397,10 @@ public sealed partial class Binding
 
                 if ((ReferenceEquals(current, origin) || this.FollowsRow(current, origin)) && this.Region(current) is { } parents)
                 {
-                    // A call's region reads a node met past its start by its candidate (SourcesAreValue), so by the bounds that form it.
-                    var bounds = !ReferenceEquals(current, origin) && this.SourcesAreValue(origin) ? this.TakenBounds(current) : CollectionsMarshal.AsSpan(parents.Parents);
+                    // A call's region reads a node met past its start by its candidate (SourcesAreValue), so by the bounds that form it. A meet has no
+                    // candidate: one followed from there holds the start and is one variable with it (FollowsRow), so its own bounds join the start's.
+                    var bounds = !ReferenceEquals(current, origin) && this.SourcesAreValue(origin)
+                        ? this.TakenBounds(current, current.Kind == OriginKind.Intersection ? origin : current) : CollectionsMarshal.AsSpan(parents.Parents);
                     for (var i = bounds.Length - 1; i >= 0; i--)
                     {
                         this.sourceWork.Add(new(this.ResolveReceiver(this.CompletedOrigin(bounds[i].Origin)), condition | bounds[i].Condition));
@@ -712,7 +714,7 @@ public sealed partial class Binding
         // position Differs, the located limit, never "a value in no case" (SPEC 23: a valid form the rule cannot decide is Unsupported_Kd).
         bool Valued(int start)
         {
-            var (pattern, mask) = (BorrowPattern.None, this.EveryBorrow(RegionPart().Binder!));
+            var (pattern, mask) = (BorrowPattern.None, this.PairMask(RegionPart()));
             if (!mask.WithinCaseBound)
             {
                 return true; // the definition failed CheckCaseBound
@@ -1298,7 +1300,7 @@ public sealed partial class Binding
         // bounds is read at its `every`, its value in the least case, which a larger case only shortens: its floor over the request is
         // proven once, against the value that reads it (PositionValue's Weakest, OneValueAbove; rs-6g ruling 13:5x), so a column row's
         // self value (unfloored against its own value) is not read here; a lower row's At is its floor there already (E3).
-        var top = this.EveryBorrow(origin.Binder!).Less(cases.Fixed).IsNone;
+        var top = this.PairMask(origin).Less(cases.Fixed).IsNone;
         var table = this.Table;
         var (one, every, lowers) = table.Request(origin, cases);
         var read = !lowers || ReferenceEquals(one, every) || (at == OriginVariance.Contravariant && top) ? every : null;
@@ -1886,7 +1888,7 @@ public sealed partial class Binding
     // entry like any other region's (DECISIONS R7-M501); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay.
     private bool? OneValueAbove(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, ExecutableBody body)
     {
-        if ((cases.Free & this.EveryBorrow(origin.Binder!)).IsNone)
+        if ((cases.Free & this.PairMask(origin)).IsNone)
         {
             return true; // no case above this one
         }
@@ -2245,7 +2247,7 @@ public sealed partial class Binding
             return ends;
         }
 
-        var mask = this.EveryBorrow(origin.Binder!);
+        var mask = this.PairMask(origin);
         var least = request is { } asked ? (origin, CaseSet(asked.Fixed & mask, BorrowPattern.None)) : read;
         if (this.requestRows.TryGetValue(least, out ends) && !ends.Lowers)
         {
@@ -2354,7 +2356,7 @@ public sealed partial class Binding
         {
             this.OutlivesCycles(origin, body);
             var (variable, sets, least) = (this.regionVariables[origin], this.caseSets.Count, borrows);
-            borrows &= this.EveryBorrow(origin.Binder!);
+            borrows &= this.PairMask(origin);
             var set = this.CaseSet(origin, variable, body, borrows);
             var (lowers, whole) = (this.CaseLowers(set, variable, body), this.outlivesVariables[variable].Split.PresentIn(borrows));
             for (var m = set; !lowers && whole && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
@@ -2443,7 +2445,7 @@ public sealed partial class Binding
     // case variables are its caller's range.
     private BorrowPattern EveryCase(BoundOrigin region, int variable, Koto? body)
     {
-        var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(region.Binder!));
+        var (run, mask) = (this.outlivesVariables[variable], this.PairMask(region));
         return !run.Lowers || mask.IsNone ? mask
             : !run.Uppers || (Lowers(BorrowPattern.None) && (!VarRegion(region) || Lowers(mask))) ? BorrowPattern.None
             : mask;
@@ -3187,7 +3189,7 @@ public sealed partial class Binding
             var lowers = this.CaseLowers(this.CaseSet(member, variable, body, borrows), variable, body);
             if (lowers || !this.HasUpperCandidate(member, borrows))
             {
-                var (atoms, start, mask) = (this.valueAtoms, this.valueAtoms.Count, this.EveryBorrow(member.Binder!));
+                var (atoms, start, mask) = (this.valueAtoms, this.valueAtoms.Count, this.PairMask(member));
                 var set = this.ChainsOf(member, member, body, borrows & mask);
                 for (var e = set.Start; e < set.Start + set.Count; e++)
                 {
@@ -3358,7 +3360,7 @@ public sealed partial class Binding
         }
 
         conditions |= waits || !run.Split.IsNone ? this.cycleConditions ??= this.CycleConditions(body) : BorrowPattern.None;
-        var mask = this.EveryBorrow(binder);
+        var mask = this.PairMask(member);
         var (k, u) = (borrows & mask, (conditions & mask).Less(borrows));
         var ends = (Value: this.CaseStrongest(member, variable, body, set), Every: default(BoundOrigin));
         if (ends.Value is { } lower)
@@ -3473,7 +3475,7 @@ public sealed partial class Binding
             // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"): an answered `var`
             // region (R3), or a meet naming one, read in turn (off the reading cycle: Compared) is compared by its value and is the candidate
             // as recorded, the region itself; one compared as recorded keeps the test below.
-            var strongest = present == 0 ? null : this.StrongestLowerBound(lowers.AsSpan(0, present), member.Binder!, default, borrows & this.EveryBorrow(member.Binder!), out _);
+            var strongest = present == 0 ? null : this.StrongestLowerBound(lowers.AsSpan(0, present), member.Binder!, default, borrows & this.PairMask(member), out _);
             var chosen = Array.IndexOf(lowers, strongest, 0, present);
             strongest = chosen >= 0 && !ReferenceEquals(lowers[chosen], recorded[chosen]) && this.NamesAnsweredVar(recorded[chosen]!) ? recorded[chosen]
                 : strongest is not null && this.NamesWaiting(strongest) ? null : strongest;
@@ -3589,7 +3591,7 @@ public sealed partial class Binding
             for (var i = start; i < end; i++)
             {
                 var (atom, condition) = (into[i].Origin, into[i].Condition);
-                if (this.ReadThrough(atom, body) && this.OwnEdge(atom, region, this.EveryBorrow(region.Binder!)))
+                if (this.ReadThrough(atom, body) && this.OwnEdge(atom, region, this.PairMask(region)))
                 {
                     var (cases, from) = (this.leastCases, this.leastCases.Count);
                     this.LeastCases(region, condition, new OwnEdgeIn(atom, region), cases);
@@ -4158,7 +4160,7 @@ public sealed partial class Binding
     // in every case. A call's region keeps every binder in scope.
     private BorrowPattern MovingCases(BoundOrigin region, LocalRegion row, BoundOrigin value)
     {
-        var every = this.EveryBorrow(region.Binder!);
+        var every = this.PairMask(region);
         if (every.IsNone || region.Binder is not VariableKoto || !(row.Row.Covariant.Binders | row.Row.Contravariant.Binders).IsNone)
         {
             return every;
@@ -4941,7 +4943,7 @@ public sealed partial class Binding
     // entries may carry a Condition other than None; every other arm appends one case-free entry or none.
     private void LetCandidate(BoundOrigin member, int variable, Koto? body, (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) candidate, List<RegionEntry> into)
     {
-        var every = this.EveryBorrow(member.Binder!); // the case with every pair binder a borrow (0: none in scope); 0 is the one with none
+        var every = this.PairMask(member); // the case with every pair binder a borrow (0: none in scope); 0 is the one with none
         if (this.VarEqual(this.CaseSet(member, variable, body, BorrowPattern.None), body) is { } equal)
         {
             this.JoinRow(equal, this.Region(member)!.Row);
@@ -4999,7 +5001,7 @@ public sealed partial class Binding
     // of the row then, whose entries the publication takes; null with none.
     private BoundOrigin? LowerRegion(BoundOrigin member, int variable, Koto? body)
     {
-        var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!));
+        var (run, mask) = (this.outlivesVariables[variable], this.PairMask(member));
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
             foreach (var target in this.Region(this.outlivesMembers[m])!.Targets)

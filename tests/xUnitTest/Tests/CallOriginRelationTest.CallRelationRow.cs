@@ -22,6 +22,15 @@ public partial class CallOriginRelationTest
         "func mk(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>) -> Option<ref/i32 during b>\n    origin a outlives b\n    return q\n" +
         "func mks(q: Option<ref/i32 during b>, p: Option<ref/i32 during a>) -> Option<ref/i32 during b>\n    origin a outlives b\n    return q\n";
 
+    // The Types and the empty call of the pair-layer callees below: one that names an Origin, one that relates two and one that equates them.
+    private const string PairTypes =
+        "struct D {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n" +
+        "struct R2 {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n" +
+        "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n" +
+        "struct Q2 {a, b}\n    Self is Copy\n    origin a == b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n" +
+        "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n" +
+        "func none() -> Option<ref/i32 during q> => .None\n";
+
     // SPEC 15.3.6: a, whose own bound is the region of an earlier `let` without a candidate, takes no part in b's candidate, so b is y however
     // the call states `a outlives b` and however its callee is spelled: -v reads t at y in a nested body, -st stores a Borrow of a local at b
     // (Refuted: b is the fixed y); -i, where a is w, needs `w outlives y` where t is read (`at`: the arm that gives it). Each value or construction form is beside its call twin. A struct
@@ -62,8 +71,8 @@ public partial class CallOriginRelationTest
     // read, also where the result's Type alone names a (OriginInference.NamePositions). recursive: the caller's fixed w is the same Origin as the
     // callee's variable w, and a, given at w, takes part (IndexCallRows). waited-atom: a takes no part in z's candidate beside the published
     // `s/U outlives z`, so z keeps e and the abstract Type's borrow; read at e alone it is dead storage (R7-M535's leak with one more relation
-    // of the call). Labels: blind for value-waiting and waited-atom
-    // (`artifacts/units/m-blind-1222b`), the author's for the others.
+    // of the call).
+    // Labels: blind for value-waiting and waited-atom (`artifacts/units/m-blind-1222b`), the author's for the others.
     [Theory]
     [InlineData("pair-raw-v", "func mkg<s2/U>(p: Option<ref/i32 during a>, q: ref/i32 during b, z: Option<s2/U during b>) -> ref/i32 during b\n    s2 is owner or ref\n    origin a outlives b\n    return q\nfunc f<s/T>(y: ref/i32, z: s/i32 during m, rp: raw/i32) -> ref/i32 during y\n    s is owner or ref\n    origin m outlives y\n    unsafe\n        let e0: Option<ref/i32> = .Some((*rp)@ref)\n        let e = e0\n        let t = mkg<s/i32>(e, y, .Some(z@move))\n        let k = func [t] () -> ref/i32 during y => t\n        return k()\n", "")]
     [InlineData("pair-raw-i", "func mkg<s2/U>(p: Option<ref/i32 during a>, q: ref/i32 during b, z: Option<s2/U during b>) -> ref/i32 during b\n    s2 is owner or ref\n    origin a outlives b\n    return q\nfunc f<s/T>(y: ref/i32, z: s/i32 during m, rp: raw/i32) -> i32\n    s is owner or ref\n    origin m outlives y\n    unsafe\n        let e0: Option<ref/i32> = .Some((*rp)@ref)\n        let e = e0\n        let t = mkg<s/i32>(e, y, .Some(z@move))\n        let w: i32 = 3\n        let m: ref/i32 during t = w@ref\n        return m@follow\n", "UnsatisfiedOriginRelation_Kd: let m: ref/i32 during t = w@ref")]
@@ -86,4 +95,51 @@ public partial class CallOriginRelationTest
     [InlineData("recursive-published-i", "func rec(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>, n: i32, y: ref/i32, w: ref/i32) -> (Option<ref/i32 during b>, Option<ref/(Option<ref/i32 during a>) during b>)\n    if n == 0\n        return (q, .None)\n    let e: Option<ref/i32> = .Some(w)\n    let t = rec(e, .Some(y), n - 1, y, w)\n    let k = func [t] () -> Option<ref/i32 during y> => t.0\n    let u = k()\n    return (q, .None)\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> Option<ref/i32 during y> => t.0")]
     public void ACallsOwnRegionTakesNoPartInEachFormOfItsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.3.6, 15.6.5: a relation whose shorter end is a meet (`y and` a region of the call) is recorded on the meet, an own relation of the local
+    // too; a meet has no candidate of its own (a candidate is a variable's), so its own bound is the call region's that it is one variable with
+    // (Binding.TakenBounds), in the cases of its operands (Binding.PairMask), never a question put to the meet, which has no binder. Each result states the
+    // cycle of two of the call's Origins by a clause and a layer (clause-upper, clause-lower, value), by its two layers alone (layers) or through Types
+    // that relate or equate them (published, equal). -v holds `premise`; -i does not. equal-v is refused as before PLAN G2090: `u0.s` is the region of a
+    // `let` without a candidate, which a nested body does not know to outlive y; so is published-v, whose smallest form, a clause cycle with such a
+    // region, is refused without a meet too (no blind label). Labels: blind for clause-upper, clause-lower, layers and equal
+    // (`artifacts/units/m-blind-1222w`), the reviewer's (`artifacts/units/g2090/land/attack9b`) for value and published.
+    [Theory]
+    [InlineData("clause-upper", "func mk<s2/U>(p1: ref/i32 during a1, p0: s2/U during a0) -> (s2/U during a0, Option<ref/(Option<ref/i32 during a0>) during a1>)\n    s2 is owner or ref\n    origin a1 outlives a0\n    return (p0@move, .None)\n", "let t = mk<s/i32>(y, v@move)", "t.0")]
+    [InlineData("clause-lower", "func mk<s2/U>(p1: ref/i32 during a1, p0: s2/U during a0) -> (s2/U during a0, Option<ref/(Option<ref/i32 during a1>) during a0>)\n    s2 is owner or ref\n    origin a0 outlives a1\n    return (p0@move, .None)\n", "let t = mk<s/i32>(y, v@move)", "t.0")]
+    [InlineData("value", "func mk<s2/U>(p1: s2/U during a1, p0: ref/i32 during a0) -> (Option<ref/i32 during a0>, s2/U during a1, Option<ref/(Option<ref/i32 during a1>) during a0>, Option<ref/(Option<ref/i32 during a0>) during a1>)\n    s2 is owner or ref\n    origin a1 outlives a0\n    return (.Some(p0), p1@move, .None, .None)\n", "let g = mk<s/i32>\n    let t = g(v@move, y)", "t.1")]
+    [InlineData("layers", "func mk<s2/U>(p1: ref/i32 during a1, p0: s2/U during a0) -> (s2/U during a0, Option<ref/(Option<ref/i32 during a0>) during a1>, Option<ref/(Option<ref/i32 during a1>) during a0>)\n    s2 is owner or ref\n    return (p0@move, .None, .None)\n", "let t = mk<s/i32>(y, v@move)", null)]
+    [InlineData("published", "func mk<s2/U>(p3: Option<ref/i32 during a3>, p2: Option<ref/i32 during a2>, p1: s2/U during a1) -> (Option<ref/i32 during a0>, s2/U during a1, Option<ref/i32 during a2>, Option<ref/i32 during a3>, Option<ref/(Option<ref/i32 during a3>) during a1>, Option<R2{z0}>, Option<R2{z1}>, Option<R2{z2}>)\n    s2 is owner or ref\n    origin a3 outlives a1\n    origin z0.a == a1\n    origin z0.b == a2\n    origin z1.a == a0\n    origin z1.b == a3\n    origin a1 outlives a3\n    origin z2.a == a1\n    origin z2.b == a3\n    return (.None, p1@move, p2, p3, .None, .None, .None, .None)\n", "let e3: Option<ref/i32> = .None\n    let t = mk<s/i32>(e3, none(), v@move)", "t.1", false)]
+    public void AMeetsOwnBoundIsTheRegionsItIsOneVariableWith(string form, string callee, string call, string? read, bool accepted = true)
+        => AssertPairCallee(form, callee, call, read, accepted);
+
+    [Fact]
+    public void AMeetsOwnBoundThroughAnEqualityIsTheRegionsItIsOneVariableWith()
+    {
+        const string Callee =
+            "func mk<s2/U>(p0: Option<D{h0}>, p3: s2/U during a3, p1: ref/i32 during a1) -> (Option<ref/i32 during h0.s>, Option<ref/i32 during a1>, Option<ref/i32 during a2>, s2/U during a3, Option<R2{z0}>, Option<Q2{z1}>)\n" +
+            "    s2 is owner or ref\n    origin h0.s outlives a1\n    origin z0.a == h0.s\n    origin z0.b == a1\n    origin z1.a == a3\n    origin z1.b == a1\n    return (.None, .Some(p1), .None, p3@move, .None, .None)\n";
+        foreach (var premise in new[] { string.Empty, "    origin x outlives y\n" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                "equal" + (premise.Length == 0 ? "-i" : "-v"),
+                $"{PairTypes}{Callee}func f<s/T>(v: s/i32 during w0, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    s is owner or ref\n{premise}    let e0: Option<D{{u0}}> = .None\n    let t = mk<s/i32>(e0, v@move, x)\n    let m: ref/i32 during u0.s = x\n    let k = func [m, t@move] () -> ref/i32 during y => m\n    return k()\n{Main}",
+                "UnprovenOriginRelation_Kd: let k = func [m, t@move] () -> ref/i32 during y => m");
+        }
+    }
+
+    // `callee` called with v, a pair layer's slot at w0, in a body whose result is at y, read by a nested body (`read`), or returned at once where that is
+    // null: accepted with `w0 outlives y` (-v), refused where t is read without it (-i); not `accepted`: -v is
+    // refused there too.
+    private static void AssertPairCallee(string form, string callee, string call, string? read, bool accepted = true)
+    {
+        var end = read is null ? "return t@move.0" : $"let k = func [t@move] () -> s/i32 during y => {read}";
+        foreach (var premise in new[] { string.Empty, "    origin w0 outlives y\n" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                form + (premise.Length == 0 ? "-i" : "-v"),
+                $"{PairTypes}{callee}func f<s/T>(v: s/i32 during w0, y: ref/i32) -> s/i32 during y\n    s is owner or ref\n{premise}    {call}\n    {end}\n{(read is null ? string.Empty : "    return k()\n")}{Main}",
+                premise.Length != 0 && accepted ? string.Empty : "UnprovenOriginRelation_Kd: " + end);
+        }
+    }
 }
