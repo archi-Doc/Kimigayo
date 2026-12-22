@@ -865,7 +865,7 @@ public sealed partial class Binding
 
         foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use, environment.Comparison))
         {
-            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition);
+            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition, row.FixedBinders);
         }
     }
 

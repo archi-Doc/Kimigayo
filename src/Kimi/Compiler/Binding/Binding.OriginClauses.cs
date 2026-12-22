@@ -175,13 +175,15 @@ public sealed partial class Binding
 
     // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
     // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
-    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), so the order of the Fields never decides a rule.
-    private static bool HoldsEqual(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true)
+    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), so the order of the Fields never decides a rule; one of
+    // cases where a binder is no borrow holds it in those alone (`fixedBinders`).
+    private static bool HoldsEqual(
+        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default)
     {
         foreach (var held in rows)
         {
             if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
-                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain))
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (held.FixedBinders == fixedBinders || held.FixedBinders.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain))
             {
                 return true;
             }
@@ -594,14 +596,15 @@ public sealed partial class Binding
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
     }
 
-    // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part.
+    // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part. A published row of cases where a binder
+    // is no borrow is no clause: it is a premise in its cases alone (HoldsInItsCases).
     private void ValidateOriginRelations(OriginDeclaration declaration)
     {
         foreach (var relation in declaration.Relations)
         {
-            if ((declaration.IsLocal && Chains(relation)) ||
+            if (!this.HoldsInItsCases(relation, relation.Syntax, default) && ((declaration.IsLocal && Chains(relation)) ||
                 !this.ProvesOriginOutlives(relation.Longer, relation.Shorter, relation.Syntax, this.formingBody) ||
-                (relation.Equality && !this.ProvesOriginOutlives(relation.Shorter, relation.Longer, relation.Syntax, this.formingBody)))
+                (relation.Equality && !this.ProvesOriginOutlives(relation.Shorter, relation.Longer, relation.Syntax, this.formingBody))))
             {
                 if (declaration.IsLocal)
                 {
