@@ -44,7 +44,7 @@ public sealed partial class Binding
     private int[] retentionSourceFirst = [];
     private int[] retentionSourceNext = [];
     private int[] retentionMarks = [];
-    private int[] retentionWholeMarks = []; // Lends', StandingBound's and Proven's marks of a position's or place's closure, beside their caller's (retentionMarks).
+    private int[] retentionWholeMarks = []; // Lends' and StandingBound's marks of a position's or place's closure, beside their caller's (retentionMarks).
     private Holding[] retentionHolding = []; // What each storage's holds met (Hold), reused.
     private bool retentionParametric; // The computation reads its callee's kept abstract Types in the callee's terms (Parametric).
     private bool retentionFilled; // An erased callee's fill keeps a row in the Abstract storage of the walk made (Storages), whose entry Written then forms.

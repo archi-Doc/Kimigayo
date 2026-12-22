@@ -172,7 +172,6 @@ public sealed partial class Binding
             this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), kept, ShownTypes.Kept), view);
             this.DeclareSignature(callee, target, inputs);
-            this.retentionDeclaring = held ?? declaring;
             environment = this.BeginRetention(use, callee, view.Premises!, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
@@ -641,7 +640,6 @@ public sealed partial class Binding
         this.retentionErased = false;
         this.retentionInstantiated.Clear();
         this.retentionDeclared.Clear();
-        this.retentionDeclaring = null;
         this.retentionApart.Clear();
         this.retentionCarried.Clear(); // CanCarryLoan's walk holds no Type past its computation (KimiLibraryShapeTest).
         this.retentionHolders.Clear();
