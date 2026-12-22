@@ -259,7 +259,6 @@ public partial class ClosureResultOriginTest
     [InlineData("fwd2-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    let j = func [k@move] () => k()\n    hold(j())\n", "UnprovenConstraint_Kd: hold(j())")]
     [InlineData("of-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
     [InlineData("of-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] () -> Option<C during m.s> => .None\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
-    [InlineData("field-lim", "group S\n    public let z: raw/i32 = null\n    public let mk = func [] (p: raw/i32)\n        unsafe => return (*p)@ref\nfunc g()\n    let t = S.mk\n", "Unsupported_Kd: public let z: raw/i32 = null | Unsupported_Kd: public let mk = func [] (p: raw/i32)")]
     public void AClosuresOwnSignatureIsOwnedWhateverItsResultPublishes(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 }

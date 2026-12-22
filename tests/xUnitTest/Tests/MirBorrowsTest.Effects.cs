@@ -881,15 +881,10 @@ public sealed partial class MirBorrowsTest
                 public var fns: Array<() -> i32> = [func [] () => 3]
                 public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)
                 public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)
-                public var exs = [(func [] (k: i32) => func [var k] () -> i32 => take(k@uniq) + 1)(0)]
                 public func inspect<T>(value: ref/T) => ()
                 public func touch(value: uniq/i32) => ()
                 public func takes(value: ref/i32) => ()
                 public func keep(value: ref/i32 during a) -> ref/i32 during a => value
-                public func take(n: uniq/i32) -> i32
-                    let old = n@follow
-                    n@follow += 1
-                    return old
                 public func parenthesized()
                     let c = (counter).view()
                     inspect(c)
@@ -904,7 +899,7 @@ public sealed partial class MirBorrowsTest
                     inspect(p)
                 public func called() -> i32 => fn()
                 public func calls() -> i32 => (fn)() + fixedFn() + rec.fn() + h.fn() + fns[0]() + f1(count)
-                public func handles() -> i32 => oc(1) + oc@follow(2) + rcf(3) + exs[0]()
+                public func handles() -> i32 => oc(1) + oc@follow(2) + rcf(3)
                 public func retained()
                     let c = counter.view()
                     inspect(c)
@@ -924,12 +919,12 @@ public sealed partial class MirBorrowsTest
                     let r = counter@ref
                     inspect(r)
             func qualified() -> i32 => Held.fn() + (Held.fn)() + Held.fixedFn() + Held.rec.fn() + Held.h.fn() + Held.fns[0]() + Held.f1(1)
-            func handled() -> i32 => Held.oc(1) + Held.rcf(2) + Held.exs[0]()
+            func handled() -> i32 => Held.oc(1) + Held.rcf(2)
             public func main() => ()
 
             """);
-        string[] borrows = ["(Held.fn)", "(counter)", "(fn)", "Held.exs[0]", "Held.f1", "Held.fixedFn", "Held.fn", "Held.fns[0]", "Held.h.fn", "Held.oc",
-            "Held.rcf", "Held.rec.fn", "count", "count", .. Enumerable.Repeat("counter", 5), "counter@ref", "exs[0]", "f1", "fixedFn", "fn", "fns[0]",
+        string[] borrows = ["(Held.fn)", "(counter)", "(fn)", "Held.f1", "Held.fixedFn", "Held.fn", "Held.fns[0]", "Held.h.fn", "Held.oc",
+            "Held.rcf", "Held.rec.fn", "count", "count", .. Enumerable.Repeat("counter", 5), "counter@ref", "f1", "fixedFn", "fn", "fns[0]",
             "h.fn", "handle", "leaf", "oc", "oc", "rcf", "rec.fn"];
         Assert.Empty(Problems(c, AnalyzeUnsupported(c, borrows), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }

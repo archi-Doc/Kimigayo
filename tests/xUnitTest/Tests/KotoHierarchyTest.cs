@@ -44,7 +44,7 @@ public class KotoHierarchyTest
 
         compilation.Kotonoha.CreateCodeContext().Parse(
             root,
-            "rootgroup A.B\n    var value = 1");
+            "rootgroup A.B\n    var value: i32 = 1");
 
         Assert.Empty(TestDiagnostics.Of(compilation));
         var groupA = Assert.IsType<GroupKoto>(root.GetOrAddDeclarationContainer("A", TokenKind.Group, default, default));
@@ -165,9 +165,9 @@ public class KotoHierarchyTest
         var root = compilation.Kotonoha.RootKoto;
         var source = """
             group Utilities
-                var before = 1
+                var before: i32 = 1
                 struct Rejected
-                    var nested = 2
+                    var nested: i32 = 2
                 func Run()
                     return
 
@@ -175,12 +175,12 @@ public class KotoHierarchyTest
                 T is Comparable
                 var value: s/T
                 group Rejected
-                    var nested = 3
+                    var nested: i32 = 3
                 func Get() -> s/T
                     return value
 
             enum Choice
-                var ignored = 4
+                var ignored: i32 = 4
 
             extension Target
                 func Ignored()
@@ -189,7 +189,7 @@ public class KotoHierarchyTest
             contract ComparableContract
                 associate A is Comparable
                 associate B is Equatable and Serializable
-                var ignored = 5
+                var ignored: i32 = 5
 
             var rootValue = 6
             """;

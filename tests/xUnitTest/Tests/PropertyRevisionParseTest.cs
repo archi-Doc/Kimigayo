@@ -85,7 +85,7 @@ public class PropertyRevisionParseTest
     [Theory]
     [InlineData("struct S\n    let item: T\n        get")]
     [InlineData("struct S\n    #Marker\n    computed item: T\n        get(self: ref/Self) -> T => make()")]
-    [InlineData("struct S\n    var item = source\n        private set")]
+    [InlineData("struct S\n    var item: T = source\n        private set")]
     [InlineData("struct S\n    public var item: T\n        private protected set\n        protected internal get")]
     [InlineData("struct S\n    var item: T\n        set(self: uniq/Self, value: T) -> () => storage = value")]
     [InlineData("struct S\n    let item: T\n        get(self: ref/Self) -> T => storage")]

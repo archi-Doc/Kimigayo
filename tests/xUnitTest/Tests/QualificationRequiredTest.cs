@@ -231,7 +231,7 @@ public class QualificationRequiredTest
     [InlineData("struct H\n    public init() => ()\nstruct T\n    public let n: i32\n    public init() => self.n = 1\nfunc f(T: ref/H) -> i32 => T.n\n", "QualificationRequired_Kd T.n")]
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\nfunc a() -> i32 => T.n\n", "QualificationRequired_Kd T.n")]
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\nfunc b(T: ref/H) -> i32 => T.n\n", "QualificationRequired_Kd T.n")]
-    [InlineData("struct T\n    var a = T.b\n    static var b = 1\n", "MisplacedSyntax_Kd static; QualificationRequired_Kd T.b")]
+    [InlineData("struct T\n    var a: i32 = T.b\n    static var b: i32 = 1\n", "MisplacedSyntax_Kd static; QualificationRequired_Kd T.b")]
     [InlineData(ContainerNestingTest.ReaderPlain + "func f<T>(T: ref/Plain) -> i32\n    T is Reader\n    return T.size\n", "QualificationRequired_Kd T.size")]
     [InlineData(ContainerNestingTest.ReaderPlain + "func f<T>() -> i32\n    T is Reader\n    T is Sized\n    return T.size\n", "QualificationRequired_Kd T.size")]
     public void AnInstanceMemberReachedByATypePathRequiresAReceiver(string source, string records)
