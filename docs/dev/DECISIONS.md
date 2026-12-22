@@ -8457,6 +8457,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
 - **BU-196 A solve's bound carries the Semantics cases it is required in (PLAN G809)** (2026-11-13; Front, Binding; Major with
   design reviews 1-3, implementation review ACCEPT WITH NOTES; the Middle's C-299 consent; the owner's O-233 (C)) SPEC 15.6.5; for
   comparisons SPEC 15.3.6's sentence and 15.3.7; for calls SPEC 8.15.2, with the limit of PLAN G834.
+  The reading for comparisons, one candidate for all cases, no longer holds in SPEC (the owner's O-1104 (B), 12-22: a comparison is
+  solved in each admitted case); the code follows with PLAN G2962.
   - Each `OriginInference.Bounds` entry has a `Condition`: the pair binders that are borrows in every case of the entry, written by
     `CollectOriginInference` with the walk's reader (`SlotCondition` at `OriginInference.Use`, the solve's one source of its use), 0
     for every other bound. A bound required again exists in the union of its case sets: an entry whose binders are among the new
@@ -33017,8 +33019,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     MIR through it, CheckCaseBound), and it is the one caller of Of(int). One scope for every reader: an enclosing scope's numbers are a
     prefix of an inner one's, and a member's clause that narrows its Type's binder changes no number.
   - **Moment.** While clausesBindable is false (from ResetPass to BindDeclarations' write after BindConstraints) RetainLayerOutlives forms
-    no row: it appends to a pass list (deferredLayers) that FormDeferredLayers forms right after that write, and a selection query's
-    rollback truncates it beside its obligations. PairSlotCondition while clausesBindable is false is InternalInvariant_Kd. Both readers
+    no row: it appends to a pass list (deferredLayers) that FormDeferredLayers forms right after that write, and a selection query
+    appends none (R7-M560). PairSlotCondition while clausesBindable is false is InternalInvariant_Kd. Both readers
     join R7-N2d's set, removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger; a later stage delay goes to the owner then).
   - **InBody** renumbers nothing: it returns its Condition after one test, the Condition within EveryBorrow of the body's root.
   - **Reason.** An index made a mixing binder after 64 one-case binders lose its bit (R7-M295's Reason), and a number taken in the
@@ -33607,6 +33609,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** a channel through the proof's verdict (cached, in solved terms, across four caches); the conditions as bounds of the solve (the owner's O-831); the located limit where two
     conditional paths hold (it takes valid programs of dev; O-829 (D) needs no more code); owing a family's clause at the use (it loses k/fam-v, a valid program; near, light and grid did not show it); walking a binding as stored (a parent's path published nothing: the reviewer's F1, native); owing the Constraints of a container or of a constructor's Type now (four valid programs of dev
     need the assumption that comes with the second commit: as-own-v, as-fld-v, as-ctor-v, base-v).
+  - Amended by DECISIONS R7-M545 (2026-12-22): the conditions of a Contract reference and the path of an ancestor.
 
 - **R7-M391 Who asks a question about an anonymous function's value, when, and over which candidate** (Q-1287, D-1936, 2026-12-16; Front, Binding, A5's meet law; `artifacts/units/g2245/`; PLAN G2245, G2297, G2312; SPEC 7.7.1, 7.7.2, 7.7.4, 8.3.3, 15.2.3, 15.3.6, 15.6.1, 15.6.5; amends R7-O2 A1+A2, R7-M89, R7-M333).
   - **(a) Who: the body that evaluates the literal.** Creating the value evaluates its captures in the body around the literal, so that body owes what the value must satisfy; the literal's inputs, result and captured Types are premises at the nodes of its own body alone. An erasure's environment was judged in the literal's own scope, so the literal's input could prove it Owned: a native dangling read. `EvaluatedAt(node)` (the capability engine, beside `JudgedAt`) is a literal's parent, any other node itself; `ProveCopy` and `ProveOwned` by node read the scope there: an erasure's environment, a capture's Copy (a bare entry's and an omitted list's) and the Closure's own Copy. `Prove(constraint, node)`, `ProveSealed` and `ProvePrimitiveInteger` still read the literal's scope: each asks inside.
@@ -34269,6 +34272,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     Type (K decides whether this needs the owner's word).
   - **Supersedes O-360 (a) / BU-231 in part** (O-840 (A); 13.6 F4): the call of `n: u64`'s requirement reads the instantiated
     signature, so a `W` of `u64` retains no Origin (RetentionTest EveryBinding rows 1584/1585: an empty record).
+  - Amended by DECISIONS R7-M545 (2026-12-22): the conditions of a Contract reference and the path of an ancestor.
 - **R7-M416 An inferred construction's Type arguments bound its Origins, and every call proves what a held Function Type stores**
   (Q-1315, D-1965, 2026-12-17; Front, Binding; O-746 family sweeps; Major, an acceptance mover; class 1 with native leaks (G269 (C) part
   C-a, G2056) and class 3 (G2143, G2271); the owner's O-802 (A); M o757 ruling 44; `artifacts/units/g269c/`: `sweep.md`, `ca/ctor.md`,
@@ -40577,6 +40581,42 @@ current plan's prefix (R7-M* during R7).
     `Keeps` has the answer too. `s-put-i`, `s-putn-i` (91 at O0 and O2) are the kin of `g2612/p/pt-ok-i`, with a view or without one.
     Runtime Contract Views are no Sealed Targets either; when they can be formed, `Layer`'s one test must say so, and every reader
     follows.
+- **R7-M545 A conformance publishes the conditions of its Contract reference, and an ancestor is proven by the child's own path** (Q-1432,
+  2026-12-22; Back, Binding; PLAN G2242 (7), its first unit, G2716; `artifacts/units/g2242/seven/`; SPEC 8.4.3, 8.6.1, 8.8.3, 8.9.2,
+  15.6.1, 15.6.4; the owner's O-833 (A))
+  - **Defect (class 1, native; safe code only).** `contract Kid : Pi, Mark<ref/Self.(Pi).E during static>` at a Type whose E is `ref/i32
+    during a` needs `a outlives static`; the row was formed on the Contract and dropped, and no use owed it (91 for 7 at O0 and O2).
+  - **Rule.** (1) The column of a declared path (`BoundConformancePath.OriginConditions`) holds, beside the conditions of its bindings,
+    those of the parts of its Contract reference read at the conforming Type (`ReferenceOf`): every part of a reference that a refinement
+    entails, and a part that names an associated projection of one that the path's own clause writes, in whatever order the clauses stand.
+    (2) What an atom supplies (`SupplyPremises`) holds its ancestors' atoms, so a use of the child owes the parents' conditions. (3) A
+    call's evidence is asked with the call's whole solution (`solution.Pairs`), its per-call Origins included. (4) A record that assumes a
+    conformance's conditions (R7-M415) assumes for an ancestor only the conditions of the paths that the child's own clauses entail
+    (`RootPath`), never those of a clause that names the ancestor itself: `V is Tg` proves Tg's ancestor by Tg's path (SPEC 8.9.2), so
+    what only the other clause needs is no premise.
+  - **Rejected:** publishing for entailed references alone (the order `Self is Mark<..>`, `Self is Kid` reopened the leak: nine programs,
+    91); the union of every path of the ancestor (R7-M415's cost, which would have refused four valid programs that dev accepts).
+  - **Temporary, until PLAN G2242's second commit:** a part that the clause writes without a projection is judged at the clause; a row
+    over an abstract Type or a per-call Origin, a pair layer and the container of a reference are not published.
+- **R7-M575 G2967: a synthesized member's Symbol carries the condition of the member it is made for** (Middle, 2026-12-22; closes PLAN G2967; class 1, a native
+  dangling read; `artifacts/units/region-solution/t1/build/{gen_cp,gen_oal}.py`; SPEC 8.8.2, 8.3.3, 11.3, 15.3.6.)
+  - **Cause:** a computed Property's access is a call of its accessor, a function that Binding forms for the Property. The Property's condition (`Self is C when T is Owned`)
+    was proven where its name was bound, and that proof reads a `var`'s region by the bounds recorded so far. RequireCallVerdicts asks every call again once the body is
+    bound (R7-M391 (b)), by the callee Symbol's `ConditionalDeclaration`; the accessor's Symbol had none, so a later `b = n` was never seen.
+  - **Rule:** `AccessorFunction`, the one place that forms an accessor's Symbol, gives it the Property's `ConditionalDeclaration`. StepFiveConjunction then asks the condition as for a
+    conditional function, at the access, with the same record. No reader changes.
+  - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
+    conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
+  - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
+- **R7-M560 A demanded header's rows are its declaration's; a selection query forms none** (Front, 2026-12-22; Q-1455; PLAN G2945; class 1, native in safe code since 6214895223 (BU-267); an acceptance mover) SPEC 10.1, 11.6, 15.6.1.
+  - **Rule.** A row belongs to the declaration that is being bound, and a selection query is none: it forms no row, so it cuts none at its end. A header that a query's judgment demands (`RequestCapability`, `DemandStoredHeaders`: Copy or Owned of a Type that contains another inferred Property) is a declaration of its own: `BindHeader` sets the judge aside, so no query is open while it binds.
+  - **Cause.** `EndSelectionQuery` cut `obligations` and `deferredLayers` back to the query's mark, the demanded header's rows included. That header is Done and never binds again, so its Origin relations, Type clauses, Type roles and pair applications were judged by nobody, in one order of the declarations alone: with the demanded struct declared first the program was refused.
+  - **Form.** `SuspendJudge`/`ResumeJudge` (`JudgeState`) own what a selection holds between its steps, for both a query and a demanded header; the inference counters stay the query's. `BindHeader` also sets aside `candidateTrials` (the header's fits record, `RecordsFacts`) with `resolutionWork` and `resolutionLimited` (its resolutions count their own). These three are not in `JudgeState`: a nested query counts toward its outermost resolution (SPEC 10.6), and restoring the count at its end would lift the limit.
+  - **Invariant.** `querying` says whether a query is open. Each door of the rows asserts that none is (`AddObligation`, with `ownAtomRows` behind it, and `RetainLayerOutlives`). A later list of rows behind a door needs no mark and no cut.
+  - **Evidence.** A census of the doors: asked 0 times while a query is open, over the whole test project (94,175 queries, 1,868,594 rows asked) and 1,859 programs of the unit and of the standing list; the control, `BindHeader` leaving the query open, is seen in 175 of 1,260 programs.
+  - **Not covered:** the comparison's state (`comparisonFacts`, `comparisonRoot`, `fitLeavesRows`), a slot solver's (`ResolveLocalResultOrigins`) and the proof scopes (`proofNesting`, `proofScopes`, `proofSite`, `frameEpoch`). By reading, none of them loses a relation while only Copy and Owned demand a header; the proof scopes give a wrong record (PLAN G2975's row). RS-F9b P2 was to take them and has ended: when a stored Property states its Type (PLAN G2975), no header demanded so binds an initializer.
+  - **Rejected.** One more saved count per list: the state that is forgotten next time. Removing only the rows whose use lies in the query's call: a decision by syntax. Moving the header's rows below the mark: the marks of nested queries stand on the stack. A silent return at the door: it hides a broken contract; without it a row formed there stays, which can refuse a program and never accept one.
+  - **Amends** R7-M348's "Moment" (below) and BU-252's owner of the saved state, which is `SuspendJudge` now.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
