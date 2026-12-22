@@ -256,7 +256,7 @@
 
   + Name="InvalidCompileTimeCondition_Kd"
     Category="Language"
-    Message="This expression is outside the compile-time Condition grammar (integer literals must fit i64)"
+    Message="This expression is not allowed in a compile-time Condition (integer literals must fit i64)"
 
   + Name="InvalidCompileTimeSetting_Kd"
     Category="Input"

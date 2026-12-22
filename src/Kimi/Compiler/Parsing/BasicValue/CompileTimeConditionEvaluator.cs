@@ -120,12 +120,33 @@ internal static class CompileTimeConditionEvaluator
                     return Fail(node, ref cause);
                 }
 
+                if ((UnlistedValue(equality.Left, equality.Right) ?? UnlistedValue(equality.Right, equality.Left)) is { } unlisted)
+                {
+                    return Fail(unlisted, ref cause);
+                }
+
                 value = new(equality.Akind == KotoKind.EqualsEquals ? leftValue == rightValue : leftValue != rightValue);
                 return true;
 
             default:
                 return Invalid(node, ref cause);
         }
+    }
+
+    // SPEC 19.2.1: a string literal compared with os or arch is one of the values listed for it, whatever the target. Gives the literal
+    // that is not, reported.
+    private static Koto? UnlistedValue(Koto name, Koto value)
+    {
+        if (KotoHelper.UnwrapParentheses(name) is not IdentifierNameKoto identifier ||
+            KotoHelper.UnwrapParentheses(value) is not StringLiteralKoto text ||
+            Compilation.ListedValues(identifier.IdentifierName) is not { } listed || listed.Contains(text.Literal))
+        {
+            return null;
+        }
+
+        text.AddDiagnostic(
+            DiagnosticCode.InvalidCompileTimeCondition_Kd, note: $"'{identifier.IdentifierName}' is one of \"{string.Join("\", \"", listed)}\"");
+        return text;
     }
 
     private static bool Invalid(Koto node, ref Koto? cause)
