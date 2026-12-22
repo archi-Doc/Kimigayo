@@ -112,6 +112,11 @@ public sealed partial class Binding
         return use.Parent is MemberAccessKoto path && ReferenceEquals(path.Left, use);
     }
 
+    // SPEC 15.6.1: whether the written Type `use` of a body stands in an expression, whose nodes each owe what they form, and in no signature's
+    // part and no local's annotation, which the signature and the declaration form whole.
+    private static bool StandsInExpression(Koto use, in TypeBindingContext context)
+        => context.Position is not (TypePosition.Parameter or TypePosition.Result) && AnnotatedLocal(use) is null;
+
     // The local whose annotation, not its initializer, holds the written Type `use`, a nested signature's included.
     private static VariableKoto? AnnotatedLocal(Koto use)
         => OriginOwner(use) is VariableKoto { TypeKoto: { } annotation } local and not PropertyKoto && IsWithin(use, annotation) ? local : null;
@@ -308,13 +313,21 @@ public sealed partial class Binding
             // SPEC 6.1.3, 15.3.3, 15.6.1: a written Type in a body's expression (a Type argument, a conversion's or a test's target) is
             // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
             // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
-            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A local's annotation
+            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject), except a projection, which
+            // owes at its own node wherever it stands (BindAssociatedProjection). A local's annotation
             // and a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type,
             // which holds no argument of a subject that a projection drops, and a signature's input is its premise.
             if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
-                context.Position is not (TypePosition.Parameter or TypePosition.Result) && AnnotatedLocal(use) is null)
+                StandsInExpression(use, context))
             {
-                this.FormWrittenClauses(target, use);
+                if (context.Projected)
+                {
+                    this.FormProjectedClauses(target, use);
+                }
+                else
+                {
+                    this.FormWrittenClauses(target, use);
+                }
             }
         }
 

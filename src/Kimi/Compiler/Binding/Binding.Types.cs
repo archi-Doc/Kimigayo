@@ -76,11 +76,11 @@ public sealed partial class Binding
     // SPEC 8.2.1, 8.2.3 (PLAN G202, G327): a subject, a Constraint's or a projection's receiver, names its Type. A pair target's bare name
     // there is the abstract Type itself, no standalone value-Type use (SPEC 8.1.1), so it adds no role obligation; any other subject, a
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
-    private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope)
+    private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope, TypeBindingContext context)
     {
         if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null)
         {
-            return this.BindType(syntax, scope);
+            return this.BindType(syntax, scope, context);
         }
 
         HirTables.WriteSymbol(syntax, symbol);
@@ -457,7 +457,7 @@ public sealed partial class Binding
         var symbol = head.Symbol;
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)
         {
-            return this.BindAssociatedProjection(projection, scope, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
+            return this.BindAssociatedProjection(projection, scope, context, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
         }
 
         AssociatedSearch search = default;

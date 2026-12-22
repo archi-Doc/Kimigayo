@@ -376,10 +376,25 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.2.3, 15.6.1 (PLAN G3020): the projection that a path writes, as a Type of its own (BindNamedType), a member's or a Case's qualifier
+    // (Member) or a constructor's (ConstructorMember). In a body's expression this node owes every clause of the Type it resolves to: no
+    // node writes that Type's parts, and a Case without a payload has no call that would ask them. A family's application owes at the
+    // application (FormApplicationRows), and a projection that stands in another is not held by the Type that this one resolves to.
+    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, in TypeBindingContext context, out Koto? recorded)
+    {
+        var projected = this.FormAssociatedProjection(syntax, scope, out recorded);
+        if (projected is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(syntax, context))
+        {
+            this.AddTypeClauseObligations(projected, syntax);
+        }
+
+        return projected;
+    }
+
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
     // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, an ambiguity, the limit's refusal), another
     // node it rests on (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
-    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
+    private BoundType? FormAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
         recorded = null;
         if (TypeSpelling(syntax.Right) is not { } name)
@@ -424,7 +439,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var type = this.SubjectType(receiver, receiverSymbol, scope);
+        var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
             recorded = type is null ? receiver : null; // The receiver's BindType failed there.
@@ -483,7 +498,7 @@ public sealed partial class Binding
         }
 
         this.SupplyUse(type, evidence, scope, syntax);
-        this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormWrittenClauses(subject, site)); // The subject, which the projection's Type does not hold.
+        this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormProjectedClauses(subject, site)); // The subject, which the projection's Type does not hold.
         if (this.formingBody.IsBody && this.publishesConditions)
         {
             var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
@@ -502,7 +517,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.1: a projection's Type, an associated Type identified by its receiver and its declaring Contract reference: the one identity
-    // the former (BindAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.
+    // the former (FormAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.
     private BoundType ProjectionIdentity(BoundType type, BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
         => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, this.ProjectionContract(associated, reference ?? qualifier)]);
 
