@@ -141,6 +141,7 @@ public class SpecializationBindingTest
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(x: View<i32>{c}, y: ref/i32, d: i32) -> i32 => 0")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: owner/View<T>{c}, d: T) -> i32 => 0\nspecialize func w<i32>(x: View<i32>{c}, d: i32) -> i32 => 0")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc m<s/T>(k: s/T, x: s/(View<i32>{c})) -> i32\n    s is owner or ref\n    return 0\nspecialize func m<owner/i32>(k: owner/i32, x: View<i32>{c}) -> i32 => 0")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32> during c, y: View<i32> during c, d: T) -> i32 => 0\nspecialize func w<i32>(x: View<i32> during w.s, y: View<i32>{w}, d: i32) -> i32 => 0")] // O-988 (A): `{w}` selects the Origin that the original calls c.
     public void RestatedFunctionTypesInheritTheOriginalContract(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -149,7 +150,7 @@ public class SpecializationBindingTest
     }
 
     // A set written in the restated signature is the header's (SPEC 15.3.4), so it states another contract than an omitted per-call Origin; a set
-    // in any position is inherited under the original's name for it (SPEC 8.13.2), so another name is another contract too.
+    // that the original names is inherited under that name at that place alone (SPEC 8.13.2), so a renamed or moved one is another contract too.
     [Theory]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>{c}, d: i32) -> i32 => 0")]
     [InlineData("func each<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func each<ref/i32>(f: (ref/i32 during q) -> ref/i32 during q, x: ref/i32) -> ref/i32 => f(x)")]
@@ -160,6 +161,7 @@ public class SpecializationBindingTest
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, z: View<i32>{e}, d: T) -> i32 => 0\nspecialize func w<i32>(x: View<i32>{c}, z: View<i32>{c}, d: i32) -> i32 => 0")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(x: View<i32>{e}, y: ref/i32, d: i32) -> i32 => 0")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc m<s/T>(k: s/T, x: s/(View<i32>{c})) -> i32\n    s is owner or ref\n    return 0\nspecialize func m<owner/i32>(k: owner/i32, x: View<i32>{e}) -> i32 => 0")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(x: View<i32>{c}, y: View<i32>, d: T) -> i32 => 0\nspecialize func w<i32>(x: View<i32>, y: View<i32>{c}, d: i32) -> i32 => 0")]
     public void RestatedFunctionTypesKeepTheOriginalContract(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

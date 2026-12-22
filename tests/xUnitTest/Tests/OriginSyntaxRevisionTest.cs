@@ -45,7 +45,7 @@ public class OriginSyntaxRevisionTest
     [InlineData("func identity(value: View<i32>{v}) -> View<i32>{r}\n    origin r.source == v.source\n    return value@move", true)]
     [InlineData("func inspect(callback: (View<i32>) -> ()) => ()", false)]
     [InlineData("func inspect(callback: (View<i32>{c}) -> (), value: View<i32>)\n    origin c.source == value.source\n    ()", true)]
-    [InlineData("func inspect(value: ref/ref/i32) => ()", false)]
+    [InlineData("func inspect(value: ref/ref/i32) => ()", true)] // An input's nested layer has an Origin of its own (SPEC 15.4.2).
     [InlineData("func inspect(value: ref/(ref/i32 during a)) => ()", true)]
     [InlineData("func empty<T>(value: T) -> View<i32> => $abort(\"unreachable\")", false)]
     [InlineData("func empty<T>(value: T) -> View<i32>\n    T is Owned\n    $abort(\"unreachable\")", true)]

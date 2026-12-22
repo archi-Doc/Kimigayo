@@ -92,13 +92,13 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(true, true)]
     public void AFailedCandidateSignatureExplainsTheDependentCall(bool reversed, bool differentTag)
     {
-        const string Broken = "func f(x: Option<ref/i32>, y: i32) -> i32 => 1\n";
+        const string Broken = "func f(x: Option<ref/i32 during nosuch.at>, y: i32) -> i32 => 1\n"; // An Origin that names nothing.
         var valid = $"func f(x: Option<ref/i32 during static>, y: {(differentTag ? "i64" : "i32")}) -> i32 => 3\n";
         var source = (reversed ? valid + Broken : Broken + valid) +
             "func g(p: ref/i32) -> i32 => f(.Some(p), 1)\npublic func main() -> () => ()\n";
         var result = DiagnosticCorpus.Check(source);
         Assert.False(result.Accepted);
-        Assert.Equal(nameof(DiagnosticCode.MissingOriginBinding_Kd), Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(nameof(DiagnosticCode.InvalidOriginBinding_Kd), Assert.Single(result.Diagnostics).Code);
         var repaired = source.Replace(Broken, string.Empty, StringComparison.Ordinal).Replace("g(p: ref/i32)", "g(p: ref/i32 during static)", StringComparison.Ordinal);
         Assert.True(DiagnosticCorpus.Check(repaired).Accepted);
     }
@@ -663,16 +663,16 @@ public partial class ApplicabilityChainRegressionTest
     [Fact]
     public void TheFailedDeclarationRecordReachesEveryOutputAndKeepsIndependentErrors()
     {
-        const string Source = "func f(x: Option<ref/i32>, y: i32) -> i32 => 1\nfunc f(x: Option<ref/i32 during static>, y: i32) -> i32 => 3\n" +
+        const string Source = "func f(x: Option<ref/i32 during nosuch.at>, y: i32) -> i32 => 1\nfunc f(x: Option<ref/i32 during static>, y: i32) -> i32 => 3\n" +
             "func g(p: ref/i32) -> i32 => f(.Some(p), 1)\npublic func main() -> ()\n    let x = missing";
         var check = DiagnosticCorpus.Check(Source);
-        Assert.Equal([nameof(DiagnosticCode.MissingOriginBinding_Kd), nameof(DiagnosticCode.UnresolvedBinding_Kd)], check.Diagnostics.Select(x => x.Code));
+        Assert.Equal([nameof(DiagnosticCode.InvalidOriginBinding_Kd), nameof(DiagnosticCode.UnresolvedBinding_Kd)], check.Diagnostics.Select(x => x.Code));
         var declaration = check.Diagnostics[0];
-        Assert.Equal("ref/i32", Source.Substring(declaration.Span!.Value.Start, declaration.Span.Value.Length));
+        Assert.Equal("nosuch.at", Source.Substring(declaration.Span!.Value.Start, declaration.Span.Value.Length));
         var result = new DiagnosticResult(check.Diagnostics, check.Sources);
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(result, string.Empty);
-        Assert.Contains("MissingOriginBinding_Kd", console.Text, StringComparison.Ordinal);
+        Assert.Contains("InvalidOriginBinding_Kd", console.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("UnprovenConstraint_Kd", console.Text, StringComparison.Ordinal);
         var identity = SourceIdentity.FromPath(check.Sources[declaration.Source].Path);
         foreach (var related in new[] { false, true })
