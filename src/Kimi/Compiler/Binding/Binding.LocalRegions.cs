@@ -2995,9 +2995,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6's table (PLAN G1504): whether the case variable at `set`, of `variable`, reads its lower bounds in its case
-    // (ReadsLowerBounds): its members' positions there joined (CasePosition), and whether an upper bound of the set is present there
-    // (CaseBounds: the bounds CaseValue meets, so exactly where CaseValue gives a candidate). The one answer of every reader of a region's
-    // direction, once per set; it reads rows only, never a candidate.
+    // (ReadsLowerBounds): its members' positions there joined (CasePosition), and whether it uses its upper bounds there (UsesUppers). The one
+    // answer of every reader of a region's direction, once per set; it reads rows only, and whether they give a candidate, never a candidate.
     private bool CaseLowers(int set, int variable, Koto? body)
     {
         if (this.caseSets[set].Lowers is { } known)
@@ -3010,11 +3009,35 @@ public sealed partial class Binding
         if (lowers && run.Uppers)
         {
             var at = this.CasePosition(set);
-            lowers = ReadsLowerBounds(at, at is OriginVariance.Invariant or OriginVariance.Unused && this.CaseBounds(set, variable, body).Count != 0);
+            lowers = ReadsLowerBounds(at, at is OriginVariance.Invariant or OriginVariance.Unused && this.UsesUppers(set, variable, body));
         }
 
         this.caseSets[set] = this.caseSets[set] with { Lowers = lowers };
         return lowers;
+    }
+
+    // SPEC 15.3.6 ("an invariant one uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate"; "No candidate":
+    // "read as what the row forms from them as recorded"): whether the case variable at `set`, which may read either side, reads its upper bounds: it has
+    // some there, and they give it a candidate (HasUpperCandidate of a member), or its lower bounds give it none either.
+    private bool UsesUppers(int set, int variable, Koto? body)
+    {
+        if (this.CaseBounds(set, variable, body).Count == 0)
+        {
+            return false;
+        }
+
+        var lower = false;
+        for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
+        {
+            if (this.HasUpperCandidate(this.caseSets[k].Member, this.caseSets[k].Borrows))
+            {
+                return true;
+            }
+
+            lower |= this.HasCandidateBy(this.caseSets[k].Member, true, this.caseSets[k].Borrows);
+        }
+
+        return !lower;
     }
 
     // SPEC 15.3.6 ("counted in each Semantics case"): the position of the case variable at `set` in its case: its members' joined (RegionRow.At).

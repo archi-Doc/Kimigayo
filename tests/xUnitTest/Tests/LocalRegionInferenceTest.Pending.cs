@@ -42,6 +42,17 @@ public partial class LocalRegionInferenceTest
     public void ALetSlotThatReadsAnOwnVarRegionClosesAtItsBodysEnd(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, SlotOwners + program + "public func main() => ()\n", records);
 
+    // SPEC 15.3.6 ("an invariant one uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate"): a region with
+    // upper bounds that give it no candidate (u, a `.None` local's) reads its lower ones (PLAN G2973, R7-M578; fail first: each row). Labels: blind, V 0.86
+    // and 0.87, I 0.86 and 0.82 (`artifacts/units/f-blind-1225ag`: b35, b30, b01, b09), without what their functions do not use.
+    [Theory]
+    [InlineData("case-let-up-v", "func f<s/T>(q0: s/T, a1: ref/i32) -> i32\n    s is owner or ref\n    let b: Option<D{u}> = .None\n    var m0: Option<I{m}> = .None\n    let gs: Option<s/(ref/i32 during u.s) during m.s> = .None\n    let g0: Option<ref/(ref/i32 during m.s) during a1> = .None\n    let d = func [m0@move] (w: ref/i32 during a1) -> ref/i32 during m.s => w\n    return 0\n", "")]
+    [InlineData("inv-early-up-v", "func f(a1: ref/i32) -> i32\n    let b: Option<D{u}> = .None\n    var m0: Option<I{m}> = .None\n    let g0: Option<ref/(ref/i32 during u.s) during m.s> = .None\n    let g1: Option<ref/(ref/i32 during m.s) during a1> = .None\n    let d = func [m0@move] (w: ref/i32 during a1) -> ref/i32 during m.s => w\n    return 0\n", "")]
+    [InlineData("side-let-um-i", "func f(a1: ref/i32) -> i32\n    var m0: Option<I{m}> = .None\n    let b: Option<D{u}> = .None\n    let g0: Option<ref/(ref/i32 during u.s) during m.s> = .None\n    let g1: Option<ref/(ref/i32 during m.s) during a1> = .None\n    let d = func [b@move, m0@move] (w: ref/i32 during u.s) -> ref/i32 during m.s => w\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [b@move, m0@move] (w: ref/i32 during u.s) -> ref/i32 during m.s => w")]
+    [InlineData("xmu-let-xq-i", "func f(q: ref/i32, z: ref/i32) -> i32\n    origin q outlives z\n    let h: (Option<D{x}>, Option<D{u}>, Option<I{m}>, Option<D{y}>, Option<ref/(ref/i32 during u.s) during x.s>) = (.None, .None, .None, .None, .None)\n        origin q outlives x.s\n        origin m.s outlives u.s\n        origin y.s outlives m.s\n        origin m.s outlives z\n    let d = func [h@move] (w: ref/i32 during x.s) -> ref/i32 during q => w\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref/i32 during x.s) -> ref/i32 during q => w")]
+    public void AnInvariantRegionReadsItsLowerBoundsWhereItsUpperOnesGiveNoCandidate(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, SlotOwners + "struct I {s}\n    public let call: (ref/i32 during s) -> ref/i32 during s\n    public init(call: (ref/i32 during s) -> ref/i32 during s) => self.call = call@move\n" + program + "public func main() => ()\n", records);
+
     // SPEC 15.3.6, 15.6.5 (RS-4b c3b; the owner's O-799 (P)): a close reads the candidate of an own `var` region on a reading cycle of its
     // own, r.s over (z.s and t2) and z.s over (r.s and t), through the region table (InTurn), whose rows are the close's at each of its steps. z.s
     // also outlives (p and q), so r.s is t2, w.s and v.s too: valid at t2, invalid at p, which t2 does not outlive; also with the cycle's last
