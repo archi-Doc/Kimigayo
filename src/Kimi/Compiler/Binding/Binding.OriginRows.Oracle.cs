@@ -302,7 +302,7 @@ public sealed partial class Binding
         }
 
         // A reading's entries, entries[start..]: some is present under `k`, and each outlives the target under `k` joined with its own
-        // Condition ((s2); SPEC 15.6.5), or, for one case, each present there; none present no answer. With `any` (a region reading its lower
+        // Condition ((s2); SPEC 15.6.5), or, for one case, each present there (RegionEntry.StandsFrom); none present no answer. With `any` (a region reading its lower
         // bounds, which outlives each entry) one that does is enough, one absent in the one case none. The range is removed on every exit.
         private bool EntriesOutlive(int start, BorrowPattern k, bool inTurn, bool any)
         {
@@ -311,7 +311,7 @@ public sealed partial class Binding
             for (var i = start; all && i < end; i++)
             {
                 var (origin, at) = this.entries[i];
-                all = this.OutlivesWhere(origin, at, k, inTurn, !any);
+                all = this.entries[i].StandsFrom(k) ? this.OutlivesWhere(origin, at, k, inTurn, !any) : !any; // no entry of a case where it is absent
                 if (any && all)
                 {
                     Debug.Assert((this.entries[i].Absent & (k | CaseSet(k, this.fixedBinders).Free)).IsNone, "A lower reading's entry proved a relation over cases where it does not stand (InternalInvariant; RS-7f c2, S-presence S-p3).");
