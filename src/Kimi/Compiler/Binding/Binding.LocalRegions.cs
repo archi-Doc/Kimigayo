@@ -785,7 +785,7 @@ public sealed partial class Binding
         // SPEC 15.8.2, 15.3.6 (RS-7f c2): whether `part`, at a contravariant position, stands in the case whose borrows are `borrows` though its
         // declaration fixed an entry in another one (LocalRegion.Published): here it is its sources, and a larger case may give it its own value.
         bool StandsBelowItsValue(BoundOrigin part, BorrowPattern borrows)
-            => position.At == OriginVariance.Contravariant && this.Region(part) is { Published.IsEmpty: false, Value: null } && this.StandsIn(part, borrows, body);
+            => position.At == OriginVariance.Contravariant && CasedValue(this.Region(part)) && this.StandsIn(part, borrows, body);
 
         // Whether `value`, `part`'s sources where it stands, is what the position may publish in each larger case too: the same Origin where the part
         // stands there, else one that outlives the part's own value there, which is all that a contravariant position asks of an argument.

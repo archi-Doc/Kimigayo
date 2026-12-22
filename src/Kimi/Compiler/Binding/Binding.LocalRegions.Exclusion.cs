@@ -207,11 +207,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: whether `bound`, one whole bound of a variable formed at `former` in `body`, takes no part in that variable's candidate:
-    // each of its atoms (1) has no candidate (Candidateless), (2) is formed by a `let` declaration (FormingPart; RawPart: a `var` one that is
+    // each of its atoms (1) has no candidate (Candidateless), or is a slot whose declaration fixed it to nothing or only to regions of `let`
+    // locals without one, in every case (GivesNoOrigin), (2) is formed by a `let` declaration (FormingPart; RawPart: a `var` one that is
     // read so; an anonymous function's result: the function) that the one `former` belongs to (DeclarationOf; with none, `former` itself) is or precedes and (3) reaches
     // nothing: for a variable of an earlier declaration, by every bound the body's relations give the local's region it is (ReachesNothing);
-    // else by its own row, which (1) read: a slot with a value in some case reaches there what that value is, and is "excluded by this rule
-    // in no case", while (1) also holds where it has none in some case only.
+    // else by its own row, which (1) read.
     private bool TakesNoPart(BoundOrigin bound, Koto former, ExecutableBody body)
     {
         for (var i = 0; bound.Kind == OriginKind.Intersection && i < bound.Operands.Count; i++)
@@ -224,14 +224,42 @@ public sealed partial class Binding
 
         // SPEC 15.8.2: an Origin without a candidate that an anonymous function's body forms "gives the published Origin no bound".
         var function = former is FunctionKoto { IsAnonymous: true };
-        if (bound.Kind == OriginKind.Intersection || !this.Candidateless(bound, body, null) || (function ? former : this.RawPart(bound) ?? FormingPart(bound)) is not { } part)
+        var none = SlotRegion(bound) && !IsMutableDeclaration(bound.Binder) && this.Region(bound) is { FixedBy: RegionFixing.Declaration }
+            ? this.GivesNoOrigin(bound, body)
+            : this.Candidateless(bound, body, null);
+        if (bound.Kind == OriginKind.Intersection || !none || (function ? former : this.RawPart(bound) ?? FormingPart(bound)) is not { } part)
         {
             return bound.Kind == OriginKind.Intersection;
         }
 
         var declaration = function ? former : DeclarationOf(former);
-        return ReferenceEquals(declaration, part) ? !CasedValue(this.Region(bound))
-            : (declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body);
+        return ReferenceEquals(declaration, part) ||
+            ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
+    }
+
+    // SPEC 15.3.6: TakesNoPart for `bound` as its relation names it and `read`, what `body` reads there: a slot that its declaration fixed as
+    // another region is a variable too, of its own declaration, and is asked as one. A relation recorded on that other region itself names no
+    // slot (a `var` region's bound, a lower one): there the region stays a bound, a valid program lost at worst.
+    private bool TakesNoPart(BoundOrigin bound, BoundOrigin read, Koto former, ExecutableBody body)
+        => this.TakesNoPart(read, former, body) || (this.ResolveReceiver(this.CompletedOrigin(bound)) is var slot && !ReferenceEquals(slot, read) &&
+            SlotRegion(slot) && this.TakesNoPart(slot, former, body));
+
+    // SPEC 15.3.6 ("in every admitted Semantics case ... reach nothing, or only regions of `let` locals without a candidate"): whether `slot`,
+    // which its `let` declaration fixed, reaches no Origin by its own row: in each case of its definition (VaryingBinders) its body reads it as
+    // itself, as such a region or as a meet of them, each standing in `body` (EachStands). An Origin in one case is "excluded in no case".
+    private bool GivesNoOrigin(BoundOrigin slot, ExecutableBody body)
+    {
+        var every = this.Region(slot)!.Published.IsEmpty ? BorrowPattern.None : this.VaryingBinders(Definition(slot.Binder!)) ?? BorrowPattern.None;
+        var borrows = BorrowPattern.None;
+        while (this.EachStands(this.ReadTarget(slot, this.RegionBody(slot), borrows), body, borrows))
+        {
+            if ((borrows = borrows.Next(every)).IsNone)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.3.6 (the owner's O-1048 (D′); M's ruling 12-21 points 1-3): the Semantics cases in which bound `index` of a call's solve, an
@@ -1005,7 +1033,8 @@ public sealed partial class Binding
         {
             this.exclusionOther = recorded.Count == 0 ? null : recorded[i - start];
             var read = this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition);
-            if (!members.Contains(read) && this.TakesNoPart(read, former, first.Body) && !(ends is { } at && read.Kind == OriginKind.Intersection && this.LeadsOn(read, first.Body, at)))
+            if (!members.Contains(read) && this.TakesNoPart(bounds[i].Origin, read, former, first.Body) &&
+                !(ends is { } at && read.Kind == OriginKind.Intersection && this.LeadsOn(read, first.Body, at)))
             {
                 left.Add(i);
             }
