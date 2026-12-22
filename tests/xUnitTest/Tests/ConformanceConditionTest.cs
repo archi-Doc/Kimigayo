@@ -919,6 +919,37 @@ public class ConformanceConditionTest
     public void AProjectionInANestedResultIsProvenWhereItIsWritten(string given, string records)
         => OriginRelationDiagnosticTest.AssertRecords(given, $"{Zi}func f(g: (i32) -> (Zi{{t}}).(Srt).It, x: ref/i32 during u, y: ref/i32 during v) -> i32\n    origin t.p == u\n    origin t.q == v\n{given}    return 0\n", records, null);
 
+    // SPEC 8.5.4, 8.6.1 (PLAN G2242 (3)): what the binding of a family uses as evidence, for its Contract's clause, its own formation or a projection
+    // that it writes: a relation over the family's Origins is proven by the specification, from the family's domain, for every value; any other
+    // belongs to the conformance and each use owes it, and the domain proves none of those, nor a member's comparison. S{a, b} is K needs a outlives b,
+    // W<T> is K that T is Owned by static. A family that the Contract fixes has no specification (Temporary: a located limit).
+    [Theory]
+    [InlineData("an Origin of the Type", "contract C\n    associate El(step) is K for ref/Self during step\n", "    Self is C\n    associate C.El(step) is S{r}\n        origin r.a == step\n        origin r.b == c\n", "UnprovenOriginRelation_Kd S{r}")]
+    [InlineData("the domain", "contract C\n    associate El(step) is K for ref/Self during step\n", "    Self is C\n    associate C.El(step) is S{r}\n        origin r.a == c\n        origin r.b == step\n", "")]
+    [InlineData("no Origin of the family", "contract C\n    associate El(step) is K for ref/Self during step\n", "    Self is C\n    associate C.El(step) is S{r}\n        origin r.a == c\n        origin r.b == d\n", "UnprovenOriginRelation_Kd each(h)")]
+    [InlineData("two Origins", "contract C\n    associate El(s, t) is K\n", "    Self is C\n    associate C.El(s, t) is S{r}\n        origin r.a == s\n        origin r.b == t\n", "UnprovenOriginRelation_Kd S{r}")]
+    [InlineData("the requirement's clause", "contract C\n    associate El(s, t) is K\n        origin s outlives t\n", "    Self is C\n    associate C.El(s, t) is S{r}\n        origin r.a == s\n        origin r.b == t\n", "")]
+    [InlineData("a child's clause", "contract P\n    associate El(s, t)\ncontract C: P\n    associate P.El(s, t) is K\n", "    Self is C\n    associate P.El(s, t) is S{r}\n        origin r.a == s\n        origin r.b == t\n", "UnprovenOriginRelation_Kd S{r}")]
+    [InlineData("a formation", "contract C\n    associate El(s, t)\n", "    Self is C\n    associate C.El(s, t) is Bx<S{r}>\n        origin r.a == s\n        origin r.b == t\n", "UnprovenOriginRelation_Kd Bx<S{r}>")]
+    [InlineData("a formation in the domain", "contract C\n    associate El(s, t)\n        origin s outlives t\n", "    Self is C\n    associate C.El(s, t) is Bx<S{r}>\n        origin r.a == s\n        origin r.b == t\n", "")]
+    [InlineData("a projection", "contract C\n    associate El(s, t)\n", "    Self is C\n    associate C.El(s, t) is (S{r}).(K).Tag\n        origin r.a == s\n        origin r.b == t\n", "UnprovenOriginRelation_Kd (S{r}).(K).Tag")]
+    [InlineData("a Type parameter beside the family's Origin", "contract C\n    associate El(step) is K for ref/(ref/i32 during step) during static\n", "    Self is C\n    associate C.El(step) is W<ref/T during step>\n", "UnprovenOriginRelation_Kd each(h)")]
+    [InlineData("what the domain relates through the family", "contract C\n    associate El(step) is K for (ref/Self during step, ref/(ref/i32 during step) during static)\n", "    Self is C\n    associate C.El(step) is S{r}\n        origin r.a == c\n        origin r.b == static\n", "UnprovenOriginRelation_Kd each(h)")]
+    [InlineData("a comparison", "contract C\n    associate El(step) for (ref/Self during step, ref/(ref/i32 during step) during static)\n    func out(self: ref/Self) -> ref/i32 during static\n", "    Self is C\n    associate C.El(step) is (ref/(ref/i32 during c) during step, ref/(ref/i32 during step) during static)\n", "IncompatibleContractImplementation_Kd Self is C")]
+    [InlineData("fixed by the Contract", "contract P\n    associate El(s, t) is S{r}\n        origin r.a == s\n        origin r.b == t\ncontract C: P\n    associate P.El(s, t) is K\n", "    Self is C\n", "Unsupported_Kd Self is C")]
+    public void AFamilysConditionsAreProvenByItsSpecification(string form, string contracts, string conformance, string records)
+    {
+        var body = "contract K\n    associate Out\n    associate Tag\n    func mk(self: ref/Self) -> Self.Out\n    func tag(self: ref/Self) -> Self.Tag\n" +
+            "struct S {a, b}\n    Self is K\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+            "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func tag(self: ref/Self) -> i32 => 0\n" +
+            "struct W<T>\n    Self is K\n    public let x: Option<T>\n    public init(x: Option<T>) => self.x = x@move\n    public func mk(self: ref/Self) -> Option<ref/T during static> => .None\n    public func tag(self: ref/Self) -> i32 => 0\n" +
+            "struct Bx<T>\n    T is K\n    public let v: Option<T>\n    public init(v: Option<T>) => self.v = v@move\n" + contracts +
+            "struct H<T> {c, d}\n" + conformance + "    public let x: ref/i32 during c\n    public let y: ref/i32 during d\n    public let z: Option<T>\n" +
+            "    public init(x: ref/i32 during c, y: ref/i32 during d)\n        self.x = x\n        self.y = y\n        self.z = .None\n    public func out(self: ref/Self) -> ref/i32 during c => self.x\n" +
+            "func each<T>(t: ref/T) -> i32\n    T is C\n    return 0\nfunc use(h: ref/H<ref/i32 during v>) -> i32 => each(h)\n";
+        OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+    }
+
     // SPEC 8.4.3, 8.6.1, 8.8.3 (the owner's O-833 (A); PLAN G2242 (7), G2716): the conditions of the reference that a refinement entails,
     // read at the conforming Type, are the conformance's and owed at each use of the child's evidence, by whatever the reference names: a
     // parameter, `Self`, an associated Type, through a parent's parent, below a structure, behind a `when` and as a `when` premise's or an
