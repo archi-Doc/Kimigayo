@@ -999,6 +999,29 @@ public class ConditionalConformanceBindingTest
         Assert.Equal(PropertyWitnessKind.StorageCopy, Assert.Single(path.PropertyWitnesses).Kind);
     }
 
+    // SPEC 8.6.4, 13.3.3, 13.4.1, 15.3.6 (PLAN G2335, G2324): a requirement call's use proves that its Self conforms, once every bound of the
+    // body's regions is known, whichever operator makes the call: the last assignment bounds t's region by `n` too, so `T is Owned` holds
+    // where n is static and is unproven where it is not, with one record at the operator.
+    [Theory]
+    [InlineData("let e = o == o")]
+    [InlineData("let e = o != o")]
+    [InlineData("let e = (o@ref, 1) == (o@ref, 1)")]
+    [InlineData("let e = o < o")]
+    [InlineData("let e = o + 1")]
+    [InlineData("let e = -o")]
+    public void AnOperatorsConformanceIsProvenAgainstTheBodysLastBound(string use)
+    {
+        var source = "struct Eq<T>\n    Self is Equatable when T is Owned\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
+            "    Self is Comparable when T is Owned\n        public func compare(self: ref/Self, other: ref/Self) -> i32 => 0\n" +
+            "    Self is Addable<i32> when T is Owned\n        associate Addable<i32>.Output is i32\n        public func added(self: ref/Self, right: ref/i32) -> i32 => 1\n" +
+            "    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n        public func negated(self: ref/Self) -> i32 => 1\n" +
+            "    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "func pick(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\n" +
+            "func k(p: ref/i32 during static, n: ref/i32 during static)\n    var b = p\n    let t = pick(p, .Some(b))\n    let o = Eq.init(t)\n    " + use + "\n    b = n\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
+        Assert.Equal("1*UnprovenConstraint_Kd", DiagnosticCorpus.RecordProfile(source.Replace("n: ref/i32 during static", "n: ref/i32", StringComparison.Ordinal)));
+    }
+
     // SPEC 8.5.1, 8.8.2 (PLAN G695): a Contract clause naming the Contract's Self is read with the path's Self normalized in its
     // conformance scope, as the specification is, so under an identity condition `E is Option<Self>` agrees with
     // `associate K.E is Option<Self>`; Option<i32> does not. `T is Copy` is the control.
