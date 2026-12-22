@@ -156,6 +156,19 @@ public sealed partial class Binding
     // It is never `static` itself: Owned of a value that names it is never proven (NeverStatic).
     internal static bool FixedByResult(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.FunctionKoto { IsAnonymous: true } };
 
+    // SPEC 15.8.2, 15.3.6 (PLAN G2896): whether `origin` is, or names as a meet's operand, the Origin that the inferred result of `body`, a Closure's,
+    // publishes for the regions of that body. It is published from them, so it is no bound of them (RecordLocalRegionBound).
+    internal static bool PublishedBy(BoundOrigin origin, ExecutableBody body)
+    {
+        var published = FixedByResult(origin) && DeclaredBy(origin, body);
+        for (var i = 0; !published && i < origin.Operands.Count; i++)
+        {
+            published = PublishedBy(origin.Operands[i], body);
+        }
+
+        return published;
+    }
+
     // SPEC 15.3.6's solver rule for `static` (OriginPremiseRule.Top): whether `origin` outlives every Origin wherever it is read: `static`, or a
     // Closure result's fixed Origin (FixedByResult). No Loan is held at either, so the retention's walks ask this too.
     internal static bool IsTop(BoundOrigin origin) => origin.Kind == OriginKind.Static || FixedByResult(origin);

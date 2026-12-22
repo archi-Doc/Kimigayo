@@ -28,6 +28,29 @@ public partial class ClosureResultOriginTest
     // z.s, solved from its lower bounds, above the region of a `let` without a candidate, which is above t.
     private const string LetBelow = "var zk: C{z} = hz@move|let u0: Option<V{u}> = .None|let b: Option<ref/(ref/i32 during z.s) during u.s> = .None|let a: Option<ref/(ref/i32 during u.s) during t> = .None";
 
+    // PubCell, a region v.s of a body without a bound, with the signatures and the uses of a Closure that names it (TheOriginABodysResultPublishesIsNoBoundOfItsRegions):
+    // PubLow, a sibling region with the lower bound hb.s; PubVal, one with the value x.
+    private const string PubCell = "var vv: Option<Inv{v}> = .None";
+
+    private const string PubOwes = "|    origin v.s outlives hb.s";
+
+    // v.s with one lower bound, a meet that each row ends.
+    private const string PubMeet = "let ll: Option<V{l}> = .None|" + PubCell + "|let e: Option<ref/(ref/i32 during v.s) during ";
+
+    private const string PubSig = "[vv@move] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during hb.s)) -> i32";
+
+    private const string PubCall = "var g = f@move()|var c0: ref/i32 during hb.s = x|var y1 = y|let r = g(y1@uniq, c0@uniq)|return c0";
+
+    private const string PubNone = "let g = f@move()|return x";
+
+    private const string PubLow = "|var uu: Option<Inv{u}> = .None|    origin u.s outlives hb.s";
+
+    private const string PubLowSig = "[vv@move, uu@move] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during hb.s), w: uniq/(ref/i32 during u.s)) -> i32";
+
+    private const string PubVal = "|let dd: D{d} = D.init(p: .Some(x), q: .Some(x))";
+
+    private const string PubValSig = "[vv@move, x] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during hb.s), w: ref/i32 during d.a) -> i32";
+
     // A ring a0, a1, a2, one variable (SPEC 15.3.6), whose member a1 has v0's region m.s above it: the fixed Origin of mk's result.
     private const string MeetRing = "func g(p0: ref/i32)\n    origin p0 outlives static\n    let c = func (x0: ref/i32 during p0)\n        let mk = func [] () => Inv.init()\n" +
         "        let v0: Inv{m} = mk()\n        var a0 = x0\n        var a1 = x0\n        var a2 = x0\n        let e: Option<ref/(ref/i32 during m.s) during a1> = .None\n";
@@ -119,11 +142,13 @@ public partial class ClosureResultOriginTest
     // positions have two variances the fit as written proves the value at `static` (mixed; PLAN G2769's per-call fit keeps that boundary). A Closure that is
     // handed on is called at the Type that its reader has, which names the fixed Origin (else: by or_make).
     // What both units close is refused by this Origin alone until then: a Closure that such a result gives, through which a callee stores a borrow
-    // of a, and then a write to a (keep; keep-end, with a lower end).
+    // of a, and then a write to a (keep; keep-end, with a lower end). mixed-i leaves the Origin of last out: that region and t.s are two fixed
+    // Origins of the inner body, and a capture supplies no premise about them (SPEC 15.6.5; PLAN G2896), so the body owes its two records too.
     [Theory]
     [InlineData("end-v", "func g(n: ref/i32) -> Option<Inv during n>\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
     [InlineData("else-v", "func or_make<T>(o: Option<T>, f: () -> T) -> T => match o@move\n    .Some(let v) => v@move\n    .None => f()\nfunc g(o: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v = or_make(o@move, mk)\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
-    [InlineData("mixed-v", "func g() -> i32\n    var a: Array<i32> = [7, 8]\n    let z: i32 = 5\n    let mk = func [] ()\n        var t = mv()\n        let q0: Option<ref/i32 during t.s> = .None\n        var last: Option<ref/i32> = q0\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    _ = c(a[0]@ref)\n    let r = match c(z@ref)\n        .Some(let o) => o@follow\n        .None => 0\n    return r\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
+    [InlineData("mixed-v", "func g() -> i32\n    var a: Array<i32> = [7, 8]\n    let z: i32 = 5\n    let mk = func [] ()\n        var t = mv()\n        let q0: Option<ref/i32 during t.s> = .None\n        var last: Option<ref/i32 during t.s> = q0\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    _ = c(a[0]@ref)\n    let r = match c(z@ref)\n        .Some(let o) => o@follow\n        .None => 0\n    return r\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
+    [InlineData("mixed-i", "func g() -> i32\n    var a: Array<i32> = [7, 8]\n    let z: i32 = 5\n    let mk = func [] ()\n        var t = mv()\n        let q0: Option<ref/i32 during t.s> = .None\n        var last: Option<ref/i32> = q0\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    _ = c(a[0]@ref)\n    let r = match c(z@ref)\n        .Some(let o) => o@follow\n        .None => 0\n    return r\n", "UnprovenOriginRelation_Kd: last = .Some(w) | UnprovenOriginRelation_Kd: return old | UnsatisfiedOriginRelation_Kd: var c = mk()")]
     [InlineData("keep-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let mk = func [] ()\n        var t = mv()\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
     [InlineData("keep-end-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let l: i32 = 9\n    let m = l@ref\n    let mk = func [m] ()\n        var t = mv()\n        let e: Option<ref/(ref/i32 during t.s) during m> = .None\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
     public void ARegionOfAResultIsNoPerCallOriginYet(string form, string program, string records)
@@ -146,6 +171,49 @@ public partial class ClosureResultOriginTest
     [InlineData("src-inv-i", "struct Dv {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k(rb: ref/i32 during b, ro: ref/i32 during o) -> ref/i32 during o\n    origin b outlives o\n    let f = func [ro, rb] ()\n        let kk: Option<Dv{k}> = .None\n        let e5: Option<ref/i32 during k.s> = .Some(rb)\n        return func [] (w: uniq/(ref/i32 during k.s)) -> () => ()\n    let g = f@move()\n    var m: ref/i32 during o = ro\n    g(m@uniq)\n    return m\n", "UnprovenOriginRelation_Kd: g(m@uniq)")]
     public void APerCallRegionOfOneVarianceIsSolvedAtTheCall(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + RelatedSlots + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (PLAN G2896; DECISIONS R7-M550): the fixed Origin that a body's own result publishes for its regions is no bound of them, so a
+    // nested body reads a captured region without a candidate as a fixed Origin with no premise, whether the call solves the published one or not:
+    // written out or returned from an invariant position (inv, ret), through a contravariant slot alone (con), as a call's region (call), at
+    // several variances (sev), below a covariant result (cov), as an operand of a written meet (meet), beside a second region without a candidate
+    // (two), one with a lower bound (low, cross) or one with a value (val), and in a nested literal that the result does not name (one). Each was
+    // accepted through the published Origin, which outlives every Origin; inv, ret, con and call, and low and val once called, read freed storage.
+    // So did a region published as a meet, from its one lower bound (x and l.s) with l.s a `let` region without a candidate (own-con, own-inv): x there
+    // is part of its own value, never an upper bound of it. Valid beside them: a region that needs no relation (swap), one with a clause (clause; con-v, cov-v, meet-v), a
+    // sibling with a value or a lower bound (val-own, low-own), a meet that proves the relation (own-con-v, own-inv-v), and a region that a nested
+    // literal relates to another returned value (fit).
+    [Theory]
+    [InlineData("inv-i", PubCell, PubSig, "c@follow = a@follow", "return 0", PubCall, false)]
+    [InlineData("ret-i", PubCell, "[vv@move] (a: uniq/(ref/i32 during v.s)) -> ref/i32 during hb.s", "return a@follow", "", "let g = f@move()|var y1 = y|return g(y1@uniq)", false)]
+    [InlineData("con-i", PubCell + "|var cc: Option<C during v.s> = .None", "[cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", "let g = f@move()|return g(y)", false)]
+    [InlineData("call-i", "let mk = func [] () => Inv.init()|var vv: Inv{v} = mk()", PubSig, "c@follow = a@follow", "return 0", PubCall, false)]
+    [InlineData("sev-i", "var vv: Option<V{v}> = .None", "[vv@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", PubNone, false)]
+    [InlineData("cov-i", PubCell + "|var dd: Option<V during v.s> = .None|let e: Option<ref/i32 during v.s> = .None", "[dd@move, e] (c: uniq/Option<ref/i32 during hb.s>) -> Option<ref/i32 during v.s>", "c@follow = e", "return .None", PubNone, false)]
+    [InlineData("meet-i", PubCell, "[vv@move] (a: uniq/(ref/i32 during (v.s and hb.s)), c: uniq/(ref/i32 during hb.s)) -> i32", "c@follow = a@follow", "return 0", PubNone, false)]
+    [InlineData("two-i", PubCell + "|var uu: Option<Inv{u}> = .None", "[vv@move] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during hb.s), w: uniq/(ref/i32 during u.s)) -> i32", "c@follow = a@follow", "return 0", "var g = f@move()|var c0: ref/i32 during hb.s = x|var y1 = y|var y2 = y|let r = g(y1@uniq, c0@uniq, y2@uniq)|return c0", false)]
+    [InlineData("low-i", PubCell + PubLow, PubLowSig, "c@follow = a@follow", "return 0", PubNone, false)]
+    [InlineData("cross-i", PubCell + PubLow, PubLowSig, "w@follow = a@follow", "return 0", PubNone, false)]
+    [InlineData("val-i", PubCell + PubVal, PubValSig, "c@follow = a@follow", "return 0", PubNone, false)]
+    [InlineData("one-i", PubCell + "|let q = func [vv@ref] (a: ref/i32 during v.s) -> ref/i32 during hb.s => a", "[vv@move] () -> i32", "return 0", "", PubNone, false, "let q = func [vv@ref] (a: ref/i32 during v.s) -> ref/i32 during hb.s => a")]
+    [InlineData("own-con-i", PubMeet + "(x and l.s)> = .None|var cc: Option<C during v.s> = .None", "[cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", "let g = f@move()|return g(y)", false)]
+    [InlineData("own-inv-i", PubMeet + "(x and l.s)> = .None", PubSig, "c@follow = a@follow", "return 0", PubCall, false)]
+    [InlineData("own-con-v", PubMeet + "(x and hb.s)> = .None|var cc: Option<C during v.s> = .None", "[cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", "let g = f@move()|return g(x)", true)]
+    [InlineData("own-inv-v", PubMeet + "(x and hb.s)> = .None", PubSig, "c@follow = a@follow", "return 0", "var g = f@move()|var c0: ref/i32 during hb.s = x|var x1 = x|let r = g(x1@uniq, c0@uniq)|return c0", true)]
+    [InlineData("swap-v", PubCell, "[vv@move] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during v.s)) -> i32", "c@follow = a@follow", "return 0", "let g = f@move()|var c0 = x|var x1 = x|let r = g(x1@uniq, c0@uniq)|return c0", true)]
+    [InlineData("clause-v", PubCell + PubOwes, PubSig, "c@follow = a@follow", "return 0", PubNone, true)]
+    [InlineData("con-v", PubCell + PubOwes + "|var cc: Option<C during v.s> = .None", "[cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", PubNone, true)]
+    [InlineData("cov-v", PubCell + PubOwes + "|var dd: Option<V during v.s> = .None|let e: Option<ref/i32 during v.s> = .None", "[dd@move, e] (c: uniq/Option<ref/i32 during hb.s>) -> Option<ref/i32 during v.s>", "c@follow = e", "return .None", PubNone, true)]
+    [InlineData("meet-v", PubCell + PubOwes, "[vv@move] (a: uniq/(ref/i32 during (v.s and hb.s)), c: uniq/(ref/i32 during hb.s)) -> i32", "c@follow = a@follow", "return 0", PubNone, true)]
+    [InlineData("low-own-v", PubCell + PubLow, PubLowSig, "c@follow = w@follow", "return 0", PubNone, true)]
+    [InlineData("val-own-v", PubCell + PubVal, PubValSig, "c@follow = w", "return 0", PubNone, true)]
+    [InlineData("fit-v", PubCell + "|var pp: Option<Inv during hb.s> = .None|let q = func [vv@ref] (a: ref/i32 during v.s) -> ref/i32 during hb.s => a|if true|    return pp@move", "", "", "", PubNone, true)]
+    public void TheOriginABodysResultPublishesIsNoBoundOfItsRegions(string form, string locals, string signature, string statement, string rest, string use, bool valid, string at = "")
+    {
+        var literal = signature.Length == 0 ? "vv@move" : "func " + signature + "\n            " + statement + (rest.Length == 0 ? string.Empty : "\n            " + rest);
+        var program = "func k(z: ref/i32, x: ref/i32, y: ref/i32, hb: C) -> ref/i32 during z\n    origin x outlives hb.s\n    origin hb.s outlives z\n    let f = func [hb@move, x] ()\n        " +
+            locals.Replace("|", "\n        ") + "\n        return " + literal + "\n    " + use.Replace("|", "\n    ") + "\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", valid ? string.Empty : "UnprovenOriginRelation_Kd: " + (at.Length == 0 ? statement : at));
+    }
 
     // SPEC 15.8.2, 15.6.4 step 1, 15.3.5, 15.3.6 (M's g1982 ruling 27): a call of the Closure solves a region that its result names at covariant
     // positions alone, as a named callee's. So it is no candidate of a local that also takes `static` data, in a join (if, match, var-if), by a

@@ -505,6 +505,7 @@ public sealed partial class Binding
         }
 
         this.ExpandScopeContractPremises(premises);
+        this.PublishStatedTypes(premises);
     }
 
     // `resting`: the missing-information part the first premise failing on one rests on (FindConformanceDiagnosticCause; the proof runs
