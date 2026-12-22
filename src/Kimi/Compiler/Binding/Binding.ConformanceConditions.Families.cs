@@ -4,11 +4,13 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// What a conformance uses as evidence for its associated Types' bindings and for its Contract's clauses on a family, `associate El(step) is K`
-// (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3)).
+// What a conformance uses as evidence for its associated Types' bindings, for its Contract's clauses on a family, `associate El(step) is K`, and for
+// the Constraints and conditions of its implementations (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3), G3021).
 // - Responsibility: each such part is read at the conformance's clause, for the rows without a family's Origin, which are the conformance's (its
 //   column: "the others belong to the conformance"); and a family's at its specification too, for the rows that name its Origins, which that
 //   specification proves for every value, since an implementation cannot add call conditions.
+//   What an implementation uses (AddImplementationParts) is read in the comparison with its requirement (PartUse), whose premises prove each row that
+//   does not name the Type's Origins alone (Owe); the others are the conformance's.
 // - Inputs: each declared path's bindings and its own Contract's clauses (ContractSupply); an ancestor's are its own path's.
 // - Outputs: parts of the publication's one list (evidenceParts), and rows at the specification (FormEvidence), which the declaration judge
 //   proves from the family's domain and the conformance's own conditions (AddAssociatedRequirementPremises, AddConformancePremises).

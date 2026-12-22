@@ -121,6 +121,24 @@ public sealed partial class Binding
         _ => null,
     };
 
+    // Whether `owner` or a container enclosing it declares the parameter `origin`: a slot, or a Type parameter's owned atom.
+    private static bool Declares(Koto owner, BoundOrigin origin)
+    {
+        var declaring = origin.Declaration;
+        while (declaring is not (null or DeclarationContainerKoto or FunctionKoto))
+        {
+            declaring = declaring.Parent;
+        }
+
+        Koto? container = owner;
+        while (container is DeclarationContainerKoto { IsRoot: false } && !ReferenceEquals(container, declaring))
+        {
+            container = container.Parent;
+        }
+
+        return container is DeclarationContainerKoto { IsRoot: false };
+    }
+
     // Whether the row `longer outlives shorter` of a formation root is `owner`'s formation row: it names a declaration parameter of `owner`,
     // a slot (a pair's `o` included) of it or of a container enclosing it, or the owned atom of a Type parameter one of them declares (by
     // its Declaration), a meet's operand included, and no associated family's own Origin parameter (its Declaration the specification,
@@ -139,18 +157,7 @@ public sealed partial class Binding
         {
             if (origin is { Kind: OriginKind.Parameter, Declaration: { } declaring } && !(family |= AssociatedHead(declaring) is OriginApplicationKoto))
             {
-                while (declaring is not (null or DeclarationContainerKoto or FunctionKoto))
-                {
-                    declaring = declaring.Parent;
-                }
-
-                var mine = false;
-                for (Koto? container = owner; container is DeclarationContainerKoto { IsRoot: false }; container = container.Parent)
-                {
-                    mine |= ReferenceEquals(container, declaring);
-                }
-
-                if (mine)
+                if (Declares(owner, origin))
                 {
                     own = true;
                 }

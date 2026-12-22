@@ -108,8 +108,14 @@ public sealed partial class Binding
         => [.. ways.SelectMany((way, i) => ways.Where((other, j) => j != i && other.Awaits.Count == 0).Aggregate(way.Rows, static (rows, other) =>
             [.. rows.SelectMany(x => other.Rows.Select(y => x with { Condition = x.Condition | y.Condition })).Distinct()])).Distinct()];
 
-    // Whether `origin` names one of a function's, a call's own.
-    private static bool OfCall(BoundOrigin origin) => origin is { Kind: OriginKind.Parameter or OriginKind.Input, Binder: FunctionKoto } || origin.Operands.Any(OfCall);
+    // Whether `origin` names nothing but `static` and what `owner` or a container enclosing it declares (Declares).
+    private static bool OfType(BoundOrigin origin, Koto owner) => origin.Kind switch
+    {
+        OriginKind.Static => true,
+        OriginKind.Parameter => Declares(owner, origin),
+        OriginKind.Intersection => origin.Operands.All(x => OfType(x, owner)),
+        _ => false,
+    };
 
     // SPEC 15.6.1 "A definition may assume that ... the Types its Constraints name ... are well-formed": whether the Type at `use` is one that a
     // function's where clause writes (O-789 (P)), which each call proves (RequireWhereTypes), so that its formation owes nothing there. A
@@ -425,8 +431,9 @@ public sealed partial class Binding
     }
 
     // What the formation of `part` owes at `at`, or else the evidence for `proven`, each end as it is read there, and for a container the rows that
-    // are its `own` or those that are not (FormationRow), each operand of a longer meet by itself where a family's or a call's Origin is one of them. A
-    // row over a projection without evidence is neither. One over an Origin of an implementation's call is not its own (SPEC 8.5.4; Owe).
+    // are its `own` or those that are not (FormationRow), each operand of a longer meet by itself where one of them is not. A row over a projection
+    // without evidence is neither. Of what an implementation uses, each row that names any but the Type's Origins (OfType) is not its own: the
+    // comparison with the requirement proves it (SPEC 8.6.1; Owe).
     private List<OriginRelation> PartRows(Koto owner, in EvidenceUse at, BoundType part, BoundConstraint? proven, bool own)
     {
         var (use, called, rows) = (at.Use, at.Comparison.ExpectedBinder is not null, new List<OriginRelation>());
@@ -445,7 +452,7 @@ public sealed partial class Binding
             }
 
             bool? placed = owner is not DeclarationContainerKoto ? true :
-                called && (OfCall(row.Longer) || OfCall(row.Shorter)) ? false :
+                called && !(OfType(row.Longer, owner) && OfType(row.Shorter, owner)) ? false :
                 DeclarationAtom(row.Longer) && DeclarationAtom(row.Shorter) ? FormationRow(row.Longer, row.Shorter, owner) : null;
             if (placed == false && row.Longer.Kind == OriginKind.Intersection)
             {
@@ -947,7 +954,7 @@ public sealed partial class Binding
             [var only] => only.Rows,
             _ when at.Every => [.. alone.SelectMany(static way => way.Rows)],
             _ when at.Given && alone.TrueForAll(static way => way.Rows.Count > 0) => this.Common(alone.ConvertAll(static way => way.Rows), at.Use),
-            _ => Owing(alone),
+            _ => Owing(alone), // Given, what a use that chose the path without a row owed: nothing, but in the cases in which each path leaves one.
         };
         Join(rows, owed);
         awaits.UnionWith(alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (alone.Count != 0 ? alone : ways).SelectMany(static way => way.Awaits));

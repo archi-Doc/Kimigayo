@@ -103,6 +103,9 @@ public class ConformanceConditionTest
     private const string Ks = "contract Ks\n    associate Out\n    func mk(self: ref/Self) -> Self.Out\nstruct S {a}\n    Self is Ks\n    public let x: ref/i32 during a\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during static> => .None\ncontract Gt\n    func get(self: ref/Self) -> i32\n";
     private const string Wt = "    public let s: T\n    public let n: Option<ref/i32 during i>\n";
     private const string Gk1 = "    public func get(self: ref/Self) -> i32\n        T is Ks\n        return 0\n";
+    private const string Run = "contract Run\n    func run<U>(self: ref/Self, u: ref/U, z: ref/i32 during c) -> i32\n        U is ";
+    private const string Runs = "    public func run<U>(self: ref/Self, u: ref/U, z: ref/i32 during c) -> i32\n        U is Ks\n        return 0\n";
+    private const string Tb = "struct Tb<B> {b}\n    Self is Ks\n    public let x: Option<ref/i32 during b>\n    public let y: Option<B>\n    public func mk(self: ref/Self) -> Option<ref/B during b> => .None\n";
 
     // Wq<X, S{v}> is Mark since S{v} is K, which needs `v.a outlives v.b`, or since X is Run, as Wr2's is since X is Rum. Rn is Run and Ro is Rum, each
     // by an implementation that uses `Self.E is Mark`.
@@ -157,15 +160,22 @@ public class ConformanceConditionTest
         }
     }
 
-    // SPEC 8.6.1: "A condition on an Origin that a requirement itself introduces is not published: the requirement's premises must prove it".
+    // SPEC 8.6.1: "A condition on an Origin that a requirement itself introduces is not published: the requirement's premises must prove it", 8.6.3: of
+    // a clause of the implementation and of the block that holds it alike, whatever names the Origin: S{c} is Ks needs `c outlives static`, Tb<B>{d}
+    // needs `OwnedOrigins(B) outlives d`.
     [Theory]
-    [InlineData("", "IncompatibleContractImplementation_Kd Self is Run")]
-    [InlineData("        origin c outlives static\n", "")]
-    public void ARequirementProvesWhatItsImplementationUsesAsEvidenceOverACallsOrigins(string clause, string records)
+    [InlineData("a clause", Run + "S during c\n~struct R\n    Self is Run\n" + Runs, "        origin c outlives static\n")]
+    [InlineData("another conformance's block", "contract Run<A>\n    func run(self: ref/Self, a: ref/A, z: ref/i32 during c) -> i32\n        A is S during c\n~contract Ot\nstruct R<T>\n    Self is Ot when T is Ks\n        public func run(self: ref/Self, a: ref/T, z: ref/i32 during c) -> i32 => 0\n    Self is Run<T>\n    public let n: Option<T>\n", "        origin c outlives static\n")]
+    [InlineData("two of the call's", Tb + "contract Run<A>\n    func run(self: ref/Self, a: ref/A, z: (ref/i32 during c, ref/i32 during d)) -> i32\n        A is Tb<ref/i32 during c> during d\n~contract Ot\nstruct R<T>\n    Self is Run<T>\n    Self is Ot when T is Ks\n        public func run(self: ref/Self, a: ref/T, z: (ref/i32 during c, ref/i32 during d)) -> i32 => 0\n    public let n: Option<T>\n", "        origin c outlives d\n")]
+    [InlineData("a Type parameter's", "struct Tw<X>\n    Self is Ks\n    public let x: X\n    public func mk(self: ref/Self) -> Option<ref/X during static> => .None\ncontract Run\n    func run<U, V>(self: ref/Self, u: ref/U, v: Option<V>) -> i32\n        U is Tw<V>\n~struct R\n    Self is Run\n    public func run<U, V>(self: ref/Self, u: ref/U, v: Option<V>) -> i32\n        U is Ks\n        return 0\n", "        V is Owned\n")]
+    [InlineData("a binding set's", Run + "S{k}\n        origin k.a outlives c\n~struct R\n    Self is Run\n" + Runs, "        origin k.a outlives static\n")]
+    public void ARequirementProvesWhatItsImplementationUsesAsEvidenceOverAnyOtherOrigin(string form, string declarations, string clause)
     {
-        const string Head = "    func run<U>(self: ref/Self, u: ref/U, z: ref/i32 during c) -> i32\n        U is ";
-        var source = Ks + $"contract Run\n{Head}S during c\n{clause}struct R\n    Self is Run\n{Head.Replace("func", "public func", StringComparison.Ordinal)}Ks\n        return 0\n";
-        OriginRelationDiagnosticTest.AssertRecords(clause, source, records, null);
+        foreach (var given in new[] { string.Empty, clause })
+        {
+            var source = Ks + declarations.Replace("~", given, StringComparison.Ordinal);
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : "IncompatibleContractImplementation_Kd Self is Run" + (declarations.Contains("Run<T>", StringComparison.Ordinal) ? "<T>" : string.Empty), null);
+        }
     }
 
     // SPEC 8.3.3, 8.6.1 (PLAN G3021): a conformance is no evidence for itself, not at other Origins (the use would owe `q outlives p` too) nor at a

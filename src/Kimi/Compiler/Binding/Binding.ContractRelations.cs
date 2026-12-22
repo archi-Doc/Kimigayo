@@ -475,9 +475,10 @@ public sealed partial class Binding
         // SPEC 8.6.3 (Constraints), 15.3.7, 15.6.1 (PLAN G2485): a conformance's premises prove the Types that its implementation's own where clause
         // names (WhereType) well formed, which its body assumes (AddWherePremises); a call and a Function Item prove them where they are made
         // (RequireWhereTypes).
+        var substitution = comparison.Conforming is null ? default
+            : SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
         if (comparison.Conforming is not null && this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
         {
-            var substitution = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
             foreach (var fact in clauses.DirectFacts)
             {
                 if (WhereType(fact) is { } type && this.Substitute(clauses.Stated(type), substitution) is { } named &&
@@ -486,15 +487,20 @@ public sealed partial class Binding
                     return unproven;
                 }
             }
+        }
 
-            // SPEC 8.6.1 (PLAN G3021): so must they prove a condition on an Origin of the call that its clauses use as evidence, which nobody publishes;
-            // one on the Type's own Origins is the conformance's (AddImplementationParts).
-            var publishes = this.publishesConditions == true && comparison.Conforming.InheritedFrom is null;
-            foreach (var row in CollectionsMarshal.AsSpan(publishes ? this.EvidenceOf(this.MemberAtoms(HirTables.Symbol(function)!, substitution, null, comparison.Scope!), new(comparison.Scope!, use, Comparison: comparison)) : null))
+        // SPEC 8.6.1, 8.6.3 (PLAN G3021): so must they prove each condition that its clauses and the block that holds it use as evidence and that the
+        // conformance does not publish as its Type's own (AddImplementationParts; PartRows).
+        if (this.publishesConditions == true && comparison.Conforming is { InheritedFrom: null } conformance)
+        {
+            foreach (var atom in this.MemberAtoms(HirTables.Symbol(function)!, substitution, implementation.Declaring, comparison.Scope!))
             {
-                if ((OfCall(row.Longer) || OfCall(row.Shorter)) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, row.Condition, row.Syntax))
+                foreach (var row in this.PartRows(conformance.Type.Declaration!, new(comparison.Scope!, use, Comparison: comparison), this.SelfType(conformance.Type), atom, own: false))
                 {
-                    return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
+                    if (!this.ComparedFit(row.Longer, row.Shorter, use, comparison, row.Condition, row.Syntax))
+                    {
+                        return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
+                    }
                 }
             }
         }
