@@ -305,9 +305,9 @@ public sealed partial class Binding
     }
 
     // A Type's own Origin under its slot's Condition (StoredSlot: None but for a pair layer's outer slot; none where the slot never exists), and
-    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
-    // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
-    // signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
+    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). The Type of a Closure or
+    // of a named nested function's value names its signature's fixed Origins (15.2.3, 15.3.4), so its signature (ClosureSignature,
+    // FunctionItemSignature) is one more part; a Closure's own Origin arguments are atoms the signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
     // definition is a located limit (CheckCaseBound).
     private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
     {
@@ -317,8 +317,8 @@ public sealed partial class Binding
         }
 
         this.CarryOrigin(plan, this.StoredSlot(type, ref use, out var slot, default), slot);
-        var (parts, signature) = (this.PartsOf(type), type.Kind == BoundTypeKind.Closure ? this.ClosureSignature(type) : null);
-        for (var i = signature is null ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        var (parts, signature) = (this.PartsOf(type), this.ClosureSignature(type) ?? this.FunctionItemSignature(type));
+        for (var i = type.Kind == BoundTypeKind.Closure ? type.OriginArguments.Count : 0; i < parts.Origins.Count; i++)
         {
             this.CarryOrigin(plan, parts.Origins[i], BorrowPattern.None);
         }

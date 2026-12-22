@@ -304,13 +304,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 step 1: the region of `call` for a callee Origin no evidence supplies: Origin parameter `index` (from 0) or
     // input Origin `-1 - index`, or a Never `$tryWrite` writer's Origin argument `index` (BindTryWrite). Keyed apart from argument
-    // evidence by UnsolvedKey, parameters up and inputs down, all below UnsolvedKey / 2, so IsCallRegion holds for every one.
+    // evidence by UnsolvedKey, parameters up and inputs down, a pair's outer Origin (PairOuterOrigin, a negative slot) 2^29 further down, all
+    // below UnsolvedKey / 2, so IsCallRegion holds for every one.
     private BoundOrigin CallRegion(Koto call, int index) => this.OpenOrigin(call, UnsolvedKey + index);
 
     // The region of `call` for an opened variable (OriginInference.OpensRegion), an Origin parameter or a per-call input of the callee. By
     // design it is BU-104's region for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an
     // input that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
-    private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot);
+    private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot < 0 ? variable.Slot - (1 << 29) : variable.Slot);
 
     // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of `call` for its declaring Type's own slot `index` that no argument and
     // no expected Type fixes (a construction's, ConstructorType), keyed by the call, so that the call is its binder as for every other
@@ -319,8 +320,9 @@ public sealed partial class Binding
     private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - index);
 
     // The region of `call` for `origin`, an Origin that a parameter of the callee `function` names as declared: its declaring Type's slot
-    // of that Origin (DeclaringSlotRegion), an enclosing Type's at its place in the schema, else the callee's own (CallRegion).
-    private BoundOrigin DeclaredRegion(Koto call, FunctionKoto function, BoundOrigin origin)
+    // of that Origin (DeclaringSlotRegion), an enclosing Type's at its place in the schema, or the callee's own (CallRegion). An enclosing
+    // function's is a fixed Origin of the callee (SPEC 15.3.4), no Origin of the call: it has none.
+    private BoundOrigin? CalleeRegion(Koto call, FunctionKoto function, BoundOrigin origin)
     {
         var slots = HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto owner } ? HirTables.Symbol(owner)!.Schema?.Origins : null;
         for (var i = 0; i < slots?.Count; i++)
@@ -331,7 +333,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.CallRegion(call, origin);
+        return ReferenceEquals(origin.Binder, function) ? this.CallRegion(call, origin) : null;
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5 (R1-a, PLAN G2334, G2369; Binding.LocalRegions' RegionBounded reads it): whether a call's region

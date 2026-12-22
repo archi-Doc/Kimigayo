@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 //   body's published bounds; the own relations of the Types written in its initializer, O-1041 (B), which the one row writer records on
 //   its regions).
 // - Outputs: the replacements of the local's two Origin declarations, the local's rewritten Types and annotation nodes, the discharged
-//   inference obligations of resolved Origins, and the region bounds that publish their resolutions.
+//   inference obligations of resolved Origins, the region bounds that publish their resolutions, and the rows of other regions
+//   that name an omitted Origin, each such end rewritten in place to the Origin's region (HandOmittedBounds).
 // - Invariants: a local's Origins are resolved once, when its initializer is bound, before any later use reads its Type; the
 //   initializer's declaration is closed (State 3) before the annotation's is matched. A local whose initializer failed or rests (no
 //   Type from it) gives each Origin its Type omits the Unbound image of the region it would have instead, keyed on the local
@@ -326,8 +327,8 @@ public sealed partial class Binding
 
     // The one hand-over of the bounds recorded on the Origins that `owner`'s initializer infers and its annotation omits, once both of its
     // declarations are resolved: each end read as they resolve it (DeclaredAtUse, as a row's end is read at its use), then handed to the
-    // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this. The row at each of those other ends names the
-    // omitted Origin too, and is read so: the candidate of a `var` that a branch borrows at the annotation's Type reads the slot there.
+    // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this. The row at each of those other ends, a meet's at
+    // each of its operands (LocalRegion.MeetTargets), names the omitted Origin too, and is rewritten so: the candidate of a `var` that a branch borrows at the annotation's Type reads the slot there.
     private void HandOmittedBounds(VariableKoto owner)
     {
         this.initializerOrigins.TryGetValue(owner, out var initializer);
@@ -352,16 +353,26 @@ public sealed partial class Binding
                 Read(record);
                 for (var i = 0; i < record.BelowCount; i++)
                 {
-                    Read(this.Region(record.Below(i).Origin));
+                    ReadAt(record.Below(i).Origin);
                 }
 
                 for (var i = 0; i < record.Parents.Count; i++)
                 {
-                    Read(this.Region(record.Parents[i].Origin));
+                    ReadAt(record.Parents[i].Origin);
                 }
 
                 this.regionVersion++;
                 this.HandBounds(pending, record, new RegionEntry(region, BorrowPattern.None));
+            }
+        }
+
+        // The row at `end`, or at each operand of a meet.
+        void ReadAt(BoundOrigin end)
+        {
+            Read(this.Region(end));
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                ReadAt(end.Operands[i]);
             }
         }
 
