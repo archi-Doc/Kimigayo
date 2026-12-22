@@ -724,7 +724,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: whether `end` stands, or each operand of it does, so that EndsIn asks the exclusion whether it takes part, a meet whole: it takes none
     // where no operand does (TakesNoPart) and none leads on to another choice (LeadsOn). It reads Stands, the fact that the exclusion reads
-    // (Candidateless), and decides neither itself.
+    // (Giving), and decides neither itself.
     private bool EachStands(BoundOrigin end, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; i < end.Operands.Count; i++)

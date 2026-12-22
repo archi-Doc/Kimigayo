@@ -60,8 +60,8 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> exclusionCycleWork = new(); // Bounded's walks over a met region's cycle in a case.
     private readonly HashSet<BoundOrigin> exclusionAbove = new(ReferenceEqualityComparer.Instance); // Bounded: what the region's upper bounds reach.
     private readonly HashSet<BoundOrigin> exclusionCycle = new(ReferenceEqualityComparer.Instance); // Bounded: the region's cycle in the case.
-    private readonly Dictionary<BoundOrigin, LocalRegion?> exclusionCallRegions = new(ReferenceEqualityComparer.Instance); // IndexCallRows: the call's variables' rows (null: waited), while TakeCallBounds asks.
-    private readonly List<LocalRegion> exclusionCallPool = new(); // IndexCallRows' rows, reused.
+    private readonly Dictionary<BoundOrigin, LocalRegion?> callRows = new(ReferenceEqualityComparer.Instance); // IndexCallRows: the call's variables' rows (null: waited), while TakeCallBounds asks.
+    private readonly List<LocalRegion> callRowPool = new(); // IndexCallRows' rows, reused.
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private ReachWalk reachExists = new(); // HasCandidateBy's walk, kept with its answers (reachRows; KeepTable), a store of the table (ExistenceAside).
     private List<(int Node, BoundOrigin Atom, BoundOrigin At, BorrowPattern Borrows)> reachStanding = new(); // The regions that stand it met, each with the variable met at.
@@ -71,7 +71,7 @@ public sealed partial class Binding
     private bool reachWaits; // Whether a question read Waiting since the existence rows were cleared: a waiting step then ends them (KeepTable).
     private int reachVisits; // Waiting's reads by open questions of a member a run makes and undoes (Waiting): a question that made one stores no answer.
     private int reachWalkVisits; // reachVisits where the walk was last cleared: a walk past it holds nodes no row may read.
-    private BorrowPattern exclusionCallEvery; // IndexCallRows: the definition's varying binders, the cases CallTakingCases asks.
+    private BorrowPattern callEvery; // IndexCallRows: the definition's varying binders, the cases CallTakingCases asks.
     private Koto? exclusionFormer; // LeaveOut's former, which LeadsOn's walk asks TakesNoPart with.
     private BoundOrigin? exclusionOther; // "That other" of the bound asked: the member it is recorded on (exclusionRecorded); null: exclusionMembers in every case.
 
@@ -179,7 +179,7 @@ public sealed partial class Binding
         {
             foreach (var origin in types[i].CarriesOrigin ? this.SummaryOf(types[i]).Nodes : [])
             {
-                if (this.Candidateless(origin, this.formingBody, null))
+                if (this.Giving(origin, this.formingBody, null) is null)
                 {
                     return true;
                 }
@@ -203,6 +203,10 @@ public sealed partial class Binding
         var (first, second) = (this.TakesNoPart(candidate, former, this.formingBody), this.TakesNoPart(bound, former, this.formingBody));
         return first == second ? this.Meet(candidate, bound) : first ? bound : candidate;
     }
+
+    // SPEC 15.3.6: what `bound`, one whole bound of a variable as `body` reads it, gives where nothing else is asked: itself, or null where it is a region
+    // without a candidate or a meet of such ones alone (Candidateless). The one member that every former and reader asks it of.
+    private BoundOrigin? Giving(BoundOrigin bound, ExecutableBody body, BorrowPattern? borrows) => this.Candidateless(bound, body, borrows) ? null : bound;
 
     // SPEC 15.3.6, 15.6.5: whether `origin`, or every operand of it, is an inferred region of `body` without a candidate: the Origin of a shared
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region
@@ -259,7 +263,7 @@ public sealed partial class Binding
         var function = former is FunctionKoto { IsAnonymous: true };
         var none = SlotRegion(bound) && !IsMutableDeclaration(bound.Binder) && this.Region(bound) is { FixedBy: RegionFixing.Declaration }
             ? this.GivesNoOrigin(bound, body)
-            : this.Candidateless(bound, body, null);
+            : this.Giving(bound, body, null) is null;
         if (bound.Kind == OriginKind.Intersection || !none || (function ? former : this.RawPart(bound) ?? FormingPart(bound)) is not { } part)
         {
             return bound.Kind == OriginKind.Intersection;
@@ -303,13 +307,13 @@ public sealed partial class Binding
     // forms (FormingPart: the rule's existing scope, R7-M409); a definition with no varying binder reads one case (G2842: no shortcut).
     private bool IndexCallRows(OriginInference inference, WaitedNames? waited)
     {
-        this.exclusionCallEvery = this.VaryingBinders(Definition(inference.Use)) ?? BorrowPattern.None;
+        this.callEvery = this.VaryingBinders(Definition(inference.Use)) ?? BorrowPattern.None;
         if (FormingPart(inference.Use) is null)
         {
             return false;
         }
 
-        var rows = this.exclusionCallRegions;
+        var rows = this.callRows;
         foreach (var variable in inference.Variables)
         {
             if (rows.ContainsKey(variable.Origin))
@@ -323,10 +327,10 @@ public sealed partial class Binding
                 continue;
             }
 
-            var row = this.exclusionCallPool.Count > rows.Count ? this.exclusionCallPool[rows.Count] : new LocalRegion();
-            if (this.exclusionCallPool.Count == rows.Count)
+            var row = this.callRowPool.Count > rows.Count ? this.callRowPool[rows.Count] : new LocalRegion();
+            if (this.callRowPool.Count == rows.Count)
             {
-                this.exclusionCallPool.Add(row);
+                this.callRowPool.Add(row);
             }
 
             row.Parents.Clear();
@@ -378,20 +382,20 @@ public sealed partial class Binding
     }
 
     // The end of TakeCallBounds' questions: the call's rows leave the walk's row source (ReachRow reads the region table alone again).
-    private void EndCallRows() => this.exclusionCallRegions.Clear();
+    private void EndCallRows() => this.callRows.Clear();
 
     // The row the reach walk reads for `origin`: a variable of the call TakeCallBounds asks about, its row from the call's solve
     // (IndexCallRows); else the region table's. While a call's rows are indexed each read is one step of its questions (CallReachSteps:
     // once per node Expand meets and per row Bounded and CycleOf read), so a question's cost is a count.
     private LocalRegion? ReachRow(BoundOrigin origin)
     {
-        if (this.exclusionCallRegions.Count == 0)
+        if (this.callRows.Count == 0)
         {
             return this.Region(origin);
         }
 
         this.OriginProofMetrics?.CallReachStep();
-        return this.exclusionCallRegions.TryGetValue(origin, out var row) ? row : this.Region(origin);
+        return this.callRows.TryGetValue(origin, out var row) ? row : this.Region(origin);
     }
 
     // SPEC 15.3.6 (the owner's O-1048 (D′); M's rulings 12-21 4r and 13:4x): the Semantics cases in which `start`, one of a call's own
@@ -417,7 +421,7 @@ public sealed partial class Binding
                 taking.Add(cases);
             }
         }
-        while (!(cases = cases.Next(this.exclusionCallEvery)).IsNone);
+        while (!(cases = cases.Next(this.callEvery)).IsNone);
     }
 
     // SPEC 15.3.6 ("followed without passing that other or the variable itself"): whether `start`, a variable of the call, takes part in
@@ -556,7 +560,7 @@ public sealed partial class Binding
         var question = walk.Add(1);
         foreach (var start in this.exclusionStarts)
         {
-            this.Expand(walk, question, (start, false, at), !this.exclusionCallRegions.ContainsKey(start), body); // a `let` region's start: every bound; a call's variable: its own row
+            this.Expand(walk, question, (start, false, at), !this.callRows.ContainsKey(start), body); // a `let` region's start: every bound; a call's variable: its own row
         }
 
         return this.Answer(walk, question, body);
@@ -604,9 +608,9 @@ public sealed partial class Binding
         }
 
         var stands = !met.Below && this.Stands(met.Origin, body, met.At.Borrows);
-        start |= stands && this.exclusionCallRegions.Count == 0;
+        start |= stands && this.callRows.Count == 0;
         var (position, exists) = (row.Row.At(met.At.Borrows), ReferenceEquals(walk, this.reachExists));
-        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin) || this.exclusionCallRegions.ContainsKey(met.Origin));
+        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin) || this.callRows.ContainsKey(met.Origin));
         var lowers = start || met.Below || position == OriginVariance.Contravariant || (either && !stands && (exists || !this.Bounded(met.Origin, body, met.At.Borrows)));
         for (var i = start || !lowers || (exists && either && !met.Below) ? 0 : row.Parents.Count; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
@@ -710,7 +714,7 @@ public sealed partial class Binding
     // infers (InitializerForms), as a waited variable does: not all of its bounds are known.
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, BoundOrigin reader, ExecutableBody body)
     {
-        if (this.exclusionCallRegions.Count != 0 && this.exclusionCallRegions.TryGetValue(atom, out var call))
+        if (this.callRows.Count != 0 && this.callRows.TryGetValue(atom, out var call))
         {
             // A variable of the call TakeCallBounds asks about: an inner node read by its own row (ReachRow), none waited (all its bounds
             // come after the opening, so it counts as reached); "that other" and the starts the walk does not pass apart.
@@ -746,7 +750,7 @@ public sealed partial class Binding
         // (`S1.init(p1: e, p2: .Some(w))`) leaves w a bound of e's region alone, so that the earlier declaration's value, the meet of both, reads as e's
         // region. A valid call after another use bounds e's region is refused, as before G2842. It goes once a construction's own slots are variables of its
         // call's solve (PLAN G834, a3-2). Stands owns the question, asked in each case (as GivesNoOrigin asks it).
-        if (stands && !below && !choice && kind != RelationNode.None && this.exclusionCallRegions.Count != 0)
+        if (stands && !below && !choice && kind != RelationNode.None && this.callRows.Count != 0)
         {
             walk.Wait(walk.Region(atom, false, at), node);
             return;
@@ -795,10 +799,17 @@ public sealed partial class Binding
 
     private void PutExistenceBack(ExistenceAside aside)
     {
-        this.reachExists.Clear();
-        this.reachStanding.Clear();
+        this.EndExistence();
         this.reachSpare = (this.reachExists, this.reachStanding);
         (this.reachExists, this.reachStanding, this.reachAsked, this.reachWaits, this.reachVisits, this.reachWalkVisits) = (aside.Walk, aside.Standing, aside.Asked, aside.Waits, aside.Visits, aside.WalkVisits);
+    }
+
+    // The existence walk emptied, where no question of it is open: its caller keeps or ends the rows that it answered (KeepTable).
+    private void EndExistence()
+    {
+        (this.reachAsked, this.reachWalkVisits) = (0, this.reachVisits);
+        this.reachExists.Clear();
+        this.reachStanding.Clear();
     }
 
     // What the walks of the member list now closed, or of one query without one, kept.
@@ -1077,9 +1088,7 @@ public sealed partial class Binding
 
         if (this.reachOpen == 0 && this.reachWalkVisits != this.reachVisits)
         {
-            (this.reachAsked, this.reachWalkVisits) = (0, this.reachVisits);
-            this.reachExists.Clear();
-            this.reachStanding.Clear();
+            this.EndExistence();
         }
 
         return has;
@@ -1195,7 +1204,7 @@ public sealed partial class Binding
         var (row, body, some) = (this.Region(origin), this.RegionBody(origin), false);
         for (var i = 0; !some && i < row?.Parents.Count; i++)
         {
-            some = this.Candidateless(this.ReadTarget(row.Parents[i].Origin, body, row.Parents[i].Condition), origin.Body, borrows);
+            some = this.Giving(this.ReadTarget(row.Parents[i].Origin, body, row.Parents[i].Condition), origin.Body, borrows) is null;
         }
 
         if (!some)

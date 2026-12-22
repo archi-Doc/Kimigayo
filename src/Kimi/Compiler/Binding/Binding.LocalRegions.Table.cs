@@ -158,7 +158,7 @@ public sealed partial class Binding
     // The existence rows, TakenBounds' lists and the existence walk stay where only the waiting steps moved and they read no Waiting.
     private void KeepTable()
     {
-        Debug.Assert(this.exclusionCallRegions.Count == 0, "No row of the table is read or written while a call's rows are indexed: its key does not name them (InternalInvariant; ReachRow).");
+        Debug.Assert(this.callRows.Count == 0, "No row of the table is read or written while a call's rows are indexed: its key does not name them (InternalInvariant; ReachRow).");
         var key = this.TableKey;
         if (this.tableAt == key)
         {
@@ -180,9 +180,8 @@ public sealed partial class Binding
 
         if (!reach && this.reachOpen == 0)
         {
-            (reach, this.reachAsked, this.reachWaits, this.reachWalkVisits) = (true, 0, false, this.reachVisits);
-            this.reachExists.Clear();
-            this.reachStanding.Clear();
+            (reach, this.reachWaits) = (true, false);
+            this.EndExistence();
         }
 
         var walk = this.endStack.Count == 0;

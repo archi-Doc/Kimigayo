@@ -782,10 +782,10 @@ public sealed partial class Binding
                         // SPEC 15.3.6: a value without a candidate proves no bound, and the meet leaves it out where it takes no part (CandidateMeet)
                         // beside a bound other than `static`: `bounds` holds `static` for a slot that nothing gives, standing for the slot's own region
                         // (DeclaringSlotRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
-                        // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
+                        // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Giving decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Candidateless(bounds[i], this.formingBody, null) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
+                            ((this.Giving(bounds[i], this.formingBody, null) is null && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
                         {
                             bounds[i] = this.CandidateMeet(bounds[i], bound, call);
                         }
