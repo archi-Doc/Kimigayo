@@ -6,8 +6,9 @@ namespace Kimi.Compiler;
 
 // A conformance's Origin conditions (SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.1, 15.6.4 step 3; the owner's O-820 (B'), O-829 (D), O-831 (B); PLAN
 // G2242).
-// - Responsibility: each declared path publishes the Origin relations that its associated-Type bindings need to be well formed and that its
-//   Type's premises do not prove (PublishConformanceConditions, the column BoundConformancePath.OriginConditions); a path's conditions at a
+// - Responsibility: each declared path publishes the Origin relations that its associated-Type bindings, and the Contract reference that a
+//   refinement entails, read at its Type, need to be well formed and that its Type's premises do not prove
+//   (PublishConformanceConditions, the column BoundConformancePath.OriginConditions); a path's conditions at a
 //   Type (PathConditions) and the supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)):
 //   OweEvidence's walk and a record's closure read them; and whoever proves
 //   `T is C` in a body by a declared conformance owes them, substituted, at that use (OweEvidence), as rows of the body, which A5 judges.
@@ -16,10 +17,10 @@ namespace Kimi.Compiler;
 // - Outputs: the column, and the rows (FormBodyRelation) with the conformance's clause related.
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
-//   supplies to the callee (ContractSupply: `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an atom of its own. No pass
-//   that publishes no condition walks anything (publishesConditions).
+//   supplies to the callee (ContractSupply: its ancestors, SPEC 8.8.3; `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an
+//   atom of its own. No pass that publishes no condition walks anything (publishesConditions).
 // - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes without a projection publishes nothing,
-//   its rows being judged there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation,
+//   its rows being judged there, as a Contract reference that the clause writes; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation,
 //   a family's clause, a signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies,
 //   owe nothing.
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
@@ -76,14 +77,31 @@ public sealed partial class Binding
                 if (path.AssociatedStorage.TryGetValue(associated, out var stored) && this.FormedBinding(path, associated) is { StoresOrigin: true } type &&
                     (stored.NamesAssociatedProjection || this.SpecificationPart(path, associated) is null))
                 {
-                    foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
-                    {
-                        Publish(path, premise.Value, premise.Substituted, premise.Condition);
-                        if (premise.Equality)
-                        {
-                            Publish(path, premise.Substituted, premise.Value, premise.Condition);
-                        }
-                    }
+                    PublishWellFormed(path, type);
+                }
+            }
+
+            // SPEC 8.4.3, 8.6.1 (the owner's O-833 (A)): the reference that a refinement entails, read at the conforming Type (ReferenceOf). One
+            // that the path's own clause writes is judged there (Temporary, above).
+            for (var i = 0; !ReferenceEquals(path, path.RootPath) && IsBoundContractReference(path.Contract) && i < path.Contract.Type!.Components.Count; i++)
+            {
+                PublishWellFormed(path, this.ContractType(this.ReferenceOf(path.Contract, path.Type).Components[i], path.Scope));
+            }
+        }
+
+        void PublishWellFormed(BoundConformancePath path, BoundType type)
+        {
+            if (!type.StoresOrigin)
+            {
+                return;
+            }
+
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+            {
+                Publish(path, premise.Value, premise.Substituted, premise.Condition);
+                if (premise.Equality)
+                {
+                    Publish(path, premise.Substituted, premise.Value, premise.Condition);
                 }
             }
         }
@@ -357,8 +375,8 @@ public sealed partial class Binding
     // A condition at a use, `Longer outlives Shorter`, of the conformance that `Clause` declares.
     private readonly record struct EvidenceRow(BoundOrigin Longer, BoundOrigin Shorter, IsKoto Clause);
 
-    // SPEC 8.6.1, 8.3.2: the premises that `self is shape`'s reference supplies (ContractSupply), each an atom that `scope` only forms, when
-    // reached. A clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's
+    // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference and the premises that it supplies (ContractSupply), each an atom
+    // that `scope` only forms, when reached. A clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's
     // second commit). It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
@@ -372,9 +390,10 @@ public sealed partial class Binding
         {
             while (this.supply.MoveNext())
             {
-                if (this.supply.Current is { Premise: { } premise, Clause: { } clause } && AssociatedHead(clause) is not OriginApplicationKoto)
+                var (ancestor, inherited, premise, clause) = this.supply.Current;
+                if (premise is null ? ancestor >= 0 : clause is not null && AssociatedHead(clause) is not OriginApplicationKoto)
                 {
-                    this.Current = binding.ContractConstraint(premise, scope, self);
+                    this.Current = binding.ContractConstraint(premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol)), scope, self);
                     return true;
                 }
             }
