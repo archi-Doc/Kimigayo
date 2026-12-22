@@ -696,7 +696,7 @@ public sealed partial class Binding
                 (condition, fixedBinders) = borrows || bit == BorrowPattern.All ? (condition | bit, fixedBinders) : (condition, fixedBinders | bit);
             }
 
-            return (condition, fixedBinders);
+            return condition == BorrowPattern.All || (condition & fixedBinders).IsNone ? (condition, fixedBinders) : null; // One binder at both sides: in no case.
         }
         finally
         {

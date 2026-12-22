@@ -5510,7 +5510,8 @@ public sealed partial class Binding
     // SPEC 15.3.4, 15.6.1, 15.6.5 (PLAN G2309): the bound that a relation of an executable body gives the region graph. A declaration's row
     // (Body.IsBody false) gives none: what a nested named function's signature states (a layer, its result's too, a clause, a Constraint's
     // Type) is its own premise, which each use proves, never a relation of the body whose region it names. So every bound is a relation that
-    // its body judges or that the premises at its fit prove, which the readers of a region's bounds rest on (AddRegionBounds, RegionValue).
+    // its body judges or that the premises at its fit prove, which the readers of a region's bounds rest on (AddRegionBounds, RegionValue). One of
+    // cases where a binder is no borrow (FixedBinders) bounds the region in every case, as an omitted Origin's (BoundInitializerOrigin): the row keeps its cases.
     // SPEC 15.8.2, 15.3.6, 15.6.5 (PLAN G2896): the Origin that the body's own result publishes for its regions is no bound of them, alone or as an
     // operand of a meet (PublishedBy). What stands beside it there may be the region's own value too, so no operand is kept. The row still asks the
     // relation. This is the one way in of the body's own: its result is fitted once every close of the body has run (LeaveBody, then ClassifyReceiver).

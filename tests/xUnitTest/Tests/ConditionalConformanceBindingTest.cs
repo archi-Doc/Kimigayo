@@ -930,6 +930,45 @@ public class ConditionalConformanceBindingTest
             $"func f(d: uniq/(ref/i32 during q), e: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<{argument}>) -> i32\n    let s = S<{argument}>.init(.None, d, e, j, n@move)\n    return 0\n"));
     }
 
+    // A caller whose binder mixes too owes it in that case alone, also where the relation constrains the call's own Origins (UnprovenOriginRelation_Kd before): what
+    // its own signature gives of `t` proves it there, and its `ref` case needs nothing. The relation turned around, or another binder's, proves nothing.
+    [Theory]
+    [InlineData("t/Q<P<ref/i32 during q> during x> during m", "clean")]
+    [InlineData("t/Q<P<ref/i32 during x> during q> during m", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("v/Q<P<ref/i32 during q> during x> during m", "1*UnprovenOriginRelation_Kd")]
+    public void AnOwnerCasesCopyIsProvenByTheCallersOwnInThatCase(string given, string records)
+    {
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"func g<s/N>(y: Option<Wc<s/{CopyPart}>>, w: Option<s/N>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n    s is owner or ref\n    return e\n" +
+            $"func f<t/W, v/U>(p: Wc<{given}>, w: Option<t/W>, u: Option<v/U>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n    t is owner or ref\n    v is owner or ref\n" +
+            "    return g<t/W>(.None, w@move, d, e)\n"));
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"struct S<s/T> {{q, x, m}}\n    s is owner or ref\n    public let w: Option<Wc<s/{CopyPart}>>\n    public let n: Option<s/T>\n" +
+            $"    public init(w: Option<Wc<s/{CopyPart}>>, r: uniq/(ref/i32 during q), k: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<s/T>)\n        self.w = w@move\n        self.n = n@move\n" +
+            $"func f<t/W, v/U>(p: Wc<{given}>, d: uniq/(ref/i32 during q), e: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<t/W>, u: Option<v/U>) -> i32\n    t is owner or ref\n    v is owner or ref\n" +
+            "    let s = S<t/W>.init(.None, d, e, j, n@move)\n    return 0\n"));
+    }
+
+    // SPEC 15.6.1: the result Type is one of the signature, so its owner case's relation is the body's premise (UnprovenOriginRelation_Kd before), and every
+    // caller owes it: one at `i32` or in the owner case of its own binder has to give it, one at a borrow nothing.
+    [Theory]
+    [InlineData("", "ref/i32 during static", "", "clean")]
+    [InlineData("", "i32", "    origin q outlives x\n", "clean")]
+    [InlineData("", "i32", "", "2*UnprovenOriginRelation_Kd")]
+    [InlineData("<t/W>", "t/W", "    t is owner or ref\n", "2*UnprovenOriginRelation_Kd")]
+    public void AResultsOwnerCaseCopyIsOwedByItsCallers(string parameters, string argument, string clause, string records)
+    {
+        const string Slots = "        origin r.a == q\n        origin r.z == x\n        origin r.h == m\n";
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + "struct S<u/V> {a, z, h}\n    u is owner or ref\n    public let y: Option<Wc<u/Q<P<ref/i32 during a> during z> during h>>\n    public let w: Option<u/V>\n" +
+            "    public let ra: ref/i32 during a\n    public let rz: ref/i32 during z\n    public let rh: ref/i32 during h\n" +
+            "    public init(ra: ref/i32 during a, rz: ref/i32 during z, rh: ref/i32 during h)\n        self.y = .None\n        self.w = .None\n        self.ra = ra\n        self.rz = rz\n        self.rh = rh\n" +
+            "func f<t/W>(d: ref/i32 during q, e: ref/i32 during x, s: ref/i32 during m) -> S<t/W>{r}\n    t is owner or ref\n    origin q outlives m\n    origin x outlives m\n" +
+            "    origin r.a == q\n    origin r.z == x\n    origin r.h == m\n    return S<t/W>.init(d, e, s)\n" +
+            $"func go{parameters}(d: ref/i32 during q, e: ref/i32 during x, s: ref/i32 during m) -> i32\n{clause}    origin q outlives m\n    origin x outlives m\n" +
+            $"    let k: S<{argument}>{{r}} = f<{argument}>(d, e, s)\n{Slots}    return 1\n"));
+    }
+
     // An implementation whose binder mixes states it in its owner case, which a requirement of `ref` never asks (IncompatibleContractImplementation_Kd before).
     [Theory]
     [InlineData("ref")]

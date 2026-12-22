@@ -568,9 +568,9 @@ public sealed partial class Binding
         var bounds = new List<OriginRelation>(rows.Count);
         foreach (var row in rows)
         {
-            if (!BoundsNone(row.Longer, row.Shorter) && this.BoundingCase(row, pairs, use, comparison) is { } condition)
+            if (!BoundsNone(row.Longer, row.Shorter) && this.BoundingCase(row, pairs, use, comparison) is var (condition, fixedBinders))
             {
-                bounds.Add(row with { Condition = condition });
+                bounds.Add(row with { Condition = condition, FixedBinders = fixedBinders });
             }
         }
 
@@ -580,8 +580,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2: the Semantics cases, in the binders of `use`, in which a condition that a callee states over its own binders bounds
     // the solve of a call under its binding `pairs`: those in which the call then owes it (RelationAt); null where the binding selects none.
     // Without a binding (a comparison's inputs) the condition is read at its own signature.
-    private BorrowPattern? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
-        => pairs.Binder is null ? row.Condition : this.FormationCase(pairs, row, use, comparison)?.Condition;
+    private (BorrowPattern Condition, BorrowPattern FixedBinders)? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
+        => pairs.Binder is null ? (row.Condition, row.FixedBinders) : this.FormationCase(pairs, row, use, comparison);
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
@@ -765,12 +765,7 @@ public sealed partial class Binding
     {
         foreach (var row in rows)
         {
-            if (this.HoldsInItsCases(row, use, default))
-            {
-                continue;
-            }
-
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders });
         }
     }
 
@@ -977,7 +972,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5: whether a row of cases where some binder is no borrow (OriginRelation.FixedBinders) holds at `use` by the premises there, the evidence of
     // the definition's own Types among them: they prove it in those cases, so a use owes nothing of it in any. A relation of the body (ConstrainsRegions)
-    // is never decided so. Asked where a row is about to be owed (never where a path is chosen, Remains), since a body's row names borrows alone.
+    // is never decided so: it is the body's row whatever the premises give (FormBodyRelation). Asked where a row is about to be owed, never where a path is chosen (Remains).
     private bool HoldsInItsCases(OriginRelation row, Koto use, CallableInstance comparison)
     {
         var body = this.formingBody;
