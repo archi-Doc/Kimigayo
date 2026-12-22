@@ -60,7 +60,7 @@ public sealed partial class Binding
     internal int SummaryWalks { get; private set; }
 
     // A stored Type's own Type: a Field's annotation, or an inferred Property's.
-    private static BoundType? StoredTypeOf(Koto stored) => stored.BoundType ?? (stored as PropertyKoto)?.BoundSymbol?.Type;
+    private static BoundType? StoredTypeOf(Koto stored) => HirTables.TypeOf(stored) ?? (stored is PropertyKoto ? HirTables.Symbol(stored)?.Type : null);
 
     // Whether `argument` is a formal of the walking binding node's subject declaration (P'): its reader decides option 2 there.
     private static bool OwnFormal(ComponentSummary summary, BoundType argument)
@@ -79,7 +79,7 @@ public sealed partial class Binding
     // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance.
     private ConstraintProof SummaryCapability(CapabilityWork work, DeclarationContainerKoto container)
     {
-        if (container.BoundSymbol is not { Adt: not null } symbol)
+        if (HirTables.Symbol(container) is not { Adt: not null } symbol)
         {
             return ConstraintProof.Unknown;
         }
@@ -269,7 +269,7 @@ public sealed partial class Binding
             var types = summary.Declaration!.Adt!.Types;
             for (var t = 0; t < types.Count; t++)
             {
-                if (types[t].BindingState != BindingState.Invalid && StoredTypeOf(types[t]) is { } stored)
+                if (HirTables.State(types[t]) != BindingState.Invalid && StoredTypeOf(types[t]) is { } stored)
                 {
                     var query = this.scannedParts.Begin(this.storageVersion);
                     try
@@ -680,7 +680,7 @@ public sealed partial class Binding
             (path, identity, subject) = (source.Source, source.Original, instance);
         }
 
-        if (this.BindingSite(path, identity) is { BindingState: BindingState.Invalid } site)
+        if (this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid)
         {
             summary.Fail(site); // V: the binding's specification failed (its formation's record): Error resting on it.
         }

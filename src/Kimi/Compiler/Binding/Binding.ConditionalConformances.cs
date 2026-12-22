@@ -93,7 +93,7 @@ public sealed partial class Binding
                 this.ValidateConditionalBlock(syntax, container);
                 this.BindConstraint(target, outer);
                 // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-                if (container.BoundSymbol!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
+                if (HirTables.Symbol(container)!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
                 {
                     this.Record(syntax, BindingFailure.InvalidConstraint, []);
                     continue;
@@ -107,7 +107,7 @@ public sealed partial class Binding
                 var contract = head.Contract!;
                 HirTables.WriteClauseFailed(target, false); // G1141-B2: the target clause's own verdict in this pass
 
-                if (this.IsClosedContractGrant(contract, container.BoundSymbol!))
+                if (this.IsClosedContractGrant(contract, HirTables.Symbol(container)!))
                 {
                     this.Record(target, BindingFailure.ClosedContractConformance, []); // SPEC 8.7: the conforming Types of a closed Contract are fixed.
                 }
@@ -117,7 +117,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RegisterConformanceDeclaration(container.BoundSymbol!, contract, target, scope, premises);
+                    this.RegisterConformanceDeclaration(HirTables.Symbol(container)!, contract, target, scope, premises);
                     if (ReferenceEquals(contract, this.Library.Copy))
                     {
                         this.RegisterCopy(target, container, scope, premises);
@@ -127,7 +127,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var valid = syntax.BindingState != BindingState.Invalid;
+            var valid = HirTables.State(syntax) != BindingState.Invalid;
             // Bind ordinary parameter facts before projections, independent of clause order.
             for (var pass = 0; pass < 2; pass++)
             {
@@ -152,7 +152,7 @@ public sealed partial class Binding
 
                     this.AddPrerequisite(syntax, condition);
                     this.AddPrerequisite(target, condition);
-                    var subject = HirTables.Constraint(condition)?.Subject ?? condition.Left.BoundType;
+                    var subject = HirTables.Constraint(condition)?.Subject ?? HirTables.TypeOf(condition.Left);
                     while (subject?.Kind == BoundTypeKind.AssociatedProjection)
                     {
                         subject = subject.Components[0];
@@ -160,7 +160,7 @@ public sealed partial class Binding
 
                     // A pending subject (BindConstraint) is judged by its root, the base its projection chain published.
                     valid &= HirTables.Constraint(condition) is { } requirement && PositiveRequirement(requirement) &&
-                        (subject?.Symbol ?? SubjectBase(condition.Left).BoundSymbol) is { } parameter && ContainerSlot(container, parameter) >= 0;
+                        (subject?.Symbol ?? HirTables.Symbol(SubjectBase(condition.Left))) is { } parameter && ContainerSlot(container, parameter) >= 0;
                 }
 
                 this.ExpandScopeContractPremises(scope);

@@ -247,7 +247,7 @@ public sealed partial class Binding
         var member = read.Member;
         var projection = read.Projection;
         var associated = projection.Symbol!;
-        var contract = associated.Scope.Owner.BoundSymbol!;
+        var contract = HirTables.Symbol(associated.Scope.Owner)!;
         var (pending, limited, restingPaths, open) = (false, false, 0, 0);
         var outer = (this.gateReads, this.walkReads);
         if (ImplTable.Builtin(member, contract) is { Kind: not ImplTable.BuiltinKind.None } row)
@@ -1487,7 +1487,7 @@ public sealed partial class Binding
     // The record place a rejected binding's Failed outcome rests on (DECISIONS R7-M233): its record place (BindingSite) where that failed,
     // else its path's use.
     private Koto RejectedRest(BoundConformancePath path, BoundRequirement identity)
-        => this.BindingSite(path, identity) is { BindingState: BindingState.Invalid } site ? site : path.Use;
+        => this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid ? site : path.Use;
 
     // An own-selection read (ReadProjections): the read it was made under (Parent, its frame; -1 none); the walk whose own pass made it (Walk,
     // that walk's walkReads: one MatchHead's head terms and their recursion); the table, asker, projection and member it reads; readInstances'

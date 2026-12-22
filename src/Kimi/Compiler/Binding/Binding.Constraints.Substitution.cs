@@ -101,7 +101,7 @@ public sealed partial class Binding
             // keeps the formed subject on those paths (an open PLAN item).
             if (binder is DeclarationContainerKoto && (bound is null or { Kind: ConstraintKind.Error, Subject: null }
                 ? (constraint.IsAssociatedConstraint && constraint.Parent is ContractKoto) ||
-                    (constraint.Left.BoundSymbol is not { IsGenericInput: true } && constraint.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection)
+                    (HirTables.Symbol(constraint.Left) is not { IsGenericInput: true } && HirTables.TypeOf(constraint.Left)?.Kind != BoundTypeKind.AssociatedProjection)
                 : (bound = this.RolePart(constraint, bound!, RoleColumn.Formed)) is null))
             {
                 continue;

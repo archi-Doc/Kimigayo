@@ -834,7 +834,7 @@ public sealed partial class Binding
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
         var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope);
-        clause.Left.BoundSymbol = symbol ?? clause.Left.BoundSymbol;
+        HirTables.WriteSymbol(clause.Left, symbol ?? HirTables.Symbol(clause.Left));
         this.PublishType(clause.Left, subject);
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
         // SPEC 23.1.2: a subject that formed no Type because of a failure in it, its own or a part's (the published HasFailureCauses),
@@ -847,7 +847,7 @@ public sealed partial class Binding
         // as a formed one is below: its root (RootedInput) is the base its projection chain published (SPEC 7.5, 8.8.1: `T.(D).Item`,
         // D missing), and whether it is closed is not known yet, so any subject is pending where closed subjects are valid. A root no
         // source can make an input (`U is Copy` in a function) is decided now.
-        var pendingRoot = subject is null ? SubjectBase(clause.Left).BoundSymbol : null;
+        var pendingRoot = subject is null ? HirTables.Symbol(SubjectBase(clause.Left)) : null;
         var unresolvedSubject = subject is null && this.HasUnresolvedConstraintSyntax(clause.Left) &&
             (RootedInput(pendingRoot is { IsGenericInput: true }, pendingRoot) || closedScope);
         // A failed selector supplies no subject. Check the independent requirement syntax, then discard the provisional
@@ -945,7 +945,7 @@ public sealed partial class Binding
         // closed subjects are valid (closedScope: never a function).
         bool RootedInput(bool input, BindingSymbol? rootSymbol)
             => input && (scope.Owner is not FunctionKoto member || ReferenceEquals(rootSymbol?.Scope, scope) ||
-                (rootSymbol?.Scope is { Owner: DeclarationContainerKoto } declaring && ReferenceEquals(declaring, member.BoundSymbol?.Scope)));
+                (rootSymbol?.Scope is { Owner: DeclarationContainerKoto } declaring && ReferenceEquals(declaring, HirTables.Symbol(member)?.Scope)));
 
         // Self clauses remain implementation obligations, never assumptions.
     }
@@ -1132,8 +1132,8 @@ public sealed partial class Binding
         public override void Visit(Koto node)
         {
             // A missing name is pending whatever the role excluded (SPEC 9.2, 9.5): a declaration that is no candidate decides nothing.
-            this.Missing |= node.BindingState == BindingState.Unresolved && node.BindingFailure is BindingFailure.MissingType or BindingFailure.MissingName;
-            this.Invalid |= node.BindingState == BindingState.Invalid;
+            this.Missing |= HirTables.State(node) == BindingState.Unresolved && node.BindingFailure is BindingFailure.MissingType or BindingFailure.MissingName;
+            this.Invalid |= HirTables.State(node) == BindingState.Invalid;
             node.VisitChildren(this);
         }
     }
