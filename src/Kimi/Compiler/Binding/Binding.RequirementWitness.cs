@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 
 // The requirement-witness core (SPEC 8.6.1, 8.11.3, 11.9.2, 22.1; IMPL 21.3.1; DECISIONS R5-M22).
 // - Responsibility: the one rule from a requirement, a Self that is not abstract, the Contract reference the call selected and a premise
-//   scope to what the requirement runs.
+//   scope to what the requirement runs, and the premise that the call's use proves for it (RequirementPremise).
 // - Inputs: verified conformance paths under the caller's scope; the built-in row of the requirement's own Contract (ImplTable.Builtin),
 //   its built-in target, which takes its requirement's signature once per pass after headers (BuiltinTarget, PrepareBuiltinTargets), or
 //   its library group (Binding.LibraryWitnesses).
@@ -15,7 +15,8 @@ namespace Kimi.Compiler;
 //   base-path witness whose requirement receiver is not `ref`, OCC-X); None.
 // - Invariants: a caller forwards an abstract Self before it calls the core (SPEC 8.15) and keeps its own premise scope: the
 //   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
-//   definition's EffectPremises for a Self with an abstract part.
+//   definition's EffectPremises for a Self with an abstract part. The use proves the conformance (RequirementPremise) and the core proves it
+//   no second time: a Self with no abstract part may name an Origin of its use, which no later scope reads (WitnessPath).
 // - Prohibitions: no member lookup, CallPlan, Origin translation, receiver projection, bridge or diagnostic; no written state beyond
 //   interning, proof caches and instance storage preparation.
 public sealed partial class Binding
@@ -86,22 +87,66 @@ public sealed partial class Binding
     private static bool Refused(BoundMemberPath? basePath, bool receives, BoundType? requirementReceiver)
         => basePath is not null && receives && requirementReceiver is not { Semantics: SemanticsKind.Ref };
 
+    // SPEC 8.6.4, 13.4.1: the premise a requirement call rests on, that its Self conforms to the Contract reference the call selected: a
+    // composite comparison's by its parts (ComparisonProof), any other's as one proposition. `judged` is that proposition, or by parts the
+    // one that the answer first failed on (null: none). An operator asks it first when it is bound, to know whether it applies
+    // (OperatorRequirement, ComparisonApplicability); a requirement call on a Self that is not abstract is judged by it at Final
+    // (CheckCallObligation), when each bound of a body's region is known: that is the proof that the call's instances rest on (WitnessPath).
+    // An abstract Self has no evidence but a premise (8.2.3), which the call's binding read, and its caller forwards the call (8.15).
+    private ConstraintProof RequirementPremise(BoundType self, BindingSymbol contract, bool byParts, BindingScope scope, QuerySite site, out BoundConstraint? judged)
+    {
+        if (byParts)
+        {
+            return this.ComparisonProof(self, contract, scope, site, operators: true, out judged);
+        }
+
+        judged = this.InternConstraint(new(ConstraintKind.Contract, self, contract: contract));
+        return this.ProveConstraint(judged, scope, site);
+    }
+
     // SPEC 8.11.3: the witness a verified conformance of a Self to a Contract maps a requirement to, and the instance of the Type
     // that declares it (a base's for an inherited witness); null where none resolves.
     private BoundType? ConformanceWitness(BindingSymbol requirement, BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundWitness witness)
     {
         witness = default;
-        return this.ResolveConformance(self, contract, scope, site, out var path) == ConstraintProof.Proven && path is { IsVerified: true } &&
-            path.WitnessMap.TryGetValue(new(requirement, contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
+        return this.WitnessPath(self, contract, scope, site) is { } path &&
+            path.WitnessMap.TryGetValue(new(requirement, path.Contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
             ? this.StoredType(function.DeclaringType, self) : null;
+    }
+
+    // SPEC 8.3.3, 8.6.1, 8.8.2: the verified path whose mapping a requirement runs on a Self that is not abstract. The Type and the reference
+    // select the conformance (SelectConformance), never its conditions: the call's check proved them (RequirementPremise), so on a Self with
+    // no abstract part they are read as in an instance (InstanceProof); on one with an abstract part the definition's premises prove them
+    // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may
+    // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them. A Proven that an open request only holds
+    // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
+    private BoundConformancePath? WitnessPath(BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site)
+    {
+        if (this.SelectConformance(self, contract, scope, site, out _) is not { Invalid: false } identity)
+        {
+            return null;
+        }
+
+        var paths = this.impls.PathsOf(identity);
+        for (var i = 0; i < paths.Count; i++)
+        {
+            if (this.VerifyConformance(paths[i]) == ConstraintProof.Proven && paths[i].IsVerified &&
+                this.PathEvidence(paths[i], self, scope, site) is var condition &&
+                (self.HasAbstractPart ? condition : InstanceProof(condition)) == ConstraintProof.Proven)
+            {
+                return paths[i];
+            }
+        }
+
+        return null;
     }
 
     // SPEC 11.9.2: the verified operation a conformance maps a Property requirement's accessor to, and the instance of the Type that
     // implements it. A standard witness is a member of the conforming Type itself, so only an accessor call can be inherited (OCC-X as above).
     private RequirementWitness PropertyRequirementWitness(BoundAccessor requirement, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
     {
-        if (contract is null || this.ResolveConformance(self, contract, scope, site, out var path) != ConstraintProof.Proven || path is not { IsVerified: true } ||
-            !path.PropertyWitnessMap.TryGetValue((new(requirement.Property.Symbol, contract), requirement.Kind), out var witness))
+        if (contract is null || this.WitnessPath(self, contract, scope, site) is not { } path ||
+            !path.PropertyWitnessMap.TryGetValue((new(requirement.Property.Symbol, path.Contract), requirement.Kind), out var witness))
         {
             return default;
         }

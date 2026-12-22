@@ -100,7 +100,7 @@ public sealed partial class Binding
                 return;
             }
 
-            foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Declaration, default))
             {
                 Publish(path, premise.Value, premise.Substituted, premise.Condition);
                 if (premise.Equality)

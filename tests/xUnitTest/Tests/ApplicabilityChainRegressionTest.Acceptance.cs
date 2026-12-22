@@ -273,8 +273,8 @@ public partial class ApplicabilityChainRegressionTest
     // (Binding.Closures' CheckUnselectedClosure). t-vc1m is the value call's arity form, hc1m and hc1r a written header's, op1m an
     // operand's, pr1t a top-level local's (6.1.1), n1m a nested deferred call's and par1 a parenthesized literal's. The guards: the
     // selected call keeps the body's record (r1e-mutsel), a valid or dependent body leaves the call's alone (r1e-mutok, t-vc1, hc1, n1),
-    // and a literal of a Property's initializer read while its header runs or failed stays skipped (pr1g, pr2g: no CyclicBinding_Kd);
-    // pr3g's header is Done when the Property's variable binding binds the initializer, so its body reports (F's ruling R1E-6).
+    // and a literal in a stored Property's initializer reads the Property by its written Type (pr1g, pr2g) and reports its body's own
+    // failure (pr3g; F's ruling R1E-6).
     // n1m's and n1's call record is NoApplicableOverload_Kd at `outer`, SPEC's record: a nested call ambiguous at the expected Type
     // does not check there (SPEC 10.5.1), so `outer` is inapplicable (F's ruling G1556-1). A row whose unit is "R1e (n)" is PLAN R1e's
     // remainder item (n): it pins today's records, short of, or beside, SPEC's (c6 pins the interim Unsupported_Kd at the literal), and
@@ -297,9 +297,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R1e", "n1m", ApplyPair + Outer + "func m() -> ()\n    let n = outer(apply(func [] (x) => missing))\n", "NoApplicableOverload_Kd: let n = outer(apply(func [] (x) => missing)) | UnresolvedBinding_Kd: let n = outer(apply(func [] (x) => missing))")]
     [InlineData("guard", "n1", ApplyPair + Outer + "func m() -> ()\n    let n = outer(apply(func [] (x) => x + 1))\n", "NoApplicableOverload_Kd: let n = outer(apply(func [] (x) => x + 1))")]
     [InlineData("R1e", "pr1t", ApplyPair + "let n = apply(func [] (x: i32) -> i32 => n, 1, 2)\n", "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) -> i32 => n, 1, 2) | UnresolvedBinding_Kd: let n = apply(func [] (x: i32) -> i32 => n, 1, 2)")]
-    [InlineData("guard", "pr1g", "group G\n    let n = apply(func [] (x: i32) -> i32 => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) -> i32 => n, 1, 2)")]
-    [InlineData("guard", "pr2g", "group G\n    let n = apply(func [] (x: i32) => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) => n, 1, 2)")]
-    [InlineData("R1e", "pr3g", "group G\n    let n = apply(func [] (x: i32) -> i32 => missing, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) -> i32 => missing, 1, 2) | UnresolvedBinding_Kd: let n = apply(func [] (x: i32) -> i32 => missing, 1, 2)")]
+    [InlineData("guard", "pr1g", "group G\n    let n: i32 = apply(func [] (x: i32) -> i32 => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => n, 1, 2)")]
+    [InlineData("guard", "pr2g", "group G\n    let n: i32 = apply(func [] (x: i32) => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n: i32 = apply(func [] (x: i32) => n, 1, 2)")]
+    [InlineData("R1e", "pr3g", "group G\n    let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2) | UnresolvedBinding_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2)")]
     [InlineData("R1e (4)", "cap1", "func run(action: () -> ()) -> i32 => 0\nfunc run(action: () -> i32) -> i32 => 1\nfunc compute() -> i32 => 3\nfunc m() -> ()\n    let v = run(func [nothere] () => compute())\n", "AmbiguousBinding_Kd: let v = run(func [nothere] () => compute())")]
     [InlineData("R1e (4)", "cap2", Apply2Pair + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
     [InlineData("R1e (1)", "ce1", CommonPair + "let result = apply(func [] (x) => x + true)\n", "AmbiguousBinding_Kd: let result = apply(func [] (x) => x + true)")]
