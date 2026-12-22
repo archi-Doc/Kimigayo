@@ -823,6 +823,18 @@ public class ConditionalConformanceBindingTest
         CompilationTestHelper.AssertRecordsAtLines("g7-call", program, string.Empty);
     }
 
+    // A computed Property in the parent's block follows the same rule as a function.
+    [Theory]
+    [InlineData("t7-computed-v", "T is Copy and Equatable", "")]
+    [InlineData("t7-computed-i", "T is Equatable", "UnprovenConstraint_Kd: Self is Tagged when T is Equatable | ...")]
+    public void AParentBlocksComputedPropertyServesTheChildPathThatProvesItsCondition(string form, string child, string records)
+    {
+        var program = "contract Sized\n    property size: i32 has get\ncontract Tagged: Sized\n    func tag(self: ref/Self) -> i32\nstruct Box<T>\n" +
+            "    Self is Sized when T is Copy\n        public computed size: i32\n            get() -> i32 => 7\n" +
+            $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // SPEC 8.8.3 (the owner's O-1106 no. 7): an associated-Type specification in the parent's block serves the parent's path alone, also where the child's
     // condition proves the block's (g7-assoc-child).
     [Fact]
