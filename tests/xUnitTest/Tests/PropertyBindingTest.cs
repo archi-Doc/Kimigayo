@@ -655,6 +655,19 @@ public partial class PropertyBindingTest
         Assert.DoesNotContain(TestDiagnostics.Of(c), static x => x.Code == nameof(DiagnosticCode.PrerequisiteUnavailable_Kd));
     }
 
+    // SPEC 11.6, 15.4.2 (PLAN G2974): a stored accessor's Function Type omits its Property's Origins, per call and named; with another number
+    // of inputs it is its own signature, so the mismatch is the one record and the body's call is judged on the Type as written.
+    [Theory]
+    [InlineData("(ref/i32) -> ref/i32 during a", "(ref/i32) -> ref/i32", "", "")]
+    [InlineData("(ref/i32 during a) -> i32", "(ref/i32) -> i32", "_ = value(n@ref)", "UnsatisfiedOriginRelation_Kd n@ref")]
+    [InlineData("(ref/i32) -> i32", "(ref/i32, ref/i32) -> i32", "_ = value(n@ref, n@ref)", "TypeMismatch_Kd set(value: (ref/i32, ref/i32) -> i32) -> ()")]
+    public void AStoredAccessorsFunctionTypeIsCompletedFromItsProperty(string property, string value, string call, string records)
+    {
+        var c = MinimalEmissionTest.Analyze($"struct S {{a}}\n    public let k: ref/i32 during a\n    public var h: {property}\n        set(value: {value}) -> ()\n            let n: i32 = 5\n            {call}\n    public init(k: ref/i32 during a, h: {property})\n        self.k = k\n        self.h = h@move\n");
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(records.Length == 0 ? [] : records.Split(';'), c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}".Split('\n')[0]));
+    }
+
     // SPEC 11.3, 23.1.2: ValidateAccessor judges an accessor's Type before its declaration context, so inside a failed
     // context the accessor reports its own TypeMismatch_Kd; a use that accepts the Property's Type adds none, one that rejects it keeps
     // its own (before, only the latter).

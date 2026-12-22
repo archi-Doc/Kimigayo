@@ -132,6 +132,9 @@ public class SpecializationBindingTest
     [InlineData("func made<B>(f: () -> B) -> B => f()\nspecialize func made<ref/i32>(f: () -> ref/i32) -> ref/i32 => f()")]
     [InlineData("func each<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func each<i32>(f: (ref/i32) -> i32, x: ref/i32) -> i32 => f(x) + 100")]
     [InlineData("func first<B>(fs: Array<(ref/i32) -> B>, x: ref/i32) -> B => fs[0](x)\nspecialize func first<ref/i32>(fs: Array<(ref/i32) -> ref/i32>, x: ref/i32) -> ref/i32 => fs[0](x)")]
+    [InlineData("func c<B>(f: (ref/i32) -> B?, x: ref/i32) -> B? => f(x)\nspecialize func c<ref/i32>(f: (ref/i32) -> ref/i32?, x: ref/i32) -> ref/i32? => f(x)")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>{c}, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>{c}, d: i32) -> i32 => 0")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>{c}, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>, d: i32) -> i32 => 0")]
     public void RestatedFunctionTypesInheritTheOriginalContract(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -139,7 +142,9 @@ public class SpecializationBindingTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // A set written in the restated signature is the header's (SPEC 15.3.4), so it states another contract than an omitted per-call Origin.
     [Theory]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>{c}, d: i32) -> i32 => 0")]
     [InlineData("func each<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func each<ref/i32>(f: (ref/i32 during q) -> ref/i32 during q, x: ref/i32) -> ref/i32 => f(x)")]
     [InlineData("func pick<B>(f: () -> B, g: () -> B) -> B => f()\nspecialize func pick<ref/i32>(f: () -> ref/i32, g: () -> ref/i32) -> ref/i32\n    let n: i32 = 5\n    return n@ref")]
     public void RestatedFunctionTypesKeepTheOriginalContract(string source)

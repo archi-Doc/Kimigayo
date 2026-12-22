@@ -711,7 +711,7 @@ public sealed partial class Binding
             }
 
             // An inherited signature's per-call Origins are the original's, so its binder is too (InheritOriginContract).
-            var binder = this.inheritedOriginTypes.TryGetValue(function, out var inherited) ? inherited.Binder : null;
+            var binder = this.inheritedOriginTypes.TryGetValue(function, out var inherited) && RestatesSignature(function, inherited) ? inherited.Binder : null;
             return this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: binder ?? function);
         }
         finally
