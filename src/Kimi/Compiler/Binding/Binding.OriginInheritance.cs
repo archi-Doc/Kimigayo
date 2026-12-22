@@ -43,37 +43,43 @@ public sealed partial class Binding
     // SPEC 15.3.4: whether a Type names a set in a nested signature: an Origin of the declaration that the signature stands in.
     private static bool NamesNestedSet(Koto syntax) => syntax is TypeSemanticsKoto { BindingSetName: not null } && PremiseSignature(syntax) is FunctionTypeKoto;
 
-    // The original's syntax of component `i` of its Type at `original`; none where a Type parameter or an alias stands for it.
-    private static Koto? OriginalPart(Koto? original, int i)
+    // The node under `original` where it adds no layer to `type`, the header's Type there: a transparent wrapper (SPEC 3.3.2), or a pair layer
+    // that the binding leaves out (SPEC 8.1.1), so that the header's Type has fewer layers than the original's.
+    private static Koto? OriginalInner(Koto original, BoundType type)
     {
-        while (original is ParenthesizedTypeKoto or TypeSemanticsKoto { SemanticsParameter: null, SemanticsKind: SemanticsKind.Owner })
-        {
-            original = original is ParenthesizedTypeKoto grouped ? grouped.Type : ((TypeSemanticsKoto)original).Type;
-        }
+        return TypeKoto.TransparentInner(original) ?? (original is TypeSemanticsKoto { SemanticsParameter: not null, Type: { } target } &&
+            HirTables.TypeOf(original) is { } own && Layers(type) < Layers(own) ? target : null);
 
-        return original switch
-        {
-            GenericsKoto generic when i < generic.TypeArguments.Count => generic.TypeArguments[i],
-            OptionalTypeKoto optional => optional.Type,
-            TupleTypeKoto tuple => tuple.ElementNodes[i],
-            FixedArrayTypeKoto array => array.ElementType,
-            FunctionTypeKoto function => i < InputCount(function) ? InputType(function, i) : function.ReturnType,
-            _ => null,
-        };
+        static int Layers(BoundType type) => type is { Kind: BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication, Components: [var inner] } ? 1 + Layers(inner) : 0;
     }
 
-    // Supply omission defaults only. Normal Type binding and the owning feature's
+    // The original's syntax of component `i` of its Type at `original`; none where a Type parameter or an alias stands for it.
+    private static Koto? OriginalPart(Koto? original, int i) => original switch
+    {
+        TypeSemanticsKoto layer => layer.Type,
+        GenericsKoto generic when i < generic.TypeArguments.Count => generic.TypeArguments[i],
+        OptionalTypeKoto optional => optional.Type,
+        TupleTypeKoto tuple => tuple.ElementNodes[i],
+        FixedArrayTypeKoto array => array.ElementType,
+        FunctionTypeKoto function => i < InputCount(function) ? InputType(function, i) : function.ReturnType,
+        _ => null,
+    };
+
+    // Supplies omission defaults; normal Type binding and the owning feature's
     // complete-contract comparison still validate structure and explicit arguments.
     // `original` is the original's syntax at the position. SPEC 8.13.2: a set that a header names restates the original's of that name there; the
     // result tells whether each does. A nested one that does not is the header's own Origin (SPEC 15.3.4) and inherits nothing.
     private bool InheritOriginContract(Koto syntax, BoundType type, Koto? original)
     {
-        while (original is ParenthesizedTypeKoto group)
+        var set = (syntax as TypeSemanticsKoto)?.BindingSetName;
+        var restates = set is null || set == (original as TypeSemanticsKoto)?.BindingSetName;
+        var layer = original;
+        while (layer is not null && OriginalInner(layer, type) is { } inner)
         {
-            original = group.Type;
+            layer = inner;
+            restates |= set == (layer as TypeSemanticsKoto)?.BindingSetName;
         }
 
-        var restates = syntax is not TypeSemanticsKoto { BindingSetName: { } name } || name == (original as TypeSemanticsKoto)?.BindingSetName;
         if (restates || !NamesNestedSet(syntax))
         {
             this.inheritedOriginTypes[syntax] = type;
@@ -91,37 +97,37 @@ public sealed partial class Binding
                 }
                 else if (type.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication && type.Components.Count == 1)
                 {
-                    restates &= this.InheritOriginContract(target, type.Components[0], (original as TypeSemanticsKoto)?.Type);
+                    restates &= this.InheritOriginContract(target, type.Components[0], OriginalPart(layer, 0));
                 }
 
                 break;
             case GenericsKoto generic when generic.TypeArguments.Count == type.Components.Count:
                 for (var i = 0; i < generic.TypeArguments.Count; i++)
                 {
-                    restates &= this.InheritOriginContract(generic.TypeArguments[i], type.Components[i], OriginalPart(original, i));
+                    restates &= this.InheritOriginContract(generic.TypeArguments[i], type.Components[i], OriginalPart(layer, i));
                 }
 
                 break;
             case TupleTypeKoto tuple when tuple.ElementNodes.Count == type.Components.Count:
                 for (var i = 0; i < tuple.ElementNodes.Count; i++)
                 {
-                    restates &= this.InheritOriginContract(tuple.ElementNodes[i], type.Components[i], OriginalPart(original, i));
+                    restates &= this.InheritOriginContract(tuple.ElementNodes[i], type.Components[i], OriginalPart(layer, i));
                 }
 
                 break;
             case FixedArrayTypeKoto array when type.Kind == BoundTypeKind.FixedArray:
-                restates &= this.InheritOriginContract(array.ElementType, type.Components[0], OriginalPart(original, 0));
+                restates &= this.InheritOriginContract(array.ElementType, type.Components[0], OriginalPart(layer, 0));
                 break;
             case OptionalTypeKoto optional when type.Components.Count == 1:
-                restates &= this.InheritOriginContract(optional.Type, type.Components[0], OriginalPart(original, 0));
+                restates &= this.InheritOriginContract(optional.Type, type.Components[0], OriginalPart(layer, 0));
                 break;
             case FunctionTypeKoto function when RestatesSignature(function, type):
                 for (var i = 0; i < InputCount(function); i++)
                 {
-                    restates &= this.InheritOriginContract(InputType(function, i)!, type.Components[0].Components[i], OriginalPart(original, i));
+                    restates &= this.InheritOriginContract(InputType(function, i)!, type.Components[0].Components[i], OriginalPart(layer, i));
                 }
 
-                restates &= this.InheritOriginContract(function.ReturnType, type.Components[1], OriginalPart(original, InputCount(function)));
+                restates &= this.InheritOriginContract(function.ReturnType, type.Components[1], OriginalPart(layer, InputCount(function)));
                 break;
         }
 
