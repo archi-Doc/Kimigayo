@@ -1104,6 +1104,35 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Reads)], 2.5), string.Join(' ', rows));
     }
 
+    // SPEC 15.3.6 (`a outlives (a and b)`), 15.6.5 (PLAN G2695): n calls in a chain through `var` locals, each with a second argument, so that
+    // the region of a call is below the meet of that argument and the call's own value, and so below the meets of every later call. A choice
+    // of such a later meet that names every Origin of a bound that the operand reaches itself is no choice of its own: one meet per call is
+    // left to judge, where there was one per set of calls, 2^n - 1. The result in a `let` local, one Semantics case and two arguments per
+    // call change nothing in that; with `held`, each result is also held at a fixed Origin of its own, which no other outlives, so there is
+    // one meet per call and later held Origin. So the oracle's closures grow linearly, `held` quadratically, and A5's work at most cubically
+    // (each call's walk reads the Origins that every later call's value names). Both are asserted, at sizes that are all valid.
+    [Theory]
+    [InlineData("var", 2.5)]
+    [InlineData("let", 2.5)]
+    [InlineData("one", 2.5)]
+    [InlineData("two", 2.5)]
+    [InlineData("held", 4.5)]
+    public void AChainOfCallsThroughLocalsIsJudgedOncePerCall(string form, double factor)
+    {
+        int[] sizes = [3, 6, 12];
+        var rows = sizes.Select(n => (Closures: CarriedMetrics(CallChain(form, n)).OracleClosures, Work: OriginWork(CallChain(form, n)))).ToArray();
+        output.WriteLine($"call chain ({form}) N {string.Join(", ", sizes)}: closures, work {string.Join(' ', rows)}");
+        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Closures)], factor) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 8), string.Join(' ', rows));
+    }
+
+    // The same chains at a user's size (PLAN G2695): both are valid, and OwnershipStorageLimit_Kd refused each while the law kept one choice per
+    // set of calls.
+    [Theory]
+    [InlineData("var", 25)]
+    [InlineData("two", 12)]
+    public void ALongChainOfCallsThroughLocalsIsAccepted(string form, int calls)
+        => Assert.Empty(DiagnosticCorpus.Check(CallChain(form, calls)).Diagnostics.Select(static x => x.Code));
+
     // SPEC 5.2.2, 15.6.5 (PLAN G1968; DECISIONS R7-M300): n exclusive borrows of a raw Place, each carried to a fixed Origin of its own: whether
     // that Origin is at `static` is asked once per head, so A5's work and the premise closures' insertions grow linearly with n.
     [Fact]
@@ -1747,6 +1776,40 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var (c, visits) = WellFormedParts(source.Append("public func main() => ()\n").ToString());
             return (visits, c.Binding.Obligations.Count(static x => (x.WellFormed || x.Clause is not null) && !x.Use.Kotonoha.Syntax.IsLibrary));
         }
+    }
+
+    // A chain of n calls through locals, `var l_i = z_i`, `var t_i = g(.Some(t_(i-1)), l_i)`, from the parameter p. By form: `let`, each t_i a
+    // `let` local; `one`, the arguments' one Semantics case; `two`, two arguments per call; `held`, each t_i also held at a fixed Origin w_i;
+    // and invalid, `unheld`, `held` without the last `p outlives w_n`, and `short`, from a borrow of a local and t_n held at a fixed Origin w1.
+    internal static string CallChain(string form, int n)
+    {
+        var (held, local) = (form is "held" or "unheld", form == "short");
+        var (cases, move) = form == "one" ? ("ref", string.Empty) : ("owner or ref", "@move");
+        string[] arguments = form == "two" ? ["l", "k"] : ["l"];
+        string Each(Func<string, string> one, string separator = ", ") => string.Join(separator, arguments.Select(one));
+        var source = new StringBuilder($"func g<{Each(static a => $"s{a}/T{a}")}>(x: Option<ref/i32 during q>, {Each(static a => $"{a}: s{a}/T{a} during q")}) -> ref/i32 during q\n");
+        source.Append(Each(a => $"    s{a} is {cases}\n", string.Empty)).Append("    return $abort(\"no\")\nfunc f<s/T>(p: ref/i32");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append($", {Each(a => $"z{a}{i}: s/i32 during m{a}{i}")}").Append(held || (local && i == 1) ? $", w{i}: ref/i32" : string.Empty);
+        }
+
+        source.Append($") -> i32\n    s is {cases}\n");
+        for (var i = 1; held && i <= n; i++)
+        {
+            source.Append(form == "held" || i < n ? $"    origin p outlives w{i}\n" : string.Empty);
+            source.Append(string.Concat(Enumerable.Range(1, i).Select(j => $"    origin ml{j} outlives w{i}\n")));
+        }
+
+        source.Append(local ? "    let here = 1\n    var t0 = here@ref\n" : "    var t0 = p\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(Each(a => $"    var {a}{i}: s/i32 = z{a}{i}{move}\n", string.Empty));
+            source.Append($"    {(form == "let" ? "let" : "var")} t{i} = g<{Each(static _ => "s/i32")}>(.Some(t{i - 1}), {Each(a => $"{a}{i}{move}")})\n");
+            source.Append(held ? $"    let h{i}: ref/i32 during w{i} = t{i}\n" : string.Empty);
+        }
+
+        return source.Append(local ? $"    let h: ref/i32 during w1 = t{n}\n" : string.Empty).Append("    return 0\npublic func main() => ()\n").ToString();
     }
 
     // P Fixed Origins a{i}, equal by the premises z{i} (SPEC 15.3.3), each with an in- and an out-edge: all joined through one covariant

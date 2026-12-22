@@ -12,7 +12,9 @@ public partial class OriginRelationDiagnosticTest
 {
     // The meet-law family (`progs-meets/`, its oracle a brute-force model over sets): a valid and an invalid program per case, distinct
     // ends, a forced operand, an unbounded operand (valid for every source), nested meets, three operands, two edges into one meet and a
-    // cycle of two meets.
+    // cycle of two meets. The `cyc_*_short` rows have one record at 8:56, `short@ref` against (q and e): the relation of the same borrow at the
+    // same argument to (r and q and e), a second record until PLAN G2695, names every Origin of that one, so it follows from it (SPEC 15.3.6)
+    // and fails only where it fails: no independent requirement (SPEC 23.1.2).
     [Theory]
     [InlineData("dist_named_uruq_r", "func mk(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    return mk(.None, ur, .None, uq, r)\n", "")]
     [InlineData("dist_named_uruq_short", "func mk(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    return mk(.None, ur, .None, uq, short@ref)\n", "UnsatisfiedOriginRelation@4:37")]
@@ -27,10 +29,10 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("twoin_r_e", "func mk(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d), x2: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    return mk(.None, ur, .None, uq, r, e)\n", "UnprovenOriginRelation@4:40")]
     [InlineData("cyc_r_q", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = r\n    var v2 = q\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "")]
     [InlineData("cyc_short_e", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = short@ref\n    var v2 = e\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@7:45")]
-    [InlineData("cyc_q_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = q\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@8:56 UnsatisfiedOriginRelation@8:56")]
-    [InlineData("cyc_r_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = r\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@8:56 UnsatisfiedOriginRelation@8:56")]
-    [InlineData("cyc_short_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = short@ref\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@7:45 UnsatisfiedOriginRelation@8:56 UnsatisfiedOriginRelation@8:56")]
-    [InlineData("cyc_static_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = s\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@8:56 UnsatisfiedOriginRelation@8:56")]
+    [InlineData("cyc_q_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = q\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@8:56")]
+    [InlineData("cyc_r_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = r\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@8:56")]
+    [InlineData("cyc_short_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = short@ref\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@7:45 UnsatisfiedOriginRelation@8:56")]
+    [InlineData("cyc_static_short", "func mka(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc mkb(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), p2: Option<ref/(ref/i32 during a) during h>, y2: uniq/(ref/i32 during h), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MirOriginsTest.MeetParams + ") -> i32\n    let short = 2\n    var v1 = s\n    var v2 = short@ref\n    let t1 = mka(.None, v2@uniq, .None, ur, v1)\n    let t2 = mkb(.None, v1@uniq, .None, ue, .None, uq, v2)\n    return t1 + t2\n", "UnsatisfiedOriginRelation@8:56")]
     public void AMeetLawProgramHasItsRecord(string form, string body, string records)
         => AssertPositions(form, body, records);
 
@@ -96,6 +98,16 @@ public partial class OriginRelationDiagnosticTest
     public void AProductOfBoundsHasARecordPerFailingChoice(string form, int skip, int count)
         => AssertPositions(form, Product(17, skip), string.Join(' ', Enumerable.Repeat("UnprovenOriginRelation@19:651", count)));
 
+    // PLAN G2695: the invalid counterparts of OriginProofScalingTest.AChainOfCallsThroughLocalsIsJudgedOncePerCall, four calls each: `short`
+    // starts from a borrow of a local, which outlives no fixed Origin, and holds its last result at one; `unheld` holds its last result at an
+    // Origin that p does not outlive. Each place that had a record keeps each of its codes. It has one record per choice, fewer than while a
+    // weaker choice stayed, so the distinct ones are listed.
+    [Theory]
+    [InlineData("short", "UnsatisfiedOriginRelation@9:29 UnprovenOriginRelation@11:29 UnsatisfiedOriginRelation@11:29 UnprovenOriginRelation@13:29 UnsatisfiedOriginRelation@13:29 UnprovenOriginRelation@15:29 UnsatisfiedOriginRelation@15:29 UnprovenOriginRelation@16:32 UnsatisfiedOriginRelation@16:32")]
+    [InlineData("unheld", "UnprovenOriginRelation@31:33")]
+    public void AFailingChainOfCallsKeepsItsRecords(string form, string records)
+        => Assert.Equal(records, string.Join(' ', Positions(OriginProofScalingTest.CallChain(form, 4)).Distinct()));
+
     // gen_prod.py's program: k bounds per operand (r1..rk, q1..qk, e1..ek), and every premise `origin o outlives ei` but i = skip.
     private static string Product(int k, int skip)
     {
@@ -107,16 +119,18 @@ public partial class OriginRelationDiagnosticTest
             $"    return mk({string.Join(", ", ends.Select(static x => $".None, u{x.Item2}"))}, o)\n";
     }
 
-    // The error records as `Code@line:col` (the code without `_Kd`; one-based), in order.
     private static void AssertPositions(string form, string body, string records)
     {
-        var source = body + Main;
-        var shown = string.Join(' ', DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(x =>
+        var shown = string.Join(' ', Positions(body + Main));
+        Assert.True(shown == records, $"{form}: expected [{records}], found [{shown}]");
+    }
+
+    // The error records as `Code@line:col` (the code without `_Kd`; one-based), in order.
+    private static IEnumerable<string> Positions(string source)
+        => DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(x =>
         {
             var start = x.Span is { } span ? span.Start : 0;
             var line = source.AsSpan(0, start).Count('\n') + 1;
             return $"{x.Code[..^3]}@{line}:{start - source.LastIndexOf('\n', start - 1)}";
-        }));
-        Assert.True(shown == records, $"{form}: expected [{records}], found [{shown}]");
-    }
+        });
 }
