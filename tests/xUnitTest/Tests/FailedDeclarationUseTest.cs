@@ -447,6 +447,15 @@ public sealed class FailedDeclarationUseTest
         { "tr.both", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => x else => idt(1))\n        return (if b => w else => idt(2))\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
         { "tr.whole", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => (x, 1) else => (2, 2))\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
         { "tr.loop", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (loop\n                if b => exit x\n                exit idt(1)\n        )\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        // A transfer's result of no Type in transit into a Field whose own Type failed (SPEC 6.3.3, 16.2.2; PLAN G2915): a construct that
+        // leaves a scope with its result, a constructor's or a constructorless layer's initializer, itself or a part of another construct,
+        // beside the Field's record alone, or beside the body's own MovedPlace_Kd and Loan conflict, as in the typed twin. Each has an
+        // InternalInvariant_Kd at its construct before, and no record of its body.
+        { "fld.do", "struct S\n    public var a: Missing = label b: do\n        let m: i32 = 2\n        exit to b m\n    public init() => ()\n", "UnresolvedBinding_Kd: public var a: Missing = label b: do" },
+        { "fld.loop", "struct S {z}\n    public let p: ref/i32 during z\n    public var a: Missing = label b: loop\n        exit to b 3\n", "UnresolvedBinding_Kd: public var a: Missing = label b: loop" },
+        { "fld.inner", "struct S\n    public var a: Missing = if 1 == 1 => (label b: do\n        var t: Array<i32> = []\n        t.append(1)\n        exit to b t@move\n    ) else => []\n    public init() => ()\n", "UnresolvedBinding_Kd: public var a: Missing = if 1 == 1 => (label b: do" },
+        { "fld.do+M", "struct S\n    public var a: Missing = label b: do\n        let t: Array<i32> = []\n        let u = t@move\n        let v = t@move\n        exit to b 3\n    public init() => ()\n", "MovedPlace_Kd: let v = t@move | UnresolvedBinding_Kd: public var a: Missing = label b: do" },
+        { "fld.do+W", "struct S\n    public var a: Missing = label b: do\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        exit to b k\n    public init() => ()\n", "ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: public var a: Missing = label b: do" },
         // PLAN G1073 with A5's write slots (MirBorrows.Holders' Whole): a failed result delivered after a Scope Exit (a match arm's
         // return) beside a write through `uniq`; with gate 1's exclusion deleted its delivery reads a whole Place of no Type, no
         // reference (MirCases.KnownTypeOf): a guard (CheckFaulted_Kd there before the dev merge's conversion).

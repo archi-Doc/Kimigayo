@@ -2317,13 +2317,16 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
     // PLAN G1184 (SPEC 23.1.2, rule W; the Z28 design's C1 and D1): a Field step over a stored Field whose slot failed is admitted, of no
     // Type (MirBody.Selects), and only written: an Assign's destination, also of a write's value in transit, an Assigned
-    // temp of no Type its Use places (the builder's Replace). Its FakeRead, Copy, Ref, Drop, Move into _0 and a propagating read of it (the
-    // step of an Unknown temp) are Local findings, on a first step (`n.w`) as on a deeper one (`(*r).w`); an Assigned temp of no Type moved
+    // temp of no Type its Use places (the builder's Replace), and of a transfer's result in transit, any temp of no Type (Deliver into a
+    // constructor's Field, PLAN G2915; fail-before: Local). Its FakeRead, Copy, Ref, Drop, Move into _0 and a propagating read of it (the
+    // step of an Unknown temp) are Local findings, on a first step (`n.w`) as on a deeper one (`(*r).w`); either temp of no Type moved
     // into a typed destination is one too; a step below it is not admitted, a Projection finding only.
     [Theory]
     [InlineData("write", "")]
     [InlineData("placing", "")]
     [InlineData("placing typed", "Local")]
+    [InlineData("handing", "")]
+    [InlineData("handing typed", "Local")]
     [InlineData("read", "Local")]
     [InlineData("copy", "Local")]
     [InlineData("borrow", "Local")]
@@ -2340,7 +2343,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         body.Reset(new(null, MirBodyKind.Fn), default);
         body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
         var (owner, k, reference) = (MirModelTest.Local(c.Types, body, n), MirModelTest.Local(c.Types, body, BoundType.I32), MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, n)));
-        var (held, unknown) = (new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At, Role: MirLocalRole.Assigned))), MirModelTest.Local(c.Types, body, n, MirLocalKind.Temp));
+        var (held, unknown) = (new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At, Role: form.StartsWith("handing", StringComparison.Ordinal) ? MirLocalRole.None : MirLocalRole.Assigned))), MirModelTest.Local(c.Types, body, n, MirLocalKind.Temp));
         var (block, next) = (body.AddBlock(), body.AddBlock());
         var w = body.Project(c.Types, owner, MirProjectionKind.Field, 0);
         Assert.Null(body.TypeOf(w));
@@ -2350,8 +2353,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         MirStatement? broken = form switch
         {
             "write" => MirStatement.Assign(w, Use(MirOperand.Copy(k)), Broken),
-            "placing" => MirStatement.Assign(w, Use(MirOperand.Move(held)), Broken),
-            "placing typed" => MirStatement.Assign(k, Use(MirOperand.Move(held)), Broken),
+            "placing" or "handing" => MirStatement.Assign(w, Use(MirOperand.Move(held)), Broken),
+            "placing typed" or "handing typed" => MirStatement.Assign(k, Use(MirOperand.Move(held)), Broken),
             "read" => MirStatement.Of(MirStatementKind.FakeRead, w, Broken),
             "copy" => MirStatement.Assign(k, Use(MirOperand.Copy(w)), Broken),
             "borrow" => MirStatement.Assign(reference, MirRvalue.Ref(MirRefKind.Shared, w, body.TypeOf(reference)), Broken),
