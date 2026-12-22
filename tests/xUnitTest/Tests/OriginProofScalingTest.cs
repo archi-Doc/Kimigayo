@@ -142,6 +142,28 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     public void ALetsRingOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], 2, static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, $"        origin r0.source outlives r{n - 1}.source\n"));
 
+    // SPEC 15.3.6, 15.4.4 (PLAN G2813): the chain and the ring rows' unannotated twins, each slot written in the initializer (`Option<View<T>{r_i}>.Some(x_i)`)
+    // with the same attached clauses: the same Type and contract, so the same regions in the same one close and the same steps (CandidateSteps 2n).
+    // Each region's row reads every Type written in the initializer. Each size is valid. AssertLinearChain asserts it at n = 16 to 128.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInitializersChainOfSlotsGrowsAsItsAnnotatedTwin(bool ring)
+        => this.AssertLinearChain([16, 32, 64, 128], 2, n => InitializerChain(n, ring));
+
+    // SPEC 15.3.6 (PLAN G2813): n slots of a `let`'s initializer, covariant, contravariant or invariant, each outliving the next, bounded at the
+    // far end alone: whether a region has a candidate is one kept answer per region (HasUpperCandidate), so no region walks the chain again to ask
+    // whether a bound takes part (CandidateSteps at most 4n: 2 per slot more than a chain bounded at each slot). Each size is valid. AssertLinearChain
+    // asserts it at n = 16 to 128.
+    [Theory]
+    [InlineData("ref/i32 during s", "origin q outlives y0.s")]
+    [InlineData("(ref/i32 during s) -> i32", "origin y{last}.s outlives q")]
+    [InlineData("(ref/i32 during s) -> ref/i32 during s", "origin q outlives y0.s")]
+    public void AnInitializersChainBoundedAtItsFarEndGrowsLinearly(string field, string end)
+        => this.AssertLinearChain([16, 32, 64, 128], 4, n =>
+            $"struct S {{s}}\n    public let v: {field}\n    public init(v: {field}) => self.v = v@move\nfunc f(q: ref/i32) -> i32\n    let b = ({string.Join(", ", Enumerable.Range(0, n).Select(static i => $"Option<S{{y{i}}}>.None"))})\n" +
+            string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"        origin y{i - 1}.s outlives y{i}.s\n")) + $"        {end.Replace("{last}", $"{n - 1}", StringComparison.Ordinal)}\n    return 0\npublic func main() => ()\n");
+
     // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
     // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
     // members whose covariant candidate is `static`, so keep(z1) holds. Each size is valid. The ring is read once by OutlivesCycles and once
@@ -314,7 +336,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G2654 (SPEC 15.3.6: "equal and solved as one"): n nodes in one array literal, each omitting its argument's Origin over a Borrow of its own:
-    // an Origin's bound is formed as one meet (BoundLeaves, MeetOf), never as one for each Borrow read so far, so the meets are linear in n.
+    // each Origin is a region whose value its declaration's one close forms, never a meet for each Borrow read so far, so the meets are linear in n.
     // Each size is valid; the largest is timed, the less of two runs.
     [Fact]
     public void OmittedOriginsFormOneMeetEach()
@@ -2491,6 +2513,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(clauses).Append("public func main() => ()\n").ToString();
+    }
+
+    // LetChain's View form without an annotation: the slots are named in the initializer's written Types.
+    private static string InitializerChain(int n, bool ring)
+    {
+        var source = new StringBuilder(ChainView).Append("func f<T>(").AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"x{i}: View<T>"));
+        source.Append(") -> ()\n    let t = (").AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"Option<View<T>{{r{i}}}>.Some(x{i}@move)")).Append(")\n");
+        for (var i = n - 2; i >= 0; i--)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"        origin r{i + 1}.source outlives r{i}.source\n");
+        }
+
+        return source.Append(ring ? $"        origin r0.source outlives r{n - 1}.source\n" : string.Empty).Append("public func main() => ()\n").ToString();
     }
 
     // ARingClosedInSomeCasesIsReadLinearly's program at n: r0 over y, r_i over p and r_{i-1}, w's layer (under t for the partial form,

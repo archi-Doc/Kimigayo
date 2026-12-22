@@ -11,9 +11,9 @@ namespace Kimi.Compiler;
 // Outputs: the image Origin, or `none` with `origin` itself, which a partial reader reads as no image. A total image never answers null,
 // so its reader discards `none`.
 // Invariants: each operand's image is asked at most once, in operand order, and every operand's is asked unless an earlier one has none;
-// nothing is allocated where no operand changes, and the meets met are those of one left fold from the first changed operand, so an
-// unchanged meet costs no Meet; the result is the fold Meet gives (behaviour preserving: Meet is the only producer of a meet, so the fold
-// of a meet's own operands is that meet).
+// nothing is allocated where no operand changes, and a changed meet is interned once, with no meet formed on the way (MeetOf), so an
+// unchanged meet costs no union and a changed one a single one; the result is the fold Meet gives (behaviour preserving: Meet is the only
+// producer of a meet, so the fold of a meet's own operands is that meet).
 // An operand whose image is `static` is an image (Meet drops it: PremiseMeet, ContractEnd, OriginInference.Limit); a reader that gives
 // `origin` where nothing stays reads a `static` result so.
 // Prohibitions: no closure or boxed image (a struct, never a delegate); no operand filter, one whose empty selection is not `static`
@@ -61,24 +61,25 @@ public sealed partial class Binding
             return origin;
         }
 
-        var result = BoundOrigin.Static;
-        for (var i = 0; i < first; i++)
+        var images = this.originScratch.Rent(operands.Count);
+        try
         {
-            result = this.Meet(result, operands[i]);
-        }
-
-        result = this.Meet(result, read);
-        for (var i = first + 1; i < operands.Count; i++)
-        {
-            if (image.Of(operands[i]) is not { } next)
+            for (var i = 0; i < operands.Count; i++)
             {
-                none = true;
-                return origin;
+                if ((i < first ? operands[i] : i == first ? read : image.Of(operands[i])) is not { } next)
+                {
+                    none = true;
+                    return origin;
+                }
+
+                images[i] = next;
             }
 
-            result = this.Meet(result, next);
+            return this.MeetOf(images.AsSpan(0, operands.Count));
         }
-
-        return result;
+        finally
+        {
+            this.originScratch.Return(images, clearArray: true);
+        }
     }
 }

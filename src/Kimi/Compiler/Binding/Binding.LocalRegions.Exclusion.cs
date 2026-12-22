@@ -10,8 +10,8 @@ namespace Kimi.Compiler;
 // candidate of another variable of that declaration or of an earlier one when ... its own bounds ... reach nothing, or only regions of
 // `let` locals without a candidate" (PLAN G2267).
 // - Responsibility: the one answer to whether a whole bound of a variable takes no part in that variable's candidate (TakesNoPart), and each
-//   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, an Origin
-//   an initializer omits, a join's covariant Origins, NamesCandidateless) and a region's bounds (LeaveOut: a case variable's whole bounds,
+//   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, a join's
+//   covariant Origins, NamesCandidateless) and a region's bounds (LeaveOut: a case variable's whole bounds,
 //   CaseTaking, the one builder of that input, which the candidates (CaseAtoms, CaseStrongest) and the check of what one leaves out (LeavesOut) read;
 //   a call's region read by its sources, ValueSources, a source met through a `var` region's row read in turn by that region's candidate,
 //   InTurn), and over its lower ones, the regions that stand and the meets of them (EndsIn). And the one answer to whether a variable has a
@@ -181,11 +181,13 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: whether `origin`, or every operand of it, is an inferred region of `body` without a candidate: the Origin of a shared
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region
     // that has none by G2334's answer (CallRegionComplete: complete with no published value, open or fixed at its call, PLAN G2369). A call's
-    // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4). A `let` region whose close waits for its
-    // body (RegionFixing.Pending; O-799 (P)) has none where the bounds recorded on it, followed without passing the asker's members, reach
-    // nothing (ReachesNothing). They are its declaration's bounds alone: a later use's, which 15.3.6 follows too where the asker is of an
-    // earlier declaration, is recorded only after the close (RecordAfterClose), so a region that only a later use bounds takes no part. This
-    // answer is the exclusion's alone, never Stands': a walk asks Stands of what it meets, and this one starts a walk.
+    // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4). A `let` region its declaration has not fixed
+    // yet, whose close waits for its body (RegionFixing.Pending; O-799 (P)) or a slot of the running close not yet published (Waiting: an
+    // initializer's region read by the column inside its declaration's close, so that no order of the close decides the answer), has none
+    // where the bounds recorded on it, followed without passing the asker's members, reach nothing (ReachesNothing). They are its
+    // declaration's bounds alone: a later use's, which 15.3.6 follows too where the asker is of an earlier declaration, is recorded only after
+    // the close (RecordAfterClose), so a region that only a later use bounds takes no part. This answer is the exclusion's alone, never
+    // Stands': a walk asks Stands of what it meets, and this one starts a walk.
     private bool Candidateless(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
@@ -197,7 +199,8 @@ public sealed partial class Binding
         }
 
         return origin.Kind == OriginKind.Intersection || this.Stands(origin, body, borrows) || (RegionIn(origin, body) &&
-            ((this.Region(origin) is { FixedBy: RegionFixing.Pending } && this.ReachesNothing(origin, body)) ||
+            (((this.Region(origin) is { FixedBy: RegionFixing.Pending } || (SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Waiting(origin))) &&
+                this.ReachesNothing(origin, body)) ||
                 (origin.IsOpenStandIn && this.RecordedFailure(origin.Binder!) == BindingFailure.None && this.CallRegionComplete(origin) &&
                     this.Region(origin) is not { Published.IsEmpty: false })));
     }
@@ -365,10 +368,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable: one condition of the
-    // outlives cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case. It asks TakesNoPart per atom, for the
-    // region alone, during an open cycle visit, where CaseTaking asks of whole bounds, that other a case variable in each case; where the two
-    // differ, a bound read as taking part only withholds `always`'s lower bounds: a valid program lost at worst.
+    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable, as a bound that
+    // takes no part bounds the variable in no case. It asks TakesNoPart per atom, for the region alone, where CaseTaking asks of whole bounds, that
+    // other a case variable in each case.
     private bool TakesPart(BoundOrigin region, BoundOrigin bound)
     {
         Debug.Assert(!this.ExclusionOpen, "TakesPart clears the shared member list: no other exclusion query is open (the contract's storage rule).");
@@ -981,7 +983,8 @@ public sealed partial class Binding
     // members of a case variable), each present under its Condition and read in `body` (ReadTarget), that take no part in its candidate;
     // false where none does. The variable's bounds are those past `start`, which `tail` is or follows (EndsIn: its ends, those that stand past
     // `tail`). Left out: each that takes no part for the earliest declared member ("variables solved as one take the earliest declaration
-    // among them"; a meet takes part where one operand does, of which the others stay operands), its bounds followed without passing the member
+    // among them"; a meet takes part where one operand does, of which the others stay operands) and is no member itself ("no bound in the
+    // candidate of another variable": a member is the variable), its bounds followed without passing the member
     // it is recorded on (exclusionRecorded; LeadsToOrigin), where another of its bounds stays in each of its cases, or the variable is a `var`
     // region (the contract above). `ends`: the case that the bounds are the variable's ends in (EndsIn), where a meet with another choice stays (LeadsOn);
     // null for bounds of its own rows. The members are cleared, and what their walks met.
@@ -1000,7 +1003,7 @@ public sealed partial class Binding
         {
             this.exclusionOther = recorded.Count == 0 ? null : recorded[i - start];
             var read = this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition);
-            if (this.TakesNoPart(read, former, first.Body) && !(ends is { } at && read.Kind == OriginKind.Intersection && this.LeadsOn(read, first.Body, at)))
+            if (!members.Contains(read) && this.TakesNoPart(read, former, first.Body) && !(ends is { } at && read.Kind == OriginKind.Intersection && this.LeadsOn(read, first.Body, at)))
             {
                 left.Add(i);
             }

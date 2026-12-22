@@ -136,7 +136,7 @@ public sealed partial class Binding
 
         // A Property's initializer and its fit are its initializer's body (SPEC 11.8, 6.3.3; DECISIONS R4-M101 E1, E4); a local's are
         // its declaring body, which BindVariable entered. The local's region slots are numbered once, in binding order: the slots its
-        // equalities fix first (FixedRegions, whoever completed the declaration), then its initializer's Origins with no candidate
+        // equalities fix first (FixedRegions, whoever completed the declaration), then the Origins its initializer infers
         // (ResolveInitializerOrigins), then its Type's (InferLocalOrigins, LocalBorrowType; SPEC 15.3.6).
         var slot = -1 - FixedRegions(this.originDeclarations.GetValueOrDefault(variable));
         // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a Field's initializer writes its owning raw layers, so it binds and fits at
@@ -170,6 +170,11 @@ public sealed partial class Binding
                 declared = this.InferLocalOrigins(declared, inferred, variable, scope, slot);
             }
 
+            if (symbol.Kind == BindingSymbolKind.Local)
+            {
+                this.HandOmittedBounds(variable); // SPEC 15.4.4: both of its declarations are resolved.
+            }
+
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return
             // jump, an expression body, an accessor body: BindAccessorBody), so the Property keeps its Type (SPEC 11.6, 23.1.2); a local's
             // declaration, the statement of the body that binds it.
@@ -183,23 +188,29 @@ public sealed partial class Binding
             {
                 this.JudgeHolderWrite(holder, written, variable);
             }
+
+            // The declaration block, in the local's declaring body (SPEC 15.4.4): an annotation's rows are formed at its declaration, over
+            // the Type it resolved; then the declaration's own relations join its regions, its annotation's and its initializer's, it fixes
+            // them before a later mint (LocalBorrowType) reads them, and the own rows that waited for them are formed.
+            if (symbol.Kind == BindingSymbolKind.Local)
+            {
+                if (variable.TypeKoto is { } occurrence)
+                {
+                    this.RetainLocalWellFormedness(variable); // SPEC 15.6.1: its layers' well-formedness, at each site its annotation's layers published.
+                    if (declared is not null)
+                    {
+                        this.AddTypeClauseObligations(declared, occurrence); // SPEC 15.3.3: the Type's clauses at this use.
+                    }
+                }
+
+                this.RecordOwnRows(variable, begin); // SPEC 15.3.6, 15.4.4: its own relations over its regions.
+                this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
+                this.AddOwnAtomRows();
+            }
         }
         finally
         {
             this.formingBody = saved;
-        }
-
-        // SPEC 15.4.4: the annotation's rows are formed at its declaration, over the Type it resolved, before it fixes its regions.
-        if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } occurrence)
-        {
-            this.RetainLocalWellFormedness(variable); // SPEC 15.6.1: its layers' well-formedness, at each site its annotation's layers published.
-            if (declared is not null)
-            {
-                this.AddTypeClauseObligations(declared, occurrence); // SPEC 15.3.3: the Type's clauses at this use.
-                this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
-            }
-
-            this.AddOwnAtomRows();
         }
 
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is null && declared is null && inferred is not null)
