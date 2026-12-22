@@ -523,7 +523,7 @@ public class ConstraintBindingTest
     // SPEC 8.15: a composite clause that a caller's premises cannot prove reports the subject named by its operands.
     [Theory]
     [InlineData("s is ref or uniq", "s is borrow")]
-    [InlineData("s is not owner and not obj", "s is owner or borrow")]
+    [InlineData("s is not (owner and not obj)", "s is owner or borrow")]
     public void CompositeClausesReportTheirSubjectAtTheCall(string required, string premise)
     {
         var source = $"func need<s/T>(value: ref/(s/T))\n    {required}\n    ()\nfunc outer<s/T>(value: ref/(s/T))\n    {premise}\n    need(value)";
@@ -555,7 +555,7 @@ public class ConstraintBindingTest
     // SPEC 8.3, 10.5: a candidate refuted by a composite clause names the subject that its operands share.
     [Theory]
     [InlineData("func need<s/T>(value: ref/(s/T))\n    s is rc or arc\n    ()\nfunc outer<s/T>(value: ref/(s/T))\n    s is borrow\n    need(value)", "s is rc or arc", "s/T")]
-    [InlineData("func need<T>(value: ref/T)\n    T is not Copy or Owned\n    ()\nlet x = 1\nneed(x)", "T is not Copy or Owned", "i32")]
+    [InlineData("func need<T>(value: ref/T)\n    T is not (Copy or Owned)\n    ()\nlet x = 1\nneed(x)", "T is not (Copy or Owned)", "i32")]
     // SPEC 8.6: a refuted operand keeps its cause.
     [InlineData("contract Same\n    func same(self: ref/Self, other: ref/Self) -> bool\nopen struct Shape\n    Self is Same\n    public init() => ()\n    public func same(self: ref/Self, other: ref/Self) -> bool => true\nstruct Circle: Shape\n    public init() => ()\nfunc need<T>(value: ref/T)\n    T is Same and Owned\n    ()\nlet c = Circle.init()\nneed(c)", "T is Same and Owned", "Circle. The retained implementation Shape.same keeps Shape as Self")]
     public void RefutedCompositeCandidatesNameTheirSubject(string source, string clause, string subject)

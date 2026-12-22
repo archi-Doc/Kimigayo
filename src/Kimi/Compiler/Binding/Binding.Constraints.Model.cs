@@ -76,9 +76,10 @@ public sealed class BoundConstraint
         this.Mask = key.Mask;
         this.Left = key.Left;
         this.Right = key.Right;
-        this.HasAssociatedProjection = projection || key.Left?.HasAssociatedProjection == true || key.Right?.HasAssociatedProjection == true;
-        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key.Left?.HasUnresolved == true || key.Right?.HasUnresolved == true;
-        this.Dependence = dependence | (key.Left?.Dependence ?? ConstraintDependence.None) | (key.Right?.Dependence ?? ConstraintDependence.None);
+        var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
+        this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
+        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || left?.HasUnresolved == true || right?.HasUnresolved == true;
+        this.Dependence = dependence | (left?.Dependence ?? ConstraintDependence.None) | (right?.Dependence ?? ConstraintDependence.None);
     }
 
     public ConstraintKind Kind { get; }
@@ -91,6 +92,7 @@ public sealed class BoundConstraint
 
     public SemanticsMask Mask { get; }
 
+    /// <summary>Gets the first operand; an Error keeps the rejected guess it stands for, if any.</summary>
     public BoundConstraint? Left { get; }
 
     public BoundConstraint? Right { get; }
