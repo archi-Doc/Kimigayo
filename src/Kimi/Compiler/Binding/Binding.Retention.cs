@@ -194,7 +194,7 @@ public sealed partial class Binding
             this.AddInstancePremises(environment, callee, types);
             if (callee.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
             {
-                this.AddEvidence(environment, types, OriginPremiseRule.Declaration);
+                this.AddEvidence(environment, types, OriginPremiseRule.Evidence);
             }
 
             if (this.retentionLimit)
