@@ -143,6 +143,10 @@ public sealed partial class Binding
         => (constraint.Contract is { } contract && IntrinsicContract.Of(contract.Intrinsic).SelfRequirement) ||
         (constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload);
 
+    // Whether a clause's requirement is the parser's guess of a rejected form (BindRequirement's Error of it).
+    private static bool RequirementIsGuess(IsKoto clause, BoundConstraint requirement)
+        => requirement.Kind == ConstraintKind.Error && IsRecovery(clause.Right, out _);
+
     // SPEC 6.1.4 (8.3.1: one condition of a clause's `and` split): the row of `condition`, a condition of the Contract's or Type
     // declaration's clause `clause`; the one selection. The clause's form first: a Contract's `associate` is an implementation requirement
     // in any binding state (its subject `Self.(C).X`); a `Self` clause whose condition names no Contract's Self (a Type declaration's, or one
@@ -861,7 +865,6 @@ public sealed partial class Binding
         // A failed selector supplies no subject. Check the independent requirement syntax, then discard the provisional
         // proposition; its valid Type or Contract must not become another failure merely because the selector failed.
         var requirement = this.BindRequirement(clause.Right, unresolvedSubject || failedSubject ? BoundType.Unit : subject, semantics, bindingScope);
-        this.RestsOnRequirement(clause, requirement);
         if (AssociatedHead(clause) is OriginApplicationKoto && this.HasUnsupportedAssociatedIdentity(requirement))
         {
             this.Fail(clause, BindingFailure.Unsupported, true);
@@ -900,8 +903,10 @@ public sealed partial class Binding
         // SPEC 8.7.3, 8.7: inside a Contract, `Self is K` for the table's Self requirements and `Self is not ObjectPayload` are
         // Self-dependent implementation requirements: premises for the Contract's own signatures, derived for every Type
         // that the Contract is available for, and obligations of every conformer.
-        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && IsSelfRequirement(requirement);
-        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && requirement.ReadsInput;
+        // A guessed requirement holds nothing against the subject: the two propositions that read it are taken to hold.
+        var guess = RequirementIsGuess(clause, requirement);
+        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (guess || IsSelfRequirement(requirement));
+        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (guess || requirement.ReadsInput);
         var input = symbol is { IsGenericInput: true } || (subject?.Kind == BoundTypeKind.AssociatedProjection && root?.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
         input |= typeInput || contractSelfClause;
         var closedSubject = closedScope && subject is not null && !this.DependentType(subject, unresolvedProjection: false);
@@ -931,6 +936,10 @@ public sealed partial class Binding
 
             this.Record(clause, BindingFailure.InvalidConstraint, []);
         }
+        else
+        {
+            this.RestsOnRequirement(clause, requirement); // After the subject, whose own failure is independent of the guess (SPEC 23.1.2).
+        }
 
         HirTables.WriteConstraint(clause, requirement);
         Complete(clause, BoundType.Boolean);
@@ -959,11 +968,11 @@ public sealed partial class Binding
         // Self clauses remain implementation obligations, never assumptions.
     }
 
-    // Whether a clause's requirement is the parser's guess of a rejected form (BindRequirement's Error of it): the clause then fails resting
-    // on that syntax Error, as a recovery clause does, its subject and the requirement's operands checked on their own (DIAGNOSTICS.md §4.3).
+    // A clause with a guessed requirement fails resting on its syntax Error, as a recovery clause does, its subject and the requirement's
+    // operands checked on their own (DIAGNOSTICS.md §4.3): asked once the subject holds.
     private bool RestsOnRequirement(IsKoto clause, BoundConstraint requirement)
     {
-        if (requirement.Kind != ConstraintKind.Error || !IsRecovery(clause.Right, out _))
+        if (!RequirementIsGuess(clause, requirement))
         {
             return false;
         }

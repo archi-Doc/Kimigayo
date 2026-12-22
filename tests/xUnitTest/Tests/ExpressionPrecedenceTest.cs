@@ -206,8 +206,29 @@ public class ExpressionPrecedenceTest
     [InlineData("g-assoc-names-i", "contract Holder\n    associate Item is not Cat and Dgo\n", "MisplacedSyntax_Kd: associate Item is not Cat and Dgo | UnresolvedBinding_Kd: associate Item is not Cat and Dgo")]
     [InlineData("w-or-names-i", "struct Box<T>\n    Self is Cat when T is Copy or Dgo\n", "ExpectedSyntax_Kd: Self is Cat when T is Copy or Dgo | UnresolvedBinding_Kd: Self is Cat when T is Copy or Dgo")]
     [InlineData("w-group-or-i", "struct Box<T>\n    Self is Cat when T is (Copy or Dog)\n", "ExpectedSyntax_Kd: Self is Cat when T is (Copy or Dog)")]
+    [InlineData("w-closed-subject-i", "struct Box<T>\n    Self is Cat when i32 is Copy or Dog\n", "ExpectedSyntax_Kd: Self is Cat when i32 is Copy or Dog | InvalidConstraint_Kd: Self is Cat when i32 is Copy or Dog")]
+    [InlineData("r5-self-contract-i", "contract Holder\n    Self is not Cat or Dog\n", "MisplacedSyntax_Kd: Self is not Cat or Dog")]
+    [InlineData("p4-nested-ok-u", "struct Box<T>\n    public struct Inner\n    Inner is not Cat or Dog\n", "MisplacedSyntax_Kd: Inner is not Cat or Dog")]
     public void AnUngroupedRequirementsPartsKeepTheirOwnRecords(string form, string declaration, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, "contract Cat\ncontract Dog\n" + declaration + "public func main() => ()\n", records);
+
+    // SPEC 7.5, 8.2.1, 23.1.2: a subject invalid on its own input keeps its record beside an ungrouped requirement, as beside the grouped
+    // one; a subject whose verdict reads the requirement (a Contract's `Self`, a struct's nested Type, above) rests on the ungrouped one.
+    [Theory]
+    [InlineData("r4-closed-subject-i", "func f<T>(x: ref/T) -> i32\n    {0}\n    return 1\n", "i32")]
+    [InlineData("r4-outer-subject-i", "func f<T>(x: ref/T) -> i32\n    func g<U>(y: ref/U) -> i32\n        {0}\n        return 1\n    return 1\n", "T")]
+    [InlineData("r5-struct-func-i", "struct W\nfunc f<T>(x: ref/T) -> i32\n    {0}\n    return 1\n", "W")]
+    [InlineData("r5-member-func-i", "struct W<T>\n    func f(self: ref/Self) -> i32\n        {0}\n        return 1\n", "string")]
+    [InlineData("p4-cfself-s", "contract C\n    func f<T>(self: ref/Self, x: ref/T) -> i32\n        {0}\n", "Self")]
+    [InlineData("p4-struct-s", "struct Box<U>\n    public struct Inner\nstruct W<T>\n    {0}\n", "Box<T>.Inner")]
+    public void AnInvalidSubjectKeepsItsRecordBesideAnUngroupedRequirement(string form, string declaration, string subject)
+    {
+        foreach (var (clause, syntax) in new[] { ($"{subject} is not (Cat or Dog)", string.Empty), ($"{subject} is not Cat or Dog", $" | MisplacedSyntax_Kd: {subject} is not Cat or Dog") })
+        {
+            var source = "contract Cat\ncontract Dog\n" + declaration.Replace("{0}", clause, StringComparison.Ordinal) + "public func main() => ()\n";
+            CompilationTestHelper.AssertBindingRecordsAtLines(form, source, $"InvalidConstraint_Kd: {clause}{syntax}");
+        }
+    }
 
     // The owner's O-1110 question 2 (SPEC 8.2.2, F.6.2): inside parentheses `not` binds first, so `(not Cat and Dog)` is `(not Cat) and Dog`.
     [Theory]
