@@ -30,10 +30,10 @@ namespace Kimi.Compiler;
 //   outside the row at each such read (CheckSignatureTypeConstraints, counted as a walk).
 // - Kinds (one row each): Signature. Re-entry: a Property's whose Type is not yet formed is CyclicBinding_Kd at the declaration and
 //   Error (BindHeader's ReenterHeader, SPEC 11.6, 9); another header's reads no evidence and records nothing. The header frame binds
-//   only what typing the declaration needs (a literal whose Type the header fixes without its body publishes no body, TypedByHeader,
-//   through HeaderRunningOrFailed), so a re-entry is a SPEC 11.6 cycle for every literal it covers; a fact request an inferred stored
-//   Property's header makes demands the headers of the stored Properties its Type contains (DemandContainedHeaders, temporary until
-//   R7-D2 d2), so a fact about a Type containing the Property re-enters it too. Error's readers: a use of a Property left without a Type rests on the
+//   only what typing the declaration needs (a literal whose Type the header fixes without its body publishes no body, TypedByHeader, and
+//   a named function waits, BindNamedFunction, both through HeaderRunningOrFailed), so a re-entry is a SPEC 11.6 cycle for every
+//   function it covers; a fact request an inferred stored Property's header makes demands the headers of the stored Properties its Type
+//   contains (DemandContainedHeaders, temporary until R7-D2 d2), so a fact about a Type containing the Property re-enters it too. Error's readers: a use of a Property left without a Type rests on the
 //   declaration's record (BindReference); the declaration's own variable binding records nothing more but its case bound, even where the interrupted
 //   computation formed the Type, and still binds its parts (BindVariableCore); DeclaredValueType (SPEC 9.6), the conformance proof
 //   (VerifyPropertyRequirement) and a use of a Property whose Type was formed read the Type only, not yet the record (PLAN G1181's
@@ -163,8 +163,8 @@ public sealed partial class Binding
 
     // SPEC 11.6 (G812 rulings 174, 176): whether the declaration's Signature query is Running or Error: its header is being computed, or
     // a re-entry failed it (the computation the re-entry interrupted continues, and the variable binding that follows binds again only
-    // what is unresolved). An inferred Property's initializer is then bound only as far as typing it needs (TypedByHeader); the variable
-    // binding binds what was left with its parts.
+    // what is unresolved). An inferred Property's initializer is then bound only as far as typing it needs (TypedByHeader,
+    // BindNamedFunction); the variable binding binds what was left with its parts.
     private bool HeaderRunningOrFailed(BindingSymbol symbol) => this.QueryState(symbol, DeclQueryKind.Signature) is DeclState.Running or DeclState.Error;
 
     // Whether a query has not started this pass, read by a lookup that demands nothing (EnvironmentPending: OriginTargetOf's, PLAN G2497).
