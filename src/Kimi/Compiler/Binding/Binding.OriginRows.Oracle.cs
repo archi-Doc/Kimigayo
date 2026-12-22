@@ -256,8 +256,11 @@ public sealed partial class Binding
             if (!named && binding.PairedRegion(source))
             {
                 // An enclosing `let` region the graph does not name yet enters it with R-7's pairs (AddRegionPairs at its interning; RS-7f c2,
-                // design r6 §3: "a node no premise names" holds only for a region without a published row), and the Close starts again.
+                // design r6 §3: "a node no premise names" holds only for a region without a published row), each region its values are there
+                // equated, and the Close starts again.
+                var from = closure.NodeCount;
                 closure.Node(source, out _);
+                this.Equate(from);
                 this.Close(this.target, this.condition, this.fixedBinders);
                 return this.Outlives(source, k, inTurn);
             }

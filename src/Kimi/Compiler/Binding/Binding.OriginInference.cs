@@ -1586,20 +1586,28 @@ public sealed partial class Binding
             return this.RowCandidate(OriginVariance.Covariant, upper, lower, use, inference.Comparison);
         }
 
-        // An invariant variable's fixed equality partner: an Origin that bounds it from both sides.
+        // An invariant variable's equality partner: an Origin that bounds it from both sides. SPEC 15.3.6, 15.6.1: of several, one that is
+        // fixed is the value, whichever input states it, and a region of the body, equal to it, is checked against it; the bounds check
+        // that several fixed ones are equal.
         BoundOrigin? Partner((BoundOrigin Origin, int Polarity) variable)
         {
+            BoundOrigin? region = null;
             for (var i = 0; variable.Polarity == 3 && i < inference.Bounds.Count; i++)
             {
                 var bound = inference.Bounds[i];
                 if (bound.LongerVariable && !bound.ShorterVariable && ReferenceEquals(OriginInference.LowerBounded(bound), variable.Origin) &&
                     inference.IndexOf((Longer: bound.Shorter, Shorter: variable.Origin, LongerVariable: false, ShorterVariable: true)) >= 0)
                 {
-                    return bound.Shorter;
+                    if (!RegionIn(bound.Shorter, this.formingBody))
+                    {
+                        return bound.Shorter;
+                    }
+
+                    region ??= bound.Shorter;
                 }
             }
 
-            return null;
+            return region;
         }
 
         // The variables that variable `v` reaches through every-case bounds between two variables: its shorter ends (`offset` 0) or its

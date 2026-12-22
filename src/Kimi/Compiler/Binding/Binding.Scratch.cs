@@ -114,7 +114,7 @@ public sealed partial class Binding
     // entries a call has read (EntriesInTurn's regions by joined Condition); Atoms, Own, Met and Choices, Choices' ends as sets of the
     // numbers Index gives: each atom with its own ends' range of Own, the ends met, the ends still to read, the next one last; Apart,
     // Joined's proofs by the atoms' numbers. In AddBodyRelations' ways, Work holds the Origins entered, Open each one's way (Down or Up)
-    // and Index the ways each was entered on.
+    // and Index the ways each was entered on. Regions, the regions whose case variable a carried walk has asked in its pattern (PathRegions).
     private sealed class RegionScratch
     {
         internal List<BinderNode> Nodes { get; } = new();
@@ -128,6 +128,8 @@ public sealed partial class Binding
         internal Dictionary<BoundOrigin, int> Index { get; } = new();
 
         internal HashSet<int> Sets { get; } = new();
+
+        internal HashSet<BoundOrigin> Regions { get; } = new(ReferenceEqualityComparer.Instance);
 
         internal HashSet<RegionEntry> Reads { get; } = new();
 
@@ -149,6 +151,7 @@ public sealed partial class Binding
             this.Path.Clear();
             this.Index.Clear();
             this.Sets.Clear();
+            this.Regions.Clear();
             this.Reads.Clear();
             this.Atoms.Clear();
             this.Own.Clear();
