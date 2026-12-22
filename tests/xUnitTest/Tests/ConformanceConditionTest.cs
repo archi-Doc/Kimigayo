@@ -282,7 +282,8 @@ public class ConformanceConditionTest
     // SPEC 8.4.3, 8.6.1, 8.8.3 (the owner's O-833 (A); PLAN G2242 (7), G2716): the conditions of the reference that a refinement entails,
     // read at the conforming Type, are the conformance's and owed at each use of the child's evidence, by whatever the reference names: a
     // parameter, `Self`, an associated Type, through a parent's parent, below a structure, behind a `when` and as a `when` premise's or an
-    // associated Type's evidence. The Contract and the conformance owe nothing, and a use that proves them is valid.
+    // associated Type's evidence, and where a clause of the Type also writes that reference, in whatever order. The Contract and the
+    // conformance owe nothing, and a use that proves them is valid.
     [Theory]
     [InlineData("a parameter", "contract Kid<E> : Mark<ref/E during static>\n", "    Self is Kid<ref/i32 during x>\n", "Kid<ref/i32 during b>")]
     [InlineData("Self", "contract Kid : Mark<ref/Self during static>\n", "    Self is Kid\n", "Kid")]
@@ -290,6 +291,7 @@ public class ConformanceConditionTest
     [InlineData("a parent's parent", "contract Mid<E> : Mark<ref/E during static>\ncontract Kid : Mid<Self>\n", "    Self is Kid\n", "Kid")]
     [InlineData("below a structure", "contract Kid : Mark<Option<(ref/Self during static, i32)>>\n", "    Self is Kid\n", "Kid")]
     [InlineData("a premise's evidence", "contract Low : Mark<ref/Self during static>\nstruct Lo {x}\n    Self is Low\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\ncontract Kid\n    associate L is Low\n", "    Self is Kid\n    associate L is Lo during x\n", "Kid")]
+    [InlineData("a clause that writes it before", "contract Pi\n    associate E\ncontract Kid : Pi, Mark<ref/Self.(Pi).E during static>\n", "    Self is Mark<ref/Self.(Pi).E during static>\n    Self is Kid\n    associate E is ref/i32 during x\n", "Kid")]
     public void ARefinementsReferenceIsOwedAtEachUse(string form, string contracts, string conformance, string premise)
     {
         var declarations = "contract Mark<E>\n    func size(self: ref/Self) -> i32\n" + contracts + "struct H {x}\n" + conformance +

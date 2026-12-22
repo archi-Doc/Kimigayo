@@ -20,9 +20,10 @@ namespace Kimi.Compiler;
 //   supplies to the callee (ContractSupply: its ancestors, SPEC 8.8.3; `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an
 //   atom of its own. No pass that publishes no condition walks anything (publishesConditions).
 // - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes without a projection publishes nothing,
-//   its rows being judged there, as a Contract reference that the clause writes; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation,
-//   a family's clause, a signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies,
-//   owe nothing.
+//   its rows being judged there, as a Contract reference that the clause writes without one; a row over an abstract Type, a per-call Origin
+//   or a pair layer is not published, nor the container of a reference; and a Type's formation, a family's clause, a signature's
+//   projection, an intrinsic capability and what another conformance's bindings and bodies use, beside what its Contract supplies, owe
+//   nothing.
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
@@ -81,11 +82,14 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 8.4.3, 8.6.1 (the owner's O-833 (A)): the reference that a refinement entails, read at the conforming Type (ReferenceOf). One
-            // that the path's own clause writes is judged there (Temporary, above).
-            for (var i = 0; !ReferenceEquals(path, path.RootPath) && IsBoundContractReference(path.Contract) && i < path.Contract.Type!.Components.Count; i++)
+            // SPEC 8.4.3, 8.6.1 (the owner's O-833 (A)): the Contract reference read at the conforming Type (ReferenceOf). A part that the path's
+            // own clause writes without a projection is judged there (Temporary, above).
+            for (var i = 0; IsBoundContractReference(path.Contract) && i < path.Contract.Type!.Components.Count; i++)
             {
-                PublishWellFormed(path, this.ContractType(this.ReferenceOf(path.Contract, path.Type).Components[i], path.Scope));
+                if (!ReferenceEquals(path, path.RootPath) || path.Contract.Type.Components[i].NamesAssociatedProjection)
+                {
+                    PublishWellFormed(path, this.ContractType(this.ReferenceOf(path.Contract, path.Type).Components[i], path.Scope));
+                }
             }
         }
 
@@ -249,7 +253,7 @@ public sealed partial class Binding
         }
 
         this.evidenceSupplies[identity] = (depth, type.Height);
-        foreach (var premise in new SupplyPremises(this, shape, type, scope))
+        foreach (var (premise, _) in new SupplyPremises(this, shape, type, scope))
         {
             Join(rows, this.EvidenceRows(premise, scope, use));
         }
@@ -376,13 +380,13 @@ public sealed partial class Binding
     private readonly record struct EvidenceRow(BoundOrigin Longer, BoundOrigin Shorter, IsKoto Clause);
 
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference and the premises that it supplies (ContractSupply), each an atom
-    // that `scope` only forms, when reached. A clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's
-    // second commit). It selects and proves nothing.
+    // that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family (`Elem(step) is K`) holds for every
+    // `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's second commit). It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);
 
-        public BoundConstraint Current { get; private set; } = null!;
+        public (BoundConstraint Atom, bool Ancestor) Current { get; private set; }
 
         public readonly SupplyPremises GetEnumerator() => this;
 
@@ -393,7 +397,8 @@ public sealed partial class Binding
                 var (ancestor, inherited, premise, clause) = this.supply.Current;
                 if (premise is null ? ancestor >= 0 : clause is not null && AssociatedHead(clause) is not OriginApplicationKoto)
                 {
-                    this.Current = binding.ContractConstraint(premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol)), scope, self);
+                    var atom = premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol));
+                    this.Current = (binding.ContractConstraint(atom, scope, self), premise is null);
                     return true;
                 }
             }
