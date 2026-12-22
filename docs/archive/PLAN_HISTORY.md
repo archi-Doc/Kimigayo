@@ -946,3 +946,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2499 (class 1, native):** what a callable gives was lost in a new `rc`/`arc` payload of written storage. Refused on dev since W-615 at the latest (`f-rc-i` 15:5, blind I 0.88; `f-rc-v` accepted, V 0.85).
 - **G1981** (class 1): `Owned` read a call's Origin free of the Semantics case. Found closed at 155c7149c.
 - **G1925** (classes 1 and 3): a call region whose upper bounds are all case-conditional stayed free. Found closed at 155c7149c.
+- **G2854 (a call's fresh regions fixed by a derived equality; Back):** closed; its one witness `g54-clo-v` is invalid and rightly refused (12-22, blind 0.75); the family's other three programs are rows of PLAN G834's a3-4.
