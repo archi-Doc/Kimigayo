@@ -985,3 +985,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2980** (the owner's O-1106 (10); Front): a string compared with `os` or `arch` that names no listed value is `UnlistedCompileTimeValue_Kd`. Closed by Q-1478 (DECISIONS R7-M585).
 - **G2981** (the owner's O-1106 (11); Front): `is not` takes one requirement, and `T is not A or B` needs parentheses. Closed by Q-1479 (DECISIONS R7-M586).
 - **G2869** (class 1, native; a use of a document-local function read its clauses before all were stated; Back): `DeclQueryKind.Clauses` states a signature's clauses once, before any use reads them. Closed by Q-1433 (DECISIONS R7-M546); its limit is the owner's O-1088 (A).
+- **G2946** (class 1, native; Front): an unresolved projection's Origin argument was a premise through a formation row's image. Closed by 72580e0a5 (Q-1456, DECISIONS R7-M561).
+- **G2215** (class 3): a held Function Type's per-call Origins were read as stored by two copies of the stored walk. Closed by 72580e0a5 and bf5649444 (Q-1456, DECISIONS R7-M561); `as-sig-v`, `as-body-v` stay with G2219.
