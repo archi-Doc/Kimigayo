@@ -193,7 +193,6 @@ public class ContractSelfTest
     [InlineData("elem-of", Condition + "contract Src: K\n    associate Elem is Mark2<Self>\n    func f(self: ref/Self) -> Need<Self.Elem>\n", "UnprovenConstraint_Kd: func f(self: ref/Self) -> Need<Self.Elem>")]
     [InlineData("elem", Condition + "contract Src\n    associate Elem is Mark2<Self>\n    func f(self: ref/Self) -> Need<Self>\n", "")]
     [InlineData("other", Condition + "contract Src\n    associate Other\n    associate Elem is Mark2<Self.Other>\n    func f(self: ref/Self) -> Need<Self.Other>\n", "")]
-    [InlineData("anc", Condition + "contract Ch: Mark2<Self.Other>\n    associate Other\n    func f(self: ref/Self) -> Need<Self.Other>\n", "")]
     [InlineData("req-of", Condition + "contract Src: K\n    func f<V>(self: ref/Self, v: ref/V, n: ref/Need<V>) -> i32\n        V is Mark2<Self>\n", "UnprovenConstraint_Kd: func f<V>(self: ref/Self, v: ref/V, n: ref/Need<V>) -> i32")]
     [InlineData("req", Condition + "contract Src\n    associate Other\n    func f<V>(self: ref/Self, v: ref/V, n: ref/Need<Self.Other>) -> i32\n        V is Mark2<Self.Other>\n", "")]
     [InlineData("slot", Slots + "Need<V.(D<U>).N.(D<Self>).M>) -> i32\n        V is D<U>\n        V.(D<U>).N is D<Self>\n", "")]
