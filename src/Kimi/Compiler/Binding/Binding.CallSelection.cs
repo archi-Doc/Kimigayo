@@ -233,18 +233,15 @@ public sealed partial class Binding
         }
     }
 
-    // A query's entry (a selection that must not publish, SPEC 10.1: nothing of a candidate that is not selected is reported): the
-    // state its evaluation touches outside its own scratch, saved here and restored by EndSelectionQuery at its exit whatever the
-    // outcome: the obligations its trials add, the deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement
-    // reference each candidate sets (null on entry: the arguments are the caller's expressions, as in BindCall), the inference counters,
-    // an enclosing trial's facts and the proofs' single-slot facts, which its trials replace (OpenTrial), the walk's open positions, and
-    // the waiting parts the enclosing fit met (its own fits start theirs above them: waitingBase). The one owner of that set for every
-    // query (ProbeSelection, OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part
-    // checked against its expected Type, SelectCallAt and FitConstructionAt).
-    // The layers its trials defer (deferredLayers) are saved and truncated with its obligations.
-    private SelectionQuery BeginSelectionQuery()
+    // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside while a query evaluates (BeginSelectionQuery) or a
+    // header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
+    // deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement reference each candidate sets (null inside: the
+    // arguments are the caller's expressions, as in BindCall), an enclosing trial's facts and the proofs' single-slot facts, which a trial
+    // replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own above them:
+    // waitingBase).
+    private JudgeState SuspendJudge()
     {
-        var query = new SelectionQuery(this.obligations.Count, this.acquisitionFailure, this.failedCause, this.activeRequirementContract, (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks))
+        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract)
         {
             TrialUnknown = this.trialUnknown,
             TrialClause = this.trialClause,
@@ -255,31 +252,38 @@ public sealed partial class Binding
             FailedClause = this.failedClause,
             PositionParts = this.positionParts.Count,
             Waiting = (this.waitingBase, this.waitingParts.Count),
-            DeferredLayers = this.deferredLayers.Count,
         };
+        this.querying = false;
         this.activeRequirementContract = null;
         this.waitingBase = this.waitingParts.Count;
+        return state;
+    }
+
+    private void ResumeJudge(in JudgeState state)
+    {
+        (this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract) = (state.Querying, state.Acquisition, state.Cause, state.Contract);
+        (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (state.TrialUnknown, state.TrialClause, state.TrialPending, state.TrialRefusal, state.TrialChecked);
+        (this.failedUnknown, this.failedClause) = (state.FailedUnknown, state.FailedClause);
+        this.ClosePosition(state.PositionParts);
+        this.waitingParts.RemoveRange(state.Waiting.Count, this.waitingParts.Count - state.Waiting.Count);
+        this.waitingBase = state.Waiting.Base;
+    }
+
+    // A query's entry (a selection that must not publish, SPEC 10.1: nothing of a candidate that is not selected is reported): the enclosing
+    // judge's state and the inference counters, restored by EndSelectionQuery at its exit. The one entry of every query (ProbeSelection,
+    // OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part checked against its
+    // expected Type, SelectCallAt and FitConstructionAt). It forms no row (querying), so its exit removes none.
+    private SelectionQuery BeginSelectionQuery()
+    {
+        var query = new SelectionQuery(this.SuspendJudge(), (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks));
+        this.querying = true;
         return query;
     }
 
     private void EndSelectionQuery(in SelectionQuery query)
     {
-        for (var i = query.Obligations; i < this.obligations.Count; i++)
-        {
-            this.obligationSet.Remove(new(this.obligations[i]));
-        }
-
-        this.obligations.RemoveRange(query.Obligations, this.obligations.Count - query.Obligations);
-        this.deferredLayers.RemoveRange(query.DeferredLayers, this.deferredLayers.Count - query.DeferredLayers);
-        this.acquisitionFailure = query.Acquisition;
-        this.failedCause = query.Cause;
-        this.activeRequirementContract = query.Contract;
+        this.ResumeJudge(query.Judge);
         (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks) = query.Counters;
-        (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (query.TrialUnknown, query.TrialClause, query.TrialPending, query.TrialRefusal, query.TrialChecked);
-        (this.failedUnknown, this.failedClause) = (query.FailedUnknown, query.FailedClause);
-        this.ClosePosition(query.PositionParts);
-        this.waitingParts.RemoveRange(query.Waiting.Count, this.waitingParts.Count - query.Waiting.Count);
-        this.waitingBase = query.Waiting.Base;
     }
 
     // SPEC 10.1, 9.4.1: a candidate set's rows, rented before the set is measured. Each candidate's accessibility is decided once, into
@@ -730,8 +734,10 @@ public sealed partial class Binding
     }
 
     // What BeginSelectionQuery saves (see there).
-    private readonly record struct SelectionQuery(
-        int Obligations, AcquisitionFailure? Acquisition, ICheckCause? Cause, BindingSymbol? Contract, (long, long, long) Counters)
+    private readonly record struct SelectionQuery(JudgeState Judge, (long, long, long) Counters);
+
+    // What SuspendJudge sets aside (see there).
+    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause, BindingSymbol? Contract)
     {
         internal CallableUnknown? TrialUnknown { get; init; }
 
@@ -751,9 +757,6 @@ public sealed partial class Binding
 
         // The enclosing fit's waiting parts: their base and count (waitingBase, waitingParts).
         internal (int Base, int Count) Waiting { get; init; }
-
-        // The layers deferred before the query (deferredLayers).
-        internal int DeferredLayers { get; init; }
     }
 
     // The inputs and rented scratch of one call's candidate evaluation, and the facts it accumulates for the selection. Each candidate's

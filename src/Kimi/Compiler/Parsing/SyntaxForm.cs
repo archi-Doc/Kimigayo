@@ -137,6 +137,10 @@ public enum SyntaxForm : ushort
     /// <summary>A ConformanceRequirement (SPEC F.6.2, 8.8.1): atoms joined by <c>and</c>, with no <c>not</c> and no <c>or</c>.</summary>
     ConformanceRequirement,
 
+    /// <summary>An <c>and</c> or <c>or</c> after <c>is not</c> at its level: <c>is not</c> takes one requirement, and a combination is grouped
+    /// (SPEC 8.2.2, F.6.2 IsRequirement).</summary>
+    UngroupedNegation,
+
     /// <summary>An extension declaration, which the language does not introduce.</summary>
     ExtensionDeclaration,
 

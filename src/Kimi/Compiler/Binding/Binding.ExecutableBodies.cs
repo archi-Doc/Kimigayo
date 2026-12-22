@@ -100,14 +100,18 @@ public sealed partial class Binding
         return saved;
     }
 
-    // The one exit of an executable body that EnterBody entered (a function's, a Closure's, an accessor's, a stored Property's initializer):
-    // its relations are complete, so the `let` closes that wait for them run (CompletePendingCloses; SPEC 15.3.6, the owner's O-799 (P)),
-    // then the context it replaced returns. A declaration frame leaves by restoring the context alone.
+    // The one exit of an executable body that EnterBody entered (a function's, a default template's, a Closure's, an accessor's, a
+    // Property's initializer): its relations are complete, so the `let` closes that wait for them run (CompletePendingCloses; SPEC 15.3.6,
+    // the owner's O-799 (P)), then the context it replaced returns. A body entered from itself (a local's declaration, BindVariableCore)
+    // goes on, and its own exit closes them. A declaration frame, and a body entered for a demanded part, restore the context alone.
     private void LeaveBody(ExecutableBody saved)
     {
         try
         {
-            this.CompletePendingCloses();
+            if (this.formingBody != saved)
+            {
+                this.CompletePendingCloses();
+            }
         }
         finally
         {

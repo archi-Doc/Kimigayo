@@ -275,8 +275,9 @@ public sealed partial class Binding
 
     // SPEC 8.10, 8.4, 15.6.4 (β′; DECISIONS R4-M52, R4-M154): the callables the premises at `use` hand its body, each one erased callable:
     // in its constraint scope and those enclosing it, each available Callable fact's signature and each requirement signature of each
-    // available Contract fact on its subject (TyCtxt.RequirementSignatures, a refinement's inherited requirements included), any
-    // subject; then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type the contract reaches: each available Contract row's
+    // available Contract fact on its subject (TyCtxt.RequirementSignatures: those the Contract itself declares; an inherited one is its
+    // ancestor's fact's, which the premises supply too), any subject; then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type
+    // the contract reaches: each available Contract row's
     // requirement signatures there and each available Callable row's signature (SPEC 8.3.2: a clause at every depth, in any premise
     // order, through identities, a cycle through a projection included: the rows' contract, ContractSolver's row (5) and its least
     // fixpoint, PLAN G881, G881b; a row of a written
@@ -337,7 +338,7 @@ public sealed partial class Binding
                     this.Hand(fact.Subject!, fact, handed);
                 }
                 else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
-                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, handed))
+                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, scope, handed))
                 {
                     return false;
                 }
@@ -368,7 +369,7 @@ public sealed partial class Binding
                 for (var r = start; r < end; r++)
                 {
                     var row = this.premiseRows[r];
-                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, handed))
+                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
                     {
                         return false;
                     }
@@ -507,7 +508,7 @@ public sealed partial class Binding
 
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
     // whether each substitutes.
-    private bool HandedContract(BoundType subject, BindingSymbol contract, List<HandedCallable> handed)
+    private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
     {
         if (contract.Contract is null || !this.retentionContracts.Add((subject, contract)))
         {
@@ -515,7 +516,7 @@ public sealed partial class Binding
         }
 
         var start = handed.Count;
-        if (!this.types.RequirementSignatures(subject, contract, handed))
+        if (!this.types.RequirementSignatures(subject, contract, scope, handed))
         {
             return false;
         }
@@ -804,7 +805,7 @@ public sealed partial class Binding
     // its signature applies (StateDomains, PLAN G2498), each under PremiseRule, as an enclosing declaration's (AddDeclarationPremises).
     private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
-        if (binder is null || !this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
+        if (binder is null || this.StatedClauses(binder) is not { Completed: true } declaration)
         {
             return;
         }
@@ -1088,6 +1089,10 @@ public sealed partial class Binding
     // path's own conditions, as r8 assumed: a use may prove a `when` atom by a premise of its own (M's G2389 r1 note, b-idp's shape). An
     // extra premise only adds retention, and nothing is discharged: a record has no premise of a use. Each atom is read once
     // (retentionEvidence); a Type past the height limit has no content (PathConditions and KnownConformance are null there).
+    // An ancestor (SPEC 8.8.3) is proven by the paths that `known`'s own clauses entail (RootPath), so their conditions alone are assumed,
+    // never those of a clause that names the ancestor itself; their `when` atoms and its supplied premises are `known`'s, read here once.
+    // Those paths are sought under every identity of the Type: a reference with a projection has one for each clause that spells it, and
+    // KnownConformance answers the first, which may be a sibling's.
     private void AssumeConformanceConditions(OriginPremiseEnvironment environment, BoundType self, (BoundConformance Identity, BoundType Reference) known, OriginPremiseRule rule)
     {
         if (!this.retentionEvidence.Add((self, known.Identity)))
@@ -1096,16 +1101,46 @@ public sealed partial class Binding
         }
 
         var scope = this.ConstraintScope(self.Symbol!.Declaration);
-        foreach (var premise in new SupplyPremises(this, this.BoundContractReference(known.Reference).Contract!, self, scope))
+        var paths = this.impls.PathsOf(known.Identity);
+        foreach (var (premise, ancestor) in new SupplyPremises(this, this.BoundContractReference(known.Reference).Contract!, self, scope))
         {
-            this.AssumeEvidence(environment, premise, rule);
+            if (!ancestor)
+            {
+                this.AssumeEvidence(environment, premise, rule);
+            }
+            else if (this.ContractReferenceType(premise.Contract!) is var reference && this.KnownConformance(self, reference) is { } entailed)
+            {
+                this.ConformanceArguments(environment, reference, entailed.Reference, rule);
+                foreach (var member in this.ConformancesOf(self.Symbol)!)
+                {
+                    foreach (var path in this.impls.PathsOf(member))
+                    {
+                        if (ReferenceEquals(path.Contract.Declaration, premise.Contract!.Declaration) && paths.Exists(own => ReferenceEquals(own.RootPath, path.RootPath)))
+                        {
+                            AssumeRows(path);
+                        }
+                    }
+                }
+            }
         }
 
-        foreach (var path in this.impls.PathsOf(known.Identity))
+        foreach (var path in paths)
+        {
+            if (AssumeRows(path) is { } premises && premises.TrueForAll(this.HasEvidence))
+            {
+                foreach (var premise in premises)
+                {
+                    this.AssumeEvidence(environment, premise, rule);
+                }
+            }
+        }
+
+        // The path's own conditions, assumed; its `when` atoms.
+        List<BoundConstraint>? AssumeRows(BoundConformancePath path)
         {
             if (this.PathConditions(path, self, scope) is not (var rows, var premises))
             {
-                continue;
+                return null;
             }
 
             foreach (var row in rows)
@@ -1113,13 +1148,7 @@ public sealed partial class Binding
                 this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule, BorrowPattern.None);
             }
 
-            if (premises.TrueForAll(this.HasEvidence))
-            {
-                foreach (var premise in premises)
-                {
-                    this.AssumeEvidence(environment, premise, rule);
-                }
-            }
+            return premises;
         }
     }
 
