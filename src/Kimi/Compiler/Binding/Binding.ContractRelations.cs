@@ -284,7 +284,7 @@ public sealed partial class Binding
         Koto function, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
-        if (!this.originDeclarations.TryGetValue(function, out var declaration))
+        if (this.OwedClauses(function, use) is not { } declaration)
         {
             return limit;
         }

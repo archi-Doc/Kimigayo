@@ -846,22 +846,9 @@ public sealed partial class Binding
     // SPEC 8.5.4, 15.6.1 (PLAN G2498): the domain of each associated Type that a signature's written Types apply (its inputs, the result its
     // definition assumes, the Types its where clause names) is a relation of its contract beside its clauses, formed here once, in its own
     // Origins, so that each reader of a clause assumes, proves, keeps and owes it as one, substituted as a relation: the binding that a
-    // use's Type arguments select need not name the Origins that it relates. One pass over the named signatures, after the headers and
-    // before any comparison, inheritance or body reads a relation; a Closure literal's parts stay abstract in the one body that forms it.
-    // The signatures of the ranks lowest to highest (InRanks); the document-local ranks' follow the bodies they demand, as before
-    // (BindDocumentLocalDeclarations).
-    private void StateDomains(int lowest, int highest)
-    {
-        for (var i = 0; i < this.nodes.Count; i++)
-        {
-            if (this.nodes[i] is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto && InRanks(HirTables.Symbol(this.nodes[i]), lowest, highest))
-            {
-                this.StateDomains(this.nodes[i]);
-            }
-        }
-    }
-
-    // One signature's domains: once a use's substitution has resolved an application, no call of the callable can see its domain.
+    // use's Type arguments select need not name the Origins that it relates (once a use's substitution has resolved an application,
+    // no call of the callable can see its domain). A step of the signature's stated clauses (StateInOrder); a Closure literal's parts stay
+    // abstract in the one body that forms it.
     private void StateDomains(Koto signature)
     {
         var query = this.visitedParts.Begin(this.storageVersion); // Each part once where it counts (bit 1) and once where not (bit 2).

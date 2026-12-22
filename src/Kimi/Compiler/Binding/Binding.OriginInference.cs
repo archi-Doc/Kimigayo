@@ -708,7 +708,7 @@ public sealed partial class Binding
     // once; a second collection in a run adds no bound (Add), and its clauses close the same (StaticClauses, CloseStatics).
     private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType)
     {
-        if (!this.originDeclarations.TryGetValue(inference.Binder, out var declaration))
+        if (this.StatedClauses(inference.Binder) is not { } declaration)
         {
             return;
         }

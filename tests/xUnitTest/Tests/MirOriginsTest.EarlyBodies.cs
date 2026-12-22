@@ -151,6 +151,22 @@ public sealed partial class MirOriginsTest
     public void AWrittenLocalAnswersANameOfItWithoutItsInitializer(string body, string records)
         => Assert.Equal(records, MirBorrowsTest.Records($"{Around}{body}public func main() => ()\n"));
 
+    // SPEC 15.3.3, 15.6.1 (PLAN G2869): `g`'s first clause names the local whose initializer calls `g`. A written local's Type answers it, so the
+    // call owes the clause after it too; the header is still open where the local's Origin is the initializer's to give, and the call is the
+    // located limit, valid or not. Fail-before on 155c7149c: the call owed the first clause alone, and each was accepted.
+    [Theory]
+    [InlineData("    let w: ref/i32 during b = g(a, b, .None)\n", "UnprovenOriginRelation_Kd g(a, b, .None)", "")]
+    [InlineData("    let w: ref/i32 = g(a, b, .None)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
+    [InlineData("    let w = g(a, b, .None)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
+    [InlineData("    let f = g\n    let w = f(a, b, .None)\n", "Unsupported_Kd f(a, b, .None)", "Unsupported_Kd f(a, b, .None)")]
+    [InlineData("    let f: (ref/i32 during a, ref/i32 during b, Option<ref/i32 during b>) -> ref/i32 during b = g\n    let w = f(a, b, .None)\n", "Unsupported_Kd g", "Unsupported_Kd g")]
+    public void AUseOwesTheClauseAfterTheOneThatNamesItsLocal(string local, string without, string with)
+    {
+        var body = local + "    func g(x: ref/i32 during q, y: ref/i32 during r, z: Option<ref/i32 during s>) -> ref/i32 during r\n        origin w outlives s\n        origin q outlives r\n        return x\n    return w\npublic func main() => ()\n";
+        Assert.Equal(without, MirBorrowsTest.Records(Around + body));
+        Assert.Equal(with, MirBorrowsTest.Records(Around + Proven + body));
+    }
+
     // PLAN G2588, G2628 (SPEC 8.3.3 Finality, 10.1, 7.4.4): a body a document-local declaration demands binds after every step of the
     // Container declarations, so it reads the gates its statement reads (the capabilities, the proofs, the groups' shape contracts): each I
     // is its record without the demander, each V accepted. Dev bound it before them: a waiting re-trial went pending on the closed gate's

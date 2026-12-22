@@ -1,0 +1,154 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler.Parsing;
+
+namespace Kimi.Compiler;
+
+// The stated clauses of a signature (SPEC 15.3.3, 15.6.1, 15.6.4 step 3; PLAN G2869): the relations that a named function's or an accessor's
+// contract gives its body and asks of each use, complete.
+// - Responsibility: DeclQueryKind.Clauses, one fact per signature, formed in StateInOrder's steps. Each read of a use demands it (StatedClauses,
+//   OwedClauses) wherever the use's body binds, and so does the body of a local that a declaration demands early, of the signatures around it
+//   (StateAround); what nothing demanded is stated in declaration order (StateContainerClauses, BindLaterHeaders).
+// - Inputs: the signature's Constraints and header, and the signatures around it, demanded first.
+// - Outputs: OriginDeclaration.Relations, complete where the query is Done.
+// - Invariants: no reader has a clause list that is not complete. Where the signature is still being formed (a Constraint not bound yet, or its
+//   header Running), the use stands in a declaration that the signature itself names: its solve reads none, and what the use owes, asked
+//   after the solve, is its located limit (OwedClauses). A retention assumes none there. Each clause is stated once per pass.
+// - Must not: judge a relation; record but that limit; be asked by the signature's own formation.
+public sealed partial class Binding
+{
+    private static bool IsNamedSignature(Koto node) => node is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto;
+
+    // The declaration whose relations a use of `signature` reads, complete; null where it has none or they are still being formed. A Type's, an
+    // enum's and a Closure's are complete with their own binding (BindTypeOriginContracts, BindClosureHeader).
+    private OriginDeclaration? StatedClauses(Koto signature)
+        => this.StateClauses(signature) ? this.originDeclarations.GetValueOrDefault(signature) : null;
+
+    // SPEC 15.6.1, 23.1.1: the same for what `use`, a call or a comparison, owes: clauses still being formed are its located limit.
+    private OriginDeclaration? OwedClauses(Koto signature, Koto use)
+    {
+        if (this.StateClauses(signature))
+        {
+            return this.originDeclarations.GetValueOrDefault(signature);
+        }
+
+        this.Fail(use, BindingFailure.Unsupported);
+        return null;
+    }
+
+    // Whether the clauses of `signature` are complete, stated now where they can be.
+    private bool StateClauses(Koto signature)
+    {
+        if (!IsNamedSignature(signature) || signature.SyntaxOwner is { Frozen: true } || HirTables.Symbol(signature) is not { } symbol)
+        {
+            return true;
+        }
+
+        if (this.BeginQuery(symbol, DeclQueryKind.Clauses) is var state and not DeclState.NotStarted)
+        {
+            return state == DeclState.Done;
+        }
+
+        // The signature's own, never the demander's: its consultation, its body and its clause's state.
+        var (consultation, body) = (this.SuspendConsultation(), this.EnterBody(default));
+        var (clause, later) = (this.bindingConstraintTypes, this.bindingLaterClauses);
+        (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
+        var stated = false;
+        try
+        {
+            stated = this.StateInOrder(signature, symbol);
+        }
+        finally
+        {
+            (this.formingBody, this.bindingConstraintTypes, this.bindingLaterClauses) = (body, clause, later);
+            this.ResumeConsultation(consultation);
+        }
+
+        if (stated)
+        {
+            this.CompleteQuery(symbol, DeclQueryKind.Clauses);
+        }
+        else
+        {
+            this.AbandonQuery(symbol, DeclQueryKind.Clauses);
+        }
+
+        return stated;
+    }
+
+    // The steps of a signature's clauses, each reading those before it: the signatures around it, its own premises, its header with its written
+    // clauses, its domains. False at the first whose input is still being formed; a header that failed is final, its record the uses'.
+    private bool StateInOrder(Koto signature, BindingSymbol symbol)
+    {
+        this.StateAround(signature);
+        if (signature is FunctionKoto function && !this.SupplyOwnPremises(function))
+        {
+            return false;
+        }
+
+        var header = signature is PropertyAccessorKoto accessor ? Accessor(accessor).Property.Symbol : symbol;
+        this.BindHeader(header);
+        if (this.QueryNotStarted(header, DeclQueryKind.Signature) ||
+            (this.HeaderRunningOrFailed(header) && this.QueryRecord(header, DeclQueryKind.Signature) is null))
+        {
+            return false;
+        }
+
+        this.StateDomains(signature);
+        return true;
+    }
+
+    // States the clauses of the signatures around `node`, the outermost first, so what binds there early assumes all of them.
+    private void StateAround(Koto node)
+    {
+        var around = node.Parent;
+        while (around is not null && !IsNamedSignature(around))
+        {
+            around = around.Parent;
+        }
+
+        if (around is not null)
+        {
+            _ = this.StateClauses(around);
+        }
+    }
+
+    // The Container ranks' signatures, in declaration order.
+    private void StateContainerClauses()
+    {
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (IsNamedSignature(this.nodes[i]) && InRanks(HirTables.Symbol(this.nodes[i]), DeclarationRank, InferredRank))
+            {
+                _ = this.StateClauses(this.nodes[i]);
+            }
+        }
+    }
+
+    // SPEC 8.3.2, 8.3.3 (PLAN G2437): expands a body's function's own Contract premises, once its Constraints are bound and before any use
+    // supplies one, then supplies what its header held (SupplyHeld). False while a Constraint is not bound yet.
+    private bool SupplyOwnPremises(FunctionKoto function)
+    {
+        var scope = this.scopes[function];
+        if (!this.AwaitsSupply(scope))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < function.TypeConstraints.Count; i++)
+        {
+            var clause = (IsKoto)function.TypeConstraints[i];
+            if (!IsRecovery(clause, out _) && HirTables.Constraint(clause) is null && this.RecordedFailure(clause) == BindingFailure.None)
+            {
+                return false;
+            }
+        }
+
+        (this.bindingConstraintTypes, this.bindingLaterClauses) = (true, true); // The expansion is a clause's step (SupplyUse, ClausesOpen).
+        this.ExpandScopeContractPremises(scope);
+        (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
+        (scope.Constraints ??= new()).MarkSupplied();
+        this.SupplyHeld(scope);
+        return true;
+    }
+}

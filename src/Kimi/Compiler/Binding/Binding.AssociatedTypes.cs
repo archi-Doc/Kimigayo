@@ -526,29 +526,28 @@ public sealed partial class Binding
         }
     }
 
-    // Supplies what the headers of the rank just expanded held (suppliedRank), each at its use; one of a later rank is noted again, behind
-    // these.
-    private void SupplyHeld()
+    // Supplies what the header of `scope`'s function held, its own premises expanded (SupplyOwnPremises), each at its use.
+    private void SupplyHeld(BindingScope scope)
     {
-        var noted = this.heldSupplies.Count;
-        for (var i = 0; i < noted; i++)
+        for (var i = 0; i < this.heldSupplies.Count; i++)
         {
-            var (type, evidence, scope, use) = this.heldSupplies[i];
-            var site = this.OpenQuerySite(use);
-            this.SupplyUse(type, evidence, scope, use);
-            this.CloseQuerySite(site);
+            var (type, evidence, held, use) = this.heldSupplies[i];
+            if (ReferenceEquals(held, scope))
+            {
+                this.heldSupplies.RemoveAt(i--);
+                var site = this.OpenQuerySite(use);
+                this.SupplyUse(type, evidence, scope, use);
+                this.CloseQuerySite(site);
+            }
         }
-
-        this.heldSupplies.RemoveRange(0, noted);
     }
 
-    // Whether the header of a body's function binds in `scope`, the function's own, before its rank's premises are expanded.
+    // Whether the header of a body's function binds in `scope`, the function's own, before its own premises are expanded.
     private bool HeaderBeforeSupply(BindingScope scope) => !this.formingBody.IsBody && this.AwaitsSupply(scope);
 
-    // Whether `scope` is a body's function's whose rank's premises are still to be expanded (suppliedRank).
+    // Whether `scope` is a body's function's whose own premises are still to be expanded (SupplyOwnPremises).
     private bool AwaitsSupply(BindingScope scope)
-        => this.suppliedRank < BodyRank && scope.Owner is FunctionKoto { TypeConstraints.Count: not 0 } function &&
-            HirTables.Symbol(function) is { } symbol && HeaderRank(symbol) > this.suppliedRank;
+        => scope.Owner is FunctionKoto { TypeConstraints.Count: not 0 } function && scope.Constraints is not { Supplied: true } && BodyFunction(function);
 
     // SPEC 8.5: a family with Origin parameters names a Type only once its Origin arguments are applied.
     private bool UnappliedFamily(Koto declaration, bool applyingOrigins) => !applyingOrigins && this.AssociatedParameters(declaration).Length != 0;

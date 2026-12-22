@@ -806,7 +806,7 @@ public sealed partial class Binding
     // its signature applies (StateDomains, PLAN G2498), each under PremiseRule, as an enclosing declaration's (AddDeclarationPremises).
     private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
-        if (binder is null || !this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
+        if (binder is null || this.StatedClauses(binder) is not { Completed: true } declaration)
         {
             return;
         }

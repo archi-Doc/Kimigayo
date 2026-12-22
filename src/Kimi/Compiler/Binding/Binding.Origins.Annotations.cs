@@ -581,6 +581,7 @@ public sealed partial class Binding
             return false;
         }
 
+        this.StateAround(variable); // As BindVariable's demand.
         return this.BindType(annotation, local.Scope) is not null && !this.originDeclarations.ContainsKey(variable);
     }
 

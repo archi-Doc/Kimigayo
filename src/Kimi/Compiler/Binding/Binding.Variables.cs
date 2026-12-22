@@ -24,6 +24,7 @@ public sealed partial class Binding
             return null;
         }
 
+        this.StateAround(variable); // SPEC 15.6.1: a body that a declaration demands early assumes the clauses of the signatures around it.
         BoundType? type;
         // What a declaration that a later clause demands demands itself, a callee's header, is no part of that clause's step (ClausesOpen).
         var (saved, later) = (this.EnterBody(body), this.bindingLaterClauses);

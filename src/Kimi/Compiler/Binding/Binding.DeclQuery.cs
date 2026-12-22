@@ -66,6 +66,11 @@ namespace Kimi.Compiler;
 //   (EffectTable). Error none; Not ready none. Re-entry: reads the table formed so far. Frozen: Done (the library pass completes every
 //   library Contract declaration and the freeze refuses any other state: LibraryQueryFault). A bound Contract reference keeps no table
 //   and no state: its reads take its declaration's under its substitution (EffectTable, Bounds).
+//   Clauses (Binding.OriginDeclarations.Stated's StateClauses; PLAN G2869): output a named function's or an accessor's
+//   OriginDeclaration.Relations, complete, demanded by every read of a callee's clauses, by a local that a declaration demands early (of
+//   the signatures around it) and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header Running): not
+//   Done, which gives a reader none (StatedClauses) and a use that owes them its located limit (OwedClauses). Error none. Frozen: never
+//   asked (complete with the library pass).
 // - Interims (removal stages): BindHeader's guard reads the variable binding's Resolving and BindVariableCore's guard reads
 //   Signature's Running state (its CyclicBinding_Kd, a variable binding re-entered, is the variable binding's) until R7-D2 d4 makes the
 //   variable binding a kind. This is the only read of a state outside this file. SignatureVerdict's not-ready path and its exclusion of a
@@ -94,6 +99,9 @@ internal enum DeclQueryKind : byte
 
     /// <summary>A Contract declaration's effect bound table (Binding.EffectDeclarations); a bound reference reads its declaration's.</summary>
     EffectBounds,
+
+    /// <summary>A named function's or an accessor's clauses, complete: its written ones and its domains (Binding.StateClauses).</summary>
+    Clauses,
 
     /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a ninth kind fails its compile-time check.</summary>
     Count,
