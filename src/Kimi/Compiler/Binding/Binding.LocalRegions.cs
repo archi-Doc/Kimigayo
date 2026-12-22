@@ -3895,10 +3895,10 @@ public sealed partial class Binding
     // cycle of `root`, Tarjan's strongly connected sets over the upper bounds BoundAtoms reads, whose nodes are the regions ReadThrough
     // admits and `root`. An edge to an admitted atom not yet visited visits it; one to an open atom (on outlivesStack, so in the visit's
     // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded, but an
-    // own relation's, which is an edge alone (OwnEdge); and Always, where it is present in every case and the region has a candidate by its upper
-    // bounds (HasUpperCandidate, as CaseAtoms asks; its one kept answer reads the exclusion too, so no bound is asked apart): a bound that is
-    // present gives none by itself (SPEC 15.3.6: "uses its upper bounds for the covariant candidate, else its lower bounds"). Each set closes at its
-    // root as one variable (OutlivesVariable, created fixed), its members in stack order. A root that has a variable already, a kept one (outlivesKept) included, is not visited again. A run
+    // own relation's, which is an edge alone (OwnEdge); and Always, where it is present in every case and the upper bounds of the region give it a
+    // candidate (UpperBoundsGive, whose one kept answer reads the exclusion too, so no bound is asked apart; a region with no position at no borrow
+    // is not given one, unlike in HasUpperCandidate): a bound that is present gives none by itself (SPEC 15.3.6: "uses its upper bounds for the
+    // covariant candidate, else its lower bounds"). Each set closes at its root as one variable (OutlivesVariable, created fixed), its members in stack order. A root that has a variable already, a kept one (outlivesKept) included, is not visited again. A run
     // starts with an empty stack: a visit reads no candidate (BoundAtoms), so no run nests in it.
     private void OutlivesCycles(BoundOrigin root, Koto? body)
     {
@@ -3944,8 +3944,10 @@ public sealed partial class Binding
             }
         }
 
-        Debug.Assert(!none || !this.AtNoPosition(region, BorrowPattern.None), "A bound present in every case names a region with a position in each, so HasUpperCandidate answers by its bounds (InternalInvariant; O-751 (a)).");
-        var always = none && this.HasUpperCandidate(region, BorrowPattern.None);
+        // A slot that exists only where a pair is a borrow has a bound at no borrow once its declaration published it: its entries leave out the
+        // Condition that its positions share (OneValue). Every other bound of such a slot carries that Condition (SPEC 8.1.2, 15.3.6).
+        Debug.Assert(!none || !this.AtNoPosition(region, BorrowPattern.None) || this.Region(region)!.Body is not null, "A bound present in every case names a region with a position in each, or a slot that its declaration published (InternalInvariant; O-751 (a)).");
+        var always = none && this.UpperBoundsGive(region, BorrowPattern.None);
         atoms.RemoveRange(start, end - start);
         stack[own] = (region, bounded, always, split);
         if (low != own)
