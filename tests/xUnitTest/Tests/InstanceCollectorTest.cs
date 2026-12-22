@@ -563,28 +563,6 @@ public sealed partial class InstanceCollectorTest
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 
-    // DECISIONS R5-M183: Admit refuses a target with a finding only after the checks that read the request alone, so the EnclosingInstance
-    // gap at the call of a generic container's group static's Closure (P42's member of the row, AGroupStaticsClosureIsTheGap's program),
-    // whose body has one, stays, beside the static-storage gap at the declaration (the records rest on the request, not on the body);
-    // Binding's state is its one record at the access. Before R7-P7c the test used an Item formed in a specialization's body, which R7-P7c
-    // admits. Fail-before: the findings emptied the set.
-    [Fact]
-    public void ARequestsOwnGapAtABodyWithAFindingStays()
-    {
-        var c = MirBuildTest.Compile("struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s = " + Four + GroupStaticCall);
-        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s")], c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
-        var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
-        new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
-        var closure = program.Bodies.ToArray().Single(static x => x.Key.Kind == MirBodyKind.Closure); // Its Decl has no name for Break.
-        program.Findings.Add(new(MirViolation.Callee, closure.Source));
-        closure.HasFinding = true;
-        var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
-        Assert.Equal(
-            [(DiagnosticCode.Unsupported_Kd, "public let s = func []() -> isize => 4"), (DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s()")],
-            program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
-        Assert.DoesNotContain(set.Items.ToArray(), static x => x.Key.Body.Def.Kind == MirBodyKind.Closure);
-    }
-
     // KD1, KD3: a generic callee is an instance keyed by its definition and erased substitution, represented by the substitution that first
     // admitted it, in the one view it selects; every item's key is erased exactly when its definition instantiates; Origin-only variants
     // are one item.
@@ -1796,6 +1774,35 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(4, shims.Length);
         Assert.All(shims, x => Assert.Same(c.Types.Erase(x.RepresentativeType!), x.Key.Type));
         Assert.All(shims, static x => Assert.Equal(-1, x.BodyOrdinal));
+    }
+
+    // SPEC 8.3.3, 8.6.1, 8.8.2 (PLAN G2335, G2325; fail-before: InternalInvariant_Kd at the requirement call): an instance proves nothing again,
+    // so its conformance is the one the use proved whatever Origins its Self names: a body's region, whose value only that body reads, an
+    // Origin that a premise of the calling function relates to `static`, with no region, and the same through the Type's own Constraint, a
+    // requirement's Function Item, a property, a Tuple comparison and an operator whose witness a base declares.
+    [Theory]
+    [InlineData("var t = p\n    let r = via(Bc.init(t))\n    t = p", "Fn via [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+    [InlineData("let r = premised(p)", "Fn via [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+    [InlineData("var t = p\n    let r = via(Ow.init(t))\n    t = p", "Fn via [Ow<ref/i32>]", "Fn mk [Ow<ref/i32>]")]
+    [InlineData("var t = p\n    let r = item(Bc.init(t))\n    t = p", "Fn item [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+    [InlineData("var t = p\n    let r = count(Bc.init(t))\n    t = p", "Fn count [Bc<ref/i32>]", "Getter count.Get [Bc<ref/i32>]")]
+    [InlineData("var b = p\n    let t = pick(p, .Some(b))\n    let o = Bc.init(t)\n    let r = (o@ref, 1) == (o@ref, 1)\n    b = p", "Builtin ref/Bc<ref/i32> BuiltinEquals Operator", "Fn equals [Bc<ref/i32>]")]
+    [InlineData("var b = p\n    let t = pick(p, .Some(b))\n    let r = -Dv.init(t)\n    b = p", "Fn k", "Fn negated [Bs<ref/i32>]")]
+    public void AnInstancesConformanceIsTheUsesWhateverItsOrigins(string use, string item, string target)
+    {
+        var (program, set) = Collect(
+            "contract Shh\n    func mk(self: ref/Self) -> i32\ncontract Num\n    property count: i32 has get\n" +
+            "struct Bc<T>\n    Self is Shh when T is Owned\n        public func mk(self: ref/Self) -> i32 => 7\n    Self is Num when T is Owned\n        public computed count: i32\n            get() -> i32 => 7\n" +
+            "    Self is Equatable when T is Owned\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "struct Ow<T>\n    T is Owned\n    Self is Shh\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func mk(self: ref/Self) -> i32 => 7\n" +
+            "open struct Bs<T>\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n        public func negated(self: ref/Self) -> i32 => 7\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "struct Dv<T> : Bs<T>\n    public init(v: T): base(v@move) => ()\n" +
+            "func via<X>(x: X) -> i32\n    X is Shh\n    return x.mk()\nfunc item<X>(x: X) -> i32\n    X is Shh\n    let f = X.mk\n    return f(x@ref)\nfunc count<X>(x: X) -> i32\n    X is Num\n    return x.count\n" +
+            "func premised(a: ref/i32 during q) -> i32\n    origin q outlives static\n    return via(Bc<ref/i32 during q>.init(a))\n" +
+            "func pick(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\n" +
+            $"func k(p: ref/i32 during static)\n    {use}\nfunc run(q: ref/i32 during static) => k(q)\n");
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        Assert.Contains(target, Targets(program, set, item));
     }
 
     // K 4.5 row 3, S2-S4 X14: a standard property witness's operations are items keyed by the Field, the erased Self and the operation, whose

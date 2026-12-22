@@ -10,13 +10,13 @@ public sealed partial class Binding
     // RetainsBorrow's path: each container entered, its entry step and the last step that read it (a cut or a hit; 0: none).
     private readonly List<(BindingSymbol Symbol, uint Entry, uint Read)> borrowPath = new();
 
-    // The layer sites of local annotations whose declarations have not formed their rows yet (SPEC 15.6.1, 15.4.4; R7-O2 A4-L).
-    // - Contract: CompleteOrigins, the one owner of a layer's site rule, appends each site it decides inside a local's annotation, with
-    //   the local, in place of forming the row; that local's declaration (RetainLocalWellFormedness) forms the rows at its own sites, its
-    //   only input, and removes them. A declaration nested in an initializer forms and removes its own first.
-    // - Invariants: a site appears once per completion of its node; no reader but the declaration's step; ResetPass clears it, so an
-    //   entry a demand completed for a declaration that did not bind outlives no pass.
-    private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
+    // The sites in local annotations whose declarations have not formed their rows yet (SPEC 15.6.1, 15.4.4; R7-O2 A4-L, PLAN G2995).
+    // - Contract: FormAtSite, the one door of the rows a written Type owes at its own site, appends each site inside a local's annotation, with
+    //   the local and what forms its rows, in place of forming them; that local's declaration (RetainLocalWellFormedness) forms the rows at
+    //   its own sites, its only input, and removes them. A declaration nested in an initializer forms and removes its own first.
+    // - Invariants: a site appears once per completion of its node and per member that forms rows there; no reader but the declaration's step;
+    //   ResetPass clears it, so an entry a demand completed for a declaration that did not bind outlives no pass.
+    private readonly List<(VariableKoto Local, Koto Site, Action<Binding, BoundType, Koto> Form)> localSites = new();
 
     // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M348).
     // - Contract: RetainLayerOutlives, while clauses are open (ClausesOpen), appends its layer here in place of forming the rows (no
@@ -112,9 +112,14 @@ public sealed partial class Binding
         return use.Parent is MemberAccessKoto path && ReferenceEquals(path.Left, use);
     }
 
-    // The local whose annotation, not its initializer, holds the written Type `use`.
-    private static VariableKoto? AnnotatedLocal(in TypeBindingContext context, Koto use)
-        => context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } annotation } local } && IsWithin(use, annotation) ? local : null;
+    // SPEC 15.6.1: whether the written Type `use` of a body stands in an expression, whose nodes each owe what they form, and in no signature's
+    // part and no local's annotation, which the signature and the declaration form whole.
+    private static bool StandsInExpression(Koto use, in TypeBindingContext context)
+        => context.Position is not (TypePosition.Parameter or TypePosition.Result) && AnnotatedLocal(use) is null;
+
+    // The local whose annotation, not its initializer, holds the written Type `use`, a nested signature's included.
+    private static VariableKoto? AnnotatedLocal(Koto use)
+        => OriginOwner(use) is VariableKoto { TypeKoto: { } annotation } local and not PropertyKoto && IsWithin(use, annotation) ? local : null;
 
     // SPEC 15.3.5, Phantom Origins' last sentence (PLAN G2278): a virtual slot is no storage and does not by itself remove a Phantom slot's
     // invariance, so a join at Virtual into a Phantom slot (OriginParameter.Phantom, GenericSlot.Phantom) is none, its variance and its
@@ -208,26 +213,21 @@ public sealed partial class Binding
             // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1).
             // A transparent wrapper returns its inner node's Type, whose well-formedness that node formed: it forms the relation only
             // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record), and a layer whose wrapper supplies its
-            // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412). A
-            // site inside a local's annotation is published to its declaration, which forms the row over the Type it resolves
-            // (localLayerSites, RetainLocalWellFormedness; R7-O2 A4-L): the declaration moves the time of formation, never its site.
+            // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412);
+            // when they are formed is FormAtSite's.
             if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
                 context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
                 // binding, guarantees its own stored Origins outlive the borrow: each call judges them as the instantiated input's
                 // well-formedness (RequireInputPremises), whether its argument is a Borrow formed there or an existing reference.
-                var discharge = context is { Position: TypePosition.Parameter, Direct: true, Owner: FunctionKoto function } &&
+                var callBorrows = context is { Position: TypePosition.Parameter, Direct: true, Owner: FunctionKoto function } &&
                     origin is { Kind: OriginKind.Input } && ReferenceEquals(origin.Binder, function) && origin.Slot == context.Slot &&
-                    (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _)) ? OriginDischarge.CallBorrows : OriginDischarge.Judgment;
-                if (AnnotatedLocal(context, use) is { } variable)
-                {
-                    this.localLayerSites.Add((variable, use)); // A Local layer's rows are Judgment rows (RetainLocalWellFormedness).
-                }
-                else
-                {
-                    this.RetainLayerOutlives(type, use, discharge);
-                }
+                    (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _));
+                Action<Binding, BoundType, Koto> form = callBorrows
+                    ? static (binding, layer, site) => binding.RetainLayerOutlives(layer, site, OriginDischarge.CallBorrows)
+                    : static (binding, layer, site) => binding.RetainLayerOutlives(layer, site, OriginDischarge.Judgment);
+                this.FormAtSite(type, use, form);
             }
         }
         else if (type is { IsPointer: true })
@@ -313,13 +313,21 @@ public sealed partial class Binding
             // SPEC 6.1.3, 15.3.3, 15.6.1: a written Type in a body's expression (a Type argument, a conversion's or a test's target) is
             // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
             // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
-            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A local's annotation
-            // and a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), and a signature's input
-            // is its premise.
+            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A projection or a family's
+            // application owes at its own node, wherever it stands, what it resolves to (OweResolved). A local's annotation and a nested
+            // signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type, which holds no
+            // argument of a subject that a projection drops, and a signature's input is its premise.
             if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
-                context.Position is not (TypePosition.Parameter or TypePosition.Result) && AnnotatedLocal(context, use) is null)
+                StandsInExpression(use, context))
             {
-                this.FormWrittenClauses(target, use);
+                if (context.Projected)
+                {
+                    this.FormProjectedClauses(target, use);
+                }
+                else
+                {
+                    this.FormWrittenClauses(target, use);
+                }
             }
         }
 
@@ -376,28 +384,44 @@ public sealed partial class Binding
         this.deferredLayers.Clear();
     }
 
-    // SPEC 15.6.1, 15.4.4 (R7-O2 A4-L): `local`'s annotation's layer rows, formed by its declaration (BindVariableCore, after
-    // InferLocalOrigins and before FixDeclaredRegions, which reads them as bounds of its region slots) at each site CompleteOrigins
-    // published for it (localLayerSites, its only input, which it removes), over that node's Type as the declaration left it
-    // (`node.BoundType`, an omitted slot the local's region slot), Judgment rows as every Local layer's. A layer that formed keeps its
-    // rows when the annotation as a whole fails (SPEC 23.1.2); a Function Type's layers are its signature's, at their own positions.
+    // SPEC 15.4.4, 15.6.1: the rows that the written Type `type` owes at its own site `site` (a layer's, a projection's subject's and its
+    // evidence's, a nested signature's result's, a family application's), formed by `form`: at once, or, inside a local's annotation, by the
+    // local's declaration over the Type it resolves (localSites). The declaration moves the time of formation, never its site: until it is
+    // complete an omitted Origin of the annotation is an open slot, which may complete as a nested signature's own per-call Origin, foreign to
+    // the body and no part of what the signature stores (PLAN G2995).
+    private void FormAtSite(BoundType type, Koto site, Action<Binding, BoundType, Koto> form)
+    {
+        if (AnnotatedLocal(site) is { } local)
+        {
+            this.localSites.Add((local, site, form));
+        }
+        else
+        {
+            form(this, type, site);
+        }
+    }
+
+    // SPEC 15.6.1, 15.4.4 (R7-O2 A4-L): the rows of `local`'s annotation's sites, formed by its declaration (BindVariableCore, after
+    // InferLocalOrigins and before FixDeclaredRegions, which reads them as bounds of its region slots) at each site FormAtSite published for
+    // it (localSites, its only input, which it removes), over that node's Type as the declaration left it (`node.BoundType`, an omitted slot
+    // the local's region slot). A site that formed keeps its rows when the annotation as a whole fails (SPEC 23.1.2).
     private void RetainLocalWellFormedness(VariableKoto local)
     {
         var kept = 0;
-        for (var i = 0; i < this.localLayerSites.Count; i++)
+        for (var i = 0; i < this.localSites.Count; i++)
         {
-            var (owner, site) = this.localLayerSites[i];
+            var (owner, site, form) = this.localSites[i];
             if (!ReferenceEquals(owner, local))
             {
-                this.localLayerSites[kept++] = (owner, site);
+                this.localSites[kept++] = (owner, site, form);
             }
             else if (HirTables.TypeOf(site) is { } type)
             {
-                this.RetainLayerOutlives(type, site, OriginDischarge.Judgment);
+                form(this, type, site);
             }
         }
 
-        this.localLayerSites.RemoveRange(kept, this.localLayerSites.Count - kept);
+        this.localSites.RemoveRange(kept, this.localSites.Count - kept);
     }
 
     // The one binding of a written Origin atom: its expression, or the name it was written as. Null when the atom failed (its own record).

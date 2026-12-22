@@ -48,7 +48,7 @@ public class EnumProjectionAccessBindingTest
     [InlineData(true)]
     public void InvalidPayloadCannotCertifyConstructionOrConformance(bool property)
     {
-        var consumer = property ? "private let value = Api.Item(1)" : "private func value() -> Api => Api.Item(1)";
+        var consumer = property ? "private let value: Api = Api.Item(1)" : "private func value() -> Api => Api.Item(1)";
         var c = Check(Prefix + "public contract Marker\npublic enum Api\n    Item(Source.(C).Element)\n    Self is Marker\npublic group Consumer\n    " + consumer, false);
         var api = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Api");
         var marker = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Marker");

@@ -100,7 +100,7 @@ public sealed partial class Binding
                 return;
             }
 
-            foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Declaration, default))
             {
                 Publish(path, premise.Value, premise.Substituted, premise.Condition);
                 if (premise.Equality)
@@ -175,7 +175,7 @@ public sealed partial class Binding
     {
         this.evidenceRows.Clear();
         this.evidenceSupplies.Clear();
-        foreach (var (longer, shorter, clause) in this.EvidenceRows(constraint, scope, use))
+        foreach (var (longer, shorter, clause) in this.EvidenceRows(constraint, scope, OutsideInputs(use)))
         {
             this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause));
         }

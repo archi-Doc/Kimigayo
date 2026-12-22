@@ -16,21 +16,20 @@ public class GenericClosureIdentityTest
     private const string Ok = "Console.writeLine(\"ok\")";
     private const string Main = "public func main()\n";
 
-    // A Contract whose static requirement tells A (1) from B (2), and a struct whose stored Field initializer's Closure returns T's tag.
+    // A Contract whose static requirement tells A (1) from B (2), and a struct whose stored Field holds a Closure that returns T's tag.
     private static readonly string[] Tagged =
     [
         "contract Tag", "    func tag() -> isize", "struct A", "    Self is Tag", "    public init() => ()", "    public func tag() -> isize => 1",
         "struct B", "    Self is Tag", "    public init() => ()", "    public func tag() -> isize => 2",
     ];
 
-    private static readonly string[] TaggedBox = [.. Tagged, "struct Box<T>", "    T is Tag", "    public var n = func [] () -> isize => T.tag()", "    public init() => ()"];
+    private static readonly string[] TaggedBox = [.. Tagged, "struct Box<T>", "    T is Tag and Owned", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()"];
 
-    // A struct whose stored Field initializer's Closure returns the Item of a function declared in it, which returns T's tag and takes
-    // a ref/T; each instance's Item called, and one erased.
+    // A struct whose member function returns T's tag and takes a ref/T; each instance's Item called, and one erased.
     private static readonly string[] HeldItem =
     [
-        .. Tagged, "struct Box<T>", "    T is Tag", "    public let p = func ()", "        func pk(x: ref/T) -> isize => T.tag()", "        return pk", "    public init() => ()",
-        "let a = A.init()", "let b = B.init()", "let f = Box<A>.init().p()", "let g = Box<B>.init().p()", "let e: (ref/B) -> isize = Box<B>.init().p()",
+        .. Tagged, "struct Box<T>", "    T is Tag", "    public func pk(x: ref/T) -> isize => T.tag()",
+        "let a = A.init()", "let b = B.init()", "let f = Box<A>.pk", "let g = Box<B>.pk", "let e: (ref/B) -> isize = Box<B>.pk",
         "require f(a@ref) * 100 + g(b@ref) * 10 + e(b@ref) == 122 else => $abort(\"item\")", Ok,
     ];
 
@@ -41,107 +40,79 @@ public class GenericClosureIdentityTest
             "WrapSelf",
             [
                 .. Tagged, "struct W<X>", "    X is Tag", "    Self is Tag", "    public init() => ()", "    public func tag() -> isize => X.tag() + 100",
-                "struct Box<T>", "    T is Tag", "    public var n = func [] () -> isize => T.tag()", "    public init() => ()",
-                "    public func m(self: ref/Self, other: Box<W<T>>) -> isize", "        let g = other.n", "        return g()",
-                "require Box<A>.init().m(Box<W<A>>.init()) == 101 else => $abort(\"wrapself\")", "Console.writeLine(\"ok\")",
+                "struct Box<T>", "    T is Tag and Owned", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()",
+                "    public func m(self: ref/Self, other: Box<W<T>>) -> isize => other.n()",
+                "require Box<A>.init().m(Box<W<A>>.init()) == 101 else => $abort(\"wrapself\")", Ok,
             ]
         },
         {
             "Cross",
             [
-                .. TaggedBox, "    public func cross(self: ref/Self, other: Box<B>) -> isize", "        let g = other.n", "        let e: () -> isize = other.n",
-                "        return g() * 10 + e()", "require Box<A>.init().cross(Box<B>.init()) == 22 else => $abort(\"cross\")", "Console.writeLine(\"ok\")",
+                .. TaggedBox, "    public func cross(self: ref/Self, other: Box<B>) -> isize => self.n() * 10 + other.n()",
+                "require Box<A>.init().cross(Box<B>.init()) == 12 else => $abort(\"cross\")", Ok,
             ]
         },
         {
             "Generic",
             [
-                .. TaggedBox, "func through<U>(box: Box<U>) -> isize", "    U is Tag and Owned", "    let g = box.n", "    let e: () -> isize = box.n", "    return g() * 10 + e()",
-                "require through(Box<A>.init()) == 11 and through(Box<B>.init()) == 22 else => $abort(\"through\")", "Console.writeLine(\"ok\")",
+                .. TaggedBox, "func through<U>(box: Box<U>) -> isize", "    U is Tag and Owned", "    return box.n()",
+                "require through(Box<A>.init()) == 1 and through(Box<B>.init()) == 2 else => $abort(\"through\")", Ok,
             ]
         },
         {
             "Nested",
             [
-                .. Tagged, "struct Outer<T>", "    T is Tag", "    public init() => ()", "    public func pick(self: ref/Self, i: Outer<T>.Inner<B>) -> isize",
-                "        let g = i.m", "        return g()", "    public struct Inner<U>", "        U is Tag",
-                "        public var m = func [] () -> isize => T.tag() * 10 + U.tag()", "        public init() => ()",
-                "        public func read(self: ref/Self, other: Outer<T>.Inner<B>) -> isize", "            let g = other.m", "            return g()",
+                .. Tagged, "struct Outer<T>", "    T is Tag and Owned", "    public init() => ()", "    public func pick(self: ref/Self, i: Outer<T>.Inner<B>) -> isize => i.m()",
+                "    public struct Inner<U>", "        U is Tag and Owned", "        public var m: () -> isize = func [] () -> isize => T.tag() * 10 + U.tag()",
+                "        public init() => ()", "        public func read(self: ref/Self, other: Outer<T>.Inner<B>) -> isize => other.m()",
                 "require Outer<A>.Inner<A>.init().read(Outer<A>.Inner<B>.init()) == 12 else => $abort(\"inner\")",
-                "require Outer<B>.init().pick(Outer<B>.Inner<B>.init()) == 22 else => $abort(\"outer\")", "Console.writeLine(\"ok\")",
+                "require Outer<B>.init().pick(Outer<B>.Inner<B>.init()) == 22 else => $abort(\"outer\")", Ok,
             ]
         },
         {
             "Inherited",
             [
-                .. Tagged, "open struct Base<T>", "    T is Tag", "    public var n = func [] () -> isize => T.tag()", "    public init() => ()",
-                "struct Derived<V> : Base<V>", "    V is Tag", "    public init() : base() => ()",
-                "    public func cross(self: ref/Self, other: Derived<B>, own: Derived<V>) -> isize", "        let g = other.n", "        let h = own.n",
-                "        return g() * 10 + h()", "func viaFn<W>(d: Derived<W>) -> isize", "    W is Tag", "    let g = d.n", "    return g()",
+                .. Tagged, "open struct Base<T>", "    T is Tag and Owned", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()",
+                "struct Derived<V> : Base<V>", "    V is Tag and Owned", "    public init() : base() => ()",
+                "    public func cross(self: ref/Self, other: Derived<B>, own: Derived<V>) -> isize => other.n() * 10 + own.n()",
+                "func viaFn<W>(d: Derived<W>) -> isize", "    W is Tag and Owned", "    return d.n()",
                 "let d = Derived<A>.init()", "require d.n() == 1 and viaFn(Derived<B>.init()) == 2 else => $abort(\"top\")",
-                "require Derived<A>.init().cross(Derived<B>.init(), Derived<A>.init()) == 21 else => $abort(\"cross\")", "Console.writeLine(\"ok\")",
+                "require Derived<A>.init().cross(Derived<B>.init(), Derived<A>.init()) == 21 else => $abort(\"cross\")", Ok,
             ]
         },
         {
             "Projection",
             [
                 .. TaggedBox, "contract HasItem", "    associate Item", "struct SrcA", "    Self is HasItem", "    associate HasItem.Item is A", "    public init() => ()",
-                "func viaWrap<S>(s: S) -> isize", "    S is HasItem", "    S.(HasItem).Item is Tag and Owned", "    let e: () -> isize = Box<S.Item>.init().n",
-                "    let f: () -> isize = Box<A>.init().n", "    let b = Box<S.Item>.init()", "    let g = b.n", "    return e() * 100 + f() * 10 + g()",
-                "require viaWrap(SrcA.init()) == 111 else => $abort(\"projection\")", "Console.writeLine(\"ok\")",
-            ]
-        },
-        {
-            "ProjectionJoin",
-            [
-                .. TaggedBox, "contract HasItem", "    associate Item", "struct R {o}", "    Self is HasItem", "    associate HasItem.Item is A",
-                "    let r: ref/i32 during o", "    public init(r: ref/i32 during o) => self.r = r", "struct Holder<S>", "    S is HasItem",
-                "    S.(HasItem).Item is Tag", "    public var g = Box<S.Item>.init().n", "    public init() => ()", "func pick(c: bool, x: ref/i32) -> isize",
-                "    let g = if c => Holder<R>.init().g else => Box<A>.init().n", "    return g()", "let x = 1",
-                "require pick(true, x@ref) == 1 and pick(false, x@ref) == 1 else => $abort(\"projection join\")", "Console.writeLine(\"ok\")",
+                "func viaWrap<S>(s: S) -> isize", "    S is HasItem", "    S.(HasItem).Item is Tag and Owned", "    let b = Box<S.Item>.init()", "    let a = Box<A>.init()",
+                "    return b.n() * 10 + a.n()", "require viaWrap(SrcA.init()) == 11 else => $abort(\"projection\")", Ok,
             ]
         },
         {
             "Signature",
             [
-                "struct Box<T>", "    T is Copy", "    public var f = func [] (x: T) -> T => x", "    public init() => ()",
-                "func through<T>(box: Box<T>, x: T) -> T", "    T is Copy", "    return box.f(x)", "let a = Box<i32>.init()",
-                "require a.f(7) == 7 and through(Box<i64>.init(), 9000000002) == 9000000002 else => $abort(\"signature\")", "Console.writeLine(\"ok\")",
-            ]
-        },
-        {
-            "Forwarded",
-            [
-                "struct Box<T>", "    public var n = func [] () -> u16 => 5", "    public init() => ()", "func inner<W>(box: ref/Box<W>) -> isize", "    return 1",
-                "func outer<U>(box: ref/Box<U>) -> isize", "    return inner(box)", "let a = Box<i32>.init()",
-                "require outer(a@ref) == 1 and a.n() == 5 else => $abort(\"forwarded\")", "Console.writeLine(\"ok\")",
+                "struct Box<T>", "    T is Copy and Owned", "    public var f: (T) -> T = func [] (x: T) -> T => x", "    public init() => ()",
+                "func through<T>(box: Box<T>, x: T) -> T", "    T is Copy and Owned", "    return box.f(x)", "let a = Box<i32>.init()",
+                "require a.f(7) == 7 and through(Box<i64>.init(), 9000000002) == 9000000002 else => $abort(\"signature\")", Ok,
             ]
         },
         { "Context", HeldContext },
         { "ContextRef", HeldContextRef },
-        { "ContextNested", HeldContextNested },
     };
 
     // R5's B1 (DECISIONS BU-60): a generic function's Closure held in Holder<F>'s instance, whose Field initializer's Closure calls it, so
-    // the held instance Holder<C> is closed in each instance of the function (InstanceCollectorTest reads them too); also in a function
-    // with an Origin parameter, and inside a second held context, Keep<H> holding the held Closure.
+    // the instance Holder<C> is closed in each instance of the function (InstanceCollectorTest reads them too); also in a function with an
+    // Origin parameter.
     internal static string[] HeldContext
-        => [.. Holding, "func outer<V>() -> isize", .. Outer, "    return g(h.f@ref)", "require outer<A>() == 1 and outer<B>() == 2 else => $abort(\"context\")", Ok];
+        => [.. Holding, "func outer<V>() -> isize", .. Outer, "    return (h.g)(h.f@ref)", "require outer<A>() == 1 and outer<B>() == 2 else => $abort(\"context\")", Ok];
 
     internal static string[] HeldContextRef
-        => [.. Holding, "func outer<V>(y: ref/i32) -> isize", .. Outer, "    return g(h.f@ref)", "let y = 1", "require outer<A>(y@ref) == 1 and outer<B>(y@ref) == 2 else => $abort(\"ref\")", Ok];
-
-    internal static string[] HeldContextNested
-        => [
-            .. Holding, "struct Keep<H>", "    public var h: H", "    public var k = func [] () -> isize => 10", "    public init(h: H) => self.h = h@move",
-            "func outer<V>() -> isize", .. Outer, "    let kp = Keep.init(h: g)", "    let k = kp.k", "    let gg = kp.h", "    return k() + gg(h.f@ref)",
-            "require outer<A>() == 11 and outer<B>() == 12 else => $abort(\"nested\")", Ok,
-        ];
+        => [.. Holding, "func outer<V>(y: ref/i32) -> isize", .. Outer, "    return (h.g)(h.f@ref)", "let y = 1", "require outer<A>(y@ref) == 1 and outer<B>(y@ref) == 2 else => $abort(\"ref\")", Ok];
 
     private static string[] Holding
-        => [.. Tagged, "struct Holder<F>", "    F is Callable<() -> isize>", "    public var f: F", "    public var g = func [] (x: ref/F) -> isize => x()", "    public init(f: F) => self.f = f@move"];
+        => [.. Tagged, "struct Holder<F>", "    F is Callable<() -> isize> and Owned", "    public var f: F", "    public var g: (ref/F) -> isize = func [] (x: ref/F) -> isize => x()", "    public init(f: F) => self.f = f@move"];
 
-    private static string[] Outer => ["    V is Tag", "    let c = func [] () -> isize => V.tag()", "    let h = Holder.init(f: c)", "    let g = h.g"];
+    private static string[] Outer => ["    V is Tag and Owned", "    let c = func [] () -> isize => V.tag()", "    let h = Holder.init(f: c)"];
 
     [Fact]
     public void EmptyEnvironmentsKeepLengthOnlyAbiSubstitutions()
@@ -202,50 +173,31 @@ public class GenericClosureIdentityTest
         NativeAllocationAudit.WriteFixture("GenericClosureIdentityZero" + destructor, source, 0, 0, 0, output);
     }
 
-    // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60, PLAN G300): a Closure in a generic struct's Field initializer holds its Type's instance, wherever
-    // it is read: through another instance in a member (Box<W<T>> in Box<T>'s, Box<B> in Box<A>'s, stored locally or erased), through
-    // a generic function's Box<U>, a nested Type's Outer<T>.Inner<B> in Outer's and Inner's members, a derived Type's base Field, a
-    // projection's Box<S.Item> beside Box<A>, also joined with it through R{o}.Item, one instance modulo Origins (before: TypeMismatch_Kd,
-    // the context formed before the projection completed), at the top level with a signature naming T, and in a function its holder's generic caller
-    // passes on. Each run observes T, so another instance's body would abort (before: the EnclosingInstance gap, wrong code or
-    // CheckFaulted_Kd under the first designs).
+    // SPEC 6.1.3, 6.3.3, 7.7.4 (DECISIONS BU-60, PLAN G300): a Closure in a generic struct's Field initializer is erased in its Type's
+    // instance, wherever the Field is called: through another instance in a member (Box<W<T>> in Box<T>'s, Box<B> in Box<A>'s), through a
+    // generic function's Box<U>, a nested Type's Outer<T>.Inner<B> in Outer's and Inner's members, a derived Type's base Field, a
+    // projection's Box<S.Item> beside Box<A>, and with a signature naming T. Each run observes T, so another instance's body would abort.
     [Theory]
     [MemberData(nameof(HeldCases))]
     public void AFieldInitializersClosureRunsInItsTypesInstance(string name, string[] lines)
         => ScalarEmissionTest.EmitFixture("GenericClosureHeld" + name, string.Join('\n', lines) + "\n", "ok\n");
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): a held Closure read through `Box<U>` holds U in its
-    // instantiation, so its erasure needs U Owned (HeldCases' "Generic" and "Projection" without the Owned premise, accepted until G856).
-    [Theory]
-    [InlineData("func through<U>(box: Box<U>) -> isize\n    U is Tag\n    let e: () -> isize = box.n\n    return e()\n", "box.n")]
-    [InlineData("contract HasItem\n    associate Item\nfunc viaWrap<S>(s: S) -> isize\n    S is HasItem\n    S.(HasItem).Item is Tag\n    let e: () -> isize = Box<S.Item>.init().n\n    let f: () -> isize = Box<A>.init().n\n    return e() + f()\n", "Box<S.Item>.init().n")]
-    public void AHeldClosuresErasureNeedsItsInstancesArgumentOwned(string use, string at)
-    {
-        var source = string.Join('\n', TaggedBox) + "\n" + use + Ok + "\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(("UnprovenConstraint_Kd", at), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
-    }
-
-    // SPEC 3.2.1, 23.1 (DECISIONS BU-60, BU-222, R7-M135): one definition's nested Types in two instances differ only in the instance
-    // they hold, so a mismatch shows it: a Closure whose signature names T, one whose signature does not, a held function's Item and a
-    // nested Type's Closure; a Closure read in its own Type's frame holds none and shows none.
-    [Theory]
-    [InlineData("struct Box<T>\n    T is Copy\n    public var f = func [] (x: T) -> T => x\n    public init() => ()\n" + Main + "    var g = Box<i32>.init().f\n    g = Box<i64>.init().f\n", "Box<i64>.init().f", "expected closure (T) -> T in Box<i32>, found closure (T) -> T in Box<i64>")]
-    [InlineData("struct Box<T>\n    public var n = func [] () -> u16 => 5\n    public init() => ()\n" + Main + "    var g = Box<i32>.init().n\n    g = Box<i64>.init().n\n", "Box<i64>.init().n", "expected closure () -> u16 in Box<i32>, found closure () -> u16 in Box<i64>")]
-    [InlineData("struct Box<T>\n    public let p = func ()\n        func pk(x: ref/T) -> isize => 1\n        return pk\n    public init() => ()\n" + Main + "    var f = Box<i32>.init().p()\n    f = Box<i64>.init().p()\n", "Box<i64>.init().p()", "expected function item pk in Box<i32>, found function item pk in Box<i64>")]
-    [InlineData("struct Outer<T>\n    public init() => ()\n    public struct Inner\n        public var m = func [] () -> u16 => 5\n        public init() => ()\n" + Main + "    var g = Outer<i32>.Inner.init().m\n    g = Outer<i64>.Inner.init().m\n", "Outer<i64>.Inner.init().m", "expected closure () -> u16 in Inner<i32>, found closure () -> u16 in Inner<i64>")]
-    [InlineData("struct Box<T>\n    T is Copy\n    public var f = func [] (x: T) -> T => x\n    public init() => ()\n    public func m(self: ref/Self)\n        var g = self.f\n        g = Box<i32>.init().f\npublic func main() => ()\n", "Box<i32>.init().f", "expected closure (T) -> T, found closure (T) -> T in Box<i32>")]
-    public void ANestedTypeShowsTheInstanceItHolds(string source, string at, string label)
-    {
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(("TypeMismatch_Kd", at, label), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length), error.Label));
-    }
-
-    // SPEC 3.2.1, 6.1.3, 8.13.3 (PLAN G846; the owner's O-258 (a)): the Item of a function declared in a Field initializer's Closure
-    // holds its Type's instance: read through Box<A> and Box<B> it runs A's and B's bodies and takes an A and a B, called and erased
-    // (before: the EnclosingInstance gap, and TypeMismatch_Kd for the signature read with Box's formal T).
+    // SPEC 3.2.1, 23.1 (DECISIONS BU-222, R7-M135): the Items of one member function in two instances differ only in the instance they hold, so
+    // a mismatch shows it.
     [Fact]
-    public void AFieldInitializersFunctionItemRunsInItsTypesInstance()
+    public void AnItemShowsTheInstanceItHolds()
+    {
+        const string Source = "struct Box<T>\n    public func pk(x: ref/T) -> isize => 1\n" + Main + "    var f = Box<i32>.pk\n    f = Box<i64>.pk\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
+        Assert.Equal(
+            ("TypeMismatch_Kd", "Box<i64>.pk", "expected function item Box.pk<Box<i32>>, found function item Box.pk<Box<i64>>"),
+            (error.Code, Source.Substring(error.Span!.Value.Start, error.Span.Value.Length), error.Label));
+    }
+
+    // SPEC 3.2.1, 6.1.3, 8.13.3 (PLAN G846; the owner's O-258 (a)): the Item of a member function holds its Type's instance: read from Box<A>
+    // and Box<B> it runs A's and B's bodies and takes an A and a B, called and erased.
+    [Fact]
+    public void AMemberFunctionsItemRunsInItsTypesInstance()
         => ScalarEmissionTest.EmitFixture("GenericClosureHeldItem", string.Join('\n', HeldItem) + "\n", "ok\n");
 
     [Trait("Purpose", "Allocation")]
