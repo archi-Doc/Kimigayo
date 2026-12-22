@@ -612,7 +612,7 @@ public partial class ClosureResultOriginTest
     // "gives the published Origin no bound and is not judged against it", so the Closure itself is valid where nobody calls it. Where u's Type states t, z.s is t.
     [Theory]
     [InlineData("", "let u = (*p)@ref", "    let r = g(x)\n", "UnprovenOriginRelation_Kd x")]
-    [InlineData("    origin x outlives t\n", "let u = (*p)@ref", "    let r = g(x)\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("    origin x outlives t\n", "let u = (*p)@ref", "    let r = g(x)\n", "")]
     [InlineData("    origin x outlives t\n", "let u = (*p)@ref", "", "")]
     [InlineData("", "let u: ref/i32 during t = (*p)@ref", "    let r = g(x)\n", "UnprovenOriginRelation_Kd x")]
     [InlineData("    origin x outlives t\n", "let u: ref/i32 during t = (*p)@ref", "    let r = g(x)\n", "")]
@@ -632,18 +632,18 @@ public partial class ClosureResultOriginTest
     // the call reads it during t, with x3 or with no source (the Middle's ruling 23); x3 does not outlive `static`.
     [Theory]
     [InlineData("z.s) during u", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "", "")]
-    [InlineData("z.s) during u", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", " = g(x)", "UnprovenOriginRelation_Kd x")]
+    [InlineData("z.s) during u", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", " = g(x)", "")]
     [InlineData("z.s) during u", "zk@move", "", "")]
-    [InlineData("z.s) during u", "zk@move", " = g.call(x)", "UnprovenOriginRelation_Kd x")]
+    [InlineData("z.s) during u", "zk@move", " = g.call(x)", "")]
     [InlineData("z.s) during u", "func [] (y: ref/i32 during (z.s and n.s)) -> i32 => 0", "", "")]
-    [InlineData("z.s) during u", "func [] (y: ref/i32 during (z.s and n.s)) -> i32 => 0", " = g(x)", "UnprovenOriginRelation_Kd x")]
+    [InlineData("z.s) during u", "func [] (y: ref/i32 during (z.s and n.s)) -> i32 => 0", " = g(x)", "")]
     [InlineData("z.s) during u", "func [] () => func [] (y: ref/i32 during z.s) -> i32 => 0", "", "")]
-    [InlineData("z.s) during u", "func [] () => func [] (y: ref/i32 during z.s) -> i32 => 0", " = g()(x)", "UnprovenOriginRelation_Kd x")]
+    [InlineData("z.s) during u", "func [] () => func [] (y: ref/i32 during z.s) -> i32 => 0", " = g()(x)", "")]
     [InlineData("z.s) during u|x4) during u", "func [] (y: ref/i32 during z.s) -> i32 => 0", "", "")]
     [InlineData("z.s) during v.s|x4) during v.s", "func [] (y: ref/i32 during z.s) -> i32 => 0", "", "")]
-    [InlineData("z.s) during v.s|x4) during v.s", "func [] (y: ref/i32 during z.s) -> i32 => 0", " = g(x)", "UnprovenOriginRelation_Kd x")]
+    [InlineData("z.s) during v.s|x4) during v.s", "func [] (y: ref/i32 during z.s) -> i32 => 0", " = g(x)", "")]
     [InlineData("z.s) during (u and v.s)|x3) during z.s", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "", "")]
-    [InlineData("z.s) during (u and v.s)|x3) during z.s", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", " = g(x)", "UnprovenOriginRelation_Kd x")]
+    [InlineData("z.s) during (u and v.s)|x3) during z.s", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", " = g(x)", "")]
     [InlineData("z.s) during v.s", "o", ": Option<ref/i32 during t> = g", "")]
     [InlineData("z.s) during v.s|x3) during z.s", "o", ": Option<ref/i32 during t> = g", "")]
     [InlineData("z.s) during (u and v.s)", "o", ": Option<ref/i32 during t> = g", "")]
@@ -667,12 +667,12 @@ public partial class ClosureResultOriginTest
     // alone. A Closure that nobody calls is valid: its limit (`zk@move`) is a price that the owner's O-996 (A) names; at an invariant place no one
     // Origin is right in both cases.
     [Theory]
-    [InlineData("let u0: Option<D{u}> = .None|z.s) during u.s|u.s) during t", "s", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "Unsupported_Kd var zk: C{z} = hz@move")]
-    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "Unsupported_Kd var zk: C{z} = hz@move")]
+    [InlineData("let u0: Option<D{u}> = .None|z.s) during u.s|u.s) during t", "s", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "UnprovenOriginRelation_Kd x3")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "UnprovenOriginRelation_Kd x3")]
     [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "ref", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "")]
-    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "zk@move", "", "Unsupported_Kd var zk: C{z} = hz@move")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "zk@move", "", "")]
     [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [] (y: Option<s/i32 during z.s>) -> i32 => 0", "g(v3)", "")]
-    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "", "Unsupported_Kd var zk: C{z} = hz@move")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "", "")]
     public void APublishedInputReadsTheSourcesThatEachOfItsCasesHas(string region, string source, string result, string call, string records)
     {
         var lines = region.Split('|');
@@ -851,7 +851,7 @@ public partial class ClosureResultOriginTest
     [InlineData("r-two-v", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin n outlives q\n    let h = func [q, n] (c: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        if c\n            return u\n        return q\n    return h(true)\n", "")]
     [InlineData("r-other-i", "func f(q: ref/i32, r: ref/i32, n: ref/i32) -> ref/i32 during (q and r)\n    let h = func [q, r, n] (c: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        if c\n            return u\n        return r\n    return h(true)\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return u")]
     [InlineData("r-other-v", "func f(q: ref/i32, r: ref/i32, n: ref/i32) -> ref/i32 during (q and r)\n    origin n outlives (q and r)\n    let h = func [q, r, n] (c: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        if c\n            return u\n        return r\n    return h(true)\n", "")]
-    [InlineData("k-raw-i", "func f(q: ref/i32, k: ref/i32, n: ref/i32, p: raw/i32) -> ref/i32 during q\n    origin k outlives q\n    let h = func [q, k, n, p] ()\n        unsafe\n            let a = (*p)@ref\n            let b: ref/i32 during a = k\n            var t = D.init(b)\n            let u: ref/i32 during (t.s and q) = n\n            let w = u\n            return w\n    return h()\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return w")]
+    [InlineData("k-raw-i", "func f(q: ref/i32, k: ref/i32, n: ref/i32, p: raw/i32) -> ref/i32 during q\n    origin k outlives q\n    let h = func [q, k, n, p] ()\n        unsafe\n            let a = (*p)@ref\n            let b: ref/i32 during a = k\n            var t = D.init(b)\n            let u: ref/i32 during (t.s and q) = n\n            let w = u\n            return w\n    return h()\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: let w = u")]
     [InlineData("k-raw-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32, p: raw/i32) -> ref/i32 during q\n    origin k outlives q\n    origin n outlives q\n    let h = func [q, k, n, p] ()\n        unsafe\n            let a = (*p)@ref\n            let b: ref/i32 during a = k\n            var t = D.init(b)\n            let u: ref/i32 during (t.s and q) = n\n            let w = u\n            return w\n    return h()\n", "")]
     [InlineData("x-mix-i", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    let h = func [q, n] ()\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        return (u, func [] (z: ref/i32 during t.s) -> i32 => 0)\n    let r = h()\n    return r.0\n", "UnprovenOriginRelation_Kd: return (u, func [] (z: ref/i32 during t.s) -> i32 => 0) | UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
     // G2601's located limit (O-1068 (A), R7-M251 / O-656 (A)) meets c1b-3 commit 2's per-case reading of the call region; price asked of the
@@ -885,7 +885,7 @@ public partial class ClosureResultOriginTest
     [InlineData("k-slot-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin k outlives q\n    origin n outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        return func [u] (x: uniq/(ref/i32 during (t.s and q))) => x@follow = u\n    var s: ref/i32 during q = q\n    let d = h()\n    d(s@uniq)\n    return s\n", "")]
     [InlineData("k-in-i", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> i32\n    origin k outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        let w = u\n        return func [] (x: ref/i32 during w) -> i32 => 0\n    let d = h()\n    return d(q)\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
     [InlineData("k-in-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> i32\n    origin k outlives q\n    origin n outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        let w = u\n        return func [] (x: ref/i32 during w) -> i32 => 0\n    let d = h()\n    return d(q)\n", "")]
-    [InlineData("two-io-i", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    let h = func [q, n] (b: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        let d = func [u] (x: ref/i32 during (t.s and q)) => u\n        if b\n            return d@move\n        return d@move\n    let d = h(true)\n    return d(q)\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return d@move")]
+    [InlineData("two-io-i", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    let h = func [q, n] (b: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        let d = func [u] (x: ref/i32 during (t.s and q)) => u\n        if b\n            return d@move\n        return d@move\n    let d = h(true)\n    return d(q)\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: let d = func [u] (x: ref/i32 during (t.s and q)) => u")]
     [InlineData("two-io-v", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin n outlives q\n    let h = func [q, n] (b: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        let d = func [u] (x: ref/i32 during (t.s and q)) => u\n        if b\n            return d@move\n        return d@move\n    let d = h(true)\n    return d(q)\n", "")]
     [InlineData("two-meet-i", "func f(k: ref/i32, n: ref/i32) -> ref/i32 during k\n    let h = func [k, n] ()\n        var t = k\n        var w = k\n        let u: ref/i32 during (t and w) = n\n        t = u\n        w = u\n        return t\n    return h()\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t and w) = n | UnprovenOriginRelation_Kd: return t")]
     [InlineData("two-meet-v", "func f(k: ref/i32, n: ref/i32) -> ref/i32 during k\n    origin n outlives k\n    let h = func [k, n] ()\n        var t = k\n        var w = k\n        let u: ref/i32 during (t and w) = n\n        t = u\n        w = u\n        return t\n    return h()\n", "")]

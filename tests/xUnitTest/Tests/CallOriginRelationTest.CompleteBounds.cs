@@ -122,13 +122,13 @@ public partial class CallOriginRelationTest
     public void ACallsRegionWhoseEndsAreItsOwnRawBorrowsHasNoCandidate(string form, string join)
         => CompilationTestHelper.AssertRecordsAtLines(form, RawJoin + "        let s = " + join + "\n        need(s)\n" + Main, string.Empty);
 
-    // SPEC 15.3.6, O-798 (1), O-822 (B) (PLAN G2369): a raw Borrow that another declaration forms is that `let` local's region, which counts as
-    // reached, so the slot takes part and s is not `static`: an earlier `let` (sruss), one nested in the argument's `do` Body (dolet, the
-    // review's twin); and where every part is a raw Borrow none is left out, so s has no candidate, never `static` (srsr-pk).
+    // SPEC 15.3.6 ("What a bound gives"; the owner's O-1106 no. 2; PLAN G2369, G2973): a raw Borrow's region has no candidate and gives the slot nothing,
+    // also where another declaration forms it: an earlier `let` (sruss, blind V .84), one nested in the argument's `do` Body (dolet), so s is `static`
+    // there; and where every part is a raw Borrow s has no candidate, never `static` (srsr-pk).
     [Theory]
-    [InlineData("g2369-sruss", "        let u = (*p)@ref\n        let s = if c => D.init(.Some(sv), .Some(u)) else => D.init(.Some(sv), .Some(sv))\n")]
-    [InlineData("g2369-dolet", "        let s = if c => D.init(.Some(sv), .Some(sv)) else => D.init(.Some(sv), label w: do\n            let u = (*p)@ref\n            exit to w .Some(u)\n        )\n")]
-    [InlineData("g2369-srsr-pk", "        let s = if c => D.init(.Some(sv), .Some((*p)@ref)) else => D.init(.Some(sv), pk(.Some((*p)@ref)))\n")]
-    public void ARawBorrowThatTakesPartKeepsTheJoinFromStatic(string form, string body)
-        => CompilationTestHelper.AssertRecordsAtLines(form, RawJoin + body + "        need(s)\n" + Main, "UnprovenConstraint_Kd: need(s)");
+    [InlineData("g2369-sruss", "        let u = (*p)@ref\n        let s = if c => D.init(.Some(sv), .Some(u)) else => D.init(.Some(sv), .Some(sv))\n", "")]
+    [InlineData("g2369-dolet", "        let s = if c => D.init(.Some(sv), .Some(sv)) else => D.init(.Some(sv), label w: do\n            let u = (*p)@ref\n            exit to w .Some(u)\n        )\n", "")]
+    [InlineData("g2369-srsr-pk", "        let s = if c => D.init(.Some(sv), .Some((*p)@ref)) else => D.init(.Some(sv), pk(.Some((*p)@ref)))\n", "UnprovenConstraint_Kd: need(s)")]
+    public void AnotherDeclarationsRawBorrowGivesTheJoinNothing(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, RawJoin + body + "        need(s)\n" + Main, records);
 }
