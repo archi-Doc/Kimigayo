@@ -827,11 +827,12 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("threer-v", "    origin n outlives e\n", "")]
     public void ABoundOnASlotReachesTheEntriesOfItsValueInEachCase(string form, string stated, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            form,
+    {
+        var program =
             "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref or raw\n    return $abort(\"no\")\n" +
             "func use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n" +
             $"    s is owner or ref or raw\n    origin p outlives e\n    origin n outlives m\n{stated}    var b = p\n    let t = g5<s/i32>(.Some(b), z@move)\n" +
-            "    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n    let c = func [b] () -> ref/i32 during e => b\n    return c()\n" + Main,
-            records);
+            "    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n    let c = func [b] () -> ref/i32 during e => b\n    return c()\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
 }
