@@ -2343,6 +2343,42 @@ public sealed partial class Binding
                 return false;
             }
 
+            if (!this.AddPartners(variable, ends, members))
+            {
+                ends.Add(image);
+            }
+
+            return true;
+        }
+
+        // Ends for the longer end of `end outlives s`, which a meet states of each of its operands (SPEC 15.3.6: `(a and b) outlives c` exactly
+        // when `a outlives c` and `b outlives c`): a meet that reads a marked variable gives its image, which holds every operand's value,
+        // and each marked operand's partners. The image is no stand-in for an operand whose class has none (Ends), nor for one with a
+        // partner of its own, whose held value a valid call's equals (Representative); false for any other marked operand.
+        internal bool LongerEnds(BoundOrigin? end, BoundOrigin image, List<BoundOrigin> ends, List<BoundOrigin> members)
+        {
+            if (end is not { Kind: OriginKind.Intersection } || !this.ReadsMarked(end))
+            {
+                return this.Ends(end, image, ends, members);
+            }
+
+            ends.Clear();
+            ends.Add(image);
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                if (this.MarkedVariable(end.Operands[i]) is { } variable && this.AddPartners(variable, ends, members) && this.NextPartner(variable, 0, out _) < 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Adds to `ends` the fixed partners of `variable`'s equality class (Ends) that it does not hold yet; whether the class has one.
+        internal bool AddPartners(BoundOrigin variable, List<BoundOrigin> ends, List<BoundOrigin> members)
+        {
+            var found = false;
             members.Clear();
             members.Add(variable);
             for (var m = 0; m < members.Count; m++)
@@ -2350,19 +2386,19 @@ public sealed partial class Binding
                 for (var i = 0; i < this.Bounds.Count; i++)
                 {
                     var tied = this.Bounds[i].Shorter;
-                    if (this.EachWay(i, members[m]) && !Listed(this.Bounds[i].ShorterVariable ? members : ends, tied))
+                    if (this.EachWay(i, members[m]))
                     {
-                        (this.Bounds[i].ShorterVariable ? members : ends).Add(tied);
+                        var (variables, list) = (this.Bounds[i].ShorterVariable, this.Bounds[i].ShorterVariable ? members : ends);
+                        found |= !variables;
+                        if (!Listed(list, tied))
+                        {
+                            list.Add(tied);
+                        }
                     }
                 }
             }
 
-            if (ends.Count == 0)
-            {
-                ends.Add(image);
-            }
-
-            return true;
+            return found;
 
             static bool Listed(List<BoundOrigin> list, BoundOrigin origin)
             {
