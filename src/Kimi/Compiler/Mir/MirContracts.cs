@@ -395,7 +395,7 @@ internal sealed class MirContracts(TyCtxt types)
     private void AddNested(ContractRow row)
     {
         var premises = row.Premises;
-        var definitions = premises.Callee is { } callee && this.formed.IsNested(callee) ? [callee] : premises.Named;
+        var definitions = premises.Callee is { } callee && MirFormed.IsNested(types, callee) ? [callee] : premises.Named;
         foreach (var definition in definitions.AsSpan(0, premises.Origins.Length < 2 ? 0 : definitions.Length))
         {
             var own = this.formed.Of(this.program!, definition);

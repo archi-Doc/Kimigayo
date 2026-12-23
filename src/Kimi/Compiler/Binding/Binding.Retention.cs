@@ -844,10 +844,10 @@ public sealed partial class Binding
 
     // The contract's own premises (SPEC 15.6.4 step 3, 15.6.1): each input's well-formedness and Types' relations (R2; a Closure's call
     // receiver as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the
-    // declaring Type's relations and the result's well-formedness (R3), each read from the declaration's written Types. Its clauses (R1)
+    // declaring Type's relations and the result's well-formedness (R3; null: no premise), each read from the declaration's written Types. Its clauses (R1)
     // are AddClausePremises'; the relations of the callables it may call, HandedPremises'. The enclosing declarations' premises follow
     // from the catalog's walk (ExtractOriginPremises).
-    private void OwnPremises(OriginPremiseEnvironment environment, FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring)
+    private void OwnPremises(OriginPremiseEnvironment environment, FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType? result, BoundType? declaring)
     {
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -867,6 +867,11 @@ public sealed partial class Binding
         if (declaring is not null)
         {
             this.AddTypePremises(environment, declaring, OriginPremiseRule.Input);
+        }
+
+        if (result is null)
+        {
+            return;
         }
 
         var output = this.OpenRetentionSite(callee, -1);

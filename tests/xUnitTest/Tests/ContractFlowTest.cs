@@ -480,6 +480,20 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(formed, string.Join("; ", definitions.Split(' ').Select(x => Formed(contracts.Formed(program, Defined(program, f, x))))));
     }
 
+    // SPEC 15.6.5: the relation with the record passes no Loan, in the bodies around the nested one neither (15.6.4). `return x` makes `a` and `b`
+    // equal: what stands at `b` does not come to `a`; the other direction is the declared one, so what stands at `a` comes to `b`.
+    [Theory]
+    [InlineData("two", "rx", "UnprovenOriginRelation_Kd x")]
+    [InlineData("one", "ry", "ComparisonLoanConflict_Kd one = 5; UnprovenOriginRelation_Kd x")]
+    public void AFailedRelationOfANestedBodyPassesNoLoan(string written, string read, string records)
+    {
+        var source = "func see(p: ref/i32) => ()\nfunc f()\n" +
+            "    func g(x: uniq/(ref/i32 during a), y: uniq/(ref/i32 during b)) -> uniq/(ref/i32 during b) during x\n        origin a outlives b\n" +
+            "        return x\n    var one = 1\n    var two = 2\n    var rx = one@ref\n    var ry = two@ref\n    see(g(rx@uniq, ry@uniq)@follow)\n" +
+            $"    {written} = 5\n    see({read})\n";
+        OriginRelationDiagnosticTest.AssertRecords(written, source, records, null);
+    }
+
     // SPEC 15.6: a nested body that stores a part at a meet of a value's slots, or gives out a value of its own that has the part there, brings what
     // it stores to a slot at which a reader of the part finds it: to each one, or to one that it reaches already, though by no value's slot.
     // `w` is a Loan at `b`; the row is the positions of `t` that it comes to.
@@ -753,7 +767,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     private static MirOrigins Judged(Compilation c, MirBody body, out SourceRef site)
     {
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
         site = body.Subject(body.Blocks.ToArray().First(static x => x.Terminator.Kind == MirTerminatorKind.Call).Terminator.Source);
         return origins;
     }

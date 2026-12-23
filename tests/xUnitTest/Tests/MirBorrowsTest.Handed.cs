@@ -560,6 +560,8 @@ public sealed partial class MirBorrowsTest
     {
         Assert.Equal("ComparisonLoanConflict_Kd y@follow = 91", Records(Via("    N is Mark<ref/N during static, Z>\n", "n.get(.None)") + "    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
         Assert.Equal("ComparisonLoanConflict_Kd y@follow = 91", Records(Via("    N is Owned\n", "n.get(.None)") + "    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
+        // These three owe the conflict too: a Loan in `static` is live to the end of the body (SPEC 15.6). Kept as the build has it, PLAN G3202; no
+        // caller in safe code (SPEC 15.2.3).
         foreach (var source in new[] { Via("    N is Mark<ref/N during static, Z>\n", "n.get(.None)"), Via("    N is Owned\n", "n.get(.None)"), Via(string.Empty, "n.tag(k)") })
         {
             Assert.Equal(string.Empty, Records(source + "    let l = r@follow\n    y@follow = 91\n    return l\npublic func main() => ()\n"));

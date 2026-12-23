@@ -4,10 +4,10 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Mir;
 
-// MirOrigins' publication for the Loan stratum's rule W (SPEC 15.6.5; DECISIONS R4-M132), of the body Judge last judged, read after Judge
-// and before the next body's.
+// MirOrigins' publication for the Loan stratum's rule W (SPEC 15.6.5; DECISIONS R4-M132), of the body Judge last judged, read after its
+// Record and before the next body's Judge.
 // - Responsibility: per Ref statement, the recorded Refuted problems (UnsatisfiedOriginRelation_Kd) whose finite source, their Reason's
-//   longer end, is that Ref's own Origin (Causes), counted by the atom's index once per Judge; whether the body has any (Refutes, the Loan
+//   longer end, is that Ref's own Origin (Causes), counted by the atom's index once per Record; whether the body has any (Refutes, the Loan
 //   stratum's gate); and whether a receiving Type holds an Origin and every Origin it holds is Fixed at a site under a run's views
 //   (Fixed): its atom is Fixed, or is Inferred and every class of those views has one Fixed node that the class's edges reach from the
 //   atom and that reaches the atom, neither path through another Fixed node, so the body's relations make it equal to that fixed Origin
@@ -207,7 +207,7 @@ internal sealed partial class MirOrigins
         }
     }
 
-    // After Judge records: the recorded Refuted problems by the atom of their finite source that is some Ref's own (counting sort); nothing
+    // At Record's end: the recorded Refuted problems by the atom of their finite source that is some Ref's own (counting sort); nothing
     // where Judge found none, as Refutes is then false and Causes unread.
     private void IndexCauses()
     {

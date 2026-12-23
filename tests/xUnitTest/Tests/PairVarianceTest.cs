@@ -406,7 +406,8 @@ public sealed class PairVarianceTest
     }
 
     // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
-    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and its loan conflicts.
+    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and the relation that fails passes no
+    // Loan (SPEC 15.6.5; DECISIONS Q34).
     [Fact]
     public void AnAppliedPairLayerAdmittingUniqKeepsItsTargetInvariant()
     {
@@ -416,7 +417,7 @@ public sealed class PairVarianceTest
             "func caller(keep: ref/i32) -> i32\n    var c = Rh<ref/i32 during keep>.init(keep)\n    leak(P<uniq/i32 during keep>.init(c@uniq), keep)\n    return c.r@follow\n" +
             "public func main() => ()\n";
         Assert.Equal(
-            ["ComparisonLoanConflict_Kd let gone = 2", "UnsatisfiedOriginRelation_Kd gone@ref"],
+            ["UnsatisfiedOriginRelation_Kd gone@ref"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(static x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal));
     }
 

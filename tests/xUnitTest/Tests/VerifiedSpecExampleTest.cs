@@ -61,12 +61,19 @@ public class VerifiedSpecExampleTest
     {
         var example = DiagnosticCorpus.SpecCases.Single(x => x.Name == name[..name.LastIndexOf('/')]);
         var variant = example.Variants[int.Parse(name[(name.LastIndexOf('/') + 1)..], System.Globalization.CultureInfo.InvariantCulture)];
-        var source = DiagnosticCorpus.Source(example, variant);
-        var c = Bind(source);
-        c.Analyze();
-        c.Binding.ReportDiagnostics();
-        c.ReportAnalysis();
-        AssertRecords(source, variant.Mir?.Records ?? variant.Expected, TestDiagnostics.Of(c));
+        AssertRecords(DiagnosticCorpus.Source(example, variant), variant.Mir?.Records ?? variant.Expected);
+    }
+
+    // The error that an example's comment states of a changed line ("With `origin a outlives b` in Quiet: Error"): the change made in the block itself.
+    [Theory]
+    [InlineData("15.6.4-unrelated-origins", "struct Quiet {a, b}\n", "struct Quiet {a, b}\n    origin a outlives b\n", "c = 2")]
+    [InlineData("15.8.2-environment-retention", "(value: ref/i32) => out", "(value: ref/i32 during x) => out", "z@follow = 42")]
+    public void AnExampleChangedAsItsCommentSaysIsAnError(string name, string from, string to, string line)
+    {
+        var example = DiagnosticCorpus.SpecCases.Single(x => x.Name == name);
+        var parts = DiagnosticCorpus.Source(example, example.Variants[0]).Split(from);
+        Assert.Equal(2, parts.Length);
+        AssertRecords(parts[0] + to + parts[1], [new(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), line)]);
     }
 
     // Binds a variant's source as the Hello.kimi of an Application, whose startup has no issue.
@@ -80,7 +87,7 @@ public class VerifiedSpecExampleTest
     }
 
     // An error verdict (`// Error` on a line, or on an explanation line after it) of an active line needs a record of the block as written on
-    // that line, and of a commented line a variant that uncomments it or an omission.
+    // that line, and of a commented line a variant that uncomments it or an omission; one whose record stands at another line, an omission too.
     private static void AssertVerdictsCovered(SpecCase example, SpecRecord[] written)
     {
         var lines = DiagnosticCorpus.SpecExample(example.Section, example.Anchor).Split('\n');
@@ -98,19 +105,24 @@ public class VerifiedSpecExampleTest
             }
 
             var line = lines[at].Trim();
-            var covered = line.StartsWith("// ", StringComparison.Ordinal)
+            var verdict = lines[i][(lines[i].IndexOf("// Error", StringComparison.Ordinal) + 3)..];
+            var covered = (example.Omitted?.Keys.Any(x => verdict.StartsWith(x, StringComparison.Ordinal)) ?? false) || (line.StartsWith("// ", StringComparison.Ordinal)
                 ? example.Variants.Any(x => x.Uncomment is { } text && line[3..].StartsWith(text, StringComparison.Ordinal)) || (example.Omitted?.Keys.Any(x => line[3..].StartsWith(x, StringComparison.Ordinal)) ?? false)
-                : written.Any(x => line.Contains(x.Line, StringComparison.Ordinal));
+                : written.Any(x => line.Contains(x.Line, StringComparison.Ordinal)));
             Assert.True(covered, $"{example.Name}: the verdict of '{line}' has no record, variant or omission.");
         }
     }
 
-    // Compares the published Error records with the expected ones as "code line: text" rows, a record's line being the one holding its
+    // Compares the Error records that a source publishes with the expected ones as "code line: text" rows, a record's line being the one holding its
     // primary location; a dependent record may be absent.
-    private static void AssertRecords(string source, SpecRecord[] expected, IEnumerable<TestDiagnostic> records)
+    private static void AssertRecords(string source, SpecRecord[] expected)
     {
+        var c = Bind(source);
+        c.Analyze();
+        c.Binding.ReportDiagnostics();
+        c.ReportAnalysis();
         var lines = source.Split('\n');
-        var observed = records.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(x =>
+        var observed = TestDiagnostics.Of(c).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(x =>
             x.Path == Document ? Row(x.Code, x.Span.Start) : $"{x.Code} {x.Path}:{x.Span.Start}")
             .Order(StringComparer.Ordinal).ToList();
         var required = new List<string>();

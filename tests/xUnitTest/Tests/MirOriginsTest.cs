@@ -560,7 +560,7 @@ public sealed partial class MirOriginsTest
             var total = 0L;
             foreach (var body in c.BuildMir().Bodies.ToArray())
             {
-                origins.Judge(body, MirCases.Count(body), new MirReport());
+                origins.Judge(body, MirCases.Count(body));
                 total += origins.Work;
             }
 
@@ -620,7 +620,8 @@ public sealed partial class MirOriginsTest
             report.Clear();
             foreach (var body in bodies)
             {
-                origins.Judge(body, MirCases.Count(body), report);
+                origins.Judge(body, MirCases.Count(body));
+                origins.Record(report);
             }
         }
 
@@ -628,6 +629,15 @@ public sealed partial class MirOriginsTest
         Assert.Contains(report.All.ToArray(), x => x.Code == DiagnosticCode.UnsatisfiedOriginRelation_Kd && x.Body == layer);
         Assert.Equal(0, AllocationMeasurement.Measure(Run));
     }
+
+    // SPEC 23.1.2 (DECISIONS R7-M634): the driver judges the relations of a nested body before those of the body around it, and the records
+    // stand in the order of the bodies all the same.
+    [Fact]
+    public void ANestedBodysRecordComesAfterThatOfTheBodyAroundIt()
+        => Assert.Equal(
+            ["UnprovenOriginRelation_Kd a", "UnprovenOriginRelation_Kd x"],
+            Origins(MirBuildTest.Compile("func f(a: ref/i32, b: ref/i32) -> i32\n    let r: ref/i32 during b = a\n" +
+                "    let g = func [] (x: ref/i32 during a) -> ref/i32 during b => x\n    return 0\n" + Main)));
 
     // The Origin stratum's problems of a program's own bodies, as code and subject.
     private static List<string> Origins(Compilation c)
@@ -663,7 +673,7 @@ public sealed partial class MirOriginsTest
         var program = c.BuildMir();
         var body = program.Bodies.ToArray().Single(x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == name);
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
         return (origins, body, c);
     }
 
