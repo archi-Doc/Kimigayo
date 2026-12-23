@@ -82,7 +82,7 @@ public sealed partial class Binding
         }
 
         var formed = this.types.Intern(BoundTypeKind.Dictionary, expected.Symbol, SemanticsKind.Owner, [key ?? expected.Components[0], value ?? expected.Components[1]]);
-        this.FormOwnClauses(formed, literal); // SPEC 4.9.1, 15.6.1: the literal, which forms the Type, owes the conditions of `K is Equatable`, as a construction does.
+        this.FormOwnClauses(formed, literal, stated: true); // SPEC 4.9.1, 15.6.1: the literal, which forms the Type, owes the conditions of `K is Equatable`, as a construction does.
         return Complete(literal, formed);
     }
 

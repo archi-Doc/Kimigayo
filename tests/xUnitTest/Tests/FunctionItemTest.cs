@@ -12,6 +12,10 @@ namespace XunitTest;
 
 public class FunctionItemTest
 {
+    // Two Types of `I` with unequal Items: a premise `T is B` makes `T.Item` i32 (SPEC 8.2.3), which the T of another scope need not be.
+    internal const string TwoItems = "contract I\n    associate Item\nstruct A\n    Self is I\n    associate Item is string\n    public init() => ()\n" +
+        "struct B\n    Self is I\n    associate Item is i32\n    public init() => ()\n";
+
     private const string Need = "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\n";
 
     // A Container body never sees a document-local function (SPEC 6.1.1, 9.5), so a struct's members reach `need` through a group.
@@ -19,6 +23,10 @@ public class FunctionItemTest
 
     // `S<T>` whose member `pk` is a function of S's own instance.
     private const string ItemField = GroupNeed + "struct S<T>\n    public func pk() -> i32 => 0\n    public init() => ()\n";
+
+    // `G`'s member `m` under its own premise `T is B`, and a member of `G` without it.
+    private const string MemberUnderB = "struct G<T>\n    T is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n";
+    private const string Caller = "    public func go(x: Option<T.Item>, o: Option<i32>)\n";
 
     // A Contract nested in an Origin-bearing struct inherits its Origin (SPEC 6.1.3).
     private const string ViewC2 = "struct S {source}\n    public let v: ref/u8 during source\n    public init(v: ref/u8 during source) => self.v = v\n    public contract C2\n        func get(self: ref/Self) -> i32\n";
@@ -300,6 +308,29 @@ public class FunctionItemTest
     public void NestedItemsAreErasedUnderTheEnclosingFunctionsClauses(string body)
         => Assert.Equal(string.Empty, Records("public func main() => ()\n" + body));
 
+    // SPEC 8.2.3, 8.15.1, 8.6.4 (PLAN G2602; the rule at Binding.DeclaredImage): a member of G reads the Item of a member of another
+    // instance, `G<B>.m`. The caller's `T.Item` in the Item's arguments stays the caller's: m's premise `T is B` is asked of m's own Types
+    // only, never of the substituted signature, so `x` fits and `o: Option<i32>`, which that premise would make of it, does not. From the
+    // caller's method, a nested struct's, under a container argument, a conditional member's premise, the caller's own `U is B`, a Tuple's
+    // decomposition, a deeper projection; in a receiver, a result, a projection the substitution makes; an Item that a Field holds; and a
+    // requirement's Item, whose Contract states the premise.
+    [Theory]
+    [InlineData("it-own", MemberUnderB + Caller + "        let f = G<B>.m<Option<T.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-nest", MemberUnderB + "    public struct N\n        public func go(x: Option<T.Item>, o: Option<i32>)\n            let f = G<B>.m<Option<T.Item>>\n            let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-cont", "struct G<T, U>\n    T is I\n    public func m(x: U) -> U\n        T is B\n        return x@move\n" + Caller + "        let f = G<B, Option<T.Item>>.m\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-when", "contract C\n    func c(self: ref/Self)\nstruct G<T>\n    T is I\n    Self is C when T is B\n        public func m<W>(x: W) -> W => x@move\n        public func c(self: ref/Self) => ()\n" + Caller + "        let f = G<B>.m<Option<T.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-swap", "struct G<T, U>\n    T is I\n    U is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n" + Caller + "        U is B\n        let f = G<U, T>.m<Option<T.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-dec", "struct G<T, U>\n    U is I\n    public func m<W>(x: W) -> W\n        T is (U, i32)\n        T is (B, i32)\n        return x@move\n    public func go(x: Option<U.Item>, o: Option<i32>)\n        let f = G<(B, i32), B>.m<Option<U.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-deep", "contract J\n    associate Sub is I\nstruct JB\n    Self is J\n    associate Sub is B\nstruct G<T>\n    T is J\n    public func m<W>(x: W) -> W\n        T.Sub is B\n        return x@move\n    public func go(x: Option<T.Sub.Item>, o: Option<i32>)\n        let f = G<JB>.m<Option<T.Sub.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-self", "struct G<T, U>\n    T is I\n    public func n(self: ref/Self) -> i32\n        T is B\n        return 1\n    public func go(x: ref/G<B, Option<T.Item>>, o: ref/G<B, Option<i32>>)\n        let f = G<B, Option<T.Item>>.n\n        let r = f(@@)\n", "x", "o", "NoApplicableOverload")]
+    [InlineData("it-res", "struct G<T>\n    T is I\n    public func mk<W>() -> Option<W>\n        T is B\n        return .None\n    public func go()\n        let f = G<B>.mk<T.Item>\n        let r: Option<@@> = f()\n", "T.Item", "i32", "TypeMismatch")]
+    [InlineData("as-fnt", "struct G<T>\n    T is I\n    public func tk<X>(x: X.Item) -> X.Item\n        X is I\n        T is B\n        return x@move\n    public func go(x: T.Item, o: i32)\n        let f = G<B>.tk<T>\n        let r = f(@@)\n", "x@move", "o", "NoApplicableOverload")]
+    [InlineData("hd", "struct H<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + MemberUnderB + Caller + "        let h = H.init(G<B>.m<Option<T.Item>>)\n        let r = h.f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("rq-it", "struct G<T>\n    T is I\n    public contract K<U>\n        T is B\n        func r(self: ref/Self, w: U) -> U\n    public func go<X>(k: ref/X, x: Option<T.Item>, o: Option<i32>)\n        X is G<B>.K<Option<T.Item>>\n        let f = X.r\n        let r = f(k, @@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("rq-res", "struct G<T>\n    T is I\n    public contract K<U>\n        T is B\n        func r(self: ref/Self) -> U\n    public func go<X>(k: ref/X)\n        X is G<B>.K<Option<T.Item>>\n        let f = X.r\n        let r: Option<@@> = f(k)\n", "T.Item", "i32", "TypeMismatch")]
+    public void AnItemsSignatureReadsTheCallersTypesInNoPremiseOfItsFunction(string id, string program, string valid, string invalid, string record)
+        => AssertTwins(id, program, valid, invalid, record);
+
     // The invalid twins: without the clause the parameter or the result needs, the record names that relation.
     [Theory]
     [InlineData("func h(anchor0: ref/u8 during a, other: ref/u8 during b) -> i32\n    origin a outlives b\n    if true\n        func pk(x: ref/u8 during a) -> i32 => 0\n        let f: (ref/u8 during b) -> i32 = pk\n        return f(other)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
@@ -325,6 +356,14 @@ public class FunctionItemTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Generate(TextWriter.Null)));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
+    }
+
+    // `program` over TwoItems with each text at its `@@`: `valid` is accepted, `invalid` refused with one `record`.
+    internal static void AssertTwins(string id, string program, string valid, string invalid, string record)
+    {
+        Assert.Equal((id, "clean", $"1*{record}_Kd"), (id, Profile(valid), Profile(invalid)));
+
+        string Profile(string text) => DiagnosticCorpus.RecordProfile(TwoItems + program.Replace("@@", text, StringComparison.Ordinal));
     }
 
     // The check's records as (id, code, start), against one UnprovenConstraint_Kd at `at` or none. An id added from the coverage table

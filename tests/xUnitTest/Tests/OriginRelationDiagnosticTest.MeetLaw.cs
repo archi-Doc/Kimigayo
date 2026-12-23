@@ -47,6 +47,25 @@ public partial class OriginRelationDiagnosticTest
     public void ADistinctEndsMeetHasItsRecord(string form, string body, string records)
         => AssertPositions(form, body, records);
 
+    // SPEC 15.3.6, 15.6.1: a comparison's relation to a meet follows from a premise that names the meet, in each of the comparison's readers:
+    // a member's meet as written (meet) and as a region equal to it (region), the meet of two required per-call Origins, which the required
+    // inputs' own well-formedness puts inside the premise's (required), and a requirement's own clause (conformance). Each invalid twin's
+    // premise names another meet. A Callable Constraint's proof reads the well-formedness that the body owes for the result's Type,
+    // `uniq/D{x} during (p and q)`, in the same way (constraint): the value it returns keeps its relations, so the twin has its own record.
+    [Theory]
+    [InlineData("meet-v", "func k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let g: () -> ref/i32 during (a and b) = h@move\n    return 0\n", "")]
+    [InlineData("meet-i", "func k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b and c)\n    let g: () -> ref/i32 during (a and b) = h@move\n    return 0\n", "UnprovenOriginContract@3:45")]
+    [InlineData("region-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let d: Option<D{r}> = .None\n        origin r.s == (a and b)\n    let g: () -> ref/i32 during r.s = h@move\n    return 0\n", "")]
+    [InlineData("region-i", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b and c)\n    let d: Option<D{r}> = .None\n        origin r.s == (a and b)\n    let g: () -> ref/i32 during r.s = h@move\n    return 0\n", "UnprovenOriginContract@8:39")]
+    [InlineData("required-v", "func k(x: ref/i32, a: ref/i32, b: ref/i32, h: (ref/(ref/i32 during a), ref/(ref/i32 during b)) -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let g: (ref/(ref/i32 during a), ref/(ref/i32 during b)) -> ref/i32 = h@move\n    return 0\n", "")]
+    [InlineData("required-i", "func k(x: ref/i32, a: ref/i32, b: ref/i32, h: (ref/(ref/i32 during a), ref/(ref/i32 during a)) -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let g: (ref/(ref/i32 during a), ref/(ref/i32 during a)) -> ref/i32 = h@move\n    return 0\n", "UnprovenOriginContract@3:74")]
+    [InlineData("conformance-v", "contract Q\n    func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during (a and b)\n        origin x outlives (a and b)\nstruct S\n    Self is Q\n    public init() => ()\n    public func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during x => x\n", "")]
+    [InlineData("conformance-i", "contract Q\n    func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during (a and b)\n        origin x outlives (a and b and self)\nstruct S\n    Self is Q\n    public init() => ()\n    public func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during x => x\n", "IncompatibleContractImplementation@5:5")]
+    [InlineData("constraint-v", "struct D {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pick<T>(a: T, b: Option<T>) -> T => a@move\nfunc run<F, R>(f: F) -> R\n    F is Callable<owner, () -> R>\n    return f@move()\nfunc k(y: ref/i32, hb: ref/i32) -> ref/i32 during hb\n    origin y outlives hb\n    var v0: D{v} = D.init(hb)\n    let u = v0@uniq\n    let w = pick(run(func [u@move] () => u@move), Option<uniq/D{q}>.None)\n    w@follow = D.init(y)\n    return v0.v\n", "")]
+    [InlineData("constraint-i", "struct D {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pick<T>(a: T, b: Option<T>) -> T => a@move\nfunc run<F, R>(f: F) -> R\n    F is Callable<owner, () -> R>\n    return f@move()\nfunc k(y: ref/i32, hb: ref/i32) -> ref/i32 during hb\n    var v0: D{v} = D.init(hb)\n    let u = v0@uniq\n    let w = pick(run(func [u@move] () => u@move), Option<uniq/D{q}>.None)\n    w@follow = D.init(y)\n    return v0.v\n", "UnprovenOriginRelation@13:12")]
+    public void APremiseThatNamesAMeetProvesAComparison(string form, string body, string records)
+        => AssertPositions(form, body, records);
+
     // The nested-body limit (`probe-u3a-r/`'s hole family): a Closure's call requires a relation of an enclosing call region, which only
     // the enclosing body's rows decide, so each is the located Unsupported_Kd at the chain's site. hole6_ok and hole9_ok (valid, the
     // owner's (i)) left this theory with J2 (PLAN G936; the owner's O-362 (a): an Origin that evidence binds and a waiting part also

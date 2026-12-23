@@ -209,18 +209,15 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.Specification.cs:ReadParts=1 unchanged", // O-639 (e) A4-2 (b): a head term rebuilt only where a part's read form changed
         "Binding.AssociatedTypes.Specification.cs:Reads=1 key", // O-639 (e) A2: a read record found by its projection (re-entry, read once)
         "Binding.AssociatedTypes.Specification.cs:TypeHeadScope=2 key", // O-639 (e) A1b: a pair's Type head found by its two references
-        "Binding.AssociatedTypes.cs:AssociatedIdentity=1 declared",
-        "Binding.AssociatedTypes.cs:AssociatedInPath=1 sufficient",
         "Binding.AssociatedTypes.cs:InheritedBindingSource=1 declared",
         "Binding.AssociatedTypes.cs:PrepareAssociatedBindings=1 declared",
-        "Binding.AssociatedTypes.cs:SameFoundReference=1 sufficient",
         "Binding.AssociatedTypes.cs:SpecifiedForm=1 declared", // PLAN G2863: a conformance binding's one candidate as its clause wrote it (interned) against that clause's Type; no verdict: on a miss, a part of the Type included, OwedType forms it (StatedType), the same Type.
         "Binding.AssociatedTypes.cs:TakeHeldClause=1 key", // O-639 (e) A1b: a held clause's references kept distinct (interned)
         "Binding.AssociatedTypes.cs:ResolveAssociated=2 sufficient", // O-639 (e) A1b: the waited atom as written (interned); another spelling stays Undecided
         "Binding.Attributes.cs:HasNoCCounterpart=1 kind",
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
-        "Binding.BoundContracts.cs:BoundContractReference=2 declared",
+        "Binding.BoundContracts.cs:BoundContractReference=1 declared",
         "Binding.BoundContracts.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: InferExpectedResult's `ref/U` read, moved
@@ -290,11 +287,9 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
-        "Binding.ContractTypes.cs:WithConformingSelf=1 unchanged",
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.Expansion.cs:AddReachedPasses=1 declared",
         "Binding.Contracts.Expansion.cs:PathLength=1 declared",
-        "Binding.Contracts.cs:IsSelectionCandidate=1 sufficient",
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:FirstSource=1 kind", // R7-P7b-2 commit 2 (design-b23-stop8 §2.3, C1): a join source against Never.
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
@@ -588,6 +583,8 @@ public class ArchitectureRulesTest
     [InlineData("Attribute Name strings in Binding", "src/Kimi/Compiler/Binding", "*.cs", @"""(?:Layout|LibraryImport|Test|Lang|Intrinsic|CallerLocation|Unsupported)""", 0)]
     // PLAN G1261 (R7 §10.1 item 2): no Supports* gate in Binding; an unverified adaptation is its table's located Unsupported_Kd.
     [InlineData("Supports* gates in Binding", "src/Kimi/Compiler/Binding", "*.cs", @"\bSupports[A-Z]\w*", 0)]
+    // PLAN G2607 (RP6): no reading takes a Contract reference from its scope; the maker of a requirement's image applies it (RequirementPart).
+    [InlineData("A scope's Contract reference", "src/Kimi/Compiler/Binding", "*.cs", @"\bConformancePath\??\.Contract\b", 0)]
     public void SourcePatternDoesNotGrow(string rule, string directory, string pattern, string regex, int limit)
     {
         var expression = new Regex(regex);
@@ -686,10 +683,10 @@ public class ArchitectureRulesTest
     // e2-7 (G1406-31, on G1406-30 OP-3): ContractSolver.cs's two of the walk's supply memo: ContractSupply's empty-meet start, a meet's
     // identity (W6's kind, as an outermost walk's start) before its first instance's W4 parts (InstantiatedContract and the ContractConstraint
     // `ref` overload, R7-M20's W4 list); and SupplyOf's admission test, the memo's OP-3 test (a Complete supply alone is kept).
-    // G309-R C2b: ApplyContractEnvironment's no-reference Complete moved, not a new route: ContractTypeCore's start where its query
-    // found no Contract environment (BoundContracts.cs 2 -> 1, ContractTypes.cs 3 -> 4). O-639 (e) U6 c2: NormalizeProofTypeCore's start
-    // went with its member, a removed subject (Constraints.cs 2 -> 1): J1 reads a proposition's Type as ContractType's answer (W4) in its
-    // class's form (W7).
+    // G309-R C2b, G2607: ContractTypeCore's start (BoundContracts.cs 2 -> 1, ContractTypes.cs 3 -> 4), an empty meet's identity: a reading
+    // substitutes no Contract reference, whose Provisional it met.
+    // O-639 (e) U6 c2: NormalizeProofTypeCore's start went with its member, a removed subject (Constraints.cs 2 -> 1): J1 reads a
+    // proposition's Type as ContractType's answer (W4) in its class's form (W7).
     [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2")]
     // R7-C2c2 c2-4a (design §4's Owner row, review-impl-c24a N4): an identity class's Member reaches the judgments only through
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
@@ -718,12 +715,13 @@ public class ArchitectureRulesTest
     // per form in the callee's view; the form is the walk's set key only (the walk skips same-form duplicates and the signatures Recurs
     // leaves out for an identical Type), and (vii) SPEC 8.5.5's evidence in a path's head (O-639 (e) AD, OE-27 item 4:
     // AssociatedInference.cs, HeadForm): the extraction walk, InferredEvidence's pairing and an inferred binding's stored representative,
-    // each in the head its evidence is formed in; Keys.cs
+    // each in the head its evidence is formed in, and (ix) SPEC 8.6.3's identification (PLAN G2607: Signatures.cs, SignatureRelation: a
+    // requirement's part and an implementation's in the conformance scope; CallableContracts.cs: the pair the comparison's solve aligns there); Keys.cs
     // is ClassForm's own recursion. J2 reads the classes, no form. NormalizedForm, J1's reading through ClassForm, is counted with it, so its callers
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference), Contracts.Expansion.cs 2 ((iv): the parameters and each supplied reference).
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -738,10 +736,11 @@ public class ArchitectureRulesTest
     // FormationPublished (rule W), that fact's only writer. PLAN G2242: `Binding.ConformanceConditions.cs`'s one is PublishEvidence, the only
     // writer of FormationEvidence.
     // PLAN G2498: `Binding.OriginDeclarations.cs` rises to 29 by StateDomains, the one producer of the relations that a signature's applied
-    // associated Types state, formed beside its clauses.
+    // associated Types state, formed beside its clauses. PLAN G2813 (init-regions): `Binding.LocalOrigins.cs` falls to 9, as the initializer's
+    // close forms no met value (the two replacement writes of one went): every Origin it infers is a region or rests on a failed Type.
     // PLAN G2857: SubstituteOriginEqualities also writes the ends of the clauses that CloseEqualities moved to the use, and names its
     // formation once (29 -> 28).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
@@ -823,7 +822,8 @@ public class ArchitectureRulesTest
     // where no requirement of the pair differs.
     // R7-E5 c2-call (its implementation review's C1): Calls 3 -> 2, BindCallCore's miss arm is the FailMissing call, whose ReadIdentityLimit
     // the Diagnostics row already counts.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    // PLAN G2646: ContractSolver.Rows 1 -> 2, PremiseRefinesDeclaration, the question by declaration that PremiseRefines no longer answers.
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=2;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // SPEC 8.6.1 (PLAN G2242; Binding.ConformanceConditions): who asks whether a Type has a conformance. A caller that then uses the
     // conformance as evidence owes its Origin conditions (OweEvidence); one that only asks, or whose judgment another site's use rests on,
     // owes nothing. A further caller fails here until it is read as one of these.
@@ -835,15 +835,33 @@ public class ArchitectureRulesTest
     // - Uses that owe nothing yet (PLAN G2242's second commit): a Type's formation (ConstraintValidation), another conformance's
     //   verification (ContractMatching, InheritedConformances), an intrinsic capability that rests on a conformance (Capabilities, ComponentSummaries).
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
-    //   which form or member applies (ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, RecursiveContracts, VirtualOverrides,
-    //   AssociatedTypes' SuppliesPremises), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes
-    //   (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
+    //   which form or member applies (ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
+    //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
+    //   JudgeRefutation), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use. Dispatch proves nothing again (RequirementWitness' WitnessPath).
-    [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", "Binding.ArithmeticContracts.cs=1;Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.cs=2;Binding.Capabilities.Facts.cs=1;Binding.Capabilities.cs=4;Binding.ComparisonProofs.cs=1;Binding.ComponentSummaries.cs=1;Binding.ConditionalConformances.cs=2;Binding.ConstraintValidation.cs=7;Binding.Constraints.Substitution.cs=2;Binding.Constraints.cs=8;Binding.ContractAgreement.cs=1;Binding.ContractCalls.cs=1;Binding.ContractMatching.cs=3;Binding.Contracts.cs=3;Binding.Indexers.cs=1;Binding.InheritedConformances.cs=1;Binding.InlineLayouts.cs=1;Binding.Operators.cs=1;Binding.ReadTypes.cs=1;Binding.RecursiveContracts.cs=1;Binding.RequirementItems.cs=1;Binding.RequirementWitness.cs=1;Binding.Retention.cs=1;Binding.Sequences.cs=2;Binding.SourceStates.cs=1;Binding.VirtualOverrides.cs=3")]
+    [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", "Binding.ArithmeticContracts.cs=1;Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.cs=2;Binding.Capabilities.Facts.cs=1;Binding.Capabilities.cs=4;Binding.ComparisonProofs.cs=1;Binding.ComponentSummaries.cs=1;Binding.ConditionalConformances.cs=2;Binding.ConstraintValidation.cs=7;Binding.Constraints.Substitution.cs=2;Binding.Constraints.cs=8;Binding.ContractAgreement.cs=1;Binding.ContractCalls.cs=1;Binding.ContractMatching.cs=3;Binding.Contracts.cs=3;Binding.Indexers.cs=1;Binding.InheritedConformances.cs=1;Binding.InlineLayouts.cs=1;Binding.Obligations.cs=1;Binding.Operators.cs=1;Binding.ReadTypes.cs=1;Binding.RequirementItems.cs=1;Binding.RequirementWitness.cs=1;Binding.Retention.cs=1;Binding.Sequences.cs=2;Binding.SourceStates.cs=1;Binding.VirtualOverrides.cs=3")]
+    // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
+    // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's
+    // rivals, each then matched by its reference (8.9.1, 8.5.1), recursion (8.3.3), an unread identity and a loop's witness. A written Contract asks none.
+    [InlineData("Questions by a Contract's declaration", "src/Kimi/Compiler/Binding", @"\bnew ConformancesTo\(|\b(?:OnlyConformanceTo|PremiseRefinesDeclaration|RefinesDeclaration)\((?!BoundType |BindingSymbol )", "Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=1;Binding.ContractSolver.Rows.cs=1;Binding.Contracts.Expansion.cs=1;Binding.Contracts.cs=2;Binding.Diagnostics.cs=1;Binding.Indexers.cs=4;Binding.MemberLookup.cs=1;Binding.RecursiveContracts.cs=2;Binding.Sequences.cs=2")]
+    // The readers of a declaration's reference in its Contract's terms, whose Self is that Contract's: the keys of a table (a bound reference's
+    // shape, an inherited conformance's, its witnesses' and associated Types'). A reference that is asked, or put in a projection, is
+    // ReferenceAt's, at the conforming Type; a further reader here fails until it is read as a key's.
+    [InlineData("Keys in their Contract's terms", "src/Kimi/Compiler/Binding", @"\bthis\.(?:SubstituteRequirementContract|IdentityContractUnder)\(", "Binding.AssociatedInference.Demand.cs=1;Binding.AssociatedTypes.cs=1;Binding.BoundContracts.cs=4;Binding.EffectDeclarations.cs=1;Binding.InheritedConformances.cs=3")]
+    // PLAN G2646: the two rows above do not see whose terms a question's reference is in, and a miss that records nothing accepts an invalid
+    // program: an inline cycle (AddInlinePart), an Origin condition not owed (AddEvidenceRows), an ambiguity not told (AlsoAssociated), a
+    // relation that a record lacks (Retention's HasEvidence and AssumeEvidence). Two rows more list where such a reference is taken.
+    // A member's container by its declaration: each site reads its name, its access domain, its slots, its own Self or a virtual slot's key,
+    // or a library row (BuiltinTargets, FixedArrays, RequirementWitness). It is no question's reference: AddInlinePart asked `T is P<E>`
+    // for `T is P<i32>` with it. EffectDeclarations' stands for a requirement whose call recorded no reference, which then has no bound.
+    [InlineData("A member's container by its declaration", "src/Kimi/Compiler/Binding", @"\bHirTables\.Symbol\((?:HirTables\.Symbol\([\w.!]+\)!?|[\w.!]+)\.Scope\.Owner\)", "AdtDef.cs=1;Binding.Access.cs=3;Binding.BuiltinTargets.cs=1;Binding.ConditionalMembers.cs=2;Binding.DiagnosticTypes.cs=1;Binding.Documentation.cs=1;Binding.EffectDeclarations.cs=1;Binding.ExecutableBodies.cs=1;Binding.FixedArrays.cs=2;Binding.FunctionItems.cs=2;Binding.FunctionReferences.cs=2;Binding.Functions.cs=2;Binding.Problems.Candidates.cs=1;Binding.Properties.cs=5;Binding.Qualification.cs=1;Binding.RequirementWitness.cs=1;Binding.Types.cs=1;Binding.VirtualOverrides.cs=2;TyCtxt.Effects.cs=1;VTableDef.cs=1")]
+    // A Contract in a proposition, other than a library one: each is a written reference, a premise's or a supply's at its subject, the
+    // search's or the projection's at the receiver (ReferenceAt), or the one its caller was asked with.
+    [InlineData("A Contract in a proposition", "src/Kimi/Compiler/Binding", @"\bnew\(ConstraintKind\.Contract, [^;]*?\bcontract: (?!this\.Library\.)", "Binding.ArithmeticDiagnostics.cs=1;Binding.AssociatedTypes.cs=2;Binding.Capabilities.cs=3;Binding.ComparisonProofs.cs=1;Binding.ComponentSummaries.cs=1;Binding.ConformanceConditions.cs=2;Binding.Constraints.Requirements.cs=1;Binding.ContractCalls.cs=1;Binding.ContractSolver.cs=2;Binding.EffectDeclarations.cs=1;Binding.InheritedConformances.cs=1;Binding.InlineLayouts.cs=1;Binding.ReadTypes.cs=1;Binding.RequirementWitness.cs=1;Binding.Retention.cs=2;Binding.Sequences.cs=2;Binding.TypeIdentity.cs=1")]
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only
     // by a call's creators and by readers that see written calls (design-op1.md P2.2.1, group C).
-    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=6;Binding.AssociatedOrigins.cs=6;Binding.AssociatedTypes.cs=1;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=4;Binding.SelectedRequirements.cs=2;Binding.Structs.cs=3;Binding.ValueCalls.cs=2;Binding.Views.cs=1;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
+    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=6;Binding.AssociatedOrigins.cs=6;Binding.AssociatedTypes.cs=1;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=4;Binding.SelectedRequirements.cs=2;Binding.Structs.cs=3;Binding.ValueCalls.cs=2;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
     // PLAN G1623 (DECISIONS R5-M169): FileFailures (Misc, which Build, the commands and Testing read) owns a file operation's output
     // failure and sharing failure, so no other file restates either. The other two-type filters are input reads that keep their own
     // kinds: a source read the front end establishes (CheckInputSource.ReadSourceOrFailure; DECISIONS R9-M12, R9-M33) and

@@ -31,6 +31,7 @@ namespace Kimi.Compiler;
 // - Prohibitions: no proof or judgment of its own (the proof and the judge decide); no message text (the diagnostics adapter writes it).
 public sealed partial class Binding
 {
+    private readonly Dictionary<BoundOrigin, List<Koto>> itemRegions = new(); // the calls that brought each region (JudgeItemRows)
     private readonly List<(BindingObligation Obligation, BoundOrigin Longer, BoundOrigin Shorter)> fixedRows = new();
 
     // R4-M101 E2 as BU-89 widens it: an end of a declaration's row: an Unbound atom, an Origin fixed in the declaration judge's frame (a
@@ -182,15 +183,17 @@ public sealed partial class Binding
 
     // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
     // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
-    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), so the order of the Fields never decides a rule; one of
-    // cases where a binder is `owner` holds it in those alone (`fixedBinders`).
+    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), and the row of a pair's own layer only that layer's
+    // (`layer`; OriginRelation.Layer: a use may owe less of it), so the order of the Fields never decides a rule; one of cases where a binder is
+    // `owner` holds it in those alone (`fixedBinders`).
     private static bool HoldsEqual(
-        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default)
+        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default, BindingSymbol? layer = null)
     {
         foreach (var held in rows)
         {
             if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
-                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (held.FixedBinders == fixedBinders || held.FixedBinders.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain))
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (held.FixedBinders == fixedBinders || held.FixedBinders.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain) &&
+                (held.Layer is null || ReferenceEquals(held.Layer, layer)))
             {
                 return true;
             }
@@ -204,8 +207,8 @@ public sealed partial class Binding
     // that the formation's leaf implies (SPEC 15.2.3's forward implication through held projection rows, PartsOutlive), so the
     // publication's repetition ends once a pass adds no new relation: a projection that grows through an occurrence of the Type in its own
     // storage (`S<T.(N).Next>`, `S<T.(N).Next(a)>`) adds no row its subject's row implies.
-    private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
-        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain) || (!row.Equality &&
+    private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row, BindingSymbol? layer)
+        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain, layer: layer) || (!row.Equality &&
             (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Condition));
 
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
@@ -408,13 +411,14 @@ public sealed partial class Binding
                 return false;
             }
 
+            var layer = row.WellFormed ? OwnLayer(HirTables.TypeOf(row.Use)) : row.Layer;
             var rows = this.FormationDeclaration(owner).Forming.FormationRows;
-            if (this.Holds(rows, longer, shorter, row))
+            if (this.Holds(rows, longer, shorter, row, layer))
             {
                 return false;
             }
 
-            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain ? OriginPremiseRule.Domain : null));
+            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain ? OriginPremiseRule.Domain : null, Layer: layer));
             this.originStateVersion++; // A premise environment is versioned by the declarations' state.
             return true;
         }
@@ -528,6 +532,42 @@ public sealed partial class Binding
 
         this.unboundRows.Clear();
         this.fixedRows.Clear();
+        this.JudgeItemRows();
+    }
+
+    // SPEC 15.3.4, 15.8.2 (PLAN G2954; until a Function Item's Type lists the Origins around its declaration, R4-M159): a row of a body with an end that,
+    // read at its use, names a region that a called Item's signature brought from another body (itemRegions): A5's view gives that region no
+    // class, so the call is the located limit, and the rows stay for every other judgment. A call that leaves no such row has none.
+    private void JudgeItemRows()
+    {
+        for (var i = 0; i < this.obligationsView.Count && this.itemRegions.Count != 0; i++)
+        {
+            if (this.obligationsView[i] is { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter } row &&
+                this.OriginAtUse(longer, row) is var above && this.OriginAtUse(shorter, row) is var below && !ReferenceEquals(above, below))
+            {
+                Limit(above, row.Body);
+                Limit(below, row.Body);
+            }
+        }
+
+        // Each region once: its calls are limited together.
+        void Limit(BoundOrigin end, ExecutableBody body)
+        {
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                Limit(end.Operands[i], body);
+            }
+
+            if (this.itemRegions.TryGetValue(end, out var calls) && end.Body != body && !EnclosingAtom(end, body))
+            {
+                foreach (var call in calls)
+                {
+                    this.RecordBeside(call, BindingFailure.Unsupported, [LocatedFact(call, call.Span)]);
+                }
+
+                this.itemRegions.Remove(end);
+            }
+        }
     }
 
     // Consumes the pass's declaration rows. One whose relation the published premises at its use entail (a signature's well-formed input,
@@ -537,10 +577,10 @@ public sealed partial class Binding
     // (JudgeDeclarationRows). A formation root's row over a projection without evidence (FormationRow) rests on that projection's record.
     // An abstract Type's owned atom forms no row at a held declaration site outside every Function Type (StoredTypeSite, PLAN G2134),
     // whichever walk formed it: a layer's stored Origins or a nested Type's clause or formation (NextClause), so the site's condition has
-    // one verdict (owner O-875 (A)). Inside a Function Type the row is judged here: a nested signature's result, in a Field, an associated
-    // binding, a Contract's fixed binding or a conformance's argument as at a parameter, is a Type of the declaration that contains it, its
-    // conditions published by none and judged where it is written, for every choice of its per-call Origins (SPEC 15.3.4 "Nested
-    // signatures", 15.6.1 "Published conditions").
+    // one verdict (owner O-875 (A)). Inside a Function Type the row is judged here: a nested signature's result, in a Field as at a parameter, is a
+    // Type of the declaration that contains it, judged where it is written, for every choice of its per-call Origins (SPEC 15.3.4 "Nested
+    // signatures", 15.6.1 "Published conditions"). But one in a Type for which a conformance publishes, a Contract's own included, is owed at each use of
+    // it (SPEC 8.6.1), and only a condition on a per-call Origin, which no use names, is judged where it is written.
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -561,7 +601,7 @@ public sealed partial class Binding
                 this.obligationSet.Remove(new(obligation));
                 if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter) ||
                     (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner.Declaration) is null) ||
-                    (HoldsOwnedAtom(longer) && this.StoredTypeSite(obligation.Use)))
+                    (HoldsOwnedAtom(longer) && !QuantifiedBy(shorter, obligation.Use) && this.StoredTypeSite(obligation.Use)))
                 {
                     continue;
                 }
@@ -702,7 +742,7 @@ public sealed partial class Binding
         var supplied = OmittedEnd(relation.Longer) || OmittedEnd(relation.Shorter);
         var (site, related) = local.ProvenAtUse(use) is { } proven ? (proven.Use, proven.Condition) :
             (supplied && local.Owner is VariableKoto { InitializerKoto: { } initializer } ? initializer : null, use);
-        return new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, relation.Longer, relation.Shorter, Equality: relation.Equality, Clause: related, Site: site);
+        return new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, relation.Longer, relation.Shorter, Equality: relation.Equality, Clause: related, Site: site) { Stated = true };
 
         bool OmittedEnd(BoundOrigin end)
         {

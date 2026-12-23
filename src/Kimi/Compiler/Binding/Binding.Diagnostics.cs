@@ -690,7 +690,7 @@ public sealed partial class Binding
         if (core?.Symbol is { Declaration: StructKoto or EnumKoto } owner)
         {
             // The check's fact alone (uniqIndexing): the conformance it selected, whose condition does not hold here; else the declaration's
-            // UniqIndexable identities (a query by declaration: no judgment), with the key's reference that selected none (Key, SPEC 4.7.1).
+            // UniqIndexable identities (ConformancesTo: no judgment), with the key's reference that selected none (Key, SPEC 4.7.1).
             var name = DiagnosticTypeName(core);
             var fact = this.uniqIndexing.GetValueOrDefault(index);
             if (fact.Conformance is not null)
@@ -699,7 +699,7 @@ public sealed partial class Binding
             }
 
             var identities = string.Empty;
-            foreach (var identity in new SelectionMembers(this, core, uniqIndexable, null, owner.Scope, QuerySite.AfterPass))
+            foreach (var identity in new ConformancesTo(this, core, uniqIndexable.Declaration))
             {
                 identities = identities.Length == 0 ? DiagnosticTypeName(identity.Contract.Type!) : $"{identities}, {DiagnosticTypeName(identity.Contract.Type!)}";
             }

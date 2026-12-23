@@ -235,7 +235,8 @@ public enum BindingObligationKind : byte
 
     /// <summary>An erasure's Owned condition at <c>Use</c>, the converted value, whose proof read a region with no answer yet while a body
     /// is bound; <c>Type</c> is its subject, judged under Finality at the Final pass (SPEC 7.7.4, 15.8.1, 15.2.3, 8.3.3). With
-    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>.</summary>
+    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>; with
+    /// <see cref="OriginDischarge.Refutation"/>, the clause that dropped a candidate of the selection at <c>Use</c>.</summary>
     Owned,
 }
 
@@ -260,6 +261,10 @@ public enum OriginDischarge : byte
     /// <summary>A result slot's default (SPEC 15.4.3 rule 3) whose inputs' Owned its last resolution deferred while a body was bound: an
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
+
+    /// <summary>A clause that dropped a candidate of the selection at the use by the bounds a region had so far: an Owned obligation with
+    /// that clause (<c>Refuted</c>) and no Type, which must still be Refuted at Final (SPEC 10.1, 8.3.3).</summary>
+    Refutation,
 }
 
 /// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPropertyPart; PLAN G1456, G1466),
@@ -510,9 +515,20 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
     internal bool OnOpenPath { get; init; }
 
+    // The clause of an OriginDischarge.Refutation, as the dropped candidate's trial substituted it; none for any other.
+    internal Binding.ReferenceConstraintFailure? Refuted { get; init; }
+
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).
     internal bool Compared { get; init; }
+
+    // A clause's OriginRelation.Layer, which a holder's formation keeps.
+    internal BindingSymbol? Layer { get; init; }
+
+    // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
+    // where the body writes or infers it, or a local's own clause. Any other row may be what a value or a callee supplies "by its contract": a callee's
+    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). Not in its key.
+    internal bool Stated { get; init; }
 }
 
 internal enum TypePosition : byte
@@ -533,14 +549,44 @@ internal enum TypePosition : byte
     Expression,
 }
 
-// SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
-// made in a comparison assumes the well-formedness of its own required signature and of each enclosing one (ExtractOriginPremises);
-// no other request sees them.
-internal sealed class ComparisonPremises(BoundType required, ComparisonPremises? outer)
+// SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first, each with its
+// binder (CallableInstance.ExpectedBinder). A proof request made in a comparison assumes the well-formedness of its own required
+// signature and of each enclosing one (ExtractOriginPremises); no other request sees them.
+internal sealed class ComparisonPremises(BoundType required, Koto? binder, ComparisonPremises? outer)
 {
     internal BoundType Required { get; } = required;
 
+    internal Koto? Binder { get; } = binder;
+
     internal ComparisonPremises? Outer { get; } = outer;
+}
+
+// SPEC 8.4.3, 8.6.3, 8.8.2, 15.3.7 (PLAN G2607): the requirement that a conformance's comparison is made for, in the conforming
+// declaration's terms: the declaration that states it (Binder), the conformance's bound reference (Reference), at which each part and
+// premise of it is read (Binding.RequirementPart, AddRequirementPremises), the conformance itself (Conformance), whose published conditions
+// are premises too, and the scope of D, P and its premises (Scope), in which the comparison is judged. Every comparison nested in the root
+// carries it. The declaration itself is no place of the comparison, which is made
+// at the conformance: its frames, as written, speak of the Contract's own parameters and Origins and of its enclosing declarations', which
+// the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison.
+internal readonly struct ComparedRequirement(Koto binder, BoundType declared, BoundConformancePath conformance, BoundType reference, BoundType self, BindingScope scope)
+{
+    internal Koto? Binder { get; } = binder;
+
+    // The requirement's signature as its declaration writes it, before the reference and Self: what its own text states, apart from what a
+    // binding, an argument of the reference or Self holds (Binding.AddRequirementPremises).
+    internal BoundType? Declared { get; } = declared;
+
+    internal BoundConformancePath? Conformance { get; } = conformance;
+
+    internal BoundType? Reference { get; } = reference;
+
+    // The conforming Type, the requirement's Self.
+    internal BoundType? Self { get; } = self;
+
+    internal BindingScope? Scope { get; } = scope;
+
+    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope.
+    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance);
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the
@@ -573,13 +619,12 @@ internal readonly struct CallableInstance
 
     internal ComparisonPremises? Outer => this.outer;
 
+    // The requirement whose implementation a conformance compares; default for any other comparison.
+    internal ComparedRequirement Requirement { get; init; }
+
     // SPEC 8.8.2: the scope the comparison is judged in when no syntax gives it, a conformance scope of D, P and the requirement's
     // premises; null: the scope of the use it is made at (Binding.RelationScope).
-    internal BindingScope? Scope { get; init; }
-
-    // SPEC 8.6.1, 8.6.3: the conformance that the comparison verifies, whose Type's clauses and own conditions each of its requests assumes too,
-    // beside the required signature's well-formedness (AddConformingPremises); a comparison nested in it carries it. Null: none.
-    internal BoundConformancePath? Conforming { get; init; }
+    internal BindingScope? Scope => this.Requirement.Scope;
 
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
@@ -600,12 +645,12 @@ internal readonly struct CallableInstance
     internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
 
     // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M516, PLAN G2819), the mirror of LiteralAlone: the same
-    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Scope, Conforming), no row sink and
+    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Requirement), no row sink and
     // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
     // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no
     // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its one
     // reader is LeavesBodyRows' Row: a conjunct it proves is exempt, any other conjunct over a body region is the body's relation.
-    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Scope = this.Scope, Conforming = this.Conforming, RequirementOnly = true };
+    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Requirement = this.Requirement, RequirementOnly = true };
 
     // Whether the request is RequirementAlone's: the premise session keys its environment apart (OriginPremiseSession.Environment) and
     // BeginRequest builds it from Assume alone.
@@ -613,14 +658,14 @@ internal readonly struct CallableInstance
 
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
-    internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
+    internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.expectedBinder, this.outer) : this.outer;
 
-    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, scope, conformance, literal and row
-    // sink (without a boxing Equals).
+    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, requirement, literal and row sink
+    // (without a boxing Equals).
     internal bool Same(in CallableInstance other)
         => ReferenceEquals(this.expected, other.expected) &&
-            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
-            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
+            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && this.Requirement.Same(other.Requirement) &&
+            ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
 
     // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that its required signature declares, or a
     // required per-call Origin, this comparison's or an enclosing one's (BoundOrigin.IsRigid); the implementation's own are replaced by
@@ -878,8 +923,10 @@ public sealed partial class Binding
     // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' numbers absent, which is `owner` (AddCopyRows;
     // never All). One member beside Condition, not one of CaseSet's Type, since only the evidence's rows have it: every reader of a premise takes both
     // (AddPremise), and so does a use that owes the row (BindingObligation.FixedBinders), whose judge asks it in those cases alone.
+    // `Layer`: for the row of a pair's own layer `t/X during r` (OwnLayer), t: its longer end at a use is TargetImage's.
     internal readonly record struct OriginRelation(
-        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default)
+        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default,
+        BindingSymbol? Layer = null)
     {
         // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
         internal bool OnOpenPath { get; init; }

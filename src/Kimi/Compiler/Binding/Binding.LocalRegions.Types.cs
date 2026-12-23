@@ -344,7 +344,8 @@ public sealed partial class Binding
 
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on
     // another path merge those paths, each marked Merged for the name limit (UnmergedSelection); each distinct part is walked once per
-    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`.
+    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`. A region that a binding set of the
+    // declaration names (LocalRegion.Named) is one variable at each place of the Type, in the annotated spelling too, so it merges no paths.
     private void MarkMerged(BoundType part, Koto owner, uint query)
     {
         if (!part.RelatesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
@@ -369,7 +370,7 @@ public sealed partial class Binding
 
         void Mark(BoundOrigin? origin)
         {
-            if (origin is not null && SlotRegion(origin) && ReferenceEquals(origin.Binder, owner) && this.Region(origin) is { } row)
+            if (origin is not null && SlotRegion(origin) && ReferenceEquals(origin.Binder, owner) && this.Region(origin) is { Named: false } row)
             {
                 row.Merged = true;
             }
@@ -430,6 +431,7 @@ public sealed partial class Binding
         this.argumentOrigins.Clear(); // ArgumentOrigin's collection's scratch, with SourcesAbove's readings
         this.sourcesAbove.Clear();
         this.sourceReadings.Clear();
+        this.unnamedSupplies.Clear();
         Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
         this.publishedType = result;
         try
@@ -457,7 +459,7 @@ public sealed partial class Binding
 
     private BoundType ResolveLocalResultPart(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
-        if (!this.HasLocalRegion(type))
+        if (!type.CarriesAnyOrigin)
         {
             return type;
         }
@@ -481,7 +483,7 @@ public sealed partial class Binding
             var origin = type.Origin is { } outer ? At(type, null, outer) : null;
             if (type.RawOrigin is { } raw)
             {
-                origin = reading.Resolve(raw);
+                origin = Noted(raw, reading.Resolve(raw));
             }
 
             return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
@@ -504,7 +506,15 @@ public sealed partial class Binding
         // it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value in every case that
         // has it, whatever `named`'s values at other places of `root`. Elsewhere at such a place the region is read at its place (OneOrigin): `named`
         // with the region at the place's one Origin, or the located limit where it has none (RegionLimit; DECISIONS R7-M251, R7-M276).
-        BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
+        BoundOrigin At(BoundType part, int? argument, BoundOrigin named) => Noted(named, Read(part, argument, named));
+
+        BoundOrigin Noted(BoundOrigin named, BoundOrigin value)
+        {
+            this.NoteSupplies(named, value, body);
+            return value;
+        }
+
+        BoundOrigin Read(BoundType part, int? argument, BoundOrigin named)
         {
             if (FirstRegion(named) is not { } region)
             {
@@ -693,7 +703,8 @@ public sealed partial class Binding
                 covariant |= ends;
             }
 
-            position = operand || (covariant && binding.PositionValue(origin, position.Every, body).Exact) ? position.Every
+            position = operand || (covariant && binding.PositionValue(origin, position.Every, body) is var every &&
+                (every.Exact || (every is { Value: null, Differs: false } && position.Types.Has(OriginVariance.Contravariant)))) ? position.Every
                 : covariant ? position.Every with { At = OriginVariance.Covariant } : position;
             return this.OperandAt(origin, position);
         }

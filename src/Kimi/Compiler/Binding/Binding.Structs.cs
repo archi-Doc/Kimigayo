@@ -84,20 +84,11 @@ public sealed partial class Binding
         return height > StorageHeightLimit ? StorageOutcome.Limit : rejected ? StorageOutcome.Rejected : StorageOutcome.Prepared;
     }
 
-    // A declared Type in the instance a substitution makes: its binder's slots and stored Origins substituted in one pass (PLAN G457),
-    // normalized in the binder's Constraint scope (a Contract's Self the conforming Type), its closures closed in the substitution; null
+    // A declared Type in the instance a substitution makes: its image (DeclaredImage: its binder's slots and stored Origins in one pass, a
+    // Contract's Self the conforming Type), normalized in the binder's Constraint scope, its closures closed in the substitution; null
     // where one of these steps does not complete. Its storage is not prepared.
     internal BoundType? StorageInstance(BoundType type, Subst subst)
-    {
-        var binder = subst.Binder;
-        var result = this.Substitute(type, this.SubstitutionOf(subst));
-        if (result is not null)
-        {
-            result = this.ContractType(result, this.ConstraintScope(binder), subst.Self);
-        }
-
-        return result is null ? null : this.CloseNestedTypes(result, subst);
-    }
+        => this.DeclaredImage(type, this.SubstitutionOf(subst), this.ModuleScope(subst.Binder), subst.Self) is { } image ? this.CloseNestedTypes(image, subst) : null;
 
     // SPEC 6.3.4, 15.1.5, 16.3.1: what the receiver `self` of a constructor or destructor grants, the one decision the Place checks read
     // (DECISIONS BU-15); null for a node or symbol naming no such receiver. Every special receiver writes its own initialized Fields
@@ -712,7 +703,7 @@ public sealed partial class Binding
                 var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call, default), this.OwnedMeet(clause.Shorter, occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, occurrence, call, default, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.RowImage(clause, clause.Longer, occurrence, call, default, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }
@@ -796,7 +787,7 @@ public sealed partial class Binding
                         // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Candidateless(bounds[i], this.formingBody) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), condition, fixedBinders: fixedBinders)))
+                            ((this.Candidateless(bounds[i], this.formingBody, null) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), condition, fixedBinders: fixedBinders)))
                         {
                             bounds[i] = this.CandidateMeet(bounds[i], bound, call);
                         }

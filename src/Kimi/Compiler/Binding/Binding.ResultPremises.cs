@@ -368,7 +368,7 @@ public sealed partial class Binding
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath });
+                this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }, stated: false);
             }
             else
             {
@@ -401,7 +401,7 @@ public sealed partial class Binding
 
                     if (premise.Clause is { } clause)
                     {
-                        this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath });
+                        this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }, stated: false);
                     }
                     else
                     {
@@ -458,12 +458,13 @@ public sealed partial class Binding
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3 (DECISIONS R7-M318, PLAN G2002): the clauses of `formed` that are relations of the forming body, as
     // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case, a Dictionary literal), an associated
     // application or a Type that stands in a projection. A clause is a premise of its definition alone, so no callee states it.
-    private void FormOwnClauses(BoundType formed, Koto use)
+    // `stated`: no callee's body assumes them there (BindingObligation.Stated).
+    private void FormOwnClauses(BoundType formed, Koto use, bool stated)
     {
-        var cursor = this.OwedClauses(formed, use);
+        var cursor = this.OwedClauses(formed, use, stated);
         while (this.NextClause(formed, ref cursor, use, default, out var clause))
         {
-            this.RequireClause(use, clause);
+            this.RequireClause(use, clause, stated);
         }
     }
 
@@ -475,10 +476,10 @@ public sealed partial class Binding
     {
         if (this.formingBody.IsBody)
         {
-            var cursor = this.OwedClauses(formed, use);
+            var cursor = this.OwedClauses(formed, use, stated: true);
             while (this.NextClause(formed, ref cursor, use, default, out var clause))
             {
-                this.FormBodyRelation(ClauseRow(use, clause));
+                this.FormBodyRelation(ClauseRow(use, clause) with { Stated = true });
             }
         }
     }
@@ -491,7 +492,7 @@ public sealed partial class Binding
     {
         if (this.formingBody.IsBody)
         {
-            this.FormOwnClauses(formed, use);
+            this.FormOwnClauses(formed, use, stated: true);
         }
     }
 
@@ -503,11 +504,11 @@ public sealed partial class Binding
     // or a nested result (AddTypeClauseObligations) and an inferred binding's (PLAN G1995). Every other Type of a body holds its Origins
     // through one of these, so no derived position asks again. A conformance's condition is no formation proof's (it takes no part in
     // applicability; SPEC 8.6.1), so it is owed here whole.
-    private void RequireClause(Koto use, in OriginRelation clause)
+    private void RequireClause(Koto use, in OriginRelation clause, bool stated)
     {
         if (clause.Rule == OriginPremiseRule.Evidence || ConstrainsRegions(clause.Longer, clause.Shorter, this.formingBody))
         {
-            this.FormBodyRelation(ClauseRow(use, clause));
+            this.FormBodyRelation(ClauseRow(use, clause) with { Stated = stated });
         }
     }
 
@@ -667,9 +668,9 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.Substitute(type, substitution) is { } instance)
+            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.DeclaredImage(type, substitution, scope) is { } instance)
             {
-                this.RequireInputPremises(use, this.CallMemberPattern(type, substitution.Declaring), substitution, this.ContractType(instance, scope), null, Contribution.Signature, callee, solved);
+                this.RequireInputPremises(use, this.CallMemberPattern(type, substitution.Declaring), substitution, instance, null, Contribution.Signature, callee, solved);
             }
         }
     }

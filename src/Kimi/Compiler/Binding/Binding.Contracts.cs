@@ -49,7 +49,7 @@ public sealed partial class Binding
 
     private static bool IsRefinement(BindingSymbol child, BindingSymbol parent)
     {
-        if (ReferenceEquals(child, parent) || SatisfiesDeclaration(child, parent))
+        if (ReferenceEquals(child, parent))
         {
             return true;
         }
@@ -61,7 +61,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < shape.AncestorStorage.Count; i++)
         {
-            if (ReferenceEquals(shape.AncestorStorage[i], parent) || SatisfiesDeclaration(shape.AncestorStorage[i], parent))
+            if (ReferenceEquals(shape.AncestorStorage[i], parent))
             {
                 return true;
             }
@@ -70,14 +70,32 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.4.3, 8.6.1: a query by Contract declaration, which the compiler asks (an associated Type's owner, a library Contract), is
-    // satisfied by any bound reference of that declaration. A written Contract is never such a query: with Type parameters it names a
-    // bound reference (QualifierReference, SPEC 8.5.1, 9.7).
-    private static bool SatisfiesDeclaration(BindingSymbol candidate, BindingSymbol parent)
-        => IsBoundContractReference(candidate) && !IsBoundContractReference(parent) && ReferenceEquals(candidate.Declaration, parent.Declaration);
+    // SPEC 8.3.3, 8.4.3: whether `child` is a reference of the Contract `declaration`, with any arguments, or refines one: the compiler's
+    // own question, which no written Contract asks (a written one is a reference, IsRefinement).
+    private static bool RefinesDeclaration(BindingSymbol child, Koto declaration)
+    {
+        if (ReferenceEquals(child.Declaration, declaration))
+        {
+            return true;
+        }
+
+        for (var i = 0; child.Contract is { } shape && i < shape.AncestorStorage.Count; i++)
+        {
+            if (ReferenceEquals(shape.AncestorStorage[i].Declaration, declaration))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool IsBoundContractReference(BindingSymbol contract)
         => contract.Type is { } reference && !ReferenceEquals(reference.Symbol, contract);
+
+    // Whether a Contract symbol's reference has arguments, its own or its enclosing declarations': without any a declaration has one reference.
+    private static bool HasArguments(BindingSymbol contract)
+        => contract.Type is { } reference && (reference.Components.Count != 0 || reference.OriginArguments.Count != 0);
 
     private static bool IsRefinementName(Koto syntax)
         => syntax switch
@@ -90,34 +108,32 @@ public sealed partial class Binding
             _ => false,
         };
 
-    // A Contract symbol's selection (SelectConformance): its bound reference, or none for a declaration (a query by declaration).
-    private BoundConformance? SelectConformance(BoundType receiver, BindingSymbol contract, BindingScope scope, QuerySite site, out int candidates)
-        => this.SelectConformance(receiver, contract, IsBoundContractReference(contract) ? contract.Type : null, scope, site, out candidates);
-
     /// <summary>
-    /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302): the one selection of a Type's conformance by a Contract, the declaration of
-    /// `contract` with its bound reference `reference` (SPEC 8.6.1's pair) or with none (a query by declaration, which the compiler asks,
-    /// SPEC 8.4.3), folding SelectionMembers. Its candidates are the identities of `receiver`'s declaration that IsSelectionCandidate
-    /// admits. Candidates naming one bound reference are one conformance (SPEC 8.6.1: an explicit one and those implied by refinement;
-    /// 8.9.2: merging paths, PLAN G798's `Gx&lt;i32&gt;`), so any member represents it: their bindings and mappings must agree, and a
-    /// disagreement is the declaration's error (8.9.2). The selection returns the first member in declaration order (ConformancesOf's
-    /// registration order), the set's representative, not a preference among members.
-    /// Two declared directly are distinct conformances that collide (SPEC 8.9.1; the clause has its DuplicateBinding_Kd), and without a
-    /// reference several are distinct (SPEC 8.4.3): both are ambiguous, none is selected, and each reader says what an ambiguity is for
-    /// it. `candidates` counts the candidates read: 0 for none; with a selection, the members of the one conformance it represents, whose
-    /// associated Types are one (PrepareAssociatedBindings keys the set's binding by each); without one, more than one, an ambiguity. A
-    /// query by declaration reads declarations only and not `scope` (ContractSolver's unthreaded list); a bound reference's selection is a
-    /// judgment.
+    /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
+    /// (SPEC 8.6.1's pair), folding the conformances to its declaration (ConformancesTo) whose reference at `receiver` is `reference`
+    /// (NamesReference). Candidates naming one bound reference are one conformance (SPEC 8.6.1: an explicit one and those implied by
+    /// refinement; 8.9.2: merging paths, PLAN G798's `Gx&lt;i32&gt;`), so any member represents it: their bindings and mappings must
+    /// agree, and a disagreement is the declaration's error (8.9.2). The selection returns the first member in declaration order
+    /// (ConformancesOf's registration order), the set's representative, not a preference among members.
+    /// Two declared directly are distinct conformances that collide (SPEC 8.9.1; the clause has its DuplicateBinding_Kd): ambiguous, none
+    /// is selected, and each reader says what an ambiguity is for it. `candidates` counts the candidates read: 0 for none; with a
+    /// selection, the members of the one conformance it represents, whose associated Types are one (PrepareAssociatedBindings keys the
+    /// set's binding by each); without one, more than one, an ambiguity.
     /// </summary>
-    private BoundConformance? SelectConformance(BoundType receiver, BindingSymbol contract, BoundType? reference, BindingScope scope, QuerySite site, out int candidates)
+    private BoundConformance? SelectConformance(BoundType receiver, BoundType reference, BindingScope scope, QuerySite site, out int candidates)
     {
         candidates = 0;
         BoundConformance? found = null;
         var direct = false;
-        foreach (var identity in new SelectionMembers(this, receiver, contract, reference, scope, site))
+        foreach (var identity in new ConformancesTo(this, receiver, reference.Symbol!.Declaration))
         {
+            if (!this.NamesReference(identity.Contract.Type!, receiver, reference, scope, site))
+            {
+                continue;
+            }
+
             candidates++;
-            if ((found is not null && reference is null) || (direct && identity.DirectClause is not null))
+            if (direct && identity.DirectClause is not null)
             {
                 return null;
             }
@@ -129,12 +145,20 @@ public sealed partial class Binding
         return found;
     }
 
-    // SPEC 8.6.1: a conformance's Contract `candidate` is a candidate of the selection by `contract`'s declaration with `reference` (none: a
-    // query by declaration) when it is of that declaration and, for a bound reference, its reference is `reference` as written or,
-    // instantiated for `receiver`, identical with it in `scope` (NamesReference, the judge's). The selection's one admission test.
-    private bool IsSelectionCandidate(BindingSymbol candidate, BoundType receiver, BindingSymbol contract, BoundType? reference, BindingScope scope, QuerySite site)
-        => ReferenceEquals(candidate.Declaration, contract.Declaration) && (reference is null || ReferenceEquals(candidate.Type, reference) ||
-            (candidate.Type is { } formal && this.NamesReference(formal, receiver, reference, scope, site)));
+    // SPEC 4.7.1 (PLAN G2646): the one conformance of `receiver` to the Contract `declaration`, with any arguments: the index's question
+    // before it has a key. `candidates` as SelectConformance's; two or more are distinct, so none is selected.
+    private BoundConformance? OnlyConformanceTo(BoundType receiver, Koto declaration, out int candidates)
+    {
+        candidates = 0;
+        BoundConformance? found = null;
+        foreach (var identity in new ConformancesTo(this, receiver, declaration))
+        {
+            candidates++;
+            found = identity;
+        }
+
+        return candidates == 1 ? found : null;
+    }
 
     private void ResetContracts()
     {
@@ -311,7 +335,7 @@ public sealed partial class Binding
         // Only a declaration reaches here, and its head is a Name: the parser places every specification among the members.
         var spelling = TypeSpelling(name) ?? throw new InvalidOperationException($"`{declaration}` declares no Name (InternalInvariant; G683).");
         var symbol = this.Declare(declaration, spelling, BindingSymbolKind.AssociatedType, declaration, this.scopes[contract]);
-        symbol.Type = this.types.Intern(BoundTypeKind.AssociatedProjection, symbol, SemanticsKind.Owner, [this.ContractSelfType(HirTables.Symbol(contract)!), this.SelfType(HirTables.Symbol(contract)!)], originArguments: this.AssociatedParameters(declaration));
+        symbol.Type = this.types.Intern(BoundTypeKind.AssociatedProjection, symbol, SemanticsKind.Owner, [this.ContractSelfType(HirTables.Symbol(contract)!), HirTables.Symbol(contract)!.Type!], originArguments: this.AssociatedParameters(declaration));
         HirTables.WriteSymbol(name, symbol);
         Complete(name, symbol.Type);
         if (head is OriginApplicationKoto)
@@ -539,7 +563,7 @@ public sealed partial class Binding
     private void ConformanceInput(ref BoundType type, ref BindingSymbol contract, BindingScope scope)
     {
         type = this.ClassForm(this.MemberOf(type, scope, out _, out _), scope, out _);
-        contract = IsBoundContractReference(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
+        contract = HasArguments(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
     }
 
     private ConstraintProof ProveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
@@ -616,15 +640,7 @@ public sealed partial class Binding
             // bodies stays proven, and only an unproven one is judged again: the sources' are the program part (ImplTable's store rule).
             // From here a program path's answer is its verdict (conformancesDecided).
             this.conformancesDecided = true;
-            foreach (var identity in this.impls.Identities.Program)
-            {
-                identity.IsVerified = false;
-            }
-
-            foreach (var path in this.impls.Paths.Program)
-            {
-                path.IsVerified = false;
-            }
+            this.WithdrawConformances();
         }
 
         this.PublishSourceStates();
@@ -644,6 +660,31 @@ public sealed partial class Binding
                 var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
                 this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
             }
+        }
+    }
+
+    // SPEC 8.5.4, 8.6.1, 8.6.2 (PLAN G3096): a pass that publishes conditions judges every program path again with them, before anything reads a verdict:
+    // the first run knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
+    private void SettlePublishedConformances(BindingMode mode)
+    {
+        if (this.publishesConditions == true)
+        {
+            this.WithdrawConformances();
+            this.ClearCapabilityResults();
+            this.ValidateConformances(mode, false);
+        }
+    }
+
+    private void WithdrawConformances()
+    {
+        foreach (var identity in this.impls.Identities.Program)
+        {
+            identity.IsVerified = false;
+        }
+
+        foreach (var path in this.impls.Paths.Program)
+        {
+            path.IsVerified = false;
         }
     }
 
@@ -787,24 +828,24 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1: a selection's members, the identities of `receiver`'s declaration (ConformancesOf, in declaration order) that
-    // IsSelectionCandidate admits for `contract`'s declaration with `reference` (none: a query by declaration) in `scope`. The one
-    // enumeration of a selection's candidates: SelectConformance folds it; a struct's or an enum's qualified specification clause searches
-    // each member of its qualifier's declaration (BindAssociatedName).
-    private ref struct SelectionMembers(Binding binding, BoundType receiver, BindingSymbol contract, BoundType? reference, BindingScope scope, QuerySite site)
+    // SPEC 8.9.1 step 1 (PLAN G2646): the conformances of `receiver`'s declaration to one Contract `declaration`, whatever their
+    // arguments, in declaration order (ConformancesOf). It judges nothing. A question by a written Contract names a reference and is
+    // SelectConformance's; the readers of all of them are a projection's rivals (SelectedBindings), a specification's qualifier
+    // (BindAssociatedName) and the index (OnlyConformanceTo).
+    private ref struct ConformancesTo(Binding binding, BoundType receiver, Koto declaration)
     {
         private readonly List<BoundConformance>? identities = receiver.Symbol is { } owner ? binding.ConformancesOf(owner) : null;
         private int next;
 
         public readonly BoundConformance Current => this.identities![this.next - 1];
 
-        public readonly SelectionMembers GetEnumerator() => this;
+        public readonly ConformancesTo GetEnumerator() => this;
 
         public bool MoveNext()
         {
             while (this.identities is not null && this.next < this.identities.Count)
             {
-                if (binding.IsSelectionCandidate(this.identities[this.next++].Contract, receiver, contract, reference, scope, site))
+                if (ReferenceEquals(this.identities[this.next++].Contract.Declaration, declaration))
                 {
                     return true;
                 }

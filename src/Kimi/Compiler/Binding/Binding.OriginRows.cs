@@ -102,7 +102,10 @@ public sealed partial class Binding
     // (OriginPremiseClosure.OwnerCases), read from `relations`, that oracle, which A5 holds open for the body; none for a body with one view,
     // whose cases no binder splits. Formed at its first read, once no body is being bound, and kept on the slice (a body's table holds once
     // its slice forms; nothing Table.Binders reaches moves the region-graph version after Bind, so the walk's span stays valid). A5 reads it
-    // as its classes' key and F (MirOrigins.Classify).
+    // as its classes' key and F (MirOrigins.Classify). R-7's half (RS-7f c2, r5 §A.4; M's A1 ruling): Table.Binders of each enclosing `let`
+    // region with a published row that the slice's atoms name (PairedRegion), which holds every bit its pairs and those of the regions its
+    // value names in turn are stamped on (AddRegionPairs reads the same row), since the oracle's graph writes their pairs only when it names
+    // them, after this is formed.
     internal BorrowPattern ValueBinders(ExecutableBody body, UniversalRelations? relations)
     {
         var slice = this.OriginRows(body);
@@ -116,6 +119,12 @@ public sealed partial class Binding
         foreach (var (region, _) in this.CarriedWalk(slice.Body.Definition?.Declaration))
         {
             binders |= this.Table.Binders(region);
+        }
+
+        for (var i = 0; i < slice.Atoms.Count; i++)
+        {
+            var atom = slice.Atoms[i].Atom;
+            binders |= !RegionIn(atom, slice.Body) && this.PairedRegion(atom) ? this.Table.Binders(atom) : BorrowPattern.None;
         }
 
         for (var part = slice.Body; part.IsBody; part = part == slice.Body ? slice.Layer : default)
@@ -151,7 +160,8 @@ public sealed partial class Binding
         }
     }
 
-    // The walk: every Origin obligation of the body-origin deadline, each in its body's unit; a declaration's row is a broken contract.
+    // The walk: every Origin obligation of the body-origin deadline, each in its body's unit, but what a call that no use selected owes
+    // (IsUnselected); a declaration's row is a broken contract.
     private void PrepareOriginRows()
     {
         if (this.originRowsVersion == this.storageVersion)
@@ -165,7 +175,7 @@ public sealed partial class Binding
         foreach (var obligation in this.obligationsView)
         {
             if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Deadline: BindingDeadline.BodyOrigins } ||
-                obligation is not { Longer: { } longer, Shorter: { } shorter } || (obligation.OnOpenPath && this.Refused(obligation.Use)))
+                obligation is not { Longer: { } longer, Shorter: { } shorter } || (obligation.OnOpenPath && this.Refused(obligation.Use)) || this.IsUnselected(obligation.Use))
             {
                 continue;
             }
@@ -200,9 +210,8 @@ public sealed partial class Binding
     // value, which the declaration fixes, is its bound: the row `value outlives region` beside it, under its condition, so A5 solves
     // the region from the value and the row alone (the region stays the region; SPEC 15.3.4). The value is the published one
     // (Binding.LocalRegions.cs): one row per published entry, `entry outlives region` under the obligation's Condition joined with the
-    // entry's, the entry completed and its receivers resolved. That is today's reading, an upper row's entries (one, Condition None,
-    // until P2): in each case their conjunction is the value there outliving the region (SPEC 15.3.6's solver law). RS-7f c2 restates
-    // the row for entries per case (the up-set row is false at a case whose larger case has no candidate). A region of another body (an
+    // entry's (EntryRelations' Longer: none for an entry that gives no such row), the entry completed and its receivers resolved: in each
+    // case their conjunction is the value there outliving the region (SPEC 15.3.6's solver law). A region of another body (an
     // enclosing one, fixed in a nested body, DECISIONS BU-28) and any other end form no row.
     private void AddRegionValueRows(List<OriginRowDraft> unit, BoundOrigin end, in BindingObligation obligation, BorrowPattern condition)
     {
@@ -214,7 +223,11 @@ public sealed partial class Binding
             {
                 foreach (var entry in row.Published)
                 {
-                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, condition | entry.Condition, obligation.FixedBinders, null, entry.Origin));
+                    // RS-7f c2, R-3
+                    if (EntryRelations(row.Published, entry).Longer is { } longer)
+                    {
+                        unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, condition | longer, obligation.FixedBinders, null, entry.Origin));
+                    }
                 }
             }
         }

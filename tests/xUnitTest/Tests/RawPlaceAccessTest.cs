@@ -346,7 +346,10 @@ public class RawPlaceAccessTest
         { Node + "func g(p: raw/(obj/N), w: ref/i32 during a) -> objuniq/N during a\n    origin a == static\n    unsafe => return (*p)@objuniq", "UnsatisfiedOriginRelation_Kd: (*p)@objuniq" },
         { Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref or uniq\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        return wrap(v)() + wrap(v)()", "UnsatisfiedOriginRelation_Kd: v | UnsatisfiedOriginRelation_Kd: v" },
-        { Wrap + "func via(x: uniq/i32 during a, mk: (ref/i32 during a) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        return via(e, wrap)", "UnprovenOriginContract_Kd: wrap" },
+        // A callback's relation is judged as the same chain in the body: a finite Origin that has to outlive a fixed one outside its bound is Refuted,
+        // not unproven (SPEC 15.6.5, 15.6.1 "Errors"), and each call has its own record (SPEC 23.1.2).
+        { Wrap + "func via(x: uniq/i32 during a, mk: (ref/i32 during a) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        return via(e, wrap)", "UnsatisfiedOriginRelation_Kd: wrap" },
+        { Wrap + "func via(x: uniq/i32 during a, mk: (ref/i32 during a) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        return via(e, wrap)", "UnsatisfiedOriginRelation_Kd: e@follow@ref | UnsatisfiedOriginRelation_Kd: wrap" },
 
         // An omitted result over a pair input is the pair's own Origin, `static` in the case where `s` is owner (SPEC 15.4.3).
         { "func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },

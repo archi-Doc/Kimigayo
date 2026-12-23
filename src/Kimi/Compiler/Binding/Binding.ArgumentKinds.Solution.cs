@@ -18,10 +18,12 @@ public sealed partial class Binding
             ChildSlice = evaluation.ChildSliceOf(candidate),
             Binding = this,
             Call = evaluation.Call,
+            Site = evaluation.Site,
             Binder = function,
             Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
             Receiver = evaluation.Target.Receiver,
+            ReceiverPath = evaluation.Target.Receiver is null ? null : evaluation.Target.BasePath,
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.ExplicitCount),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount),
             Scope = evaluation.Scope,
@@ -32,7 +34,6 @@ public sealed partial class Binding
             Mapping = evaluation.MappingOf(candidate),
             Origins = evaluation.OriginsOf(candidate),
             Inputs = evaluation.InputsOf(candidate),
-            RequirementContract = evaluation.RequirementContractOf(candidate),
             Kept = evaluation.Inferences.AsSpan(candidate, 1),
         };
     }
@@ -123,6 +124,7 @@ public sealed partial class Binding
     {
         internal Binding Binding;
         internal InvocationKoto Call;
+        internal QuerySite Site; // A candidate's (CallEvaluation.Site): where its applicability is asked (Prove); default for every other solution.
         internal Koto Binder;
         // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf), a Case construction's (its
         // Case's), a property's accessor (PropertyCalls) or a value solve's function binder (ResultPremises); default for a value
@@ -130,6 +132,7 @@ public sealed partial class Binding
         internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal Koto? Receiver; // A candidate's call's receiver (CallEvaluation.Target), Solution's view; null for every other solution.
+        internal BoundMemberPath? ReceiverPath; // Its base path to the declaring Type; null for none and for a call without a receiver.
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
         internal FixedSlots Fixed;
@@ -142,7 +145,6 @@ public sealed partial class Binding
         internal ReadOnlySpan<int> Mapping;
         internal Span<BoundOrigin> Origins;
         internal Span<BoundOrigin> Inputs;
-        internal BindingSymbol? RequirementContract; // A named call's candidate's (CallEvaluation.RequirementContractOf); its trial runs under it.
         internal bool FixedConstruction;
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
@@ -275,8 +277,7 @@ public sealed partial class Binding
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
         // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound.
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }) is { } t
-                ? this.Binding.ContractType(t, this.Scope) : null;
+            => this.Binding.DeclaredImage(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }, this.Scope);
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
@@ -579,7 +580,7 @@ public sealed partial class Binding
             var function = this.Function;
             var constructor = function.IsConstructor;
             var arguments = constructor ? this.Types[..CallSlotCount(function)] : slots;
-            binding.BeginProof(this.Call); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
+            binding.BeginProof(this.Site); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).
@@ -592,8 +593,8 @@ public sealed partial class Binding
             };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
-            // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract), true);
+            // The trial's alone until R7-C2 (b) (PLAN G375).
+            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);

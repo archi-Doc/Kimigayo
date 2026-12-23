@@ -1031,7 +1031,7 @@ public sealed partial class Binding
             {
                 var (longer, shorter, substitute, (condition, fixedBinders)) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
-                    (upper is null || this.Candidateless(upper, this.formingBody) || !Outlives(stored, upper, condition, fixedBinders)))
+                    (upper is null || this.Candidateless(upper, this.formingBody, null) || !Outlives(stored, upper, condition, fixedBinders)))
                 {
                     folds |= !(condition | fixedBinders).IsNone && !CaseOpened(variable);
                     upper = !(condition | fixedBinders).IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, former);

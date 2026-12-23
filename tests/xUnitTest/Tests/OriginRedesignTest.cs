@@ -240,8 +240,8 @@ public class OriginRedesignTest
     // body row on it is judged, never the located limit: a `when` block's member, a local from it and an annotated local; a finite
     // Origin never flows into it, and an `outlives` clause is its premise, while storage still hides it. A uniq parameter over it is
     // valid. Pins: a set inside a Constraint's Callable input stays unbound
-    // (Nested signatures), and a call proving a Constraint over it, one that every choice satisfies with a static argument included,
-    // stays UnprovenConstraint_Kd (the call-site gap, STATUS).
+    // (Nested signatures), and a call proving a Constraint over it stays UnprovenConstraint_Kd (the call-site gap, STATUS), but one that
+    // holds whatever the set is.
     [Theory]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return 0\nfunc g<U>(u: ref/U) -> i32\n    U is Source\n    U.(Source).Item is (Cursor{m}).Item\n    return f(u)", "UnprovenConstraint_Kd")]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return 0\nfunc g(a: ref/i32) -> i32\n    let c = Cursor.init(a)\n    let x = f(c@ref)\n    return f(c@ref)", "UnprovenConstraint_Kd UnprovenConstraint_Kd")]

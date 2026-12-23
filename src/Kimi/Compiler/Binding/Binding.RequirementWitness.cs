@@ -17,6 +17,8 @@ namespace Kimi.Compiler;
 //   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
 //   definition's EffectPremises for a Self with an abstract part. The use proves the conformance (RequirementPremise) and the core proves it
 //   no second time: a Self with no abstract part may name an Origin of its use, which no later scope reads (WitnessPath).
+// - Beside it: what a form of syntax takes from the conformance it selected, before any proof (ConformancePathAt): the member it maps a
+//   requirement to (ConformanceMember) and its binding of the Contract's associated Type (ConformanceBinding).
 // - Prohibitions: no member lookup, CallPlan, Origin translation, receiver projection, bridge or diagnostic; no written state beyond
 //   interning, proof caches and instance storage preparation.
 public sealed partial class Binding
@@ -88,10 +90,12 @@ public sealed partial class Binding
         => basePath is not null && receives && requirementReceiver is not { Semantics: SemanticsKind.Ref };
 
     // SPEC 8.6.4, 13.4.1: the premise a requirement call rests on, that its Self conforms to the Contract reference the call selected: a
-    // composite comparison's by its parts (ComparisonProof), any other's as one proposition. `judged` is that proposition, or by parts the
-    // one that the answer first failed on (null: none). An operator asks it first when it is bound, to know whether it applies
-    // (OperatorRequirement, ComparisonApplicability); a requirement call on a Self that is not abstract is judged by it at Final
-    // (CheckCallObligation), when each bound of a body's region is known: that is the proof that the call's instances rest on (WitnessPath).
+    // composite comparison's by its parts (ComparisonProof), any other's as one proposition; and the premise of an index, whose call
+    // names a conformance's member (SPEC 4.7.1; ConformanceMember; PLAN G2927). `judged` is that proposition, or by parts the one that the
+    // answer first failed on (null: none). An operator asks it first when it is bound, to know whether it applies (OperatorRequirement,
+    // ComparisonApplicability); a call that rests on a conformance of a Self that is not abstract is judged by it at Final
+    // (CheckCallObligation, CallPlan.Rests), when each bound of a body's region is known: that is the proof that the call's instances rest
+    // on (WitnessPath).
     // An abstract Self has no evidence but a premise (8.2.3), which the call's binding read, and its caller forwards the call (8.15).
     private ConstraintProof RequirementPremise(BoundType self, BindingSymbol contract, bool byParts, BindingScope scope, QuerySite site, out BoundConstraint? judged)
     {
@@ -122,7 +126,7 @@ public sealed partial class Binding
     // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
     private BoundConformancePath? WitnessPath(BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
-        if (this.SelectConformance(self, contract, scope, site, out _) is not { Invalid: false } identity)
+        if (this.SelectConformance(self, contract.Type!, scope, site, out _) is not { Invalid: false } identity)
         {
             return null;
         }
@@ -139,6 +143,41 @@ public sealed partial class Binding
         }
 
         return null;
+    }
+
+    // SPEC 8.8.2, 8.9.2: the path of `conformance` that a form of syntax reads at `self`, as the path that declares it and the Type of `self`
+    // that declares it (DeclaredPathAt). Of several the first whose conditions `self` does not refute stands for those that may meet, which
+    // agree (VerifyConformanceAgreement), else the last. An inherited path that fails at the derived Type owes no agreement; no use reads it
+    // beside a path of the Type's own, since those are registered first. It proves nothing: the use proves the conformance at Final, that
+    // condition included (RequirementPremise, CallPlan.Rests). No Type where the declaring one does not form.
+    private (BoundConformancePath Path, BoundType? Type) ConformancePathAt(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site)
+    {
+        var paths = this.impls.PathsOf(conformance);
+        var p = 0;
+        while (p < paths.Count - 1 && this.ProveConformanceConditions(paths[p], self, scope, site) == ConstraintProof.Refuted)
+        {
+            p++;
+        }
+
+        return this.DeclaredPathAt(paths[p], self) is var (path, type) ? (path, type) : (paths[p], null);
+    }
+
+    // SPEC 4.7.1 step 3, 8.6.1: the member `conformance` maps a function requirement of its Contract to (IdentifyRequirement), for a form of
+    // syntax that calls it on `self`; none where no one member is identified, which is the record of `path`, the one read.
+    private MemberSelection ConformanceMember(BoundConformance conformance, BindingSymbol requirement, BoundType self, BindingScope scope, QuerySite site, out BoundConformancePath path)
+    {
+        (path, var type) = this.ConformancePathAt(conformance, self, scope, site);
+        return type is not null && this.IdentifyRequirement(path, new(requirement, path.Contract)) is { State: RequirementMatchState.Unique, Member: { } member }
+            ? this.InheritedWitnessSelection(self, member) : default;
+    }
+
+    // SPEC 4.7.1, 8.5.5: the binding of its Contract's one associated Type that `conformance` gives at `self`, which a member's own result may
+    // refine; none where it has no Type, which is the record of `path`, the one read.
+    private BoundType? ConformanceBinding(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site, out BoundConformancePath path)
+    {
+        (path, var type) = this.ConformancePathAt(conformance, self, scope, site);
+        return type is not null && this.FormedBinding(path, path.Contract.Contract!.AssociatedStorage[0]) is { } binding && this.StoredType(binding, type) is { } stored
+            ? this.ContractType(stored, scope) : null;
     }
 
     // SPEC 11.9.2: the verified operation a conformance maps a Property requirement's accessor to, and the instance of the Type that

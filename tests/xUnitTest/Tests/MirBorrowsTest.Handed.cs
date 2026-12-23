@@ -402,11 +402,19 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + "    let s = o@follow + w@follow\n    c@follow = [1, 2, 3, 4]\n    return s\npublic func main() => ()\n"));
     }
 
-    // SPEC 8.6.1, 8.6.3, 15.6.4 (PLAN G2676; 91 for 7 before): the record holds what the evidence for the requirement's own clause owes too, which
-    // each call of it proves and on which a Type of its signature rests: Shelf<B> needs `B is Keeper`, and Pair{t} is Keeper owes `a outlives
-    // b`, by which Hx's member gives e at R, so what `use` writes keeps c's Loan. A clause about the requirement's own Type parameter beside
-    // it, alone or with B, takes nothing from it.
+    // SPEC 8.6.1, 8.6.3, 15.6.4 (PLAN G2676; `slotuse/f5/joint/{rv2/p/{rr-req,req-*},w4/p/b1-*}-i`, 91 for 7 before): the record holds what the evidence for
+    // the requirement's own clause owes too, which each call of it proves and the comparison of its implementation assumes, by the clause or by
+    // the Types that rest on it. Pair{t} is Keeper owes `a outlives b`, by which Hx's member gives e at R, so what `use` writes keeps c's
+    // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it. So it does where a Type of the
+    // signature rests on the clause: Shelf<B> needs `B is Keeper`.
     [Theory]
+    [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look(e@move)")]
+    [InlineData("func put(self: ref/Self, s: uniq/R, e: E)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @B) => s@follow = e", "x.put(s, e@move)")]
+    [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "inner(x, s, e@move, m@move)")]
+    [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "let f = X.look\n    s@follow = f(x, e@move)")]
+    [InlineData("func look<Q>(self: ref/Self, e: E) -> R\n        B is Keeper\n        Q is Mark", "look<Q>(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look<Mk>(e@move)")]
+    [InlineData("func look<Q>(self: ref/Self, e: E) -> R\n        B is Keeper\n        Q is Of<B>", "look<Q>(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look<Zed<B>>(e@move)")]
+    [InlineData("func look<Q>(self: ref/Self, e: E) -> R\n        B is Keeper\n        B is Of<Q>", "look<Q>(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look<i32>(e@move)")]
     [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look(e@move, .None)")]
     [InlineData("func put(self: ref/Self, s: uniq/R, e: E, q: Option<Shelf<B>>)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @A, q: Option<Shelf<Pair{u}>>)@O        s@follow = e", "x.put(s, e@move, .None)")]
     [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "inner(x, s, e@move, m@move)")]
@@ -420,7 +428,7 @@ public sealed partial class MirBorrowsTest
         foreach (var heir in new[] { false, true })
         {
             var use = "<X, E, B, R>(x: ref/X, s: uniq/R, e: E, m: Option<B>)\n    B is Keeper\n    B is Of<i32>\n    X is Ho<E, B, R>\n    ";
-            var relay = call.StartsWith("inner", StringComparison.Ordinal) ? $"func inner{use}s@follow = x.look(e@move, .None)\n" : string.Empty;
+            var relay = call.StartsWith("inner", StringComparison.Ordinal) ? $"func inner{use}s@follow = x.look(e@move{(requirement.Contains("q: ", StringComparison.Ordinal) ? ", .None" : string.Empty)})\n" : string.Empty;
             var source = ("contract Mark\ncontract Of<Z>\ncontract Keeper\n    associate Kept\nstruct Mk\n    Self is Mark\nstruct Zed<T>\n    Self is Of<T>\nstruct Pair {a, b}\n    Self is Of<i32>\n    Self is Keeper\n    associate Kept is ref/(@A) during b\n    public init() => ()\n" +
                 $"struct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\ncontract Ho<E, B, R>\n    {requirement}\n" +
                 $"{(heir ? "open struct H0" : "struct Hx")} {{a, b}}\n    Self is Ho<@A, Pair{{t}}, @B>\n    origin t.a == a\n    origin t.b == b\n    public init() => ()\n    public func {member}\n" +
@@ -574,6 +582,17 @@ public sealed partial class MirBorrowsTest
             var (work, closes) = (c.Binding.EvidencePathWork - use, c.Binding.EvidenceCloseWork - compared);
             output.WriteLine($"{by}, n {n}: {use} paths read by the uses, {work} by the keys, {closes} closures");
             Assert.InRange(work, 1, 24 * n);
+            if (by == "Mw")
+            {
+                // Each of the 2 (n + 1) columns, five paths a reading, is read once to find the circle, and with each of them held in turn all are read once (PLAN G2676, G3021); two more
+                // are read outside it.
+                Assert.Equal((20 * (n + 1) * (n + 1)) + (10 * (n + 1)) + 2, use);
+            }
+            else
+            {
+                Assert.InRange(use, 1, 20 * (n + 1) * (n + 1));
+            }
+
             Assert.InRange(closes, 0, 48 * n);
             if (n == 6)
             {

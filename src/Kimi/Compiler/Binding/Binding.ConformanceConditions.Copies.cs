@@ -101,7 +101,7 @@ public sealed partial class Binding
         if (TryPairLayer(type, out var pair, out _))
         {
             var owner = new PairCase(pair.Symbol!, SemanticsKind.Owner);
-            var use = new UseScope(at.Read);
+            var use = new UseScope(at.Use);
             if (this.OwnerCase(type, ref use, at.Comparison) is { } cases && (cases != BorrowPattern.All || !at.Given) && this.CaseType(type, new(in owner)) is var value &&
                 !(TryPairLayer(value, out var rest, out _) && ReferenceEquals(rest.Symbol, pair.Symbol)))
             {
@@ -147,7 +147,7 @@ public sealed partial class Binding
         {
             if (copied is { StoresOrigin: true })
             {
-                this.evidenceParts.Add((path, path.Type.Declaration!, path.Declaration, copied, this.Proposition(copied, this.Library.Copy), null));
+                this.evidenceParts.Add((path, path.Type.Declaration!, path.Declaration, copied, this.Proposition(copied, this.Library.Copy), null, null));
             }
         }
     }
