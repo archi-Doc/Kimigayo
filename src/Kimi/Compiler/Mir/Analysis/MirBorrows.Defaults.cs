@@ -129,7 +129,7 @@ internal sealed partial class MirBorrows
 
     // R26-borrow's place (SPEC 7.2.3: a default that stores a value carrying an inspection Loan into storage the body does not own, "by
     // a write, or by a call or destruction that may store it there", is invalid "with the error at that operation"): in the checks
-    // replay of a template view, the slot-rooted Loans a location's E stores hold (MirBorrows.Flow's eStores: a write's Store, a call's or
+    // replay of a template view, the slot-rooted Loans a location's E stores hold (MirBorrows.Carrying's eStores: a write's Store, a call's or
     // a destruction's Keep), once per Loan; the verdict stays the Returns' (DefaultBorrows).
     private void DefaultStores(int location)
     {
