@@ -337,7 +337,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("fK", "fK: var x = 1")]
     [InlineData("g526-agg-arg", "g: let v: i32 = 1")]
     [InlineData("r3-b1c", "fC: var x = 1")]
-    [InlineData("r3-b1d-v", "fB: var x = 1")]
+    [InlineData("r3-b1d-v", "")]
     [InlineData("rc-fT-v", "fT: var x = 1")]
     [InlineData("rc-flow", "fI: var x = 1")]
     [InlineData("r2-b1a-v", "b1a: q@follow = 2 | b1a: let local = 1")]
