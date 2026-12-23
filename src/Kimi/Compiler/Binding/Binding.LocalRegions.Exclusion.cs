@@ -411,9 +411,11 @@ public sealed partial class Binding
         return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
-    // The entries of the value of `region` as its row records them, before what each gives it is read (ValueSources): a published value's, else a call's region's sources.
+    // The entries of the value of `region` as its row records them, before what each gives it is read (ValueSources): a published value's, else a call's region's sources,
+    // which are none for one that a declaration found without a candidate (LocalRegion.GivesNothing): each is a later use's (15.4.4).
     private ReadOnlySpan<RegionEntry> RecordedValue(BoundOrigin region)
-        => this.Region(region) is { Published.IsEmpty: false } row ? row.Published : this.SourcesAreValue(region) ? this.LocalRegionSources(region) : [];
+        => this.Region(region) is { Published.IsEmpty: false } row ? row.Published
+            : this.SourcesAreValue(region) && this.Region(region) is not { GivesNothing: true } ? this.LocalRegionSources(region) : [];
 
     // SourcesValue's entries, in whatever case each stands: what the value of `origin` is the meet of, else what its values may hold.
     private ReadOnlySpan<RegionEntry> SourceEntries(BoundOrigin origin)
@@ -837,8 +839,9 @@ public sealed partial class Binding
     // its own row in turn, to a fixed or finite Origin or to `static`; this does not depend on the variable that it bounds"): whether the ordinary bounds of
     // `region`'s own row on the side asked, present in the case whose borrows are `borrows`, give it one: the one answer, for both sides, for every reader,
     // the least fixed point over the rows. A region that a declaration has fixed has the candidate of its published value alone, whatever a later use adds
-    // (15.4.4). The binders that the walk met (ReachWalk.Binders) are all that "no" depends on. A row of the region table (reachRows), read and written as each
-    // is (TableHolds); the walk goes on from the questions asked before at the key.
+    // (15.4.4), and a call's region that such a value names without a candidate has none (LocalRegion.GivesNothing). The binders that the walk met
+    // (ReachWalk.Binders) are all that "no" depends on. A row of the region table (reachRows), read and written as each is (TableHolds); the walk goes on from
+    // the questions asked before at the key.
     private bool HasCandidateBy(BoundOrigin region, bool lowers, BorrowPattern borrows)
     {
         this.KeepTable();
@@ -850,7 +853,7 @@ public sealed partial class Binding
         }
 
         var (question, row) = (this.OpenQuestion(), this.Region(region)!);
-        if (!row.Published.IsEmpty || (SlotRegion(region) && !VarRegion(region) && row.FixedBy == RegionFixing.Declaration))
+        if (!row.Published.IsEmpty || row.GivesNothing || (SlotRegion(region) && !VarRegion(region) && row.FixedBy == RegionFixing.Declaration))
         {
             this.Meets(this.reachExists, question, region, false, borrows, region.Body);
         }

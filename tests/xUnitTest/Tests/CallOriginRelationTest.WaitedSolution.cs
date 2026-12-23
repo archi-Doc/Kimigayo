@@ -882,6 +882,12 @@ public partial class CallOriginRelationTest
     [InlineData("loan-i", LendTwo + "    _ = v0@move\n    return t.n\n", "", "ComparisonLoanConflict_Kd: _ = v0@move")]
     [InlineData("loan-case-v", LendCase + "    let n = t.n\n    _ = v0@move\n    return n\n", "", "")]
     [InlineData("loan-case-i", LendCase + "    _ = v0@move\n    return t.n\n", "", "ComparisonLoanConflict_Kd: _ = v0@move")]
+    // A Callable reads a region as its value in the case, and its premises as the region: y0 where s is a borrow, p.s where not (SPEC 15.6.4 step 3).
+    [InlineData("callable-v", Takes + "func c2<s2/U>(e: C during m, v: Option<(s2/U during m) -> i32>) -> Option<ref/i32 during m>\n    s2 is owner or ref\n    return .None\nfunc f<s/T>(a: C{p}, v0: Option<(s/T during y0) -> i32>, o0: ref/i32 during y0, w: ref/i32) -> i32\n    s is owner or ref\n    origin y0 outlives p.s\n#    let r = c2(a@move, v0@move)\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "    origin p.s outlives w\n", "")]
+    [InlineData("callable-i", Takes + "func c2<s2/U>(e: C during m, v: Option<(s2/U during m) -> i32>) -> Option<ref/i32 during m>\n    s2 is owner or ref\n    return .None\nfunc f<s/T>(a: C{p}, v0: Option<(s/T during y0) -> i32>, o0: ref/i32 during y0, w: ref/i32) -> i32\n    s is owner or ref\n    origin y0 outlives p.s\n#    let r = c2(a@move, v0@move)\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "    origin y0 outlives w\n", "UnprovenOriginRelation_Kd: let m0: Option<ref/i32 during w> = r")]
+    // A part that waits is bound at the call's region n, which is p.s then too.
+    [InlineData("bound-at-v", Takes + "func ch(e: C during m, v: Option<(ref/i32 during n) -> i32>) -> Option<ref/i32 during n>\n    origin n outlives m\n    return .None\nfunc f(a: C{p}, w: ref/i32) -> i32\n#    let r = ch(a@move, .None)\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "    origin p.s outlives w\n", "")]
+    [InlineData("bound-at-i", Takes + "func ch(e: C during m, v: Option<(ref/i32 during n) -> i32>) -> Option<ref/i32 during n>\n    origin n outlives m\n    return .None\nfunc f(a: C{p}, w: ref/i32) -> i32\n#    let r = ch(a@move, .None)\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m0: Option<ref/i32 during w> = r")]
     public void ACallsRegionIsSolvedInEachCaseAlone(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 
