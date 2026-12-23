@@ -324,7 +324,7 @@ public sealed partial class Binding
     // at covariant positions alone, the region is open with no recorded upper bound, or fixed at its call with bounds that reach nothing,
     // each end a shared raw borrow's anchor its own declaration forms (CompleteMeet's "no candidate"), so no later use bounds it (below). **None yet**
     // (false): an open region at an invariant or a contravariant position, which later uses bound, or with a recorded upper bound; and a
-    // region fixed at its call whose bounds are not complete, a raw borrow of another declaration among them (O-798 (1)): a reader takes the
+    // region fixed at its call whose bounds are not complete, an exclusive raw borrow of another declaration among them: a reader takes the
     // safe answer, undecided. The answer is a function of final rows (no bound is recorded after the call), so it is read, not stored.
     // No candidate: its binder node is bound and its bound Type names the
     // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound or is so fixed. The binder node is the call
