@@ -5014,7 +5014,7 @@ public sealed partial class Binding
     // candidate"), 15.4.4: whether `value`, the bounds of `region` as its declaration reads them, reaches an Origin. A call's open region,
     // whose bounds are its call's, complete before the declaration publishes (R7-M170, R7-M278), and a region of the same declaration not
     // fixed yet are followed through the Origins recorded to outlive them (no such bound names an Origin that the initializer omitted,
-    // NamesReplaced), and one that a waiting input bounds from below (its Row, TakeLowerBounds) through those; any other atom is reached: an Origin fixed in the body, a Borrow's, a
+    // NamesReplaced), and one that a waiting input bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's, a
     // raw one's anchor too, another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its
     // body's to complete, PLAN G1526 P2b), one written before the declaration, so an earlier local's (a `let` Pattern binding or for slot
     // stores its construct's regions, FormBindingTypes), and so is the value of a region published already, whose own declaration
@@ -6515,11 +6515,13 @@ public sealed partial class Binding
         foreach (var input in inputs)
         {
             this.FixCallRegions(call, input.ParameterType);
+            this.LowerBoundRows(call, input.ParameterType);
         }
 
         foreach (var input in defaults)
         {
             this.FixCallRegions(call, input.ParameterType);
+            this.LowerBoundRows(call, input.ParameterType);
         }
 
         var regions = this.CallRegionsFixedIn(this.formingBody);
@@ -6686,23 +6688,36 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): an
-    // open `region` of `call` that no relation of the call bounds from above, and that `type`, the call's result or an input, names at contravariant
-    // positions alone, or at an invariant one where a relation bounds it from below, has the contravariant row: ValueReaches and the existence walk
-    // read its lower bounds, and with none it gives nothing (CallRegionComplete). Its call fixes it at that row's candidate (15.6.4 step 3), "a lower
-    // bound proven to outlive every other lower bound" (StrongestEnd), once each is complete in every case: fixed or finite in the body, or giving
-    // nothing for good (Giving). That Origin then bounds it from above too, so FixCallRegions fixes and publishes it as a region bounded from above.
+    // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): an open
+    // region of `call` that a relation of the call bounds from below alone, and that `input` names at a contravariant position, has
+    // the contravariant row, by which ValueReaches reads its Targets. A lower bound that a result or a clause gives makes none.
+    private void LowerBoundRows(Koto call, BoundType? input)
+    {
+        foreach (var node in input is null ? [] : this.SummaryOf(input).Nodes)
+        {
+            if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && this.Region(node) is { Parents.Count: 0, Targets.Count: not 0 } &&
+                this.OccurrenceVariance(input!, node, null, this) is OriginVariance.Contravariant or OriginVariance.Invariant)
+            {
+                this.JoinRow(node, RegionRow.Of(OriginVariance.Contravariant));
+            }
+        }
+    }
+
+    // SPEC 15.3.6 ("else its lower bounds for the contravariant candidate"), 15.6.4 step 3: an open `region` of `call` that no relation of the call bounds
+    // from above, itself or as an operand of a meet, and that `type`, the call's result or an input, names at contravariant positions alone, or at an
+    // invariant one where a relation bounds it from below. With no lower bound it gives nothing (CallRegionComplete), whatever bounds it later. Else its call
+    // fixes it at "a lower bound proven to outlive every other lower bound" (StrongestEnd), once each is complete in every case: fixed or finite in the body,
+    // or giving nothing for good (Giving). That Origin then bounds it from above too, so FixCallRegions fixes and publishes it as a region bounded from above.
     // A region that the result alone names has no candidate of its own there; what is read through it stands above it and reaches the same Origin.
     private void TakeLowerBounds(BoundOrigin region, BoundType type, Koto call)
     {
         var row = this.Region(region);
-        if (row is { Parents.Count: not 0 } || (this.OccurrenceVariance(type, region, null, this) is var at &&
+        if (row is { Parents.Count: not 0 } or { MeetParents.Count: not 0 } || (this.OccurrenceVariance(type, region, null, this) is var at &&
             at != OriginVariance.Contravariant && (at != OriginVariance.Invariant || row is not { BelowCount: not 0 })))
         {
             return;
         }
 
-        this.JoinRow(region, RegionRow.Of(OriginVariance.Contravariant));
         var body = BodyOwner(call);
         for (var i = 0; i < row?.BelowCount; i++)
         {
@@ -6713,7 +6728,13 @@ public sealed partial class Binding
             }
         }
 
-        if (this.StrongestEnd(region, body, BorrowPattern.None).Read is { } value && FixedIn(value, region.Body))
+        var value = row is { BelowCount: not 0 } ? this.StrongestEnd(region, body, BorrowPattern.None).Read : null;
+        if (row is not { BelowCount: not 0 } || (value is not null && FixedIn(value, region.Body)))
+        {
+            this.JoinRow(region, RegionRow.Of(OriginVariance.Contravariant));
+        }
+
+        if (value is not null && FixedIn(value, region.Body))
         {
             this.RecordRegionBound(value, region, call, BorrowPattern.None, this.formingBody, false);
         }
@@ -6955,7 +6976,7 @@ public sealed partial class Binding
         // Every lower bound of the region, Targets then MeetTargets (Below): the one read of a walk that takes both (PLAN G2199).
         internal int BelowCount => this.Targets.Count + (this.MeetTargets?.Count ?? 0);
 
-        internal RegionRow Row { get; set; } // a call's region: contravariant where a lower bound alone gives its candidate (TakeLowerBounds)
+        internal RegionRow Row { get; set; } // a call's region: contravariant where a lower bound alone gives its candidate (LowerBoundRows, TakeLowerBounds)
 
         internal List<RegionEntry> Sources { get; } = new();
 
