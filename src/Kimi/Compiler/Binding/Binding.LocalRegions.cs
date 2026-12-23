@@ -4948,9 +4948,13 @@ public sealed partial class Binding
         var start = into.Count;
         foreach (var other in values)
         {
-            if (!ReferenceEquals(this.Meet(entry.Origin, other.Origin), entry.Origin))
+            for (var k = 0; k < (other.Origin.Kind == OriginKind.Intersection ? other.Origin.Operands.Count : 1); k++)
             {
-                this.PresentCases(other, body, into);
+                var atom = other.Origin.Kind == OriginKind.Intersection ? other.Origin.Operands[k] : other.Origin; // one of a meet may stand beside its own value alone
+                if (!ReferenceEquals(this.Meet(entry.Origin, atom), entry.Origin))
+                {
+                    this.PresentCases(other with { Origin = atom }, body, into);
+                }
             }
         }
 
