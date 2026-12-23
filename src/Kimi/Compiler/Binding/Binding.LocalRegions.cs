@@ -388,6 +388,13 @@ public sealed partial class Binding
                 if (!ReferenceEquals(current, origin) && (EnclosingAtom(current, origin.Body) || this.ReachedRegion(current, condition, origin)))
                 {
                     MergeEntry(region, region.Sources, item); // SPEC 15.6.5, 15.3.6: fixed in the region's own body, or reached, so a source there, never followed.
+
+                    // SPEC 15.3.6, 8.15.2 (PLAN G3167): in the further cases where a reached slot has a value, that value is the source.
+                    foreach (var entry in !EnclosingAtom(current, origin.Body) && this.Region(current) is { Exact.IsNone: true } cased && CasedValue(cased) ? cased.Published : [])
+                    {
+                        this.FollowUnder(item, entry, this.sourceWork);
+                    }
+
                     continue;
                 }
 
