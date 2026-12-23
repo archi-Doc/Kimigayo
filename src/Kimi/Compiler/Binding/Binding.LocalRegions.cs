@@ -2640,7 +2640,7 @@ public sealed partial class Binding
     // being bound, that is the forming body is neither its body nor evaluated or declared in it (a Closure's body, bound at its literal, or
     // a named function's: the EvaluatingBody chain, R7-O3 O3-A), or its body is a Closure whose binding has ended
     // (BoundClosure.Classified; its publication's fit re-enters it), or it is a call's region that its call completed (R1-a:
-    // CallRegionComplete, Binding.OpenOrigins), or a `let` region its declaration fixed, with a candidate in every case, in some or in none (SPEC
+    // CallRegionComplete, Binding.OpenOrigins; a value that names a `var`'s region is complete with its body), or a `let` region its declaration fixed, with a candidate in every case, in some or in none (SPEC
     // 15.4.4; FixedWithNoCandidate). The one gate of a candidate's Binding-time reading: RegionValue, ValueIn's deferral fact,
     // SolvedStatic and the erasure's Final class (RegionLeaf) read it, and OutlivesCycles (ReadThrough), which reads a `var` region
     // without an answer as an atom: so a `let` declaration's close at the declaration (FixDeclaredRegions) reads a `var` region of its own
@@ -5246,7 +5246,8 @@ public sealed partial class Binding
     // completion times; O-799 (P)): one reading-cycle pass over their waiting regions and local inputs. At a declaration it is that
     // declaration's alone; at its body's end (CompletePendingCloses) every waiting one of the body's, so a reading cycle through a `var`
     // region and a later declaration is read in no order. A reading set whose values need an answer that has not formed (Unanswered) waits
-    // (HoldWaiting) and stays in pendingCloses; any other is published (FixWaiting) and leaves it. It is not reentrant: ReadThrough and
+    // (HoldWaiting) and stays in pendingCloses; any other is published (FixWaiting) and leaves it. It writes nothing into a call's value: an entry that
+    // names a `var`'s region keeps the name, whose own candidate a reader reads in turn from the body's end on. It is not reentrant: ReadThrough and
     // Waiting read the per-close table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun).
     private void ClosePending(int start)
     {
@@ -6150,6 +6151,7 @@ public sealed partial class Binding
     // that the row reads as its value hands the bound on to that value's entries, each in its own cases (HandBound; the bound stays on the slot too, which has the
     // cases without an entry): one of the use's body (PublishedValueIn), but for one that a comparison keeps as the slot (EqualValue).
     // One whose value is a meet in every case gives the row that meet, and the bound its operands (RecordOperands); a meet that the relation names itself (`named`, the end as formed) does not.
+    // So a `var`'s region that a call's value names takes each later bound of the slot, in the cases where the slot is that region alone.
     private void RecordRowParent(in BindingObligation row, RegionBound bound, BoundOrigin target, BoundOrigin named)
     {
         this.RecordRegionParent(bound, target, row.Body);
@@ -6454,7 +6456,8 @@ public sealed partial class Binding
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
     // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
     // RecordLocalRegionBound, RecordRegionBound's Solved). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
-    // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A region a
+    // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A value may name a region of
+    // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
     private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
@@ -6809,6 +6812,11 @@ public sealed partial class Binding
         // region that waits: it has no candidate, for good. PublishRegionValue writes it; the existence walk ends there (Meets). Reset with Published.
         internal bool GivesNothing { get; set; }
 
+        // SPEC 15.3.6, 15.6.4 step 3 ("with each region that value names read in turn"), 8.15.2: for a region fixed at its call, whether a later statement of the body can
+        // still change what its value gives: an entry names an Origin that is not settled (Settled), a `var`'s region, or a case has no entry as its value is not known yet
+        // (one without a candidate for good has none either). Such a value is complete with its body. Written with Published by a call's publication, read by CallRegionComplete, reset with Published.
+        internal bool Unsettled { get; set; }
+
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
         // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which a body carries the region
         // or a proof reads it, in turn included (MarkTaken; a proof's own regions from its judgment on, Take). Read by A5 (ReadsShorter).
@@ -6818,7 +6826,7 @@ public sealed partial class Binding
         // and OneValueInEveryCase by `every`, the numbers that can move it (MovingCases), for one entry with no Condition alone (Value).
         internal void Publish(ReadOnlySpan<RegionEntry> value, BorrowPattern every)
         {
-            (this.Exact, this.GivesNothing) = (BorrowPattern.None, false);
+            (this.Exact, this.GivesNothing, this.Unsettled) = (BorrowPattern.None, false, false);
             foreach (var entry in value)
             {
                 this.Exact |= entry.Cases.Absent.IsNone ? BorrowPattern.None : entry.Cases.Numbers;

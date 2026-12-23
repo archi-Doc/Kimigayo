@@ -276,6 +276,13 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string Use1 = "func use1(y: ref/i32) -> i32 => 0\n";
 
+    // A caller over G5 whose `var` b leaves for e, n over m alone (ALaterBoundOfACallsValueIsOneOfTheVarItNamesAloneInACase).
+    private const string CasedB = G5 + Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n    origin n outlives m\n";
+
+    private const string LaterCall = "    var b = p\n    let t = g5<s/i32>(.Some(b), z@move)\n    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n";
+
+    private const string GivesB = "let c = func [b] () -> ref/i32 during e => b";
+
     private const string CallG5 = Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n";
 
     private const string NeedsT = "    let h: (ref/i32 during t) -> i32 = use1\n    return h(n)\n";

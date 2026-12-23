@@ -186,7 +186,8 @@ public partial class CallOriginRelationTest
     // SPEC 15.3.6, 10.1, 10.5, 8.3.3 (PLAN G2331): one Type has one answer whatever expression forms it. The region of the `var` v, itself, through
     // `id` and through a call's region over it, is `static` by the bounds recorded so far, so each of these selections, conversions and copies is
     // made; and it is judged again once the body is bound, so a later `v = b` (b1 not proven `static`) refuses it at its own place: at the end,
-    // on one path, in a loop before it in the run, and after a Closure captured v. Each is valid where that line stores p again.
+    // on one path, in a loop before it in the run, and after a Closure captured v. Each is valid where that line stores p again. One spelling's region is v's
+    // in one Semantics case alone, and lies beside a, which outlives `static`, in the other; an erased Closure holds its function's Type arguments too (7.7.4), so it is not asked there.
     [Theory]
     [InlineData("fixed-signature", "    let f: (ref/i32 during #) -> i32 = need<ref/i32 during #>", "UnprovenConstraint_Kd")]
     [InlineData("written-argument", "    let z = on(#, need<ref/i32 during #>)", "UnprovenConstraint_Kd")]
@@ -198,16 +199,20 @@ public partial class CallOriginRelationTest
         const string Head = "func id<T>(x: T) -> T => x@move\nfunc need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc on<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\n" +
             "func each<T, F>(t: T, f: F) -> i32\n    T is Owned\n    F is Callable<(T) -> T>\n    return 0\n" +
             "func run(g: () -> i32) -> i32 => g()\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
-            "func use(p: ref/i32 during static, b: ref/i32 during b1, c: bool)\n    var v = p\n";
-        foreach (var (region, let) in new[] { ("v", string.Empty), ("t", "    let t = id(v)\n"), ("t", "    let t = two(p, .Some(v))\n") })
+            "func g5<s2/U>(x: Option<ref/i32 during q>, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n";
+        const string Plain = "func use(p: ref/i32 during static, b: ref/i32 during b1, c: bool)\n    var v = p\n";
+        const string Cased = "func use<s/T>(p: ref/i32 during static, b: ref/i32 during b1, d0: s/i32 during a, c: bool)\n    s is owner or ref\n    origin a outlives static\n    var v = p\n";
+        const string InCases = "    let z0: Option<s/i32 during a> = .None\n    let t = g5<s/i32>(.Some(v), z0@move)\n";
+        (string, string, string)[] spellings = [("v", string.Empty, Plain), ("t", "    let t = id(v)\n", Plain), ("t", "    let t = two(p, .Some(v))\n", Plain), ("t", InCases, Cased)];
+        foreach (var (region, let, user) in form == "erased-argument" ? spellings[..3] : spellings)
         {
             var asked = let + use.Replace("#", region) + "\n";
             var line = asked.TrimEnd()[(asked.TrimEnd().LastIndexOf('\n') + 1)..].Trim();
             var indented = "    " + asked.TrimEnd().Replace("\n", "\n    ") + "\n";
             foreach (var later in new[] { asked + "    v = $\n", asked + "    if c\n        v = $\n", "    while c\n" + indented + "        v = $\n", "    let h = func [v] () -> i32 => v@follow\n" + asked + "    v = $\n" })
             {
-                CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + Head + later.Replace('$', 'b') + Main, code + ": " + line);
-                CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + Head + later.Replace('$', 'p') + Main, string.Empty);
+                CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + Head + user + later.Replace('$', 'b') + Main, code + ": " + line);
+                CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + Head + user + later.Replace('$', 'p') + Main, string.Empty);
             }
         }
     }
@@ -374,13 +379,14 @@ public partial class CallOriginRelationTest
     // SPEC 8.3.3, 10.4, 13.5.3, 4.7.1, 15.3.6 (PLAN G2331): v's bounds so far answer only a question that is asked again once the body is bound
     // (QuerySite.Owing). Each of these is asked once: the Copy of a temporary by a fill and by `@copy`, an exclusive index, a nested call tried
     // at an outer candidate's parameter, whose dropped clause would drop that candidate, and an inferred construction's second selection at its
-    // fixed Type (SPEC 10.8.1), whose dropped constructor would make the first the only one. None is accepted before a later `v = b`.
+    // fixed Type (SPEC 10.8.1), whose dropped constructor would make the first the only one. None is accepted before a later `v = b`, over v's region or
+    // over a call's value that is that region in one Semantics case alone.
     [Theory]
-    [InlineData("fill", "    let a = [2 of Cp<ref/i32 during v>.init(v)]\n", "InvalidConstraint_Kd: let a = [2 of Cp<ref/i32 during v>.init(v)]")]
-    [InlineData("copy", "    let a = Cp<ref/i32 during v>.init(v)@copy\n", "NonCopyOperand_Kd: let a = Cp<ref/i32 during v>.init(v)@copy")]
-    [InlineData("index", "    var o = Ix<ref/i32 during v>.init(v)\n    o[0] = 1\n", "SharedPathAccess_Kd: o[0] = 1")]
-    [InlineData("nested", "    let a = out(mk(v))\n", "AmbiguousBinding_Kd: let a = out(mk(v))")]
-    [InlineData("fixed-binding", "    let a = V.init(x, y, v)\n", "ConstructorSelectionChanged_Kd: let a = V.init(x, y, v)")]
+    [InlineData("fill", "    let a = [2 of Cp<ref/i32 during #>.init(#)]\n", "InvalidConstraint_Kd: let a = [2 of Cp<ref/i32 during #>.init(#)]")]
+    [InlineData("copy", "    let a = Cp<ref/i32 during #>.init(#)@copy\n", "NonCopyOperand_Kd: let a = Cp<ref/i32 during #>.init(#)@copy")]
+    [InlineData("index", "    var o = Ix<ref/i32 during #>.init(#)\n    o[0] = 1\n", "SharedPathAccess_Kd: o[0] = 1")]
+    [InlineData("nested", "    let a = out(mk(#))\n", "AmbiguousBinding_Kd: let a = out(mk(#))")]
+    [InlineData("fixed-binding", "    let a = V.init(x, y, #)\n", "ConstructorSelectionChanged_Kd: let a = V.init(x, y, #)")]
     public void AQuestionAskedOnceTakesNoAnswerByTheBoundsSoFar(string form, string use, string record)
     {
         const string Head = "struct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\n" +
@@ -391,8 +397,12 @@ public partial class CallOriginRelationTest
             "func mk<T>(t: T) -> A\n    T is not Owned\n    return A.init()\nfunc mk<T>(t: T, d: i32 = 0) -> B => B.init()\nfunc mk<T>(t: T, d: bool = true) -> C => C.init()\n" +
             "func out(x: A) -> i32 => 1\nfunc out(x: B) -> i32 => 2\n" +
             "struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: S)\n        S is not Owned\n        self.k = 1\n" +
-            "func use(p: ref/i32 during static, b: ref/i32 during b1, x: ref/(ref/i32 during w), y: ref/i32)\n    var v = p\n";
-        CompilationTestHelper.AssertRecordsAtLines(form, Head + use + "    v = b\n" + Main, record);
+            G5;
+        const string Inputs = "p: ref/i32 during static, b: ref/i32 during b1, x: ref/(ref/i32 during w), y: ref/i32";
+        foreach (var (region, user) in new[] { ("v", $"func use({Inputs})\n    var v = p\n"), ("t", $"func use<s/T>({Inputs}, z: s/i32 during a)\n    s is owner or ref\n    origin a outlives static\n    var v = p\n    let t = g5<s/i32>(.Some(v), z@move)\n") })
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}, {region}", Head + user + use.Replace("#", region) + "    v = b\n" + Main, record.Replace("#", region));
+        }
     }
 
     // SPEC 3.5, 13.5.3, 8.3.3 (PLAN G2331): the Copy of a Place by the same two forms and by a Consuming call is judged again by its acquisition.
@@ -530,4 +540,21 @@ public partial class CallOriginRelationTest
     [InlineData("inner-i", RingLow + "func f(hc: C{c}, wb: ref/i32 during b, wo: ref/i32 during o, k: Option<ref/i32 during r>) -> i32\n    origin b outlives c.s\n    origin o outlives r\n    let t = ring(hc@move, wb)\n    let u = two(t, wo)\n    let g: Option<ref/i32 during r> = .Some(u)\n    return 0\n", "", "UnprovenOriginRelation_Kd: let g: Option<ref/i32 during r> = .Some(u)")]
     public void ACallsRegionTakesTheSideOfItsPositionsInEachCase(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
+
+    // SPEC 15.3.6, 8.15.2: where the pair is no borrow, x0 stands at an invariant place and its one upper bound is the region of the `var` b0, which later statements bound: the call fixes no value
+    // there, and what reads t in that case reads x0's bounds. So a later source of b0 needs to outlive c.s.
+    [Theory]
+    [InlineData("later-source-v", "wq: ref/V during q, ", "    origin c.s outlives r\n    origin q outlives c.s\n", "    b0 = .Some(wq)\n", "")]
+    [InlineData("later-source-i", "wq: ref/V during q, ", "    origin c.s outlives r\n", "    b0 = .Some(wq)\n", "UnprovenOriginRelation_Kd: let t = pick(wa@move, e, hc@move) | ...")]
+    public void ACaseWhoseValueWaitsForTheBodyIsReadByItsBounds(string form, string input, string stated, string later, string records)
+    {
+        var program =
+            "struct V\n    public var n: i32\n    public init(n: i32) => self.n = n\n    drop => self.n = 91\nstruct C {s}\n    public let call: Option<(ref/V during s) -> i32>\n    public init() => self.call = .None\n" +
+            "func pick<s2/U>(wa: s2/U during x0, we: Option<ref/V during x0>, wd: C during x0) -> ref/V during x0\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+            "func newest(own: ref/V during q0, other: ref/V during q0) -> ref/V during q0 => own\n" +
+            $"func f<s/T>(wa: s/i32 during a, wb: ref/V during b, {input}wr: Option<ref/V during r>, hc: C{{c}}, k: Option<ref/(s/i32 during a) during c.s>, k2: Option<ref/(s/i32 during a) during r>) -> i32\n" +
+            $"    s is owner or ref\n    origin b outlives r\n{stated}    var b0: Option<ref/V> = .None\n    let e = b0\n    let t = pick(wa@move, e, hc@move)\n{later}    let best = newest(wb, t)\n" +
+            "    let u: Option<ref/V during r> = .Some(best)\n    return 0\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
 }

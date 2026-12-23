@@ -187,8 +187,8 @@ public sealed partial class Binding
                     var (region, entries, start) = (this.callNodes[node].Region, this.valueAtoms, this.valueAtoms.Count);
                     if (this.callNamed.Contains(node) == named && regions.Index[region] == pass)
                     {
-                        this.CallEntries(node, entries);
-                        this.PublishCallValue(region, entries, start);
+                        var waits = this.CallEntries(node, entries);
+                        this.PublishCallValue(region, entries, start, waits);
                     }
                 }
             }
@@ -202,13 +202,24 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
-    // body reads in its place, so an entry that names a region with a value is read through it (ValueEntries). Without an entry the row stays open.
-    private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start)
+    // body reads in its place, so an entry that names a region with a value is read through it (ValueEntries). An entry that names a `Pending` region of the body
+    // is left out, as that region has its value after this one (O-799 (P)): its cases are read by the region's bounds. Without an entry the row stays open.
+    // SPEC 15.3.6, 15.6.5: where a later relation can still change what an entry gives, or a case has none only because its value is not known yet (`waits`, CallEntries),
+    // the value is complete with its body (Unsettled), and what the call recorded on the region goes on to what the value names (HandBounds): from here on no reader
+    // comes to the region itself.
+    private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start, bool waits)
     {
-        var (row, body, first, gives) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false);
+        var (row, body, first, gives, unsettled) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false, waits);
         for (var i = start; i < first; i++)
         {
-            this.ValueEntries(entries[i], body, entries, first);
+            if (this.NamesPending(entries[i].Origin, body))
+            {
+                unsettled = true;
+            }
+            else
+            {
+                this.ValueEntries(entries[i], body, entries, first);
+            }
         }
 
         if (entries.Count != first)
@@ -217,12 +228,20 @@ public sealed partial class Binding
             foreach (var entry in published)
             {
                 gives |= !entry.Recorded;
+                for (var k = 0; !unsettled && k < AtomCount(entry.Origin); k++)
+                {
+                    unsettled = !this.Settled(AtomAt(entry.Origin, k), region.Body);
+                }
             }
 
             row.Publish(published, this.MovingCases(region, row, this.EveryEntry(published)!));
-            (row.Body, row.Equality, row.GivesNothing) = (body, true, !gives);
+            (row.Body, row.Equality, row.GivesNothing, row.Unsettled) = (body, true, !gives && !unsettled, unsettled);
             this.valuesByCase |= CasedValue(row);
             this.regionValues++;
+            if (unsettled)
+            {
+                this.HandBounds(region, row, published);
+            }
         }
 
         entries.RemoveRange(start, entries.Count - start);
