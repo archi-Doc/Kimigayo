@@ -18,6 +18,7 @@ public sealed partial class Binding
 {
     private readonly List<EndCases> endCases = new(); // EndsByCase's answers and CaseEntries' entries: each reader reads its own range by index and removes it, as runs nest.
     private readonly List<(BorrowPattern Condition, BorrowPattern Absent)> caseEntries = new();
+    private readonly Dictionary<BoundOrigin, BoundOrigin> turnReads = new(); // One question's regions read in turn, each once: a dag of slots has 2^n ways down (SPEC 15.8.2).
 
     // A set of cases of `varying` (PatternsAbove's form) as entries that together stand in exactly those cases, appended to `into`: from the least case not yet covered, each binder on which
     // the set does not depend there dropped. Every case is one entry, (None, None).
@@ -48,6 +49,7 @@ public sealed partial class Binding
     // meet that it is, beside that meet. Returns those binders. A definition beyond the case bound is analyzed in no case (VaryingBinders): the least one stands for it.
     private BorrowPattern EndsByCase(BoundOrigin origin, List<EndCases> into)
     {
+        this.turnReads.Clear();
         var bits = Binders(origin);
         var (varying, start, borrows, bit) = (bits.WithinCaseBound ? bits : BorrowPattern.None, into.Count, BorrowPattern.None, 1UL);
         do
@@ -85,7 +87,7 @@ public sealed partial class Binding
                 binders |= Binders(named.Operands[k]);
             }
 
-            foreach (var entry in this.ValueRow(named, this.RegionBody(named)) is { } row ? row.Published : [])
+            foreach (var entry in this.ValueRow(named, this.RegionBody(named)) is { } row && this.turnReads.TryAdd(named, named) ? row.Published : [])
             {
                 binders |= entry.Condition | entry.Absent | Binders(entry.Origin);
             }
@@ -94,17 +96,12 @@ public sealed partial class Binding
         }
     }
 
-    // The published value of `origin` in the case whose borrows are `borrows`, each region that it names read in turn; a region without one is itself.
+    // The published value of `origin` in the case whose borrows are `borrows`, each region that it names read in turn, once (turnReads); a region without one is itself.
     private BoundOrigin ValueInTurn(BoundOrigin origin, BorrowPattern borrows)
     {
-        if (origin.Kind == OriginKind.Intersection)
-        {
-            var image = new ValueInTurnImage(this, borrows);
-            return this.MeetImage(origin, ref image, out _);
-        }
-
-        return this.ValueRow(origin, this.RegionBody(origin)) is { } row && this.PresentMeet(row.Published, row.Body, borrows) is { } value
-            ? this.ValueInTurn(this.ResolveReceiver(this.CompletedOrigin(value)), borrows) : origin;
+        this.turnReads.Clear();
+        var image = new ValueInTurnImage(this, borrows);
+        return this.MeetImage(origin, ref image, out _);
     }
 
     // SPEC 15.3.6 ("What a bound gives"), 15.6.5: `bound`, an upper bound in `body` of a slot whose value is the meet `meet`, on the row of each region of the body that the meet is or names
@@ -188,6 +185,21 @@ public sealed partial class Binding
 
     private readonly struct ValueInTurnImage(Binding binding, BorrowPattern borrows) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => binding.ValueInTurn(atom, borrows);
+        public BoundOrigin Of(BoundOrigin atom)
+        {
+            if (binding.ValueRow(atom, binding.RegionBody(atom)) is not { } row)
+            {
+                return atom;
+            }
+
+            if (!binding.turnReads.TryGetValue(atom, out var read))
+            {
+                var image = this;
+                binding.turnReads[atom] = read = binding.PresentMeet(row.Published, row.Body, borrows) is { } value
+                    ? binding.MeetImage(binding.ResolveReceiver(binding.CompletedOrigin(value)), ref image, out _) : atom;
+            }
+
+            return read;
+        }
     }
 }

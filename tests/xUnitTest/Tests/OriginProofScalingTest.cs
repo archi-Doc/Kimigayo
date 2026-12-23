@@ -1918,11 +1918,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.8.2, 15.3.6, 8.15.2 (PLAN G3045): the dag of ALetDagIsReadAsItsValuesLinearly with a value per case: each level's two slots are the meet of
     // the level above's two where s is a borrow and have no value where it is none, and the innermost body supplies p at the last one. The ways down are
-    // 2^n; what is supplied is read once per region and case (RecordSupply), so the meets formed grow as n^2 at most over n = 5, 10, 20. Each is valid.
+    // 2^n; what is supplied is read once per region and case (RecordSupply), so the meets formed grow as n^2 at most over n = 10, 20, 40. Each is valid.
+    // PLAN G2973: what the slot is in turn (EndsByCase) is read once per region too; one more level doubled the time before, so the last depth did not end.
     [Fact]
     public void ASupplyAtADagOfSlotsWithAValuePerCaseIsReadOncePerRegion()
     {
-        int[] depths = [5, 10, 20];
+        int[] depths = [10, 20, 40];
         var unions = depths.Select(static n => CarriedMetrics(SlotDag(n)).Unions).ToArray();
         var text = $"slot dag N {string.Join(", ", depths)}: meets formed {string.Join(", ", unions)}";
         output.WriteLine(text);
@@ -1931,10 +1932,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         static string SlotDag(int depth)
         {
             static string Slots(string indent, int i, string left, string right)
-                => string.Concat(new[] { $"x{i}", $"u{i}" }.Select(x => $"{indent}let {x}: Option<s/i32 during {left}> = .None\n")) +
+                => string.Concat(new[] { $"x{i}", $"t{i}" }.Select(x => $"{indent}let {x}: Option<s/i32 during {left}> = .None\n")) +
                     string.Concat(new[] { $"y{i}", $"v{i}" }.Select(x => $"{indent}let {x}: Option<s/i32 during {right}> = .None\n")) +
                     $"{indent}let a{i}: (Option<D{{m{i}}}>, Option<s/i32 during m{i}.s>, Option<s/i32 during m{i}.s>) = (.None, x{i}@move, y{i}@move)\n" +
-                    $"{indent}let b{i}: (Option<D{{n{i}}}>, Option<s/i32 during n{i}.s>, Option<s/i32 during n{i}.s>) = (.None, v{i}@move, u{i}@move)\n";
+                    $"{indent}let b{i}: (Option<D{{n{i}}}>, Option<s/i32 during n{i}.s>, Option<s/i32 during n{i}.s>) = (.None, v{i}@move, t{i}@move)\n";
             var source = new StringBuilder("struct D {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n")
                 .Append("func f<s/T>(p: ref/i32, w: s/T during p)\n    s is owner or ref\n").Append(Slots("    ", 0, "p", "p"));
             var indent = "    ";
