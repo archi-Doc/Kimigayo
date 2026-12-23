@@ -188,6 +188,23 @@ public sealed partial class MirOriginsTest
 
     private const string Q3Struct = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
 
+    // PLAN G3087's Types (S covariant, C contravariant, I invariant) and the `let` slot m of (x0, v@move): m.s is x.s where s is owner and (x.s and nn) where s
+    // is ref, so a bound of m.s is one of x.s where s is owner alone. SlotLow: an invariant x.s over w. SlotRing: r.s over m.s and under x.s, one variable with x.s there.
+    private const string SlotTypes = "struct S {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n" +
+        "struct C {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+        "struct I {s}\n    public var h: Option<(ref/i32 during s) -> ref/i32 during s>\n    public init() => self.h = .None\n";
+
+    private const string SlotHead = "(p: ref/i32 during q, n: ref/i32 during b, o: Option<s/i32 during nn>, c: Option<C during w>) -> ";
+
+    private const string SlotTop = "var x0: Option<S{x}> = .Some(S.init(.Some(p)))|";
+
+    private const string SlotLow = "var x1: Option<I{x}> = .None|var c1: Option<C during x.s> = c@move|let x0: Option<S during x.s> = .None|";
+
+    private const string SlotM = "let v: Option<s/i32 during nn> = .None|let t0: (Option<S{m}>, Option<s/i32 during m.s>) = (x0, v@move)|";
+
+    private const string SlotRing = "var r0: Option<S{r}> = .None|" + SlotM +
+        "let e1: Option<ref/(ref/i32 during r.s) during m.s> = .None|let e2: Option<ref/(ref/i32 during x.s) during r.s> = .None|";
+
     private const string OneField = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
 
     private const string ViewOf = "struct View<T> {source}\n    public let data: ref/T during source\n";
@@ -572,6 +589,39 @@ public sealed partial class MirOriginsTest
     [InlineData(Q3Struct + OneField + "func f<s/T>(w: ref/i32, y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    origin y outlives w\n    origin q outlives w\n    origin q outlives y\n    origin a1 outlives q\n    origin w outlives y\n    var h: Option<C{x}> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let b: (Option<D{u}>, Option<s/(ref/i32 during q) during u.s>) = (.None, .None)\n    let g1: Option<ref/(ref/i32 during a1) during u.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (u.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during y => z\n    return 0\n", "")] // p2-k5-v: V: with `w outlives y`
     public void AVariableInACaseIsReadInTheDirectionOfItsJoinedPositions(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+
+    // SPEC 15.3.6 ("Each case keeps its own bounds"), 15.6.5, 8.15.2 (PLAN G3087): a bound that a `let` slot hands on to the one region of its value stands in
+    // the cases alone where the slot is that region (m.s: where s is owner). A circle that closes through it is one variable there alone (cap, inv, inf, out, source),
+    // whichever member is asked first (order; ends: x.s outlives q, r.s does not),
+    // and a fixed bound through it is none where s is ref (one, exclusion; named, above: a nested body's premise names the region). Each was accepted by
+    // the bounds of the case with fewer borrows (cap read freed storage, O0 and O2); the clause, which the case where s is ref needs, makes it valid.
+    // inv, inf: x.s is b where s is owner and w where s is ref, and a published `var` region holds one value for all cases, so the located limit stands at
+    // its declaration (`limited`); both programs are invalid, and the record owed is UnprovenOriginRelation_Kd at the return.
+    [Theory]
+    [InlineData("cap", "(p: ref/i32 during q, n: Option<s/i32 during nn>) -> Option<s/i32 during q>", "", SlotTop + SlotRing + "let y: Option<s/i32 during r.s> = n@move|let n1 = func [x0, r0] (k: Option<s/i32 during r.s>) -> Option<s/i32 during x.s> => k@move|return n1(y@move)", "", "let n1 = func [x0, r0] (k: Option<s/i32 during r.s>) -> Option<s/i32 during x.s> => k@move", "nn outlives q")]
+    [InlineData("order", "(p: ref/i32 during q, n: Option<s/i32 during nn>) -> Option<s/i32 during q>", "", SlotTop + SlotRing + "let y: Option<s/i32 during r.s> = n@move|let n1 = func [r0, x0] (k: Option<s/i32 during r.s>) -> Option<s/i32 during x.s> => k@move|return n1(y@move)", "", "let n1 = func [r0, x0] (k: Option<s/i32 during r.s>) -> Option<s/i32 during x.s> => k@move", "nn outlives q")]
+    [InlineData("ends", "(p: ref/i32 during q, n: Option<s/i32 during nn>) -> Option<s/i32 during q>", "", SlotTop + SlotRing + "let y: Option<s/i32 during r.s> = n@move|let n0 = func [r0, x0] (k: Option<s/i32 during x.s>) -> Option<s/i32 during q> => k@move|let n1 = func [r0, x0] (k: Option<s/i32 during r.s>, u: Option<S during x.s>) -> Option<s/i32 during q> => k@move|return n1(y@move, .None)", "", "let n1 = func [r0, x0] (k: Option<s/i32 during r.s>, u: Option<S during x.s>) -> Option<s/i32 during q> => k@move", "nn outlives q")]
+    [InlineData("inv", SlotHead + "Option<I during b>", "    origin b outlives w\n", SlotLow + SlotRing + "let y: Option<ref/i32 during r.s> = .Some(n)|return x1@move", "let f = func [n, c@move] ()", "return (f@move)()", "w outlives b", "var x1: Option<I{x}> = .None")]
+    [InlineData("inf", SlotHead + "(Option<S during b>, Option<C during b>)", "    origin b outlives w\n", "var x1: (Option<S{x}>, Option<C during x.s>) = (.None, c@move)|let x0: Option<S during x.s> = .None|" + SlotRing + "let y: Option<ref/i32 during r.s> = .Some(n)|return x1@move", "let f = func [n, c@move] ()", "return (f@move)()", "w outlives b", "var x1: (Option<S{x}>, Option<C during x.s>) = (.None, c@move)")]
+    [InlineData("out", SlotHead + "Option<S during b>", "    origin b outlives w\n", SlotLow + SlotRing + "let y: Option<ref/i32 during r.s> = .Some(n)|let g = func [x1@move, x0] () -> Option<S during b> => x0|return g()", "", "let g = func [x1@move, x0] () -> Option<S during b> => x0", "w outlives b")]
+    [InlineData("source", SlotHead + "i32", "", SlotTop + SlotRing + "let y: Option<ref/i32 during r.s> = .Some(n)|let g = func [x0] (z: Option<s/i32 during b>) -> Option<s/i32 during x.s> => z@move|return 1", "", "let e1: Option<ref/(ref/i32 during r.s) during m.s> = .None|let g = func [x0] (z: Option<s/i32 during b>) -> Option<s/i32 during x.s> => z@move", "b outlives q")]
+    [InlineData("one", SlotHead + "i32", "    origin b outlives w\n", SlotLow + SlotM + "let y: Option<ref/i32 during m.s> = .Some(n)|let g = func [x1@move, x0] (z: ref/i32 during x.s) -> ref/i32 during b => z|return 1", "", "let g = func [x1@move, x0] (z: ref/i32 during x.s) -> ref/i32 during b => z", "w outlives b")]
+    [InlineData("named", SlotHead + "i32", "    origin b outlives w\n", SlotLow + SlotM + "let y: Option<ref/i32 during m.s> = .Some(n)|let g = func [x1@move, x0] (z: Option<s/i32 during x.s>, u: Option<ref/(ref/i32 during q) during x.s>) -> Option<s/i32 during b> => z@move|return 1", "", "let g = func [x1@move, x0] (z: Option<s/i32 during x.s>, u: Option<ref/(ref/i32 during q) during x.s>) -> Option<s/i32 during b> => z@move", "w outlives b")]
+    [InlineData("above", SlotHead + "i32", "    origin b outlives w\n", SlotLow + SlotM + "let y: Option<ref/i32 during m.s> = .Some(n)|let g = func [x1@move, x0] (z: ref/i32 during q, u: Option<ref/(ref/i32 during q) during x.s>) -> ref/i32 during b => z|return 1", "", "let g = func [x1@move, x0] (z: ref/i32 during q, u: Option<ref/(ref/i32 during q) during x.s>) -> ref/i32 during b => z", "w outlives b")]
+    [InlineData("exclusion", SlotHead + "i32", "    origin b outlives w\n    origin b outlives q\n", SlotLow + SlotM + "let y: Option<ref/i32 during m.s> = .Some(n)|var u0: Option<S{u}> = .Some(S.init(.Some(p)))|let e3: Option<ref/(ref/i32 during x.s) during u.s> = .None|let g = func [u0] (z: Option<s/i32 during u.s>) -> Option<s/i32 during q> => z@move|return 1", "", "let g = func [u0] (z: Option<s/i32 during u.s>) -> Option<s/i32 during q> => z@move", "w outlives q")]
+    public void ABoundHandedOnThroughASlotStandsInTheCasesWhereTheSlotIsThatRegion(string form, string signature, string premises, string body, string within, string line, string clause, string? limited = null)
+    {
+        var records = limited is null ? string.Join(" | ", line.Split('|').Select(static x => $"UnprovenOriginRelation_Kd: {x}")) : $"Unsupported_Kd: {limited}";
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), records);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program($"    origin {clause}\n"), string.Empty);
+
+        string Program(string premise)
+        {
+            var indent = within.Length == 0 ? "    " : "        ";
+            var lines = string.Concat(body.Split('|').Select(x => $"{indent}{x}\n"));
+            return $"{SlotTypes}func k<s/T>{signature}\n    s is owner or ref\n{premises}{premise}" + (within.Length == 0 ? lines : $"    {within}\n{lines}    {line}\n") + Main;
+        }
+    }
 
     // SPEC 15.3.6, 15.4.4 (c2a review's change 1; M's ruling 22.1): a bound that an initializer records on an omitted slot through its expected
     // Type (an `if` arm, an enum Case's payload, a nested Case, a tuple, a ring of sinks) is a bound of the slot's region (InferLocalOrigins'
