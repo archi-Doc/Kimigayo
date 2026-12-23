@@ -202,8 +202,15 @@ public sealed partial class MirOriginsTest
 
     private const string SlotM = "let v: Option<s/i32 during nn> = .None|let t0: (Option<S{m}>, Option<s/i32 during m.s>) = (x0, v@move)|";
 
-    private const string SlotRing = "var r0: Option<S{r}> = .None|" + SlotM +
-        "let e1: Option<ref/(ref/i32 during r.s) during m.s> = .None|let e2: Option<ref/(ref/i32 during x.s) during r.s> = .None|";
+    private const string SlotTurn = SlotM + "let e1: Option<ref/(ref/i32 during r.s) during m.s> = .None|let e2: Option<ref/(ref/i32 during x.s) during r.s> = .None|";
+
+    private const string SlotRing = "var r0: Option<S{r}> = .None|" + SlotTurn;
+
+    private const string LowRing = SlotTop + "var r0: Option<C{r}> = .None|" + SlotTurn + "let e3: Option<ref/(ref/i32 during r.s) during lo> = .None|";
+
+    private const string LowHead = "(p: ref/i32 during q, n: Option<s/i32 during lo>, o: Option<s/i32 during nn>) -> ";
+
+    private const string LowLines = "    origin lo outlives nn\n    origin q outlives lo\n";
 
     private const string OneField = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
 
@@ -597,6 +604,8 @@ public sealed partial class MirOriginsTest
     // the bounds of the case with fewer borrows (cap read freed storage, O0 and O2); the clause, which the case where s is ref needs, makes it valid.
     // turn: x.s is m.s, and m.s is d where s is ref: a slot named beside its own value is that value there, so the bound goes on to d (accepted without it);
     // turn-meet: x.s is the meet of two such slots.
+    // ring: r.s is one variable with x.s where s is owner, so q, and stands alone where s is ref, contravariant: its lower bound lo. A nested body took q for it there
+    // too (the native read freed storage, O0 and O2); ring-all asks each case at once, ring-turn a region under it, read in turn.
     // inv, inf: x.s is b where s is owner and w where s is ref, and a published `var` region holds one value for all cases, so the located limit stands at
     // its declaration (`limited`); both programs are invalid, and the record owed is UnprovenOriginRelation_Kd at the return.
     [Theory]
@@ -613,6 +622,9 @@ public sealed partial class MirOriginsTest
     [InlineData("exclusion", SlotHead + "i32", "    origin b outlives w\n    origin b outlives q\n", SlotLow + SlotM + "let y: Option<ref/i32 during m.s> = .Some(n)|var u0: Option<S{u}> = .Some(S.init(.Some(p)))|let e3: Option<ref/(ref/i32 during x.s) during u.s> = .None|let g = func [u0] (z: Option<s/i32 during u.s>) -> Option<s/i32 during q> => z@move|return 1", "", "let g = func [u0] (z: Option<s/i32 during u.s>) -> Option<s/i32 during q> => z@move", "w outlives q")]
     [InlineData("turn", "(p: ref/i32, n: ref/i32, e0: ref/i32 during e) -> i32", "    origin p outlives e\n", "var d = p|let a: Option<s/i32 during d> = .None|let w: (Option<S{m}>, Option<s/i32 during m.s>) = (.None, a@move)|let x5: Option<S{x}> = w.0|let y: Option<ref/i32 during x.s> = .Some(n)|let g = func [d] () -> ref/i32 during e => d|return 1", "", "let g = func [d] () -> ref/i32 during e => d", "n outlives e")]
     [InlineData("turn-meet", "(p: ref/i32, n: ref/i32, e0: ref/i32 during e) -> i32", "    origin p outlives e\n", "var d = p|let a: Option<s/i32 during d> = .None|let w: (Option<S{m}>, Option<s/i32 during m.s>) = (.None, a@move)|let u: Option<s/i32 during d> = .None|let w2: (Option<S{k}>, Option<s/i32 during k.s>) = (.None, u@move)|let x5: (Option<S{x}>, Option<S during x.s>) = (w.0, w2.0)|let y: Option<ref/i32 during x.s> = .Some(n)|let g = func [d] () -> ref/i32 during e => d|return 1", "", "let g = func [d] () -> ref/i32 during e => d", "n outlives e")]
+    [InlineData("ring", LowHead + "Option<s/i32 during q>", LowLines, LowRing + "let g = func [r0@move] (k: Option<s/i32 during lo>) -> Option<s/i32 during q>|    let j: Option<s/i32 during r.s> = k@move|    return j@move|return g(n@move)", "", "return j@move", "lo outlives q")]
+    [InlineData("ring-turn", LowHead + "Option<s/i32 during q>", LowLines, LowRing + "var u0: Option<S{u}> = .None|let e4: Option<ref/(ref/i32 during r.s) during u.s> = .None|let g = func [u0] (k: Option<s/i32 during lo>) -> Option<s/i32 during q>|    let j: Option<s/i32 during u.s> = k@move|    return j@move|return g(n@move)", "", "return j@move", "lo outlives q")]
+    [InlineData("ring-all", LowHead + "i32", LowLines, LowRing + "let g = func [r0@move] (k: ref/i32 during r.s) -> ref/i32 during q => k|return 1", "", "let g = func [r0@move] (k: ref/i32 during r.s) -> ref/i32 during q => k", "lo outlives q")]
     public void ABoundHandedOnThroughASlotStandsInTheCasesWhereTheSlotIsThatRegion(string form, string signature, string premises, string body, string within, string line, string clause, string? limited = null)
     {
         var records = limited is null ? string.Join(" | ", line.Split('|').Select(static x => $"UnprovenOriginRelation_Kd: {x}")) : $"Unsupported_Kd: {limited}";

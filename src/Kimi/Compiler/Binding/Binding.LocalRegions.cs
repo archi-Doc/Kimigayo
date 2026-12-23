@@ -2821,8 +2821,8 @@ public sealed partial class Binding
     // where it enters, as RegionValue's request), appended to `into`, whose range the caller copies and removes. Returns `Reading`, the
     // candidate's polarity in the request's least case (CaseLowers, as VarCandidate reads it), and `Opposite`, its other end in every case
     // (r4.1). A published value (`let`, or fixed by equality): its entries, completed (LocalRegion.Published), Covariant, `Opposite` their
-    // value (PublishedValue). A row reading its upper bounds: its upper entries (UpperEntries), `Opposite` their meet (EveryEntry),
-    // value(0), only where some entry is present in the request's least case; none otherwise. A row reading its lower bounds (SPEC 15.6.5;
+    // value (PublishedValue). A row reading its upper bounds: its upper entries (UpperEntries) and its own one for each larger case that reads none of them
+    // (OwnCases), `Opposite` their meet (EveryEntry), value(0), only where it has a value in every case; none otherwise. A row reading its lower bounds (SPEC 15.6.5;
     // the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's value where that is
     // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. A region RegionValue's gate
     // refuses (ReadsVarPath) reads its published entries alone, none without a value: one with no candidate (SPEC 15.3.6, 15.4.4, 15.6.5;
@@ -2908,12 +2908,12 @@ public sealed partial class Binding
             // Nb: a region whose upper entries are all absent in `borrows` appends none. A covariant row has no candidate there (SPEC 15.3.6),
             // so A5 records a failed source so (Oracle.SplitValue); for an invariant or unused row SPEC reads L_k, and a valid program
             // reaching it owes the located Unsupported_Kd, not UnprovenOriginRelation_Kd (PLAN G1584's Nb).
-            // `Opposite` is the meet of every entry, present in `borrows` or not: in each larger case that reads upper bounds the value is the
-            // meet of some of them, a fellow that joined the variable there being the region itself. A variable with a covariant or invariant position reads
-            // them in each case where one is present: in every larger case only where one stands in each (StandInEach), as a bound may leave.
+            // `Opposite` is the meet of every entry, present in `borrows` or not: in each larger case the value is the meet of some of them, a fellow
+            // that joined the variable there being the region itself, as each case that reads no upper bound has its own entry (OwnCases).
             var start = into.Count;
             this.UpperEntries(origin, variable, body, borrows, into);
-            var (meet, some) = (this.EveryEntry(CollectionsMarshal.AsSpan(into)[start..]), this.StandInEach(CollectionsMarshal.AsSpan(into)[start..], body, borrows));
+            var some = this.OwnCases(origin, variable, body, borrows, into, start);
+            var meet = this.EveryEntry(CollectionsMarshal.AsSpan(into)[start..]);
             for (var i = start; i < into.Count; i++)
             {
                 into[i] = into[i] with { Origin = this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)) };
@@ -2999,26 +2999,52 @@ public sealed partial class Binding
         return meet;
     }
 
+    // SPEC 15.3.6, 8.15.2 ("each case keeps its own bounds"; PLAN G3087): the row of `region`, of `variable`, is read for every case from the one whose borrows are
+    // `borrows` on, where it reads its upper bounds, `into` from `start`. A bound that leaves (Absent) can part the region from the variable that reads them, or
+    // be the last one: in each such larger case the value is not their meet. This adds what it is there, one entry a case at most, standing in the cases with
+    // that choice of the binders that leave alone: the value it outlives in each of them (ChainCandidate), or, where it has none, the region itself, which a
+    // reader reads in turn at that case. False where it has no value in some case, the least one included: no Origin is then one that it outlives in all.
+    private bool OwnCases(BoundOrigin region, int variable, Koto? body, BorrowPattern borrows, List<RegionEntry> into, int start)
+    {
+        var (end, valued) = (into.Count, this.StandsAt(CollectionsMarshal.AsSpan(into)[start..], body, borrows));
+        var leaving = (this.outlivesVariables[variable].Absent | Leaving(CollectionsMarshal.AsSpan(into)[start..])).Less(borrows);
+        for (var s = BorrowPattern.None.Next(leaving); !s.IsNone; s = s.Next(leaving))
+        {
+            var lowers = this.CaseLowers(this.CaseSet(region, variable, body, borrows | s), variable, body);
+            if (lowers || !this.StandsAt(CollectionsMarshal.AsSpan(into)[start..end], body, borrows | s))
+            {
+                var value = lowers ? this.RegionValue(region, CaseSet(borrows | s, leaving.Less(s))).Value : null;
+                valued &= value is not null;
+                into.Add(new(value ?? region, s) { Absent = leaving.Less(s) });
+            }
+        }
+
+        return valued;
+    }
+
+    // Whether some of `entries`, composed for `body`, stands in the case whose borrows are `borrows` (EntryIn).
+    private bool StandsAt(ReadOnlySpan<RegionEntry> entries, Koto? body, BorrowPattern borrows)
+    {
+        var stands = false;
+        foreach (var entry in entries)
+        {
+            stands |= this.EntryIn(entry, body, borrows);
+        }
+
+        return stands;
+    }
+
     // SPEC 15.3.6, 8.15.2 ("Cases are never merged"): whether in each case from the one whose borrows are `borrows` on some of `entries` stands: asked for
     // each choice of the binders by which one leaves, as no other binder takes one away.
     private bool StandInEach(ReadOnlySpan<RegionEntry> entries, Koto? body, BorrowPattern borrows)
     {
-        var (leaving, b) = (Leaving(entries).Less(borrows), BorrowPattern.None);
+        var (leaving, b, stands) = (Leaving(entries).Less(borrows), BorrowPattern.None, true);
         do
         {
-            var stands = false;
-            foreach (var entry in entries)
-            {
-                stands |= this.EntryIn(entry, body, borrows | b);
-            }
-
-            if (!stands)
-            {
-                return false;
-            }
+            stands = this.StandsAt(entries, body, borrows | b);
         }
-        while (!(b = b.Next(leaving)).IsNone);
-        return true;
+        while (stands && !(b = b.Next(leaving)).IsNone);
+        return stands;
     }
 
     // SourcesValue over every case: the meet at All, or, where a source leaves in a larger case (RegionEntry.Absent), of every source.
