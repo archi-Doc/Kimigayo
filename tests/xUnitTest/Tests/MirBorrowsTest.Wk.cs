@@ -545,23 +545,28 @@ public sealed partial class MirBorrowsTest
     // (callableBound), and writers through a requirement or a Function value (writerReq, writerFn, each with the body's own call beside
     // it). A requirement whose borrow input's Origin is universal can hold nothing of it (reqBounded, SPEC 15.3.7). Each Ok twin ends the
     // abstract local's life before the write (WkEnded).
+    // Rule R (SPEC 15.6, 15.6.4; DECISIONS Q34): `slot`, a local, has a T of its own that is not used after the write, so what only that T
+    // takes ends with it (fnValue, fnInTuple, fnInOption, virtual). The Ok twins of the five requirements and of callableBound conflict: the
+    // proof of the Constraint leads from E's Origin to the body's own `o` ("the arguments of a Contract reference, and the comparison of a
+    // callable's signature with the one asked for"), live to the end of the body; and so does fnInStruct's, whose parameter `m` holds o and T
+    // as Type arguments that no Field shows to be stored. reqBounded is the way out.
     [Theory]
-    [InlineData("reqArg", "betaGBad: v@follow = 5 1")] // Fails on dev by design: betaGBad valid (G279's acceptance).
+    [InlineData("reqArg", "betaGBad: v@follow = 5 1|betaGOk: v@follow = 5 1")] // Fails on dev by design: betaGBad valid (G279's acceptance).
     [InlineData("resultG", "resultGBad: v@follow = 5 1")] // Fails on dev by design: resultGBad valid.
-    [InlineData("reqStatic", "reqStaticBad: v@follow = 5 1")] // Fails on dev by design: reqStaticBad valid.
-    [InlineData("reqContains", "reqContainsBad: v@follow = 5 1")] // Fails on dev by design: reqContainsBad valid.
-    [InlineData("reqOther", "reqOtherBad: v@follow = 5 1")] // Fails on dev by design: reqOtherBad valid.
-    [InlineData("reqAssoc", "reqAssocBad: v@follow = 5 1")] // Fails on dev by design: reqAssocOk `v@follow = 5` 1.
+    [InlineData("reqStatic", "reqStaticBad: v@follow = 5 1|reqStaticOk: v@follow = 5 1")] // Fails on dev by design: reqStaticBad valid.
+    [InlineData("reqContains", "reqContainsBad: v@follow = 5 1|reqContainsOk: v@follow = 5 1")] // Fails on dev by design: reqContainsBad valid.
+    [InlineData("reqOther", "reqOtherBad: v@follow = 5 1|reqOtherOk: v@follow = 5 1")] // Fails on dev by design: reqOtherBad valid.
+    [InlineData("reqAssoc", "reqAssocBad: v@follow = 5 1|reqAssocOk: v@follow = 5 1")]
     [InlineData("fnValue", "betaFBad: v@follow = 5 1")] // Fails on dev by design: betaFOk `v@follow = 5` 1.
     [InlineData("resultF", "resultFBad: v@follow = 5 1")]
     [InlineData("fnInTuple", "fnInTupleBad: v@follow = 5 1")] // Fails on dev by design: fnInTupleOk `v@follow = 5` 1.
     [InlineData("fnInOption", "fnInOptionBad: v@follow = 5 1")] // Fails on dev by design: fnInOptionOk `v@follow = 5` 1.
-    [InlineData("fnInStruct", "fnInStructBad: v@follow = 5 1")] // Fails on dev by design: fnInStructBad valid.
+    [InlineData("fnInStruct", "fnInStructBad: v@follow = 5 1|fnInStructOk: v@follow = 5 1")] // Fails on dev by design: fnInStructBad valid.
     [InlineData("reqBounded", "")]
     // A writer stores the child into storage T's value refers to, which the body does not own (SPEC 15.6), so its Ok order conflicts too.
     [InlineData("writerReq", "writerReqBad: v@follow = 5 1|writerReqDirectBad: v@follow = 5 1|writerReqOk: v@follow = 5 1")] // Fails on dev by design: all valid.
     [InlineData("writerFn", "writerFnBad: v@follow = 5 1|writerFnDirectBad: v@follow = 5 1|writerFnOk: v@follow = 5 1")]
-    [InlineData("callableBound", "callableBad: v@follow = 5 1")] // Fails on dev by design: callableOk `v@follow = 5` 1.
+    [InlineData("callableBound", "callableBad: v@follow = 5 1|callableOk: v@follow = 5 1")]
     // Fails on fd4f56ae3: virtBad valid (a virtual callee on an abstract declaring Type read its base's contract, not as erased).
     [InlineData("virtual", "virtBad: v@follow = 5 1|virtConcreteBad: v@follow = 5 1")]
     // Revision 9: an erased signature's per-call Origins are its Binder's, the virtual's own as a requirement's (`x`, `y`, the receiver's):
