@@ -138,8 +138,10 @@ internal sealed partial class MirBorrows
     private void Live(ulong[] state, int holder, int storing)
     {
         var local = this.holderLocals[holder];
-        foreach (var reading in this.ReadingsOf(local == storing ? this.WebAfter(local) : this.current[local]))
+        var alone = Reading(0, this.LivesAlone(local));
+        foreach (var kept in this.ReadingsOf(local == storing ? this.WebAfter(local) : this.current[local]))
         {
+            var reading = kept | alone;
             this.heard[reading] = this.instance;
             if (local != storing)
             {
@@ -303,13 +305,13 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var count = types.Positions(cases.KnownTypeOf(place)).Length;
-        var map = count == 0 ? -1 : this.Map(place);
-        for (var p = 0; p < count; p++)
+        var positions = types.Positions(cases.KnownTypeOf(place));
+        var map = positions.IsEmpty ? -1 : this.Map(place);
+        for (var p = 0; p < positions.Length; p++)
         {
             foreach (var root in this.Roots(map, p))
             {
-                this.ReadAt(state, place.Root, root);
+                this.ReadAt(state, place.Root, root, positions[p].Shared);
             }
         }
     }
@@ -327,13 +329,13 @@ internal sealed partial class MirBorrows
         {
             foreach (var root in this.Roots(this.Map(layer), 0))
             {
-                this.ReadAt(state, place.Root, root);
+                this.ReadAt(state, place.Root, root, types.Positions(cases.KnownTypeOf(layer))[0].Shared);
             }
         }
     }
 
-    // One position of a local: a holder with one slot for all its positions is read as a whole.
-    private void ReadAt(ulong[] state, int local, int position)
+    // One position of a local, `shared` as the part that is read has it; a holder with one slot for all its positions is read as a whole.
+    private void ReadAt(ulong[] state, int local, int position, bool shared)
     {
         var web = this.current[local];
         if (!this.apart[local])
@@ -352,7 +354,7 @@ internal sealed partial class MirBorrows
         {
             foreach (var slot in this.SlotsOf(spot))
             {
-                this.Read(state, Reading(slot, at.Shared), this.holders[local]);
+                this.Read(state, Reading(slot, shared), this.holders[local]);
             }
         }
     }
