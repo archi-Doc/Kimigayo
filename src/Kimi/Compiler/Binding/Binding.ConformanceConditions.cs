@@ -225,9 +225,15 @@ public sealed partial class Binding
         if (this.formingBody.IsBody && subject.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure && this.Supplies(required, this.comparisonRows, subject))
         {
             var start = this.comparisonRows.Count;
-            _ = subject.Kind == BoundTypeKind.Function
-                ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows))
-                : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven;
+            if (subject.Kind == BoundTypeKind.Function)
+            {
+                new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows));
+            }
+            else
+            {
+                this.DefinitionContractFits(subject, required, use, this.comparisonRows);
+            }
+
             for (var i = start; i < this.comparisonRows.Count; i++)
             {
                 this.RecordContractSupply(this.Stamped(this.comparisonRows[i]));

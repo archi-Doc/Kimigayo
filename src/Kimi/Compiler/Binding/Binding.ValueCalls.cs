@@ -662,10 +662,11 @@ public sealed partial class Binding
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
                     this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved: null);
-                    if (stores)
-                    {
-                        this.SupplyInput(parameter, default, parameter, at);
-                    }
+                }
+
+                if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
+                {
+                    this.SupplyInput(input, default, input, source, solved: null); // The whole input's, however its argument is judged.
                 }
             }
 

@@ -130,6 +130,10 @@ public sealed partial class Binding
     // of a conformance reads both then.
     private static bool ReadsConformingType(in WellFormedPremise premise, Koto? definition) => premise.Clause is not null || premise.ByBinding || definition is PropertyAccessorKoto;
 
+    // SPEC 23.1.2: whether `premise` is over a variable that the call's solve `solved` marked: it rests on that failure, for what a row asks and for what is supplied by it.
+    private static bool RestsOnMarked(in WellFormedPremise premise, OriginInference? solved)
+        => solved is not null && ((premise.Longer is { } longer && solved.ReadsMarked(longer)) || (premise.Outer is { } outer && solved.ReadsMarked(outer)));
+
     // A premise as a row of the forming body at `at`: a Type's declared clause, or a borrow layer's stored relation (WellFormed).
     private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
         => new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, Equality: premise.Equality, Clause: premise.Clause, WellFormed: premise.Clause is null, Condition: premise.Condition);
@@ -655,12 +659,10 @@ public sealed partial class Binding
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, null, at, default))
             {
-                if (solved is not null && ((premise.Longer is { } longer && solved.ReadsMarked(longer)) || (premise.Outer is { } outer && solved.ReadsMarked(outer))))
+                if (!RestsOnMarked(premise, solved))
                 {
-                    continue;
+                    this.FormBodyRelation(WellFormedRow(premise, at));
                 }
-
-                this.FormBodyRelation(WellFormedRow(premise, at));
             }
         }
     }
@@ -671,6 +673,18 @@ public sealed partial class Binding
     private bool MayStore(BoundType signature, SemanticsKind receiver)
         => receiver != SemanticsKind.Ref || signature.Components[1].StoresOrigin || this.HoldsPlace(signature.Components[0]);
 
+    // The same question of the selected call of a declaration, by the inputs that it instantiates; a constructor's result holds what it is handed.
+    private bool MayStore(in SlotSolution solution, ReadOnlySpan<BoundArgumentOperation> operations, ReadOnlySpan<BoundDefaultArgument> defaults)
+    {
+        var stores = solution.Function.IsConstructor || solution.Signature.Result is not { StoresOrigin: false };
+        for (var i = 0; !stores && i < operations.Length + defaults.Length; i++)
+        {
+            stores = (i < operations.Length ? operations[i].ParameterType : defaults[i - operations.Length].ParameterType) is { } input && this.HoldsPlace(input);
+        }
+
+        return stores;
+    }
+
     // Whether `type` may hold a place that a Borrow could be stored in: a closed list of the parts that hold none, a Type that stores no Origin, a shared borrow, a Tuple, an
     // array, fixed or not, and the library's Option, each over such parts. A declared Type passes only when all that it holds is seen, as it may keep a pointer to a place; Option
     // (the library's known declaration, KimiLibrary.Option) is the one whose Cases this walk opens, and every other counts as a place. Temporary: its entry goes when
@@ -678,9 +692,14 @@ public sealed partial class Binding
     private bool HoldsPlace(BoundType type)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
-        var holds = type.StoresOrigin && Place(type);
-        this.visitedParts.End(query);
-        return holds;
+        try
+        {
+            return type.StoresOrigin && Place(type);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
 
         bool Place(BoundType part)
         {
@@ -697,7 +716,7 @@ public sealed partial class Binding
 
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: a callee's body assumes each premise of its input, also one that the argument's own Type proves, so that no row asks it,
     // and may store by it.
-    private void SupplyInput(BoundType pattern, in CallSubstitution pairs, BoundType input, Koto at)
+    private void SupplyInput(BoundType pattern, in CallSubstitution pairs, BoundType input, Koto at, OriginInference? solved)
     {
         if (!input.StoresOrigin || !this.formingBody.IsBody || at.BindingFailure != BindingFailure.None)
         {
@@ -706,7 +725,10 @@ public sealed partial class Binding
 
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, input, null, WellFormedSubject.Input, null, at, default))
         {
-            this.RecordContractSupply(this.Stamped(WellFormedRow(premise, at)));
+            if (!RestsOnMarked(premise, solved))
+            {
+                this.RecordContractSupply(this.Stamped(WellFormedRow(premise, at)));
+            }
         }
     }
 
@@ -735,7 +757,7 @@ public sealed partial class Binding
             {
                 if (part.Components[0].Components[i] is { FormsRelation: true } input)
                 {
-                    this.SupplyInput(input, default, input, at);
+                    this.SupplyInput(input, default, input, at, solved: null);
                 }
             }
 
