@@ -185,6 +185,19 @@ public sealed partial class Binding
         return values[VariableIndex(origin, values)];
     }
 
+    // The one writer of a variable's value in a solve's spans, which SolvedValue reads.
+    private static void SetSolved(BoundOrigin origin, BoundOrigin? value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    {
+        if (IsSlotVariable(origin))
+        {
+            slotValues[SlotVariableIndex(origin, slotValues)] = value!;
+            return;
+        }
+
+        var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
+        values[VariableIndex(origin, values)] = value!;
+    }
+
     // SPEC 15.3.6, 15.6.4 step 1: whether `origin` is one that a solve of `binder` values in the binder's own spans: its Origin parameter or
     // per-call input with a slot of 0 and up (VariableIndex, OriginNameIndex). The one test of a binder's own variable, for the solve, its
     // evidence and its openings; the clause that made an end `static` is published for a pair's `o` too (RecordOpenings). A rigid atom of the binder is a fixed Origin of the solve (a required side opened with the
@@ -887,7 +900,7 @@ public sealed partial class Binding
         // Origin from its bounds, keeping contextual inputs that have no Origin equation.
         foreach (var variable in inference.Variables)
         {
-            Set(variable.Origin, null, origins, inputs, slotValues);
+            SetSolved(variable.Origin, null, origins, inputs, slotValues);
         }
 
         // A variable without a principal solution takes a representative, so that its relations are judged at their own sources: an
@@ -903,28 +916,9 @@ public sealed partial class Binding
         // member, so a variable at both covariant and contravariant positions whose bounds admit a choice is accepted (SPEC 15.3.7:
         // compatibility admits every call the requirement allows; the owner's O-348 (a)).
         var count = inference.Variables.Count;
-        inference.Marked.Clear();
         inference.Folded.Clear();
         inference.Owed.Clear();
-        inference.Apart.Clear();
-        inference.Fixed.Clear();
-        foreach (var (variable, polarity) in inference.Variables)
-        {
-            if (polarity == 3 && !inference.Statics.ContainsKey(variable))
-            {
-                ReadEquality(variable);
-            }
-        }
-
-        // A call's checks over a marked variable read its class's partners (OweOverMarks), so its value is one of them; a comparison's read the
-        // value (ContractFits, CompareCallableContracts), so nothing is fixed there and a marked variable bounds no other (Bounding).
-        if (!InComparison(inference.Comparison) && inference.Apart.Count != 0)
-        {
-            Grow(inference.Marked);
-            Grow(inference.Apart);
-            FixClasses();
-        }
-
+        this.MarkEqualities(inference);
         var held = this.flagScratch.Rent(count);
         var departed = this.originScratch.Rent(count); // The lower bound each variable's latest departure took (Candidate), or null.
         try
@@ -958,7 +952,7 @@ public sealed partial class Binding
             this.flagScratch.Return(held);
         }
 
-        Grow(inference.Folded);
+        GrowFact(inference, inference.Folded);
 
         // R7-M256 (amended): each case limit of a variable opened for its case limits (CaseOpened), an argument's or an input premise's
         // (CaseLimit), is its region's under its Condition, published beside E (WriteOpenings), so the region is fixed at its call
@@ -1234,7 +1228,7 @@ public sealed partial class Binding
                     var candidate = Candidate(v, origins, inputs, slotValues);
                     if (!ReferenceEquals(SolvedValue(variable.Origin, origins, inputs, slotValues), candidate))
                     {
-                        Set(variable.Origin, candidate, origins, inputs, slotValues);
+                        SetSolved(variable.Origin, candidate, origins, inputs, slotValues);
                         changed = true;
                     }
                 }
@@ -1357,7 +1351,7 @@ public sealed partial class Binding
                     isHeld[v] = solutions[v] is not null;
                     if (isHeld[v] && !ReferenceEquals(SolvedValue(inference.Variables[v].Origin, origins, inputs, slotValues), solutions[v]))
                     {
-                        Set(inference.Variables[v].Origin, solutions[v], origins, inputs, slotValues);
+                        SetSolved(inference.Variables[v].Origin, solutions[v], origins, inputs, slotValues);
                         changed = true;
                     }
                 }
@@ -1421,7 +1415,7 @@ public sealed partial class Binding
                 {
                     if (representatives[i] is { } representative)
                     {
-                        Set(inference.Variables[i].Origin, representative, origins, inputs, slotValues);
+                        SetSolved(inference.Variables[i].Origin, representative, origins, inputs, slotValues);
                         isHeld[i] = taken = true;
                     }
                 }
@@ -1440,7 +1434,7 @@ public sealed partial class Binding
                     var slot = inference.Variables[i].Origin;
                     if (SolvedValue(slot, origins, inputs, slotValues) is null && inference.SolvesSlotVariable(slot) && this.EvidenceOf(slot) is null)
                     {
-                        Set(slot, OwnRegion(i, slot, origins, inputs, slotValues), origins, inputs, slotValues);
+                        SetSolved(slot, OwnRegion(i, slot, origins, inputs, slotValues), origins, inputs, slotValues);
                         isHeld[i] = taken = true;
                     }
                 }
@@ -1567,95 +1561,6 @@ public sealed partial class Binding
             return false;
         }
 
-        // Writes an invariant variable whose fixed equality partners are apart, two not proven equal in every case (Apart), and whether its own equality
-        // fails (Marked): the premises decide the relation of two partners, which the partners' fits form and record, and do not prove it in the cases
-        // that have both places (their Conditions, SPEC 8.15.2). So a mark has a record, on which a check left out over it may rest: were both fits
-        // proven, each at the class's one value (Fixed), the two would be equal. A body chain is no failure (IsBodyChain): A5 may accept its row. Every two
-        // are asked, whatever the order of the arguments (PLAN G3104, B10), but none beside a region of the body once the variable is apart. The
-        // variable's other bounds (a clause, a covariant binding, a premise) are checks of their own.
-        void ReadEquality(BoundOrigin variable)
-        {
-            var apart = false;
-            for (var i = inference.NextPartner(variable, 0, out var one); i >= 0; i = inference.NextPartner(variable, i + 1, out one))
-            {
-                if (apart && this.IsBodyChain(one, one, use, inference.Bounds[i].Condition))
-                {
-                    continue;
-                }
-
-                for (var j = inference.NextPartner(variable, i + 1, out var other); j >= 0; j = inference.NextPartner(variable, j + 1, out other))
-                {
-                    if (Equal(one, other, BorrowPattern.None))
-                    {
-                        continue;
-                    }
-
-                    if (!apart)
-                    {
-                        apart = true;
-                        inference.Apart.Add(variable);
-                    }
-
-                    var condition = inference.Bounds[i].Condition | inference.Bounds[j].Condition;
-                    if (!this.IsBodyChain(one, other, use, condition) && (condition.IsNone || !Equal(one, other, condition)))
-                    {
-                        inference.Marked.Add(variable);
-                        return;
-                    }
-                }
-
-                if (!apart)
-                {
-                    return; // Each equals the first.
-                }
-            }
-        }
-
-        bool Equal(BoundOrigin one, BoundOrigin other, BorrowPattern condition)
-            => this.ProvesOriginOutlives(one, other, use, this.formingBody, inference.Comparison, new(condition)) && this.ProvesOriginOutlives(other, one, use, this.formingBody, inference.Comparison, new(condition));
-
-        // G1128 R1.3 (i) (G147 rulings 23, 26) and G944 (the owner's O-710 (a), O-712 (a)): each of the solve's published facts over its
-        // variables (OriginInference.Marked, Apart, Folded) grows from the variables the solve wrote it for (an own equality failed; the fold, the
-        // departure) to every variable whose bounds or premises read one, as an upper or a lower bound, a direct read inside the solve.
-        void Grow(List<BoundOrigin> facts)
-        {
-            for (var grown = facts.Count != 0; grown;)
-            {
-                grown = false;
-                foreach (var variable in inference.Variables)
-                {
-                    if (!OriginInference.Reads(facts, variable.Origin) && ReadsBound(facts, variable.Origin))
-                    {
-                        facts.Add(variable.Origin);
-                        grown = true;
-                    }
-                }
-            }
-        }
-
-        // Whether a bound or an input's premise of `variable` names a variable of `facts` (Marked, Folded) at its other end, itself or as
-        // an operand of a meet.
-        bool ReadsBound(List<BoundOrigin> facts, BoundOrigin variable)
-        {
-            foreach (var bound in inference.Bounds)
-            {
-                if ((ReferenceEquals(OriginInference.UpperBounded(bound), variable) && OriginInference.Reads(facts, bound.Longer)) || (ReferenceEquals(OriginInference.LowerBounded(bound), variable) && OriginInference.Reads(facts, bound.Shorter)))
-                {
-                    return true;
-                }
-            }
-
-            foreach (var premise in inference.WellFormed)
-            {
-                if (ReferenceEquals(premise.Shorter, variable) && OriginInference.Reads(facts, premise.Longer))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         // G944 (SPEC 15.3.6; the owner's O-713 (a')): whether `value` still holds an operand of `lower`, the lower bound a departure took
         // (Candidate), other than the call's own regions (CallRegion, a Type slot's region), itself or as an operand of a meet.
         bool Holds(BoundOrigin value, BoundOrigin lower)
@@ -1712,41 +1617,7 @@ public sealed partial class Binding
                 inference.ClassPartners.Add(partner);
             }
 
-            return Value();
-        }
-
-        // The value that the fixed partners of one equality (OriginInference.ClassPartners) give, null for none. SPEC 15.3.6, 15.6.1: they are
-        // equal, so which of them is the value never depends on which input states it first. An Origin that holds no region of the body is the
-        // value and a region alone is checked against it, and that region is the value before a meet that holds one, whose other operands'
-        // relations to it are rows of their own. Where no region stands alone, such a meet is the value before one that holds none: it alone
-        // says what its region is equal to. The fits and the checks owe that they are equal.
-        BoundOrigin? Value()
-        {
-            var (exact, region, meet) = ((BoundOrigin?)null, (BoundOrigin?)null, (BoundOrigin?)null);
-            foreach (var partner in inference.ClassPartners)
-            {
-                ref var first = ref RegionIn(partner, this.formingBody) ? ref region : ref NamesBodyRegion(partner, this.formingBody) ? ref meet : ref exact;
-                first ??= partner;
-            }
-
-            return region is null ? meet ?? exact : exact ?? region;
-        }
-
-        // Writes OriginInference.Fixed from the variables whose partners are apart, each class once.
-        void FixClasses()
-        {
-            foreach (var variable in inference.Apart)
-            {
-                if (!inference.Fixed.ContainsKey(variable))
-                {
-                    inference.WalkClass(variable);
-                    var value = Value();
-                    foreach (var member in inference.ClassMembers)
-                    {
-                        inference.Fixed.TryAdd(member, value);
-                    }
-                }
-            }
+            return this.EqualityValue(inference.ClassPartners);
         }
 
         // G1801 (13): a variable the call opens (OpensRegion) for limits only some cases require (CaseLimited): the solve publishes those
@@ -1766,18 +1637,6 @@ public sealed partial class Binding
             }
 
             return expression;
-        }
-
-        void Set(BoundOrigin origin, BoundOrigin? value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
-        {
-            if (IsSlotVariable(origin))
-            {
-                slotValues[SlotVariableIndex(origin, slotValues)] = value!;
-                return;
-            }
-
-            var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
-            values[VariableIndex(origin, values)] = value!;
         }
 
         // A bound's other end as a bound of a variable: none when it reads a marked variable in a comparison (G1128 R1.3 (i), G147 ruling 43
