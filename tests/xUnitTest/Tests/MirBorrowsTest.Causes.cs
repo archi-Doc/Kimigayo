@@ -401,9 +401,9 @@ public sealed partial class MirBorrowsTest
         // R7-O1 H: j-bad's, m-write4's and 27e4888a2ae9's derived conflicts (F-H-9's class; 27e4888a2ae9's cause is the Refuted relation
         // at the returned value since PLAN G1115, AConflictCausedOnlyByRefutedRelationsIsDerived), and rv-g-param-i's at x's storage end
         // (PLAN G1549), chain-through-e's since B1a, and g786-four-causes-safe's four (g786-four-causes and chain-retention lost theirs with
-        // B1a's S2-h2/h3). 11 more by rule R: the seven rows moved from AConflictAnotherCarrierKeepsStaysIndependent, r2-b1a-v, m-pair-v,
-        // chain-retention and store-every-origin's second.
-        Assert.Equal(61, causes);
+        // B1a's S2-h2/h3). 12 more by rule R: the eight rows moved from AConflictAnotherCarrierKeepsStaysIndependent, 6d75d7b343f0 among them,
+        // r2-b1a-v, m-pair-v, chain-retention and store-every-origin's second.
+        Assert.Equal(62, causes);
     }
 
     // PLAN G824: pair-views-slot's one run covers both views (no view decides a check: m and w lie behind references, so no Drop has a
