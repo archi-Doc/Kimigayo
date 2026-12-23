@@ -357,13 +357,13 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5 (R1-a, PLAN G2334, G2369; Binding.LocalRegions' RegionBounded reads it): whether a call's region
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the
     // region is fixed at its call, which published its value (FixCallRegions, CompleteMeet). **No candidate** (true, no published value):
-    // at covariant positions alone, the region is open with no recorded upper bound, or fixed at its call with bounds that reach nothing,
-    // each end a shared raw borrow's anchor its own declaration forms (CompleteMeet's second answer), so no later use bounds it (below). **None yet**
+    // at covariant positions alone, the region is open with no recorded upper bound, so no later use bounds it (below); one whose bounds reach
+    // nothing has a published value, what it is read as (LocalRegion.GivesNothing). **None yet**
     // (false): an open region at an invariant or a contravariant position, which later uses bound, or with a recorded upper bound; and a
-    // region fixed at its call whose bounds are not complete, a `let` region with no candidate among them (O-798 (1)): a reader takes the
+    // region fixed at its call whose bounds are not complete, an exclusive raw borrow of another declaration among them: a reader takes the
     // safe answer, undecided. The answer is a function of final rows (no bound is recorded after the call), so it is read, not stored.
     // No candidate: its binder node is bound and its bound Type names the
-    // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound or is so fixed. The binder node is the call
+    // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound. The binder node is the call
     // (its result; a construction's unsupplied slot too, DeclaringSlotRegion), or for the regions keyed
     // elsewhere: an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
     // composition of variances keeps each safe: a callee's Function Type composes its result covariantly and its inputs contravariantly, and
@@ -385,7 +385,7 @@ public sealed partial class Binding
 
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
         return IsCallRegion(region) && result is not null &&
-            (row is { FixedBy: RegionFixing.Call } ? this.CompleteMeet(region) is (true, null) : !this.HasRecordedBound(region)) &&
+            row is not { FixedBy: RegionFixing.Call } && !this.HasRecordedBound(region) &&
             this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
     }
 

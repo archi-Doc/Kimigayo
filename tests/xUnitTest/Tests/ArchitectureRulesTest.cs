@@ -365,6 +365,7 @@ public class ArchitectureRulesTest
         "Binding.OpenOrigins.cs:ReplaceOpenOrigins=1 unchanged",
         "Binding.OpenSlots.cs:FillOpenSlots=1 sufficient",
         "Binding.OpenSlots.cs:FillOpenSlots=1 unchanged",
+        "Binding.OperandTypes.cs:BindOperands=2 kind",
         "Binding.OperatorApplicability.cs:ArithmeticPairApplicability=2 kind",
         "Binding.OperatorApplicability.cs:ComparisonApplicability=3 kind",
         "Binding.OperatorApplicability.cs:OperatorApplicabilityOf=4 kind",
@@ -401,6 +402,7 @@ public class ArchitectureRulesTest
         "Binding.Payloads.cs:TryPayloadProjection=1 sufficient",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
+        "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
         "Binding.Properties.cs:AccessorTypeMismatch=1 declared",
         "Binding.Properties.cs:BindAccessorBody=1 kind",
         "Binding.Properties.cs:ValidateAccessor=1 declared",

@@ -365,6 +365,11 @@ public sealed partial class Binding
         if (bindings.Opened is not { } opened)
         {
             var present = this.InBody(borrows, call, this.formingBody);
+            if (this.Region(region) is { Published.IsEmpty: false })
+            {
+                return this.SourcesValue(region, present); // An entry for each case that its value differs by (CompleteMeet): no case limit to add.
+            }
+
             var every = this.SourcesValue(region, BorrowPattern.None);
             var value = every;
             foreach (var source in this.ValueSources(region))

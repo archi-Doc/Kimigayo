@@ -348,10 +348,10 @@ public sealed partial class Binding
         var own = this.ownTypeParts.Count;
         var kind = ComparisonFailureKind.None;
         Koto? cause = null;
-        var type = this.FormRoot(literal, ref kind, ref cause);
+        var type = this.FormRoot(literal, literal, null, ref kind, ref cause);
         if (this.TakeOwnTypes(own))
         {
-            type = this.FormRoot(literal, ref kind, ref cause);
+            type = this.FormRoot(literal, literal, null, ref kind, ref cause);
         }
 
         this.CloseOwnTypes(own);
@@ -384,23 +384,30 @@ public sealed partial class Binding
         return kind != ComparisonFailureKind.None ? this.FailJoin(literal, kind) : this.CompleteDependent(literal, cause!);
     }
 
-    // SPEC 4.3.1 Places, 14.9.2 step 2 (DECISIONS BU-43): a collecting literal's root formation: the joins its parts hold are judged first
-    // (JudgeHeld, post-order, as a join's root's JudgeNested), then the literal's places form its Type (FormPlaces over the literal).
+    // SPEC 4.3.1 Places, 14.9.2 step 2, 13.4 (DECISIONS BU-43): the root formation of `site`: a collecting literal over itself (`first`), or
+    // an operation over its two operands, as two sources of a selection: the joins they hold are judged first
+    // (JudgeHeld, post-order, as a join's root's JudgeNested), then their places form the Type (FormPlaces).
     // `kind` is its own conflict's (its typed parts' or shapes', Shape for a conflict among literal defaults or of a standing Type,
     // which no outer constraint changes at a root), `cause` its first failed part; the Type is null with either.
-    private BoundType? FormRoot(Koto literal, ref ComparisonFailureKind kind, ref Koto? cause)
+    private BoundType? FormRoot(Koto site, Koto first, Koto? second, ref ComparisonFailureKind kind, ref Koto? cause)
     {
-        for (int i = 0, count = LiteralPartCount(literal); i < count; i++)
+        this.JudgeHeld(first);
+        if (second is not null)
         {
-            this.JudgeHeld(LiteralPart(literal, i, out _));
+            this.JudgeHeld(second);
         }
 
         var start = this.positionParts.Count;
-        this.positionParts.Add(literal);
+        this.AddResultPart(first);
+        if (second is not null)
+        {
+            this.AddResultPart(second);
+        }
+
         var conflict = PartsConflict.None;
         kind = ComparisonFailureKind.None;
         cause = null;
-        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, ref conflict, ref kind, ref cause);
+        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(site), site, ref conflict, ref kind, ref cause);
         this.ClosePosition(start);
         if ((conflict & (PartsConflict.Defaults | PartsConflict.Standing)) != 0)
         {

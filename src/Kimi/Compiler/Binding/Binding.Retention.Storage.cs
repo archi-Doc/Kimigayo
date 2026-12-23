@@ -1204,9 +1204,9 @@ public sealed partial class Binding
     // CalleeForm's rewrite of each part; an Origin stays as it is.
     private readonly struct CalleeRewrite(Binding binding, RetentionView view) : IPartRewrite
     {
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance) => origin;
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
-        public BoundType Part(BoundType part, OriginVariance variance) => binding.CalleeForm(part, view);
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.CalleeForm(part, view);
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type

@@ -407,7 +407,7 @@ public sealed partial class Binding
     private BoundOrigin SlotAtUse(BoundOrigin origin, Koto use) => this.ResolveReceiver(this.DeclaredAtUse(origin, use));
 
     // SPEC 15.3.6 ("equal and solved as one"; the owner's O-725 (a); PLAN G2255): `origin`, resolved at its use, with each region of the
-    // use's body that an equality fixed (LocalRegion.Equality), itself or a meet's operand, read as its value at the case `least`, completed:
+    // use's body whose value is an equality (LocalRegion.Equality), itself or a meet's operand, read as that value at the case `least`, completed:
     // the two are one variable, so a relation on the region, at either end, is one on the value, and one written on the region's row alone
     // would reach nobody (every walk reads the value in its place). A region published as an inclusion stays, as it may lie inside its value
     // (O-363 (a)), and so does any other Origin. The one decision for what a Callable comparison reads: its ends (OriginAtUse), its rows'

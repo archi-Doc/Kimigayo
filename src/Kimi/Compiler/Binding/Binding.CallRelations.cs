@@ -12,6 +12,29 @@ namespace Kimi.Compiler;
 // Files: this one; .Records.cs (the Origin records).
 public sealed partial class Binding
 {
+    // OweOverMarks' scratch: the ends a check over a marked variable reads at each side (OriginInference.Ends, LongerEnds).
+    private readonly List<BoundOrigin> markedLongers = new();
+    private readonly List<BoundOrigin> markedShorters = new();
+
+    // Whether `longer outlives shorter` (and its reverse, with `equality`) holds whatever the regions: one Origin, or a meet holding it.
+    private static bool Implies(BoundOrigin longer, BoundOrigin shorter, bool equality) => HeldAlone(longer, shorter) && (!equality || HeldAlone(shorter, longer));
+
+    // Drops from `ends` each end whose check another's implies (`implies(kept, dropped)`), so the check is owed at the strongest ends alone.
+    private static void DropImplied(List<BoundOrigin> ends, Func<BoundOrigin, BoundOrigin, bool> implies)
+    {
+        for (var i = ends.Count - 1; i >= 0; i--)
+        {
+            for (var j = 0; j < ends.Count; j++)
+            {
+                if (j != i && implies(ends[j], ends[i]))
+                {
+                    ends.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+    }
+
     // Whether the Origins and Origin arguments of a Type's parts name `origin`, a meet's operand included (a meet's operands are atoms,
     // Meet); raw layers' Origins are not read. A test of its Origin summary's Nodes (Binding.OriginSummaries).
     private bool MentionsOrigin(BoundType type, BoundOrigin origin) => Array.IndexOf(this.SummaryOf(type).Nodes, origin) >= 0;
@@ -202,7 +225,7 @@ public sealed partial class Binding
     // as rows of the body (FormBodyRelation), which A5 judges: each substituted clause of the callee's at the first input whose parameter
     // names its longer Origin and a constructor's owner Type's clauses (FormOwnClauses).
     // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
-    // a marked variable rests on (rule W, SPEC 23.1.2).
+    // a marked variable reads (OweOverMarks).
     private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
     {
         var argumentCount = operations.Length - 1;
@@ -210,16 +233,11 @@ public sealed partial class Binding
         {
             foreach (var relation in declaration.Relations)
             {
-                if (solved is not null && (solved.ReadsMarked(relation.Longer) || solved.ReadsMarked(relation.Shorter)))
-                {
-                    continue;
-                }
-
                 // SPEC 15.6.1: a substituted clause is located at the first input whose parameter names its longer Origin.
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
-                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
+                this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
             }
         }
 
@@ -240,6 +258,50 @@ public sealed partial class Binding
         ReadOnlySpan<BoundOrigin> inputs,
         BoundType? declaringType)
         => this.Substitute(origin, SubstitutionOf(OriginBinder(selected), declaringType, default, default, origins, inputs));
+
+    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M617 amends it): a selected call's check `row` (its ends at the call) over the
+    // callee's `longer` and `shorter` (null: an end no pattern names), where its solve `solved` may have marked a variable they read:
+    // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is. Over a mark it reads no stand-in:
+    // each end reads what stands in its place (OriginInference.Ends: the fixed partners of the marked variable's equality class, any of
+    // which a valid call's solution equals), and the check is owed at the strongest of them (DropImplied), each pair but one that holds
+    // whatever the regions (Implies). No mark covers it: a check that fails whatever becomes of the equality is a failure of its own
+    // (SPEC 23.1.2). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
+    // 15.3.6), or in an equality, whole at its image (Ends).
+    // What a callee may store by such a relation rests on the equality that failed, so none is a source: the check is only stated
+    // (BindingObligation.Stated), and the input's own supply (SupplyInput) is left out (RestsOnMarked).
+    private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
+    {
+        if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
+        {
+            this.FormBodyRelation(row);
+            return;
+        }
+
+        var (longers, shorters) = (this.markedLongers, this.markedShorters);
+        solved.Ends(shorter, row.Shorter!, shorters);
+        if (row.Equality)
+        {
+            solved.Ends(longer, row.Longer!, longers);
+        }
+        else
+        {
+            solved.LongerEnds(longer, row.Longer!, longers);
+            DropImplied(longers, static (kept, dropped) => HeldAlone(dropped, kept)); // `kept outlives s` gives it for any longer end.
+            DropImplied(shorters, static (kept, dropped) => HeldAlone(kept, dropped)); // `l outlives kept` gives it for any shorter one.
+        }
+
+        for (var l = 0; l < longers.Count; l++)
+        {
+            foreach (var other in shorters)
+            {
+                // An equality is owed once a pair: `a == b` and `b == a` are one row.
+                if (!Implies(longers[l], other, row.Equality) && !(row.Equality && longers.IndexOf(other) is >= 0 and var k && k < l && shorters.Contains(longers[l])))
+                {
+                    this.FormBodyRelation(row with { Longer = longers[l], Shorter = other, Stated = true });
+                }
+            }
+        }
+    }
 
     // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type; a selected input's
     // located limits are judged first (JudgeSelectedInput): a Borrow of a static root fails it, its relations (SPEC 11.8, a fit to static)

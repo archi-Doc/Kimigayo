@@ -686,7 +686,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 5.2.2: whether `origin`, or an operand of it, is an Origin of `body` that nothing but the body's relations orders: "a region
     // without a candidate or a finite Origin whose bound excludes only `static`", so a raw Borrow's, shared or exclusive, or a `let` region whose
     // declaration fixed no candidate. Those relations order it (OrderedInBody). SPEC 8.15.2 (RS-7f c2, R-6 (c)): a `let` region's "without a
-    // candidate" is a fact of the case whose borrows are `borrows` (FixedWithNoCandidate); null: in some case (the union, R-6 (f)).
+    // candidate" is a fact of the case whose borrows are `borrows` (FixedWithNoCandidate); null: in some case (the union, R-6 (f)). A call's
+    // region with a value by case is none: where it has no Origin it is read as the `let` region it names (CompleteMeet), which is ordered itself.
     private bool OrderedByBody(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -698,7 +699,7 @@ public sealed partial class Binding
         }
 
         return origin.Kind == OriginKind.Anchor ? FormedIn(origin, body)
-            : (borrows is { } at ? this.FixedWithNoCandidate(origin, at) : this.FixedWithNoEntry(origin) || CasedValue(this.Region(origin))) && !EnclosingAtom(origin, body);
+            : (borrows is { } at ? this.FixedWithNoCandidate(origin, at) : this.FixedWithNoEntry(origin) || (SlotRegion(origin) && CasedValue(this.Region(origin)))) && !EnclosingAtom(origin, body);
     }
 
     // SPEC 15.3.6: whether `origin` is a region of `body` that is without a candidate whatever its row holds, a `let` local's or a shared raw Borrow's: it

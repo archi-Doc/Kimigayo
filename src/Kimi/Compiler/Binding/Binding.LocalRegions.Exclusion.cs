@@ -189,8 +189,8 @@ public sealed partial class Binding
     // SPEC 15.3.6: whether `atom`, an Origin that bounds a variable of `body`, gives the variable's candidate something in the case: the existence walk's
     // answer to that one bound (Meets), so HasCandidateBy's of a region. `borrows` null: a solve's, so what is settled alone gives nothing: a raw Borrow's
     // Origin, a region that its `let` declaration fixed and that has a candidate in no case (one that gives something in some case stays), or a call's
-    // region that its call completed with no value, or with one that differs by case (Stands reads null as "in some case"; such a bound is then checked
-    // by its own row alone). Any other region stays in the value, whose reader leaves it out once the body has ended (KeepGiving).
+    // region that its call completed with no value, or with one that is only what it is read as (GivesNothing; such a bound is then checked by its own
+    // row alone). Any other region stays in the value, whose reader leaves it out once the body has ended (KeepGiving).
     private bool Gives(BoundOrigin atom, ExecutableBody body, BorrowPattern? borrows)
     {
         if (FixedIn(atom, body))
@@ -209,7 +209,7 @@ public sealed partial class Binding
         if (!RegionIn(atom, body) || !SlotRegion(atom))
         {
             return !(this.Stands(atom, body, null) || (RegionIn(atom, body) && atom.IsOpenStandIn && this.RecordedFailure(atom.Binder!) == BindingFailure.None &&
-                this.CallRegionComplete(atom) && this.Region(atom) is not { Published.IsEmpty: false }));
+                this.CallRegionComplete(atom) && this.Region(atom) is not { Published.IsEmpty: false, GivesNothing: false }));
         }
 
         var fixing = !IsMutableDeclaration(atom.Binder) && this.Region(atom) is { FixedBy: RegionFixing.Declaration };
