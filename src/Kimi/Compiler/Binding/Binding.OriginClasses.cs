@@ -640,7 +640,7 @@ public sealed partial class Binding
 
         // SPEC 15.3.6 ("No candidate"): a region without a candidate in the case (HasCandidate) is read as what its upper bounds form as recorded, and what that names is
         // read with it; one solved from its lower bounds is not read as a region without a candidate, so nothing is read in turn from it.
-        var (value, _, lowers) = varying.IsNone ? this.RegionValue(region, null) : this.Table.Request(region, RegionCases.Exact(borrows, varying));
+        var (value, _, lowers) = this.Table.Request(region, RegionCases.Exact(borrows, varying));
         value = value is not null && lowers && this.ReadsVarPath(region, this.Region(region)) && !this.HasCandidate(region, there, lowers) ? null : value;
         for (var i = 0; value is not null && i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
         {
