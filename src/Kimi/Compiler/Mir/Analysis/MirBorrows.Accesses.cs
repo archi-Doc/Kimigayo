@@ -199,8 +199,9 @@ internal sealed partial class MirBorrows
     }
 
     /// <summary>An access of a borrowed root: its Place, a Reborrow's of its Place's referent, its kind and its check set (A3 E13 (1)):
-    /// its operand's index from 0, TakesParents for a borrow, TakesValue for an observing destruction, else TakesStores.</summary>
-    private readonly record struct Access(MirPlace Place, AccessKind Kind, bool Reborrow, int Taking);
+    /// its operand's index from 0, TakesParents for a borrow, TakesValue for an observing destruction, else TakesStores. Reserves: a call
+    /// reservation, checked as a shared access here and no shared Borrow (SPEC 15.6.7).</summary>
+    private readonly record struct Access(MirPlace Place, AccessKind Kind, bool Reborrow, int Taking, bool Reserves = false);
 
     // The accesses of one location (A3 5's access, E13 (1)), each as KindOf classifies its use: a Reborrowing PairAcquire's operand Place
     // borrows as its Use's marker says (reborrow; TwoPhaseUniq reserves, a shared access); every write is also R26-access's, whether its root
@@ -242,7 +243,7 @@ internal sealed partial class MirBorrows
                     taking = TakesParents;
                 }
 
-                owner.Accessed(new(place, known, reborrows, taking));
+                owner.Accessed(new(place, known, reborrows, taking, (reborrows ? reborrow : kind) == MirRefKind.TwoPhaseUniq));
             }
         }
     }

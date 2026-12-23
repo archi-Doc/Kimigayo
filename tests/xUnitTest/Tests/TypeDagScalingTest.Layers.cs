@@ -164,12 +164,11 @@ public partial class TypeDagScalingTest
             14,
             14);
 
-    // SPEC 15.6.4, PLAN G408 (G408B-17; design section 4's s1, s2): a call's retention asks once, over all the subjects its walks left past
-    // their bounds, whether one can carry a Loan or an address (one MayCarry query, one visited set), so the question is linear in the Types
-    // reachable from them. f's input d is an n-level Tuple chain past StorageBound and HandedBound, beside r, whose Loan the result may
-    // hold: over i32 (s1) the query walks the n levels and answers no; over `ref/i32 during q` (s2) it answers yes at level n and the
-    // call's contract is the Limit. At n = 64, 128, 256 and 512 the Binding's work (TermWalkWork: the hold walks; MayCarry has no counter)
-    // grows linearly; the time, the query's measure, is printed.
+    // SPEC 15.6 ("A value carries the Loans in the Origins of its Type"), 15.6.4, PLAN G408 (G408B-17; design section 4's s1, s2): what a call's input
+    // can carry is read once from the list of its Type's positions, however many bodies and calls ask. f's input d is an n-level Tuple chain past
+    // HandedBound, beside r: over i32 (s1) its list is empty, and over `ref/i32 during q` (s2) it has the one position below n levels. At n = 64, 128,
+    // 256 and 512 the parts that the lists' walks take (PositionWork) and TermWalkWork, which over i32 is the same at every n, together grow linearly,
+    // and do grow; a list formed anew at each level grows with the square (134,427 parts for 1,548 at 512 on 3e0bff488d). The time is printed.
     [Theory]
     [InlineData("i32")]
     [InlineData("ref/i32 during q")]
@@ -180,14 +179,15 @@ public partial class TypeDagScalingTest
         for (var i = 0; i < levels.Length; i++)
         {
             var chain = TypeHeightLimitTest.Chain(levels[i], leaf);
-            (steps[i], _, _, _, times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
+            (var work, _, var listed, _, times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
                 $"func make(x: ref/i32 during q) -> {chain} => $abort(\"x\")\nfunc f(d: {chain}, r: ref/i32 during q) -> ref/i32 during q => $abort(\"x\")\n" +
                 "func g()\n    var x = 1\n    var d = make(x@ref)\n    var k = f(d@move, x@ref)\n" + LayerMain);
+            steps[i] = work + listed;
         }
 
         var text = $"leaf {leaf} n {string.Join(", ", levels)}: work {string.Join(", ", steps)}; ms {string.Join(", ", times)}";
         TestContext.Current.TestOutputHelper?.WriteLine(text);
-        Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
+        Assert.True(steps[0] < steps[1] && MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
     }
 
     // SPEC 15.6.4, PLAN G408 (G408B-17; design section 4's s3): a Handed frontier. f's input h refers to k structs S_j, each storing a

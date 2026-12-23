@@ -185,6 +185,90 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6: the signature of a Function Type in a Field is a place where a call may put a Loan past a shared layer only if it gives a value at an Origin of
+    // the call: by its result, in a nested declaration too; what a callable inside it gives goes to the function called. Past `uniq` the Field `r` makes it one.
+    [Theory]
+    [InlineData("ref", "(ref/i32 during w) -> i32", "g(p: ref/i32) -> i32 => p@follow", "g", "")]
+    [InlineData("ref", "(ref/i32 during w) -> ()", "g(p: ref/i32) -> () => ()", "g", "")]
+    [InlineData("ref", "(ref/i32 during w) -> ref/i32 during w", "g(p: ref/i32 during q) -> ref/i32 during q => p", "g", "")]
+    [InlineData("ref", "((ref/(ref/i32 during w)) -> ref/(ref/i32 during w), ref/i32 during w) -> ()", "g(p: (ref/(ref/i32 during q)) -> ref/(ref/i32 during q), v: ref/i32 during q) -> () => ()", "g", "")]
+    [InlineData("ref", "(ref/(ref/i32 during w)) -> ref/(ref/i32 during w)", "g() => ()", "same", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("ref", "Lend during w", "g() => ()", "Lend.init(same)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("uniq", "(ref/i32 during w) -> i32", "g(p: ref/i32) -> i32 => p@follow", "g", "ComparisonLoanConflict_Kd y = 5")]
+    public void AFieldsSignatureIsAPlacePastASharedLayerOnlyIfItGives(string layer, string field, string function, string value, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Lend {w}
+                public let f: (ref/(ref/i32 during w)) -> ref/(ref/i32 during w)
+                public init(f: (ref/(ref/i32 during w)) -> ref/(ref/i32 during w)) => self.f = f@move
+            struct Hold {w}
+                public let r: ref/i32 during w
+                public let f: {{field}}
+                public init(r: ref/i32 during w, f: {{field}})
+                    self.r = r
+                    self.f = f@move
+            func same(p: ref/(ref/i32 during q) during o) -> ref/(ref/i32 during q) during o => p
+            func {{function}}
+            func ask(t: {{layer}}/(Hold during a) during b, x: ref/i32 during a) -> i32 => x@follow
+            public func main()
+                var y: i32 = 1
+                let z: i32 = 2
+                var h = Hold.init(z@ref, {{value}})
+                let n = ask(h@{{layer}}, y@ref)
+                y = 5
+                let m = h.r@follow
+
+            """));
+
+    // The same of a Type argument, with a member that calls the Field; and below a pair layer, in each Semantics case as the layer that it is there.
+    [Theory]
+    [InlineData("(ref/T, ref/T) -> bool", "same(a: ref/(ref/i32 during p) during q, b: ref/(ref/i32 during p) during r) -> bool => a@follow@follow == b@follow@follow", "self.eq(self.item@ref, k)", "")]
+    [InlineData("(ref/T) -> ref/T", "same(a: ref/(ref/i32 during p) during q) -> ref/(ref/i32 during p) during q => a", "true", "ComparisonLoanConflict_Kd y = 5")]
+    public void AContainerIsAPlacePastASharedLayerOnlyIfItsFieldGives(string field, string function, string body, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Bag<T>
+                public let item: T
+                public let eq: {{field}}
+                public init(item: T, eq: {{field}})
+                    self.item = item@move
+                    self.eq = eq@move
+                public func has(self: ref/Self, k: ref/T) -> bool => {{body}}
+            func {{function}}
+            public func main()
+                var y: i32 = 1
+                let z: i32 = 2
+                let g = Bag<ref/i32>.init(z@ref, same)
+                let k = y@ref
+                let n = g@ref.has(k@ref)
+                y = 5
+                let m = g.item@follow
+
+            """));
+
+    [Theory]
+    [InlineData("ref", "")]
+    [InlineData("uniq", "ComparisonLoanConflict_Kd y = 5")]
+    public void AFieldsSignatureBelowAPairLayerIsAPlaceByCase(string layer, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Hold {w}
+                public let r: ref/i32 during w
+                public let f: (ref/i32 during w) -> i32
+                public init(r: ref/i32 during w, f: (ref/i32 during w) -> i32)
+                    self.r = r
+                    self.f = f@move
+            func g(p: ref/i32) -> i32 => p@follow
+            func ask<s/T>(t: s/(Hold during a) during b, x: ref/i32 during a) -> i32
+                s is ref or uniq
+                return x@follow
+            public func main()
+                var y: i32 = 1
+                let z: i32 = 2
+                var h = Hold.init(z@ref, g)
+                let n = ask<{{layer}}/i32>(h@{{layer}}, y@ref)
+                y = 5
+                let m = h.r@follow
+
+            """));
+
     // SPEC 5.6 (DECISIONS R4-M40): the third operand of a range's RawSlice, which its declaration does not name, stands in the Slice that it forms: a Loan
     // at an element comes to the same place of the Slice's element, one at a layer above the elements to the Slice's own Origin alone, and each on from there.
     [Theory]

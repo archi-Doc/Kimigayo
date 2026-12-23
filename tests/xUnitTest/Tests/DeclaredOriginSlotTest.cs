@@ -214,7 +214,8 @@ public class DeclaredOriginSlotTest
     // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
     // layer (View, Pen), or some not (Two, Mix, Keep, and Pu, whose pair may be `uniq`). What no Field shows to be stored stands where the value
     // stands (Bare, Marker), through a nested declaration too (Lean, Slack). What a stored callable's signature names is written past any layer
-    // (Reads, Cb, Bag, Raws). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Cb's T).
+    // where the signature gives a value at an Origin of the call (Give, Lend, Stock, Pick), and is no such place else (Reads, Cb, Bag, Raws, and Told,
+    // whose callable inside the signature gives to the function called). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Give, Cb's T).
     [Theory]
     [InlineData("v: ref/(ref/i32 during a) during b", "shared shared")]
     [InlineData("v: uniq/(ref/i32 during a) during b", "uniq uniq!")]
@@ -259,26 +260,26 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Both during a", "uniq!")]
     [InlineData("v: Node during a", "uniq!")]
     [InlineData("v: Reads during a", "shared!")]
-    [InlineData("v: ref/(Reads during a) during b", "shared shared!")]
-    [InlineData("v: ref/(uniq/(Reads during a) during c) during b", "shared uniq uniq!")]
-    [InlineData("v: ref/(Reader during a) during b", "shared shared!")]
+    [InlineData("v: ref/(Reads during a) during b", "shared shared")]
+    [InlineData("v: ref/(uniq/(Reads during a) during c) during b", "shared uniq uniq")]
+    [InlineData("v: ref/(Reader during a) during b", "shared shared")]
     [InlineData("v: Handler<ref/i32 during a>", "none")]
     [InlineData("v: Handler<uniq/Array<ref/i32 during a> during d>", "none none!")]
     [InlineData("v: uniq/Handler<ref/(uniq/i32 during a) during d> during b", "uniq none! none!")]
     [InlineData("v: ref/Wrap<ref/i32 during a> during b", "shared none")]
     [InlineData("v: Echo<ref/i32 during a>", "none!")]
     [InlineData("v: Bag<ref/i32 during a>", "shared!")]
-    [InlineData("v: ref/Bag<ref/i32 during a> during b", "shared shared!")]
-    [InlineData("v: ref/Call<ref/i32 during a> during b", "shared none!")]
-    [InlineData("v: ref/Cb<ref/i32 during a, ref/i32 during d> during b", "shared shared! none!")]
+    [InlineData("v: ref/Bag<ref/i32 during a> during b", "shared shared")]
+    [InlineData("v: ref/Call<ref/i32 during a> during b", "shared none")]
+    [InlineData("v: ref/Cb<ref/i32 during a, ref/i32 during d> during b", "shared shared none")]
     [InlineData("v: Duo<ref/i32 during a> during b", "uniq uniq!")]
-    [InlineData("v: ref/(Cord<ref/i32 during a> during d) during b", "shared uniq uniq!")]
+    [InlineData("v: ref/(Cord<ref/i32 during a> during d) during b", "shared uniq uniq")]
     [InlineData("v: Cel<ref/i32 during a>", "uniq!")]
     [InlineData("v: ref/Cel<ref/i32 during a> during b", "shared uniq")]
     [InlineData("v: ref/Outer<ref/i32 during a> during b", "shared uniq")]
     [InlineData("v: ref/Marker<ref/i32 during a> during b", "shared uniq")]
     [InlineData("v: ref/Bare<ref/i32 during a> during b", "shared shared")]
-    [InlineData("v: ref/Raws<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/Raws<ref/i32 during a> during b", "shared shared")]
     [InlineData("v: Lean<ref/i32 during a> during b", "shared shared!")]
     [InlineData("v: ref/(Slack<ref/i32 during a> during d) during b", "shared shared shared")]
     [InlineData("v: ref/Shelf<Key during a> during b", "shared uniq")]
@@ -297,8 +298,13 @@ public class DeclaredOriginSlotTest
     [InlineData("v: View<K> during b", "shared uniq")]
     [InlineData("v: ref/Bare<K> during b", "shared uniq")]
     [InlineData("v: ref/Cel<K> during b", "shared uniq")]
-    [InlineData("v: ref/Cb<K, i32> during b", "shared uniq!")]
-    [InlineData("v: ref/Cb<i32, K> during b", "shared none!")]
+    [InlineData("v: ref/Cb<K, i32> during b", "shared uniq")]
+    [InlineData("v: ref/Cb<i32, K> during b", "shared none")]
+    [InlineData("v: ref/Give<ref/i32 during a> during b", "shared none!")]
+    [InlineData("v: ref/Lend<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/Stock<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/Pick<ref/i32 during e, ref/i32 during a> during b", "shared shared shared!")]
+    [InlineData("v: ref/Told<ref/i32 during a> during b", "shared shared")]
     public void ADeclarationSaysWhatStandsAtASlot(string parameter, string places)
     {
         const string declarations = Marker +
@@ -314,6 +320,8 @@ public class DeclaredOriginSlotTest
             "struct Bag<T>\n    let item: T\n    let eq: (ref/T, ref/T) -> bool\nstruct Duo<X> {w}\n    let c: Cb<X, i32>\n    let u: uniq/X during w\nstruct Strip<X> {w}\n    let loan: Loan<uniq/X during w>\n    let see: ref/X during w\n" +
             "struct Cord<X> {w}\n    let a: ref/(uniq/Cel<X> during w) during w\n    let f: (X) -> ()\nstruct Lean<X> {w}\n    let r: ref/Bare<X> during w\nstruct Slack<X> {w}\n    let r: ref/X during w\n    let b: Bare<X>\n" +
             "struct Reader {w}\n    let r: Option<Reads during w>\nstruct Call<X>\n    let f: (uniq/X) -> ()\n" +
+            "struct Give<X>\n    let f: (ref/X) -> ref/X\nstruct Lend<X>\n    let x: X\n    let f: (ref/X) -> ref/X\nstruct Stock<X>\n    let x: X\n    let g: Give<X>\n" +
+            "struct Pick<s/T, X>\n    s is ref or uniq\n    let k: Option<s/T>\n    let x: X\n    let f: (ref/X) -> s/X\nstruct Told<X>\n    let x: X\n    let f: ((ref/X) -> ref/X) -> ()\n" +
             "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
             "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
             "contract Keeper\n    associate Kept\n    associate Cell(q)\nstruct Key {k}\n    Self is Keeper\n    associate Kept is ref/i32 during k\n    associate Cell(q) is ref/i32 during q\n    let r: ref/i32 during k\n" +
@@ -322,6 +330,41 @@ public class DeclaredOriginSlotTest
         var c = CompilationTestHelper.BindSuccess($"{declarations}func f<s/U, r/V, K>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    K is Keeper\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
+    }
+
+    // The same of two declarations that name each other through a callable Field, in either order of them: what A's Field gives, B has by its A.
+    [Theory]
+    [InlineData("(ref/(ref/i32 during w)) -> ref/(B during w)", "shared shared!")]
+    [InlineData("(ref/(B during w)) -> i32", "shared shared")]
+    public void WhatASignatureGivesDoesNotHangOnTheOrderOfDeclarations(string field, string places)
+    {
+        string[] declarations = [$"struct A {{w}}\n    let r: ref/i32 during w\n    let f: {field}\n", "struct B {w}\n    let a: A during w\n"];
+        foreach (var source in new[] { declarations[0] + declarations[1], declarations[1] + declarations[0] })
+        {
+            var c = CompilationTestHelper.BindSuccess($"{source}func f(v: ref/(A during a) during b, w: ref/(B during a) during b) -> i32 => 1\n{Main}");
+            var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
+            Assert.All(f.Parameters, x => Assert.Equal(places, string.Join(" ", c.Types.Positions(x.Type.TypeOf()!).ToArray().Select(static x => (x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty)))));
+        }
+    }
+
+    // The work of the slots' fixed point, the rows of positions that it asks included, is linear in the declarations, whether each reads the next one or the last.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSlotsFixedPointIsLinearInTheDeclarations(bool reverse)
+    {
+        var (few, many) = (Work(40), Work(80));
+        Assert.InRange(few.Visits, 80, 400);
+        Assert.InRange(many.Visits, few.Visits + 40, (int)(few.Visits * 2.2));
+        Assert.InRange(many.Rows, few.Rows + 40, (int)(few.Rows * 2.2));
+
+        (int Visits, int Rows) Work(int size)
+        {
+            var declarations = Enumerable.Range(0, size).Select(static i => $"struct S{i}<X>\n    let x: X\n    let n: S{i + 1}<X>\n    let g: (ref/S{i + 1}<X>) -> ()\n");
+            var empty = CompilationTestHelper.BindSuccess(Main).Binding.SlotWork;
+            var work = CompilationTestHelper.BindSuccess($"{string.Concat(reverse ? declarations.Reverse() : declarations)}struct S{size}<X>\n    let x: X\n    let f: (ref/X) -> ref/X\n{Main}").Binding.SlotWork;
+            return (work.Visits - empty.Visits, work.Rows - empty.Rows);
+        }
     }
 
     // A record's 1-based line:column, as the corpus cells write it.

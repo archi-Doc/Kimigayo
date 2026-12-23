@@ -617,7 +617,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 (PLAN G3008): one stored Type's visit of the slot fixed point for each slot's Layers, a walk beside the variance's over stored
     // content: a virtual slot is no storage, and a callable's signature stores nothing, so what it names has Signature alone, whatever stands
-    // above the callable, and what a raw layer that owns nothing points to has Named alone. Each distinct part once per state of what stands above it.
+    // above the callable, with Gives once every other fact is final, and what a raw layer that owns nothing points to has Named alone. Each distinct part once per state of what stands above it.
     // A slot of a nested declaration is read as it stands, one without a fact not at all: it only gains, and its consumers are visited again.
     private bool AccumulateLayers(BoundType type, DeclarationSchema schema)
     {
@@ -637,10 +637,10 @@ public sealed partial class Binding
 
     private void LayersPart(BoundType type, DeclarationSchema schema, PositionLayers above, ref bool changed, uint query)
     {
-        if ((above & PositionLayers.Signature) != 0 && above != PositionLayers.Signature)
+        if ((above & Signed) != 0 && (above & ~Signed) != 0)
         {
-            this.LayersPart(type, schema, PositionLayers.Signature, ref changed, query); // A nested declaration both stores the slot and names it so.
-            above &= ~(PositionLayers.Signature | PositionLayers.Named);
+            this.LayersPart(type, schema, above & Signed, ref changed, query); // A nested declaration both stores the slot and names it so.
+            above &= ~(Signed | PositionLayers.Named);
         }
 
         var state = above switch
@@ -652,6 +652,7 @@ public sealed partial class Binding
             PositionLayers.BelowExclusive | PositionLayers.Exclusive => 4,
             PositionLayers.Named => 5,
             PositionLayers.Signature => 6,
+            Signed => 7,
             _ => throw new UnreachableException(),
         };
         if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(1 << state)))
@@ -672,8 +673,10 @@ public sealed partial class Binding
         }
 
         // SPEC 8.5.4: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, for its
-        // subject and for its Origin arguments; nor does it show what a stored Closure holds.
-        PositionLayers? alone = above == PositionLayers.Signature || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem ? PositionLayers.Signature
+        // subject and for its Origin arguments; nor does it show what a stored Closure holds. A Function Item's signature is read as one that gives.
+        PositionLayers? alone = (above & Signed) != 0 ? above
+            : type.Kind == BoundTypeKind.FunctionItem || (type.Kind == BoundTypeKind.Function && this.slotsSolved && this.Gives(type, null, null)) ? Signed
+            : type.Kind == BoundTypeKind.Function ? PositionLayers.Signature
             : above == PositionLayers.Named || (type.IsPointer && StepOf(type) != HoldStep.Own) ? PositionLayers.Named : null;
         var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? PositionLayers.Exclusive : this.LayersOf(type);
         var own = alone ?? Under(above, layers);
@@ -701,7 +704,8 @@ public sealed partial class Binding
 
         // What stands above an argument below `own` that fills a declaration's slot, or none (null); null where the slot has no fact yet (Unshown).
         static PositionLayers? Nested(PositionLayers own, PositionLayers? slot)
-            => slot is not { } reached ? own : (reached & ~PositionLayers.Named) == PositionLayers.None ? null : Under(own, AtSlot(reached));
+            => slot is not { } reached ? own : (reached & ~PositionLayers.Named) == PositionLayers.None ? null
+                : Under(own, AtSlot(reached)) is var at && OriginPlace.Holds(at) ? at : at & Signed;
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
