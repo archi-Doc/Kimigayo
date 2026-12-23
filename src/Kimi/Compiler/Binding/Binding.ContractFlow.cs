@@ -158,7 +158,9 @@ public sealed partial class Binding
             }
 
             this.AddStoredForms(environment, inputs, result);
-            this.OwnPremises(environment, callee, inputs, result, types?.Declaring);
+
+            // SPEC 15.3.4, 15.6.1: a nested signature's result is judged where it occurs and is no premise: it holds by the inputs', or passes nothing.
+            this.OwnPremises(environment, callee, inputs, callee is null ? null : result, types?.Declaring);
             this.AddClausePremises(environment, callee is null ? null : use, types);
             this.AddInstancePremises(environment, callee, types);
             if (callee is { IsRequirement: true } && types is { Self.HasAbstractPart: false, Declaring: not null })
