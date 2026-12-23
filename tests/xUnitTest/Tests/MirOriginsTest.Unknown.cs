@@ -645,7 +645,7 @@ public sealed partial class MirOriginsTest
     public void ARegionWithoutAValueInOneCaseHasARowOfItsOwn()
     {
         const string Line = "let g = func [x0, u0] (k: ref/i32 during x.s, h: ref/i32 during u.s) -> (ref/i32 during q, ref/i32 during q) => (k, h)";
-        CompilationTestHelper.AssertRecordsAtLines("mates", $$"""
+        var program = $$"""
             {{SlotTypes}}func k<s/T>(o: Option<s/i32 during nn>, p: ref/i32 during q) -> i32
                 s is owner or ref
                 origin q outlives nn
@@ -659,7 +659,8 @@ public sealed partial class MirOriginsTest
                 {{Line}}
                 return 1
             {{Main}}
-            """, $"UnprovenOriginRelation_Kd: {Line}");
+            """;
+        CompilationTestHelper.AssertRecordsAtLines("mates", program, $"UnprovenOriginRelation_Kd: {Line}");
     }
 
     // SPEC 15.3.6, 15.4.4 (c2a review's change 1; M's ruling 22.1): a bound that an initializer records on an omitted slot through its expected
