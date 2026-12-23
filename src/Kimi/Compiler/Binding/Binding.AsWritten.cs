@@ -7,10 +7,14 @@ namespace Kimi.Compiler;
 // Owns a bound Type syntax node's Type as written (AsWritten; PLAN G1001; SPEC 8.5.5, 8.6.3): the Type the binder formed for the node
 // (BoundType) with each associated projection written in it kept as the projection BindAssociatedProjection formed (the node's `Right`, or
 // an Origin application's target), its receiver and its Contract reference as written, as an associated specification's candidate keeps
-// them while Constraint Types are bound, and an associated Type named bare as its projection identity. Inputs: a bound Type syntax
-// node and its scope. Output: a Type, stored only for a signature's part, a requirement's or an implementation's (writtenParts and
+// them while Constraint Types are bound, and an associated Type named bare as its projection identity; and with each owner layer
+// `t/V` that a pair slot's argument reads as V (ReadLayers) kept as its own node has it. SPEC 9.1 keeps every Semantics layer in a
+// Signature (LayeredInput and RequirementInput, the duplicate checks; MatchesRequirement, its identification); any other reader reads
+// the part in a scope (ContractType), which interprets the layer again.
+// Inputs: a bound Type syntax node and its scope. Output: a Type, stored only for a signature's part, a requirement's, an
+// implementation's or a duplicate candidate's (writtenParts and
 // programParts, WrittenSignaturePart: per signature and position, filled on its first read, kept across unchanged passes and revoked by every edit,
-// Binding.Invalidate), so a warm read walks and allocates nothing. Invariants: a node with no projection written below it is its
+// Binding.Invalidate), so a warm read walks and allocates nothing. Invariants: a node with no projection or owner layer written below it is its
 // BoundType; a composed Type keeps its BoundType's kind, symbol and Origins and takes the
 // written parts in the binder's component order for the form: the Type list a form interns, a container reference's own arguments and
 // then its environment (ContainerPath and QualifierEnvironment, the binder's members: the lookup at the qualifier's declared Self, the
@@ -75,6 +79,53 @@ public sealed partial class Binding
         }
 
         return written;
+    }
+
+    // SPEC 9.1, 7.5: input `position` of a function as its Signature holds it, for the duplicate checks: the bound Type, whose projections are
+    // expanded, with every owner layer its declaration writes: a layer is never simplified by a Constraint, so declarations that differ
+    // only in Constraints have one Signature. Null where the input has no Type.
+    private BoundType? LayeredInput(FnSig signature, int position)
+        => signature.Input(position) is { } bound ? this.WithOwnerLayers(bound, this.WrittenSignaturePart(signature, position)!) : null;
+
+    // `bound` with each pair layer of `written`, the same part as written, in the same terms, that `bound` lacks: a pair slot's
+    // argument, which is read as its target (SlotArgument). The two differ at those layers and at projections alone, so a pair of
+    // another shape is a projection that `bound` expands.
+    private BoundType WithOwnerLayers(BoundType bound, BoundType written)
+    {
+        if (ReferenceEquals(bound, written) || !written.ContainsApplication)
+        {
+            return bound;
+        }
+
+        // A target without a layer whose image is the pair's original is the pair's own target (PairApplication): no layer is missing.
+        if (written is { Kind: BoundTypeKind.SemanticsApplication, Components: [var target] } &&
+            (bound.Symbol != written.Symbol || (bound.Kind != BoundTypeKind.SemanticsApplication && target.ContainsPairLayer)))
+        {
+            return this.types.Intern(BoundTypeKind.SemanticsApplication, written.Symbol, SemanticsKind.Parameter, [this.WithOwnerLayers(bound, target)]);
+        }
+
+        var count = bound.Components.Count;
+        if (written.Kind != bound.Kind || written.Symbol != bound.Symbol || written.Components.Count != count)
+        {
+            return bound;
+        }
+
+        var components = this.RentTypes(count);
+        try
+        {
+            var changed = false;
+            for (var i = 0; i < count; i++)
+            {
+                components[i] = this.WithOwnerLayers(bound.Components[i], written.Components[i]);
+                changed |= !ReferenceEquals(components[i], bound.Components[i]);
+            }
+
+            return changed ? this.types.Rebuild(bound, components.AsSpan(0, count), bound.Origin, (BoundOrigin[])bound.OriginArguments) : bound;
+        }
+        finally
+        {
+            this.typeScratch.Return(components, clearArray: true);
+        }
     }
 
     private BoundType Written(Koto syntax, BindingScope scope)

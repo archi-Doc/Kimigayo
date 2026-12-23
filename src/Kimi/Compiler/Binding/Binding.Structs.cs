@@ -597,7 +597,7 @@ public sealed partial class Binding
                 open[i] = OpenConstructionSlot(owner, type, this.InfersConstruction(call), i);
             }
 
-            var fixedSlots = ConstructionSlots(function, type) with { Open = open };
+            var fixedSlots = ConstructionSlots(function, type) with { Open = open, View = evaluation.Scope };
             for (var i = 0; i < call.ArgumentNodes.Count; i++)
             {
                 var slot = mapping[i];

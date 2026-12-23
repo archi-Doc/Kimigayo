@@ -652,7 +652,7 @@ public sealed partial class Binding
 
         if (found.Kind != BindingSymbolKind.Function && this.DeclaredValueType(found) is { } declared)
         {
-            valueType = this.KeptType(declared, side.Selection.DeclaringType ?? receiver);
+            valueType = this.PartTypeIn(declared, side.Selection.DeclaringType ?? receiver, scope);
         }
 
         return found;
@@ -759,7 +759,7 @@ public sealed partial class Binding
                 }
 
                 walkFrom = outer;
-                walkReceiver = this.DeclaredValueType(start) is { } declared && (type ?? this.OwnType(qualifier!)) is { } owner ? this.KeptType(declared, owner) : null;
+                walkReceiver = this.DeclaredValueType(start) is { } declared && (type ?? this.OwnType(qualifier!)) is { } owner ? this.PartTypeIn(declared, owner, scope) : null;
                 return LeftValueKind.Possible;
             }
 

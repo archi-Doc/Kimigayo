@@ -81,19 +81,19 @@ public sealed partial class Binding
     private static bool Ranked(in EvaluatedCandidate candidate, bool premises)
         => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, UnknownBeyondStructure: true });
 
-    private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
-        => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
+    private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride, BindingScope view)
+        => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, view, false));
 
     // SPEC 8.3.3: an Unknown premise cannot affect the selection when an applicable candidate is strictly best even with every
     // premise-unproven candidate ranked as applicable; no judgment of those premises then changes the winner. The ordinary comparison
     // decides, so a tie or an incomparable pair still defers.
-    private bool PremisesCannotAffect(InvocationKoto call, ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
-        => this.PremisedBest(call, candidates, operations, stride) is var best && best >= 0 &&
+    private bool PremisesCannotAffect(InvocationKoto call, ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride, BindingScope view)
+        => this.PremisedBest(call, candidates, operations, stride, view) is var best && best >= 0 &&
             candidates[best].State is CandidateApplicability.Applicable or CandidateApplicability.Waiting;
 
     // SPEC 10.1, 8.3.3: the candidate strictly best with every premise-unproven candidate ranked as the applicable candidate it would be
     // (compared as though applicable), or -1 when none is, or when candidates holding waiting callables are not comparable.
-    private int PremisedBest(InvocationKoto call, ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
+    private int PremisedBest(InvocationKoto call, ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride, BindingScope view)
     {
         foreach (ref readonly var candidate in candidates)
         {
@@ -108,7 +108,7 @@ public sealed partial class Binding
             }
         }
 
-        return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
+        return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, view, true));
     }
 
     // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in the use's
@@ -141,14 +141,16 @@ public sealed partial class Binding
         private readonly BoundArgumentOperation[] operations;
         private readonly int stride;
         private readonly Binding binding;
+        private readonly BindingScope view;
         private readonly bool premises;
 
-        internal CandidateOrder(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride, Binding binding, bool premises)
+        internal CandidateOrder(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride, Binding binding, BindingScope view, bool premises)
         {
             this.candidates = candidates;
             this.operations = operations;
             this.stride = stride;
             this.binding = binding;
+            this.view = view;
             this.premises = premises;
         }
 
@@ -163,7 +165,7 @@ public sealed partial class Binding
 
             var leftOperations = this.operations.AsSpan(left * this.stride, this.stride - 1);
             var rightOperations = this.operations.AsSpan(right * this.stride, this.stride - 1);
-            return this.binding.BetterCandidate(this.candidates[left], this.candidates[right], leftOperations, rightOperations);
+            return this.binding.BetterCandidate(this.candidates[left], this.candidates[right], leftOperations, rightOperations, this.view);
         }
     }
 
@@ -260,7 +262,7 @@ public sealed partial class Binding
     // SPEC 10.4: this comparison reads explicit source arguments only; receiver acquisition is common to the group. Step 1 compares each
     // argument's class and each element position's (Positions, ComparePositions).
     private bool BetterCandidate(
-        in EvaluatedCandidate a, in EvaluatedCandidate b, ReadOnlySpan<BoundArgumentOperation> left, ReadOnlySpan<BoundArgumentOperation> right)
+        in EvaluatedCandidate a, in EvaluatedCandidate b, ReadOnlySpan<BoundArgumentOperation> left, ReadOnlySpan<BoundArgumentOperation> right, BindingScope view)
     {
         var better = false;
         var worse = false;
@@ -283,6 +285,7 @@ public sealed partial class Binding
         {
             var x = left[i].ParameterType;
             var y = right[i].ParameterType;
+            (x, y) = x is null || y is null ? (x, y) : this.InOneForm(x, y, view);
             if (ReferenceEquals(x, y) && (x is not null || left[i].Source is null))
             {
                 continue;

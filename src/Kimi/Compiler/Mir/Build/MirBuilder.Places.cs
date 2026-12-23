@@ -86,15 +86,15 @@ internal sealed partial class MirBuilder
 
     // SPEC 3.4.3, 13.5.5, 8.2: the Place of the target Type Binding names for a consumer, below the layers selection follows implicitly, or,
     // no target named (null), the value Place below every layer (TyCtxt.Layer's Value). Each step descends into a part of the Place's Type,
-    // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as it is: both are
-    // formed by the body's scope (Binding's operand terminal; the Place's Type, MirBody.AddLocal and MirBody.Selects, SPEC 8.2.3).
+    // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as the body's
+    // premises make both (MirTypes.Agrees): the Place's keeps its pair layers (MirTypes.ValueForm), the target may read an owner layer.
     private MirPlace FollowTo(MirPlace place, BoundType? target)
     {
         var type = this.body.TypeOf(place);
         while (TyCtxt.Layer(type, out _, out _) is var kind and not HirPlaceKind.Value)
         {
             this.program.LayerWalkWork++;
-            if (target is not null && MirTypes.Agree(compilation.Types, target, type))
+            if (target is not null && MirTypes.Agrees(compilation.Types, this.body, target, type))
             {
                 break;
             }

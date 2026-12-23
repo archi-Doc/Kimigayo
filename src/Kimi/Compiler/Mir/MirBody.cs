@@ -280,7 +280,7 @@ internal sealed class MirBody
                 break;
         }
 
-        part = MirTypes.Premised(types, this, part);
+        part = MirTypes.ValueForm(types, this, part);
         return slot || part is not null;
     }
 
@@ -341,9 +341,9 @@ internal sealed class MirBody
         this.guessedSiteCount = Store(ref this.guessedSites, built.GuessedSites);
     }
 
-    // SPEC 8.2.3: a local's Type is the Type the body's scope makes it (MirTypes.Premised), the one point a local's Type enters a Place.
+    // SPEC 8.2.3: a local's Type is the Type the body's scope makes it (MirTypes.ValueForm), the one point a local's Type enters a Place.
     internal int AddLocal(TyCtxt types, in MirLocal local)
-        => Add(ref this.locals, ref this.localCount, local with { Type = MirTypes.Premised(types, this, local.Type) });
+        => Add(ref this.locals, ref this.localCount, local with { Type = MirTypes.ValueForm(types, this, local.Type) });
 
     internal int AddBlock() => Add(ref this.blocks, ref this.blockCount, new MirBlock(this.statementCount, 0, Unterminated));
 

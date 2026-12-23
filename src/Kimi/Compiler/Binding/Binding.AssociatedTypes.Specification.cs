@@ -1393,7 +1393,7 @@ public sealed partial class Binding
 
         var outcome = this.ProjectionSpecification(type, scope, site);
         undecided = outcome.Undecided;
-        return outcome.Type is not null && this.ContractType(type, scope) is { Kind: not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection) } formed ? formed : null;
+        return outcome.Type is not null && this.ComparedType(type, scope) is { Kind: not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection) } formed ? formed : null;
     }
 
     // SPEC 8.6.3 (R7-C2e2 e2-5b, design R3.3.4 (H), CC-57 item 5): the images of a comparison's pair of the implementation's `actual` and

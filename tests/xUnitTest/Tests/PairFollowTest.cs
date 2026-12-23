@@ -794,6 +794,141 @@ public class PairFollowTest
         Assert.Equal(code is { } expected ? [expected] : Array.Empty<DiagnosticCode>(), c.Binding.Issues.Select(x => x.Code));
     }
 
+    // SPEC 13.5.5, 8.3.4 (PLAN G2467): a premise admits a set of Semantics and makes no pair layer its target, so a body follows a written
+    // layer, and takes nothing past it, under `s is owner` as under `s is owner or uniq`, wherever the layer stands.
+    [Theory]
+    [InlineData("p: s/P", "p")]
+    [InlineData("p: s/P", "(p@move)")]
+    [InlineData("p: ref/(s/P during b)", "p@follow")]
+    [InlineData("p: (s/P during b, i32)", "p.0")]
+    [InlineData("p: ref/[2 of s/P during b]", "p[0]")]
+    [InlineData("p: Box<s/P during b>", "p.item")]
+    public void AnOwnerLayerIsFollowed(string parameter, string place)
+    {
+        Assert.Equal(string.Empty, Codes("owner", $"return {place}@follow.v"));
+        Assert.Equal(string.Empty, Codes("owner or uniq", $"return {place}@follow.v"));
+        var taken = Codes("owner or uniq", $"let y = {place}.inner@move\n    return 0");
+        Assert.NotEqual(string.Empty, taken);
+        Assert.Equal(taken, Codes("owner", $"let y = {place}.inner@move\n    return 0"));
+
+        string Codes(string premise, string body)
+            => string.Join(' ', MinimalEmissionTest.Analyze(Selected + $"func g<s/T>(value: s/T, {parameter}) -> i32\n    s is {premise}\n    {body}").Binding.Issues.Select(static x => x.Code));
+    }
+
+    // SPEC 13.5.5, 8.2.3 Structure (PLAN G2467): only a comparison reads an owner layer, and what forms a Type keeps the layers its sources write, so a
+    // value that a join, a Case, a callable value, a projection or a solved or explicit slot gives is followed, and nothing is taken past its layer.
+    [Theory]
+    [InlineData("let r = if b => p@move else => q@move")]
+    [InlineData("let r = match b\n        true => p@move\n        false => q@move")]
+    [InlineData("let f = func [] (a: z/P during static) -> z/P during static => a@move\n    let r = f(p@move)")]
+    [InlineData("let f: (z/P during static) -> z/P during static = same\n    let r = f(p@move)")]
+    [InlineData("let f = same<z/P during static>\n    let r = f(p@move)")]
+    [InlineData("let r = same<z/P during static>(p@move)")]
+    [InlineData("let c = Cell<z/P during static>.init(p@move)\n    let r = c@move.out()")]
+    [InlineData("let r = unw(.Some(p@move), q@move)")]
+    [InlineData("let h: Sel<z/Y>.Item = p@move\n    let r = h@move")]
+    public void AnOwnerLayerLeavesItsComparison(string binding)
+    {
+        foreach (var premise in new[] { "owner", "owner or uniq" })
+        {
+            Assert.Equal((premise, string.Empty), (premise, Codes(premise, "return r@follow.v")));
+            Assert.Equal((premise, "ExclusivePathTake_Kd"), (premise, Codes(premise, "let t = r.inner@move\n    return 0")));
+        }
+
+        string Codes(string premise, string use)
+            => string.Join(' ', MinimalEmissionTest.Analyze(Selected + "func same<T>(v: T) -> T => v@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func out(self: Self) -> T => self.v@move\n" +
+                "func unw<T>(o: Option<T>, d: T) -> T\n    match o@move\n        .Some(let q) => return q@move\n        .None => return d@move\ncontract Src\n    associate Item\n" +
+                $"struct Sel<t/Y>\n    t is {premise}\n    Self is Src\n    associate Item is t/P during static\n    public init() => ()\n" +
+                $"func g<z/Y>(p: z/P during static, q: z/P during static, b: bool, k: z/Y) -> i32\n    z is {premise}\n    {binding}\n    {use}\n").Binding.Issues.Select(static x => x.Code));
+    }
+
+    // SPEC 8.10, 10.8, 14.9.2 (PLAN G2467): a Closure's written header meets a Callable signature whose slot another argument binds to the same
+    // layered Type, and a parameter typed through one takes the layer; an inferred array's element keeps its sources'.
+    [Theory]
+    [InlineData("owner", "let r = ap(func [] (v: z/i32) -> z/i32 => v, x)\n    return r@follow")]
+    [InlineData("owner", "return hc(func [] (v) => v@follow, x)")]
+    [InlineData("owner or ref", "return hc(func [] (v) => v@follow, x)")]
+    [InlineData("owner", "let a = [x, x]\n    return a[0]@follow")]
+    public void AnOwnerLayerIsKeptBesideASignature(string premise, string body)
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile($"func ap<F, T>(f: F, x: T) -> T\n    F is Callable<(T) -> T>\n    return f(x@move)\nfunc hc<F, T>(f: F, v: T) -> i32\n    F is Callable<(T) -> i32>\n    return f(v@move)\n" +
+            $"func g<z/Y>(x: z/i32, k: z/Y) -> i32\n    z is {premise}\n    {body}\n"));
+
+    // SPEC 8.1.2, 8.2.3 Structure (PLAN G2467): under `z is owner` `z/X` is X, so two Types that spell one so and the other without the layer are one
+    // wherever they are compared: at the ranking of two candidates, a Pattern's qualifier, an accessor's result, an element's position, a literal at a
+    // layered parameter, a Function Type's part and a binding inferred from a layered result, whose layer has no outer Origin.
+    [Theory]
+    [InlineData("func pk<T>(x: ref/T) -> i32 => 1\nfunc pk(x: ref/i32) -> i32 => 2\nfunc g<z/Y>(x: z/i32, k: z/Y) -> i32\n    z is owner\n    return pk(x@ref)\n")]
+    [InlineData("func pk<T>(x: Option<T>) -> i32 => 1\nfunc pk(x: Option<i32>) -> i32 => 2\nfunc g<z/Y>(x: Option<z/i32>, k: z/Y) -> i32\n    z is owner\n    return pk(x@move)\n")]
+    [InlineData("func g<z/Y>(x: Option<z/i32>, k: z/Y) -> i32\n    z is owner\n    return match x\n        Option<i32>.Some(_) => 1\n        Option<i32>.None => 0\n")]
+    [InlineData("struct S<t/Y>\n    t is owner\n    public var n: i32 = 0\n    public init(k: t/Y) => ()\n    public computed p: t/i32\n        get() -> i32 => self.n\n")]
+    [InlineData("func g<z/Y>(x: ref/i32 during a, y: z/(ref/i32 during a), k: z/Y) -> ref/i32 during a\n    z is owner\n    let r: [2 of ref/i32 during a] = [x, y]\n    return r[1]\n")]
+    [InlineData("func h<t/Y>(y: t/i64, o: Option<t/i64>, f: (Option<t/i64>) -> i32, k: t/Y) -> i32\n    t is owner\n    return 1\nfunc cnt(x: Option<i64>) -> i32 => 1\nfunc g<z/Y>(k: z/Y) -> i32\n    z is owner\n    return h(5, .Some(6), cnt, k@move)\n")]
+    [InlineData("contract Src\n    associate Item\n    func next(self: ref/Self) -> Self.Item\nstruct S<t/Y> {a}\n    t is owner\n    Self is Src\n    public let v: ref/i32 during a\n    public let k: t/Y\n    public init(v: ref/i32 during a, k: t/Y)\n        self.v = v\n        self.k = k@move\n    public func next(self: ref/Self) -> t/(ref/i32 during a) => self.v\n")]
+    [InlineData("struct P\n    public var s: string\n    public init() => self.s = \"a\"\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc idp<s/T>(x: s/T) -> s/T\n    s is owner or ref or uniq\n    return x@move\nfunc g<z/Y>(x: Cell<z/P>, k: z/Y)\n    z is owner\n    var r = idp<Cell<z/P>>(x@move)\n    r.v@follow.s = \"b\"\n")]
+    [InlineData("open struct K<T>\n    public init() => ()\nstruct D<t/Y>: K<t/i32>\n    t is owner\n    public init() : base() => ()\nfunc g<z/Y>(d: objref/D<z/Y>, k: z/Y) -> objref/K<i32> during d\n    z is owner\n    Y is Owned\n    return d@objref/K<i32>\n")]
+    [InlineData("func g<z/Y>(o: Option<z/i32>, k: z/Y) -> i32\n    z is owner\n    let r = o@ref/Option<i32>\n    let s = o@Option<i32>\n    return 1\n")]
+    [InlineData("func id<T>(x: T) -> T => x@move\nfunc g<z/Y>(k: z/Y) -> i32\n    z is owner\n    let f: (i32) -> i32 = id<z/i32>\n    return f(1)\n")]
+    public void AnOwnerLayerAndItsTargetAreOneTypeWhereverTheyMeet(string program)
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile(program));
+
+    // SPEC 8.1.2, 8.2.3 Structure, 14.9.2 step 2, 4.3.1, 10.8 (PLAN G2467, r7): layers of two binders are two forms, so both are read where they
+    // meet (a join, a reference join, a Tuple, an array, a slot, a struct's binder beside a method's): two that admit owner alone are their one
+    // target; one that admits more keeps its layer, so x meets y as its flat twin does, and beside raw (no safe value-reference layer) it fails.
+    // {0} is x's Type, {1} what w admits.
+    [Theory]
+    [InlineData("func g<z/Y, w/W>(x: {0}, y: w/i32, b: bool, k: z/Y, m: w/W) -> i32\n    z is owner\n    w is {1}\n    let r = if b => x else => y\n    return r\n")]
+    [InlineData("func g<z/Y, w/W>(x: {0}, y: w/i32, b: bool, k: z/Y, m: w/W) -> i32\n    z is owner\n    w is {1}\n    let r = if b => x else => y\n    return r + 1\n")]
+    [InlineData("func g<z/Y, w/W>(x: {0}, y: w/i32, b: bool, k: z/Y, m: w/W) -> i32\n    z is owner\n    w is {1}\n    let r = match b\n        true => x\n        false => y\n    return r\n")]
+    [InlineData("func g<z/Y, w/W>(x: {0}, y: w/i32, b: bool, k: z/Y, m: w/W) -> i32\n    z is owner\n    w is {1}\n    let r = if b => x@ref else => y@ref\n    return r@follow\n")]
+    [InlineData("func g<z/Y, w/W>(x: {0}, y: w/i32, b: bool, k: z/Y, m: w/W) -> i32\n    z is owner\n    w is {1}\n    let t = if b => (x, 1) else => (y, 2)\n    return t.0\n")]
+    [InlineData("func g<z/Y, w/W>(x: {0}, y: w/i32, b: bool, k: z/Y, m: w/W) -> i32\n    z is owner\n    w is {1}\n    let a = [x, y]\n    return a[1]\n")]
+    [InlineData("func pick<T>(a: T, b: T) -> T => b@move\nfunc g<z/Y, w/W>(x: {0}, y: w/i32, b: bool, k: z/Y, m: w/W) -> i32\n    z is owner\n    w is {1}\n    return pick(x, y)\n")]
+    [InlineData("struct S<z/Y>\n    z is owner\n    public let k: z/Y\n    public init(k: z/Y) => self.k = k@move\n    public func m<w/W>(self: ref/Self, x: {0}, y: w/i32, b: bool, q: w/W) -> i32\n        w is {1}\n        let r = if b => x else => y\n        return r\n")]
+    public void LayersOfTwoBindersAreReadWhereTheyMeet(string program)
+    {
+        Assert.Equal("clean", Records("z/i32", "owner"));
+        Assert.Equal(Records("i32", "owner or ref"), Records("z/i32", "owner or ref"));
+        Assert.Equal(Records("i32", "owner or raw"), Records("z/i32", "owner or raw"));
+        Assert.NotEqual("clean", Records("z/i32", "owner or raw"));
+
+        string Records(string x, string w) => DiagnosticCorpus.RecordProfile(string.Format(System.Globalization.CultureInfo.InvariantCulture, program, x, w));
+    }
+
+    // SPEC 8.6.2, 8.3.2, 7.7.4 (PLAN G2467): a base clause that writes an owner layer inherits what its flat twin does, so a premise on it is proven
+    // and the premise's negation refuted; and a Closure's failed erasure is one record whichever form its environment has.
+    [Theory]
+    [InlineData("T is Q", "clean")]
+    [InlineData("T is not Q", "1*NoApplicableOverload_Kd")]
+    public void ABaseWithAnOwnerLayerGivesItsConformance(string premise, string profile)
+        => Assert.All(["t/i32", "i32"], x => Assert.Equal(profile, DiagnosticCorpus.RecordProfile($"contract Q\n    func n(self: ref/Self) -> i32\nopen struct B<T>\n    Self is Q\n    public init() => ()\n    public func n(self: ref/Self) -> i32 => 1\nstruct D<t/Y>: B<{x}>\n    t is owner\n    public init() : base() => ()\nfunc need<T>(t: ref/T) -> i32\n    {premise}\n    return 1\npublic func main()\n    let d = D<i32>.init()\n    _ = need(d@ref)\n")));
+
+    [Fact]
+    public void AClosureOverAnOwnerLayerFailsItsErasureOnce()
+        => Assert.All(["z/(ref/i32 during a)", "ref/i32 during a"], x => Assert.Equal("1*UnprovenConstraint_Kd", DiagnosticCorpus.RecordProfile($"func g<z/Y>(x: {x}, k: z/Y) -> i32\n    z is owner\n    Y is Owned\n    let f: () -> i32 = func [x] () -> i32 => 1\n    return f()\n")));
+
+    // SPEC 8.2.3 Structure, 13.5.5, 10.2 (PLAN G2467): under `z is owner` a program that writes z over its layers has the records of the one
+    // that does not, where a value meets a destination one layer below it, a parameter or a result: no reborrow outlives what it borrows.
+    [Theory]
+    [InlineData("s: uniq/(ref/(z/(ref/i32 during b)) during a), x: z/(uniq/(z/(ref/i32 during b)) during a)", "s@follow = x@follow@ref", "s@follow = x@ref", false)]
+    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(uniq/i32 during a)", "s@follow = x@follow@ref", "s@follow = x@ref", false)]
+    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(uniq/i32 during a)", "s@follow = x", "s@follow = x", true)]
+    [InlineData("s: uniq/(z/(uniq/(z/(uniq/i32 during b)) during a)), x: z/(uniq/(z/(uniq/i32 during b)) during a)", "keep(s, x, k@move)", "keep(s, x, k@move)", true)]
+    [InlineData("s: uniq/(ref/(z/(ref/i32 during b)) during a), x: z/(ref/(z/(ref/i32 during b)) during a)", "keep(s, x, k@move)", "keep(s, x, k@move)", true)]
+    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(ref/i32 during a)", "s@follow = give(x@move, k@move)", "s@follow = give(x@move, k@move)", true)]
+    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(ref/i32 during b)", "s@follow = give(x@move, k@move)", "s@follow = give(x@move, k@move)", false)]
+    public void AWrittenOwnerLayerMeetsItsDestinationAsItsTarget(string parameters, string layered, string plain, bool valid)
+    {
+        var destination = parameters[(parameters.IndexOf('(') + 1)..parameters.IndexOf("), x: ", StringComparison.Ordinal)];
+        var records = DiagnosticCorpus.RecordProfile(Program(parameters.Replace("z/(", "("), destination.Replace("z/(", "("), plain));
+        Assert.Equal(valid, records == "clean");
+        Assert.Equal(valid, DiagnosticCorpus.RecordProfile(Program(parameters, destination, layered)) == "clean");
+
+        static string Program(string parameters, string destination, string body)
+            => $"func keep<z/Y>(s: uniq/({destination}), v: {destination}, k: z/Y)\n    z is owner\n    s@follow = v@move\n" +
+                $"func give<z/Y>(v: {destination}, k: z/Y) -> {destination}\n    z is owner\n    return v@move\n" +
+                $"func g<z/Y>({parameters}, k: z/Y)\n    z is owner\n    {body}\n";
+    }
+
     // SPEC 3.4.3, 8.15.2, 13.5.5 (PLAN G760): a pair layer whose admitted set lies in the object family is an object handle or borrow in
     // every case, so it has its View Target's declarations, for a member and a receiver, with the weakest capability of its cases.
     // Labels from SPEC: rows 1-11 are valid (a family local `p@s`, an application parameter, `s is objuniq` alone writing and calling an

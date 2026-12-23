@@ -857,7 +857,7 @@ public sealed partial class Binding
                 // key is read there); the result in the head the run's binding reads (RunHead; SPEC 8.5.5 (10b)).
                 var head = this.RunHead(run, path);
                 (this.collectingAssociated, this.inferenceOpen.Hold) = (run.Frozen, run.Frozen!.Hold);
-                required = this.RequirementPart(required, path, path.Scope, self);
+                required = this.ReadLayers(this.RequirementPart(required, path, path.Scope, self), path.Scope);
                 (this.collectingAssociated, this.inferenceOpen.Hold) = (run, run.Hold);
                 var written = this.MemberType(this.AsWritten(implementation.ReturnType, this.scopes[implementation], actual), match.Selection.DeclaringType)!;
                 actual = this.ContractType(written, head); // the result as written, formed in the head (not the header's Type formed in path.Scope)

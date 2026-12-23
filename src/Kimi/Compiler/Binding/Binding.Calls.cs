@@ -575,7 +575,7 @@ public sealed partial class Binding
         }
 
         IdentityClasses? classes = null;
-        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope, out classes) : instance;
+        var result = instance.HasAbstractPart ? this.ValueForm(instance, evaluation.Scope, out classes) : instance;
 
         var selectedOperations = evaluation.OperationsOf(winner);
         var receiverOperation = selectedOperations[argumentCount];

@@ -281,7 +281,8 @@ public sealed partial class Binding
         var first = slot; // the first slot Bind gives a region
         if (actual is not null && declared.CarriesOrigin && actual.CarriesOrigin)
         {
-            Match(declared, actual);
+            var (annotated, supplied) = this.InOneForm(declared, actual, scope); // as their fit does
+            Match(annotated, supplied);
         }
 
         // OmittedOrigin creates the local's declaration with the first Origin its Type omits.

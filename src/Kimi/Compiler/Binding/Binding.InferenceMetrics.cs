@@ -16,11 +16,16 @@ public sealed partial class Binding
     private long inferenceFixedReuses;
     private long evidenceNameReads;
     private long inferenceQueries;
+    private long layerReads;
 
     internal bool MeasureCallInference { get; set; }
 
     /// <summary>Gets the rows premise discovery's evidence names read in the latest pass (EvidenceNames), which a scaling check reads.</summary>
     internal long EvidenceNameWork => this.evidenceNameReads;
+
+    /// <summary>Gets the parts whose pair layers comparisons and pair slots' arguments read so far, each once a read (ReadLayers, SameLayers), which a
+    /// scaling check reads.</summary>
+    internal long LayerReadWork => this.layerReads;
 
     /// <summary>Gets the runs of checks judged in combinations of split cases so far (RestsOnSplitCases), which a scaling check reads.</summary>
     internal long SplitCaseRuns => this.splitCaseRuns;

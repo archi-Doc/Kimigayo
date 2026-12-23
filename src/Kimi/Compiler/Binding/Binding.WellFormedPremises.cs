@@ -305,13 +305,11 @@ public sealed partial class Binding
             while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
                 this.pairs.Slot(pattern!.Symbol, out var column, out _) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
-                if (whole.Semantics != SemanticsKind.Owner || this.binding.IsAbstractBinding(whole))
+                pattern = this.binding.ApplySemantics(whole, target, pattern.Origin, this.binding.RelationScope(this.use, this.comparison)) ?? pattern;
+                if (!ReferenceEquals(pattern, target))
                 {
-                    pattern = this.binding.ApplySemantics(whole, target, pattern.Origin) ?? pattern;
                     break;
                 }
-
-                pattern = target;
             }
 
             var bound = this.BoundSubject(pattern) is not null && type.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection);
@@ -459,8 +457,10 @@ public sealed partial class Binding
                 {
                     // A pair-slot clause's counterpart is the pattern part's row (S6): its longer end holds the owned atom whose image at
                     // the use the slot is an operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
+                    // The pattern's binders and projections are the callee's, so its row is read under the callee's premises (SPEC 8.2.3),
+                    // never under those of the use, where another premise may hold of the same name.
                     frame.PatternClauses = new(frame.Clauses.Declaration, frame.Clauses.Next - 1, 0);
-                    own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.use, this.comparison, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
+                    own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.definition ?? this.pairs.Binder ?? this.use, default, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
                         : throw new InvalidOperationException($"The pattern `{pattern}` does not state the clause of `{frame.Type}` at its position (InternalInvariant; O-757).");
                 }
 

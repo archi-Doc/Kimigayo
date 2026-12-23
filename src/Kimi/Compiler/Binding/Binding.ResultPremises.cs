@@ -44,7 +44,7 @@ public sealed partial class Binding
         Array.Clear(inputs, 0, inputCount);
         try
         {
-            return this.ContractFits(use, symbol, this.ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
+            return this.ContractFits(use, symbol, this.ContractComparison(required, use, rows), null, item, null, default, origins, inputs, 0);
         }
         finally
         {
@@ -646,7 +646,7 @@ public sealed partial class Binding
         {
             if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.DeclaredImage(type, substitution, scope) is { } instance)
             {
-                this.RequireInputPremises(use, this.CallMemberPattern(type, substitution.Declaring), substitution, instance, null, Contribution.Signature, callee, solved);
+                this.RequireInputPremises(use, this.CallMemberPattern(type, substitution.Declaring), substitution, this.ReadLayers(instance, scope), null, Contribution.Signature, callee, solved);
             }
         }
     }

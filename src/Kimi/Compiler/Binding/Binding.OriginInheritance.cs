@@ -46,7 +46,13 @@ public sealed partial class Binding
                 this.InheritOriginContract(grouped.Type, type);
                 break;
             case TypeSemanticsKoto { Type: { } target } semantics:
-                if (semantics.IsTransparentWrapper || (semantics.SemanticsParameter is null && semantics.SemanticsKind == SemanticsKind.Owner))
+                // A written pair layer whose contract Type is no occurrence of that pair (`t/(ref/X)` beside `ref/X`) is an owner layer, its
+                // target's Type (SPEC 8.1.1); the node is not bound yet, so no Type shows it here. The binder's name identifies it: the
+                // contract Type is in the writing declaration's own terms (an override's through its DeclaringType, a specialization's closed
+                // arguments, an accessor's own Property). A binder that admits one borrow alone stands beside that borrow's layer likewise and
+                // supplies the target the outer layer's omission: such an override is refused until PLAN G1008 gives the two one form.
+                if (semantics.IsTransparentWrapper ||
+                    (semantics.SemanticsParameter is { } binder ? type.Symbol?.Pair?.Name != binder : semantics.SemanticsKind == SemanticsKind.Owner))
                 {
                     this.InheritOriginContract(target, type);
                 }
@@ -296,7 +302,7 @@ public sealed partial class Binding
                 // SPEC 15.3.7, 5.7: an input's Type is the required one (a raw layer states no Origin, so no two differ by one). R7-C3
                 // (design §3, J3; C-f2's third comparison): the two are compared in the implementation's view, each in its form there
                 // (8.2.3); the parameter keeps its Type as bound and a record names the Types as written.
-                var (required, bound) = (this.ClassForm(pattern, scope, out _), actual is null ? null : this.ClassForm(actual, scope, out _));
+                var (required, bound) = (this.ClassForm(this.ReadLayers(pattern, scope), scope, out _), actual is null ? null : this.ClassForm(this.ReadLayers(actual, scope), scope, out _));
                 var fits = ReferenceEquals(required, bound);
                 valid &= fits;
                 if (actual is not null && !fits)
@@ -308,7 +314,7 @@ public sealed partial class Binding
             var actualResult = function.ReturnType is null ? BoundType.Unit : this.BindType(function.ReturnType, scope);
 
             HirTables.Symbol(function)!.Type = actualResult;
-            var (requiredResult, boundResult) = (this.ClassForm(result, scope, out _), actualResult is null ? null : this.ClassForm(actualResult, scope, out _));
+            var (requiredResult, boundResult) = (this.ClassForm(this.ReadLayers(result, scope), scope, out _), actualResult is null ? null : this.ClassForm(this.ReadLayers(actualResult, scope), scope, out _));
             var resultFits = ReferenceEquals(requiredResult, boundResult);
             if (actualResult is not null && !resultFits)
             {

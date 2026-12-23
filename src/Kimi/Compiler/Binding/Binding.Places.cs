@@ -80,7 +80,7 @@ public sealed partial class Binding
             conflict = JoinFailure(conflict, failure);
         }
 
-        if ((typed && common is null) || (common is not null && standing is not null && !this.SameBinding(common, standing)))
+        if ((typed && common is null) || (common is not null && standing is not null && !this.SameBinding(common, standing, scope)))
         {
             conflict = ComparisonFailureKind.Shape; // SPEC 10.8: two bindings of one place disagree in structure: refused.
             return null;
@@ -135,7 +135,7 @@ public sealed partial class Binding
 
     // SPEC 10.8 Solving: two bindings of one place agree in structure and Semantics, without adaptation; Origins are judged after
     // selection (15.6.1), so they are aside here (SameStructuralPart both ways).
-    private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b) && this.SameStructuralPart(b, a));
+    private bool SameBinding(BoundType a, BoundType b, BindingScope scope) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b, scope) && this.SameStructuralPart(b, a, scope));
 
     // SPEC 10.2.1 (O-341 (a)): a hole's own Type in the late pass: the common Type of its parts' own Types (DefaultOf), none when a part
     // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before);

@@ -246,7 +246,8 @@ public sealed partial class Binding
             return unsupported ? null : true;
         }
 
-        var operation = ExplicitAdaptationPlan.Select(this, source, target, out var failure, shorthand);
+        var (from, to) = this.InOneForm(source, target, scope);
+        var operation = ExplicitAdaptationPlan.Select(this, from, to, out var failure, shorthand);
         if (operation == ConversionBinding.None)
         {
             this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, failure);

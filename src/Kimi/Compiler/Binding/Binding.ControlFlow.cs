@@ -54,9 +54,15 @@ public sealed partial class Binding
     internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, QuerySite site, out ComparisonFailureKind failure)
     {
         failure = ComparisonFailureKind.None;
+        var same = true; // SPEC 13.5.5: the common Type keeps the pair layers that every source writes; sources of two forms meet as read (ReadLayers).
+        for (var i = 1; same && i < types.Count; i++)
+        {
+            same = this.SameLayers(types[0], types[i]);
+        }
+
         for (var i = 0; i < types.Count; i++)
         {
-            types[i] = this.ClassForm(types[i], scope, out _); // SPEC 8.2.3, 14.9.2 step 2: the sources meet in their classes' form in the join's view ((ii); PLAN G1226)
+            types[i] = this.ClassForm(same ? types[i] : this.ReadLayers(types[i], scope), scope, out _); // SPEC 8.2.3, 14.9.2 step 2: the sources meet in their classes' form in the join's view ((ii); PLAN G1226)
         }
 
         // SPEC 14.9.2 step 2, 15.3.6, 15.8.2 (PLAN G2267): where a source names an Origin without a candidate, which fits every Origin and is

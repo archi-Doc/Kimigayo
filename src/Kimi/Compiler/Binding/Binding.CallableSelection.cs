@@ -32,18 +32,23 @@ public sealed partial class Binding
     // DECISIONS BU-240 (G812 ruling 158): the one walk that unmarks a completed split part's published Types (CompleteOnSplit), kept.
     private OpenMarkRemover? openMarkRemover;
 
-    // SPEC 8.2, 8.4: a Type as a scope's premises make it, its associated projections normalized and in its identity class's form (ClassForm).
+    // SPEC 8.2, 8.4: a Type as a comparison in a scope takes it: its associated projections normalized and its owner layers read (ComparedType),
+    // in its identity class's form (ClassForm). A value's Type keeps the layers (ValueForm).
     internal BoundType CallableContractType(BoundType type, BindingScope scope) => this.CallableContractType(type, scope, out _);
 
     // CallableContractType with the table its form was read in (ClassForm's `classes`), which a selected call's result premises read.
     internal BoundType CallableContractType(BoundType type, BindingScope scope, out IdentityClasses? classes)
-        => this.ClassForm(this.ContractType(type, scope), scope, out _, out classes);
+        => this.ClassForm(this.ComparedType(type, scope), scope, out _, out classes);
 
     private static SemanticsKind CallableReceiver(SemanticsMask mask)
         => mask == SemanticsMask.Ref ? SemanticsKind.Ref : mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
 
     private static SemanticsKind WeakestReceiver(SemanticsKind a, SemanticsKind b)
         => a == SemanticsKind.Ref || b == SemanticsKind.Ref ? SemanticsKind.Ref : a == SemanticsKind.Uniq || b == SemanticsKind.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
+
+    // SPEC 8.10: two Callable rows' signatures are compared as they meet (InOneForm).
+    private bool SameRowSignature(BoundType a, BoundType b, BindingScope scope)
+        => this.InOneForm(a, b, scope) is var (left, right) && this.SameCallableSignature(left, right);
 
     // Whole-contract equality includes fixed Origins and alpha-equivalent per-call binders, not just the storage Type.
     private bool SameCallableSignature(BoundType a, BoundType b)
@@ -85,10 +90,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var signature = this.CallableContractType(fact.RequiredType!, scope);
+                var signature = this.ValueForm(fact.RequiredType!, scope);
                 var receiver = CallableReceiver(fact.Mask);
                 var index = 0;
-                while (index < count && !this.SameCallableSignature(evaluated[index].Signature.FunctionType!, signature))
+                while (index < count && !this.SameRowSignature(evaluated[index].Signature.FunctionType!, signature, scope))
                 {
                     index++;
                 }
@@ -163,7 +168,7 @@ public sealed partial class Binding
                     return Complete(call, null); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
                 }
 
-                var selected = this.SelectBest(evaluated.AsSpan(0, count), operations, stride);
+                var selected = this.SelectBest(evaluated.AsSpan(0, count), operations, stride, scope);
                 if (selected >= 0)
                 {
                     return this.BindValueCall(call, scope, in evaluated[selected], candidates[selected].Receiver, expected, null, null);

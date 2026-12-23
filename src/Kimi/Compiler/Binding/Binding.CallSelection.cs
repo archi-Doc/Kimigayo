@@ -222,7 +222,7 @@ public sealed partial class Binding
 
             var (kind, winner) = this.SelectAt(ref evaluation, candidates);
             int? premised = kind == CallSelection.Unproven && evaluation.FailedPendingSignature is null && evaluation.PremisesOnly
-                ? this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride) : null;
+                ? this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride, evaluation.Scope) : null;
             var final = kind == CallSelection.Selected ? winner : premised ?? -1;
             return new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, final >= 0 && this.OwnerResultAt(evaluation, final));
         }
@@ -562,7 +562,7 @@ public sealed partial class Binding
         }
 
         if (evaluation.Pending && (evaluation.FailedPendingSignature is not null || !evaluation.PremisesOnly || evaluation.Applicable == 0 ||
-            (DeferredCandidate(candidates) < 0 && !this.PremisesCannotAffect(evaluation.Call, candidates, evaluation.Operations, evaluation.OperationStride))))
+            (DeferredCandidate(candidates) < 0 && !this.PremisesCannotAffect(evaluation.Call, candidates, evaluation.Operations, evaluation.OperationStride, evaluation.Scope))))
         {
             return (evaluation.FailedPendingSignature is not null ? CallSelection.FailedSignature
                 : evaluation.OriginsAlone ? CallSelection.OriginsAlone
@@ -603,7 +603,7 @@ public sealed partial class Binding
             }
         }
 
-        var winner = comparable ? this.SelectBest(candidates, evaluation.Operations, evaluation.OperationStride) : -1;
+        var winner = comparable ? this.SelectBest(candidates, evaluation.Operations, evaluation.OperationStride, evaluation.Scope) : -1;
         return (winner < 0 ? CallSelection.Ambiguous : CallSelection.Selected, winner);
     }
 

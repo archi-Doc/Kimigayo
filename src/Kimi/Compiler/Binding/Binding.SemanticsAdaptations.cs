@@ -174,6 +174,12 @@ public sealed partial class Binding
         return this.Form(semantics, target, IsBorrow(semantics) ? this.LentOrigin(this.BorrowOrigin(value, source, semantics), exclusive || IsExclusive(semantics)) : null);
     }
 
+    // SPEC 13.5.5, 8.2.3 (the owner's O-777 keeps the two apart): a value's Type as a body in `scope` has it: formed there (ContractType) and in
+    // its identity class's form (ClassForm), its pair layers as written. CallableContractType is the form that a comparison takes.
+    internal BoundType ValueForm(BoundType type, BindingScope scope, out IdentityClasses? classes) => this.ClassForm(this.ContractType(type, scope), scope, out _, out classes);
+
+    internal BoundType ValueForm(BoundType type, BindingScope scope) => this.ValueForm(type, scope, out _);
+
     private static BoundType? FamilyCase(BoundType family, SemanticsKind mode)
     {
         var mask = (uint)family.Length;
@@ -213,6 +219,48 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // Whether two Types are in one form: each position holds a pair application of one binder in both or in neither, so they meet as they
+    // are; else as read (ReadLayers). `z/i32` beside `w/i32` are two forms, read whatever z and w admit. The walk ends at the first pair that
+    // is not, so a pair met again is in one form (layeredPairs).
+    private bool SameLayers(BoundType left, BoundType right)
+    {
+        if (ReferenceEquals(left, right) || !(left.ContainsApplication || right.ContainsApplication))
+        {
+            return true;
+        }
+
+        var query = this.layeredPairs.Begin(this.storageVersion);
+        try
+        {
+            return this.SameLayers(left, right, query);
+        }
+        finally
+        {
+            this.layeredPairs.End(query);
+        }
+    }
+
+    private bool SameLayers(BoundType left, BoundType right, uint query)
+    {
+        var same = left.Kind == BoundTypeKind.SemanticsApplication
+            ? right.Kind == BoundTypeKind.SemanticsApplication && ReferenceEquals(left.Symbol, right.Symbol)
+            : right.Kind != BoundTypeKind.SemanticsApplication;
+        if (ReferenceEquals(left, right) || !(left.ContainsApplication || right.ContainsApplication) || left.Components.Count != right.Components.Count ||
+            this.layeredPairs.TryGet((left, right), query, out _))
+        {
+            return same;
+        }
+
+        this.layerReads++;
+        for (var i = 0; same && i < left.Components.Count; i++)
+        {
+            same = this.SameLayers(left.Components[i], right.Components[i], query);
+        }
+
+        this.layeredPairs.Set((left, right), query, true);
+        return same;
     }
 
     // SPEC 7.5, 8.3.4, 8.15.1, 10.8: the scope whose premises judge an abstract Type, by the Type's one meaning where it is read. A source's
@@ -739,7 +787,7 @@ public sealed partial class Binding
     }
 
     // Only Apply forms nothing (null), for a case whose binding forms no Type; Target and Origin map every case.
-    private BoundType? TransformFamily(BoundType family, FamilyTransform operation, BoundOrigin? origin = null, BoundType? target = null)
+    private BoundType? TransformFamily(BoundType family, FamilyTransform operation, BoundOrigin? origin = null, BoundType? target = null, BindingScope? view = null)
     {
         var children = this.RentTypes(family.Components.Count);
         var cases = this.adaptationCaseScratch.Rent(1);
@@ -759,7 +807,7 @@ public sealed partial class Binding
                         // A pair target alone whose case is owner is `W` itself (TargetCases): the case forms the target itself.
                         _ when child.IsAbstractType && this.TargetCases(child, this.PremiseScope(child), cases.AsSpan(0, 1)) == SemanticsMask.Owner
                             => this.CaseType(target!, cases.AsSpan(0, 1)),
-                        _ => this.ApplySemantics(child, this.CaseType(target!, cases.AsSpan(0, 1)), origin),
+                        _ => this.ApplySemantics(child, this.CaseType(target!, cases.AsSpan(0, 1)), origin, view),
                     };
                     if (formed is null)
                     {
@@ -781,25 +829,177 @@ public sealed partial class Binding
 
     // SPEC 8.1.2: `s/U`, a pair binder's binding `whole` applied to `target`: a family case by case, an abstract binding's application, and
     // a layer the binding's Semantics forms over the target, read through TyCtxt.PairBinding: never its Origin, but a borrow states
-    // `origin`, the annotation's, and a raw layer none; an owner binding gives the target. An abstract binding without a selector of its own (HasOwnSelector) forms none (Unformed), or the layer
-    // of its case in the combination a check is judged in (InSplitCase).
-    private BoundType? ApplySemantics(BoundType whole, BoundType target, BoundOrigin? origin) => whole switch
+    // `origin`, the annotation's, and a raw layer none; an owner binding gives the target. `view` is none in a substitution, whose target
+    // is an image as the binding is, and else a solve's scope (a call's, the premise walk's), which the binding alone is a Type of: the
+    // target is the callee's, so only the layer's head is decided (LayerOver; a member of another instance of the caller's Container has
+    // the same pair symbols, so the target can look like the binding's own). An abstract binding without a selector of its own
+    // (HasOwnSelector) forms none (Unformed), or the layer of its case in the combination a check is judged in (InSplitCase).
+    private BoundType? ApplySemantics(BoundType whole, BoundType target, BoundOrigin? origin, BindingScope? view) => whole switch
     {
-        { Kind: BoundTypeKind.SemanticsAdaptation } => this.TransformFamily(whole, FamilyTransform.Apply, origin, target: target),
-        _ when this.IsAbstractBinding(whole) => HasOwnSelector(whole) ? this.PairApplication(whole.Symbol!, target, origin)
+        { Kind: BoundTypeKind.SemanticsAdaptation } => this.TransformFamily(whole, FamilyTransform.Apply, origin, target: target, view: view),
+        _ when this.IsAbstractBinding(whole) => HasOwnSelector(whole)
+            ? view is null ? this.PairApplication(whole.Symbol!, target, origin) : this.LayerOver(whole.Symbol!, target, origin, view)
             : this.InSplitCase(whole, out var mode) ? this.Form(mode, target, origin) : this.Unformed(),
         { Kind: BoundTypeKind.Semantics } => this.types.Rebuild(this.types.PairBinding(whole), [target], IsBorrow(whole.Semantics) ? origin : null, []),
         _ => this.Form(whole.Semantics, target, origin),
     };
 
     // SPEC 8.1.2: a pair's `s/U` for an abstract binding: the pair's own target gives its original, with the occurrence's slot where it
-    // is not the pair's `o` (AnnotatedOriginal); any other target an application, a plain type parameter's binding (no whole) included.
+    // is not the pair's `o` (AnnotatedOriginal); any other target an application, a plain type parameter's binding (no whole) included,
+    // whatever Semantics the binder admits: a premise admits a set (8.3.4), it makes no layer its target, so 13.5.5 follows the layer
+    // that is written (ValueForm) and a comparison reads it (ReadLayers).
     // The one maker of an application: a written Type (BindTypeStructure), a substitution (ApplySemantics), a family
     // (FamilyApplication) and `x@s` (BindSemanticsAdaptation) read it; `x@s` with a borrow case makes its own.
     private BoundType PairApplication(BindingSymbol pair, BoundType target, BoundOrigin? origin)
         => pair.WholeType is { } original && ReferenceEquals(target, pair.Type)
             ? this.AnnotatedOriginal(original, ReferenceEquals(origin, this.PairOuterOrigin(pair)) ? null : origin)
             : this.types.Intern(BoundTypeKind.SemanticsApplication, pair, SemanticsKind.Parameter, [target], origin: origin);
+
+    // A layer of `pair` over `target` as a solve compares it in `view` (ReadLayers): the target itself, else an application.
+    private BoundType LayerOver(BindingSymbol pair, BoundType target, BoundOrigin? origin, BindingScope view)
+        => this.ReadsAsTarget(pair, view) ? target : this.types.Intern(BoundTypeKind.SemanticsApplication, pair, SemanticsKind.Parameter, [target], origin: origin);
+
+    // SPEC 8.1.1 (the owner row), 8.2.3 Structure (a redundant `owner/` is interpreted before any comparison; the owner's O-777), 13.5.5: `type`
+    // as a comparison in `scope` reads it: each pair layer whose binder admits owner alone there is its target, and nothing else is formed. Read
+    // by a comparison alone, and by a pair slot's argument, whose split takes the layer (SlotArgument): what forms, stores or returns a Type
+    // keeps the layers (ContractType), since a follow, a selection and a Take see them. An interpretation of the Type, not an identity premise.
+    // A Type is read only in a scope whose terms it is written in: the scope that writes it and every scope nested in that one, which only adds
+    // premises; never a callee's pattern while a slot of it is open, nor a declared Type's image in its binder's scope (DeclaredImage's (a)).
+    private BoundType ReadLayers(BoundType type, BindingScope scope) => this.semanticsBound || this.clausesBindable ? this.LayersRead(type, scope) : type;
+
+    // ReadLayers within a formation, whose answer is Provisional until clauses are bound: a premise may still narrow an admitted set.
+    private BoundType ReadLayers(BoundType type, BindingScope scope, ref Completion completion)
+    {
+        if (!type.ContainsApplication)
+        {
+            return type;
+        }
+
+        completion = this.clausesBindable ? completion : Completion.Provisional;
+        return this.LayersRead(type, scope);
+    }
+
+    private BoundType LayersRead(BoundType type, BindingScope scope)
+    {
+        if (!type.ContainsApplication)
+        {
+            return type;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.LayersRead(type, scope, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
+
+    private BoundType LayersRead(BoundType type, BindingScope scope, uint query)
+    {
+        if (!type.ContainsApplication)
+        {
+            return type;
+        }
+
+        if (this.rewrittenParts.TryGet(type, query, out var known))
+        {
+            return known!;
+        }
+
+        this.layerReads++;
+        var count = type.Components.Count;
+        var components = this.RentTypes(count);
+        try
+        {
+            var changed = false;
+            for (var i = 0; i < count; i++)
+            {
+                components[i] = this.LayersRead(type.Components[i], scope, query);
+                changed |= !ReferenceEquals(components[i], type.Components[i]);
+            }
+
+            var read = type.Kind == BoundTypeKind.SemanticsApplication && this.AdmitsOwnerAlone(type.Symbol!, scope) ? components[0]
+                : changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
+            this.rewrittenParts.Set(type, query, read);
+            return read;
+        }
+        finally
+        {
+            this.typeScratch.Return(components, clearArray: true);
+        }
+    }
+
+    // `type` below its outermost owner layers: the Type that a value built for a position of `type` (a Case, a literal, an anonymous function),
+    // evidence at a structured pattern and an extraction's part have. The layers of its parts stay.
+    private BoundType BelowOwnerLayers(BoundType type, BindingScope scope)
+    {
+        while (type.Kind == BoundTypeKind.SemanticsApplication && this.ReadsAsTarget(type.Symbol!, scope))
+        {
+            type = type.Components[0];
+        }
+
+        return type;
+    }
+
+    // SPEC 8.2.3: `type` as a comparison in `scope` takes it: formed there (ContractType), then read (ReadLayers).
+    private BoundType ComparedType(BoundType type, BindingScope scope, BoundType? self = null) => this.ReadLayers(this.ContractType(type, scope, self), scope);
+
+    // SPEC 8.2.3 Structure: two Types as they meet position by position in `scope`, in one form: as they are where both have it (SameLayers), else
+    // both read (ReadLayers).
+    private (BoundType Left, BoundType Right) InOneForm(BoundType left, BoundType right, BindingScope scope)
+        => this.SameLayers(left, right) ? (left, right) : (this.ReadLayers(left, scope), this.ReadLayers(right, scope));
+
+    // TyCtxt.StorageMatches for two Types that a body of `scope` writes, as they meet there.
+    private bool StorageMeets(BoundType? left, BoundType? right, BindingScope scope)
+        => left is not null && right is not null && this.InOneForm(left, right, scope) is var (a, b) ? TyCtxt.StorageMatches(a, b) : TyCtxt.StorageMatches(left, right);
+
+    // A part's Type as it adapts (`adapted`, AdaptInput's), with the pair layers of its own Type `actual`, taken or lent as it is, or borrowed
+    // again: a follow of an explicit borrow, and of a value of the slot an argument binds, sees them (13.5.5). Another adaptation gives a Type of
+    // its own.
+    private BoundType AdaptedLayers(BoundType adapted, BoundType actual, BindingScope scope)
+    {
+        if (!actual.ContainsApplication)
+        {
+            return adapted;
+        }
+
+        var kept = this.ContractType(actual, scope);
+        var read = this.ReadLayers(kept, scope);
+        return ReferenceEquals(adapted, read) ? kept
+            : adapted is not { Kind: BoundTypeKind.Semantics, Components: [var lent] } ? adapted
+            : ReferenceEquals(lent, read) ? Over(adapted, kept)
+            : read is { Kind: BoundTypeKind.Semantics, Components: [var below] } && ReferenceEquals(lent, below) && kept.Kind == BoundTypeKind.Semantics ? Over(adapted, kept.Components[0])
+            : adapted;
+
+        BoundType Over(BoundType layer, BoundType target) => this.types.Rebuild(layer, [target], layer.Origin, (BoundOrigin[])layer.OriginArguments);
+    }
+
+    // SPEC 8.1.1, 13.5.5 (the owner's O-777): the Type that Type argument `written` binds `slot` to: the normalized one where the slot is a
+    // pair's, whose split takes its outer Semantics, so an outermost owner layer is its target; the layers below it, and any other slot's, are
+    // bound too, which a follow of a value of that Type sees.
+    private BoundType SlotArgument(BindingSymbol slot, BoundType written, BindingScope scope)
+        => slot.Kind == BindingSymbolKind.SemanticsTarget ? this.BelowOwnerLayers(written, scope) : written;
+
+    // SlotArgument within a formation, whose answer is Provisional until clauses are bound: a premise may still narrow an admitted set.
+    private BoundType SlotArgument(BindingSymbol slot, BoundType formed, BindingScope scope, ref Completion completion)
+    {
+        completion = this.clausesBindable || slot.Kind != BindingSymbolKind.SemanticsTarget || !formed.ContainsApplication ? completion : Completion.Provisional;
+        return this.SlotArgument(slot, formed, scope);
+    }
+
+    private BoundType? SlotArgument(FunctionKoto function, int slot, Koto written, BindingScope scope)
+        => HirTables.TypeOf(written) is { } type ? this.SlotArgument(HirTables.Symbol(function.GenericArguments[slot])!, type, scope) : null;
+
+    // Whether a layer of `pair` reads as its target in `scope` now: never before every Semantics premise is bound, and for good once they
+    // are, since a later premise only intersects the set, and an emptied one is SPEC 8.3.4's Error.
+    private bool ReadsAsTarget(BindingSymbol pair, BindingScope scope) => (this.semanticsBound || this.clausesBindable) && this.AdmitsOwnerAlone(pair, scope);
+
+    // SPEC 8.1.1, 8.3: whether the binder of `pair` admits owner alone in `scope`.
+    private bool AdmitsOwnerAlone(BindingSymbol pair, BindingScope scope)
+        => pair.WholeType is { } whole && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner;
 
     // SPEC 8.1.2: an occurrence of a pair's original under its binding, annotated with `origin` (`s/T during b`): the binding with that
     // outer-Origin slot where it keeps one (HasOuterSlot); a value binding keeps none. Substitution and PairApplication read it.

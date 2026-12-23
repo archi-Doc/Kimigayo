@@ -340,6 +340,14 @@ public class FunctionItemTest
     public void AnItemsSignatureReadsTheCallersTypesInNoPremiseOfItsFunction(string id, string program, string valid, string invalid, string record)
         => AssertTwins(id, program, valid, invalid, record);
 
+    // SPEC 8.1.1, 8.2.3 (PLAN G2467): nor does m's own `t is owner` read a layer of the caller's t there: the caller's t may be ref.
+    [Theory]
+    [InlineData("it-fn-i", "struct G<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func m<W>(x: W) -> W\n        t is owner\n        return x@move\n    public func go(self: ref/Self, x: Option<t/i64 during b>, o: Option<i64>) -> i32\n        let f = G<i32>.m<Option<t/i64 during b>>\n        let r = f(o@move)\n        return 1\n", "1*NoApplicableOverload_Kd")] // I: f takes the caller's `Option<t/i64>`
+    [InlineData("nr-m-fn-v", "struct G<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func m<W>(x: W) -> W\n        t is owner\n        return x@move\n    public func go(self: ref/Self, x: t/i64 during b, z: ref/i64 during d) -> t/i64 during b\n        let f = G<i32>.m<t/i64 during b>\n        return f(x@move)\n", "clean")] // V
+    [InlineData("nr-m-fn-i", "struct G<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func m<W>(x: W) -> W\n        t is owner\n        return x@move\n    public func go(self: ref/Self, x: t/i64 during b, z: ref/i64 during d) -> t/i64 during d\n        let f = G<i32>.m<t/i64 during b>\n        return f(x@move)\n", "1*UnprovenOriginRelation_Kd")] // I: the layer keeps its Origin
+    public void AnItemsSignatureKeepsTheCallersPairLayers(string id, string program, string records)
+        => Assert.Equal((id, records), (id, DiagnosticCorpus.RecordProfile(program)));
+
     // The invalid twins: without the clause the parameter or the result needs, the record names that relation.
     [Theory]
     [InlineData("func h(anchor0: ref/u8 during a, other: ref/u8 during b) -> i32\n    origin a outlives b\n    if true\n        func pk(x: ref/u8 during a) -> i32 => 0\n        let f: (ref/u8 during b) -> i32 = pk\n        return f(other)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]

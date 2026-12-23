@@ -158,7 +158,9 @@ public sealed partial class Binding
     //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a
     //   Type parameter as written. (ix), SPEC 8.6.3's identification (Binding.Signatures: SignatureRelation; PLAN G2607): a
     //   requirement's part and an implementation's, in the conformance scope, and the pair that the comparison's solve aligns there
-    //   (CompareCallableContracts). J2, the
+    //   (CompareCallableContracts). (x), SPEC 15.6.1's formation of a Type, whose pairs split at their arguments (8.15.2;
+    //   Binding.OriginProof: NextClause; PLAN G2467), in the relation scope of the use that forms it, a callee's pattern in the callee's.
+    //   (xi), SPEC 13.5.5's value Type (Binding.SemanticsAdaptations: ValueForm; PLAN G2467), in the body's scope. J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's

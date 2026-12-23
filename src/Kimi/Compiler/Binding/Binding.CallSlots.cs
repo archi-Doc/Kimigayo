@@ -122,6 +122,7 @@ public sealed partial class Binding
         {
             Declaring = seeded.Declaring,
             Open = frame.OpenMarks[..(offset + seeded.Types.Length)],
+            View = frame.View,
         };
     }
 
@@ -189,11 +190,6 @@ public sealed partial class Binding
         => FrameSlot(owner, application.Symbol!) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null &&
             IsExactSource(application, owner, frame);
 
-    // SPEC 8.1.2: whether a formed pattern is a layer over the callee's `target` (a pair's application or original, a Semantics layer),
-    // matched by LayerTarget, rather than a Type matched as it is (an owner binding's target, a family, case by case).
-    private static bool IsFormedLayer(BoundType formed, BoundType target)
-        => !ReferenceEquals(formed, target) && formed.Kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.Parameter or BoundTypeKind.Semantics;
-
     // SPEC 8.1.2: what a formed layer meets in the actual: the direct target below the actual's layer of the same Semantics or the same
     // pair (an application, an original or an annotated occurrence), or null when the actual has no such layer. The outer slot is Origin
     // evidence, never compared here. Infer and MatchInputOrigins read it.
@@ -207,6 +203,15 @@ public sealed partial class Binding
         return TryPairLayer(layer, out var whole, out _) && TryPairLayer(actual, out var supplied, out var target) && ReferenceEquals(whole, supplied)
             ? target : null;
     }
+
+    // SPEC 8.1.1, 8.1.2, 10.8: the part of `actual` that the target of application `pattern` meets, its layer formed as `formed` under the
+    // frame: below the same layer (LayerTarget), or null where `actual` has no such layer. An owner layer, formed as the target itself
+    // (LayerOver: never the binding's original), is taken from both sides: the actual itself, but below an occurrence of the binding's own
+    // original, whose target is the pair's (8.1.1's owner row: `t/Y` is `Y`), so the target's slot binds the pair's target whether that
+    // layer is represented or not.
+    private static BoundType? MetBelow(BoundType pattern, BoundType formed, BoundType actual, Koto function, SlotFrame frame)
+        => !ReferenceEquals(formed, pattern.Components[0]) ? LayerTarget(formed, actual)
+            : FrameSlot(function, pattern.Symbol!) is >= 0 and var slot && Selector(frame, slot) is { IsAbstract: true } whole ? LayerTarget(whole, actual) ?? actual : actual;
 
     // SPEC 9.7.1, 15.3.1 (selfcall F1): a member pattern as a call reads it: the declaration Type with its declaring occurrence's Origin
     // arguments substituted. The occurrence's Type arguments are the call's fixed container slots (FixCallSlots), read through the frame,
@@ -264,7 +269,7 @@ public sealed partial class Binding
             }
             else
             {
-                slots.SetType(i, explicitTypes[i]);
+                slots.SetType(i, explicitTypes[i] is { } written ? this.SlotArgument(HirTables.Symbol(function.GenericArguments[i])!, written, slots.View) : null);
             }
         }
 
@@ -272,14 +277,14 @@ public sealed partial class Binding
         {
             var supplied = i < explicitTypes.Length;
             slots.SetFixedLength(i, supplied ? explicitLengths[i] : null);
-            slots.SetFixedType(i, supplied ? explicitTypes[i] : HirTables.Symbol(function.GenericArguments[i])!.WholeType);
+            slots.SetFixedType(i, supplied ? slots.Types[i] : HirTables.Symbol(function.GenericArguments[i])!.WholeType);
             if (!supplied)
             {
                 slots.SetOpen(i);
             }
         }
 
-        var seeded = own == count ? SeedFixedSlots(slots, new(function, explicitTypes, explicitLengths), 0) : this.SeedDeclaringSlots(function, declaringType, own, false, slots);
+        var seeded = own == count ? SeedFixedSlots(slots, new(function, slots.Types[..explicitTypes.Length], explicitLengths), 0) : this.SeedDeclaringSlots(function, declaringType, own, false, slots);
         if (!function.IsRequirement)
         {
             return seeded;
@@ -478,7 +483,7 @@ public sealed partial class Binding
         var saved = this.EnterEvidence(frame);
         var formsUnder = this.FormsUnder(evidence) && this.FormsUnder(actual);
         var agrees = (formsUnder || this.splitOpen) &&
-            this.ApplySemantics(evidence, target, null) is { } formed && ReferenceEquals(formed, this.ApplySemantics(actual, target, null));
+            this.ApplySemantics(evidence, target, null, frame.View) is { } formed && ReferenceEquals(formed, this.ApplySemantics(actual, target, null, frame.View));
         if (!formsUnder && !this.splitOpen)
         {
             this.refusedOnSplit = true;
@@ -503,7 +508,7 @@ public sealed partial class Binding
 
         if (frame.Types[slot] is { } binding)
         {
-            formed = this.ApplySemantics(binding, target, origin);
+            formed = this.ApplySemantics(binding, target, origin, frame.View);
             return true;
         }
 
@@ -513,7 +518,7 @@ public sealed partial class Binding
         }
 
         var saved = this.EnterEvidence(frame);
-        formed = this.ApplySemantics(evidence, target, origin);
+        formed = this.ApplySemantics(evidence, target, origin, frame.View);
         this.premiseUse = saved;
         return true;
     }
@@ -578,6 +583,15 @@ public sealed partial class Binding
         // step (the table keeps each form), so every branch below, a decomposition and a first binding included, reads formed evidence.
         actual = this.ClassForm(actual, frame.View, out _);
         var arguments = frame.Types;
+
+        // SPEC 8.2.3 Structure, 8.1.1: a plain slot takes an owner layer of the evidence (13.5.5: a follow of its values sees it) and a written
+        // layer meets it, binder by binder; any other part of the pattern and a pair slot's split meet its target.
+        if (pattern.Kind != BoundTypeKind.SemanticsApplication &&
+            !(pattern is { Kind: BoundTypeKind.Parameter, Symbol.Kind: not BindingSymbolKind.SemanticsTarget } && FrameSlot(binder.SlotOwner, pattern.Symbol!) >= 0))
+        {
+            actual = this.BelowOwnerLayers(actual, frame.View);
+        }
+
         if (pattern.Kind == BoundTypeKind.AssociatedProjection)
         {
             // An associated Type is not an injective constructor: infer its receiver from
@@ -593,14 +607,15 @@ public sealed partial class Binding
             // with it in structure and Semantics (SPEC 10.8; Origins are judged after selection). A binding is the caller's Type and never a
             // pattern: in a recursive call or a construction of the enclosing structure its symbols are the callee's own slots.
             return projectionSlot < arguments.Length && (arguments[projectionSlot] is not { } whole ||
-                (this.DirectTarget(whole) is { } target && (ReferenceEquals(target, actual) || (this.FitsStructuralPart(actual, target) && this.FitsStructuralPart(target, actual)))) ||
+                (this.DirectTarget(whole) is { } target && this.InOneForm(target, actual, frame.View) is var (bound, met) &&
+                    (ReferenceEquals(bound, met) || (this.FitsStructuralPart(met, bound) && this.FitsStructuralPart(bound, met)))) ||
                 Misfit(pattern));
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
         {
-            // SPEC 8.1.2: matched as the Type it forms (SourcedLayer): a layer, in the caller's terms, by its target against the actual's
-            // part below the same layer; an owner binding's target, in the callee's terms, or a family as the Type it is.
+            // SPEC 8.1.2: matched as the Type it forms (SourcedLayer): a layer by its target, in the callee's terms, against what stands
+            // below it in the actual (MetBelow: an owner layer too); a family as the Type it is, case by case.
             // DECISIONS BU-240 (G812 rulings 104 C-E5, 106 C-I1): in a structural walk each compared split layer is its own part of a split
             // search. What lies below it is compared with the part its case formed, so the layers below are handed its reads
             // (CarrySplitPart) until they fit; a sibling layer is handed nothing.
@@ -626,8 +641,8 @@ public sealed partial class Binding
                 this.CarrySplitPart(this.splitPartStamp);
             }
 
-            var fits = IsFormedLayer(formed, target)
-                ? LayerTarget(formed, actual) is { } below ? this.Infer(
+            var fits = formed.Kind != BoundTypeKind.SemanticsAdaptation
+                ? MetBelow(pattern, formed, actual, binder.SlotOwner, frame) is { } below ? this.Infer(
                     target,
                     below,
                     binder,
@@ -638,7 +653,7 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : Misfit(pattern)
+                    !ReferenceEquals(formed, target) && IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : Misfit(pattern)
                 : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, commonOrigins, structural, evidence, relateLater, polarity);
             if (fits)
             {
@@ -668,7 +683,7 @@ public sealed partial class Binding
             {
                 // An incomplete annotation cannot become a generic argument. Established argument evidence is checked
                 // against it at the ordinary result fit; without such evidence the slot remains unsolved.
-                return arguments[slot] is not { } establishedArray || this.FitsStructuralPart(establishedArray, actual);
+                return arguments[slot] is not { } establishedArray || (this.InOneForm(establishedArray, actual, frame.View) is var (array, hole) && this.FitsStructuralPart(array, hole));
             }
 
             // SPEC 10.2.2: a parameter constrained to Position, PositionRange or PrimitiveInteger binds the referent; the
@@ -707,6 +722,16 @@ public sealed partial class Binding
                 // (ClassForm's contract). The evidence is formed at Infer's head (R7-C3), so a first binding and a decomposition read it formed.
                 previous = this.ClassForm(previous, frame.View, out _); // the evidence is formed at Infer's head
 
+                // SPEC 8.2.3 Structure, 10.8: the two meet in one form (InOneForm). A fixed slot keeps its Type as written; another takes the form
+                // they met in, and so do its recorded bindings, which OpenSlotVariables compares position by position.
+                var kept = previous;
+                (previous, actual) = this.InOneForm(previous, actual, frame.View);
+                if (!frame.Fixes(slot) && !ReferenceEquals(kept, previous))
+                {
+                    kept = previous;
+                    frame.ReadBindings(this, slot);
+                }
+
                 var held = false;
                 if ((relateLater || evidence is not null) && (ReferenceEquals(previous, actual) ||
                     (this.FitsStructuralPart(actual, previous, out held) && this.FitsStructuralPart(previous, actual))))
@@ -723,7 +748,7 @@ public sealed partial class Binding
                         frame.AddBinding(slot, actual, polarity);
                     }
 
-                    frame.SetType(slot, previous);
+                    frame.SetType(slot, kept);
                     return true;
                 }
 
@@ -732,14 +757,14 @@ public sealed partial class Binding
                 // an atom against a part agree in none, and the match fails.
                 if (!structural && inferOrigins && !relateLater && evidence is null && (previous.ContainsOpenSlot || actual.ContainsOpenSlot))
                 {
-                    var kept = this.FillOpenSlots(previous, actual);
+                    var filled = this.FillOpenSlots(previous, actual);
                     var met = this.FillOpenSlots(actual, previous);
-                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || apart))
+                    if (!ReferenceEquals(filled, met) && (!this.FitsStructuralPart(met, filled, out var apart) || apart))
                     {
                         return false;
                     }
 
-                    frame.SetType(slot, kept);
+                    frame.SetType(slot, filled);
                     return true;
                 }
 
@@ -751,7 +776,7 @@ public sealed partial class Binding
                     (structural && previous.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function &&
                     this.IsSubtype(actual, previous) && this.IsSubtype(previous, actual)))
                 {
-                    frame.SetType(slot, previous);
+                    frame.SetType(slot, kept);
                     return true;
                 }
 
@@ -936,7 +961,7 @@ public sealed partial class Binding
     // whether a pattern is complete under it is read from the frame before any evidence instead (the contract above). A seeding's
     // FixedSlots views its frame's fixed columns and open marks (SlotFrame.FixedTypes, FixedLengths, OpenMarks), so its spans live until
     // the frame is seeded again or returned; ConstructorType's, which has no frame, views the declaring Type's components.
-    private readonly ref struct FixedSlots(Koto owner, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
+    private readonly ref struct FixedSlots(Koto? owner, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
     {
         internal Koto? Owner { get; } = owner;
 
@@ -947,6 +972,9 @@ public sealed partial class Binding
         // The declaring occurrence the slots are seeded from (ConstructionSlots), which a substitution reads a method's container slots
         // from (selfcall F1); null for explicit Type arguments alone.
         internal BoundType? Declaring { get; init; }
+
+        // The scope the bindings are Types of (SlotFrame.View), which reads a pattern they complete (FixedPattern.Of); null where no slot is.
+        internal BindingScope? View { get; init; }
 
         // Per slot, whether the seeding left it open (SlotFrame.OpenMarks); empty for a view that leaves none open.
         internal ReadOnlySpan<bool> Open { get; init; }
@@ -984,11 +1012,16 @@ public sealed partial class Binding
 
         internal bool NamesOpenSlot { get; }
 
+        // A pattern without an open slot is complete, so its image is a Type of the call's scope, read there (SPEC 8.2.3 Structure; the
+        // candidate's fit reads it likewise, FrameType); one with an open slot is still in the callee's terms, which no premise of the
+        // caller reads (BU-294 (b)).
         internal static FixedPattern Of(Binding binding, BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
-            => new(
-                fixedSlots.Types.IsEmpty && fixedSlots.Self is null ? pattern
-                    : binding.Substitute(pattern, SubstitutionOf(fixedSlots.Owner!, fixedSlots.Declaring, fixedSlots.Types, fixedSlots.Lengths) with { Self = fixedSlots.Self }) ?? pattern,
-                binding.NamesOpenSlot(pattern, fixedSlots, formed));
+        {
+            var open = binding.NamesOpenSlot(pattern, fixedSlots, formed);
+            var type = fixedSlots.Types.IsEmpty && fixedSlots.Self is null ? pattern
+                : binding.Substitute(pattern, SubstitutionOf(fixedSlots.Owner!, fixedSlots.Declaring, fixedSlots.Types, fixedSlots.Lengths) with { Self = fixedSlots.Self }) ?? pattern;
+            return new(!open && fixedSlots.View is { } view ? binding.ContractType(type, view) : type, open);
+        }
 
         internal static FixedPattern Open(BoundType pattern) => new(pattern, false);
     }

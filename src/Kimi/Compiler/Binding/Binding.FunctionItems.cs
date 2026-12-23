@@ -485,7 +485,7 @@ public sealed partial class Binding
         {
             var syntax = explicitReference.TypeArguments[i];
             var length = function.GenericArguments[i] is LengthParameterKoto;
-            arguments[i] = length ? null : HirTables.TypeOf(syntax);
+            arguments[i] = length ? null : this.SlotArgument(function, i, syntax, scope);
             lengths[i] = length ? this.BindLength(syntax, scope) : null;
             if (length ? lengths[i] is null : arguments[i] is null)
             {

@@ -167,11 +167,11 @@ public sealed partial class Binding
         : condition.ReadsInput ? ConstraintRole.InputCondition
         : clause.IsAssociatedConstraint ? ConstraintRole.Specification : ConstraintRole.ClosedCondition;
 
-    // J1's one test (R7-C2c2 c2-5c, CC-36 C4): a reading can differ from what is written only through an associated projection in it
-    // (`projection`: a constraint's HasAssociatedProjection, or an environment's, any of its facts') or an identity premise in the view
-    // (`typeIdentity`: HasTypeIdentity). Its readers: NormalizeProofConstraint's early return, Supply's consult (per environment) and
-    // IndexNormalized (per environment, then per fact).
-    private static bool ReadingCanDiffer(bool projection, bool typeIdentity) => projection || typeIdentity;
+    // J1's one test (R7-C2c2 c2-5c, CC-36 C4): a reading can differ from what is written only through a part that a scope interprets, an
+    // associated projection or a pair application (`interpreted`: a constraint's HasInterpretedPart, or an environment's, any of its
+    // facts'), or an identity premise in the view (`typeIdentity`: HasTypeIdentity). Its readers: NormalizeProofConstraint's early return,
+    // Supply's consult (per environment) and IndexNormalized (per environment, then per fact).
+    private static bool ReadingCanDiffer(bool interpreted, bool typeIdentity) => interpreted || typeIdentity;
 
     // A node's clause list, the one BindConstraints' passes bind (they enumerate a function's and a Container's themselves, each kind with
     // its pass filter): a function's or a Container's; none for any other node. The sweep and W read it beside ConditionalPremises, a
@@ -336,7 +336,7 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
+            if (!this.StorageMeets(proposition.RequiredType, signature, scope))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes.
@@ -1084,7 +1084,7 @@ public sealed partial class Binding
     private BoundConstraint NormalizeProofConstraint(BoundConstraint constraint, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
-        if (!ReadingCanDiffer(constraint.HasAssociatedProjection, HasTypeIdentity(scope)))
+        if (!ReadingCanDiffer(constraint.HasInterpretedPart, HasTypeIdentity(scope)))
         {
             return constraint;
         }
@@ -1147,7 +1147,7 @@ public sealed partial class Binding
     private BoundType NormalizedForm(BoundType type, BindingScope scope, out Completion completion)
     {
         var (image, formed) = this.ContractTypeAnswer(type, scope);
-        var form = this.ClassForm(image, scope, out var classed);
+        var form = this.ClassForm(this.ReadLayers(image, scope, ref formed), scope, out var classed); // SPEC 8.2.3 Structure: its layers read (ReadLayers).
         completion = Meet(formed, classed);
         return form;
     }

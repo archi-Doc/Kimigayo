@@ -13,8 +13,8 @@
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
 // - Outputs: Evidence (Positive, Negative; Invalid, temporary until C3: the chain's Invalid environment, the cause it names);
 //   Enumerate's rows, the least set of Contracts `subject is R` closed under: (1) a direct Contract fact of the view stating
-//   the subject or a Type of its identity class, as written and, where its reading can differ from it (a projection in one of its
-//   Types or an identity premise in the view: NormalizeProofConstraint's own test, per fact; R7-C2c2 c2-5c), as the view reads it
+//   the subject or a Type of its identity class, as written and, where its reading can differ from it (a projection or a pair
+//   application in one of its Types, or an identity premise in the view: NormalizeProofConstraint's own test, per fact; R7-C2c2 c2-5c), as the view reads it
 //   (Reading); (2) an item of the supply of a Contract row of a prefix of the subject's projection chain, the subject itself
 //   included, Self being that prefix, as a premise supplies it (SPEC 8.3.2, 8.2.3: an ancestor, a Self-dependent clause, a
 //   conjunction as its conjuncts) whose stated subject is the subject or of its class; (3) a Contract's own Self; (5) at each link,
@@ -465,7 +465,7 @@ public sealed partial class Binding
 
             positive |= this.AvailableConstraintFact(environment, proposition, out _);
             negative |= this.AvailableConstraintFact(environment, negation, out _);
-            if (ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+            if (ReadingCanDiffer(environment.HasInterpretedPart, typeIdentity))
             {
                 foreach (var fact in environment.Facts)
                 {

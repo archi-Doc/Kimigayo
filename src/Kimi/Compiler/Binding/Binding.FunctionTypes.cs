@@ -195,11 +195,11 @@ public sealed partial class Binding
         => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure } plan ? plan : null;
 
     // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
-    // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
+    // implementation signature (it solves the implementation's Origins itself), read in the scope of `use` as each implementation part is (Read): every proof, its solve's too, assumes the required
     // signature's own well-formedness (the owner's (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a
     // region conjunct is not proven).
-    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows)
-        => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows };
+    private CallableInstance ContractComparison(BoundType required, Koto use, List<BindingObligation>? rows)
+        => new(this.OpenedSignature(this.ReadLayers(required, this.ConstraintScope(use)), null), required.Binder, null) { Rows = rows };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its complete environment is Owned and its result contract does not
@@ -264,7 +264,7 @@ public sealed partial class Binding
         this.unformedWrites = unformedMark; // An Item that no case of its split fits fails by itself (ItemSignatureFits).
         OwnedFact owned = default;
         var independence = ConstraintProof.Proven;
-        var shape = signature is null || !TyCtxt.StorageMatches(expected, signature); // A fit may adapt past a storage difference.
+        var shape = signature is null || !this.StorageMeets(expected, signature, this.ConstraintScope(node)); // A fit may adapt past a storage difference.
         var proof = signature is null ? ConstraintProof.Refuted : contract.Proof;
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
@@ -297,7 +297,7 @@ public sealed partial class Binding
             return true;
         }
 
-        (this.erasureOutcomes ??= new())[(actual, expected)] = new(part, owned);
+        this.PublishErasure(actual, expected, node, new(part, owned));
         published = part == ErasurePart.Condition ? failure
             : part != ErasurePart.Shape ? ComparisonFailure.Shape
             : proof == ConstraintProof.Unknown ? default
@@ -390,7 +390,7 @@ public sealed partial class Binding
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
         if (node.BindingFailure == BindingFailure.OriginContract || RestsOnErasure(node, actual, expected) ||
-            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
+            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected, node) is { Part: ErasurePart.Owned }))
         {
             return null;
         }
@@ -639,13 +639,13 @@ public sealed partial class Binding
             // A declared part (or a member of one) as the compared value reads it: a Closure's in the use's scope, any other's through the
             // definition's item, container or frame (Bound).
             BoundType? Read(BoundType? declared)
-                => declared is null ? null : closure is not null ? this.ContractType(declared, this.ConstraintScope(use)) : Bound(declared);
+                => declared is null ? null : closure is not null ? this.ComparedType(declared, this.ConstraintScope(use)) : Bound(declared);
 
             BoundType? Bound(BoundType type)
             {
                 var bound = item is not null ? this.ItemType(type, item, function)
                     : frame is not { } slots ? this.MemberType(type, container) : this.Substitute(type, SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]));
-                return bound is null ? null : this.ContractType(bound, this.ConstraintScope(use));
+                return bound is null ? null : this.ComparedType(bound, this.ConstraintScope(use));
             }
 
             // The solution's images; null where an atom of the function has none (LacksImage).

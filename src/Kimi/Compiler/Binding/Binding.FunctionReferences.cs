@@ -199,7 +199,7 @@ public sealed partial class Binding
                 return this.CompleteDependent(use, failedSignature);
             }
 
-            var winner = this.SelectBest(evaluated.AsSpan(0, count), operations, stride);
+            var winner = this.SelectBest(evaluated.AsSpan(0, count), operations, stride, scope);
             if (winner < 0)
             {
                 if (count == 1 && evaluated[0].ConstraintFailure is { } failure)
@@ -253,7 +253,7 @@ public sealed partial class Binding
                         // PLAN G515: the trial's own comparison failure (its row's); no proof runs again to explain it (AGENTS Diagnostics). A
                         // structural one keeps its failing pair, at which the record's dependence is read (OE-419).
                         var trial = evaluated[0].ReferenceFailure.Contract;
-                        var contract = bound && (TyCtxt.StorageMatches(required, actual) || trial.Kind == ComparisonFailureKind.Shape) ? trial : ComparisonFailure.Shape;
+                        var contract = bound && (this.StorageMeets(required, actual, this.ConstraintScope(use)) || trial.Kind == ComparisonFailureKind.Shape) ? trial : ComparisonFailure.Shape;
                         return contract.IsCondition
                             ? this.RecordOrigin(use, new(null, this.ContractFact(use, contract, use)))
                             : this.FailMismatch(use, use, actual, required, contract);
@@ -293,9 +293,10 @@ public sealed partial class Binding
                 {
                     for (var i = 0; i < target.GenericArguments.Count && i < written.TypeArguments.Count; i++)
                     {
-                        if (HirTables.TypeOf(written.TypeArguments[i]) is { } type && frame.Types[i] is { } bound && SameExceptOmittedOrigins(this.types, type, bound))
+                        if (this.SlotArgument(target, i, written.TypeArguments[i], scope) is { } type && frame.Types[i] is { } bound &&
+                            this.InOneForm(type, bound, scope) is var (named, solved) && SameExceptOmittedOrigins(this.types, named, solved))
                         {
-                            this.SolveOmittedOrigins(type, bound, use);
+                            this.SolveOmittedOrigins(named, solved, use);
                         }
                     }
                 }
@@ -499,7 +500,7 @@ public sealed partial class Binding
         frame.ClearLengths(FrameWidth(function));
         for (var i = 0; explicitReference is not null && i < function.GenericArguments.Count; i++)
         {
-            if (function.GenericArguments[i] is not LengthParameterKoto && HirTables.TypeOf(explicitReference.TypeArguments[i]) is { } written && !OmitsOrigins(written))
+            if (function.GenericArguments[i] is not LengthParameterKoto && this.SlotArgument(function, i, explicitReference.TypeArguments[i], frame.View) is { } written && !OmitsOrigins(written))
             {
                 frame.SetType(i, written);
             }
@@ -596,19 +597,20 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (HirTables.TypeOf(explicitReference.TypeArguments[i]) is not { } written)
+            if (this.SlotArgument(function, i, syntax, scope) is not { } written)
             {
                 return false;
             }
 
             if (frame.Types[i] is { } bound && !ReferenceEquals(bound, written))
             {
-                if (SameExceptOmittedOrigins(this.types, written, bound))
+                var (named, met) = this.InOneForm(written, bound, scope);
+                if (SameExceptOmittedOrigins(this.types, named, met))
                 {
                     continue;
                 }
 
-                if (!(this.IsSubtype(written, bound) && this.IsSubtype(bound, written)) && !(commonOrigins && this.CommonOriginType(written, bound, explicitReference, out _) is not null))
+                if (!(this.IsSubtype(named, met) && this.IsSubtype(met, named)) && !(commonOrigins && this.CommonOriginType(named, met, explicitReference, out _) is not null))
                 {
                     return false;
                 }
@@ -704,14 +706,14 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var written = explicitReference is null ? null : HirTables.TypeOf(explicitReference.TypeArguments[i]);
+                var written = explicitReference is null ? null : this.SlotArgument(function, i, explicitReference.TypeArguments[i], scope);
                 if (frame.Types[i] is null)
                 {
                     frame.SetType(i, fromResult.Types[i] ?? written);
                 }
 
                 if (frame.Types[i] is not { } argument ||
-                    (explicitReference is not null && (written is null || !SameExceptOmittedOrigins(this.types, written, argument))))
+                    (explicitReference is not null && (written is null || !(this.InOneForm(written, argument, scope) is var (named, met) && SameExceptOmittedOrigins(this.types, named, met)))))
                 {
                     return null;
                 }
@@ -835,7 +837,7 @@ public sealed partial class Binding
                 // region conjuncts and drops them; the erasure at the value forms them (ErasesToFunction). The candidate reads its
                 // signature's verdict below, so its parts that failed where written are wildcards of the comparison (rule W).
                 var rows = this.comparisonRows.Count;
-                var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
+                var owed = this.ContractFits(use, symbol, this.ContractComparison(required, use, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
                 this.DropComparisonRows(rows);
                 if (owed.Proof != ConstraintProof.Proven)
                 {

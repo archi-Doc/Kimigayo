@@ -66,7 +66,8 @@ public sealed partial class Binding
 
     // SPEC 9.1: a hash of a function's declared Signature (its generic count and ordered parameter Types), or null when a parameter Type
     // is unbound (such a Signature equals no other). Equal Signatures have equal hashes: it reads, of each parameter Type and of its
-    // direct parts where SignaturePartsCompared, only what SignatureEquals compares before any part (SignatureLayer).
+    // direct parts where SignaturePartsCompared, only what SignatureEquals compares before any part (SignatureLayer), below its pair
+    // applications: the bound Type lacks the owner layers that its Signature holds (LayeredInput), and another declaration's are bound.
     private static int? SignatureHash(FnSig signature)
     {
         var hash = HashCode.Combine(signature.GenericCount, signature.InputCount);
@@ -77,15 +78,26 @@ public sealed partial class Binding
                 return null;
             }
 
+            input = BelowApplications(input);
             hash = HashCode.Combine(hash, SignatureLayer(input));
             var parts = SignaturePartsCompared(input.Kind) ? input.Components.Count : 0;
             for (var p = 0; p < parts; p++)
             {
-                hash = HashCode.Combine(hash, SignatureLayer(input.Components[p]));
+                hash = HashCode.Combine(hash, SignatureLayer(BelowApplications(input.Components[p])));
             }
         }
 
         return hash;
+    }
+
+    private static BoundType BelowApplications(BoundType type)
+    {
+        while (type is { Kind: BoundTypeKind.SemanticsApplication, Components: [var target] })
+        {
+            type = target;
+        }
+
+        return type;
     }
 
     // What SignatureEquals compares of a Type before its parts: Kind, Semantics, Length, the part count and the symbol, by slot number
@@ -155,8 +167,11 @@ public sealed partial class Binding
     // storage arms, the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask;
     // Types that are identical as given form nothing.
     private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
-        => SignatureEquals(a, b, aBinder, bBinder) ? ConstraintProof.Proven
+    {
+        (a, b) = this.InOneForm(a, b, scope);
+        return SignatureEquals(a, b, aBinder, bBinder) ? ConstraintProof.Proven
             : this.FormedRelation(this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _), aBinder, bBinder, scope, site);
+    }
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): SignatureRelation of two formed Types at the
     // conformance's use `site`, SignatureEquals' walk in three values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
@@ -315,8 +330,8 @@ public sealed partial class Binding
                         var equal = true;
                         for (var i = 0; i < sa.InputCount; i++)
                         {
-                            var ta = sa.Input(i);
-                            var tb = sb.Input(i);
+                            var ta = this.LayeredInput(sa, i);
+                            var tb = this.LayeredInput(sb, i);
                             if (ta is null || tb is null || !SignatureEquals(ta, tb, sa.Binder, sb.Binder))
                             {
                                 equal = false;

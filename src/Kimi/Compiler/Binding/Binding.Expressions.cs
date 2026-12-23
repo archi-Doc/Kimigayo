@@ -296,12 +296,16 @@ public sealed partial class Binding
         var formed = expected;
         if (expected is not null)
         {
-            formed = this.ClassForm(this.BodyForm(expected, scope), scope, out _); // SPEC 8.2.3: the binding input's form (a literal at T under `T is i32` is i32)
+            // SPEC 8.2.3: the binding input's form (a literal at T under `T is i32` is i32): the fit's, read; the binders' keeps the layers of its
+            // parts, which a value built for the position takes from it (13.5.5).
+            var body = this.BodyForm(expected, scope);
+            formed = this.ClassForm(this.ReadLayers(body, scope), scope, out _);
+            expected = body.ContainsApplication ? this.ClassForm(this.BelowOwnerLayers(body, scope), scope, out _) : formed;
 
             // C2 (the owner's O-690 (a)): the body form is the node publisher's own reading (R1, the fit, the adaptation, the mismatch's rest).
             // The binders below are given it as published (TyCtxt.Unrested: images kept, a rested form its bare projection), so a part's Type
             // a binder writes from it (a Case's reference, a temporary, a waited result) is published as written, as every written Type is.
-            expected = this.types.Unrested(formed);
+            expected = this.types.Unrested(expected);
         }
 
         // SPEC 14.9.2: a result target that waited for its position takes the Type that position supplies, or the outcome its root gave it.
@@ -384,7 +388,8 @@ public sealed partial class Binding
 
         if (expected is not null && actual is not null)
         {
-            actual = this.ConvertFunctionValue(node, actual, expected);
+            // SPEC 8.2.3 Structure: a value that a position takes meets its Type, so its own layers are read; an operand without one keeps them.
+            actual = this.ConvertFunctionValue(node, this.ReadLayers(actual, scope), expected);
             if (actual is null)
             {
                 return null;

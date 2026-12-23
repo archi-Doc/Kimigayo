@@ -99,7 +99,7 @@ public sealed partial class Binding
         for (var i = 0; i < identities.Count; i++)
         {
             if (identities[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, reference.Symbol) && this.ConformanceInstance(formal, self) is { } instance &&
-                this.ContractType(instance, scope) is var bound && ReferenceEquals(this.types.Erase(bound), erased))
+                this.ComparedType(instance, scope) is var bound && ReferenceEquals(this.types.Erase(bound), erased))
             {
                 found.Add((identities[i], bound));
             }
@@ -111,7 +111,8 @@ public sealed partial class Binding
     /// <summary>Substitutes Contract Self and normalizes completed associated identities without performing member selection.</summary>
     /// <remarks>A Type with neither an abstract part nor an Origin is its own image: a Contract's Self is a Parameter and normalization
     /// rewrites only abstract kinds, so a shared closed part is never walked (DECISIONS BU-19). Any other part is rewritten once per call
-    /// (contractParts, DECISIONS BU-64).</remarks>
+    /// (contractParts, DECISIONS BU-64). The image keeps every pair layer as written, whatever its binder admits in the scope (SPEC
+    /// 13.5.5), but in a pair slot's argument (SlotArgument): a comparison reads the layers (ComparedType, ReadLayers, InOneForm).</remarks>
     private BoundType ContractType(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
         => this.ContractTypeAnswer(type, scope, self, normalize).Image;
 
@@ -337,8 +338,9 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var part = this.ContractPart(type.Components[i], in q);
-                components![i] = part.Image;
                 completion = Meet(completion, part.Completion);
+                components![i] = q.Normalize && part.Image.ContainsApplication && type.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count
+                    ? this.SlotArgument(schema.GenericSlots[i].Symbol, part.Image, q.Scope, ref completion) : part.Image;
                 changed |= !ReferenceEquals(components[i], type.Components[i]);
             }
 
@@ -353,7 +355,14 @@ public sealed partial class Binding
 
             (result, var length) = this.ContractLength(result, in q);
             completion = Meet(completion, length);
-            if (!q.Normalize || result.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication))
+            if (q.Normalize && result is { Kind: BoundTypeKind.SemanticsApplication, Origin: not null })
+            {
+                // SPEC 8.1.2: a layer's outer slot exists in its binder's borrow cases alone, so an owner layer has none.
+                completion = this.clausesBindable ? completion : Completion.Provisional;
+                return (this.AdmitsOwnerAlone(result.Symbol!, q.Scope) ? this.PairApplication(result.Symbol!, result.Components[0], null) : result, completion);
+            }
+
+            if (!q.Normalize || result.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.Parameter or BoundTypeKind.TargetProjection))
             {
                 return (result, completion);
             }

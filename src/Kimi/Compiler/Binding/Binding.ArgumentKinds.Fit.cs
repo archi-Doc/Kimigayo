@@ -96,6 +96,7 @@ public sealed partial class Binding
         var core = Core(part);
         operation = default;
         this.argumentMisfit = default;
+        type = this.BelowOwnerLayers(type, scope); // The part's kind meets the position's Type below its owner layers, as a node's does (BindAndAdaptNode).
         var kind = this.KindOf(core);
         switch (kind)
         {
@@ -225,6 +226,7 @@ public sealed partial class Binding
 
     private CandidateApplicability ProbeRangeBoundary(Koto? boundary, BoundType expected, BoundType omitted, BindingScope scope)
     {
+        expected = this.BelowOwnerLayers(expected, scope);
         if (boundary is null)
         {
             return ReferenceEquals(expected, omitted) ? CandidateApplicability.Applicable : CandidateApplicability.Inapplicable;
@@ -244,7 +246,7 @@ public sealed partial class Binding
         }
 
         return HirTables.TypeOf(syntax) is not { } actual ? CandidateApplicability.Pending :
-            ReferenceEquals(this.ReadTypeReferent(actual, syntax) ?? actual, expected) ? CandidateApplicability.Applicable
+            this.SameType(this.ReadTypeReferent(actual, syntax) ?? actual, expected, scope) ? CandidateApplicability.Applicable
             : CandidateApplicability.Inapplicable;
     }
 

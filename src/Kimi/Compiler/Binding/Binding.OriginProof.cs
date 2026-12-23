@@ -945,6 +945,9 @@ public sealed partial class Binding
     // the reader assumes it (GivenEvidence), and what a use owes where the reader proves it (OwedEvidence). A reader that fixes a slot or decides
     // applicability has none (ClausesOf; O-831 (B)). The relation scope of `comparison`, or else the use's, gives the Semantics cases. A clause's
     // Condition is raw, as WellFormedLayer's: under All it is no premise in any case, and a reader that owes the clause takes RequiredCondition.
+    // SPEC 8.2.3, 8.15.2 (PLAN G2467): a formation row reads the Type's arguments in their classes' form in the relation scope, before a pair
+    // splits there: an argument that an identity premise closes (`C.(K).Item is ref/i32 during static`) is the Type it names, which the scope of
+    // the Type's own declaration, where the row is published, cannot know.
     private bool NextClause(BoundType type, ref ClauseCursor cursor, Koto use, in CallableInstance comparison, out OriginRelation clause)
     {
         for (; cursor.Declaration is { } declaration; cursor = cursor with { Declaration = Enclosing(declaration), Next = 0, Slot = 0 })
@@ -955,10 +958,12 @@ public sealed partial class Binding
             }
 
             var formation = ReferenceEquals(declaration, type.Symbol!.Declaration) ? stated.FormationRows : default;
+            var formed = formation.Length == 0 ? type : this.ClassForm(type, this.RelationScope(use, comparison)!, out _);
             while (cursor.Slot != 0 || cursor.Next < stated.Relations.Length + formation.Length)
             {
                 var (i, slot) = cursor.Slot == 0 ? (cursor.Next++, 0) : (cursor.Next - 1, cursor.Slot);
-                var found = this.RelationAt(OccurrenceOf(type, [BoundOrigin.Static]), i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length], slot, use, comparison, out clause, out var next);
+                var (occurrence, relation) = i < stated.Relations.Length ? (type, stated.Relations[i]) : (formed, formation[i - stated.Relations.Length]);
+                var found = this.RelationAt(OccurrenceOf(occurrence, [BoundOrigin.Static]), relation, slot, use, comparison, out clause, out var next);
                 cursor.Slot = next;
                 if (found)
                 {
@@ -992,15 +997,14 @@ public sealed partial class Binding
     {
         image = default;
         next = 0;
-        var read = occurrence;
-        if (this.FormationCase(ref read, relation, use, comparison) is not var (condition, fixedBinders))
+        if (this.FormationCase(occurrence, relation, use, comparison) is not var (condition, fixedBinders))
         {
             return false;
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var longer = this.Substitute(relation.Longer, read);
-        var owned = relation.Equality ? this.OwnedMeet(longer, read, use, comparison) : this.RowImage(relation, longer, read, use, comparison, ref slots);
+        var longer = this.Substitute(relation.Longer, occurrence);
+        var owned = relation.Equality ? this.OwnedMeet(longer, occurrence, use, comparison) : this.RowImage(relation, longer, occurrence, use, comparison, ref slots);
         next = slot < (slots?.Count ?? 0) ? slot + 1 : 0;
         if (slot == 0 && owned is null)
         {
@@ -1010,10 +1014,10 @@ public sealed partial class Binding
         image = relation with
         {
             Longer = slot == 0 ? owned! : slots![slot - 1].Slot,
-            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, read), read, use, comparison),
+            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, occurrence), occurrence, use, comparison),
             Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
             FixedBinders = fixedBinders,
-            Layer = OwnLayer(LayerArgument(relation, read)),
+            Layer = OwnLayer(LayerArgument(relation, occurrence)),
         };
         return image.Condition == BorrowPattern.All || (image.Condition & fixedBinders).IsNone; // A slot of the borrow cases has no row in the others.
     }
