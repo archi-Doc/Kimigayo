@@ -274,6 +274,12 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
                 break;
             case MirRvalueKind.Adapt when cases.Adapt(rvalue, out var operation) is var adapted && operation != ConversionBinding.None:
                 this.Assign(body, target, adapted);
+                if (operation == ConversionBinding.ObjectCreation)
+                {
+                    ref var created = ref this.flows[this.count - 1]; // The value becomes the new object's payload, whose positions are the object's.
+                    created = created with { To = created.To?.Components[0] };
+                }
+
                 break;
             case MirRvalueKind.Adapt:
                 throw new InvalidOperationException("MirFlows read a location that its view does not reach: an Adapt without an operation (InternalInvariant).");
