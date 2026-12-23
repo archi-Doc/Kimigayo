@@ -529,6 +529,19 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1 (PLAN G2676; the rule at evidenceParts): H's reference of De, as written and as formed, and De's clause ask one atom, whose paths,
+    // each Op's and S's, are walked once for all of them in each of the publication's two sweeps (EvidencePathWork).
+    [Theory]
+    [InlineData("Op<S{s}>", 4)]
+    [InlineData("Op<Op<S{s}>>", 6)]
+    public void AReferenceAndItsContractsClausesAreWalkedOnceASweep(string type, int expected)
+    {
+        var c = CompilationTestHelper.ParseSuccess(S + "contract De<E>\n    E is K\nstruct Op<T>\n    Self is K when T is K\n        associate Item is i32\n        public func mk(self: ref/Self) -> i32 => 0\n" +
+            "        public func num(self: ref/Self) -> i32 => 0\n    public let v: raw/T\nstruct H {a, b}\n    Self is De<" + type + ">\n    origin s.a == a\n    origin s.b == b\n");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Equal(expected, c.Binding.EvidencePathWork);
+    }
+
     // SPEC 8.6.1 "A declaration that publishes these obligations publishes their conjunction", 8.9.2 (O-829 (D), gap 1; `g2242/c2/p/tp-*`): a
     // formation that uses a conformance of two paths publishes what its own premises leave of both, or nothing where one has nothing left, and
     // no use chooses again; the same Type judged at the use itself needs one path alone.

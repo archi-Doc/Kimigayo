@@ -314,14 +314,18 @@ public sealed partial class Binding
         var saved = this.EnterBody(ExecutableBody.Declarations);
         try
         {
+            // A path's bound reference, as written and as formed, and its Contract's clauses ask one atom, whose walk may be as long as the
+            // program's conformances, so the parts of a use are read together (PartRows).
+            List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)>[] uses =
+                this.evidenceParts.Count == 0 ? [] : [.. this.evidenceParts.GroupBy(static x => (x.Path, x.Owner, x.Use)).Select(static x => x.ToList())];
             for (var (grew, sweep) = (true, 0); grew; sweep++)
             {
                 grew = false;
-                for (var i = 0; i < this.evidenceParts.Count; i++)
+                this.familyRows.Clear(); // The last sweep's stay: it reads every column complete.
+                for (var i = 0; i < uses.Length; i++)
                 {
                     // Every second sweep runs backward, so a chain of holders ends in three, whatever way it is declared.
-                    var (path, owner, use, part, proven) = this.evidenceParts[(sweep & 1) == 0 ? i : ^(i + 1)];
-                    grew |= this.PublishRows(path, owner, use, part, proven);
+                    grew |= this.PublishRows(uses[(sweep & 1) == 0 ? i : ^(i + 1)]);
                 }
             }
 
@@ -352,15 +356,23 @@ public sealed partial class Binding
         }
     }
 
-    // Publishes for `path`, or else `owner`, what the formation of `part` at `use` (evidenceParts) owes there and is not held yet: a container's,
-    // its own rows alone (FormationRow); a family's are its specification's (FormFamilyRows). Whether it added a row.
-    private bool PublishRows(BoundConformancePath? path, Koto owner, Koto use, BoundType part, BoundConstraint? proven)
+    // Publishes for the path of `parts`, all of one use (evidenceParts), or else their owner, what their formation owes there and is not held yet: a
+    // container's, its own rows alone (FormationRow); a family's are its specification's (familyRows). Whether it added a row.
+    private bool PublishRows(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> parts)
     {
+        var (path, owner, use, _, _) = parts[0];
         var rows = path?.OriginConditions ?? this.FormingEvidence(owner, owner is DeclarationContainerKoto);
         var count = rows.Count;
-        foreach (var row in this.PartRows(owner, use, part, proven, own: true))
+        foreach (var (row, own) in this.PartRows(parts))
         {
-            if (!HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Condition, domain: false, row.FixedBinders) && !this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition)))
+            if (!own)
+            {
+                if (path is not null)
+                {
+                    this.familyRows.Add((path, use, row));
+                }
+            }
+            else if (!HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Condition, domain: false, row.FixedBinders) && !this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition)))
             {
                 rows.Add(row);
             }
@@ -369,14 +381,37 @@ public sealed partial class Binding
         return rows.Count != count;
     }
 
-    // What the formation of `part` owes at `use`, or else the evidence for `proven`, each end as it is read there, and for a container the rows that
-    // are its `own` or those that are not (FormationRow), each operand of a longer meet by itself where a family's Origin is one of them. A row
-    // over a projection without evidence is neither.
-    private List<OriginRelation> PartRows(Koto owner, Koto use, BoundType part, BoundConstraint? proven, bool own)
+    // What the formation of each of `parts`, all of one use, owes there, or else the evidence for what it is Proven by, by one walk (EvidenceOf), each
+    // end as it is read there, and whether the row is a container's own (FormationRow), each operand of a longer meet by itself where a family's Origin
+    // is one of them. A row over a projection without evidence is left out.
+    private List<(OriginRelation Row, bool Own)> PartRows(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> parts)
     {
+        var (_, owner, use, _, _) = parts[0];
         var at = new EvidenceUse(this.ConstraintScope(use), use);
-        List<OriginRelation> rows = [];
-        foreach (var row in proven is null ? this.FormationEvidence(part, at) : this.EvidenceOf([proven], at))
+        List<BoundConstraint> atoms = [];
+        foreach (var (_, _, _, part, proven) in parts)
+        {
+            if (proven is null)
+            {
+                this.AddFormationAtoms(atoms, part);
+            }
+            else
+            {
+                atoms.Add(proven);
+            }
+        }
+
+        var evidence = this.EvidenceOf(atoms, at);
+        foreach (var (_, _, _, part, proven) in parts)
+        {
+            if (proven is null)
+            {
+                this.AddStatedEvidence(evidence, part, at);
+            }
+        }
+
+        List<(OriginRelation Row, bool Own)> rows = [];
+        foreach (var row in evidence)
         {
             Place(row with { Longer = this.OriginAtUse(row.Longer, use, row.Condition), Shorter = this.OriginAtUse(row.Shorter, use, row.Condition) });
         }
@@ -399,9 +434,9 @@ public sealed partial class Binding
                     Place(row with { Longer = row.Longer.Operands[i] });
                 }
             }
-            else if (placed == own)
+            else if (placed is { } own)
             {
-                rows.Add(row);
+                rows.Add((row, own));
             }
         }
     }
@@ -465,13 +500,9 @@ public sealed partial class Binding
     // States what the parts of a signature use (evidenceParts) among its clauses.
     private void StateParts()
     {
-        for (var i = 0; i < this.evidenceParts.Count; i++)
+        if (this.evidenceParts.Count != 0 && this.PublishRows(this.evidenceParts))
         {
-            var (path, owner, use, part, proven) = this.evidenceParts[i];
-            if (this.PublishRows(path, owner, use, part, proven))
-            {
-                this.originStateVersion++; // A premise environment is versioned by the declarations' state.
-            }
+            this.originStateVersion++; // A premise environment is versioned by the declarations' state.
         }
     }
 
@@ -707,8 +738,16 @@ public sealed partial class Binding
     private List<OriginRelation> FormationEvidence(BoundType formed, in EvidenceUse at)
     {
         List<BoundConstraint> atoms = [];
-        var declaration = (DeclarationContainerKoto)formed.Symbol!.Declaration;
-        for (var container = declaration; container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
+        this.AddFormationAtoms(atoms, formed);
+        var rows = this.EvidenceOf(atoms, at);
+        this.AddStatedEvidence(rows, formed, at);
+        return rows;
+    }
+
+    // The atoms that forming `formed` proves: the clauses of its Containers.
+    private void AddFormationAtoms(List<BoundConstraint> atoms, BoundType formed)
+    {
+        for (var container = (DeclarationContainerKoto?)formed.Symbol!.Declaration; container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
         {
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
             {
@@ -719,9 +758,12 @@ public sealed partial class Binding
                 }
             }
         }
+    }
 
-        var rows = this.EvidenceOf(atoms, at);
-        if (this.originDeclarations.TryGetValue(declaration, out var stated))
+    // Adds to `rows` what the declaration of `formed` publishes of its own formation (OriginDeclaration.FormationEvidence), at `formed`.
+    private void AddStatedEvidence(List<OriginRelation> rows, BoundType formed, in EvidenceUse at)
+    {
+        if (this.originDeclarations.TryGetValue(formed.Symbol!.Declaration, out var stated))
         {
             foreach (var row in this.RelationsAt(formed, stated.FormationEvidence, at))
             {
@@ -731,8 +773,6 @@ public sealed partial class Binding
                 }
             }
         }
-
-        return rows;
     }
 
     // What an owe held for the publication owes (HoldEvidence) once the pass's columns are published: at the publication, or at once after it.

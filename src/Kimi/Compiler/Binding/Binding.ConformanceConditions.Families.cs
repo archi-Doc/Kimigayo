@@ -19,6 +19,9 @@ namespace Kimi.Compiler;
 // - Must not: assume a domain at the conformance's clause, whose other rows it could prove through the family's Origins.
 public sealed partial class Binding
 {
+    // The rows of the paths' parts that no column takes (PublishRows), over a family's own Origins, each with its path and its use.
+    private readonly List<(BoundConformancePath Path, Koto Use, OriginRelation Row)> familyRows = new();
+
     // The rows that ProveFixedFamilies asks: each with its path and the declaration of the family whose Origins it names.
     private readonly List<(BoundConformancePath Path, OriginRelation Row, Koto Declared)> fixedFamilyRows = new();
 
@@ -93,26 +96,19 @@ public sealed partial class Binding
     // conformance's clause does not prove (ProveFixedFamilies).
     private void FormFamilyRows()
     {
-        foreach (var (path, owner, use, part, proven) in this.evidenceParts)
+        foreach (var (path, use, row) in this.familyRows)
         {
-            if (path is null)
+            if (SpecifiedFamilyAt(use) is not null)
             {
-                continue;
+                this.FormEvidence([row], use);
             }
-
-            var family = SpecifiedFamilyAt(use);
-            foreach (var row in this.PartRows(owner, use, part, proven, own: false))
+            else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.HoldsInItsCases(row, use, default) && !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, row.Condition))
             {
-                if (family is not null)
-                {
-                    this.FormEvidence([row], use);
-                }
-                else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.HoldsInItsCases(row, use, default) && !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, row.Condition))
-                {
-                    this.fixedFamilyRows.Add((path, row, declared));
-                }
+                this.fixedFamilyRows.Add((path, row, declared));
             }
         }
+
+        this.familyRows.Clear();
     }
 
     // What the pass publishes is a premise: each kept row, where its family is declared (the contract block above).
