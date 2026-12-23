@@ -79,6 +79,28 @@ public partial class ClosureResultOriginTest
         }
     }
 
+    // SPEC 15.6.4, 15.8.2 (PLAN G3130): what a call's result may hold is read from the callee's contract, which reads a returned Closure by the environment of its
+    // definition: t during h.s, a region of the callee's body. No bound of h.s says what w supplies there (15.6.5), so the contract held nothing of r, and safe code
+    // read a freed value through x (O0 and O2). In each form the borrow of n, live in keep, conflicts with n's end; held in n's block alone, it does not.
+    [Theory]
+    [InlineData("itself", "return t", "g")]
+    [InlineData("captured", "return func [t] () -> ref/i32 during h.s => t", "g()")]
+    [InlineData("captured-inferred", "return func [t] () => t", "g()")]
+    [InlineData("captured-twice", "return func [t] ()|    return func [t] () -> ref/i32 during h.s => t", "g()()")]
+    [InlineData("captured-in-a-tuple", "return (func [t] () -> ref/i32 during h.s => t, 1)", "g.0()")]
+    [InlineData("captured-in-a-struct", "let d = D.init(t)|return func [d@move] () -> ref/i32 during h.s => d.v", "g()")]
+    [InlineData("supplier-captured", "return func [w, r] () -> ref/i32 during h.s => w(r)", "g()")]
+    public void WhatANestedBodySuppliesIsHeldByTheResult(string form, string lines, string value)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program("keep = "), "ComparisonLoanConflict_Kd: let n = 7");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("_ = "), string.Empty);
+
+        string Program(string use)
+            => $"{SupplyTypes}func use() -> i32\n    let ok = 1\n    var keep: ref/i32 = ok@ref\n    if true\n        let n = 7\n        let b: D{{q}} = D.init(n@ref)\n        let r: ref/i32 during q.s = b.v\n        let f = func [r] ()\n" +
+                "            var hh: Option<C{h}> = .None\n            var cc: Option<C{c}> = .None\n            let e0: Option<ref/(ref/i32 during c.s) during q.s> = .None\n            let e: Option<ref/(ref/i32 during c.s) during h.s> = .None\n" +
+                $"            let w = func [e] (z: ref/i32 during q.s) -> ref/i32 during h.s => z\n            let t = w(r)\n            {lines.Replace("|", "\n            ")}\n        let g = f@move()\n        {use}{value}\n    return keep@follow\npublic func main() => ()\n";
+    }
+
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a nested body calls may store z in y at t.s, a region of that body, by a clause of its own or by what
     // it assumes of an input's Type, so b is a source of t.s, unlike where a Type or a local's clause only states the relation (the rows stated-inner and
     // stated-clause; BindingObligation.Stated). Taken as only stated, b came out during o alone, and safe code read a freed value (O0 and O2; PLAN G3045).
