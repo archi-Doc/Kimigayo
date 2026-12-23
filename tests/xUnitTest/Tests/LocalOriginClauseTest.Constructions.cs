@@ -122,6 +122,11 @@ public partial class LocalOriginClauseTest
     private const string PairSlot = "func keep<V>(v: V) -> () => ()\nstruct S<s/T, U> {h}\n    s is owner or ref\n    public init(b: s/U during h, r: s/T during h) => ()\nfunc k(c: bool, n: ref/i64) -> ()\n";
 
     // Each row: its program without `main`, and its records.
+    private const string LetLow = "struct Hook {input}\n    public let call: Option<(ref/i32 during input) -> i32>\n    public init() => self.call = .None\n" +
+        "func make(t: ref/i32 during a) -> Hook{k}\n    origin k.input outlives a\n    return Hook.init()\nfunc pick(x: ref/i32, y: ref/i32) -> ref/i32 during x\n    origin y outlives x\n";
+
+    private const string LetLowEnd = "    func inner(w: ref/i32 during i.input) -> ref/i32 during x => w\n    return inner(y)\n";
+
     public static TheoryData<string, string, string> ConstructionRows => new()
     {
         // `b` is `(t and x)`: a temporary, a local beside a `var`, a payload, a Closure's body, a result, an argument, one equal slot, a
@@ -365,6 +370,15 @@ public partial class LocalOriginClauseTest
         { "pin-v", "struct Two<T> {a, b}\n    public var x: ref/T during a\n    public var y: ref/T during b\n    public init(x: ref/T during a, y: ref/T during b)\n        self.x = x\n        self.y = y\nfunc f<s/T>(p: ref/(s/T), q: ref/(s/T)) -> ref/(s/T) during p\n    var t = Two.init(x: p, y: q)\n    return t.x\n", string.Empty },
         { "reg-i", "struct S {a, b}\n    origin b outlives a\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let f: (ref/i32 during a) -> Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>, f: (ref/i32 during a) -> Option<ref/i32 during b>)\n        self.p = p\n        self.f = f@move\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S = S.init(.None, .None, func [] (z) => .None)\n    let r = (s.f)(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
         { "reg-v", "struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{w} = S.init(.None, .None)\n    let h = func [] (z: ref/i32 during w.a) -> Option<ref/i32 during w.b> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", string.Empty },
+
+        // The Type's own clause at a local is no bound of its regions: with none, w.b has no candidate and the Closure's result none of x's Borrow (15.3.6, "No candidate";
+        // 15.6.5). At a call's fresh regions the same clause is one (15.6.4 step 3), beside y's Borrow, so the result may hold x's.
+        { "reg-own-v", "struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{w} = $abort(\"no\")\n    let h = func [] (z: ref/i32 during w.a) -> Option<ref/i32 during w.b> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", string.Empty },
+        { "reg-call-i", "struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    let y: i32 = 4\n    var x: i32 = 3\n    let s: S<i32>{w} = S.init(.None, .Some(y@ref))\n    let h = func [] (z: ref/i32 during w.a) -> Option<ref/i32 during w.b> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
+
+        // A `let` region with a fixed lower bound and no candidate outlives that bound in a nested body (the owner's O-1135 (A)); not one that a later statement gives it.
+        { "low-let-v", LetLow + "    let h: Hook{i} = make(x)\n" + LetLowEnd, string.Empty },
+        { "low-late-i", LetLow + "    let h: Hook{i} = Hook.init()\n    let g: Hook during x = h@move\n" + LetLowEnd, Unproven + "func inner(w: ref/i32 during i.input) -> ref/i32 during x => w" },
     };
 
     [Theory]
