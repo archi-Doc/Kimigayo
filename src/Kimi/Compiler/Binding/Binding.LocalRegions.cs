@@ -30,7 +30,8 @@ namespace Kimi.Compiler;
 // each Origin that a region published as an inclusion is recorded to outlive after (RecordRegionTarget; PLAN G2255);
 // a slot that the local's equality fixes, `let` or `var`, is a region whose
 // value is the equality's other end as the body reads it, an equality, or an inclusion where that end holds a region published as one
-// (FixedRegion, LocalRegion.Equality; SPEC 15.3.6 "Unless fixed by equality", PLAN G1369). Its
+// (FixedRegion, LocalRegion.Equality; SPEC 15.3.6 "Unless fixed by equality", PLAN G1369); a `let` slot that is one variable with a `var`
+// region has that region as an equality too (VarEqual, LetCandidate; 15.3.6 "equal and solved as one", PLAN G3149). Its
 // readers at a use: RegionValueAtUse (an Origin, at the case its judgment holds: the value where it is one Origin in every case from
 // there up, else the region; SuppliedAtUse and so OriginAtUse read through it) and RegionValuesAt (a Type),
 // RegionalAt and NamesOperand (a typed borrow's or a pointer conversion's operand
@@ -4549,7 +4550,8 @@ public sealed partial class Binding
     // Condition. Where the value is one entry in every case (EarlierSlot), one call region, or one meet, that reaches nothing is one
     // variable at each slot of the declaration (15.3.6: "equal and solved as one"; DECISIONS R7-M305): the first slot's region is the value
     // of every later one. A failed declaration fixes none: its record stands alone. A re-binding publishes the same region again (the same
-    // slot) with its value read anew. Published as an inclusion; FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality).
+    // slot) with its value read anew. Published as an inclusion, but as an equality where the value is the `var` region that the slot is one
+    // variable with (RegionEntry.Equal; PLAN G3149); FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality).
     // Each call region the value names, itself or a meet's operand, is marked fixed by this declaration (LocalRegion.FixedBy: Declaration,
     // where its call did not fix it), so it is no call region still forming (OriginClasses' FormingCallRegion, read once no body is being
     // bound).
@@ -4621,6 +4623,7 @@ public sealed partial class Binding
         if (this.ValueReaches(region, this.EveryEntry(published)!))
         {
             record.Publish(published, this.MovingCases(region, record, this.EveryEntry(published)!));
+            record.Equality = value is [{ Equal: true }];
             if (CasedValue(record))
             {
                 this.valuesByCase = true;
@@ -5610,7 +5613,7 @@ public sealed partial class Binding
 
     // SPEC 15.4.4, 15.3.6, 15.6.5 (RS-7f c2, R-1, R-5): the value the declaration of `member`, a `let` slot of `variable`, fixes, as entries
     // appended to `into` (none where it fixes none). Where the variable is equal to a `var` region with no borrow, so in every case
-    // (VarEqual): that region, which is one variable with it and takes its positions. Where it reads its upper bounds in the case with no
+    // (VarEqual): that region, which is one variable with it, so its value as an equality, and takes its positions. Where it reads its upper bounds in the case with no
     // borrow: LetValue's entries (UpperEntries). Else the earlier `let` region with a value per case that is its strongest lower bound in
     // every case (LowerRegion), else each case's own value (LetEntries). No case-free candidate is read.
     private void LetCandidate(BoundOrigin member, int variable, Koto? body, List<RegionEntry> into)
@@ -5619,7 +5622,7 @@ public sealed partial class Binding
         if (this.VarEqual(this.CaseSet(member, variable, body, BorrowPattern.None), body) is { } equal)
         {
             this.JoinRow(equal, this.Region(member)!.Row);
-            into.Add(new(equal, BorrowPattern.None));
+            into.Add(new(equal, BorrowPattern.None) { Equal = true });
             return;
         }
 
@@ -6784,6 +6787,10 @@ public sealed partial class Binding
         // says how it and the region are related above its case (EntryRelations).
         public bool Lower { get; init; }
 
+        // SPEC 15.3.6 ("equal and solved as one"): whether the entry's Origin is the `var` region that the region is one variable with
+        // (VarEqual), so its value is an equality (LocalRegion.Equality).
+        public bool Equal { get; init; }
+
         // SPEC 15.8.2: whether the region's own body put the entry at a meet of its regions, so that only what nested bodies supply at it counts there: its
         // recorded bounds are asked by the value's fit (DECISIONS R7-M312; ReadAbove).
         public bool Relayed { get; init; }
@@ -6936,9 +6943,10 @@ public sealed partial class Binding
 
         // How the value is published (DECISIONS R8-M56 as amended, PLAN G1369, C-548): an inclusion (false: the value outlives the region,
         // which may lie inside it), or an equality (true: a slot fixed by equality, FixedRegion, bounded both ways, SPEC 15.3.6 "Unless
-        // fixed by equality", where no inclusion is read through the equality's end; an end that holds an inclusion makes it one; and a
-        // call's region, which is its candidate, 15.6.4 step 3). Written with the value (PublishRegionValue resets it, FixedRegion and
-        // FixCallRegions set it); read through ReadsLetValue alone (O-400 (b)'s limit, and FixedRegion's reading of an equality's end).
+        // fixed by equality", where no inclusion is read through the equality's end; an end that holds an inclusion makes it one; a `let` slot
+        // that is one variable with a `var` region, 15.3.6 "equal and solved as one", PLAN G3149; and a call's region, which is its candidate,
+        // 15.6.4 step 3). Written with the value (PublishRegionValue; FixedKind and FixCallRegions for theirs). Read by ReadsLetValue (O-400
+        // (b)'s limit, FixedKind's reading of an equality's end), EqualValue (what a Callable comparison reads), OwnEnd and LocalSlot.
         internal bool Equality { get; set; }
 
         // A `let` local's region that merges a stored part met on several of its paths (DECISIONS R8-M56; LocalBorrowType's MarkMerged), read
