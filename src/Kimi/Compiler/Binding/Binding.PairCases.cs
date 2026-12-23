@@ -884,12 +884,11 @@ public sealed partial class Binding
     /// binding (static, the identity of a meet), and the outer-Origin slot of an abstract binding.</summary>
     /// <param name="origin">An Origin atom.</param>
     /// <param name="substitution">The substitution.</param>
-    /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of the binder owning that column or the column does not
-    /// bind its slot (an own slot past its column stays unbound).</returns>
+    /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of a pair the column holds, an inherited one included
+    /// (SPEC 6.1.3), or the column does not bind its slot (an own slot past its column stays unbound).</returns>
     private BoundOrigin? PairOuterImage(BoundOrigin origin, in CallSubstitution substitution)
         => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && HirTables.Symbol(declaration) is { } target &&
-            substitution.Slot(target, out var arguments, out var owner) is >= 0 and var slot && ReferenceEquals(origin.Binder, owner) &&
-            slot < arguments.Length && arguments[slot] is { } bound
+            substitution.Slot(target, out var arguments) is >= 0 and var slot && slot < arguments.Length && arguments[slot] is { } bound
             ? IsBorrow(bound.Semantics) ? bound.Origin ?? BoundOrigin.Static : this.OuterOrigin(bound) ?? BoundOrigin.Static
             : null;
 
