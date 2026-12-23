@@ -1135,10 +1135,12 @@ public sealed partial class RetentionTest
     // stores (R5: lb, stored in t, outlives t's Borrow) is no relation of the callee's contract, also where the callee is the calling body
     // itself: f's signature relates T to V nowhere, so r reaches storage that the body does not own, and m stays lent past its last use, as
     // through any other callee (h). The twin stores the parameter c. Fail-before on edf248bef: f's two -i rows were accepted.
+    // Rule R (SPEC 15.6; DECISIONS Q34): the Origins of the call's Type and of r's are "an Origin of its own", so m's Loan is at the one inside r
+    // alone, and r is not used after `r@follow = m@ref`: m is free (the -i rows).
     [Theory]
-    [InlineData("self-let-i", "f", "let", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
-    [InlineData("self-var-i", "f", "var", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
-    [InlineData("non-let-i", "h", "let", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
+    [InlineData("self-let-i", "f", "let", "m@ref", "")]
+    [InlineData("self-var-i", "f", "var", "m@ref", "")]
+    [InlineData("non-let-i", "h", "let", "m@ref", "")]
     [InlineData("self-let-v", "f", "let", "c", "")]
     [InlineData("self-var-v", "f", "var", "c", "")]
     public void ALocalsStoredOriginsTieNoRecursiveResult(string form, string callee, string declared, string stored, string records)
@@ -1594,6 +1596,8 @@ public sealed partial class RetentionTest
     // SPEC 15.6 Holders ("tied to an argument only where 15.6.4 lets it retain that argument"): such a Type ties nothing, as no value of it is an
     // argument: the result stays untied, so what is stored through it keeps its Loan past the holder, whatever relation the clause gives
     // (M's review of G2479). Fail-before on 3f3866150: the result counted as tied to `x`, and `m.append` was accepted (77 for 5, native).
+    // Rule R (SPEC 15.6, 15.6.4; DECISIONS Q34): mk0 chooses a and b per call, and u's own b "only bounds" what s names there, so m's Loan
+    // reaches no Origin that lives on past s: both writes are valid. The native's later read is unsafe code's (5.2.2, condition 5 of 5.2.1).
     [Theory]
     [InlineData("k: K", "K is Mark<ref/(ref/i32 during a) during b>", "let k: Mk<ref/i32 during b> during b = Mk<ref/i32 during b>.init()")]
     [InlineData("k: Option<K>", "K is ref/(ref/i32 during a) during b", "let k: Option<ref/(ref/i32 during b) during b> = .None")]
@@ -1607,7 +1611,7 @@ public sealed partial class RetentionTest
             $"func mk0<K>(x: ref/i32 during a, {input}) -> Sk during b\n    {clause}\n    return $abort(\"x\")\nfunc eat<T>(t: T) => ()\n";
         foreach (var write in new[] { "m.append(7)", "()" })
         {
-            Assert.Equal(write == "()" ? string.Empty : "CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records(
+            Assert.Equal(string.Empty, MirBorrowsTest.Records(
                 $"{declarations}func u(x: ref/i32 during b, m: uniq/Array<i32> during b)\n    {argument}\n    var s = mk0(x, k)\n    s.put(m[0]@ref)\n    eat(s@move)\n    {write}\npublic func main() => ()\n"));
         }
     }
@@ -1615,21 +1619,26 @@ public sealed partial class RetentionTest
     // SPEC 15.6 Holders, 15.6.1 (PLAN G2498, G2485): the domain of an associated Type that an enclosing declaration applies among a nested
     // signature's inputs (its input, a where Type, its result), or that a Field's nested signature applies (Hf's formation), relates the
     // enclosing Origins in the nested body and ties nothing: the nested result stays untied. One rule for every walk (OriginPremiseRule.Domain).
-    // Fail-before on 7eb649966: the write was accepted (natives of the same shapes, g2485/rd/p/ta-*-d-i: 77 for 5).
+    // Rule R (SPEC 15.6; DECISIONS Q34): the `b` that the nested result writes "only bounds the value's own one, by variance; that bound passes
+    // no Loan", so s keeps m's Loan at an Origin of its own and both writes are valid. The natives of these shapes (g2485/rd/p/ta-*-d-i, 77
+    // for 5) read the slot again by a raw pointer: unsafe code that "meets condition 5 of 5.2.1 for every such value" (5.2.2). The last row's
+    // Closure holds p at that same b and is called Exclusive, so b is what p's Type names, the body's own: the write conflicts.
     [Theory]
-    [InlineData("<X>", ", o: X, h: (Option<X.(KV).View(a, b)>) -> i32", "    X is KV\n", false)]
-    [InlineData("<X, K>", ", o: X, k: K", "    X is KV\n    K is Mark<(Option<X.(KV).View(a, b)>) -> i32>\n", false)]
-    [InlineData("<X>", ", o: X", "    X is KV\n    X is Owned\n", true)]
-    [InlineData("", ", k: Option<Hf<S0>{h}>", "    origin h.q == a\n    origin h.w == b\n", false)]
-    public void AnEnclosingDomainTiesNothing(string generics, string inputs, string clauses, bool result)
+    [InlineData("<X>", ", o: X, h: (Option<X.(KV).View(a, b)>) -> i32", "    X is KV\n", false, false)]
+    [InlineData("<X, K>", ", o: X, k: K", "    X is KV\n    K is Mark<(Option<X.(KV).View(a, b)>) -> i32>\n", false, false)]
+    [InlineData("<X>", ", o: X", "    X is KV\n    X is Owned\n", true, false)]
+    [InlineData("", ", k: Option<Hf<S0>{h}>", "    origin h.q == a\n    origin h.w == b\n", false, false)]
+    [InlineData("", ", z: ref/i32 during b, p: uniq/(ref/i32 during b) during b", "", false, true)]
+    public void AnEnclosingDomainTiesNothing(string generics, string inputs, string clauses, bool result, bool holds)
     {
+        var nested = holds ? "    var mkn = func [p@move, z] (y: ref/i32 during a) -> Sk during b\n        p@follow = z\n" : "    func mkn(y: ref/i32 during a) -> Sk during b\n";
         foreach (var write in new[] { "m.append(7)", "()" })
         {
-            Assert.Equal(write == "()" ? string.Empty : "CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records(
+            Assert.Equal(holds && write != "()" ? "CallActivationConflict_Kd m.append(7)" : string.Empty, MirBorrowsTest.Records(
                 $"{Domains}struct Sk {{a}}\n    public var t: uniq/(ref/i32 during a) during a\n    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n" +
                 "    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\nfunc eat<T>(t: T) => ()\n" +
                 $"func u{generics}(x: ref/i32 during a, m: uniq/Array<i32> during b{inputs}){(result ? " -> (Option<X.(KV).View(a, b)>) -> i32" : string.Empty)}\n{clauses}" +
-                "    func mkn(y: ref/i32 during a) -> Sk during b\n        return $abort(\"x\")\n" +
+                nested + "        return $abort(\"x\")\n" +
                 $"    var s = mkn(x)\n    s.put(m[0]@ref)\n    eat(s@move)\n    {write}\n{(result ? "    return $abort(\"x\")\n" : string.Empty)}public func main() => ()\n"));
         }
     }
@@ -1810,13 +1819,20 @@ public sealed partial class RetentionTest
     [InlineData("func pick<T>(k: ref/H<T> during q, o: ref/i32 during a) -> ref/i32 during a\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pick<W>(h@ref, o)\n", "r")] // e2-prm, native: the argument is o; only the form names its Origin
     [InlineData("func pass<T>(k: ref/H<T> during q) -> T.(HasItem).Item\n    T is HasItem\n    T.(HasItem).Item is Copy\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pass<W>(h@ref)\n", "r")] // ec-prm, native: pass knows no reference
     [InlineData("func fill<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    T.(HasItem).Item is U\n    h@follow.x = v@move\nfunc run<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    f(h@follow@uniq, v@move)\nfunc mid<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    run(h@follow@uniq, v@move, f@move)\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = H<W>.init(o)\n    mid(h@uniq, b@follow@ref, fill<W, ref/i32 during c>)\n", "h")] // hi-itm-prm, native: the write is a handed Item's, two callables down (cy-hnd)
-    [InlineData("struct S<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n    public func seek<K>(self: uniq/Self, key: K) => ()\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = S<W>.init(o)\n    h@uniq.seek(b@follow@ref)\n", "h")] // ls-mth-prm: the receiver fixes the container's parameter
     public void AStoredPartIsReadInItsView(string source, string read)
     {
         const string Prelude = "contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\nfunc see<Q>(x: ref/Q) => ()\n";
         Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{Prelude}{source}    b@follow = 2\n    see({read}@ref)\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Prelude}{source}    see({read}@ref)\n    b@follow = 2\npublic func main() => ()\n"));
     }
+
+    // Rule R (SPEC 15.6.4; DECISIONS Q34), "Without a relation, nothing is passed": seek names its own K in no relation to Self's T, so the
+    // key's Loan reaches no Origin of the receiver, and b is free before h's last use too (`ls-mth-prm`).
+    [Fact]
+    public void AnInputWithoutARelationReachesNoStoredPart()
+        => Assert.Equal(string.Empty, MirBorrowsTest.Records("contract HasItem\n    associate Item\nfunc see<Q>(x: ref/Q) => ()\n" +
+            "struct S<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n    public func seek<K>(self: uniq/Self, key: K) => ()\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = S<W>.init(o)\n    h@uniq.seek(b@follow@ref)\n" +
+            "    b@follow = 2\n    see(h@ref)\npublic func main() => ()\n"));
 
     // The same rule where the form says what the part cannot hold (SPEC 15.6.4; PLAN G2447; class 3), or whose terms it is in: an i32 Field holds
     // no exclusive borrow, so `o` is all that `r` keeps (`e1-prm`, refused before); one Type of two members is each member's own (`tw-a`: m2's
