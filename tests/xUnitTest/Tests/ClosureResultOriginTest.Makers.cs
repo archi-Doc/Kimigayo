@@ -466,12 +466,12 @@ public partial class ClosureResultOriginTest
 
     // SPEC 3.2.1, 15.3.4 (DECISIONS R4-M159, BU-73; G353's review B1): a Closure Type's Origin arguments are every enclosing atom its
     // signature names, also in a part after a Closure part of a Tuple result (`(func () => r, func () => s)`), so each later use reads
-    // its maker's image of `s`: a1-a3 keep dev's records, the valid a5, a6, a8 and a9 keep dev's verdicts (the old analysis' stop on the
-    // default side), and a10, its Closure part last, is the control.
+    // its maker's image of `s`: a1-a3 keep dev's records, a2 and a3 without the conflict that rests on theirs (15.6.5), the valid a5, a6,
+    // a8 and a9 keep dev's verdicts (the old analysis' stop on the default side), and a10, its Closure part last, is the control.
     [Theory]
     [InlineData("a1", "func f(a: ref/i32 during static, b: ref/i32) -> i32\n" + TwoParts + "    let mk = outer(a, b)\n    return need(mk().1)\n", UnprovenOwned + " return need(mk().1)", UnprovenOwned + " need(mk().1)")]
-    [InlineData("a2", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + TwoParts + "    let mk = outer(a, x@ref)\n    return mk().1()\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1()", Conflict + " let x = 5; " + Unsatisfied + " mk().1()")]
-    [InlineData("a3", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + RefPart + "    let mk = outer(a, x@ref)\n    return mk().1\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1", Conflict + " let x = 5; " + Unsatisfied + " mk().1")]
+    [InlineData("a2", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + TwoParts + "    let mk = outer(a, x@ref)\n    return mk().1()\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1()", Unsatisfied + " mk().1()")]
+    [InlineData("a3", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + RefPart + "    let mk = outer(a, x@ref)\n    return mk().1\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1", Unsatisfied + " mk().1")]
     [InlineData("a5", "func f(a: ref/i32 during static) -> ref/i32 during static\n" + TwoParts + "    let mk = outer(a, a)\n    return mk().1()\n", "", null)]
     [InlineData("a6", "func f(a: ref/i32, b: ref/i32) -> i32\n" + TwoParts + "    let mk = outer(a, b)\n    let p = mk()\n    return 1\n", "", null)]
     [InlineData("a8", "func f(a: ref/i32 during static) -> ref/i32 during static\n" + RefPart + "    let mk = outer(a, a)\n    return mk().1\n", "", null)]
@@ -485,9 +485,8 @@ public partial class ClosureResultOriginTest
     // order. A verdict Binding owns, an Origin relation at a returned or stored value or a Callable or erasure constraint, is published
     // as well: the published records are exactly `published`, code and span (an Origin relation's record is A5's one at the value, R7-O1
     // H; its twin at the statement, H0b §5.4, R4-M108, went with Binding's record). A returned or stored image of a local's Borrow also
-    // shows the Loan conflict at that storage's end (F-H1-1's aggregate class: SPEC 15.6.5's `store` comment derives it; rule W shows
-    // an arrival through the Closure's environment, R4-M132), on the MIR side alone where the call's input image carries it (i1, i5:
-    // F-H-9's class, the derived conflict listed on the MIR side and one published record).
+    // shows the Loan conflict at that storage's end, on the MIR side alone: the failed relation passes no Loan (SPEC 15.6.5's `store`),
+    // so the conflict derived from it is listed there and one record is published (i1, i5, a2, a3).
     private static void AssertSides(string form, string source, string mir, string? published)
     {
         var c = VerifiedSpecExampleTest.Bind(source);
