@@ -301,6 +301,7 @@ public sealed class ContractFlowTest
     // its node's number.
     [Theory]
     [InlineData("(t: uniq/Meet{q} during z, v: ref/i32 during (q.m and q.n))", "", "0 1 2; 3;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2")]
+    [InlineData("<s/T>(t: s/Meet{q} during z, v: ref/i32 during (q.m and q.n))", "s is ref or uniq", "0 1 2; 3;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2")]
     [InlineData("(x: ref/i32 during a, y: ref/i32 during b, v: ref/i32 during (a and b)) -> Meet{q}", "origin q.m == a\n    origin q.n == b", "0; 1; 2; 0 1 | 0>2 1>2 2>0 2>1")]
     [InlineData("(t: uniq/Meet{q} during z, v: ref/i32 during c)", "origin c outlives (q.m and q.n)", "0 1 2; 4;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2 4>0 4>1 4>2 4>3")]
     [InlineData("(t: uniq/Meet{q} during z, v: ref/i32 during q.m)", "", "0 1 2; 1;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2")]
