@@ -1018,3 +1018,20 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G1959** (class 3; Front): `x + id(2)` was refused where `id` is generic and `x` is not `i32`. Closed by Q-1475 (DECISIONS R7-M613).
 - **G3007** (class 3; Front): `same(make(1), parse("5"))` was refused, since the call that takes no Type alone was not asked after the one that does. Closed by Q-1475 (DECISIONS R7-M596, R7-M613).
 - **G3093** (class 1, native in safe code; Front): what a callable may store by its contract was not supplied where the argument's own Type proved the relation, or where the callable was handed on or converted. Closed by Q-1502 (W-638; DECISIONS R7-M610); its price is PLAN G3106.
+- **G2987** (class 1, native; Back): the own record of a requirement at a known Self did not hold what its conformance owes. Closed by SHA-JOINT (W-639; Q-1483, DECISIONS R7-M590).
+- **G3021** (class 1, native; Back): what an implementation's Constraint, or its block's condition, uses as evidence was published nowhere. Closed by SHA-JOINT (W-639; Q-1447, DECISIONS R7-M621).
+- **G2957** (class 1, native; Front): a conforming Type's pair binder had no number in its conformance's comparison, so a relation of its borrow cases was given in every case. Closed by SHA-JOINT (W-639; Q-1460, DECISIONS R7-M567, R7-M618).
+- **G3067** (class 1 by a native route found on the joint; Back): a derived Type inherited a conformance whose evidence holds for its base alone. Closed by SHA-JOINT (W-639; DECISIONS R7-M623).
+- **G3076** (class 1, native; Back): nobody owed the conditions of an inferred associated Type that a nested result names. Closed by SHA-JOINT (W-639; DECISIONS R7-M623).
+- **G3064** (class 1, native; Back): a use owed nothing for a specification in a "when" block or in a wrapper's Constraint. Closed by SHA-JOINT (W-639; DECISIONS R7-M460).
+- **G2223** (class 1, native; Middle): a whole-contract comparison did not prove the clauses of the implementation's result Type. Closed by R7-M380 but for one part, and that by SHA-JOINT (W-639; DECISIONS R7-M460).
+- **G2602** (class 1, native; Front): a caller's Type was read under the callee's premises, and a Property requirement's reference was substituted twice. Closed by SHA-JOINT (W-639; Q-1374, DECISIONS R7-M467).
+- **G1754** (Front): the ambient bound reference of a call (`activeRequirementContract`) is gone. Closed by SHA-JOINT (W-639; Q-1374, DECISIONS R7-M467).
+- **G2607** (class 1, native; Front): a conformance's bound Contract reference was read into the conforming declaration's own Types. Closed by SHA-JOINT (W-639; Q-1374, DECISIONS R7-M468).
+- **G2646** (class 1, native; Front): a Contract's own reference was asked as its declaration, and a conformance answered by its reference as written at any receiver. Closed by SHA-JOINT (W-639; Q-1374, DECISIONS R7-M469).
+- **G2676** (class 1, native; Front, Back): a conformance's comparison assumed a requirement's premises as the Contract wrote them, not at the bound reference. Closed by SHA-JOINT (W-639; Q-1374, DECISIONS R7-M468, R7-M625); pairtp-nom-i went to PLAN G2904.
+- **G2874** (class 3, and an invalid program accepted without a leak; Middle): an associated specification was not counted as its conformance's root. Closed by SHA-JOINT (W-639; DECISIONS R7-M460).
+- **G3088** (class 1 by acceptance, no native; Back): a base's row of the borrow cases became the heir's in every case. Closed by SHA-JOINT (W-639; Q-1443, DECISIONS R7-M619).
+- **G3096** (class 1 by acceptance, no native; mostly the joint's own, never on dev; Back): a conformance's verdict was read before its conditions were published. Closed by SHA-JOINT (W-639; DECISIONS R7-M624).
+- **G3121** (class 1, native, dev's own; Back): the Type that a call inferred for its Type slot owed nothing for the nested results in it. Closed by SHA-JOINT (W-639; DECISIONS R7-M628). Who lifts the located limit of branches, arrays and joined returns owes the nested result there.
+- **G2794** (class 1, native; Back): a use whose conformance path is decided at the end of the body owed nothing. Closed by SHA-JOINT (W-639; DECISIONS R7-M622).
