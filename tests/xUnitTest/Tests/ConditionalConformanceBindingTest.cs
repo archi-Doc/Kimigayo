@@ -1050,6 +1050,18 @@ public class ConditionalConformanceBindingTest
             $"func k<s/T, t/U>(p: ref/i32 during q, n: ref/i32 during x, o: Option<s/T>, w: Option<t/U>, y: Option<Wc<s/{CopyPart}>>, z: Option<Wc<t/{CopyPart}>>, j: ref/i32 during m) -> ref/i32 during x\n" +
             $"    s is {admitted}\n    t is {admitted}\n{clauses.Replace("origin", "    origin").Replace("|", "\n")}    {body.Replace("|", "\n    ")}\n"));
 
+    // SPEC 15.3.6 ("bounds that lead ... to a fixed or finite Origin", in one Semantics case), 15.6.4 step 3: x's one bound is q in the callee's owner case, q's is w0 in its borrow case, so x has a candidate in no
+    // case, and a call that states `x outlives b` owes nothing of w0. Where q has a bound in every case, x is that in the owner case, and b's reader at y needs it.
+    [Theory]
+    [InlineData("p0: s2/U during q", "v@move", "i32", "return 0", "clean")]
+    [InlineData("p0: ref/i32 during q, z: s2/U", "w, v@move", "i32", "return 0", "clean")]
+    [InlineData("p0: ref/i32 during q, z: s2/U", "w, v@move", "ref/i32 during y", "return t.0", "1*UnprovenOriginRelation_Kd")]
+    public void APremiseOfOneCaseAndABoundOfAnotherGiveNoCandidate(string inputs, string arguments, string result, string read, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"func g<s2/U>({inputs}, y: ref/i32 during b, e: Option<ref/i32 during x> = .None) -> (ref/i32 during b, Option<Wc<s2/Q<P<ref/i32 during q> during x> during m>>)\n" +
+            "    s2 is owner or ref\n    origin x outlives b\n    return (y, .None)\n" +
+            $"func f<s/T>(v: s/i32 during w0, w: ref/i32 during w1, y: ref/i32) -> {result}\n    s is owner or ref\n    let t = g<s/i32>({arguments}, y)\n    {read}\n"));
+
     // SPEC 15.6.1: the result Type is one of the signature, so its owner case's relation is the body's premise (UnprovenOriginRelation_Kd before), and every
     // caller owes it: one at `i32` or in the owner case of its own binder has to give it, one at a borrow nothing.
     [Theory]
