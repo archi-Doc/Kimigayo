@@ -810,13 +810,14 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
     // an Origin or another local's region (ValueReaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
     // region nothing bounds, lets, n `let` locals each a waiting call over the last, the first with no candidate, and slots, one `let` whose
-    // n slots are one call region of n waiting inputs, none bounded (one region: ValuedRegion). The regions read (CandidateSteps) grow
-    // linearly with n (asserted; the counts and time are printed).
+    // n slots are one call region of n waiting inputs, none bounded (one region: ValuedRegion). The regions read (CandidateSteps) are
+    // `perSlot` for each of the n and `flat` beside them (asserted; the counts and time are printed): none for a `let` over a call of lets,
+    // whose region is the last local's from the call on (PLAN G3167).
     [Theory]
-    [InlineData("calls", new[] { 2, 4, 8, 16 })]
-    [InlineData("lets", new[] { 8, 16, 32, 64 })]
-    [InlineData("slots", new[] { 8, 16, 32 })]
-    public void ALetOverNestedCallsIsFollowedOnce(string form, int[] sizes)
+    [InlineData("calls", new[] { 2, 4, 8, 16 }, 1, 1)]
+    [InlineData("lets", new[] { 8, 16, 32, 64 }, 0, 1)]
+    [InlineData("slots", new[] { 8, 16, 32 }, 2, 0)]
+    public void ALetOverNestedCallsIsFollowedOnce(string form, int[] sizes, int perSlot, int flat)
     {
         var rows = sizes.Select(n =>
         {
@@ -825,8 +826,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             return (Slots: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
         }).ToArray();
         output.WriteLine($"no candidate ({form}): {string.Join(' ', rows)}");
-        var work = rows.Select(static x => x.Steps).ToArray();
-        Assert.True(work[^1] >= sizes[^1] && work[^1] <= 2.5 * work[^2] && work[^2] <= 2.5 * work[^3], string.Join(' ', rows));
+        Assert.All(rows, x => Assert.Equal((perSlot * x.Slots) + flat, x.Steps));
     }
 
     // DECISIONS R7-M305 (SPEC 15.3.6): n `let` locals over one `let` region with no candidate, each publish reading that region's Targets
@@ -852,10 +852,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G1974 (SPEC 15.3.6, 14.8.3; FormBindingTypes): nested, n held match Subjects, each a waiting call over the previous binding (`match
     // Option.Some(wait(.Some(t{i-1})))`), and arms, n guarded arms binding one held Subject. Each `let`-bound variable is one region of its
-    // construct, published once (the CandidateSteps that ValueReaches and PublishRegionValue take for it): `perMatch` steps per nested construct
-    // and `flat` for all the arms of one, at n = 8 to 64 (asserted; the counts and time are printed).
+    // construct, published once (the CandidateSteps that ValueReaches and PublishRegionValue take for it): one step for all the arms of one, and
+    // one for all the nested constructs, as a call over the previous binding has that binding's region as its value from the call on (PLAN
+    // G3167); `perMatch` steps for each construct and `flat` beside them, at n = 8 to 64 (asserted; the counts and time are printed).
     [Theory]
-    [InlineData("nested", 1, 0)]
+    [InlineData("nested", 0, 1)]
     [InlineData("arms", 0, 1)]
     public void AHeldSubjectsRegionIsPublishedOnce(string form, int perMatch, int flat)
     {

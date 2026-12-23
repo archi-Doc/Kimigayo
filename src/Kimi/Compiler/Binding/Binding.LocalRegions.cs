@@ -6618,20 +6618,21 @@ public sealed partial class Binding
     // - **Its value** (Complete, the meet): every end is complete: an Origin fixed in the body (FixedIn), or a region read as its published
     //   value (RegionValueIn: a `let` local's, an earlier call's) that is so fixed. A meet is read as its operands, and a region that a call
     //   has fixed (TakesNoLaterBound: this call or an earlier one) by its bounds in turn.
-    // - **What it is read as without one** (Complete, the meet): every end is a region of a `let` local without a candidate, or a value of
-    //   such regions (EachStands): "read as the value the call fixed, also where that value is only what it is read as without a candidate".
+    // - **What it is read as without one** (Complete, the meet): every end is a region of a `let` local without a candidate, a shared raw
+    //   borrow's anchor that another declaration formed, which is one "in every rule" (15.6.5), or a value of such (EachStands): "read as the
+    //   value the call fixed, also where that value is only what it is read as without a candidate". Upper bounds alone are read: an invariant
+    //   region that only a lower bound gives a candidate has this answer too.
     // - **No candidate** (Complete, null): every end is a shared raw borrow's anchor that the region's own declaration forms (FormingPart,
     //   the exclusion's owner: 15.3.6 (E), O-848 (V)), which "has no upper bound of its own" (15.6.5), so the bounds reach nothing
     //   (CallRegionComplete reads this answer). Outside any `let` both parts are null and match, safely: an anchor formed in another
-    //   statement reaches a call's region only through a local's region (a `let` one's published value, a `var` one), where the walk stops.
+    //   statement reaches a call's region only as a local's region is read (a `let` one's published value; at a `var` one the walk stops).
     // - **None yet** (not Complete): any other end: a `var`'s region, whose bounds its body still gives; a bound of some Semantics cases
-    //   alone; a finite Origin of the body, whose Loan the region keeps; an exclusive anchor; an anchor another declaration formed, that
-    //   local's region (O-798 (1): such a bound counts as reached, so it takes part; O-822 (B)), or a `let` region with another value; a region
-    //   its call has not fixed; ends of two of the kinds above, as the value would drop an anchor's Loan or say of a region without a candidate
-    //   what only its own bounds say; and a cycle that reaches nothing else.
-    // Invariant: the value names Origins fixed in the body alone, or regions without a candidate alone, so no Loan of the body, and is the meet
-    // of the region's sources in every case (SourcesValue). It is read off the recorded bounds, never the sources, whose walk passes through a
-    // `var`'s region. Its storage is its own (meetWork): no query it reads asks it again.
+    //   alone; a finite Origin of the body, whose Loan the region keeps, an exclusive anchor among them; a `let` region with another value; a
+    //   region its call has not fixed; ends of two of the kinds above, as the value would drop an anchor's Loan or say of a region without a
+    //   candidate what only its own bounds say; and a cycle that reaches nothing else.
+    // Invariant: the value names Origins fixed in the body alone, or what stands without a candidate alone (an anchor names its own Loan, so
+    // none is dropped), and is the meet of the region's sources in every case (SourcesValue). It is read off the recorded bounds, never the
+    // sources, whose walk passes through a `var`'s region. Its storage is its own (meetWork): no query it reads asks it again.
     private (bool Complete, BoundOrigin? Value) CompleteMeet(BoundOrigin region)
     {
         var (work, meet, stands, anchored, former) = (this.meetWork, (BoundOrigin?)null, (BoundOrigin?)null, false, FormingPart(region));
@@ -6655,17 +6656,17 @@ public sealed partial class Binding
             {
                 work.AddRange(work[at].Operands);
             }
-            else if (origin.Kind != OriginKind.Anchor && this.EachStands(origin, region.Body, null))
+            else if (origin is { Kind: OriginKind.Anchor, Exclusive: false } && ReferenceEquals(origin, work[at]) && FormedIn(origin, region.Body) && ReferenceEquals(FormingPart(origin), former))
+            {
+                anchored = true;
+            }
+            else if (this.EachStands(origin, region.Body, null))
             {
                 stands = stands is null ? origin : this.Meet(stands, origin);
             }
             else if (!ReferenceEquals(origin, work[at]))
             {
                 return default;
-            }
-            else if (origin is { Kind: OriginKind.Anchor, Exclusive: false } && FormedIn(origin, region.Body) && ReferenceEquals(FormingPart(origin), former))
-            {
-                anchored = true;
             }
             else if (!this.TakesNoLaterBound(origin))
             {

@@ -19,7 +19,11 @@ public partial class CallOriginRelationTest
 
     private const string WaitsOneClause = Waits + "func pick(we: Option<ref/i32 during a0>, w: Option<i32>) -> (i32, Option<D during x0>)\n    origin a0 outlives x0\n    return (0, .None)\n" + WaitsUse;
 
-    private const string WaitsClauses = Waits + "func pick(we: Option<ref/i32 during a0>, w: Option<ref/i32 during m0>) -> (i32, Option<D during x0>)\n    origin a0 outlives m0\n    origin m0 outlives x0\n    return (0, .None)\n" + WaitsUse;
+    private const string WaitsClauses = WaitsPick + WaitsUse;
+
+    private const string WaitsRaw = WaitsPick + "unsafe func f(wy: ref/i32 during y, wz: ref/i32 during z, p: raw/i32) -> Option<ref/i32 during z>\n#    unsafe\n        let u = (*p)@ref\n        let e: Option<ref/i32 during u> = .None\n        let t9 = pick(e, .None)\n        let t: Option<D{h}> = t9.1@move\n";
+
+    private const string WaitsPick = Waits + "func pick(we: Option<ref/i32 during a0>, w: Option<ref/i32 during m0>) -> (i32, Option<D during x0>)\n    origin a0 outlives m0\n    origin m0 outlives x0\n    return (0, .None)\n";
 
     private const string WaitsType = Waits + "struct Tw {q, x}\n    origin q outlives x\n    public let a: Option<ref/i32 during q>\n    public let b: Option<ref/i32 during x>\nfunc pick(we: Option<ref/i32 during w.q>, wt: Option<Tw{w}>) -> (i32, Option<D during w.x>)\n    return (0, .None)\n" + WaitsUse;
 
@@ -384,7 +388,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.3.6 ("read as the value the call fixed, also where that value is only what it is read as without a candidate"), 15.6.5 (PLAN G3167): x0's one bound is
     // q.s, the region of a `let` local without a candidate, so h.s is q.s and what a Closure takes at h.s and gives at q.s keeps y: a captured slot, a struct, a `var`, a
-    // Closure in the Closure. Each is refused where the value leaves and valid with `origin y outlives z`; the capture rows were accepted, but for `clause`, and a Closure's
+    // Closure in the Closure; raw: so is the region of a `let` over a raw Place's shared borrow. Each is refused where the value leaves and valid with `origin y outlives z`; the capture rows were accepted, but for `clause`, and a Closure's
     // own input at h.s was refused also with that relation.
     [Theory]
     [InlineData("clause", WaitsOneClause, WaitsCapture, "return d()")]
@@ -394,9 +398,11 @@ public partial class CallOriginRelationTest
     [InlineData("struct", WaitsClauses, "    let g: D{o} = D.init(wy)\n        origin o.s == h.s\n    let d = func [g@move] () -> ref/i32 during q.s => g.v\n    return .Some(d())\n", "return .Some(d())")]
     [InlineData("var", WaitsClauses, "    var g: Option<ref/i32 during h.s> = .None\n    g = .Some(wy)\n    let d = func [g] () -> Option<ref/i32 during q.s> => g\n    return d()\n", "return d()")]
     [InlineData("nested", WaitsClauses, "    let g: Option<ref/i32 during h.s> = .Some(wy)\n    let d = func [g] () -> Option<ref/i32 during q.s>\n        let i = func [g] () -> Option<ref/i32 during q.s> => g\n        return i()\n    return d()\n", "return d()")]
+    [InlineData("raw", WaitsRaw, "        let g: Option<ref/i32 during h.s> = .Some(wy)\n        let d = func [g] () -> Option<ref/i32 during u> => g\n        return d()\n", "return d()")]
     [InlineData("input-clauses", WaitsClauses, WaitsInput, "return d(.Some(wy))")]
     [InlineData("input-type", WaitsType, WaitsInput, "return d(.Some(wy))")]
     [InlineData("input-layer", WaitsLayer, WaitsInput, "return d(.Some(wy))")]
+    [InlineData("input-raw", WaitsRaw, "        let d = func [] (g: Option<ref/i32 during h.s>) -> Option<ref/i32 during u> => g\n        return d(.Some(wy))\n", "return d(.Some(wy))")]
     public void ACallsRegionBoundedByARegionWithoutACandidateIsThatRegion(string form, string head, string body, string refused)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, head.Replace("#", string.Empty, StringComparison.Ordinal) + body + Main, "UnprovenOriginRelation_Kd: " + refused);
