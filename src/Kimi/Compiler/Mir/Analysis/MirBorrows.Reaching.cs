@@ -239,6 +239,7 @@ internal sealed partial class MirBorrows
 
         if (index == data.Count)
         {
+            var site = this.OpenAt(location); // What a graph asks of the program's relations is the location's.
             if (at.Length > 0 && data.Terminator is { Kind: MirTerminatorKind.Call } call)
             {
                 if (at[^1] is { Kind: MirFlowKind.Value, From: not null, To: not null } result && at[^2].Kind == MirFlowKind.Call)
@@ -247,7 +248,14 @@ internal sealed partial class MirBorrows
                 }
 
                 this.WholeStore(call.Place, location);
+                this.Called(call, location);
             }
+            else if (at.Length > 0 && data.Terminator is { Kind: MirTerminatorKind.Drop, Place: { Root: >= 0 } dropped } drop)
+            {
+                this.Dropped(dropped, this.body.Subject(drop.Source), block, location);
+            }
+
+            types.CloseSite(site);
         }
         else if (this.body.Statements[data.Start + index] is { Kind: MirStatementKind.Assign } statement)
         {
@@ -322,7 +330,7 @@ internal sealed partial class MirBorrows
         var into = this.Map(target);
         var part = target.Projection != 0;
         var shown = this.Show(borrow.Source, target, reference);
-        if (positions.Length > behind.Count)
+        if (Binding.HasOwnPosition(reference))
         {
             // From K outward, each layer that K dereferences, up to the first shared one: what is behind a raw one has no Loan of a layer above.
             var shared = false;

@@ -44,6 +44,7 @@ internal sealed partial class MirBorrows
         (this.escapedSet, this.readEscapedSet) = (this.sets.Add(this.writableSet, Escaped), this.sets.Add(0, Escaped));
         this.unformedSet = this.sets.Add(0, Unformed);
         this.builtSet = this.sets.Add(0, Built);
+        this.BeginGraphs();
         this.Loans();
         this.Droppings();
         this.Receivers();

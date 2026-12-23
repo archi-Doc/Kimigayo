@@ -8,8 +8,9 @@ namespace Kimi.Compiler.Mir;
 // Input: the state before the location, one set for each slot; what its values do by position (Reaching's SpotFlow, Webs) and what its bodies allow
 // (Deliveries, CallFlow). It reads neither MirFlows nor a Type.
 // Output: the location's entries, each a slot that ends or a set that enters one, in the order of the operation: read, move (what a call leaves in
-// its operands' storage), end (the operands moved whole, the target stored whole, what is destroyed), begin (the target takes the value). Now, each
-// slot's set after the entries planned so far, which Settle makes the state.
+// its operands' storage), end (the operands moved whole, the target stored whole, what is destroyed), begin (the target takes the value).
+// Record and state: the entries are the record, what each step let in or ended, for the checks, and nothing is worked out from them. Now is the
+// state while the location runs, each slot's set after what was planned so far; Settle writes it to the state that the dataflow carries.
 // - A value takes the Loans that its spot's slots have. It enters where it goes at each position that is not exclusive in its own Type; what an
 //   exclusive one leads to is in the taker's list already, with its Loans.
 // - An exit takes what comes from ANOTHER place: a place's own Loans are in its storage, whichever of its slots that is.

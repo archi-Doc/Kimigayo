@@ -34,6 +34,7 @@ public sealed partial class MirBorrowsTest
             Two(uniq/(ref/i32 during e) during e, uniq/(ref/i32 during e) during e)
             None
         func lend(slot: uniq/(ref/i32 during a) during s) -> uniq/(ref/i32 during a) during s => slot
+        func same(slot: ref/(ref/i32 during a) during a) -> ref/i32 during a => slot@follow
         func use<T>(value: T) => ()
 
         """;
@@ -209,6 +210,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("x: uniq/(ref/i32 during j), y: uniq/i32 during j", "let r: ref/i32 during j = y@follow@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: y*")]
     [InlineData("x: uniq/(ref/i32 during j), y: uniq/i32 during j", "x@follow = y@follow@ref\n    use(a) //!", "x.1: y*; a.0: one; b.0: one")]
     [InlineData("x: ref/i32 during j, y: uniq/i32 during j", "var r: ref/i32 during j = y@follow@ref\n    use(r)\n    r = x\n    use(r) //!", "a.0: one; b.0: one")]
+
+    // A call: what comes to an exit from another place, by the callee's names; a Loan of `a` to a itself, where one name stands at both places.
+    [InlineData("", "let e = Ed.init(a@uniq)\n    use(b) //!", "a.0: a one; b.0: one; e.0: a one")]
+    [InlineData("", "let r = same(a@ref)\n    use(b) //!", "a.0: one; b.0: one; r.0: a one")]
+    [InlineData("", "let r = lend(a@uniq)\n    use(b) //!", "a.0: one; b.0: one; r.0: a one; r.1: one")]
+    [InlineData("", "var left: Array<ref/i32> = [one@ref]\n    var right: Array<ref/i32> = [k@ref]\n    let p = if flag => left@uniq else => right@uniq\n    p@follow.append(b)\n    use(p@follow.length) //!", "a.0: one; b.0: one; left.0: one; right.0: k one; p.0: left right; p.1: k one")]
+    [InlineData("", "var t = Duo.init(one@ref, one@ref)\n    do\n        let u = t.r@uniq\n        u@follow = k@ref\n    use(a) //!", "a.0: one; b.0: one; t.0: k one; t.1: k one; u.1: k one")]
     public void ALocationCarriesTheLoansOfEachPosition(string parameters, string body, string expected)
     {
         var found = LentBefore($"func f(flag: bool{(parameters.Length > 0 ? ", " + parameters : string.Empty)})\n    let one: i32 = 1\n    var k: i32 = 2\n    var a = one@ref\n    var b = one@ref\n    {body}\n    use(b)\n");
