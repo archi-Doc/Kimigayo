@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -213,7 +212,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
-                this.FormCallRow(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax), relation.Longer, solved);
+                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
             }
         }
 
@@ -222,32 +221,6 @@ public sealed partial class Binding
         if (selected.IsConstructor && declaringType is not null)
         {
             this.FormOwnClauses(declaringType, call, stated: false); // its body assumes them
-        }
-    }
-
-    // SPEC 15.6.4 step 3, 8.15.2: `row`, a relation of a call that asks `named`, an Origin of the callee, to outlive: where its value is one meet for every
-    // case, each operand is asked in the cases in which it bounds the variable (OriginInference.Standing), since in another the variable is not that long.
-    private void FormCallRow(in BindingObligation row, BoundOrigin? named, OriginInference? solved)
-    {
-        var (longer, rest) = (row.Longer!, default(BoundOrigin?));
-        for (var k = 0; k < (longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1); k++)
-        {
-            var (operand, asked) = (longer.Kind == OriginKind.Intersection ? longer.Operands[k] : longer, false);
-            foreach (var stands in row.Equality || solved is null ? [] : CollectionsMarshal.AsSpan(solved.Standing))
-            {
-                if (ReferenceEquals(stands.Variable, named) && ReferenceEquals(stands.Operand, operand) && !stands.Condition.IsNone)
-                {
-                    this.FormBodyRelation(row with { Longer = operand, Condition = row.Condition | stands.Condition });
-                    asked = true;
-                }
-            }
-
-            rest = asked ? rest : rest is null ? operand : this.Meet(rest, operand);
-        }
-
-        if (rest is not null)
-        {
-            this.FormBodyRelation(row with { Longer = rest });
         }
     }
 
