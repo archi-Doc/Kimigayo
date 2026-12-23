@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 /// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
 /// (<c>Cases</c>, <c>ResolvedCases</c>), the cases a pair layer's slot exists in (<c>PairSlotCases</c>, read by <c>PairSlotCondition</c>
 /// and a result default), a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
-/// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>EveryBorrow</c>), a Condition's contract test in a body
+/// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>ScopeNumbers</c>), a Condition's contract test in a body
 /// (<c>InBody</c>) and the located limit of an argument whose split differs by case at a slot whose declaration reads the split
 /// (<c>LimitSplits</c> with <c>ReadsSlotSplit</c>, temporary).</summary>
 public sealed partial class Binding
@@ -486,9 +486,28 @@ public sealed partial class Binding
         }
     }
 
-    // The case with every pair binder in scope of `entry` a borrow, the join of their numbers (PairBinder.Bit; All with a binder that has
-    // none): a Condition at `entry` is within it, and a case of its binders is too (a request is clipped to it once where it enters).
-    internal BorrowPattern EveryBorrow(Koto entry) => this.EveryNumber(entry).Borrows;
+    // The numbers of the pair binders in scope of `entry`, both of each (PairBinder.Bit, PairBinder.Other; All with a binder that has none): what a Condition,
+    // FixedBinders or a case at `entry` names is within them (a request is clipped to them once where it enters). They are no case themselves where a binder has
+    // two: the cases are those within them (BorrowPattern.Next), the last one that where each binder is a borrow if it can be (BorrowPattern.Before).
+    internal BorrowPattern ScopeNumbers(Koto entry)
+    {
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(entry, binders);
+            var numbers = BorrowPattern.None;
+            foreach (var binder in binders)
+            {
+                numbers |= binder.Bit | binder.Other;
+            }
+
+            return numbers;
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
+    }
 
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case. Never a premise's: a relation
     // given under All is given in no case, so a premise reads the slot's raw Condition (PairSlotCondition).
@@ -609,29 +628,8 @@ public sealed partial class Binding
         }
     }
 
-    // EveryBorrow's binders, and the numbers of those that may be neither a borrow nor `owner` (PairBinder.Other).
-    private (BorrowPattern Borrows, BorrowPattern Others) EveryNumber(Koto entry)
-    {
-        var binders = this.RentBinders();
-        try
-        {
-            this.PairBinders(entry, binders);
-            var (every, others) = (BorrowPattern.None, BorrowPattern.None);
-            for (var i = 0; i < binders.Count; i++)
-            {
-                (every, others) = (every | binders[i].Bit, others | binders[i].Other);
-            }
-
-            return (every, others);
-        }
-        finally
-        {
-            this.ReturnBinders(binders);
-        }
-    }
-
     // A Condition or a case (the pair binders in scope of `use`) in `body`'s binders, MirBody.Binders' order: one numbering in every scope
-    // (PairBinder.Bit), so it is returned as is after its contract test, within the case with every binder of the body's root a borrow (a
+    // (PairBinder.Bit), so it is returned as is after its contract test, within the numbers of the body's root (a
     // prefix of the use's list, outer scopes first). A row with no body root (a header's, or one stamped Declarations: a body's per-call row,
     // or the declaration judge's own re-formed row) is tested against its use's binders. A binder outside the body is a broken contract.
     private BorrowPattern InBody(BorrowPattern condition, Koto use, ExecutableBody body)
@@ -641,8 +639,7 @@ public sealed partial class Binding
             return condition;
         }
 
-        var (borrows, others) = this.EveryNumber(this.BodyRoot(body) ?? use);
-        if (!condition.Less(borrows | others).IsNone)
+        if (!condition.Less(this.ScopeNumbers(this.BodyRoot(body) ?? use)).IsNone)
         {
             this.BrokenContract(use);
         }
@@ -730,11 +727,7 @@ public sealed partial class Binding
     // SPEC 8.6.3, 15.6.5: `condition`, either half of a row's cases (OriginRelation) in the comparison of a requirement, in the numbers of the conformance at
     // `use`, for a relation over its Origins alone: the binders of its declaration have the same there (PairBinders). A case of the requirement's own binder is
     // one that some use of it takes, so the relation is owed whatever that binder is.
-    private BorrowPattern CasesAt(BorrowPattern condition, Koto use)
-    {
-        var (borrows, others) = this.EveryNumber(use);
-        return condition & (borrows | others);
-    }
+    private BorrowPattern CasesAt(BorrowPattern condition, Koto use) => condition & this.ScopeNumbers(use);
 
     // The longer end of a row at an occurrence of its declaration: OwnedImage's, but for a pair's own layer whose argument there is `s/V`.
     private BoundOrigin? RowImage(in OriginRelation row, BoundOrigin longer, in CallSubstitution occurrence, Koto use, in CallableInstance comparison, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)

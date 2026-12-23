@@ -565,7 +565,7 @@ public sealed partial class Binding
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue); each region once, with
     // the cases that carry it. Each borrow pattern is its own walk
-    // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
+    // (SPEC 8.15.2, 8.1.2), its requests the pattern alone, as StaticOrigin's are: the regions own entries name there, under
     // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
     // owner's O-730 (A)); a lower row's candidate is replaced above a case, and an exact row's value differs above it (RS-7f c2, R-2), so a
     // walk's cases are no up-set: each value is read over the pattern's own case (CaseSet(borrows, varying): the varying binders outside

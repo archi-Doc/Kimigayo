@@ -509,7 +509,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     internal ExecutableBody Body { get; init; }
 
     // The numbers absent in the cases that require the relation, where their binders are `owner`, beside Condition's borrows: a debt says where it is owed as the premise it
-    // is owed for says where it holds (OriginRelation.FixedBinders), CaseSet(Condition, FixedBinders). The region graph reads Condition alone (RecordLocalRegionBound).
+    // is owed for says where it holds (OriginRelation.FixedBinders), CaseSet(Condition, FixedBinders). The region graph records it in the same cases (Binding.BoundOf).
     internal BorrowPattern FixedBinders { get; init; }
 
     // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).

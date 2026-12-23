@@ -365,7 +365,7 @@ public sealed partial class Binding
     // `borrows`, reads that variable in its own request or fill at the borrows `least`: a candidate region with an answer, whose clip of
     // `least` to its pair binders is `borrows`.
     private bool ReadsSetAt(BoundOrigin member, BorrowPattern least, BorrowPattern borrows)
-        => this.ReadsVarPath(member, this.Region(member)) && (least & this.EveryBorrow(member.Binder!)) == borrows;
+        => this.ReadsVarPath(member, this.Region(member)) && (least & this.ScopeNumbers(member.Binder!)) == borrows;
 
     // The floor of `region` in the request whose least case has the borrows `least` (T5): CandidateEntries' entries, reading and `Opposite`
     // (the meet, none for a lower reading, whose other end is the request's Ceiling), a row where the table holds, else a scratch range.
@@ -567,8 +567,8 @@ public sealed partial class Binding
         BorrowPattern Mask() => mask ??= this.PairMask(origin);
     }
 
-    // An Origin's pair binders (EveryBorrow of its binder; none without one).
-    private BorrowPattern PairMask(BoundOrigin origin) => origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None;
+    // The numbers of an Origin's pair binders (ScopeNumbers of its binder; none without one).
+    private BorrowPattern PairMask(BoundOrigin origin) => origin.Binder is { } binder ? this.ScopeNumbers(binder) : BorrowPattern.None;
 
     // The bits of a request's Free set `free` that change `region`'s row (RegionTable.Binders; no walk where no pair binder is among them),
     // the one rule of which cases above its least one a request reads (RS-6g c1): a row that depends on no binder above its least case has
@@ -605,7 +605,7 @@ public sealed partial class Binding
             try
             {
                 this.OutlivesCycles(origin, body);
-                var (variable, mask) = (this.regionVariables[origin], this.EveryBorrow(origin.Binder!));
+                var (variable, mask) = (this.regionVariables[origin], this.ScopeNumbers(origin.Binder!));
                 if (!this.outlivesVariables[variable].Lowers && mask.IsNone)
                 {
                     return this.BoundConditions(variable) & mask;
@@ -689,7 +689,7 @@ public sealed partial class Binding
         {
             var binders = binding.RegionBinders(region);
             Debug.Assert(binding.Unseen((region, binders), static (b, s) => b.BindersCover(s.region, s.binders)), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
-            Debug.Assert(binders.Less(binding.PairMask(region)).IsNone, "A region's value depends on borrows alone, never on PairBinder.Other (InternalInvariant; SPEC 8.15.2).");
+            Debug.Assert(binders.Less(binding.PairMask(region)).IsNone, "A region's value depends on the numbers of the pair binders in its scope alone (InternalInvariant; SPEC 8.15.2).");
             return binders;
         }
 

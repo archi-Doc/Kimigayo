@@ -97,7 +97,7 @@ public sealed partial class Binding
     // equal M_k share one stamp: E is the bits of those binders on which M_k differs, and for each case k of E, M_k is written both ways under
     // CaseSet(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
     // reads, never facts. None where M_k is the region itself (no candidate in k: a fixed Origin with no premise from it). In the region's own
-    // body, none where R-3 records both directions at k (StatedByRow: the body's chains read those bounds and R5 turns them into the
+    // body, none where the body's own bounds relate them both ways at k (StatedByRow: the body's chains read those bounds and R5 turns them into the
     // request's edges). A region with one value in every case shares its value's node instead (EqualRaw), so it never reaches here in a
     // nested body. Each pair touches the new node alone; the values' range of regionPairValues is its own, as nested internings append after it.
     internal void AddRegionPairs(OriginPremiseClosure closure, BoundOrigin origin, int node)

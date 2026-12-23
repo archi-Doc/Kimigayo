@@ -231,16 +231,17 @@ public sealed partial class Binding
 
     // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the judgment's definition, declaring every
     // region a Cased read takes, ValueIn; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
-    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; each by its number, PairBinder.Bit, a binder with
-    // none excluded): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
+    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow), by its number (PairBinder.Bit), or `owner` with one that is neither it
+    // nor a borrow, by the other (PairBinder.Other), a binder without one excluded: each case within them (BorrowPattern.Next) is one pattern. A binder of one kind
+    // alone (a borrow: slots of Condition None; `owner` or `raw`: no slot) adds none. None
     // for no definition: a read that is one Origin in every case has the one case-free judgment, under its slot's Condition (StaticOrigin;
     // 8.1.2, 15.6.5). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
-    // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound at most 6 binders vary.
+    // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound there are at most 64 patterns.
     private BorrowPattern? VaryingBinders(Koto? definition) => this.ViewPatterns(definition, [])?.Free;
 
     // SPEC 8.15.2: the borrow patterns a retention view (`view`: a partial assignment of whole Semantics by target) admits for a region of
-    // `definition`, over VaryingBinders' binders and bits: each is in Fixed where the view assigns it a borrow, in neither where it assigns
-    // another Semantics, and in Free where it assigns none, so the patterns are Fixed | f for each f within Free (BorrowPattern.Next). A
+    // `definition`, over VaryingBinders' numbers: a binder's one of the Semantics that the view assigns it is in Fixed, neither for `owner`,
+    // and both are in Free where it assigns none, so the patterns are Fixed | f for each f within Free (BorrowPattern.Next). A
     // view's binder of no definition the region belongs to is not read (by target). (None, None) for no definition; null outside
     // 1..CaseBound cases, as VaryingBinders: no case is analyzed, so no pattern. Read by Retention (AddRegionMeet).
     private (BorrowPattern Fixed, BorrowPattern Free)? ViewPatterns(Koto? definition, ReadOnlySpan<PairCase> view)
@@ -259,18 +260,22 @@ public sealed partial class Binding
                 return null;
             }
 
-            var (borrows, free) = (BorrowPattern.None, BorrowPattern.None);
+            var (fixedNumbers, free) = (BorrowPattern.None, BorrowPattern.None);
             foreach (var binder in binders)
             {
-                if (PairBinder.MixesBorrow(binder.Admitted) && binder.Bit != BorrowPattern.All)
+                var bit = PairBinder.MixesBorrow(binder.Admitted) && binder.Bit != BorrowPattern.All ? binder.Bit : BorrowPattern.None;
+                var other = MixesOwner(binder.Admitted) && PairBinder.AdmitsOther(binder.Admitted) && binder.Other != BorrowPattern.All ? binder.Other : BorrowPattern.None;
+                if (PairCase.Of(view, binder.Target) is { } assigned)
                 {
-                    var assigned = PairCase.Of(view, binder.Target);
-                    borrows |= assigned is { } semantics && IsBorrow(semantics) ? binder.Bit : BorrowPattern.None;
-                    free |= assigned is null ? binder.Bit : BorrowPattern.None;
+                    fixedNumbers |= IsBorrow(assigned) ? bit : assigned == SemanticsKind.Owner ? BorrowPattern.None : other;
+                }
+                else
+                {
+                    free |= bit | other;
                 }
             }
 
-            return (borrows, free);
+            return (fixedNumbers, free);
         }
         finally
         {
