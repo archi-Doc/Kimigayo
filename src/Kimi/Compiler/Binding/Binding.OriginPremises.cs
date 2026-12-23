@@ -324,7 +324,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (the owner's O-788 (A); PLAN G2477): whether `longer` outlives `shorter` where `region`'s candidate orders its ends, each end as
-    // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises of the region's own body prove it or, where an end names a
+    // it is read in the least case of `cases` (EndOutlives and the cases' readers): the premises of the region's own body prove it or, where an end names a
     // region that the body alone orders (OrderedByBody), "the body's Proven relations, with the premises, also prove the one they lead from to outlive the other",
     // read on the ways down from the longer and up into the shorter (AddBodyRelations; PLAN G2199 U3). This
     // request alone asks them: "they are no premise" (15.6.1), so the graph is cut back once it is answered, and no other request of a shared
@@ -334,15 +334,15 @@ public sealed partial class Binding
     // between fixed Origins" (15.6.1). Each is a row of the body, so what the region then holds is judged against all that it outlives (A5's
     // chains). A region on the reading cycle of `variable`, `region`'s where it reads a bound as recorded (RecordedLower; -1: no such reader), stays that variable
     // there, its candidate not read, so the body alone orders it too (NamesCycle).
-    private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows, int variable = -1)
+    private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, RegionCases cases, int variable = -1)
     {
         var (use, body) = (region.Binder!, region.Body);
-        if (this.ProvesOriginOutlives(longer, shorter, use, body, new(borrows)))
+        if (this.ProvesOriginOutlives(longer, shorter, use, body, cases))
         {
             return true;
         }
 
-        (longer, shorter) = (this.OriginAtUse(longer, use, new(borrows)), this.OriginAtUse(shorter, use, new(borrows)));
+        (longer, shorter) = (this.OriginAtUse(longer, use, cases), this.OriginAtUse(shorter, use, cases));
         if (!ByBody(longer) && !ByBody(shorter))
         {
             return false;
@@ -350,7 +350,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < longer.Operands.Count; i++)
         {
-            if (!this.OrderedInBody(longer.Operands[i], shorter, region, borrows, variable))
+            if (!this.OrderedInBody(longer.Operands[i], shorter, region, cases, variable))
             {
                 return false;
             }
@@ -373,7 +373,7 @@ public sealed partial class Binding
             {
                 var asked = ordered || shorter.Operands.Count == 0 ? shorter : shorter.Operands[i];
                 entailed = (ordered || ByBody(asked)) &&
-                    closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), new(borrows), OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
+                    closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), cases, OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
             }
 
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
@@ -385,7 +385,7 @@ public sealed partial class Binding
             this.EndRequest(environment);
         }
 
-        bool ByBody(BoundOrigin end) => this.OrderedByBody(end, body, borrows) || (variable >= 0 && this.NamesCycle(end, variable, this.BodyFunction(body), borrows));
+        bool ByBody(BoundOrigin end) => this.OrderedByBody(end, body, cases.Fixed) || (variable >= 0 && this.NamesCycle(end, variable, this.BodyFunction(body), cases.Fixed));
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
