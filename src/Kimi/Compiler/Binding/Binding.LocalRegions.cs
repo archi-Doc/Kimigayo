@@ -6671,7 +6671,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("whose own candidate is read in turn"), 8.15.2: whether `origin`, a region of `body` without one value in every Semantics case, is
     // known in each: read in turn through its entries, or, for a call's region without one, its bounds, it ends at Origins fixed in the body
-    // and regions that stand without a candidate there. Not known: a `var`'s region, whose bounds the body still gives, and an exact row.
+    // and regions that stand without a candidate there. Not known: a `var`'s region, whose bounds the body still gives.
     private bool KnownByCase(BoundOrigin origin, ExecutableBody body)
     {
         var known = this.knownWork;
@@ -6686,7 +6686,7 @@ public sealed partial class Binding
             }
             else if (!FixedIn(known[at], body) && this.knownVisited.Add(known[at]))
             {
-                if ((SlotRegion(known[at]) && IsMutableDeclaration(known[at].Binder)) || this.Region(known[at]) is not { Exact.IsNone: true } row ||
+                if ((SlotRegion(known[at]) && IsMutableDeclaration(known[at].Binder)) || this.Region(known[at]) is not { } row ||
                     (row.Published.IsEmpty ? row.FixedBy != RegionFixing.Call : row.FixedBy is not (RegionFixing.Call or RegionFixing.Declaration)))
                 {
                     return false;
