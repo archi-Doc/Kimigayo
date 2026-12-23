@@ -111,11 +111,11 @@ public sealed partial class Binding
         var known = new List<HandedCallable>();
         for (var i = 0; i < callables.Length; i++)
         {
-            if (callables[i].Count >= 2 && handed[i].Row == HandedRow.Erased)
+            if (callables[i].Nodes.Count >= 2 && handed[i].Row == HandedRow.Erased)
             {
-                flow.AddUnseen(CollectionsMarshal.AsSpan(callables[i]));
+                flow.AddUnseen(CollectionsMarshal.AsSpan(callables[i].Nodes), CollectionsMarshal.AsSpan(callables[i].Takers));
             }
-            else if (callables[i].Count >= 2)
+            else if (callables[i].Nodes.Count >= 2)
             {
                 known.Add(handed[i]);
             }
@@ -444,10 +444,13 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it chooses per call. An Origin of it that is no node becomes one; an abstract part that names such an Origin is one only
-    // where the contract names it. What the body gives the callable may have a part at a meet too.
-    private List<short> CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
+    // where the contract names it. What the body gives the callable may have a part at a meet too. Takers: those of the nodes that take a Loan. SPEC 15.6: the
+    // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
+    // may write; the signature is one, and each node a taker, if it gives a value at an Origin that each call chooses. Any other callable's signature is one.
+    private (List<short> Nodes, List<short> Takers) CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
-        var nodes = new List<short>();
+        var (nodes, takers) = (new List<short>(), new List<short>());
+        var isPlace = callable.Instance is not { Kind: BoundTypeKind.Function };
         foreach (var function in this.types.HandedCallables(callable.Signature, out _))
         {
             if (function.Kind != BoundTypeKind.Function)
@@ -455,27 +458,45 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var type in (BoundType[])[.. TyCtxt.Inputs(function), function.Components[1]])
+            var inputs = TyCtxt.Inputs(function);
+            for (var i = 0; i <= inputs.Length; i++)
             {
+                var type = i < inputs.Length ? inputs[i] : function.Components[1];
                 foreach (ref readonly var place in this.Positions(type))
                 {
-                    if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin && Stated(origin) is >= 0 and var at && !nodes.Contains(at))
+                    if (this.PlaceOrigin(place) is not { Kind: not OriginKind.Static } origin)
+                    {
+                        continue;
+                    }
+
+                    var at = Stated(origin);
+                    var takes = place.Held && (i == inputs.Length || place.Written);
+                    isPlace |= takes && Chooses(origin);
+                    if (at >= 0 && !nodes.Contains(at))
                     {
                         nodes.Add(at);
+                    }
+
+                    if (at >= 0 && takes && !takers.Contains(at))
+                    {
+                        takers.Add(at);
                     }
                 }
 
                 this.AddStoredMeets(type, Stated, meets);
             }
 
+            bool Chooses(BoundOrigin origin)
+                => origin.OwnedType is { } hidden ? this.ChoosesIn(hidden, callable.Binder, function.Binder) : Chosen(origin, callable.Binder, function.Binder);
+
             short Stated(BoundOrigin origin)
             {
-                var chosen = origin.OwnedType is { } hidden ? this.ChoosesIn(hidden, callable.Binder, function.Binder) : Chosen(origin, callable.Binder, function.Binder);
+                var chosen = Chooses(origin);
                 return chosen && origin.OwnedType is null ? (short)-1 : node(origin, !chosen);
             }
         }
 
-        return nodes;
+        return (nodes, isPlace ? nodes : takers);
     }
 
     private bool ChoosesIn(BoundType hidden, Koto? binder, Koto? inner)
@@ -594,7 +615,7 @@ internal sealed class ContractFlow
     private readonly ulong[] outlives;
     private readonly ulong[] leads;
     private readonly (short Input, short Position, bool Many, bool Written)[] exclusive;
-    private readonly List<ulong> unseen = new(); // Per group, its nodes.
+    private readonly List<ulong> unseen = new(); // Per group, its nodes, then its takers.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
     /// <param name="types">The Type of each input, then the result's.</param>
@@ -626,7 +647,11 @@ internal sealed class ContractFlow
     /// <summary>Gets the rows of <see cref="Leads"/>, for <see cref="Tie"/>.</summary>
     internal ReadOnlySpan<ulong> Rows => this.leads;
 
-    /// <summary>Gets the number of words that a row of <see cref="Rows"/> and a group of <see cref="StatedUnseen"/> have, a bit for each node.</summary>
+    /// <summary>Gets the number of words that a group of <see cref="StatedUnseen"/> has: its nodes, a bit for each, then in as many words those of them that
+    /// its callable may leave a Loan at.</summary>
+    internal int GroupWords => 2 * this.words;
+
+    /// <summary>Gets the number of words that a row of <see cref="Rows"/> has, a bit for each node.</summary>
     internal int Words => this.words;
 
     /// <summary>Gets the groups, one after another: each the nodes of a callable that the contract hands its body, or of the callee itself,
@@ -655,9 +680,9 @@ internal sealed class ContractFlow
     /// <summary>Gets or sets what the graph is worth.</summary>
     internal FlowState State { get; set; }
 
-    /// <summary>Adds a group to a list of them, unless one of it has all its nodes.</summary>
+    /// <summary>Adds a group to a list of them, unless one of it has all its nodes and takers.</summary>
     /// <param name="groups">The groups, one after another.</param>
-    /// <param name="group">The group's nodes, a bit for each.</param>
+    /// <param name="group">The group, in <see cref="GroupWords"/>.</param>
     /// <returns>Whether it was added.</returns>
     internal static bool AddGroup(List<ulong> groups, ReadOnlySpan<ulong> group)
     {
@@ -758,16 +783,27 @@ internal sealed class ContractFlow
     }
 
     /// <summary>Adds the group of a callable whose own contract is not known (<see cref="StatedUnseen"/>), once.</summary>
-    /// <param name="group">Its nodes.</param>
-    internal void AddUnseen(ReadOnlySpan<short> group)
+    /// <param name="nodes">Its nodes.</param>
+    /// <param name="takers">Those of them that it may leave a Loan at; with none it relates nothing.</param>
+    internal void AddUnseen(ReadOnlySpan<short> nodes, ReadOnlySpan<short> takers)
     {
-        Span<ulong> row = new ulong[this.words];
-        foreach (var node in group)
+        if (takers.IsEmpty)
         {
-            row[node >> 6] |= 1UL << node;
+            return;
         }
 
-        AddGroup(this.unseen, row);
+        Span<ulong> group = new ulong[this.GroupWords];
+        foreach (var node in nodes)
+        {
+            group[node >> 6] |= 1UL << node;
+        }
+
+        foreach (var node in takers)
+        {
+            group[this.words + (node >> 6)] |= 1UL << node;
+        }
+
+        AddGroup(this.unseen, group);
     }
 
     /// <summary>Finds the relations of a call that last (SPEC 15.6): each edge of its graph from one exclusive position of an input or of the result

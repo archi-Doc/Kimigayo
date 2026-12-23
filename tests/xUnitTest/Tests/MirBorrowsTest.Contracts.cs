@@ -98,6 +98,51 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(positions, $"{graph.Positions} | {graph.Ties}");
     }
 
+    // SPEC 15.6, 7.7.4: a Function Type's environment is Owned, so its signature is no place of its own: what such a callable takes comes out again only by its
+    // result or by what it may write. `child` is a Loan of `v`; the callable gets it beside a T, or beside a value that names its Origin too, by `uniq` or by `ref`.
+    [Theory]
+    [InlineData("uniq", "", "v@follow = 5")]
+    [InlineData("ref", "", "")]
+    [InlineData("uniq", "both<T, uniq/i32 during o>(s@uniq, child@move, set@move, see@move)", "v@follow = 5")]
+    [InlineData("ref", "both<T, uniq/i32 during o>(s@uniq, child@move, set@move, see@move)", "")]
+    public void AFunctionTypesSignatureIsNoPlaceOfItsOwn(string layer, string handed, string conflict)
+        => Assert.Equal(conflict.Length == 0 ? conflict : $"ComparisonLoanConflict_Kd {conflict}", Records($$"""
+            func both<T, E>(x: uniq/T, y: E, set: ({{layer}}/T, E) -> (), see: (ref/T) -> ()) -> ()
+                set(x@follow@{{layer}}, y@move)
+                see(x@follow@ref)
+            func f<T>(value: uniq/i32 during o, other: T, set: ({{layer}}/T, uniq/i32 during o) -> (), see: (ref/T) -> ()) -> ()
+                var v = value@move
+                var s = other@move
+                let child: uniq/i32 during o = v
+                {{(handed.Length == 0 ? $"set(s@{layer}, child@move)" : handed)}}
+                v@follow = 5
+            public func main() => ()
+
+            """));
+
+    // The same of an Origin that stands in a Field of another argument.
+    [Theory]
+    [InlineData("uniq", "keep", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("ref", "look", "")]
+    public void AFunctionTypeStoresOnlyWhereItMayWrite(string layer, string given, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Cell {a}
+                public var r: ref/i32 during a
+                public init(r: ref/i32 during a) => self.r = r
+            func call<E>(x: {{layer}}/(Cell during c), y: E, set: ({{layer}}/(Cell during c), E) -> ()) -> ()
+                set(x, y@move)
+            func keep(x: uniq/(Cell during c), y: ref/i32 during c) => x@follow.r = y
+            func look(x: ref/(Cell during c), y: ref/i32 during c) => ()
+            func g(y: uniq/i32 during w, z: ref/i32 during c) -> i32
+                origin w outlives c
+                var cell: Cell during c = Cell.init(z)
+                call<ref/i32 during c>(cell@{{layer}}, y@follow@ref, {{given}})
+                y@follow = 5
+                return cell.r@follow
+            public func main() => ()
+
+            """));
+
     // SPEC 5.6 (DECISIONS R4-M40): the third operand of a range's RawSlice, which its declaration does not name, stands in the Slice that it forms: a Loan
     // at an element comes to the same place of the Slice's element, one at a layer above the elements to the Slice's own Origin alone, and each on from there.
     [Theory]

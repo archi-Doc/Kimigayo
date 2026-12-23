@@ -92,10 +92,12 @@ internal sealed partial class MirBorrows
         this.graphStarts.Add(places.Length);
         this.graphStarts.Add(places.Length); // No result.
         this.unseenPairs.Clear();
-        for (var start = 0; start < row.Unseen.Length; start += contract.Words)
+        for (var start = 0; start < row.Unseen.Length; start += contract.GroupWords)
         {
+            var pairs = this.unseenPairs.Count;
             this.GatherGroup(row.Unseen.Slice(start, contract.Words));
             this.AddPairs(this.unseenPairs);
+            this.KeepTaken(pairs, row.Unseen.Slice(start + contract.Words, contract.Words));
         }
 
         if (drop is null)
@@ -297,8 +299,9 @@ internal sealed partial class MirBorrows
 
         var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null);
         var nodes = row.Premises.Origins;
-        for (var start = 0; start < row.Unseen.Length; start += row.Premises.Words)
+        for (var start = 0; start < row.Unseen.Length; start += row.Premises.GroupWords)
         {
+            var pairs = this.unseenPairs.Count;
             this.GatherGroup(row.Unseen.Slice(start, row.Premises.Words));
             this.groupEnds.Clear();
             foreach (var node in this.meeting)
@@ -307,6 +310,7 @@ internal sealed partial class MirBorrows
             }
 
             origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.unseenPairs);
+            this.KeepTaken(pairs, row.Unseen.Slice(start + row.Premises.Words, row.Premises.Words));
         }
     }
 
@@ -323,6 +327,18 @@ internal sealed partial class MirBorrows
         {
             var given = types.OriginBehind(origin, behind) ?? BoundOrigin.Static;
             this.groupEnds.Add((node, types.IsCalleeOrigin(given, null, this.body.Key.Body) ? null : given));
+        }
+    }
+
+    // Of the pairs of a group, which are those from `first` on, only the ones that end at a taker of it.
+    private void KeepTaken(int first, ReadOnlySpan<ulong> takers)
+    {
+        for (var i = this.unseenPairs.Count - 1; i >= first; i--)
+        {
+            if ((takers[this.unseenPairs[i].To >> 6] & (1UL << this.unseenPairs[i].To)) == 0)
+            {
+                this.unseenPairs.RemoveAt(i);
+            }
         }
     }
 

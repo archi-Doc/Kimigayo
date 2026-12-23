@@ -331,7 +331,7 @@ internal sealed partial class TyCtxt
             var result = binding.InView(signature.Components[1], key.View);
             this.retentionBounds.Clear();
             this.retentionSubjects.Clear();
-            flow = binding.FormContract(null, inputs, result, null, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder), key.View), key.View);
+            flow = binding.FormContract(null, inputs, result, null, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder, bounded is null ? signature : null), key.View), key.View);
             this.contracts.Add(key, flow);
         }
 
@@ -367,7 +367,7 @@ internal sealed partial class TyCtxt
                 if (stated && this.HandedInstances(types, view))
                 {
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
-                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration)) : null, view);
+                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
             }
@@ -427,9 +427,10 @@ internal sealed partial class TyCtxt
         return [.. handed.ConvertAll(x => x with { Row = this.RowOf(x) })];
     }
 
-    // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds.
-    private Binding.HandedCallable Unseen(BoundType[] inputs, BoundType result, Koto? binder)
-        => new(null, this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.Tuple(inputs), result]), binder, null, null, null);
+    // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the
+    // call shows for it, null for a requirement and for a value of an abstract Type.
+    private Binding.HandedCallable Unseen(BoundType[] inputs, BoundType result, Koto? binder, BoundType? value)
+        => new(null, this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.Tuple(inputs), result]), binder, value, null, null);
 
     // The declared Types that a Type holds at any depth (HandedCallables), in the environments of the Closures it holds too, each once.
     private void AddBounded(BoundType type, HashSet<BoundType> bounded)

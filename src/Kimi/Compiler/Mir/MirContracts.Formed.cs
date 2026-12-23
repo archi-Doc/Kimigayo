@@ -505,7 +505,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 }
             }
 
-            this.groups.ForEach(group => flow.AddUnseen(group));
+            this.groups.ForEach(group => flow.AddUnseen(group, group));
             return flow;
         }
 

@@ -559,13 +559,13 @@ internal sealed class ContractRow
     /// <returns>Whether the row changed.</returns>
     internal bool AddUnseen(ContractRow own, HandedPlace[] places)
     {
-        var (changed, words) = (false, own.Premises.Words);
-        for (var start = 0; start < own.unseen.Count; start += words)
+        var changed = false;
+        for (var start = 0; start < own.unseen.Count; start += own.Premises.GroupWords)
         {
-            MirDataflow.Grow(ref this.group, this.Premises.Words);
-            var nodes = this.group.AsSpan(0, this.Premises.Words);
+            MirDataflow.Grow(ref this.group, this.Premises.GroupWords);
+            var nodes = this.group.AsSpan(0, this.Premises.GroupWords);
             nodes.Clear();
-            var (first, more) = (-1, false);
+            var (first, more, takes) = (-1, false, false);
             foreach (var place in places)
             {
                 if ((own.unseen[start + (place.Own >> 6)] & (1UL << place.Own)) != 0)
@@ -574,9 +574,15 @@ internal sealed class ContractRow
                     more |= first >= 0 && first != place.Node;
                     first = first < 0 ? place.Node : first;
                 }
+
+                if ((own.unseen[start + own.Premises.Words + (place.Own >> 6)] & (1UL << place.Own)) != 0)
+                {
+                    nodes[this.Premises.Words + (place.Node >> 6)] |= 1UL << place.Node;
+                    takes = true;
+                }
             }
 
-            changed |= more && ContractFlow.AddGroup(this.unseen, nodes);
+            changed |= more && takes && ContractFlow.AddGroup(this.unseen, nodes);
         }
 
         return changed;

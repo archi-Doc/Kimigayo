@@ -629,7 +629,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var flow = row.Premises;
         var shown = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: OriginKind.Parameter, Name: "b" or "c" or "d" }).OrderBy(x => Name(flow, x), StringComparer.Ordinal).ToArray();
         var found = shown.SelectMany(from => shown.Where(to => to != from && row.Edge(from, to)).Select(to => $"{Name(flow, from)}>{Name(flow, to)}")).ToList();
-        for (var start = 0; start < row.Unseen.Length; start += flow.Words)
+        for (var start = 0; start < row.Unseen.Length; start += flow.GroupWords)
         {
             var group = row.Unseen.Slice(start, flow.Words).ToArray();
             var names = shown.Where(x => (group[x >> 6] & (1UL << x)) != 0).Select(x => Name(flow, x)).ToArray();
@@ -719,7 +719,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     private static string Groups(ContractFlow flow, ReadOnlySpan<ulong> groups)
     {
         var text = string.Empty;
-        for (var start = 0; start < groups.Length; start += flow.Words)
+        for (var start = 0; start < groups.Length; start += flow.GroupWords)
         {
             var group = groups.Slice(start, flow.Words).ToArray();
             text += $" {{{string.Join(" ", Enumerable.Range(0, flow.Origins.Length).Where(x => (group[x >> 6] & (1UL << x)) != 0).Select(x => Name(flow, x)))}}}";
