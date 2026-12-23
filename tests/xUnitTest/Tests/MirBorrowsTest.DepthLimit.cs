@@ -309,6 +309,22 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source));
     }
 
+    // SPEC 15.6.4, IMPL 21.3.2: a callable that a call hands its body may keep what it is given in storage that the call's argument reaches, here
+    // the slot that c's Closure captures: such a call leaves a Loan, so what lies past the bound still is its limit, beside the conflict that is
+    // decided. A call that leaves none anywhere has no limit of its own (AConflictOnlyDropLivenessGivesIsTheDepthLimit's guardless).
+    [Fact]
+    public void ACallWhoseHandedCallableMayKeepAPartPastTheBoundIsTheDepthLimit()
+    {
+        var (type, value) = (NestedType("ref/Data during w", 32), Nested("v@follow@ref", 32));
+        var c = CompileDepthForm("struct Data\n    public var value: i32 = 0\n    public init() => ()\n" +
+            "func app<F, A>(f: uniq/F, a: A) -> ()\n    F is Callable<uniq, (A) -> ()>\n    f@follow(a@move)\n" +
+            $"func k(v: uniq/Data during w, s: uniq/({type})) -> ()\n    var c = func [s@move] (x: {type}) => s@follow = x\n    app(c@uniq, {value})\n" +
+            "    v@follow.value = 5\npublic func main() => ()\n");
+        Assert.Equal(
+            [$"app(c@uniq, {value}) {DepthLimit}", "v@follow.value = 5 ComparisonLoanConflict_Kd"],
+            DepthRecords(c, Analyze(c), "k").Select(static x => $"{x.Line} {x.Code}"));
+    }
+
     // The escaped rows' store through t, which holds r.0's exclusive Loan beside d.
     private const string EscapedBody = "    var x = 1\n    var r = (x@ref, 5)\n    var t = (r.0@uniq, d@uniq)\n    st(t@uniq)\n";
 

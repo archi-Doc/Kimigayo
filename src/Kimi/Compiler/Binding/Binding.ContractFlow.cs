@@ -125,7 +125,12 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            this.retentionPast.AddRange(this.types.HandedSubjects);
+            // SPEC 15.6.4: a call that may leave no Loan anywhere rests on no part past the bound.
+            if (exits.Contains(true))
+            {
+                this.retentionPast.AddRange(this.types.HandedSubjects);
+            }
+
             this.retentionViews = (callee is null ? default : new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases), ShownTypes.Kept), view);
             this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);

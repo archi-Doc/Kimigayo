@@ -14,7 +14,8 @@ public sealed partial class MirBorrowsTest
     // after the write keeps the Language conflict beside the record at d (used); a Loan reached through the closure of d's Loan on x is
     // found from d (reached; at depth 10 d's Drop is shallow, so nothing); err(ended)'s γ kept only by a drop-live holder is the record at
     // that holder (guard), and kept by a real use it stays the Language problem at the candidate, beside Locations' records at the now
-    // borrowed holder's two Drops past the bound, its old value's in the guard ({w}) and its own (guardUsed).
+    // borrowed holder's two Drops past the bound, its old value's in the guard ({w}) and its own (guardUsed). A call that only reads has no record
+    // of its own, whatever its operand holds past a bound: it leaves no Loan anywhere (SPEC 15.6.4; guardUsed, and guardless, which is valid).
     [Theory]
     [InlineData("borrowed", 40, "{d} OwnershipDepthLimit_Kd")]
     [InlineData("used", 40, "value = 99 ComparisonLoanConflict_Kd|{d} OwnershipDepthLimit_Kd")]
@@ -23,6 +24,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("guard", 40, "{d} OwnershipDepthLimit_Kd")]
     [InlineData("guard", 10, "")]
     [InlineData("guardUsed", 40, "let d ComparisonLoanConflict_Kd|{w} OwnershipDepthLimit_Kd|{d} OwnershipDepthLimit_Kd")]
+    [InlineData("guardless", 32, "")]
     public void AConflictOnlyDropLivenessGivesIsTheDepthLimit(string form, int depth, string expected)
     {
         var (declaration, body) = form switch
@@ -32,6 +34,7 @@ public sealed partial class MirBorrowsTest
             "reached" => ($"let d = {Nested("x@ref", depth)}", "    value = 99\n"),
             "guard" => ($"var saved = {Nested("fallback@ref", depth)}", GuardBody(depth)),
             "guardUsed" => ($"var saved = {Nested("fallback@ref", depth)}", GuardBody(depth) + "    inspect(saved@ref)\n"),
+            "guardless" => ($"var saved = {Nested("fallback@ref", depth)}", "    inspect(saved@ref)\n"),
             _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
         };
         var lead = form.StartsWith("guard", StringComparison.Ordinal)
