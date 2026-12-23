@@ -394,6 +394,37 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + "    let s = o@follow + w@follow\n    c@follow = [1, 2, 3, 4]\n    return s\npublic func main() => ()\n"));
     }
 
+    // SPEC 8.6.1, 8.6.3, 15.6.4 (PLAN G2676; 91 for 7 before): the record holds what the evidence for the requirement's own clause owes too, which
+    // each call of it proves and on which a Type of its signature rests: Shelf<B> needs `B is Keeper`, and Pair{t} is Keeper owes `a outlives
+    // b`, by which Hx's member gives e at R, so what `use` writes keeps c's Loan. A clause about the requirement's own Type parameter beside
+    // it, alone or with B, takes nothing from it.
+    [Theory]
+    [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look(e@move, .None)")]
+    [InlineData("func put(self: ref/Self, s: uniq/R, e: E, q: Option<Shelf<B>>)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @A, q: Option<Shelf<Pair{u}>>)@O        s@follow = e", "x.put(s, e@move, .None)")]
+    [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "inner(x, s, e@move, m@move)")]
+    [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "let f = X.look\n    s@follow = f(x, e@move, .None)")]
+    [InlineData("func look(self: ref/Self, e: E) -> (R, Option<Shelf<B>>)\n        B is Keeper", "look(self: ref/Self, e: @A) -> (@A, Option<Shelf<Pair{u}>>)@O        return (e, .None)", "let t = x.look(e@move)\n    match t@move\n        (let n, let z) => s@follow = n@move")]
+    [InlineData("func look<Q>(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper\n        Q is Mark", "look<Q>(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look<Mk>(e@move, .None)")]
+    [InlineData("func look<Q>(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper\n        Q is Of<B>", "look<Q>(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look<Zed<B>>(e@move, .None)")]
+    [InlineData("func look<Q>(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper\n        B is Of<Q>", "look<Q>(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look<i32>(e@move, .None)")]
+    public void AHandedRequirementOwesWhatItsOwnClausesEvidenceDoes(string requirement, string member, string call)
+    {
+        foreach (var heir in new[] { false, true })
+        {
+            var use = "<X, E, B, R>(x: ref/X, s: uniq/R, e: E, m: Option<B>)\n    B is Keeper\n    B is Of<i32>\n    X is Ho<E, B, R>\n    ";
+            var relay = call.StartsWith("inner", StringComparison.Ordinal) ? $"func inner{use}s@follow = x.look(e@move, .None)\n" : string.Empty;
+            var source = ("contract Mark\ncontract Of<Z>\ncontract Keeper\n    associate Kept\nstruct Mk\n    Self is Mark\nstruct Zed<T>\n    Self is Of<T>\nstruct Pair {a, b}\n    Self is Of<i32>\n    Self is Keeper\n    associate Kept is ref/(@A) during b\n    public init() => ()\n" +
+                $"struct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\ncontract Ho<E, B, R>\n    {requirement}\n" +
+                $"{(heir ? "open struct H0" : "struct Hx")} {{a, b}}\n    Self is Ho<@A, Pair{{t}}, @B>\n    origin t.a == a\n    origin t.b == b\n    public init() => ()\n    public func {member}\n" +
+                (heir ? "struct Hx {a, b} : H0{v}\n    origin v.a == a\n    origin v.b == b\n    public init(): base() => ()\n" : string.Empty) +
+                $"{relay}func use{use}{call}\n" +
+                "func k(c: uniq/Array<i32> during q, o: ref/i32 during w, p: Option<Pair{m}>, h: ref/Hx{s}) -> i32\n    origin q outlives w\n    origin m.a == q\n    origin m.b == w\n    origin s.a == q\n    origin s.b == w\n" +
+                "    var r: ref/i32 during w = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref/i32 during a").Replace("@B", "ref/i32 during b").Replace("@O", "\n        origin u.a == a\n        origin u.b == b\n");
+            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n")));
+            Assert.Equal((heir, string.Empty), (heir, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n")));
+        }
+    }
+
     // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
     // `stated`: give's r may hold c's Loan where each clause names A and B itself, whether give names Tg or its child C0. D is Ng<A> by the
     // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a
