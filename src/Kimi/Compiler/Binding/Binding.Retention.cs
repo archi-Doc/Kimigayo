@@ -561,6 +561,36 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4, 8.6.1 (PLAN G3147): the way of an atom that no conformance gives, resting on `needs`: what every use that proved it proved with it.
+    //   an identity                    the Origins at each same place are one (ConformanceArguments; SPEC 8.2.3)
+    //   Callable                       what a callable that is handed over with this signature may keep (AddEvidence)
+    //   Contract                       nothing: its proof is a leaf's or the Type structure's
+    //   Semantics, or, not             nothing: no Origin; no premise of a body (AddConstraintPremises)
+    // A kind gives nothing only where it is named here.
+    private static EvidenceWay OwnWay(BoundConstraint atom, List<EvidenceNode> needs)
+    {
+        EvidenceWay way = new([], needs, Kept: false);
+        switch (atom.Kind)
+        {
+            case ConstraintKind.TypeIdentity:
+                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
+                ConformanceArguments(agreed, atom.Subject!, atom.RequiredType!);
+                foreach (var (a, b) in agreed)
+                {
+                    AddOwed(way.Rows, a, b);
+                    AddOwed(way.Rows, b, a);
+                }
+
+                return way;
+            case ConstraintKind.Callable:
+                return way with { Callable = atom };
+            case ConstraintKind.Contract or ConstraintKind.Semantics or ConstraintKind.Or or ConstraintKind.Not or ConstraintKind.Error or ConstraintKind.Unresolved:
+                return way;
+            default:
+                throw new InvalidOperationException($"No rule says what a use of {atom.Kind} proved (InternalInvariant).");
+        }
+    }
+
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
     // whether each substitutes.
     private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
@@ -1346,36 +1376,6 @@ public sealed partial class Binding
         }
 
         return ways;
-    }
-
-    // SPEC 15.6.4, 8.6.1 (PLAN G3147): the way of an atom that no conformance gives, resting on `needs`: what every use that proved it proved with it.
-    //   an identity                    the Origins at each same place are one (ConformanceArguments; SPEC 8.2.3)
-    //   Callable                       what a callable that is handed over with this signature may keep (AddEvidence)
-    //   Contract                       nothing: its proof is a leaf's or the Type structure's
-    //   Semantics, or, not             nothing: no Origin; no premise of a body (AddConstraintPremises)
-    // A kind gives nothing only where it is named here.
-    private static EvidenceWay OwnWay(BoundConstraint atom, List<EvidenceNode> needs)
-    {
-        EvidenceWay way = new([], needs, Kept: false);
-        switch (atom.Kind)
-        {
-            case ConstraintKind.TypeIdentity:
-                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
-                ConformanceArguments(agreed, atom.Subject!, atom.RequiredType!);
-                foreach (var (a, b) in agreed)
-                {
-                    AddOwed(way.Rows, a, b);
-                    AddOwed(way.Rows, b, a);
-                }
-
-                return way;
-            case ConstraintKind.Callable:
-                return way with { Callable = atom };
-            case ConstraintKind.Contract or ConstraintKind.Semantics or ConstraintKind.Or or ConstraintKind.Not or ConstraintKind.Error or ConstraintKind.Unresolved:
-                return way;
-            default:
-                throw new InvalidOperationException($"No rule says what a use of {atom.Kind} proved (InternalInvariant).");
-        }
     }
 
     // The ways that give a conformance: its available paths (8.9.2; Unavailable), each with its own conditions (PathConditions, in the
