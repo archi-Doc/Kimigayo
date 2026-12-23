@@ -113,14 +113,12 @@ public partial class LocalRegionInferenceTest
     public void ARelationIsAskedOfAFoldedVariablesWholeValue(string name, string input, string result, string relations, string premise, string body)
     {
         var turn = name == "turn";
-        CompilationTestHelper.AssertRecordsAtLines(
-            name,
-            $"{ToldTypes}struct Cell {{r}}\n    public var v: Option<ref/i32 during r>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{j}}, wt: uniq/Cell{{t}}) -> i32\n    origin j.i outlives t.r\n    return 1\n" +
+        var program = $"{ToldTypes}struct Cell {{r}}\n    public var v: Option<ref/i32 during r>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{j}}, wt: uniq/Cell{{t}}) -> i32\n    origin j.i outlives t.r\n    return 1\n" +
             $"func sink<s2/U{(turn ? ", u2/X, v2/W" : string.Empty)}>(wz: ref/(ref/i32 during w0) during a0, {input}, wa: s2/U during a0, wb: Conv{{h}}, wd: Hook{{m}}) -> {result}\n    s2 is owner or ref\n{(turn ? "    u2 is owner or ref\n    v2 is owner or ref\n" : string.Empty)}" +
             $"    origin h.o == a0\n    origin a0 outlives m.input\n{relations}    return $abort(\"no\")\n" +
             $"func f<s/T{(turn ? ", u/X, v/W" : string.Empty)}>(z: ref/(ref/i32 during w), y: ref/i32, wa: s/i32 during a, wm: Option<s/(ref/i32 during a) during c.input>, wd: Hook{{c}}{(turn ? ", wl: u/i32 during l, wq: v/i32 during static" : string.Empty)}) -> " +
             $"{(turn ? "u/i32" : "ref/i32")} during c.input\n    s is owner or ref\n{(turn ? "    u is owner or ref\n    v is owner or ref\n    origin l outlives a\n" : string.Empty)}    origin z outlives c.input\n    origin y outlives a\n{premise}" +
-            $"    let g = idc()\n    var d = idc()\n    {body}\npublic func main() => ()\n",
-            $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains("(z, ", StringComparison.Ordinal)).Trim()}");
+            $"    let g = idc()\n    var d = idc()\n    {body}\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(name, program, $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains("(z, ", StringComparison.Ordinal)).Trim()}");
     }
 }
