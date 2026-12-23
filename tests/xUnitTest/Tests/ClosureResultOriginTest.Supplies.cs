@@ -133,6 +133,8 @@ public partial class ClosureResultOriginTest
     [InlineData("handed-struct", "let h5 = keep\n            _ = has(h5@ref, z, g@ref, Ho.init(y@uniq))")]
     [InlineData("handed-pointer", "let h5 = kept\n            let e5 = Ce.init(y@raw)\n            _ = has(h5@ref, z, g@ref, e5@ref)")]
     [InlineData("handed-result", "let h5 = give\n            y = app1(h5@ref, z, g@ref, y)")]
+    [InlineData("handed-option", "let h5 = stow\n            var m: Option<ref/i32 during t.s> = .None\n            _ = has(h5@ref, z, g@ref, m@uniq)\n            y = un(m, y)")]
+    [InlineData("handed-closure", "let e5 = Ce.init(y@raw)\n            var c = func [e5@move] (x: ref/i32 during t.s) => e5.set(x)\n            _ = has(func (x, w, s) => true, z, g@ref, c@uniq)")]
     [InlineData("handed-on", "let h5 = made(z, y)\n            app(h5@ref, z, y@uniq, g)")]
     [InlineData("handed-uncalled", "_ = len(made(z, y)@ref)")]
     [InlineData("two-places", "var uu: Option<C{u}> = .None\n            var y2: ref/i32 during u.s = o\n            both(z, y@uniq, y2@uniq, g)")]
@@ -165,7 +167,8 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t.s, whether it is called,
     // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
-    // twins of a contract that does. A named nested function's signature alone names b and t.s as they are (15.3.4), so its call needs the same question (nested-function).
+    // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A named nested function's signature alone names b and t.s as they
+    // are (15.3.4), so its call needs the same question (nested-function).
     [Theory]
     [InlineData("handed", "let h5 = none\n            _ = test(h5@ref, g@ref)")]
     [InlineData("converted", "let h5: (ref/Option<ref/(ref/i32 during b) during t.s>) -> bool = none\n            _ = h5(g@ref)\n            _ = test(h5@ref, g@ref)")]
@@ -174,6 +177,9 @@ public partial class ClosureResultOriginTest
     [InlineData("called-tuple", "let h5: ((Option<ref/(ref/i32 during b) during t.s>, i32)) -> bool = none2\n            _ = h5((g, 1))")]
     [InlineData("called-array", "let h5: ([2 of Option<ref/(ref/i32 during b) during t.s>]) -> bool = none3\n            _ = h5([g, g])")]
     [InlineData("nested-function", "func inner(w: Option<ref/(ref/i32 during b) during t.s>) -> bool => true\n            _ = inner(g)")]
+    [InlineData("handed-number", "let h5 = count\n            var n = 0\n            _ = has(h5@ref, z, g@ref, n@uniq)")]
+    [InlineData("converted-number", "let h5: (ref/i32 during b, ref/Option<ref/(ref/i32 during b) during t.s>, uniq/i32) -> bool = count\n            var n = 0\n            _ = h5(z, g@ref, n@uniq)")]
+    [InlineData("literal-array", "var n: Array<i32> = [1]\n            _ = has(func (x, w, s) => true, z, g@ref, n@uniq)")]
     public void AContractThatStoresNothingSuppliesNothing(string form, string call)
         => CompilationTestHelper.AssertRecordsAtLines(form, CalleeProgram(string.Empty, call), string.Empty);
 
@@ -338,6 +344,8 @@ public partial class ClosureResultOriginTest
             "struct Ce<T>\n    public let p: raw/T\n    public init(p: raw/T) => self.p = p\n    public func set(self: ref/Self, x: T)\n        unsafe => *self.p = x@move\n" +
             "func kept(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during q>, s: ref/Ce<ref/i32 during q>) -> bool\n    s.set(x)\n    return true\n" +
             "func has<F, A, W, S>(f: ref/F, x: A, w: ref/W, s: S) -> bool\n    F is Callable<(A, ref/W, S) -> bool>\n    return f(x@move, w, s@move)\n" +
+            "func stow(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during q>, s: uniq/Option<ref/i32 during q>) -> bool\n    s@follow = .Some(x)\n    return true\n" +
+            "func count(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during q>, s: uniq/i32) -> bool\n    s@follow = s@follow + x@follow\n    return true\n" +
             "func give(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during q>) -> ref/i32 during q => x\n" +
             "func app1<F, A, W, X>(f: ref/F, x: A, w: ref/W, d: X) -> X\n    F is Callable<(A, ref/W) -> X>\n    return f(x@move, w)\n" +
             "func len<F>(f: ref/F) -> i32 => 0\n" +
