@@ -36,9 +36,8 @@ public sealed partial class Binding
     // reader, which keeps X.
     private static readonly List<string> SolvedResultOrigins = [CallResultName];
 
-    // Whether the Closure whose call receiver or call result `atom` is has `body` as its body or encloses it: where the atom is one Origin of
-    // `body`, not one that each call of the Closure's value there gives a meaning (its ρ reaches the literal's body through its Type, RootOf).
-    private static bool RunsIn(BoundOrigin atom, ExecutableBody body) => body.IsBody && (DeclaredBy(atom, body) || RunsIn(atom, EvaluatingBody(body)));
+    // Whether `origin` is the fixed Origin of a literal's result that each call of the Closure solves (SolvedResultOrigins).
+    private static bool SolvedAtCalls(BoundOrigin origin) => FixedByResult(origin) && ((FunctionKoto)origin.Binder!).Origins.Count != 0;
 
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin; a Function Type component
     // keeps its own per-call Origins. A part's result depends on the part alone, so each distinct part is rewritten once per call

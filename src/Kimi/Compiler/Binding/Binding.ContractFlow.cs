@@ -65,11 +65,14 @@ internal readonly record struct StoredMeet(short Node, short[] Slots);
 // nodes of a callable that the call does not see: its signature's edges are here, what its body may do besides is the reader's.
 public sealed partial class Binding
 {
+    private readonly List<PositionPair> placePairs = []; // PairPlaces' pairs.
+    private readonly HashSet<(int Left, int Right, OriginVariance Variance)> metCallables = []; // The parts that Pair has walked to Function parts, by Id.
+
     internal ContractFlow FormContract(
         FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, ReadOnlySpan<HandedCallable> handed, RetentionView view)
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
-        var (exclusive, exits, symbol) = (new List<(short Input, short Position)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
+        var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
         var meets = new List<StoredMeet>();
         for (var i = 0; i <= inputs.Length; i++)
         {
@@ -78,7 +81,7 @@ public sealed partial class Binding
             {
                 if (place.Exclusive)
                 {
-                    exclusive.Add(((short)(i < inputs.Length ? i : ContractFlow.Result), (short)(nodes.Count - starts[i])));
+                    exclusive.Add(((short)(i < inputs.Length ? i : ContractFlow.Result), (short)(nodes.Count - starts[i]), place.Many));
                 }
 
                 exits.Add(i == inputs.Length || (place.Written && !NoStore(symbol, i)));
@@ -199,20 +202,8 @@ public sealed partial class Binding
     // form that the other does not have, meet everywhere.
     internal void Pair(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
     {
-        var (count, other) = (this.Positions(left).Length, this.Positions(right).Length);
-        for (var i = 0; i < count; i++)
-        {
-            for (var j = count == other ? i : 0; j < (count == other ? i + 1 : other); j++)
-            {
-                var (a, b) = (this.Positions(left)[i], this.Positions(right)[j]);
-                if (this.PlaceOrigin(a) is { } from && this.PlaceOrigin(b) is { } to)
-                {
-                    pairs.Add(new(from, to, a.Exclusive || b.Exclusive || count != other ? OriginVariance.Invariant : ComposeVariance(variance, a.Variance)));
-                }
-            }
-        }
-
-        this.PairCallables(left, right, variance, pairs);
+        this.metCallables.Clear();
+        this.PairPlaces(left, right, variance, pairs);
     }
 
     // SPEC 15.6: the meets of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest depth
@@ -340,10 +331,37 @@ public sealed partial class Binding
 
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
-    // Pair's walk to the Function parts, which stand in a Type as its components do; a declared Type's own are at its arguments' positions.
+    // Pair by the places that the two Types share (PairPositions): a position of either may be with several of the other.
+    private void PairPlaces(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
+    {
+        this.placePairs.Clear();
+        var agree = this.PairPositions(left, right, behind: false, this.placePairs);
+        if (!agree)
+        {
+            this.placePairs.Clear();
+            for (var i = 0; i < this.Positions(left).Length * this.Positions(right).Length; i++)
+            {
+                this.placePairs.Add(new(i / this.Positions(right).Length, i % this.Positions(right).Length));
+            }
+        }
+
+        foreach (var (given, taken) in this.placePairs)
+        {
+            var (a, b) = (this.Positions(left)[given], this.Positions(right)[taken]);
+            if (this.PlaceOrigin(a) is { } from && this.PlaceOrigin(b) is { } to)
+            {
+                pairs.Add(new(from, to, a.Exclusive || b.Exclusive || !agree ? OriginVariance.Invariant : ComposeVariance(variance, a.Variance)));
+            }
+        }
+
+        this.PairCallables(left, right, variance, pairs);
+    }
+
+    // Pair's walk to the Function parts, each two at one variance once, which stand in a Type as its components do; a declared Type's own are at its
+    // arguments' positions.
     private void PairCallables(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
     {
-        if (!this.HandsFunction(left) && !this.HandsFunction(right))
+        if ((!this.HandsFunction(left) && !this.HandsFunction(right)) || !this.metCallables.Add((left.Id, right.Id, variance)))
         {
             return;
         }
@@ -357,10 +375,10 @@ public sealed partial class Binding
         {
             for (var i = 0; i < TyCtxt.Inputs(left).Length; i++)
             {
-                this.Pair(TyCtxt.Inputs(left)[i], TyCtxt.Inputs(right)[i], ComposeVariance(variance, OriginVariance.Contravariant), pairs);
+                this.PairPlaces(TyCtxt.Inputs(left)[i], TyCtxt.Inputs(right)[i], ComposeVariance(variance, OriginVariance.Contravariant), pairs);
             }
 
-            this.Pair(left.Components[1], right.Components[1], variance, pairs);
+            this.PairPlaces(left.Components[1], right.Components[1], variance, pairs);
         }
         else if (left.Kind == right.Kind && ReferenceEquals(left.Symbol, right.Symbol) && left.Components.Count == right.Components.Count)
         {
@@ -574,7 +592,7 @@ internal sealed class ContractFlow
     private readonly int words;
     private readonly ulong[] outlives;
     private readonly ulong[] leads;
-    private readonly (short Input, short Position)[] exclusive;
+    private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // Per group, its nodes.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
@@ -584,9 +602,9 @@ internal sealed class ContractFlow
     /// <param name="nodes">The node at each position of the inputs, then of the result; -1 for none.</param>
     /// <param name="exits">Whether the call may leave a Loan there, for each of them.</param>
     /// <param name="starts">Where each input's positions begin, the result's last, and their number.</param>
-    /// <param name="exclusive">The exclusive positions, the inputs' first, in order.</param>
+    /// <param name="exclusive">The exclusive positions, the inputs' first, in order, and whether each stands more than once (<see cref="OriginPlace.Many"/>).</param>
     internal ContractFlow(
-        BoundType[] types, BoundOrigin[] origins, Dictionary<BoundOrigin, short> index, short[] nodes, bool[] exits, int[] starts, (short Input, short Position)[] exclusive)
+        BoundType[] types, BoundOrigin[] origins, Dictionary<BoundOrigin, short> index, short[] nodes, bool[] exits, int[] starts, (short Input, short Position, bool Many)[] exclusive)
     {
         (this.types, this.origins, this.index, this.nodes, this.exits, this.starts, this.exclusive) = (types, origins, index, nodes, exits, starts, exclusive);
         this.words = (origins.Length + 63) >> 6;
@@ -751,17 +769,18 @@ internal sealed class ContractFlow
     }
 
     /// <summary>Finds the relations of a call that last (SPEC 15.6): each edge of its graph from one exclusive position of an input or of the result
-    /// to another one where the call may leave a Loan (<see cref="Exit"/>). Two places that it makes equal are a pair each way. At a covariant
-    /// position the call has a value or a Borrow of its own, so nothing lasts there.</summary>
+    /// to another one where the call may leave a Loan (<see cref="Exit"/>). Two places that it makes equal are a pair each way, and a position that
+    /// stands at two places (<see cref="OriginPlace.Many"/>) is a pair with itself. At a covariant position the call has a value or a Borrow of its
+    /// own, so nothing lasts there.</summary>
     /// <param name="rows">Where a Loan may go by the whole graph, closed, in the form of <see cref="Rows"/>.</param>
     /// <param name="ties">What receives the pairs, each once.</param>
     internal void Tie(ReadOnlySpan<ulong> rows, List<FlowTie> ties)
     {
-        foreach (var (input, position) in this.exclusive)
+        foreach (var (input, position, many) in this.exclusive)
         {
-            foreach (var (other, at) in this.exclusive)
+            foreach (var (other, at, _) in this.exclusive)
             {
-                if ((input, position) != (other, at) && this.Exit(other, at) && this.Nodes(input)[position] is >= 0 and var from && this.Nodes(other)[at] is >= 0 and var to && this.Has(rows, from, to))
+                if ((many || (input, position) != (other, at)) && this.Exit(other, at) && this.Nodes(input)[position] is >= 0 and var from && this.Nodes(other)[at] is >= 0 and var to && this.Has(rows, from, to))
                 {
                     ties.Add(new(input, position, other, at));
                 }

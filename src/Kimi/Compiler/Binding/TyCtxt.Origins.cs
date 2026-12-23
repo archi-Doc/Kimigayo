@@ -106,7 +106,8 @@ internal sealed partial class TyCtxt
 
     // Whether the view has no row for `longer outlives shorter` at a site in a case, a known gap (Binding.LacksCaseRow).
     [Transitional("plan-r9 9.1b", Reason = "Goes with Binding.LacksCaseRow.")]
-    internal bool LacksCaseRow(BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows) => binding.LacksCaseRow(longer, shorter, site, borrows);
+    internal bool LacksCaseRow(ExecutableBody body, BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows)
+        => binding.LacksCaseRow(body, longer, shorter, site, borrows);
 
     // SPEC 15.3.6: the index of an operand of a meet atom of a body's table, as the meet holds it (the view resolved the meet once, at its
     // use); never resolved again at the asking site, which only locates a broken contract.
