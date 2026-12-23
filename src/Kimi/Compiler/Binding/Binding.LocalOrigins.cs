@@ -395,6 +395,12 @@ public sealed partial class Binding
             {
                 row.Parents[i] = row.Parents[i] with { Origin = this.DeclaredAtUse(row.Parents[i].Origin, owner) };
             }
+
+            for (var i = 0; i < row?.MeetParents?.Count; i++)
+            {
+                var bound = row.MeetParents[i];
+                row.MeetParents[i] = bound with { Origin = this.DeclaredAtUse(bound.Origin, owner), Beside = bound.Beside is null ? null : this.DeclaredAtUse(bound.Beside, owner) };
+            }
         }
     }
 

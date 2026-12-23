@@ -825,15 +825,17 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("Own relations then join the candidate's bounds of the same side"): the upper bounds of `region` that may form its candidate, the one read
     // of them for every former of it: each ordinary one, and each own one from the least cases on where the region has a candidate by the ordinary ones
-    // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none is own, else a row of the table
+    // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none joins it, else a row of the table
     // (takenRows), read and written as the existence rows are, a new list at each fill, as a reader may hold the last one's span while it publishes another
-    // region (VisitWaiting): the one allocation, per fill of a row with an own bound.
+    // region (VisitWaiting): the one allocation, per fill of a row that one joins.
     // A meet's row gives its ordinary bounds alone: a candidate is a variable's, and an own relation recorded on a meet joins that of the local's
     // variable that it names. Read from a call's region (LocalRegionSources), which its call fixed before that variable existed (15.6.4 step 3), it is none.
+    // A bound recorded on a meet that names the region (LocalRegion.MeetParents) joins them once its body has ended, in the cases where it is the region's (TakeOperandBound).
     private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region)
     {
         var row = this.Region(region);
-        if (row is null || !row.Parents.Exists(static x => x.Own))
+        var beside = row?.MeetParents is { Count: not 0 } && this.RegionBounded(region) ? row.MeetParents : null;
+        if (row is null || (beside is null && !row.Parents.Exists(static x => x.Own)))
         {
             return row is null ? [] : CollectionsMarshal.AsSpan(row.Parents);
         }
@@ -846,7 +848,8 @@ public sealed partial class Binding
             return CollectionsMarshal.AsSpan(known);
         }
 
-        var (taken, cases, count) = (new List<RegionBound>(row.Parents.Count), this.leastCases, row.Parents.Count);
+        var own = row.Parents.Exists(static x => x.Own);
+        var (taken, cases, count) = (own ? new List<RegionBound>(row.Parents.Count) : row.Parents, this.leastCases, own ? row.Parents.Count : 0);
         for (var i = 0; i < count; i++)
         {
             if (!row.Parents[i].Own)
@@ -870,6 +873,11 @@ public sealed partial class Binding
             }
 
             cases.RemoveRange(from, cases.Count - from);
+        }
+
+        for (var i = 0; i < beside?.Count; i++)
+        {
+            this.TakeOperandBound(region, beside[i], row.Parents, ref taken);
         }
 
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)

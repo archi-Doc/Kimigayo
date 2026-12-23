@@ -8,6 +8,12 @@ namespace XunitTest;
 // candidate as the region's value, and a nested body is told it only where the region has one.
 public partial class LocalRegionInferenceTest
 {
+    private const string MatchY = "    match y\n        .Some(let z) => return c(z)\n        .None => return $abort(\"no\")\n";
+    private const string Meet = "    var w: Option<D{m}> = .None\n    let x6: (Option<D{xx}>, Option<D during xx.s>) = (w, .Some(D.init(d)))\n";
+    private const string ChainedMeet = "    var w: Option<D{m}> = .None\n    let w1 = w\n    let x6: (Option<D{xx}>, Option<D during xx.s>) = (w1, .Some(D.init(d)))\n";
+    private const string MeetOfThree = "    var w: Option<D{m}> = .None\n    var w2: Option<D{m2}> = .None\n    let x6: (Option<D{xx}>, Option<D during xx.s>, Option<D during xx.s>) = (w, .Some(D.init(d)), w2)\n";
+    private const string OwnerMeet = "    let a: Option<s/i32 during d> = .None\n    let w: (Option<D{m}>, Option<s/i32 during m.s>) = (.None, a@move)\n    let dd: Option<D during d> = .None\n    let x6: (Option<D{xx}>, Option<D during xx.s>) = (w.0, dd)\n";
+
     // Both stores give t's region a bound without a candidate that y outlives, beside its candidate x.
     private const string TakenPut = "    var t = x\n    put(t@uniq, y)\n";
     private const string TakenEnd = "    let g: Option<Dt{k}> = .None\n    let z: ref/i32 during k.s = y\n    var t = x\n";
@@ -120,5 +126,61 @@ public partial class LocalRegionInferenceTest
             $"{(turn ? "u/i32" : "ref/i32")} during c.input\n    s is owner or ref\n{(turn ? "    u is owner or ref\n    v is owner or ref\n    origin l outlives a\n" : string.Empty)}    origin z outlives c.input\n    origin y outlives a\n{premise}" +
             $"    let g = idc()\n    var d = idc()\n    {body}\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(name, program, $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains("(z, ", StringComparison.Ordinal)).Trim()}");
+    }
+
+    // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"), 15.6.5: xx.s is the meet of d's region and w's,
+    // which has no candidate, so what a later relation bounds xx.s by bounds d's region too, and the Closure may not read a value of xx.s as p. -i: n does not outlive e (native leak, 91).
+    // Every program's twin that says so is valid. Labels: blind INVALID .78 to .93.
+    [Theory]
+    [InlineData("nv-np", Meet, "", "let c = func [y] (z: ref/i32 during xx.s) -> ref/i32 during e => z", "    let y: Option<ref/i32 during xx.s> = .Some(n)\n", MatchY)]
+    [InlineData("na-own", OwnerMeet, "    let y: Option<ref/i32 during xx.s> = .Some(n)\n", "let c = func [y] (z: ref/i32 during xx.s) -> ref/i32 during e => z", "", MatchY)]
+    [InlineData("u-arg2", Meet, "", "let k = func [x6] (z: ref/i32 during xx.s) -> ref/i32 during e => z", "", "    return k(n)\n")]
+    [InlineData("u-ctor2", Meet, "    let b: D during xx.s = D.init(n)\n", "let c = func [x6] (z: D during xx.s) -> ref/i32 during e => z.v", "", "    return c(b)\n")]
+    [InlineData("u-if2", Meet, "    let y: ref/i32 during xx.s = if e0@follow == 1 => n else => n\n", "let c = func [x6] (z: ref/i32 during xx.s) -> ref/i32 during e => z", "", "    return c(y)\n")]
+    [InlineData("u-match", Meet, "    let y: Option<ref/i32 during xx.s> = match w\n        .Some(_) => .None\n        .None => .Some(n)\n", "let c = func [y] (z: ref/i32 during xx.s) -> ref/i32 during e => z", "", MatchY)]
+    [InlineData("u-chain2", ChainedMeet, "", "let k = func [x6] (z: ref/i32 during xx.s) -> ref/i32 during e => z", "", "    return k(n)\n")]
+    [InlineData("u-three", MeetOfThree, "    let y: Option<ref/i32 during xx.s> = .Some(n)\n", "let c = func [y] (z: ref/i32 during xx.s) -> ref/i32 during e => z", "", MatchY)]
+    public void ABoundOfAMeetIsTheOneOperandsThatGives(string form, string meet, string use, string closure, string early, string end)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {closure}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin n outlives e\n"), string.Empty);
+
+        string Program(string premise)
+        {
+            var generic = meet == OwnerMeet;
+            return $"{CopyD}func leak{(generic ? "<s/T>" : string.Empty)}(p: ref/i32, {(generic ? "m0: s/T, " : string.Empty)}n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n{(generic ? "    s is owner or ref\n" : string.Empty)}" +
+                $"    origin p outlives e\n{premise}    var d = p\n{meet}{early}{use}    {closure}\n{end}public func main() => ()\n";
+        }
+    }
+
+    // Where the other operand has a candidate too, "a meet on the right is never split": neither takes the bound, whether a later statement gives it (late, late2) or it is given in the same
+    // case (only-v); and where none has one, the meet is read as recorded (none).
+    [Theory]
+    [InlineData("only-i", "    let c = func () -> ref/i32 during e => d\n    return c()\n", "UnprovenOriginRelation_Kd: let c = func () -> ref/i32 during e => d")]
+    [InlineData("only-v", "    w = .Some(D.init(q))\n    let c = func () -> ref/i32 during e => d\n    return c()\n", "")]
+    [InlineData("late-v", "    w = .Some(D.init(n))\n    return e0\n", "")]
+    [InlineData("late2-v", "    w = .Some(D.init(q))\n    return e0\n", "")]
+    public void ABoundOfAMeetOfWhichTwoOperandsGiveIsNoneOfEither(string form, string use, string records)
+    {
+        var program = $"{CopyD}func leak(p: ref/i32, n: ref/i32, q: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    origin p outlives e\n    origin n outlives q\n    var d = p\n{Meet}" +
+            $"    let y: Option<ref/i32 during xx.s> = .Some(n)\n{use}public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    // 15.4.4: a `let` slot bounds such an operand only once its declaration has published it: x2.s, which reads y.s's meet as its lower bound, is x1.s in the case owner and a where s is a borrow.
+    // -i: a outlives b, so b, which x2.s is where s is an owner, does not outlive a; the written cases o and r are judged alike (8.15.2).
+    [Theory]
+    [InlineData("s", "s/i32 during a", "s/i32 during x0.s", "(s/i32 during a) -> s/i32 during a", "(s/i32 during x2.s) -> s/i32 during x2.s", "UnprovenOriginRelation_Kd: let e0: Option<ref/(ref/i32 during x2.s) during a> = .None")]
+    [InlineData("o", "i32", "i32", "(i32) -> i32", "(i32) -> i32", "UnprovenOriginRelation_Kd: let e0: Option<ref/(ref/i32 during x2.s) during a> = .None")]
+    [InlineData("r", "ref/i32 during a", "ref/i32 during x0.s", "(ref/i32 during a) -> ref/i32 during a", "(ref/i32 during x2.s) -> ref/i32 during x2.s", "")]
+    public void ASlotStillDeclaredIsNoBoundOfTheMeetItReads(string form, string first, string firstSlot, string both, string bothSlot, string records)
+    {
+        var program = "struct C {s}\n    public let f: (ref/i32 during s) -> i32\n    public init(f: (ref/i32 during s) -> i32) => self.f = f@move\nstruct S {s}\n    Self is Copy\n    public let f: ref/i32 during s\n" +
+            "    public init(f: ref/i32 during s) => self.f = f\nstruct D {s}\n    public let f: (ref/i32 during s) -> ref/i32 during s\n    public init(f: (ref/i32 during s) -> ref/i32 during s) => self.f = f@move\n" +
+            $"func leak{(form == "s" ? "<s/T>(m0: s/T, " : "(")}na: ref/i32 during a, nb: ref/i32 during b, nc: ref/i32 during c, nm: ref/i32 during m) -> i32\n{(form == "s" ? "    s is owner or ref\n" : string.Empty)}" +
+            $"    origin a outlives m\n    origin m outlives b\n    origin c outlives b\n    let j0: Option<{first}> = .None\n    let t0: (Option<S{{x0}}>, Option<{firstSlot}>) = (.None, j0@move)\n    let i1: Option<S during c> = .None\n" +
+            "    let j1: Option<D during b> = .None\n    var t1: (Option<S{x1}>, Option<D during x1.s>) = (i1@move, j1@move)\n    let i: Option<S during (x0.s and x1.s)> = .None\n    let v: Option<S{y}> = i\n" +
+            $"    let i2: Option<C during y.s> = .None\n    let j2: Option<{both}> = .None\n    let t2: (Option<C{{x2}}>, Option<{bothSlot}>) = (i2@move, j2@move)\n    let e0: Option<ref/(ref/i32 during x2.s) during a> = .None\n    return 1\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 }

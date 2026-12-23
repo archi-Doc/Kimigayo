@@ -297,6 +297,8 @@ public sealed partial class Binding
 
         bool Own { get; }
 
+        BoundOrigin? Beside { get; }
+
         TEntry WithCondition(BorrowPattern condition, BorrowPattern absent, bool own);
     }
 
@@ -1246,7 +1248,7 @@ public sealed partial class Binding
         var at = -1;
         for (var i = 0; i < entries.Count; i++)
         {
-            if (!ReferenceEquals(entries[i].Origin, entry.Origin))
+            if (!ReferenceEquals(entries[i].Origin, entry.Origin) || !ReferenceEquals(entries[i].Beside, entry.Beside))
             {
                 continue;
             }
@@ -4876,7 +4878,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2 (PLAN G3087): `bound`, an upper bound of `region`, whose value is `values`, goes on to each region
-    // of the body that the slot is in some case, in the cases where the slot is it alone (AloneCases), which the recorded bound carries (Condition, Absent).
+    // of the body that the slot is in some case, in the cases where the slot is it alone (AloneCases), which the recorded bound carries (Condition, Absent); where it is a meet alone, to that meet's operands (RecordOperands).
     private void HandBound(BoundOrigin region, ReadOnlySpan<RegionEntry> values, RegionBound bound, ExecutableBody body)
     {
         foreach (var entry in values)
@@ -4886,15 +4888,23 @@ public sealed partial class Binding
                 continue;
             }
 
-            var value = entry.Origin;
-            if (FollowedIn(value, body) && !this.FixedAtCall(value) && !ReferenceEquals(value, bound.Origin))
+            var (value, meet) = (entry.Origin, entry.Origin.Kind == OriginKind.Intersection);
+            if (meet || (FollowedIn(value, body) && !this.FixedAtCall(value) && !ReferenceEquals(value, bound.Origin)))
             {
                 var (cases, start) = (this.valueAtoms, this.valueAtoms.Count);
                 this.AloneCases(values, entry with { Condition = bound.Condition | condition, Absent = bound.Absent | entry.Absent }, this.Region(region)!.Body, cases);
                 var end = cases.Count;
                 for (var i = start; i < end; i++)
                 {
-                    this.RecordBothEnds(bound with { Condition = cases[i].Condition, Absent = cases[i].Absent }, value, body);
+                    var placed = bound with { Condition = cases[i].Condition, Absent = cases[i].Absent };
+                    if (meet)
+                    {
+                        this.RecordOperands(placed, value, body);
+                    }
+                    else
+                    {
+                        this.RecordBothEnds(placed, value, body);
+                    }
                 }
 
                 cases.RemoveRange(start, end - start);
@@ -4968,19 +4978,19 @@ public sealed partial class Binding
 
             var (condition, own) = (this.InBody(row.Condition, row.Use, row.Body), this.OwnRelation(row));
             var (source, target) = (this.SuppliedAtUse(longer, row), this.SuppliedAtUse(shorter, row));
-            End(source, target, atLonger, atShorter);
+            End(source, target, shorter, atLonger, atShorter);
             if (row.Equality)
             {
-                End(target, source, atShorter, atLonger);
+                End(target, source, longer, atShorter, atLonger);
             }
 
-            void End(BoundOrigin from, BoundOrigin to, bool atFrom, bool atTo)
+            void End(BoundOrigin from, BoundOrigin to, BoundOrigin named, bool atFrom, bool atTo)
             {
                 if (!ReferenceEquals(from, to))
                 {
                     if (atTo)
                     {
-                        this.RecordRowParent(row, from, to, condition, own);
+                        this.RecordRowParent(row, from, to, named, condition, own);
                     }
 
                     if (atFrom)
@@ -5822,6 +5832,7 @@ public sealed partial class Binding
             region.Targets.Clear();
             region.MeetTargets?.Clear();
             region.Supplied?.Clear();
+            region.MeetParents?.Clear();
             region.Waited?.Clear();
             region.Sources.Clear();
             region.Row = default;
@@ -6142,13 +6153,13 @@ public sealed partial class Binding
         var own = this.OwnRelation(obligation);
         longer = this.SuppliedAtUse(longer, obligation);
         shorter = this.SuppliedAtUse(shorter, obligation);
-        Add(longer, shorter);
+        Add(longer, shorter, obligation.Shorter!);
         if (obligation.Equality)
         {
-            Add(shorter, longer);
+            Add(shorter, longer, obligation.Longer!);
         }
 
-        void Add(BoundOrigin source, BoundOrigin target)
+        void Add(BoundOrigin source, BoundOrigin target, BoundOrigin named)
         {
             if (!ReferenceEquals(source, target) && body == this.completedBody)
             {
@@ -6158,7 +6169,7 @@ public sealed partial class Binding
             {
                 if (!Omitted(source))
                 {
-                    this.RecordRowParent(row, source, target, condition, own);
+                    this.RecordRowParent(row, source, target, named, condition, own);
                 }
 
                 if (!Omitted(target))
@@ -6208,9 +6219,15 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2: the target's side of `row`'s relation `source outlives target` (RecordRegionParent). A slot
     // whose value differs by case stays the target as the row reads it, and hands the bound on (HandBound); one that a comparison keeps as the slot does not.
-    private void RecordRowParent(in BindingObligation row, BoundOrigin source, BoundOrigin target, BorrowPattern condition, bool own)
+    // One whose value is a meet in every case gives the row that meet, and the bound its operands (RecordOperands); a meet that the relation names itself (`named`, the end as formed) does not.
+    private void RecordRowParent(in BindingObligation row, BoundOrigin source, BoundOrigin target, BoundOrigin named, BorrowPattern condition, bool own)
     {
         this.RecordRegionParent(source, target, row.Use, condition, row.Body, own);
+        if (target.Kind == OriginKind.Intersection && named.Kind != OriginKind.Intersection && this.BoundableIn(source, target, row.Body))
+        {
+            this.RecordOperands(new(source, row.Use, condition) { Own = own }, target, row.Body);
+        }
+
         if (this.Region(target) is { Published.IsEmpty: false } slot && !ReferenceEquals(this.SuppliedAtUse(target, row with { Condition = BorrowPattern.All }), target) &&
             this.BoundableIn(source, target, row.Body))
         {
@@ -6729,8 +6746,12 @@ public sealed partial class Binding
         public bool Own { get; init; }
 
         // SPEC 15.6.5, 8.15.2 (PLAN G3087): the pair binders that are no borrow wherever the bound stands (RegionEntry.Absent): a `let` slot that handed it on is
-        // the row's region alone there only (HandBound, the one writer). None: it stands from its Condition up.
+        // the row's region alone there only (HandBound), or the meet that it was recorded on is (RecordOperands, TakeOperandBound). None: it stands from its Condition up.
         public BorrowPattern Absent { get; init; }
+
+        // SPEC 15.3.6, 15.6.5: of a bound recorded on a meet (LocalRegion.MeetParents), that meet as its operands are read in the bound's cases, so whether the bound is
+        // the row's region's is `Giving`'s answer (TakenBounds); null where the region is the whole end there, and in every other bound.
+        public BoundOrigin? Beside { get; init; }
 
         internal RegionEntry Entry => new(this.Origin, this.Condition) { Own = this.Own, Absent = this.Absent };
 
@@ -6765,6 +6786,8 @@ public sealed partial class Binding
         // SPEC 15.8.2: whether a nested body supplies the entry (ReadAbove), so no relation of the body leads from it: it decides nothing that an input
         // publishes (LeadsTo), and the published Origin is asked of it (SuppliedEnds).
         public bool Supplied { get; init; }
+
+        BoundOrigin? IRegionEntry<RegionEntry>.Beside => null;
 
         RegionEntry IRegionEntry<RegionEntry>.WithCondition(BorrowPattern condition, BorrowPattern absent, bool own) => this with { Condition = condition, Absent = absent, Own = own };
 
@@ -6865,6 +6888,10 @@ public sealed partial class Binding
         internal bool OneValueInEveryCase { get; private set; }
 
         internal List<RegionBound> Parents { get; } = new();
+
+        // The bounds recorded on a meet that names this region in some case (RecordOperands), null before the first. Apart from Parents, which the existence walk and
+        // the outlives cycles read: such a bound counts only for a region that has a candidate without it, and is read by TakenBounds alone.
+        internal List<RegionBound>? MeetParents { get; set; }
 
         internal List<RegionEntry> Targets { get; } = new();
 
