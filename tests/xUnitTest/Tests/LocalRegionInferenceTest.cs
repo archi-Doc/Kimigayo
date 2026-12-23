@@ -497,4 +497,12 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
+
+    // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"), 15.4.4: mk's p has h.input below it, so z is k.input. Where s is an owner, x0 has e, a copy of the `var`
+    // b0 whose region has no bound, and hc: e gives nothing, and x0 is c.s, which best keeps. Labels, blind: .92 (1225-m-xw) / .78 (-rc).
+    [Theory]
+    [InlineData("name-v", "struct Hook {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(b: Hook{h}) -> ref/i32 during p\n    origin p outlives h.input\n    return $abort(\"no\")\nfunc f(g: Hook{k}, o: ref/i32) -> ref/i32 during o\n    origin k.input outlives o\n    let z = mk(g@move)\n    return z\n", "", "")]
+    [InlineData("name-i", CallOriginRelationTest.PickNewest + "    var b0: Option<ref/i32> = .None\n    let e = b0\n    let t = pick(wa@move, e, hc@move)\n" + CallOriginRelationTest.ReadNewest, "", "UnprovenOriginRelation_Kd: let u: Option<ref/i32 during r> = .Some(best)")]
+    public void ACallReadsALocalsRegionByItsName(string form, string program, string given, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + MainDeclaration, records);
 }

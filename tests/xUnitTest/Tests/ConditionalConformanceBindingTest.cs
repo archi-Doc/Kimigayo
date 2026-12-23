@@ -9,14 +9,14 @@ namespace XunitTest;
 
 public class ConditionalConformanceBindingTest
 {
+    // `Q<P<ref/i32 during q> during x>` is Copy where `P` is `K`, so where `q outlives x`, and `Wc` needs the Copy of its argument.
+    internal const string CopyTypes = EvidenceTypes + "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\n";
+
     // `P<X>` is `K` where `OwnedOrigins(X) outlives z` (its `Item`), and the formation of `Wk<P<X>>` uses that conformance as evidence (PLAN G2242).
     private const string EvidenceTypes = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n" +
         "struct P<X> {z}\n    Self is K\n    public let v: Option<X>\n    public let y: ref/i32 during z\n" +
         "    public func mk(self: ref/Self) -> Option<ref/X during z>\n        return .None\n" +
         "struct Wk<T>\n    T is K\n    public let v: Option<T>\n";
-
-    // `Q<P<ref/i32 during q> during x>` is Copy where `P` is `K`, so where `q outlives x`, and `Wc` needs the Copy of its argument.
-    private const string CopyTypes = EvidenceTypes + "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\n";
 
     private const string CopyPart = "Q<P<ref/i32 during q> during x> during m";
 
@@ -26,6 +26,13 @@ public class ConditionalConformanceBindingTest
     private const string StatedBelow = "var r0: Option<C{r}> = .None|let e1: Option<ref/(ref/i32 during r.s) during m> = .None|let c0: Option<Wc<s/Q<P<ref/i32 during r.s> during x> during m>> = .None|";
     private const string HandOut = "let g = func [r0] (u: ref/i32 during q) -> ref/i32 during r.s => u|return g(p)"; // q's value at the slot
     private const string NestedStatedRow = "let mk = func [n] ()|    var r0: Option<S{r}> = .Some(S.init(.Some(n)))|    let b = func [r0] ()|        let c0: Option<Wc<s/Q<P<ref/i32 during q> during r.s> during m>> = .None|    return ";
+
+    private const string ResOfCases = ResultPremiseTest.Convs + ResultPremiseTest.ConvSink + "    origin h.o == a0\n" + ResultPremiseTest.ConvEnds + "    return idc()\n" +
+        ResultPremiseTest.ConvCaller + ResultPremiseTest.ConvCall + ResultPremiseTest.ConvRead;
+
+    // g's result needs `q outlives x` for its layer in every case and for the Copy of `Q<P<..>>` where s2 is an owner; `#` is f's relations.
+    private const string LayerAndCopy = CopyTypes +
+        "func g<s2/U>(p1: s2/U, p0: ref/i32 during q) -> (Option<Wc<s2/Q<P<ref/i32 during q> during x>>>, Option<ref/(ref/i32 during q) during x>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref/i32 during b, z: ref/i32 during z0) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.1\n    let w: Option<ref/(ref/i32 during b) during z0> = u\n    return 0\n";
 
     private const string BorrowCasePremise = "x: t/(ref/i32 during p) during q, ";
     private const string PinnedQ = "z: uniq/(ref/i32 during q), ";
@@ -1054,6 +1061,7 @@ public class ConditionalConformanceBindingTest
     // case, and a call that states `x outlives b` owes nothing of w0. Where q has a bound in every case, x is that in the owner case, and b's reader at y needs it.
     [Theory]
     [InlineData("p0: s2/U during q", "v@move", "i32", "return 0", "clean")]
+    [InlineData("p0: s2/U during q", "v@move", "ref/i32 during y", "return t.0", "clean")] // c546-n-read, blind .81 (1225ds): b is y in every case, whatever x is
     [InlineData("p0: ref/i32 during q, z: s2/U", "w, v@move", "i32", "return 0", "clean")]
     [InlineData("p0: ref/i32 during q, z: s2/U", "w, v@move", "ref/i32 during y", "return t.0", "1*UnprovenOriginRelation_Kd")]
     public void APremiseOfOneCaseAndABoundOfAnotherGiveNoCandidate(string inputs, string arguments, string result, string read, string records)
@@ -1061,6 +1069,25 @@ public class ConditionalConformanceBindingTest
             CopyTypes + $"func g<s2/U>({inputs}, y: ref/i32 during b, e: Option<ref/i32 during x> = .None) -> (ref/i32 during b, Option<Wc<s2/Q<P<ref/i32 during q> during x> during m>>)\n" +
             "    s2 is owner or ref\n    origin x outlives b\n    return (y, .None)\n" +
             $"func f<s/T>(v: s/i32 during w0, w: ref/i32 during w1, y: ref/i32) -> {result}\n    s is owner or ref\n    let t = g<s/i32>({arguments}, y)\n    {read}\n"));
+
+    // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2, 15.6.4 step 3: what a case has serves no other, whatever the number of cases.
+    // A raw layer states no Origin (SPEC 5), so its cases ask what the owner's do: a0 of `res` is z there and (z and a) where s is a borrow, and wy needs `y outlives z`.
+    [Theory]
+    // p leads by gc's region down to a0 and x0: a and b, each where its own binder is a borrow. Label, blind: .83 (1225ds).
+    [InlineData("chain-raw-v", "owner or ref or raw", CallOriginRelationTest.ChainOfCases, "", "")]
+    // y outlives a alone: refused at the reading, not at the call. Labels, blind: .87, .87 (1225ds), .92, .89 (1225-m-qj, -qk), .88 (-qn).
+    [InlineData("res-i", "owner or ref", ResOfCases, "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("res-raw-i", "owner or ref or raw", ResOfCases, "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("equal-i", "owner or ref", ResultPremiseTest.Convs + "func sink<s2/U>(wz: ref/V during a0, wp: ref/V during p0, wa: s2/U during a0, wb: Conv{h}, wd: C{m}) -> ref/V during m.s\n    s2 is owner or ref\n    origin h.o == a0\n    origin p0 outlives h.i\n    origin a0 outlives m.s\n    let g = wb.call@ref\n    return g@follow(wp)\n" + ResultPremiseTest.ConvCaller + "    let gc = idc()\n    return sink(wz, wy, wa@move, gc@move, wd@move)\n", "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return sink(wz, wy, wa@move, gc@move, wd@move)")]
+    [InlineData("copy-i", "owner or ref", ResultPremiseTest.Convs + ResultPremiseTest.CopyRes + "func sink<s2/U>(wz: ref/V during q0, wa: s2/U during a0, wb: Conv{h}, wd: C{m}) -> " + ResultPremiseTest.CopySink + "    origin h.o == a0\n" + ResultPremiseTest.ConvEnds + ResultPremiseTest.ConvResult + ResultPremiseTest.ConvCaller + ResultPremiseTest.ConvCall + ResultPremiseTest.ConvRead, "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    // Both parts of a bound: x is b in every case, by the layer. Labels, blind: .83, .83 / .93 (f-1225dp).
+    [InlineData("both-first-v", "owner or ref", LayerAndCopy, "    origin b outlives z0\n", "")]
+    [InlineData("both-last-v", "owner or ref", CopyTypes + "func g<s2/U>(p1: s2/U, p0: ref/i32 during q) -> (Option<ref/(ref/i32 during q) during x>, Option<Wc<s2/Q<P<ref/i32 during q> during x>>>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref/i32 during b, z: ref/i32 during z0) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.0\n    let w: Option<ref/(ref/i32 during b) during z0> = u\n    return 0\n", "    origin b outlives z0\n", "")]
+    [InlineData("both-first-i", "owner or ref", LayerAndCopy, "", "UnprovenOriginRelation_Kd: let w: Option<ref/(ref/i32 during b) during z0> = u")]
+    // t.b is y in every case, so where s is a borrow m needs `w0 outlives y`. Label, blind: .81 (1225ds).
+    [InlineData("stated-i", "owner or ref", CopyTypes + "struct S5<A> {b}\n    public let v: ref/i32 during b\n    public let w: Option<A>\n    public init(v: ref/i32 during b)\n        self.v = v\n        self.w = .None\nfunc g<s2/U>(p0: s2/U during q, y: ref/i32 during b, e: Option<ref/i32 during x> = .None) -> S5<Wc<s2/Q<P<ref/i32 during q> during x> during m>>{h}\n    s2 is owner or ref\n    origin h.b == b\n    origin x outlives b\n    return S5<Wc<s2/Q<P<ref/i32 during q> during x> during m>>.init(y)\nfunc f<s/T>(v: s/i32 during w0, v2: s/i32 during w0, y: ref/i32) -> i32\n    s is owner or ref\n    let t = g<s/i32>(v@move, y)\n    let m: s/i32 during t.b = v2@move\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m: s/i32 during t.b = v2@move")]
+    public void ACallsRegionKeepsEachCasesOwnBounds(string form, string admitted, string program, string given, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal).Replace("owner or ref", admitted, StringComparison.Ordinal) + "public func main() => ()\n", records);
 
     // SPEC 15.6.1: the result Type is one of the signature, so its owner case's relation is the body's premise (UnprovenOriginRelation_Kd before), and every
     // caller owes it: one at `i32` or in the owner case of its own binder has to give it, one at a borrow nothing.
