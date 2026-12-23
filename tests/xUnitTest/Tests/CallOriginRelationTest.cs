@@ -1033,7 +1033,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 15.6.1, 15.6.5, 23.1.2 (PLAN G3122): an equality with a region of the body at an end is no failed one at the call: it bounds the region, A5 judges it with every
     // bound recorded and accepts it here, so the call owes its clauses and premises, over either place. Taken as failed, they were dropped with no record, and safe code
-    // read a freed value (O0 and O2). In a comparison it is the located limit that a region's row has there (PLAN G1100), in either order, never an unproven contract. Nor is one
+    // read a freed value (O0 and O2). A comparison reads the call's region as its value, in either order, and proves the equality (each; labels, blind: .90, .91, 1225dx). Nor is one
     // that is proven in the cases that have its place (Cased; SPEC 8.15.2): it leaves no record, so the clause is asked.
     [Theory]
     [InlineData("    put(b, y@uniq, z@uniq)\n    return y\n", "1*UnprovenOriginRelation_Kd")]
@@ -1047,9 +1047,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("    put(b, e@uniq, z@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData("    put(b, z@uniq, e@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData("    put(o, z@uniq, e@uniq)\n    return z\n", "clean")]
-    [InlineData("    each(same@ref, e@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
-    [InlineData("    each(same@ref, z@uniq, e@uniq)\n    return o\n", "1*Unsupported_Kd")]
-    [InlineData("    each(same@ref, y@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData("    each(same@ref, e@uniq, z@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
+    [InlineData("    each(same@ref, z@uniq, e@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
+    [InlineData("    each(same@ref, y@uniq, z@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
     [InlineData(Cased + "\n    putc(b, y, y2@move)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(Cased + "\n    origin b outlives a\n    putc(b, y, y2@move)\n", "clean")]
     public void AnEqualityThatARegionTakesIsNoFailure(string call, string records)
