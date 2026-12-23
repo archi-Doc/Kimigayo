@@ -1,0 +1,208 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// What a nested body supplies at a region of the body around it, or at a meet that names it, is a source of that region (SPEC 15.8.2, 15.6.5;
+// Binding.RecordSupply), so the result publishes it.
+public partial class ClosureResultOriginTest
+{
+    // C, contravariant, so c.s's candidate is its lower bound b and h.s has none; D, covariant.
+    private const string SupplyTypes = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+        "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+        "func un(e: Option<ref/i32 during a>, d: ref/i32 during a) -> ref/i32 during a\n    match e\n        .Some(let x) => return x\n        .None => return d\n";
+
+    // A nested body that captures e assumes `c.s outlives` the name (15.6.5) and reads c.s as its candidate b, so it hands out b's value there while no
+    // relation of f's own body leads from b to h.s: `f` published o alone, and safe code read a freed value through it (`call`, O0 and O2; PLAN
+    // G3045). Each row is one body in two programs: as written, refused at the caller's use, which needs `b outlives o`, and with
+    // that clause, valid. The region alone (region, region-call) gets the verdict of the meet that names it (result, call). The stated rows hold the same
+    // relation, which a Type "only states", and hand out o's value alone: valid in both.
+    [Theory]
+    [InlineData("region", "ref/i32", "", "h.s", "return func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
+    [InlineData("region-call", "ref/i32", "", "h.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("result", "ref/i32", "", "(h.s and o)", "return func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
+    [InlineData("result-bound", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "return func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
+    [InlineData("call", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("call-bound", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("captured-value", "ref/i32", "", "(h.s and o)", "let w = func [e, b] () -> ref/i32 during (h.s and o) => b|return w()", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("option", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return Option.Some(w(b))", "return un(f@move(), o)", "UnprovenOriginRelation_Kd: return un(f@move(), o)")]
+    [InlineData("tuple", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return (w(b), 1)", "let g = f@move()|return g.0", "UnprovenOriginRelation_Kd: return g.0")]
+    [InlineData("struct", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return D.init(w(b))", "let g = f@move()|return g.v", "UnprovenOriginRelation_Kd: return g.v")]
+    [InlineData("capture", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return func [x] () => x", "let g = f@move()|return g()", "UnprovenOriginRelation_Kd: return g()")]
+    [InlineData("let", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("var", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|var x: ref/i32 = o|x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("two-steps", "ref/i32", "", "(h.s and o)", "let w1 = func [e] (z: ref/i32 during b) -> ref/i32 during c.s => z|let w2 = func [e] (z: ref/i32 during c.s) -> ref/i32 during (h.s and o) => z|return w2(w1(b))", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("called-below", "ref/i32", "", "(h.s and o)", "let m = func [e, b] ()|    let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|    return w(b)|return m()", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("callback", "ref/i32", "", "(h.s and o)", "let c0 = func (y: ref/i32 during (h.s and o)) => y|let w = func [e, c0] (z: ref/i32 during b) => c0(z)|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("own-callback", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b)|    let c0 = func (y: ref/i32 during (h.s and o)) => y|    return c0(z)|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("own-variable", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b)|    var y: ref/i32 during (h.s and o) = z|    var q = y|    return q|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("own-variables", "ref/i32", "", "(h.s and o)", "let w = func [e, b] () -> ref/i32 during (h.s and o)|    var y = b|    var q = y|    y = q|    return y|return w()", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("own-candidate", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var tt: Option<C{t}> = .None|    let y: ref/i32 during t.s = z|    let ss: Option<D{q}> = .None|        origin h.s outlives t.s|    return y|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("inner-result", "ref/i32", "", "(h.s and o)", "let w = func [e, b] () -> ref/i32 during (h.s and o)|    var y = b|    let v = func [b] ()|        var q = b|        return q|    y = v()|    return y|return w()", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("own-store", "ref/i32", "var tt: Option<D{t}> = .None|    origin h.s outlives t.s", "(t.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z|let r = w(b)|let q: ref/i32 during (h.s and o) = r|return q", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("waiting", "ref/i32", "let tt: Option<D{t}> = .None|    origin t.s == h.s", "(t.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("two-bodies", "ref/i32", "var tt: Option<D{t}> = .None", "(t.s and o)", "let v = func [e, b] () -> ref/i32 during (t.s and o)|    let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z|    let r = w(b)|    return r|return v()", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("tied-slot", "ref/i32", "var tt: Option<D{t}> = .None|    origin h.s outlives t.s", "(t.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z|let r = w(b)|let q: ref/i32 during (h.s and o) = r|return func [q] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = q", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [q] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = q | UnprovenOriginRelation_Kd: return x")]
+    [InlineData("slot", "ref/i32", "", "(h.s and o)", "return func [e] (z: ref/i32 during b, s: uniq/(ref/i32 during (h.s and o))) => s@follow = z", "let g = f@move()|var x: ref/i32 = o|g(b, x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [e] (z: ref/i32 during b, s: uniq/(ref/i32 during (h.s and o))) => s@follow = z | UnprovenOriginRelation_Kd: return x")]
+    [InlineData("deep", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "return func [e] () => func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z", "let g = f@move()|let g2 = g()|return g2(b)", "UnprovenOriginRelation_Kd: return g2(b)")]
+    [InlineData("local", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "return func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var y = z|    return y", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
+    [InlineData("flows-on", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x: ref/i32 during h.s = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("two-regions", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None|var kk: Option<C{k}> = .None|let e3: Option<ref/(ref/i32 during o) during k.s> = .None", "(h.s and k.s)", "return func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and k.s) => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
+    [InlineData("in-turn", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None|var kk: Option<C{k}> = .None", "(k.s and o)", "let e5: Option<ref/(ref/i32 during k.s) during (h.s and o)> = .None|let w = func [e, e5] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("case", "s/T", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "return func [e] (z: s/T during b) -> s/T during (h.s and o) => z@move", "let g = f@move()|return g(v@move)", "UnprovenOriginRelation_Kd: return g(v@move)")]
+    [InlineData("case-call", "s/T", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "let w = func [e] (z: s/T during b) -> s/T during (h.s and o) => z@move|return func [w] (y: s/T during b) => w(y@move)", "let g = f@move()|return g(v@move)", "UnprovenOriginRelation_Kd: return g(v@move)")]
+    [InlineData("through-let", "ref/i32", "var tt: Option<C{t}> = .None", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let uu: Option<C{u}> = .None|let q: ref/i32 during u.s = w(b)|let r: ref/i32 during (h.s and o) = q|return r", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("own-value-beside", "ref/i32", "var tt: Option<C{t}> = .None", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let q: ref/i32 during t.s = o|let r: ref/i32 during (h.s and o) = q|return r", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("contravariant", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "return func [e] (z: ref/i32 during b, y: ref/i32 during h.s) -> ref/i32 during (h.s and o) => z", "let g = f@move()|return g(b, o)", "UnprovenOriginRelation_Kd: return func [e] (z: ref/i32 during b, y: ref/i32 during h.s) -> ref/i32 during (h.s and o) => z")]
+    [InlineData("slot-in-turn", "ref/i32", "let tt: Option<D{t}> = .None|    origin t.s outlives h.s", "(t.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z|let r = w(b)|let q: ref/i32 during h.s = r|return func [q] (s: uniq/(ref/i32 during h.s)) => s@follow = q", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z | UnprovenOriginRelation_Kd: return x")]
+    [InlineData("slot-at-meet", "ref/i32", "let jj: Option<D{j}> = .None|    origin j.s outlives o", "(j.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (j.s and o) => z|let q: ref/i32 during (j.s and o) = w(b)|return func [q] (s: uniq/(ref/i32 during (j.s and o))) => s@follow = q", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (j.s and o) => z | UnprovenOriginRelation_Kd: return func [q] (s: uniq/(ref/i32 during (j.s and o))) => s@follow = q")]
+    [InlineData("stated", "ref/i32", "", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return x", "return f@move()", "")]
+    [InlineData("stated-bound", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return x", "return f@move()", "")]
+    [InlineData("stated-capture", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return func [e, x] () => x", "let g = f@move()|return g()", "")]
+    [InlineData("stated-inner", "ref/i32", "", "(h.s and o)", "let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var tt: Option<C{t}> = .None|    let x: Option<ref/(ref/i32 during b) during t.s> = .None|    let y: ref/i32 during t.s = o|    return y|return w(b)", "return f@move()", "")]
+    [InlineData("stated-clause", "ref/i32", "", "(h.s and o)", "let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var tt: Option<C{t}> = .None|        origin b outlives t.s|    let y: ref/i32 during t.s = o|    return y|return w(b)", "return f@move()", "")]
+    [InlineData("stated-literal", "ref/i32", "", "(h.s and o)", "return func [e] (z: ref/i32 during o) -> ref/i32 during (h.s and o) => z", "let g = f@move()|return g(o)", "")]
+    [InlineData("own-regions-slot", "ref/i32", "var jj: Option<D{j}> = .None|var tt: Option<D{t}> = jj@move", "(h.s and o)", "return func [] (s: uniq/(ref/i32 during t.s)) => ()", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "")]
+    [InlineData("stated-none", "ref/i32", "", "(h.s and o)", "let x: Option<ref/i32 during (h.s and o)> = .None|return x", "return un(f@move(), o)", "")]
+    public void WhatANestedBodySuppliesIsASourceOfTheRegionsItNames(string form, string result, string bound, string name, string lines, string use, string records)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), records);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
+
+        string Program(string premise)
+        {
+            var before = bound.Length == 0 ? string.Empty : $"        {bound.Replace("|", "\n        ")}\n";
+            return $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, v: s/T during b) -> {result} during o\n    s is owner or ref\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
+                $"{before}        var cc: Option<C{{c}}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during {name}> = .None\n" +
+                $"        {lines.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
+        }
+    }
+
+    // SPEC 15.8.2, 8.15.2, 23.1.1 (PLAN G3045): a nested body supplies b at m.s, a `let` slot that is, where s is a borrow, h.s, met with o where a t{i} is one
+    // too, and has no value where s and every t{i} are none: read in each case (RecordSupply), so f's result requires `b outlives o` where s is a borrow and
+    // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. A definition beyond the case bound has its one record.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(15)]
+    public void WhatIsSuppliedAtASlotWithAValueInSomeCasesIsReadInEach(int others)
+    {
+        string[] missing = others > 5 ? ["OwnershipCaseLimit_Kd"] : ["UnprovenOriginRelation_Kd"];
+        Assert.Equal(missing, Records(string.Empty, string.Empty));
+        Assert.Equal(missing, Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
+        Assert.Equal(others > 5 ? missing : [], Records(string.Empty, "    origin b outlives o\n"));
+
+        string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, others).Select(text));
+        IEnumerable<string> Records(string part, string premise)
+            => ContextualCaptureTest.PublishedRecords($"{SupplyTypes}func k<s/T{Each(static i => $", t{i}/U{i}")}>(b: ref/i32, o: ref/i32, v: s/T during b{Each(static i => $", q{i}: Option<t{i}/U{i} during o>")}{part}) -> s/T during o\n" +
+                $"    s is owner or ref\n{Each(static i => $"    t{i} is owner or ref\n")}{premise}    let f = func [v@move, o{Each(static i => $", q{i}@move")}] ()\n" +
+                "        var hh: Option<D{h}> = .None\n        var cc: Option<C{c}> = .None\n        let e0: Option<s/(ref/i32 during c.s) during b> = .None\n        let vs: Option<s/i32 during h.s> = .None\n" +
+                $"        let t0: (Option<D{{m}}>, Option<s/i32 during m.s>{Each(static i => $", Option<t{i}/U{i} during m.s>")}) = (.None, vs@move{Each(static i => $", q{i}@move")})\n" +
+                "        let e: Option<s/(ref/i32 during c.s) during m.s> = .None\n        let w = func [e@move] (z: s/T during b) -> s/T during m.s => z@move\n" +
+                "        return w(v@move)\n    return f@move()\npublic func main() => ()\n").Select(static x => x.Code.ToString());
+    }
+
+    // SPEC 15.8.2: a published Origin "is no end of a chain of a region that the result names", so what a nested body supplies there bounds no region of
+    // f (Binding.RecordLocalRegionBound): each body is judged the same where f publishes its value and where f returns an i32. As a bound, a
+    // published Origin would prove such a relation from what was published for it.
+    [Theory]
+    [InlineData("circle", "var tt: Option<C{t}> = .None|    origin t.s == h.s", "(t.s and o)", "let v = func [e, b, o] () -> ref/i32 during t.s|    let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z|    let r = w(b)|    return r", "v()", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("circle-own", "var tt: Option<C{t}> = .None|    origin t.s == h.s", "(t.s and o)", "let v = func [o] () -> ref/i32 during t.s => o", "v()", "UnprovenOriginRelation_Kd: let v = func [o] () -> ref/i32 during t.s => o")]
+    [InlineData("let-between", "var tt: Option<C{t}> = .None", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let uu: Option<C{u}> = .None|let q: ref/i32 during u.s = w(b)|let r: ref/i32 during (h.s and o) = q", "r", "")]
+    [InlineData("stated-lower", "var tt: Option<C{t}> = .None|    origin t.s outlives (h.s and o)", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r: ref/i32 during (h.s and o) = w(b)", "r", "")]
+    public void WhatABodyPublishesFromASupplyIsNoBoundInside(string form, string bound, string name, string lines, string value, string records)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-published", Program(string.Empty, $"return {value}", "return f@move()"), records);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-kept", Program(" -> i32", $"let n = {value}|return 0", "let n = f@move()|return o"), records);
+
+        string Program(string result, string end, string use)
+            => $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n    origin b outlives o\n    let f = func [o, b] (){result}\n        var hh: Option<C{{h}}> = .None\n" +
+                $"        {bound.Replace("|", "\n        ")}\n        var cc: Option<C{{c}}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during {name}> = .None\n" +
+                $"        {lines.Replace("|", "\n        ")}\n        {end.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
+    }
+
+    // SPEC 15.8.2 ("where one of these positions is contravariant, the rules above for a contravariant position decide that Origin"): j.s stands at the input
+    // y and in the covariant result, and what w and the returned literal supply there leads to no input. So y takes o where o leads to j.s, and where
+    // nothing does, j.s is an Origin of its own, which o is not proven to outlive; the region alone and the meet agree.
+    [Theory]
+    [InlineData("alone", "j.s", "", "UnprovenOriginRelation_Kd: return g(o)")]
+    [InlineData("meet", "(j.s and b)", "", "UnprovenOriginRelation_Kd: return g(o)")]
+    [InlineData("alone-led", "j.s", "let e1: Option<ref/(ref/i32 during o) during j.s> = .None", "")]
+    [InlineData("meet-led", "(j.s and b)", "let e1: Option<ref/(ref/i32 during o) during j.s> = .None", "")]
+    public void WhatANestedBodySuppliesLeadsToNoInput(string form, string input, string leads, string records)
+    {
+        var source = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, c0: bool) -> ref/i32 during o\n    origin b outlives o\n    let f = func [o, b, c0] ()\n        var jj: Option<D{{j}}> = .None\n        var cc: Option<C{{c}}> = .None\n" +
+            $"        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        {(leads.Length == 0 ? "let e1 = 0" : leads)}\n        let e: Option<ref/(ref/i32 during c.s) during (j.s and o)> = .None\n" +
+            "        let w = func [e] (z: ref/i32 during b) -> ref/i32 during (j.s and o) => z\n        let r = w(b)\n" +
+            $"        return func [r, c0] (y: ref/i32 during {input}) -> ref/i32 during (j.s and o) => if c0 => r else => y\n    let g = f@move()\n    return g(o)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
+    // SPEC 15.8.2: a region without a candidate that stands at an input alone "is published as the meet of the fixed Origins that lead to it", whatever its row: the
+    // same for a `let` and a `var` region and for either variance, so what is supplied there is asked of that meet, and not of an Origin of its own.
+    [Theory]
+    [InlineData("supplied-let-C", "let hh: Option<C{h}>", "b", "h.s", ".None", "")]
+    [InlineData("led-let-C", "let hh: Option<C{h}>", "o", "", ".Some(o)", "")]
+    [InlineData("led-short-let-C", "let hh: Option<C{h}>", "o", "", ".Some(b)", "UnprovenOriginRelation_Kd: return g(.Some(b))")]
+    [InlineData("supplied-var-C", "var hh: Option<C{h}>", "b", "h.s", ".None", "")]
+    [InlineData("led-var-C", "var hh: Option<C{h}>", "o", "", ".Some(o)", "")]
+    [InlineData("led-short-var-C", "var hh: Option<C{h}>", "o", "", ".Some(b)", "UnprovenOriginRelation_Kd: return g(.Some(b))")]
+    [InlineData("supplied-let-D", "let hh: Option<D{h}>", "b", "h.s", ".None", "")]
+    [InlineData("led-let-D", "let hh: Option<D{h}>", "o", "", ".Some(o)", "")]
+    [InlineData("led-short-let-D", "let hh: Option<D{h}>", "o", "", ".Some(b)", "UnprovenOriginRelation_Kd: return g(.Some(b))")]
+    [InlineData("supplied-var-D", "var hh: Option<D{h}>", "b", "h.s", ".None", "")]
+    [InlineData("led-var-D", "var hh: Option<D{h}>", "o", "", ".Some(o)", "")]
+    [InlineData("led-short-var-D", "var hh: Option<D{h}>", "o", "", ".Some(b)", "UnprovenOriginRelation_Kd: return g(.Some(b))")]
+    [InlineData("supplied-meet", "var hh: Option<C{h}>", "o", "(h.s and o)", ".None", "UnprovenOriginRelation_Kd: return func [o] (y: Option<ref/i32 during h.s>) -> ref/i32 during o => o")]
+    public void WhatLeadsToAnInputAloneIsWhatItPublishes(string form, string local, string leads, string supplied, string argument, string records)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-n", Program(string.Empty), records);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-c", Program("    origin b outlives o\n"), string.Empty);
+
+        string Program(string premise)
+        {
+            var supply = supplied.Length == 0 ? string.Empty
+                : $"        var cc: Option<C{{c}}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during {supplied}> = .None\n" +
+                    $"        let w = func [e] (z: ref/i32 during b) -> ref/i32 during {supplied} => z\n        let r = w(b)\n";
+            return $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        {local} = .None\n        let e1: Option<ref/(ref/i32 during {leads}) during h.s> = .None\n" +
+                $"{supply}        return func [o] (y: Option<ref/i32 during h.s>) -> ref/i32 during o => o\n    let g = f@move()\n    return g({argument})\npublic func main() => ()\n";
+        }
+    }
+
+    // The region of a shared Borrow of a raw Place (5.2.2) takes supplies as a `let` or `var` region does.
+    [Theory]
+    [InlineData("raw-i", "", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (u and o) => z | UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("raw-v", "    origin b outlives o\n", "")]
+    public void WhatANestedBodySuppliesIsASourceOfARawBorrow(string form, string premise, string records)
+    {
+        var source = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: raw/i32) -> ref/i32 during o\n{premise}    let f = func [o, b, p] ()\n        unsafe\n            let u = (*p)@ref\n            var cc: Option<C{{c}}> = .None\n" +
+            "            let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n            let e: Option<ref/(ref/i32 during c.s) during (u and o)> = .None\n" +
+            "            let w = func [e] (z: ref/i32 during b) -> ref/i32 during (u and o) => z\n            let r = w(b)\n            return u\n    return f@move()\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
+    // A supply at a slot's region that has a fixed lower bound besides (u.s outlives hb.s) is asked of the slot's Origin: refused at the store, with no located
+    // limit (HeldValue) beside it.
+    [Theory]
+    [InlineData("slots-i", "vv@move, uu@move", "a@follow", "UnprovenOriginRelation_Kd: w@follow = a@follow")]
+    [InlineData("slots-v", "vv@move, uu@move, x", "x", "")]
+    public void ASupplyBesideAFixedLowerBoundIsNoLimit(string form, string captures, string value, string records)
+    {
+        var source = $"{SupplyTypes}struct Inv {{s}}\n    public var f: Option<(ref/i32 during s) -> (ref/i32 during s)>\n    public init() => self.f = .None\nfunc k(z: ref/i32, x: ref/i32, hb: C) -> ref/i32 during z\n" +
+            $"    origin x outlives hb.s\n    origin hb.s outlives z\n    let f = func [hb@move, x] ()\n        var vv: Option<Inv{{v}}> = .None\n        var uu: Option<Inv{{u}}> = .None\n            origin u.s outlives hb.s\n" +
+            $"        return func [{captures}] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during hb.s), w: uniq/(ref/i32 during u.s)) -> i32\n            w@follow = {value}\n            return 0\n    let g = f@move()\n    return x\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
+    // The valid twin executes: b's value comes out through the meet as `ref/i32 during (b and o)`, and `origin b outlives o` lets the caller return it.
+    [Fact]
+    public void AValueSuppliedAtAMeetIsReturnedWhereTheClauseAllowsIt()
+    {
+        var source = SupplyTypes + "func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n    origin b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{h}> = .None\n        var cc: Option<C{c}> = .None\n" +
+            "        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
+            "        let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z\n        return w(b)\n    return f@move()\n" +
+            "public func main()\n    let b = 7\n    let o = 1\n    Console.writeLine(\"\\(k(b@ref, o@ref)@follow)\")\n";
+        ScalarEmissionTest.EmitFixture("ClosureResultOriginSupplied", source, "7\n");
+    }
+}
