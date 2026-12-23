@@ -16,7 +16,7 @@ public sealed partial class Binding
     private uint slotWorkPass;
     private uint slotWorkConsumer;
     private bool slotsSolved; // Whether every fact of the slots but Gives is final (SolveSlotProperties' last phase).
-    private ulong positionsVersion; // Of the slots' facts, which PositionsOf forms its rows on.
+    private ulong positionsVersion = 1; // Of the slots' facts, which PositionsOf forms its rows on; 0 is a row's that is not formed.
     private int slotVisits;
 
     // The words of one binder ordinal beyond 63 (SingleBinder), one array per ordinal, and the buffer NestedUse builds a use's binders

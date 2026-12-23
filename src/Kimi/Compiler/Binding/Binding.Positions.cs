@@ -266,12 +266,12 @@ public sealed partial class Binding
             return default; // SPEC 15.6, 5: a raw pointer's value carries no Loan; SPEC 15.6.4: a callable carries none in its signature's Origins.
         }
 
-        if (type.IsPairLayer)
+        if (TryPairLayer(type, out _, out _))
         {
             return (1, 1);
         }
 
-        if (type.IsAbstract)
+        if (type.IsAbstract && !type.IsPairLayer)
         {
             return (1 + type.OriginArguments.Count, 0);
         }
