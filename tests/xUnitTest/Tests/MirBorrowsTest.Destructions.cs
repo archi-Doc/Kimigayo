@@ -1023,19 +1023,14 @@ public sealed partial class MirBorrowsTest
             $"{form}: [{string.Join("; ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.OwnershipDepthLimit_Kd]))}]");
     }
 
-    // SPEC 15.6.4, 23.1.1, IMPL A.4 (DECISIONS R4-M153, R4-M150; G264 U1's review B1, the planning session's record decision): a declared
-    // drop whose Binding retention passes the walk's depth bound (DQ40's Field, a Writer 40 levels down a Tuple, so the retention is
-    // Limit) is the located resource limit where the destruction is composed, as its method twin `x.flush()` is on dev: at x's
-    // reassignment and at its storage end, in dq40Ok and in dq40Bad, whose wr holds w's address. V from B1a (S2-h3: a destruction whose
-    // drop stores through a raw layer retains nothing): wr's slot keeps nothing of w, so dq40Bad's `y@follow = 5` is valid.
-    // Each DQ40.init call's own contract is Deep, recorded at the call (G408B-17; the Middle's G408-B A5 ruling C4): its input d stores a
-    // Writer past the bound, whose raw p can carry an address, so the finding left there may retain (a Q13 class 4 move from dev's two
-    // records).
+    // SPEC 15.6, 15.6.4, 15.6.6 (G264 U1's review B1): a declared drop whose receiver holds a Writer 40 levels down a Tuple records nothing,
+    // at x's reassignment, at its storage end and at each DQ40.init call. The Types name no Origin: q is a raw pointer, which carries no Loan,
+    // though it is w's address in dq40Bad, and the drops observe none, so `y@follow = 5` is valid in both.
     // The initializer moves its non-Copy `d` with `d@move` (SPEC 3.5 row 3; R6-check H1-tests (t), da41db914's form).
     [Theory]
     [InlineData("dq40Ok")]
-    [InlineData("dq40Bad")] // V from B1a (S2-h3)
-    public void ADeclaredDropPastTheDepthBoundIsTheDepthLimit(string form)
+    [InlineData("dq40Bad")]
+    public void ADeclaredDropPastTheDepthBoundRecordsNothing(string form)
     {
         var type = new string('(', 40) + "Writer" + string.Concat(Enumerable.Repeat(", i32)", 40));
         var (made, remade) = ($"DQ40.init(d: {Nested("wr@move", 40)})", $"DQ40.init(d: {Nested("Writer.init(q: null)", 40)})");
@@ -1044,8 +1039,7 @@ public sealed partial class MirBorrowsTest
         var c = MirBuildTest.Compile(DropShapes + $"struct DQ40\n    public var d: {type}\n    public init(d: {type})\n        self.d = d@move\n" +
             $"    drop\n        return\nfunc {form}(y: uniq/i32)\n    let w = y@follow@ref\n    var slot: raw/u8 = null\n" +
             $"    var wr = Writer.init(q: {q})\n    wr.p = slot@raw\n    {first}\n    {second}\n    y@follow = 5\n    usep(slot)\n");
-        var expected = $"{first} {DepthLimit}|{second} {DepthLimit}|{made} {DepthLimit}|{remade} {DepthLimit}";
-        Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), form).Select(static x => $"{x.Line} {x.Code}"));
+        Assert.Empty(DepthRecords(c, Analyze(c), form).Select(static x => $"{x.Line} {x.Code}"));
     }
 
     // Site 5, an erased destruction of an abstract part (SPEC 16.3.3, T not proven Copy), keeps route 1 (15.6.4 item 1: it may write the
