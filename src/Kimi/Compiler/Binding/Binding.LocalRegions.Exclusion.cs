@@ -378,7 +378,7 @@ public sealed partial class Binding
         var (meet, valued) = ((BoundOrigin?)null, false);
         foreach (var entry in this.ValueSources(origin))
         {
-            valued = valued || this.EntryIn(entry, borrows);
+            valued = valued || this.EntryIn(entry, this.RegionBody(origin), borrows);
             meet = !entry.StandsFrom(borrows) ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
         }
 
