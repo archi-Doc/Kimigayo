@@ -3468,6 +3468,15 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             }));
         }
 
+        // SPEC 15.3.6, 8.15.2: jb's call is solved in each of the eight Semantics cases of its three binders (OwnRegionBinders; valid); a warm rebind solves it again and allocates nothing.
+        [Fact]
+        public void AWarmRebindOfACallSolvedByCaseAllocatesNothing()
+        {
+            var c = Carried(OwnRegionBinders(3));
+            Assert.NotEqual(0, CarriedMetrics(c).Requests);
+            Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        }
+
         // A first Bind's allocation of BorrowMeet at n = 10, 20, 40, 80.
         private static long[] ColdBytes(int k, bool one)
         {

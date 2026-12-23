@@ -12,6 +12,27 @@ namespace XunitTest;
 // before any build's output; its id is the design's.
 public partial class CallOriginRelationTest
 {
+    // gc's region leads p down to a0 and x0, and each is a or b in its binder's borrow case alone.
+    internal const string ChainOfCases = ResultPremiseTest.Convs +
+        "func sink<s2/U, t2/X>(wp: ref/V during p0, wa: s2/U during a0, wc: t2/X during x0, wb: Conv{h}) -> i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin p0 outlives h.i\n    origin h.o == a0\n    origin a0 outlives x0\n    return 7\n" +
+        "func f<s/T, t/X>(wp: ref/V during p, wm: Option<s/(ref/V during p) during a>, wa: s/i32 during a, wc: t/i32 during b) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives b\n    let gc = idc()\n    return sink(wp, wa@move, wc@move, gc@move)\n";
+
+    // xx.s has b where s is a borrow and d's region in every case, so n is stored in d where s is an owner.
+    private const string SlotOverD = "struct D {s}\n    Self is Copy\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc leak<s/T>(p: ref/i32, m0: s/T, n: ref/i32, b0: ref/i32 during b, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n    origin n outlives b\n    var d = p\n#    let a: Option<s/i32 during b> = .None\n    let w: (Option<D{m}>, Option<s/i32 during m.s>) = (.None, a@move)\n    let dd: Option<D during d> = .None\n    let x6: (Option<D{xx}>, Option<D during xx.s>) = (w.0, dd)\n    let y: Option<ref/i32 during xx.s> = .Some(n)\n";
+
+    // n is invariant: m in every case, b1 where s is a borrow; m waits for its argument and is p.s.
+    private const string LowAndCases = Takes +
+        "struct I {s}\n    public let call: Option<(ref/i32 during s) -> ref/i32 during s>\nfunc low<s2/U>(e: C during m, v: Option<s2/U during n>, l: ref/i32 during g) -> I during n\n    s2 is owner or ref\n    origin m outlives n\n    origin n outlives g\n    return $abort(\"no\")\n" +
+        "func f<s/T>(a: C{p}, b: C{q}, v: s/i32 during b1, z: ref/i32 during z0, y: ref/i32 during y0, c: bool) -> i32\n    s is owner or ref\n    origin p.s outlives q.s\n    origin b1 outlives p.s\n#    origin p.s outlives y0\n";
+
+    private const string ReadsK = "    let u: Option<ref/i32 during k.s> = .None\n    let w: Option<ref/i32 during z0> = u\n    return 0\n";
+
+    private const string LendTwo = ResultPremiseTest.MarkedV +
+        "func lend2(wa: ref/V during a0, wb: ref/V during b0, wm: Option<ref/V during m0>) -> ref/V during x0\n    origin a0 outlives m0\n    origin b0 outlives m0\n    origin m0 outlives x0\n    return wa\nfunc f(wa: ref/V during a) -> i32\n    let v0 = V.init(7)\n    let t = lend2(v0@ref, wa, .None)\n";
+
+    private const string LendCase = ResultPremiseTest.MarkedV +
+        "func pick2<s2/U>(wa: s2/U during x0, wb: ref/V during x0, wm: Option<ref/V during x0>) -> ref/V during x0\n    s2 is owner or ref\n    return wb\nfunc f<s/T>(wa: s/i32 during a) -> i32\n    s is owner or ref\n    let v0 = V.init(7)\n    let t = pick2(wa@move, v0@ref, .None)\n";
+
     // Valid programs: accepted. Rejected by J2's head 3bdcde1ab (a regression against G913) or by G913 too (an acceptance move
     // toward the label), as the design's coverage table names each.
     [Theory]
@@ -644,8 +665,8 @@ public partial class CallOriginRelationTest
     // reaches a and takes part) and within its scope, a `let` declaration's call (d-clo-var, a `var`'s: R7-M409).
     // Where a0's own row reaches only regions without a candidate (an earlier `let` of `.None`, own-let; of a call's region with no bound,
     // own-call; a `let` of one, own-chain; an `if` of two `.None`s, own-if; at two inputs, own-two), it takes no part where s is owner; a
-    // lower bound that reaches (own-low: `a0 outlives b0`) is off a0's covariant row; the V twins stay accepted, all but own-low-v (blind V):
-    // b0 opens for its case limit a0, and the clause is judged at a0's one value for every case, a false record (PLAN G834-b).
+    // lower bound that reaches (own-low: `a0 outlives b0`) is off a0's covariant row; the V twins stay accepted. own-low-v: VALID (blind .86, .91,
+    // 1225-m-qm, -zo) by 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"): where s is owner a0 has no value and owes nothing.
     // The I twins (own-*-i) are PLAN G2848's rows (accepted on dev and commit 4). dir2: where s is owner x0
     // has no position and no upper bound; read as the solve reads it (its every-borrow variance), it reaches nothing. A side alone
     // (low-side-v): `c outlives x`, where c's own row reaches nothing (a Function Type's own Origin, SPEC 10.8) and x's reaches a only
@@ -675,7 +696,7 @@ public partial class CallOriginRelationTest
     [InlineData("own-chain-v", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0, we: Option<ref/i32 during a0>) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, x: ref/i32 during c, b: bool) -> i32\n    s is owner or ref\n    origin c outlives a\n    origin c outlives p\n    let e: Option<ref/i32> = .None\n    let e2 = e\n    let t = join<s/i32>(wp, wa@move, e2)\n    let g: Option<ref/i32 during t> = .Some(x)\n    return 0\n", "")]
     [InlineData("own-if-v", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0, we: Option<ref/i32 during a0>) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, x: ref/i32 during c, b: bool) -> i32\n    s is owner or ref\n    origin c outlives a\n    origin c outlives p\n    let e: Option<ref/i32> = if b => .None else => .None\n    let t = join<s/i32>(wp, wa@move, e)\n    let g: Option<ref/i32 during t> = .Some(x)\n    return 0\n", "")]
     [InlineData("own-two-v", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0, we: Option<ref/i32 during a0>, we2: Option<ref/i32 during a0>) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, x: ref/i32 during c, b: bool) -> i32\n    s is owner or ref\n    origin c outlives a\n    origin c outlives p\n    let e: Option<ref/i32> = .None\n    let t = join<s/i32>(wp, wa@move, e, e)\n    let g: Option<ref/i32 during t> = .Some(x)\n    return 0\n", "")]
-    [InlineData("own-low-v", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0, we: Option<ref/i32 during a0>, wb: ref/i32 during b0) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    origin a0 outlives b0\n    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, x: ref/i32 during c, wb: ref/i32 during z) -> i32\n    s is owner or ref\n    origin c outlives a\n    origin c outlives p\n    let e: Option<ref/i32> = .None\n    let t = join<s/i32>(wp, wa@move, e, wb)\n    let g: Option<ref/i32 during t> = .Some(x)\n    return 0\n", "UnprovenOriginRelation_Kd: let t = join<s/i32>(wp, wa@move, e, wb)")]
+    [InlineData("own-low-v", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0, we: Option<ref/i32 during a0>, wb: ref/i32 during b0) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    origin a0 outlives b0\n    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, x: ref/i32 during c, wb: ref/i32 during z) -> i32\n    s is owner or ref\n    origin c outlives a\n    origin c outlives p\n    let e: Option<ref/i32> = .None\n    let t = join<s/i32>(wp, wa@move, e, wb)\n    let g: Option<ref/i32 during t> = .Some(x)\n    return 0\n", "")]
     [InlineData("dir2-i", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0, wx: s2/U during x0, wb: ref/i32 during b0) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    origin x0 outlives a0\n    origin x0 outlives b0\n    return $abort(\"no\")\n\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, wx: s/i32 during y, wb: ref/i32 during z, r: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives r\n    origin a outlives r\n    origin y outlives r\n    origin y outlives z\n    let t = join<s/i32>(wp, wa@move, wx@move, wb)\n    let cl = func [t] () -> ref/i32 during r => t\n    return 0\n", "")] // dir2-i: split (blind 0.55, C4; K's revision-candidate list, M p-4447): no verdict claimed, the row pins today's record
     [InlineData("dir2-v", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0, wx: s2/U during x0, wb: ref/i32 during b0) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    origin x0 outlives a0\n    origin x0 outlives b0\n    return $abort(\"no\")\n\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, wx: s/i32 during y, wb: ref/i32 during z, r: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives r\n    origin a outlives r\n    origin y outlives r\n    origin y outlives z\n    origin z outlives r\n    let t = join<s/i32>(wp, wa@move, wx@move, wb)\n    let cl = func [t] () -> ref/i32 during r => t\n    return 0\n", "")]
     [InlineData("low-side-v", "enum En<s2/U> {c, x, q}\n    s2 is owner or ref\n    origin c outlives x\n    A(ref/((ref/i32 during c) -> i32) during q, s2/U during x)\n    B\nfunc k<s/T>(h: ref/((ref/i32) -> i32) during e, w: s/i32 during a) -> i32\n    s is owner or ref\n    origin a outlives e\n    let z = En<s/i32>.A(h, w@move)\n    match z\n        .A(_, _) => return 0\n        .B => return 1\n", "")]
@@ -826,6 +847,7 @@ public partial class CallOriginRelationTest
     // binder with raw beside owner and ref has two numbers: no entry of t stands in a case above both, and yet the bound on t is a bound on each of its entries.
     [Theory]
     [InlineData("threer-v", "    origin n outlives e\n", "")]
+    [InlineData("threer-i", "", "UnprovenOriginRelation_Kd: let c = func [b] () -> ref/i32 during e => b")] // blind .92 (1225-m-rw): where s is no borrow, h(n) stores n in b
     public void ABoundOnASlotReachesTheEntriesOfItsValueInEachCase(string form, string stated, string records)
     {
         var program =
@@ -835,4 +857,31 @@ public partial class CallOriginRelationTest
             "    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n    let c = func [b] () -> ref/i32 during e => b\n    return c()\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
+
+    // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2, 15.6.4 step 3: a call is solved in each case alone, and what waits for an argument stands by its name there.
+    [Theory]
+    // p leads by gc's region down to a0 and x0: a and b, each where its own binder is a borrow, never both in the others. Labels, blind: .86 to .92 (1225-m-zm, -zn, -zo).
+    [InlineData("chain-v", ChainOfCases, "", "")]
+    [InlineData("chain-two-v", ResultPremiseTest.Convs + "func sink<s2/U, t2/X>(wp: ref/V during p0, wa: s2/U during a0, wc: t2/X during x0, wd: t2/X during y0, wb: Conv{h}) -> i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin p0 outlives h.i\n    origin h.o == a0\n    origin a0 outlives x0\n    origin x0 outlives y0\n    return 7\nfunc f<s/T, t/X>(wp: ref/V during p, wm: Option<s/(ref/V during p) during a>, wa: s/i32 during a, wc: t/i32 during b, wd: t/i32 during b) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives b\n    let gc = idc()\n    return sink(wp, wa@move, wc@move, wd@move, gc@move)\n", "", "")]
+    [InlineData("chain-three-v", ResultPremiseTest.Convs + "func sink<s2/U, t2/X, r2/Y>(wp: ref/V during p0, wa: s2/U during a0, wc: t2/X during x0, wd: r2/Y during a0, wb: Conv{h}) -> i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r2 is owner or ref\n    origin p0 outlives h.i\n    origin h.o == a0\n    origin a0 outlives x0\n    return 7\nfunc f<s/T, t/X, r/Y>(wp: ref/V during p, wm: Option<s/(ref/V during p) during a>, wa: s/i32 during a, wc: t/i32 during b, wd: r/i32 during c) -> i32\n    s is owner or ref\n    t is owner or ref\n    r is owner or ref\n    origin p outlives b\n    origin p outlives c\n    let gc = idc()\n    return sink(wp, wa@move, wc@move, wd@move, gc@move)\n", "", "")]
+    // An omitted result Origin is z's and p's together where s is a borrow, p's where not. Labels, blind: .88 (1225ds) / .93 (1224-m-zo).
+    [InlineData("elided-v", "func pk<s2/U>(a: s2/U, b: ref/i32) -> ref/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + CallG5 + "#    let t = pk<s/i32>(z@move, p)\n" + NeedsT, "    origin n outlives p\n", "")]
+    [InlineData("elided-i", "func pk<s2/U>(a: s2/U, b: ref/i32) -> ref/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + CallG5 + "#    let t = pk<s/i32>(z@move, p)\n" + NeedsT, "    origin n outlives m\n", "UnprovenOriginRelation_Kd: return h(n)")]
+    // n is stored in d where s is an owner, and may not leave at e. Labels, blind: .78, .78 (1225-m-rg).
+    [InlineData("var-i", SlotOverD + "    let c = func () -> (ref/i32 during e, ref/i32 during e) => (d, d)\n    return c().0\n", "", "UnprovenOriginRelation_Kd: let c = func () -> (ref/i32 during e, ref/i32 during e) => (d, d)")]
+    [InlineData("var-two-i", SlotOverD + "    let c = func () -> (ref/i32 during e, ref/i32 during e) => (d, d2)\n    return c().0\n", "    var d2 = d\n    d = d2\n", "UnprovenOriginRelation_Kd: let c = func () -> (ref/i32 during e, ref/i32 during e) => (d, d2)")]
+    // What hangs on a variable that waits is solved with its value, in each case. Labels, blind: .84 / .83, .86 (f-1225dp).
+    [InlineData("hangs-v", LowAndCases + "    let r: I{k} = low<s/i32>(if c => a@move else => b@move, .Some(v@move), y)\n" + ReadsK, "    origin p.s outlives z0\n", "")]
+    [InlineData("hangs-i", LowAndCases + "    let r: I{k} = low<s/i32>(if c => a@move else => b@move, .Some(v@move), y)\n" + ReadsK, "", "UnprovenOriginRelation_Kd: let w: Option<ref/i32 during z0> = u")]
+    [InlineData("hangs-not-v", LowAndCases + "    let r: I{k} = low<s/i32>(a@move, .Some(v@move), y)\n" + ReadsK, "    origin p.s outlives z0\n", "")]
+    // A waiting variable's own bounds (mixed: nul's region gives nothing; above: `n outlives m`): p.s. Labels, blind: .86, .89 (1225-m-qo, -qv).
+    [InlineData("mixed-i", Takes + "func mix(e: C during m, v: Option<ref/i32 during m>) -> Option<ref/i32 during m>\n    return .None\nfunc nul() -> Option<ref/i32 during z> => .None\nfunc f(a: C{p}, b: C{q}, w: ref/i32, c: bool) -> i32\n    origin p.s outlives q.s\n    let r = mix(if c => a@move else => b@move, nul())\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m0: Option<ref/i32 during w> = r")]
+    [InlineData("above-i", Takes + "func low(e: C during m) -> Option<ref/i32 during n>\n    origin n outlives m\n    return .None\nfunc f(a: C{p}, b: C{q}, w: ref/i32, c: bool) -> i32\n    origin p.s outlives q.s\n    let r = low(if c => a@move else => b@move)\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m0: Option<ref/i32 during w> = r")]
+    // SPEC 15.6: t carries v0's Loan in every case. Labels, blind: .92 / .95 (1225-m-rv), .88 / .93 (1225ds).
+    [InlineData("loan-v", LendTwo + "    let n = t.n\n    _ = v0@move\n    return n\n", "", "")]
+    [InlineData("loan-i", LendTwo + "    _ = v0@move\n    return t.n\n", "", "ComparisonLoanConflict_Kd: _ = v0@move")]
+    [InlineData("loan-case-v", LendCase + "    let n = t.n\n    _ = v0@move\n    return n\n", "", "")]
+    [InlineData("loan-case-i", LendCase + "    _ = v0@move\n    return t.n\n", "", "ComparisonLoanConflict_Kd: _ = v0@move")]
+    public void ACallsRegionIsSolvedInEachCaseAlone(string form, string program, string given, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 }

@@ -202,6 +202,19 @@ public sealed partial class MirOriginsTest
         Assert.All(twins, x => Assert.Empty(Origins(MirBuildTest.Compile(source.Replace("#", $"    {x}\n", StringComparison.Ordinal) + Main))));
     }
 
+    // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"), 8.15.2: x0 is (a and b) where s is a borrow and b where not, so wy
+    // needs `y outlives b` in every case. meet-ref: a borrow of wy's own Origin at a gives `y outlives a` where s is a borrow. Labels, blind: .88, .90 / .90 (1225-m-rc).
+    [Theory]
+    [InlineData("meet-i", "", "    origin y outlives a\n", "UnprovenOriginRelation_Kd: let g: Option<ref/i32 during t> = .Some(wy)")]
+    [InlineData("meet-ref-v", ", wm: Option<s/(ref/i32 during y) during a>", "    origin y outlives b\n", "")]
+    [InlineData("meet-ref-i", ", wm: Option<s/(ref/i32 during y) during a>", "", "UnprovenOriginRelation_Kd: let g: Option<ref/i32 during t> = .Some(wy)")]
+    public void AMeetWithAnOperandWithoutACandidateIsTheOthers(string form, string input, string given, string records)
+    {
+        var program = "func pick<s2/U>(wa: s2/U during a0, wb: ref/i32 during b0) -> ref/i32 during x0\n    s2 is owner or ref\n    origin (a0 and b0) outlives x0\n    return $abort(\"no\")\nfunc f<s/T>(wa: s/i32 during a" + input + ", wb: ref/i32 during b, wy: ref/i32 during y) -> i32\n    s is owner or ref\n" +
+            given + "    let t = pick(wa@move, wb)\n" + CallOriginRelationTest.SomeWy + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // An operand that the premises prove `static` leaves the meet before the meet is judged (SPEC 15.2.2, 15.2.3; F's ruling 19): q has
     // `origin q outlives static`, so q equals `static`, (t and q) is t and (x.s and q) is x.s, and `= n` bounds that region (no meet on
     // the right), whose candidate then holds n. Read by `Owned` (j1 and D with keep), the use keep(u) is not proven: Binding's
