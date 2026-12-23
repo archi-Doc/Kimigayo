@@ -106,6 +106,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "func pairc2(b: uniq/(ref/i32 during o), a: uniq/(ref/i32 during o), c: uniq/(ref/i32 during k)) -> i32\n    origin k outlives o\n    return 0\n" +
         "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/(ref/i32 during x), q: uniq/(ref/i32 during y), r: uniq/(ref/i32 during w)) -> i32\n";
 
+    // PLAN G3122's callees: an Origin `q` invariant at two places, the first of which takes `x` by a clause (put), an input's premise (putw) or a clause through another
+    // Origin (putr); same relates the places alone. Their caller has two slots whose Origins are regions of its body, y and z, and one during o, e.
+    private const string Places = "func put(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q)) -> ()\n    origin p outlives q\n    s@follow = x\n" +
+        "func putw(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) -> () => s@follow = x\n" +
+        "func putr(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q), u: uniq/(ref/i32 during r)) -> ()\n    origin p outlives r\n    origin r outlives q\n    u@follow = x\n" +
+        "func same(s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q)) -> () => ()\n" +
+        "func putc<v/T>(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: Option<uniq/(v/T during q) during r>) -> ()\n    v is owner or ref\n    origin p outlives q\n    s@follow = x\n" +
+        "func each<F, A, B>(f: ref/F, a: A, b: B) -> ()\n    F is Callable<(A, B) -> ()>\n    f(a@move, b@move)\n" +
+        "func caller(b: ref/i32, o: ref/i32) -> ref/i32 during o\n    var y = o\n    var z = o\n    var e: ref/i32 during o = o\n";
+
+    // A second caller, whose second place stands only where v is ref, and there n1 and n2 prove `a == c`.
+    private const string Cased = "    return o\nfunc cased<v/T>(b: ref/i32, y: uniq/(ref/i32 during a), y2: Option<uniq/(v/T during c) during r>, n1: Option<v/(ref/i32 during a) during c>, " +
+        "n2: Option<v/(ref/i32 during c) during a>) -> ()\n    v is owner or ref";
+
     // PLAN G1078 (SPEC 8.6.1, 8.6.4): pairk's and pairc's shapes as a requirement of a generic Contract, which a caller bound twice
     // reaches as one declaration under two candidates; its `n: i32` selects Swap<i32>'s, the other is rejected after its evidence.
     private const string SwapK = "contract Swap<X>\n    func sw(a: uniq/(ref/i32 during o), b: uniq/(ref/(ref/i32 during k) during o), v: X) -> ()\n\n" +
@@ -950,49 +964,77 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.1, 15.6.4 step 3, 23.1.2 (R7-O1 b1; G1128 R1.3 (i), G147 rulings 22 and 23 with the Middle's word of 2026-11-21): the
-    // fresh Origin's `==` is the one record, at the second input, relating the input that fixed it. That input's well-formedness bounds
-    // its per-call Origin by `o` in the call's solve (G1115), so it holds for every value of `o`, and it reads `o`, whose failed equality
-    // the solve publishes: it rests on that record (rule W; Q13, the dependent record pinned on 2026-11-19 removed).
+    // fresh Origin's `==` is the record, at the second input, relating the input that fixed it. That input's well-formedness reads `o` at
+    // its fixed partners (DECISIONS R7-M617, amending BU-241) and repeats nothing: o's value bounds the input's own Origin as any bound does
+    // (15.3.6; PLAN G3104).
     [Fact]
     public void AFreshEqualityRelatesTheInputThatFixedIt()
     {
         var source = Fresh + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        var unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
+        Assert.Equal([(unproven, "q", "requires y == x, which is not proven")], errors.Select(x => (x.Code, Text(source, x.Span), x.Label)));
+        var error = errors[0];
         Assert.Equal("==", error.Reason![0].Value);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "q", "requires y == x, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
         var related = Assert.Single(error.Related!);
         Assert.Equal(("relation", "p"), (related.Role, Text(source, related.Span)));
     }
 
-    // SPEC 15.3.6, 15.6.1, 23.1.2 (G1128 R1.3 (i); G147 rulings 22, 23, 26; DECISIONS Q13 rule W): an Origin invariant at two inputs whose
-    // fixed partners are not proven equal is one record, the partners' `==`. The solve holds its representative, runs its fixed point
-    // again over the other variables and publishes the failure (OriginInference.Marked), so every clause and input premise of the call
-    // that reads it, or a variable the solve formed from it, rests on that record in either argument order: o-inv's `y` and pairk's inner
-    // `w outlives o` (whatever `o` is), pairc's clause `k outlives o` (rule W: it reads `o` directly). A failure independent of `o` stays
-    // (pairw's `z outlives u`). Valid controls: `origin b outlives a`, and a construction whose partners are equal. The same holds at a
-    // requirement that a group offers as two candidates (SwapK, SwapC; PLAN G1078): each candidate's solve state is its own, so the
-    // rejected candidate's solve leaves the winner's published failure in place, whichever candidate is tried last (fail-before: the
-    // winner tried first gave 2 and 3 records).
+    // SPEC 15.3.6, 15.6.1, 23.1.2 (G1128 R1.3 (i); G147 rulings 22, 23, 26; DECISIONS Q13, BU-241 as R7-M617 amends it): an Origin
+    // invariant at two inputs whose fixed partners are not proven equal gives the partners' `==`. The solve holds its representative,
+    // runs its fixed point again over the other variables and publishes the failure (OriginInference.Marked); each clause and input
+    // premise of the call that reads it reads its fixed partners in its place, never the stand-in, in either argument order. An input's
+    // Origin that o bounds is shortened by it as by any bound (15.3.6; PLAN G3104), so the input's premise repeats the failed equality at
+    // no input; pairc's `w outlives x` beside `origin w outlives y`, a clause over o, still does (a dependent record, Q13; PLAN's class-4
+    // row). One that fails at the partners whatever the equality, pairc's clause `k outlives o` without a
+    // premise on w (`w outlives x`, `w outlives y`), is an independent failure (SPEC 23.1.2), reported; so is pairw's `z outlives u`.
+    // Valid controls: `origin b outlives a`, and a construction whose partners are equal. The same holds at a requirement that a group
+    // offers as two candidates (SwapK, SwapC; PLAN G1078): each candidate's solve state is its own, so the rejected candidate's solve
+    // leaves the winner's published failure in place, whichever candidate is tried last.
     [Theory]
     [InlineData(InvO + "    invo(x, y)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(InvO + "    origin b outlives a\n    invo(x, y)\n", "clean")]
     [InlineData("func inv3o(x: uniq/(ref/i32 during o), z: uniq/(ref/i32 during o)) -> () => ()\nfunc h(x: uniq/(ref/i32 during a), z: uniq/(ref/i32 during b)) -> ()\n    inv3o(x, z)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(PairK + "    pairk(p, q)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(PairK + "    pairk2(q, p)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(PairC + "    return pairc(p, q, r)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(PairC + "    return pairc2(q, p, r)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(PairC + "    origin w outlives y\n    return pairc(p, q, r)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(PairC + "    origin w outlives y\n    return pairc2(q, p, r)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(PairC + "    return pairc(p, q, r)\n", "3*UnprovenOriginRelation_Kd")]
+    [InlineData(PairC + "    return pairc2(q, p, r)\n", "3*UnprovenOriginRelation_Kd")]
+    [InlineData(PairC + "    origin w outlives y\n    return pairc(p, q, r)\n", "2*UnprovenOriginRelation_Kd")]
+    [InlineData(PairC + "    origin w outlives y\n    return pairc2(q, p, r)\n", "2*UnprovenOriginRelation_Kd")]
     [InlineData(PairW + "    pairw(p, q@move, s, t)\n", "2*UnprovenOriginRelation_Kd")]
     [InlineData(PairW + "    pairw2(q@move, p, s, t)\n", "2*UnprovenOriginRelation_Kd")]
     [InlineData(PairW + "    origin z outlives u\n    pairw(p, q@move, s, t)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(EnumTwo + "    origin x == y\n    let e = E.Two(p, q, w)\n    return 0\n", "clean")]
     [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    T.sw(p, q, n)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(SwapK + "    T is Swap<i64>\n    T is Swap<i32>\n    T.sw(p, q, n)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(SwapC + "    T is Swap<i32>\n    T is Swap<i64>\n    T.sw(p, q, r, n)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(SwapC + "    T is Swap<i32>\n    T is Swap<i64>\n    T.sw(p, q, r, n)\n", "3*UnprovenOriginRelation_Kd")]
     [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    origin x == y\n    origin w outlives x\n    T.sw(p, q, n)\n", "clean")]
     public void AFailedEqualityIsTheRecordItsReadersRestOn(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
+    // SPEC 15.6.1, 15.6.5, 23.1.2 (PLAN G3122): an equality with a region of the body at an end is no failed one at the call: it bounds the region, A5 judges it with every
+    // bound recorded and accepts it here, so the call owes its clauses and premises, over either place. Taken as failed, they were dropped with no record, and safe code
+    // read a freed value (O0 and O2). In a comparison it is the located limit that a region's row has there (PLAN G1100), in either order, never an unproven contract. Nor is one
+    // that is proven in the cases that have its place (Cased; SPEC 8.15.2): it leaves no record, so the clause is asked.
+    [Theory]
+    [InlineData("    put(b, y@uniq, z@uniq)\n    return y\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(b, y@uniq, z@uniq)\n    return z\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(b, y@uniq, z@uniq)\n    return o\n", "clean")]
+    [InlineData("    put(o, y@uniq, z@uniq)\n    return y\n", "clean")]
+    [InlineData("    putw(b, y@uniq, z@uniq, .None)\n    return y\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    putw(o, y@uniq, z@uniq, .None)\n    return y\n", "clean")]
+    [InlineData("    var u = o\n    putr(b, y@uniq, z@uniq, u@uniq)\n    return u\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    var u = o\n    putr(o, y@uniq, z@uniq, u@uniq)\n    return u\n", "clean")]
+    [InlineData("    put(b, e@uniq, z@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(b, z@uniq, e@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(o, z@uniq, e@uniq)\n    return z\n", "clean")]
+    [InlineData("    each(same@ref, e@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData("    each(same@ref, z@uniq, e@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData("    each(same@ref, y@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData(Cased + "\n    putc(b, y, y2@move)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(Cased + "\n    origin b outlives a\n    putc(b, y, y2@move)\n", "clean")]
+    public void AnEqualityThatARegionTakesIsNoFailure(string call, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Places + call));
 
     // SPEC 10.8 (as revised; the owner's O-450 (a), O-451 (a)), 15.3.5, 15.3.6 (G1128): a slot's Origins are variables of the call's one
     // solve, each bounded by every binding at its composed polarity, so a slot bound at contravariant positions takes 15.3.6's lower
@@ -1184,8 +1226,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal([nameof(DiagnosticCode.AmbiguousBinding_Kd), nameof(DiagnosticCode.AmbiguousBinding_Kd)], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
     }
 
-    // SPEC 23.3: the console, the language server and JSON carry the call relation with its related location (Fresh's one record, its
-    // `==`: AFreshEqualityRelatesTheInputThatFixedIt).
+    // SPEC 23.3: the console, the language server and JSON carry the call relation with its related location (Fresh's record relating
+    // the input, its `==`: AFreshEqualityRelatesTheInputThatFixedIt).
     [Theory]
     [InlineData(Clause, "relation", "origin a outlives static")]
     [InlineData(Fresh, "relation", "p")]
@@ -1381,10 +1423,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n    origin e outlives a\n")).Diagnostics);
     }
 
-    // SPEC 15.3.6, 15.6.4, 23.1.2 (rule W; PLAN G2094): a is fixed to c and to d at invariant inputs, so `d == c` fails, and `a outlives b`
-    // at `null` reads a, the failed equality's variable: at a pair layer as at a plain one, the call reports x's outlives and the equality,
-    // one record each at its place, and nothing that rests on them, since the premise walk keeps the pattern's Origins at a pair
-    // application (WellFormedPremise's contract, which the solve's Marked fact reads).
+    // SPEC 15.3.6, 15.6.4, 23.1.2 (PLAN G2094; DECISIONS Q13, BU-241 as R7-M617 amends it): a is fixed to c and to d at invariant
+    // inputs, so `d == c` fails, and `a outlives b` at `null` reads a, the failed equality's variable, at its fixed partners: at a pair
+    // layer as at a plain one, the call reports x's outlives and the equality at their places and, at `null`, `c outlives b` and
+    // `d outlives b`, which fail whatever the equality (independent, SPEC 23.1.2), since the premise walk keeps the pattern's Origins at a pair application
+    // (WellFormedPremise's contract).
     [Theory]
     [InlineData(PairRaw, "null")]
     [InlineData(PairRaw, "if q > 0 => null else => null")]
@@ -1398,14 +1441,16 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
             $"    var q = 1\n    return k(x@move, m1@move, m2@move, q@uniq, {argument}, y)\n" + Main;
         var source = Source(string.Empty);
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "x@move"), (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "m2@move")], errors.Select(x => (x.Code, Text(source, x.Span))));
+        var unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
+        Assert.Equal([(unproven, "x@move"), (unproven, "m2@move"), (unproven, argument), (unproven, argument)], errors.Select(x => (x.Code, Text(source, x.Span))));
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin c == a\n    origin a outlives b\n")).Diagnostics);
     }
 
-    // SPEC 10.1 step 5, 15.6.4, 23.1.2 (rule W; PLAN G2106): v.a is fixed to c and to d at invariant inputs, so `c == d` fails at m2, and
-    // P's clause `v.a outlives v.b` at q reads v.a, the failed equality's variable: the call reports the equality alone, since a clause
-    // premise states its ends in the callee pattern's terms, as a layer's does (WellFormedPremise's contract, which the solve's Marked
-    // fact reads). Before, the clause's ends were the Type's at the use (c), and the call also reported q's record, which rests on it.
+    // SPEC 10.1 step 5, 15.6.4, 23.1.2 (PLAN G2106; DECISIONS Q13, BU-241 as R7-M617 amends it): v.a is fixed to c and to d at
+    // invariant inputs, so `c == d` fails at m2, and P's clause `v.a outlives v.b` at q reads v.a, the failed equality's variable, at
+    // its fixed partners, since a clause premise states its ends in the callee pattern's terms, as a layer's does (WellFormedPremise's
+    // contract). v.a's value c bounds v.b, so v.b is `c and q.b` (15.3.6; PLAN G3104): the call reports the equality and, at q,
+    // `d outlives (c and q.b)`, half of it again (a dependent record, Q13): with `c == d` stated alone the program is valid.
     [Fact]
     public void AClausePremiseOverAFailedEqualityRestsOnIt()
     {
@@ -1417,8 +1462,16 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
             "    return k(q@move, m1@move, m2@move, y)\n" + Main;
         var source = Source("    origin w.a outlives c\n    origin w.a outlives d\n");
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "m2@move")], errors.Select(x => (x.Code, Text(source, x.Span))));
+        var unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
+        Assert.Equal([(unproven, "q@move"), (unproven, "m2@move")], errors.Select(x => (x.Code, Text(source, x.Span))));
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin w.a outlives c\n    origin c outlives w.b\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin w.a outlives c\n    origin w.a outlives d\n")).Diagnostics);
+
+        // v.b fixed at w.b by an exclusive input, no meet: `c outlives w.b` and `d outlives w.b` fail whatever the equality (independent).
+        string Fixed(string clauses) => Source(clauses).Replace("y: ref/i32 during v.b", "y: uniq/(ref/i32 during v.b)").Replace("y: ref/i32 during w.b", "y: uniq/(ref/i32 during w.b)").Replace(", y)\n", ", y@move)\n");
+        source = Fixed("    origin w.a outlives c\n    origin w.a outlives d\n");
+        Assert.Equal([(unproven, "q@move"), (unproven, "q@move"), (unproven, "m2@move")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Fixed("    origin c == d\n    origin w.a outlives c\n    origin c outlives w.b\n")).Diagnostics);
     }
 
     // SPEC 15.6.4 step 3 (PLAN G2094): at a recursive call V := `ref/i32 during c` (the caller's c) and the callee's c := the caller's d
