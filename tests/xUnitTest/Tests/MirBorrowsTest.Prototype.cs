@@ -1083,7 +1083,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.2, 15.6.3, 15.6.7, 4.7.4 (prototype round 10: the rule designs' 38j–38k, 39g–39k, 40c–40h, 41c–41q, 42c and the design
     // reviews' 100c–127b): a reservation's route meets a write through an alias or another name, a Borrow past a shared or objref Deref keeps
     // only the Loans from that layer on, a pair layer is a borrow Deref only in its uniq view, a selection lends its receiver while the index is
-    // evaluated, and a self-referential holder conflicts where it is borrowed, moved, stored or replaced.
+    // evaluated, and a self-referential holder conflicts where it is borrowed, moved, stored or replaced, not where the shared reference stored
+    // in it is read through (c127). Rule R (PLAN G3008; 15.6 Live): c126's holder, which has the candidate, is not used after the guard: p's
+    // Type has the Loan on holder.a alone.
     [Fact]
     public void TheRuleDesignCasesKeepTheirVerdicts()
         => Assert.Equal(
@@ -1092,8 +1094,8 @@ public sealed partial class MirBorrowsTest
                 "c41g: x = 5", "c41i: split(x@uniq, s.r@follow@ref) CallActivationConflict_Kd", "c41k: s.p = t2@uniq", "c41m: item.count = 5",
                 "c41n: s.n = 5", "c41p: x = 5", "c42c: u", "c100c: r", "c105: x = 5",
                 "c106: Kimi.Intrinsics.exchange(cur@uniq, with: b) CallReservationConflict_Kd", "c112: reset(values@uniq) CallActivationConflict_Kd",
-                "c120: r@follow@uniq", "c122: stashT(h@uniq, r@follow@uniq) CallActivationConflict_Kd", "c124: r@follow@uniq", "c126: let d",
-                "c127: s.n = 5", "c127: s.r@follow"
+                "c120: r@follow@uniq", "c122: stashT(h@uniq, r@follow@uniq) CallActivationConflict_Kd", "c124: r@follow@uniq",
+                "c127: s.n = 5",
             ],
             Problems("""
                 func gS(a: uniq/S, b: ref/i32) => ()

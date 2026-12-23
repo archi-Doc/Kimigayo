@@ -12,38 +12,31 @@ namespace XunitTest;
 /// contract's rows; and a call whose receiver is by case acquires its callee in each view as the view's case admits (PLAN G13).</summary>
 public sealed partial class MirBorrowsTest
 {
-    // SPEC 15.8.2, 7.7.2: an Exclusive call may retain an argument in its `var` bindings and in what its captured exclusive references
-    // refer to, never in a `let` binding itself. The four forms of the difference ledger (exchangeBad, blockBad, holderBad, holderMovedBad),
-    // a captured parameter (slotBad, slotMovedBad), an unwritten `var` binding (varBad), SPEC 15.8.2's `update` with its commented line
-    // (updateBad) and a Closure called through a reference (refStoreBad, refExchangeBad, refTwiceBad: the receiver read through one
-    // Semantics layer) keep the argument's Loan in the environment, as a direct call storing a captured value through a captured exclusive
-    // referent keeps that value's Loan in the referent (directStoreBad, directStoreTypedBad: PLAN G269's class B), where the dev MIR
-    // accepted them all; a store past a captured exclusive reference also stores the receiver's own content (rule G's self-store, OQ-F7-3
-    // (a)), so the read of `holder` or `slot` after the call errs. That read, `holder@follow` or `slot@follow`, carries what it reaches,
-    // the capture's exclusive Loan on holder or slot itself included (SPEC 15.6: a read through a reference carries the Loans of what it
-    // reaches), with what that local carries (slot's shared Loan on long), and the result it is returned in holds them whatever its Type
-    // (15.6 Holders; the value-flow rule H), so it also outlives their storage (`var holder`, `var slot`, `let long`: records added on
-    // rejected programs under DECISIONS Q13 rule W). blockBad's captured `let start` is written `during r`: unwritten, its slot is its
+    // SPEC 15.8.2, 15.6.4 (rule R, PLAN G3008): an argument that enters a Closure's call at an Origin of the environment is kept there, whatever
+    // the body does with it, and a local's region is one with its candidate in a nested body. The four forms of the difference ledger
+    // (exchangeBad, blockBad, holderBad, holderMovedBad), a captured parameter (slotBad, slotMovedBad), a captured local whose region is
+    // the parameter's `x`, by a `let` binding (letBad), an unwritten `var` binding (varBad) and SPEC 15.8.2's `update` with `value` written
+    // `during x` (updateNamedBad) or with its commented line (updateBad), and a Closure called through a reference (refStoreBad,
+    // refExchangeBad, refTwiceBad: the receiver read through one Semantics layer) keep the argument's Loan in the environment, as a direct
+    // call storing a captured value through a captured exclusive referent keeps that value's Loan in the referent (directStoreBad,
+    // directStoreTypedBad: PLAN G269's class B), where the dev MIR accepted them all. The capture's own exclusive Loan on holder or slot
+    // stands at the Origin of the capture's layer, and the Closure is not used after, so the read of `holder` or `slot` after the call is
+    // valid, and the i32 it gives carries no Loan. blockBad's captured `let start` is written `during r`: unwritten, its slot is its
     // own region (PLAN G492-a (ii)), fixed in the Closure body, whose store is then Unknown before any Loan is followed
     // (InputDependentValueCallTest.AFixedInputIsNoPerCallInput).
     // A Closure captured into another Closure is read as its body sees it too (nestedVarStoreBad: the `var` local's own Type names the
     // Origins its initializer infers, so its store into `last` was lost on the dev MIR and at 5c5d47ff2; BU's review B1).
-    // A `let` binding (letOk, updateOk), a read before the write (exchangeOk), a referent no later use reads (directStoreOk,
-    // directStoreTypedOk) and a Closure no later use reads (setOk, nestedVarStoreOk) are valid: the
-    // Closure holds its environment's parts, so W stops at a holder whose parts no call may write past (with an opaque Closure W reached E
-    // through `state`'s Φ_E and setOk and exchangeOk erred).
+    // SPEC 15.8.2's `update` (updateOk: copyOut's `value` has an Origin of the call), a read before the write (exchangeOk), a referent no
+    // later use reads (directStoreOk, directStoreTypedOk) and a Closure no later use reads (setOk, nestedVarStoreOk) are valid: an
+    // environment's Origins are the Closure's own, and `during x` only bounds them, so no Loan reaches x itself.
     [Fact]
     public void AClosureCallStoresIntoItsReceiver()
         => Assert.Equal(
-            ["exchangeBad: z@follow = 42", "blockBad: let y: i32 = 5", "holderBad: z@follow = 42", "holderBad: holder@follow",
-                "holderBad: var holder: ref/i32 during x = x", "holderMovedBad: z@follow = 42", "holderMovedBad: holder@follow",
-                "holderMovedBad: var holder: ref/i32 during x = x", "slotBad: z@follow = 42", "slotMovedBad: z@follow = 42",
-                "varBad: z@follow = 42", "updateBad: z@follow = 43", "refStoreBad: z@follow = 42", "refStoreBad: holder@follow",
-                "refStoreBad: var holder: ref/i32 during x = x", "refExchangeBad: z@follow = 42", "refTwiceBad: z@follow = 42",
-                "refTwiceBad: holder@follow", "refTwiceBad: var holder: ref/i32 during x = x",
-                "directStoreBad: let short = 2", "directStoreBad: slot@follow", "directStoreBad: var slot = long@ref",
-                "directStoreBad: let long = 1", "directStoreTypedBad: let short = 2", "directStoreTypedBad: slot@follow",
-                "directStoreTypedBad: var slot = long@ref", "directStoreTypedBad: let long = 1", "nestedVarStoreBad: z@follow = 42"],
+            ["exchangeBad: z@follow = 42", "blockBad: let y: i32 = 5", "holderBad: z@follow = 42", "holderMovedBad: z@follow = 42",
+                "slotBad: z@follow = 42", "slotMovedBad: z@follow = 42", "letBad: z@follow = 42", "varBad: z@follow = 42",
+                "updateNamedBad: z@follow = 42", "updateBad: z@follow = 42", "updateBad: z@follow = 43", "refStoreBad: z@follow = 42",
+                "refExchangeBad: z@follow = 42", "refTwiceBad: z@follow = 42", "directStoreBad: let short = 2",
+                "directStoreTypedBad: let short = 2", "nestedVarStoreBad: z@follow = 42"],
             Problems("""
                 func exchangeBad(z: uniq/i32, x: ref/i32) -> i32
                     origin z outlives x
@@ -115,7 +108,7 @@ public sealed partial class MirBorrowsTest
                     store@move(z@follow@ref)
                     z@follow = 42
                     return 0
-                func letOk(z: uniq/i32, x: ref/i32, w: uniq/i32) -> i32
+                func letBad(z: uniq/i32, x: ref/i32, w: uniq/i32) -> i32
                     origin z outlives x
                     let r: ref/i32 during x = x
                     var c = func [r, w] (v: ref/i32 during x) -> i32
@@ -141,6 +134,16 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return 0
                 func updateOk(z: uniq/i32, x: ref/i32, out: uniq/i32)
+                    origin z outlives x
+                    var copyOut = func [x, out] (value: ref/i32) => out@follow = value@follow + x@follow
+                    copyOut(z@follow@ref)
+                    z@follow = 42
+                    copyOut(x)
+                    var last: ref/i32 during x = x
+                    var remember = func [var last] (value: ref/i32 during x) => last = value
+                    remember(z@follow@ref)
+                    remember(x)
+                func updateNamedBad(z: uniq/i32, x: ref/i32, out: uniq/i32)
                     origin z outlives x
                     let first: ref/i32 during x = x
                     var copyOut = func [first, out] (value: ref/i32 during x) => out@follow = value@follow + first@follow
@@ -751,49 +754,21 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(Kimi.Compiler.Parsing.SemanticsKind.Ref, shared.TypeOf(call.Operand.Place)!.Semantics);
     }
 
-    // Rule G's self-store reaches a Closure receiver as a method's `self` (OQ-F7-3 (a); DECISIONS R4-M148): a call through a receiver whose
-    // content is exclusively borrowed storage stores that content, the capture's own Loan, past it, so a read of the captured binding after
-    // the call errs (holderReadBad, by SPEC 15.6.4's per-argument letter; PLAN G148 (2)'s GXS would recover it; the read, returned, also
-    // outlives holder's storage: the value-flow rule H, a record added under DECISIONS Q13 rule W), also where the stored part
-    // is abstract and so may be an exclusive reference (R4-M147's Q1 (a)): in every case view (selfPair, selfPairChild), as for the method
-    // analog (methodAbstract, unchanged), and beside the argument's true store into the environment (pairStoreBad, pairCellBad: `v@follow
-    // = x` in the uniq view) and the argument's store into the environment given one kind for every holder W reaches, E past the written
-    // capture included (pairStoreRead, pairCellRead: PLAN G276, WK), with the receiver's Content rows. A concrete referent with no
-    // Loan-capable part stores nothing (selfScalarOk, selfAbstractOk read `slot` itself). The pair rows' `v@follow = x` conflicts in the
-    // uniq view (2), lost when a `var` pair local's slot became a region (PLAN G758, the owner's O-174 (a)), are back: a Closure's
-    // retention reads an enclosing local region as its solved value (PLAN G492-a (ii), N6), so the Exclusive call keeps child, a Reborrow
-    // of v's referent, in f's own local holder (SPEC 15.8.2). In the *Bad rows and t3letrefBad (a `let` holder of `slot@uniq`) the holder
-    // is used after `v@follow = x`, an independent failure (23.1.2); so in t6, whose Closure writes past the local holder into the caller's
-    // storage, which the body does not own (15.6), though its holder's last use precedes it. In the *Read twins (the corpus's
-    // A3-closure-ok) and t3letref the record rests on rule G's letter, as the holder's records above do: the storage past the holder keeps
-    // the capture's Loan (SPEC 15.6.4's per-argument letter), which reaches what the holder keeps (15.6), so child's Loan stays live; PLAN
-    // G148 (2) (GXS) with E's record past a holder (its G492-a (ii) amendment) removes them together. At the Closure's store in each pair
-    // row, the call's input `y` stored into the captured reference's referent, A5 proves the store (R7-O2 A1+A2, 9cbad046b, which removed
-    // dev's `UnprovenOriginRelation_Kd` there in all seven: pairStoreBad, pairStoreRead, pairCellBad, pairCellRead, t3letref, t3letrefBad,
-    // t6; R7-O2 O2-N, C1): y's Origin is the pair Origin s, one for every s/T in its scope (SPEC 8.1.1), and slot's carried region reads
-    // as its candidate s (the owner's O-443 (a)). ViewProblems lists Loan codes and Unsupported_Kd only, so that record was never listed
-    // here. The *Read twins (pairStoreRead is the corpus's A3-closure-ok) and t3letref are therefore valid, rejected only by these limit
-    // records; the *Bad rows, t3letrefBad and t6 stay invalid by their listed records (the holder used after `v@follow = x`; t6's write
-    // into the caller's storage). pairCellOk (pairCellBad without `v@follow = x` and the later read) and pairCellKeep (with the read) are
-    // valid (SPEC 15.8.2, 15.6.4, 8.15.2): nothing writes `v` after the call. Their records at the captured `cell` are PLAN G148 (2)'s
-    // false records. A Closure Type's key holds the view's cases of every binder (PLAN G1514), so `set`'s write Types are read in each
-    // view, as pairCellBad's `cell.item@follow` and `v@follow = x` need.
+    // SPEC 15.6, 15.6.4, 15.8.2 (rule R, PLAN G3008; superseding rule G's self-store, OQ-F7-3 (a), DECISIONS R4-M148): a call through a receiver
+    // whose content is exclusively borrowed storage brings nothing past it but what an argument brings. The capture's own Loan stands at the
+    // Origin of the capture's layer, which the captured local's Type does not name, so a read of that local once the Closure is dead is
+    // valid: a concrete referent (holderReadOk, whose call stores only x's own borrow), an abstract one in every case view (selfPair,
+    // selfPairChild, pairCellOk, pairCellKeep) and the method analog (methodAbstract); selfScalarOk and selfAbstractOk read `slot` itself.
+    // The argument `child`, a Reborrow of v's referent, enters at the pair Origin s, which slot's region has as its candidate, so the local
+    // that the Closure writes keeps its Loan, and `v@follow = x` errs in the uniq view (2) where that local is used after it (pairStoreBad,
+    // pairCellBad, t3letrefBad over a `let` holder of `slot@uniq`), and in t6, whose Closure writes into the caller's storage: there s is
+    // a fixed Origin of the body, live to its end. In the *Read twins (pairStoreRead is the corpus's A3-closure-ok) and t3letref the local's
+    // last use comes before the write, so they are valid. A Closure Type's key holds the view's cases of every binder (PLAN G1514), so
+    // `set`'s write Types are read in each view, as pairCellBad's `v@follow = x` needs.
     [Fact]
     public void RuleGsSelfStoreReachesAClosureReceiver()
         => Assert.Equal(
-            ["holderReadBad: holder@follow 1", "holderReadBad: var holder: ref/i32 during x = x 1", "methodAbstract: slot 1",
-                "methodAbstract: var slot = other 1",
-                "pairCellBad: cell.item@follow 3", "pairCellBad: v@follow = x 2", "pairCellBad: var cell = Cell2c3.init(item: other@move) 3",
-                "pairCellKeep: cell.item@follow 3", "pairCellKeep: var cell = Cell2c3.init(item: other@move) 3",
-                "pairCellOk: var cell = Cell2c3.init(item: other@move) 3",
-                "pairCellRead: cell.item@follow 3", "pairCellRead: v@follow = x 2", "pairCellRead: var cell = Cell2c3.init(item: other@move) 3",
-                "pairStoreBad: slot@follow 3", "pairStoreBad: v@follow = x 2", "pairStoreBad: var slot = other@move 3",
-                "pairStoreRead: slot@follow 3", "pairStoreRead: v@follow = x 2", "pairStoreRead: var slot = other@move 3",
-                "selfPair: slot@follow 3", "selfPair: var slot = other@move 3",
-                "selfPairChild: slot@follow 3", "selfPairChild: var slot = other@move 3",
-                "t3letref: slot@follow 3", "t3letref: v@follow = x 2", "t3letref: var slot = other@move 3",
-                "t3letrefBad: slot@follow 3", "t3letrefBad: v@follow = x 2", "t3letrefBad: var slot = other@move 3",
-                "t6: slot@follow 3", "t6: v@follow = x 2", "t6: var slot = other 3"],
+            ["pairCellBad: v@follow = x 2", "pairStoreBad: v@follow = x 2", "t3letrefBad: v@follow = x 2", "t6: v@follow = x 2"],
             ViewProblems("""
                 struct Cell2c3<T>
                     public var item: T
@@ -802,7 +777,7 @@ public sealed partial class MirBorrowsTest
                     var slot: uniq/T during a
                     public init(slot: uniq/T during a) => self.slot = slot
                     public func set(self: uniq/Self) => ()
-                func holderReadBad(z: uniq/i32, x: ref/i32) -> i32
+                func holderReadOk(z: uniq/i32, x: ref/i32) -> i32
                     origin z outlives x
                     var holder: ref/i32 during x = x
                     var store = func [holder@uniq] (b: ref/i32 during x) -> i32
