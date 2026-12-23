@@ -690,11 +690,13 @@ public sealed partial class MirBorrowsTest
             "func g(s: ref/W<KK{u}>{t}, m: ref/i32 during w, y: uniq/i32 during v) -> i32\n    origin u.a == v\n    origin t.b == w\n    origin v outlives static\n" +
             "    var r: ref/i32 during w = m\n    via(s, r@uniq, y@follow@ref)\n    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
 
-    // SPEC 15.6.2, 15.6.4 (design-t 14.3): a written storage keeps its argument at one level. set may write only its rc handle and the
-    // payload by value, so the T behind the payload's `uniq/T during a` keeps nothing of child (refE-v); a fresh `rc/T` that set may
-    // store holds child, so *x keeps v's Loan (rcT-i, G993).
+    // Rule R (SPEC 15.6, 15.6.4; DECISIONS Q34): the Origins of set's signature reach one another, and `a`, which f's `ka` has too, and T
+    // stand behind `uniq/` first, so the child's Loan stays, also where E stands behind `ref/` (refE-v). That set could write only its rc
+    // handle and the payload by value (design-t 14.3) is not asked; a fresh `rc/T` that set may store would hold child (rcT-i, G993). A
+    // callable that takes `uniq/i32` at an Origin of each call takes nothing (refE-call-v).
     [Theory]
-    [InlineData("struct Bx<U>\n    public var item: U\nfunc f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, ref/E during u) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc g<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, ref/(uniq/i32 during o) during u) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ka, ku, set@move)\n", "")] // refE-v
+    [InlineData("struct Bx<U>\n    public var item: U\nfunc f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, ref/E during u) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc g<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, ref/(uniq/i32 during o) during u) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ka, ku, set@move)\n", "ComparisonLoanConflict_Kd v@follow = 5")] // refE-v
+    [InlineData("struct Bx<U>\n    public var item: U\nfunc f<T>(x: uniq/T, y: uniq/i32, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, uniq/i32) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc g<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, uniq/i32) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 = v\n    f<T>(s@uniq, child@move, ka, ku, set@move)\n", "")] // refE-call-v
     [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/T) during u, E) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc g<T>(value: uniq/i32 during o, other: T, ku: ref/i32 during u, set: (uniq/(rc/T) during u, uniq/i32 during o) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ku, set@move)\n", "ComparisonLoanConflict_Kd v@follow = 5")] // rcT-i
     public void AWrittenStorageKeepsItsArgumentAtOneLevel(string head, string expected)
         => Assert.Equal(expected, Records($"{head}    v@follow = 5\npublic func main() => ()\n"));
@@ -755,14 +757,15 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(OpaqueLender(declarations, arguments, "let v = see(r@ref)\n    y = [1]\n    return v")));
     }
 
-    // SPEC 15.6.2, 15.6.3 (the guards of PLAN G2620): a shared layer lends no `uniq/T` (`k-ru`), also to a pair place whose one borrow case is
-    // exclusive (`c6-arr`); in `k-org` the Origin of f's result, unrelated to y's, stops it. r borrows z alone, and y's write is valid.
+    // Rule R (SPEC 15.6.4; DECISIONS Q34): y's borrow and z's enter the call at one Origin, q, which f's result has, so r carries both
+    // Loans; that a shared layer lends no `uniq/T` (`k-ru`), also to a pair place whose one borrow case is exclusive (`c6-arr`; PLAN G2620),
+    // is not asked. In `k-org`, the way out, y's borrow has an Origin of its own, unrelated to the result's: r borrows z alone.
     [Theory]
-    [InlineData("func idu<T>(x: uniq/T during p) -> uniq/T during p => x@move\nfunc g<T, C>(c: ref/T during q, o: uniq/T during q, f: (uniq/T during q) -> C) -> C => f(o)\n", "y[0]@ref, z[0]@uniq, idu<i32>")] // k-ru
-    [InlineData("func idu<T>(x: uniq/T during p) -> uniq/T during p => x@move\nfunc g<s/T, C>(c: ref/Array<i32> during q, m: s/T, b: s/i32 during q, f: (s/i32 during q) -> C) -> C\n    s is owner or uniq\n    return f(b@move)\n", "y@ref, m@uniq, z[0]@uniq, idu<i32>")] // c6-arr
-    [InlineData("func g<T, C>(c: uniq/T during w, o: ref/T during q, f: (ref/T during q) -> C) -> C => f(o)\n", "y[0]@uniq, z[0]@ref, idt<i32>")] // k-org
-    public void ABorrowOfAnOpaqueReferentLendsNoOtherBorrow(string declarations, string arguments)
-        => Assert.Equal(string.Empty, Records(OpaqueLender(declarations, arguments, "y = [1]\n    return see(r@ref)")));
+    [InlineData("func idu<T>(x: uniq/T during p) -> uniq/T during p => x@move\nfunc g<T, C>(c: ref/T during q, o: uniq/T during q, f: (uniq/T during q) -> C) -> C => f(o)\n", "y[0]@ref, z[0]@uniq, idu<i32>", "ComparisonLoanConflict_Kd y = [1]")] // k-ru
+    [InlineData("func idu<T>(x: uniq/T during p) -> uniq/T during p => x@move\nfunc g<s/T, C>(c: ref/Array<i32> during q, m: s/T, b: s/i32 during q, f: (s/i32 during q) -> C) -> C\n    s is owner or uniq\n    return f(b@move)\n", "y@ref, m@uniq, z[0]@uniq, idu<i32>", "ComparisonLoanConflict_Kd y = [1]")] // c6-arr
+    [InlineData("func g<T, C>(c: uniq/T during w, o: ref/T during q, f: (ref/T during q) -> C) -> C => f(o)\n", "y[0]@uniq, z[0]@ref, idt<i32>", "")] // k-org
+    public void ABorrowOfAnOpaqueReferentLendsNoOtherBorrow(string declarations, string arguments, string expected)
+        => Assert.Equal(expected, Records(OpaqueLender(declarations, arguments, "y = [1]\n    return see(r@ref)")));
 
     // SPEC 15.6.4 ("The same holds for direct calls, ... and for calls that the callee's body may make through a callable the call hands
     // it"), design-t 5.3 (3) as M's ruling reads it: a handle place (`rc`, `arc`, `obj`) meets a composed value by its own Type only, since a
@@ -877,8 +880,8 @@ public sealed partial class MirBorrowsTest
     // callable makes of x, through it into z's storage: n's write while z is read after is invalid. "Where it can hold, their Origins set
     // aside, a value that such a read gives, a part that value holds by value or a borrow formed through it": z's storage holds no borrow of
     // z, so z is free again when f returns (each row's second line; the `h` rows beside an input whose storage holds the same Type). "From
-    // which the callee's body may form that input": f builds an Option slot (`.None`) and forms a borrow slot from another input (g);
-    // without one no body calls st and z keeps nothing.
+    // which the callee's body may form that input": f builds an Option slot (`.None`) and forms a borrow slot from another input (g).
+    // By rule R (SPEC 15.6.4; DECISIONS Q34) whether a body can form that input is not asked: the last row, without one, is invalid too.
     // Fail-before on 209a83e99: the invalid rows accepted; on 342db25a4: the valid ones refused.
     [Theory]
     [InlineData("Option<BORROW>", "", "", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-opt-val
@@ -889,7 +892,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("Option<BORROW>", ", h: uniq/((TYPE, i32)) during a", ", t0@uniq", "let r = z@follow\n    n = 3", "")]
     [InlineData("BORROW", ", g: BORROW", ", g0@uniq", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-giv-val
     [InlineData("BORROW", ", g: BORROW", ", g0@uniq", "let r = z@follow\n    n = 3", "")]
-    [InlineData("BORROW", "", "", "n = 3\n    let r = z@follow", "")] // sl-typ-bor-val
+    [InlineData("BORROW", "", "", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-bor-val
     public void WhatACallablePutsInASlotLendsItsStorage(string slot, string callables, string arguments, string use, string expected)
         => Assert.Equal(expected, Records(($"func st(p: uniq/(SLOT) during u, e: BORROW) -> ()\n    origin a outlives u\n    origin b outlives a\n    p@follow = {(slot == "BORROW" ? "e@move" : ".Some(e@move)")}\n" +
             "func gv(v: TYPE) -> TYPE => v\n" +
