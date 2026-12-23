@@ -308,7 +308,7 @@ public sealed partial class Binding
             for (var i = start; all && i < end; i++)
             {
                 var (origin, at) = this.entries[i];
-                all = this.OutlivesWhere(origin, at, k, inTurn, !any);
+                all = this.entries[i].StandsFrom(k) ? this.OutlivesWhere(origin, at, k, inTurn, !any) : !any;
                 if (any && all)
                 {
                     Debug.Assert((this.entries[i].Absent & (k | CaseSet(k, this.fixedBinders).Free)).IsNone, "A lower reading's entry proved a relation over cases where it does not stand (InternalInvariant; RS-7f c2, S-presence S-p3).");
@@ -527,6 +527,11 @@ public sealed partial class Binding
             }
 
             var end = lowers ? every : value is not null && !k.IsNone && (opposite is null || binding.VariesByCase(region)) ? table.Floor(region, k).Meet : null;
+            if (!lowers && (end ?? opposite) is null && binding.RequestBinders(region, cases.Free).IsNone)
+            {
+                end = value; // SPEC 15.3.6, 8.15.2: no end in every case, as a bound leaves in one (OwnCases); in the one case that the set is to the region, its value
+            }
+
             if (end is not null)
             {
                 this.ValueEdge(node, end, !lowers, cases);

@@ -85,6 +85,36 @@ public sealed partial class Binding
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
         => this.SourcesAreValue(origin) ? this.ValueSources(origin).Length < this.LocalRegionSources(origin).Length : RegionVariable(origin) && this.LeavesOut(origin, borrows);
 
+    // SPEC 8.15.2: each entry of `entries` from `first` on, from the case whose borrows are `borrows` on, loses the cases where `giving` stands, and
+    // becomes one entry for each part that is left: without one of the binders that `giving` needs, or with one that it excludes (Absent).
+    private static void LeaveCases(List<RegionEntry> entries, int first, RegionEntry giving, BorrowPattern borrows)
+    {
+        var count = entries.Count;
+        for (var i = first; i < count; i++)
+        {
+            var part = entries[i];
+            if (!((giving.Condition | part.Condition | borrows) & (giving.Absent | part.Absent)).IsNone)
+            {
+                entries.Add(part);
+                continue;
+            }
+
+            for (var needed = giving.Condition.Less(part.Condition | borrows); !needed.IsNone; needed = needed.Less(needed.Lowest))
+            {
+                entries.Add(part with { Absent = part.Absent | needed.Lowest });
+                part = part with { Condition = part.Condition | needed.Lowest };
+            }
+
+            for (var excluded = giving.Absent.Less(part.Absent); !excluded.IsNone; excluded = excluded.Less(excluded.Lowest))
+            {
+                entries.Add(part with { Condition = part.Condition | excluded.Lowest });
+                part = part with { Absent = part.Absent | excluded.Lowest };
+            }
+        }
+
+        entries.RemoveRange(first, count - first);
+    }
+
     // SPEC 15.3.6: the declaration that `node` belongs to: itself where it declares a local (a local, a Pattern binding), else the nearest
     // one around it, within the innermost function: a local, whose initializer or Type holds it, or a Subject (a `match`'s Expression); null
     // where none does (an assignment, an expression statement). A `for` construct is one declaration, as a local with its initializer
@@ -592,8 +622,8 @@ public sealed partial class Binding
     {
         var upper = i < row.Parents.Count;
         var bound = upper ? row.Parents[i].Entry : row.Below(i - row.Parents.Count);
-        walk.Binders |= bound.Own ? BorrowPattern.None : bound.Condition;
-        if (bound.Own || !bound.Condition.PresentIn(met.At.Borrows) || !this.SlotsAlone(bound.Through, met.At.Borrows))
+        walk.Binders |= bound.Own ? BorrowPattern.None : bound.Condition | bound.Absent;
+        if (bound.Own || !bound.In(met.At.Borrows))
         {
             return;
         }
@@ -753,7 +783,7 @@ public sealed partial class Binding
         {
             foreach (var parent in CollectionsMarshal.AsSpan(this.Region(member)?.Parents))
             {
-                bounded |= !parent.Own && parent.Condition.PresentIn(borrows) && Leaves(parent.Origin);
+                bounded |= !parent.Own && parent.Entry.In(borrows) && Leaves(parent.Origin);
             }
         }
 
@@ -803,7 +833,7 @@ public sealed partial class Binding
                 {
                     var bound = up ? row!.Parents[i].Entry : row!.Targets[i];
                     var split = up && bound.Origin.Kind == OriginKind.Intersection;
-                    for (var k = 0; !bound.Own && bound.Condition.PresentIn(borrows) && k < (split ? bound.Origin.Operands.Count : 1); k++)
+                    for (var k = 0; !bound.Own && bound.In(borrows) && k < (split ? bound.Origin.Operands.Count : 1); k++)
                     {
                         var next = split ? bound.Origin.Operands[k] : bound.Origin;
                         if (next.Kind == OriginKind.Inference && FollowedIn(next, body) && this.Region(next) is { Published.IsEmpty: true } &&
@@ -958,7 +988,7 @@ public sealed partial class Binding
     // read by its own row in turn, reach a fixed or finite Origin, or a region that stands and that the exclusion keeps as a bound of the variable
     // it is met at: the one answer to "has a candidate" in a case, for both sides. An asker of the exclusion's walk (ExpandBound, Meets), which never asks
     // the exclusion itself: each region that stands waits (reachStanding), and KeptBy is asked of it once the walk has ended without an Origin. The binders
-    // that the walk met (ReachWalk.Binders) are all that "no" depends on: a larger case only joins more regions to one variable, so KeptBy never turns to yes there.
+    // that the walk met (ReachWalk.Binders) are all that "no" depends on: a larger case joins more regions to one variable or, by a bound that leaves there (Absent), other ones, so KeptBy turns to yes by them alone.
     // A row of the region table (reachRows), read and written as each is (TableHolds); the walk goes on from the questions asked before at the key. A hit
     // is checked with no exclusion query open: a check's walk may judge a region that stands (KeptBy) with the storage an open query holds.
     private bool HasCandidateBy(BoundOrigin region, bool lowers, BorrowPattern borrows)
@@ -1048,7 +1078,7 @@ public sealed partial class Binding
             for (var i = start; !stays && i < bounds.Count; i++)
             {
                 var isLeft = p < left.Count && (left[p] < 0 ? ~left[p] : left[p]) == i;
-                (p, stays) = (isLeft ? p + 1 : p, !isLeft && bounds[i].Condition.PresentIn(bounds[left[l]].Condition) && !members.Contains(this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition)));
+                (p, stays) = (isLeft ? p + 1 : p, !isLeft && bounds[i].Condition.PresentIn(bounds[left[l]].Condition) && bounds[i].Absent.PresentIn(bounds[left[l]].Absent) && !members.Contains(this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition)));
             }
 
             left[l] = stays ? left[l] : ~left[l];
@@ -1273,7 +1303,7 @@ public sealed partial class Binding
         {
             var bound = this.ResolveReceiver(this.CompletedOrigin(taken.Origin));
             if (!ReferenceEquals(bound, source) && bound.Kind != OriginKind.Intersection && !IsLocalRegion(bound) &&
-                taken.Condition.PresentIn(condition) && this.TakesPart(region, bound))
+                taken.Condition.PresentIn(condition) && taken.Absent.IsNone && this.TakesPart(region, bound))
             {
                 return true;
             }
