@@ -425,7 +425,7 @@ internal sealed class MirContracts(TyCtxt types)
                 }
             }
 
-            row.Calls.Add(new(own, [.. places]));
+            row.Calls.Add(new(own, [.. places], []));
         }
     }
 
@@ -440,7 +440,7 @@ internal sealed class MirContracts(TyCtxt types)
             this.AddNested(row);
         }
 
-        foreach (var (contract, places) in row.Calls)
+        foreach (var (contract, places, failed) in row.Calls)
         {
             this.Work++;
             var own = this.Row(contract);
@@ -449,7 +449,8 @@ internal sealed class MirContracts(TyCtxt types)
             {
                 foreach (var taken in places)
                 {
-                    changed |= given.Given && taken.Taken && own.Edge(given.Own, taken.Own) && row.Add(given.Node, taken.Node);
+                    var passes = given.Given && taken.Taken && !failed.Contains((given.Own, taken.Own));
+                    changed |= passes && own.Edge(given.Own, taken.Own) && row.Add(given.Node, taken.Node);
                 }
             }
 
