@@ -87,7 +87,7 @@ internal sealed partial class MirOrigins
         foreach (ref readonly var flow in this.flows.At(at.Block, at.Index))
         {
             ran |= flow.Kind == MirFlowKind.Call;
-            if (flow is not { From: { } from, To: { } to } || ReferenceEquals(from, BoundType.Never) ||
+            if (flow is not { Kind: MirFlowKind.Value or MirFlowKind.Borrow, From: { } from, To: { } to } || ReferenceEquals(from, BoundType.Never) ||
                 (flow.Source.Root >= 0 && this.body.Inlining(this.body.Locals[flow.Source.Root].Source.Scope) >= 0))
             {
                 continue;

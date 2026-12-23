@@ -7,8 +7,9 @@
 // Signature, a callee's; PartPositions, a projection step's map of positions.
 // Invariants: every form has its row, a form without one an InternalInvariant; both ends of a flow, as the body's premises make them
 // (MirTypes.Premised), have one Type modulo Origins, a borrow's the referent, so one list of positions, but where the value is Never, which
-// arrives nowhere. MirValidator proves that but for the inputs of a Closure's, a function item's and an intrinsic's call (their arity alone) and
-// an upcast's base (BaseDepth does); MirOrigins' Debug check asks it of every flow. A warm body allocates nothing.
+// arrives nowhere, and a Fit's, which have one signature. MirValidator proves that but for the inputs of a Closure's, a function item's and an
+// intrinsic's call (their arity alone) and an upcast's base (BaseDepth does); MirOrigins' Debug check asks it of every value and borrow. A warm
+// body allocates nothing.
 // Must not: judge a relation, compare Origins as atoms (`let c = b` keeps two names in MIR's Types), read a Loan or liveness, or report.
 
 namespace Kimi.Compiler.Mir;
@@ -21,6 +22,10 @@ internal enum MirFlowKind : byte
 
     /// <summary>A borrow of <see cref="MirFlow.Source"/> forms the value.</summary>
     Borrow,
+
+    /// <summary>A Closure or a function item is taken as a Function Type (SPEC 10.2): the Origins of the two signatures meet place by place, and no
+    /// position of the one Type is one of the other.</summary>
+    Fit,
 
     /// <summary>The callee's body runs.</summary>
     Call,
@@ -209,7 +214,7 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
     }
 
     // Whether a Cast gives its operand's value a Type that has its positions: an upcast. A callable erased to its Function Type has none
-    // there (SPEC 15.6.4), a number none at all, and a raw pointer's carry no Loan (SPEC 5).
+    // there (SPEC 15.6.4; a Fit), a number none at all, and a raw pointer's carry no Loan (SPEC 5).
     private static bool Carries(MirCastKind kind) => kind switch
     {
         MirCastKind.Upcast => true,
@@ -247,6 +252,11 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
                 this.Operand(body, rvalue.Start, cases.KnownTypeOf(target), target);
                 ref var upcast = ref this.flows[this.count - 1];
                 upcast = upcast with { Base = this.BaseDepth(body, upcast.From, this.End(body, rvalue.Type)) };
+                break;
+            case MirRvalueKind.Cast when (MirCastKind)rvalue.Op == MirCastKind.Erasure:
+                this.Operand(body, rvalue.Start, cases.KnownTypeOf(target), target);
+                ref var erased = ref this.flows[this.count - 1];
+                erased = erased with { Kind = MirFlowKind.Fit };
                 break;
             case MirRvalueKind.Aggregate:
                 var shape = Shape(types, rvalue);

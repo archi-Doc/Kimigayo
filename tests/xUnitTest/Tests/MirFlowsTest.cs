@@ -55,6 +55,7 @@ public sealed class MirFlowsTest
         "    for t in [none()]\n        let r = t\n    return 0\n" +
         "func made(p: ref/i32 during x) -> ref/i32 during x\n    let make = func (a: ref/i32)\n        var r = a\n        return func [r] () => r\n" +
         "    let g = make(p)\n    return g()\n" +
+        "func fits(v: ref/i32 during a, w: ref/i32 during static) -> i32\n    let h: (ref/i32 during a) -> i32 = func [w] (x: ref/i32 during a) -> i32 => w@follow + x@follow\n    return h(v)\n" +
         "func shown<s/T>(v: s/T) -> i32\n    s is owner or ref\n    T is Sized\n    return v.size()\n" +
         "func second<C>(k: Kept<C>, x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during b\n    C is Holds\n" +
         "    C.Item is (ref/i32 during a, ref/i32 during b)\n    return k.item.1\n" +
@@ -186,7 +187,7 @@ public sealed class MirFlowsTest
                             {
                                 kinds.Add(flow.Kind);
                                 Assert.True(
-                                    flow is { From: null } or { To: null } || flow.Base != 0 || ReferenceEquals(flow.From, BoundType.Never) || c.Types.Positions(flow.From).Length ==
+                                    flow is { From: null } or { To: null } or { Kind: MirFlowKind.Fit } || flow.Base != 0 || ReferenceEquals(flow.From, BoundType.Never) || c.Types.Positions(flow.From).Length ==
                                     (flow.Kind == MirFlowKind.Borrow ? c.Types.ComponentPositions(flow.To, 0).Count : c.Types.Positions(flow.To).Length),
                                     $"{body.Key} {b}.{i}: {flow}");
                             }
@@ -205,7 +206,8 @@ public sealed class MirFlowsTest
 
     // The flows of each form, as `From > To` positions; a call's parameters name the callee's own Origins: a function's, also in its own body, an
     // item's and a Closure's. A pair binder's Reborrow (the last view) borrows the reference's referent and then moves its value, as a written
-    // Borrow does.
+    // Borrow does. A Closure taken as a Function Type leaves its capture's position behind; the call
+    // borrows that value, keeps the reference while its arguments are evaluated and gives it to the callee.
     [Theory]
     [InlineData("up", "Value a > a, Value b > b, Value a > b")]
     [InlineData("widen", "Value static! > static! base 1")]
@@ -214,6 +216,7 @@ public sealed class MirFlowsTest
     [InlineData("itself", "Value - > -, Value j > k, Value j > j, Call, Value k > j")]
     [InlineData("made", "Borrow Inference > - Inference, Value - Inference > - Inference, Value - Inference > Projection Inference, Call, Value Inference > Inference")]
     [InlineData("same", "Borrow hidden! > s hidden!, Value s hidden! > s hidden!")]
+    [InlineData("fits", "Value static > static, Value static > static, Fit static > , Borrow  > -, Value - > -, Value - > -, Value a > a, Call")]
     public void AFormsFlowsKeepTheirOrder(string name, string flows)
     {
         var (c, body) = Built(Bodies, name);
