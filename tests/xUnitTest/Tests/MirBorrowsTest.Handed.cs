@@ -829,13 +829,16 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4 (T3's guards): a shared input lends nothing, so w, read after y's write, keeps nothing of y (wa-sh-v); a lent place
-    // of i32 takes nothing of v's Loan (lendreq-num-v); SPEC's heldPlace, a direct call's lent place, stays valid (spec-heldplace-v).
+    // of i32 takes nothing of v's Loan (lendreq-num-v); SPEC's heldPlace is valid where place's Type names self's Origin alone
+    // (spec-heldplace-v). Omitted, it is the meet of both inputs' (15.4.3 rule 1), so by rule R (15.6.4, the signature alone; DECISIONS Q34)
+    // place carries index's Loan too, though it holds no i32 of it (spec-heldplace-omitted-i).
     [Theory]
     [InlineData(Lender + "func pick2(s: uniq/Bx<ref/i32 during a> during u, t: ref/Bx<ref/i32 during a> during u) -> uniq/(ref/i32 during a) during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u, ref/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u, t: ref/S during u)\n    origin a outlives u\n    let p = at(s, t)\n    p@follow = v\n" + LendG + "    let w = Bx.init(q@ref)\n    rc(pick2, y@ref, z@uniq, w@ref)\n    y = 5\n    return see(w@ref)\n")] // wa-sh-v
     [InlineData("func see<T>(t: ref/T) -> i32 => 1\ncontract Store\n    associate Item\n    func at(self: uniq/Self during s, i: i32) -> uniq/Self.Item during s\nstruct Nums\n    Self is Store\n    associate Store.Item is i32\n    public var a: i32\n    public init(a: i32) => self.a = a\n    public func at(self: uniq/Self during s, i: i32) -> uniq/i32 during s => self.a@uniq\nfunc put<V, A>(st: uniq/V, v: A, set: (uniq/V.Item, A) -> ())\n    V is Store\n    set(st.at(0), v@move)\nfunc add(h: uniq/i32, v: ref/i32) => h@follow = h@follow + v@follow\nfunc g() -> i32\n    var y: i32 = 1\n    var r = Nums.init(1)\n    put(r@uniq, y@ref, add)\n    y = 5\n    return see(r@ref)\n")] // lendreq-num-v
-    [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n")] // spec-heldplace-v
-    public void ASharedInputOrAnOriginFreePlaceLendsNothing(string source)
-        => Assert.Equal(string.Empty, Records(source + "public func main() => ()\n"));
+    [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 during self => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n")] // spec-heldplace-v
+    [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n", "ComparisonLoanConflict_Kd index = 2")] // spec-heldplace-omitted-i
+    public void ASharedInputOrAnOriginFreePlaceLendsNothing(string source, string expected = "")
+        => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
 
     // The lent-place family's declarations: Hr's borrow forms no ref/i32 in a body; At lends *s as a ref/G place (Ao in an Option, Ou through
     // an output), Mk as what a P hides, through which Pu writes.

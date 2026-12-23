@@ -1960,9 +1960,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4, 5.7, 5.2 (PLAN G415; DECISIONS BU-91): an owning raw layer's pointee is stored content of the holding value, so a borrow
     // `at` forms within the storage a receiver holds through a `during self` raw layer, punned to another Type than its pointee's, keeps
     // the receiver's Loan: each errs at the free while the result lives (punRefUse also at `b@uniq`; punStoreUse through a stored local,
-    // punHolderAssign in the holder's own Tuple). V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an
-    // owning raw layer's pointee): a raw layer stating no Origin (IntBuf, unpunned, and PunNo, punned) holds no storage of the receiver, so
-    // the borrow formed there keeps nothing and intUse and punNoUse are valid. Fails on dev a788e14d5: the pun forms are valid.
+    // punHolderAssign in the holder's own Tuple). Rule R (SPEC 15.6.4, the signature alone; DECISIONS Q34): `at`'s result has self's
+    // Origin (15.4.3 rule 1), so it carries the receiver's Loan whatever `at` borrows, and a raw layer stating no Origin (IntBuf, unpunned,
+    // and PunNo, punned) is no exception: intUse and punNoUse err too. Fails on dev a788e14d5: the pun forms are valid.
     [Fact]
     public void ABorrowFormedInPunnedRawStorageKeepsItsInput()
     {
@@ -2054,8 +2054,9 @@ public sealed partial class MirBorrowsTest
             """;
         Assert.Equal(
             [
-                "punUse: b.free() CallActivationConflict_Kd", "punRefUse: b@uniq", "punRefUse: ub.free() CallActivationConflict_Kd",
-                "punStoreUse: b.free() CallActivationConflict_Kd", "punHolderAssign: h.0.free() CallActivationConflict_Kd",
+                "intUse: b.free() CallActivationConflict_Kd", "punUse: b.free() CallActivationConflict_Kd", "punRefUse: b@uniq",
+                "punRefUse: ub.free() CallActivationConflict_Kd", "punStoreUse: b.free() CallActivationConflict_Kd",
+                "punHolderAssign: h.0.free() CallActivationConflict_Kd", "punNoUse: b.free() CallActivationConflict_Kd",
             ],
             Problems(Source));
     }
