@@ -1,0 +1,224 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler;
+using Kimi.Compiler.Mir;
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>Where a Loan can stand in a body (SPEC 15.6.4, 15.6 rule R; PLAN G3008): the slots that each position of its locals reaches, one row per
+/// way that a value joins two positions, and what each position's Loans do.</summary>
+public sealed partial class MirBorrowsTest
+{
+    private const string PositionShapes = """
+        struct Ed {e}
+            public var p: uniq/(ref/i32 during e) during e
+            public init(p: uniq/(ref/i32 during e) during e) => self.p = p
+        struct Cup<T>
+            public var item: T
+            public init(item: T) => self.item = item@move
+        open struct Root<T>
+            public var item: T
+            public init(item: T) => self.item = item@move
+        struct Leaf<T>: Root<T>
+            public init(item: T): base(item@move) => ()
+        struct Duo {a, b}
+            public var x: ref/i32 during a
+            public var y: ref/i32 during b
+            public var r: ref/i32 during (a and b)
+            public init(x: ref/i32 during a, y: ref/i32 during b)
+                self.x = x
+                self.y = y
+                self.r = x
+        enum Pointers {e}
+            Two(uniq/(ref/i32 during e) during e, uniq/(ref/i32 during e) during e)
+            None
+        func lend(slot: uniq/(ref/i32 during a) during s) -> uniq/(ref/i32 during a) during s => slot
+        func use<T>(value: T) => ()
+
+        """;
+
+    // Per row of the groups' table: what each position of f's locals reaches. a and b are `ref/i32` locals of f.
+    [Theory]
+    // A Borrow: K's slot into the list of what leads to it.
+    [InlineData("", "", "let p = a@uniq", "p: p.0 | a.0")]
+    [InlineData("", "", "let p = if flag => a@uniq else => b@uniq", "p: p.0 | a.0 b.0")]
+    [InlineData("", "", "var p = a@uniq\n    let q = p@uniq", "p: p.0 | a.0; q: q.0 | p.0 | a.0")]
+
+    // A value with an exclusive position: one group.
+    [InlineData("", "", "let p = a@uniq\n    let q = p@follow@uniq", "p: p.0 | a.0; q: q.0 | a.0")]
+    [InlineData("", "", "let p = a@uniq\n    let q = p@move", "p: p.0 | a.0; q: q.0 | a.0")]
+    [InlineData("", "", "let t = (a@uniq, b@uniq)", "t: t.0 | a.0 | t.2 | b.0")]
+    [InlineData("", "", "let o: Option<uniq/(ref/i32)> = .Some(a@uniq)", "o: o.0 | #1 a.0")]
+
+    // A part, a Place past a Deref, two values at one exclusive position: the group keeps its Origins.
+    [InlineData("", "", "var t = (a@uniq, 0)\n    t.0 = b@uniq", "t: t.0 | #1 a.0 b.0")]
+    [InlineData("", "", "var p = a@uniq\n    let q = p@uniq\n    q@follow = b@uniq", "p: p.0 | #1* a.0 b.0; q: q.0 | p.0 | #1* a.0 b.0")]
+    [InlineData("", "", "let xs: Array<uniq/(ref/i32)> = [a@uniq, b@uniq]", "xs: xs.0 | #1 a.0 b.0")]
+    [InlineData("", "", "let o = Pointers.Two(a@uniq, b@uniq)", "o: #1 a.0 b.0")]
+
+    // An upcast's payload is read at its base.
+    [InlineData("", "x: obj/Leaf<ref/i32 during static>", "let p = x@move@obj/Root<ref/i32 during static>\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.0")]
+
+    // Below one exclusive layer the taker leads to what its givers lead to, and they to their own alone: a choice, three in a row, two round a loop.
+    [InlineData("", "", "let p = a@uniq\n    let q = b@uniq\n    let r = if flag => p@follow@uniq else => q@follow@uniq", "p: p.0 | a.0; q: q.0 | b.0; r: r.0 | a.0 b.0")]
+    [InlineData("", "", "let p = lend(a@uniq)\n    let q = lend(b@uniq)\n    let r = if flag => p@follow@uniq else => q@follow@uniq", "p: p.0 | #1*; q: q.0 | #2*; r: r.0 | #1* #2*")]
+    [InlineData("", "", "var c = one@ref\n    var d = one@ref\n    let p = if flag => a@uniq else => b@uniq\n    let q = if flag => p@follow@uniq else => c@uniq\n    let r = if flag => q@follow@uniq else => d@uniq", "c: c.0; d: d.0; p: p.0 | a.0 b.0; q: q.0 | a.0 b.0 c.0; r: r.0 | a.0 b.0 c.0 d.0")]
+    [InlineData("", "", "var p = a@uniq\n    var q = b@uniq\n    while flag\n        let t = if flag => p@follow@uniq else => q@follow@uniq\n        q = if flag => p@follow@uniq else => q@follow@uniq\n        p = t@move", "p: p.0 | a.0 b.0; q: q.0 | a.0 b.0; t: t.0 | a.0 b.0")]
+
+    // Below two they are one: a pointer that is put there, also through a value moved on, is in the local that was borrowed.
+    [InlineData("", "", "var p = a@uniq\n    let q = p@uniq\n    let r = q@move\n    r@follow = b@uniq", "p: p.0 | #1* a.0 b.0; q: q.0 | p.0 | #1* a.0 b.0; r: r.0 | p.0 | #1* a.0 b.0")]
+    [InlineData("", "", "var p = Ed.init(a@uniq)\n    var q = Ed.init(b@uniq)\n    let r = if flag => p@uniq else => q@uniq", "p: #1*; q: #1*; r: r.0 | #1*")]
+
+    // A parameter: E, but at a storage of its own.
+    [InlineData("", "x: uniq/(ref/i32 during k)", "let p = a@uniq\n    let q = x@follow@uniq", "x: x.0 | E; p: p.0 | a.0; q: q.0 | E")]
+    [InlineData("", "x: uniq/(ref/i32 during k)", "let p = if flag => a@uniq else => x@follow@uniq", "x: x.0 | E; p: p.0 | E a.0")]
+    [InlineData("", "x: ref/(ref/i32 during k)", "let p = x@follow\n    let q = a@ref", "x: x.0 | x.0; p: p.0; q: q.0 | q.0")]
+    [InlineData("", "x: Ed{k}", "let p = x@move\n    let q = a@ref", "x: E; p: E; q: q.0 | q.0")]
+    [InlineData("", "x: obj/Cup<ref/i32 during k>", "let p = x@move\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.0")]
+
+    // A hidden position: none where the part is proven Owned.
+    [InlineData("<T>", "x: T, y: uniq/Array<T>", "let p = x@move\n    let q = y@follow@uniq", "x: E; y: y.0 | E; p: E; q: q.0 | E")]
+    [InlineData("<T>", "x: T\n    T is Copy\n    T is Owned", "let p = x\n    let q = a@ref", "x: ; p: ; q: q.0 | q.0")]
+
+    // Inside a declared, abstract or Closure part, behind a raw layer, a call's result: a slot of the group's own.
+    [InlineData("", "", "let e = Ed.init(a@uniq)", "e: #1")]
+    [InlineData("", "", "let e = Cup.init(a@uniq)", "e: e.0 | #1")]
+    [InlineData("", "", "let e = Cup.init(a@ref)", "e: e.0 | e.0")]
+    [InlineData("", "", "let r = lend(a@uniq)", "r: r.0 | #1")]
+    [InlineData("", "", "let r = lend(a@uniq)\n    let q = r@follow@uniq", "r: r.0 | #1*; q: q.0 | #1*")]
+    [InlineData("", "", "let h = func [a@uniq] () -> () => ()", "h: h.0 | #1 a.0")]
+    [InlineData("", "x: raw/(ref/i32 during k)", "unsafe\n        let p = (*x)@uniq\n        use(p@follow)", "p: p.0 | #1")]
+
+    // A holder without an exclusive position has one slot for all; one exclusive position tells every one of its holder apart.
+    [InlineData("", "", "let t = (a@ref, b@ref)", "t: t.0 | t.0 | t.0 | t.0")]
+    [InlineData("", "", "let t = (a, b@uniq)", "t: t.0 | t.1 | b.0")]
+    [InlineData("", "", "var t = (a, b)\n    let u = t@uniq", "t: t.0 | t.0; u: u.0 | t.0 | t.0")]
+
+    // A part at a meet stands for each of its slots.
+    [InlineData("", "", "var e = Duo.init(a, b)\n    let u = e.r@uniq", "e: e.0 | e.0; u: u.0 | e.0")]
+    [InlineData("", "", "var t = (Duo.init(a, b), b@uniq)\n    let u = t.0.r@uniq", "t: t.0 | t.1 | t.2 | b.0; u: u.0 | t.0 t.1")]
+
+    // A pair layer's position, by view: none in the owner case.
+    [InlineData("<s/T>", "x: s/T\n    s is owner or ref", "let p = a@uniq\n    let q = x@move", "x: E; p: p.0 | a.0; q: E // x: x.0 | E; p: p.0 | a.0; q: q.0 | E")]
+    [InlineData("<s/T>", "x: s/T\n    s is ref or uniq", "let p = a@uniq\n    let q = x", "x: x.0 | E; p: p.0 | a.0; q: q.0 | E // x: x.0 | E; p: p.0 | a.0; q: q.0 | E")]
+
+    // Webs: a whole store begins the local's anew; two that reach one location are one.
+    [InlineData("", "", "var p = a@uniq\n    let q = p@follow@uniq\n    p = b@uniq\n    let r = p@follow@uniq", "p: p.0 | b.0; q: q.0 | a.0; r: r.0 | b.0")]
+    [InlineData("", "", "var p = a@uniq\n    if flag\n        p = b@uniq\n    let q = p@follow@uniq", "p: p.0 | a.0 b.0; q: q.0 | a.0 b.0")]
+    [InlineData("", "", "var p = a@uniq\n    while flag\n        let q = p@follow@uniq\n        p = b@uniq\n    let r = p@follow@uniq", "p: p.0 | a.0 b.0; q: q.0 | a.0 b.0; r: r.0 | a.0 b.0")]
+    public void AnExclusivePositionReachesWhatItsValuesBring(string generic, string parameters, string body, string expected)
+    {
+        var (inputs, premises) = parameters.Split('\n', 2) is [var x, var y] ? (x, y + "\n") : (parameters, string.Empty);
+        var views = Reached(
+            $"func f{generic}(flag: bool{(inputs.Length > 0 ? ", " + inputs : string.Empty)})\n{premises}    let one: i32 = 1\n    var a = one@ref\n" +
+            $"    var b = one@ref\n    {body}\n    use(a)\n    use(b)\n");
+        output.WriteLine(views);
+        Assert.Equal(expected, views.Replace("a: a.0; b: b.0; ", string.Empty));
+    }
+
+    // A choice between two pointers takes nothing that went through one of them to the other's storage, where the pointer chosen is only read.
+    [Theory]
+    [InlineData("pl@follow@uniq", "pr@follow@uniq", "_ = p@follow.length", "left", "right[0]", "")]
+    [InlineData("pl@follow@ref", "pr@follow@ref", "_ = p@follow.length", "left", "right[0]", "")]
+    [InlineData("pl@follow@uniq", "pr@follow@uniq", "p@follow.append(one@ref)", "right", "left[1]", "main: k = 5")]
+    public void AChoiceOfPointersMixesNoStorage(string first, string second, string use, string stored, string read, string expected)
+        => Assert.Equal(expected, string.Join(" | ", Problems($"""
+            public func main()
+                let one: i32 = 1
+                var k: i32 = 2
+                var left: Array<ref/i32> = [one@ref]
+                var right: Array<ref/i32> = [one@ref]
+                do
+                    let pl = left@uniq
+                    let pr = right@uniq
+                    pl@follow.append(k@ref)
+                    let p = if one == 1 => {first} else => {second}
+                    {use}
+                {stored} = []
+                k = 5
+                let z = {read}@follow
+
+            """)));
+
+    // Nor does a choice of what is read through two pointers of a call.
+    [Fact]
+    public void AChoiceOfWhatPointersReadMixesNoStorage()
+        => Assert.Empty(Problems("""
+            func pick(a: uniq/Array<ref/i32 during x> during p, b: uniq/Array<ref/i32 during y> during q, c: bool) -> i32
+                let p = if c => a@follow.length else => b@follow.length
+                return 1
+            public func main()
+                let one: i32 = 1
+                var k: i32 = 2
+                var left: Array<ref/i32> = [one@ref]
+                var right: Array<ref/i32> = [one@ref]
+                left.append(k@ref)
+                let n = pick(left@uniq, right@uniq, true)
+                left = []
+                k = 5
+                let z = right[0]@follow
+
+            """));
+
+    // The pre-pass is linear in a body's whole stores of one pointer, in the holders that lead to one storage, one from the other, in a Type's
+    // exclusive positions (whose holder has no Loan here: N live Loans cost A5's checks N × N) and in a chain of calls. The webs carry each local
+    // that several stores fill over each block, as the dataflow carries its slots, so N such locals in N branches cost N × N (`dense`), and so
+    // do an Array literal's N Loans.
+    [Theory]
+    [InlineData("", "    var p = a@uniq\n«N:    p = a@uniq\n»    p@follow = x@ref\n", false)]
+    [InlineData("", "    let q0 = a@uniq\n«N:    let q{1} = q{0}@move\n»    use(x)\n", false)]
+    [InlineData(", t: («N:uniq/(ref/i32 during k) during k, »i32)", "    let u = t@move\n    let v = u@move\n    use(v.0@follow)\n", false)]
+    [InlineData("", "    let r0 = a@uniq\n«N:    let r{1} = lend(r{0}@move)\n»    use(x)\n", false)]
+    [InlineData("", "«N:    var a{0} = x@ref\n    var p{0} = a{0}@uniq\n    if flag\n        p{0} = a{0}@uniq\n»    use(p0@follow)\n", true)]
+    [InlineData("", "«N:    var a{0} = x@ref\n»    let t: Array<ref/(ref/i32)> = [«N:a{0}@ref, »a@ref]\n    use(x)\n", true)]
+    [InlineData("", "«N:    var a{0} = x@ref\n»    let t: Array<uniq/(ref/i32)> = [«N:a{0}@uniq, »a@uniq]\n    use(x)\n", true)]
+    public void ThePositionsOfABodyAreFoundInBoundedWork(string parameters, string body, bool dense)
+    {
+        var source = $"{PositionShapes}func f(flag: bool{parameters})\n    let x: i32 = 1\n    var a = x@ref\n{body}public func main() => ()\n";
+        var work = new[] { 32, 64, 128 }.Select(n => Measured(Expand(source, n, n)).Work).ToArray();
+        output.WriteLine($"N 32, 64, 128: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, dense ? 5 : 2.5), $"work {string.Join(", ", work)}");
+    }
+
+    // The slots of each position of the named locals of `f`, in order, for each view: a local's position by its name and number, E, and the slots
+    // that groups have of their own by number, `*` where another holder, a temp among them, has the group too.
+    private static string Reached(string source)
+    {
+        var c = MirBuildTest.Compile(PositionShapes + source + "public func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Empty(c.Binding.Issues);
+        var body = Body(program, "f");
+        var stratum = new Stratum(c.Types);
+        var views = new List<string>();
+        stratum.Run(program, body, () =>
+        {
+            var (names, own) = (new Dictionary<int, string> { [0] = "E" }, 0);
+            var locals = Enumerable.Range(0, body.Locals.Length).Where(x => Count(x) > 0).ToArray();
+            foreach (var (local, i) in locals.SelectMany(x => Enumerable.Range(0, Count(x)).Select(i => (x, i))))
+            {
+                if (!c.Types.Positions(stratum.TypeOf(body, local))[i].Exclusive && stratum.Borrows.Reaching(local, i) is [var slot])
+                {
+                    names.TryAdd(slot, $"{body.Locals[local].Name ?? $"_{local}"}.{i}"); // One slot for several has the first one's name.
+                }
+            }
+
+            views.Add(string.Join("; ", locals.Where(x => body.Locals[x].Name is not null).Select(x => $"{body.Locals[x].Name}: " + string.Join(
+                " | ", Enumerable.Range(0, Count(x)).Select(i => string.Join(' ', stratum.Borrows.Reaching(x, i).ToArray().Select(Name).Order(StringComparer.Ordinal)))))));
+
+            string Name(int slot)
+            {
+                if (!names.TryGetValue(slot, out var name))
+                {
+                    names.Add(slot, name = $"#{++own}" + (stratum.Borrows.HasOthers(slot) ? "*" : string.Empty));
+                }
+
+                return name;
+            }
+        });
+        return string.Join(" // ", views);
+
+        int Count(int local) => c.Types.Positions(stratum.TypeOf(body, local)).Length;
+    }
+}

@@ -167,6 +167,25 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
             : throw new InvalidOperationException($"The {step} step {arg} of `{type}` maps {map.Count} positions, and `{part}` has {types.Positions(part).Length} (InternalInvariant).");
     }
 
+    /// <summary>Gets, per position of an aggregate's operand, the positions of the value that it stands for (SPEC 15.6.4), by the shape that gives the
+    /// operand's Type (<see cref="Component"/>); a Case's operands are its payload's.</summary>
+    /// <param name="whole">The case Type of the value, a Case's payload's.</param>
+    /// <param name="shape">The aggregate's shape.</param>
+    /// <param name="index">The operand's position.</param>
+    /// <param name="component">The case Type of the operand.</param>
+    /// <returns>The map, of as many positions as <paramref name="component"/> has.</returns>
+    internal PositionMap ComponentPositions(BoundType whole, in AggregateShape shape, int index, BoundType component)
+    {
+        if (shape.Element is not null || whole.Kind is BoundTypeKind.Tuple or BoundTypeKind.Closure)
+        {
+            return types.ComponentPositions(whole, shape.Element is null ? index : 0);
+        }
+
+        var bases = shape.Base is null ? 0 : 1;
+        return index < bases ? this.PartPositions(whole, MirProjectionKind.Base, 1, component)
+            : this.PartPositions(whole, MirProjectionKind.Field, index - bases, component);
+    }
+
     /// <summary>Gets the flows of a location in evaluation order, empty for none; valid until the next call. The location is one that the view
     /// reaches (an Adapt has an operation only there); a Return has no flow, as its value is in local 0 already.</summary>
     /// <param name="block">The block.</param>

@@ -29,6 +29,8 @@
 // - a Call's rows, a Closure callee's call receiver at the callee operand among them: MirBorrows.CallRows (R4-M148);
 // - rule W, its elements, indirect markers, escape holders and causes: MirBorrows.Causes (R4-M132).
 // - W's reading keys and their facts: MirBorrows.LayerKeys (PLAN G667b).
+// - the positions where a Loan can stand and the slots they reach, by web: MirBorrows.Reaching, MirBorrows.Webs, MirBorrows.Lists (PLAN
+//   G3008; no rule reads them yet: rule R's commit 2b turns the transfer and the checks to them).
 // - a specialization's input markers, ι and the θ block, and their checks at its outputs: MirBorrows.Inputs (SPEC 8.13.2).
 // Invariants: a holder is a root local whose case Type may hold a Loan (MirTypes.HoldsLoans, a raw layer included), that is exposed
 // (MirBorrows.Loans' Exposed: a write A5 reads no store of may change it, whatever its Type) or that a store of the body gives a value read

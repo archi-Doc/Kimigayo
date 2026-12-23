@@ -4417,15 +4417,21 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             }
         }
 
-        internal void Run(MirProgram program, MirBody body)
+        internal void Run(MirProgram program, MirBody body) => this.Run(program, body, static () => { });
+
+        // The views in order, each read after its run.
+        internal void Run(MirProgram program, MirBody body, Action read)
         {
             this.Begin(program, body);
             for (var view = 0L; view < MirCases.Count(body); view++)
             {
                 this.cases.Select(body, view);
                 this.Borrows.Run(program, body, view);
+                read();
             }
         }
+
+        internal BoundType? TypeOf(MirBody body, int local) => this.cases.KnownType(body.Locals[local].Type); // In the view read.
 
         // A4's summaries of the program version, then the body's dataflow, Moves and Origin stratum, before its views.
         private void Begin(MirProgram program, MirBody body)

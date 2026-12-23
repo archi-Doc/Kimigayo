@@ -53,6 +53,7 @@ internal sealed partial class MirBorrows
             return;
         }
 
+        this.Reach(); // The positions and what they lead to (MirBorrows.Reaching), of a body with something to check alone.
         this.Caused(); // Rule W's elements (MirBorrows.Causes), before any set holds a Loan.
         this.Holders();
         this.Escapes();
