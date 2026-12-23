@@ -10,9 +10,10 @@
 // - Invariants: a relation is an identity, a chain of the class's edges, or the premises' proof between two Fixed Origins the chains reach. No
 //   accepted program rests on the answer (a Loan is moved by position, not by row), so a Release build does not ask. Work is Judge's alone.
 // - Prohibitions: no record, no row and no exemption but these: a compilation or a body with a failure of its own, a Dependent end, a hidden
-//   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, a Never value, which arrives nowhere, and,
-//   of a called Closure whose literal this body has, a captured binding's position at an Origin of this body, which is asked only with those the
-//   call's arguments and result have there (CalleeEnd.Held): the flow into the literal relates two captured bindings.
+//   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, a Never value, which arrives nowhere, and
+//   the callee itself: what its captured bindings hold was asked where its literal was formed, and a local that holds it may name one of its
+//   definition's Origins twice, by what was stored and by what the signature reads (Binding.LocalOpening.Stated: a `let` local, whose slot a nested body
+//   supplies). So a captured binding stands at the signature's Origin (TyCtxt.SignatureOrigin), with which the arguments and the result there are asked.
 //   A position that the view's case does not have (MirCases.Has) is none. Two ends that are not one form, and a position of either that is with none of
 //   the other, are a broken contract too, of MirFlows or Positions; a Type past the position limit is not asked. Never Outlives, which asks what could hold.
 
@@ -134,6 +135,7 @@ internal sealed partial class MirOrigins
                 }
                 else if (cases.Has(taken[pair.Taken]) && given[pair.Given].Origin is { } value && taken[pair.Taken].Origin is { } place)
                 {
+                    value = held ? types.SignatureOrigin(from, place) ?? value : value;
                     this.AtCallee(at, callee, ran ? new(value, place, Reversed(taken[pair.Taken].Variance), held) : new(place, value, taken[pair.Taken].Variance, held));
                 }
             }

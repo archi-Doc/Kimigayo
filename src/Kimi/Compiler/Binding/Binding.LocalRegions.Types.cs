@@ -794,8 +794,10 @@ public sealed partial class Binding
 
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a
     // reassignable one, whose paths are opened apart) and marks a part met again Merged; each Origin position takes the next slot, but a
-    // reassignable local's in a Closure's environment that the Closure's signature names is what the signature names there (Stated); a `let`
-    // local's two slots there have one value.
+    // reassignable local's in a Closure's environment that the Closure's signature names is what the signature names there (Stated). A `let` local's two slots
+    // there have one value but where a nested body supplies one of them (RecordSupply): one Origin has two names then, which a reader of a call asks by the
+    // signature's (TyCtxt.SignatureOrigin). They are not made one here, since `stated` opens a part once for each path to it: a `let` local that shares its
+    // parts along n levels took 6,291,738 steps in place of 1,608.
     private struct LocalOpening(Binding binding, Koto owner, Koto value, int slot, uint query) : IPartRewrite
     {
         internal readonly uint Query = query;

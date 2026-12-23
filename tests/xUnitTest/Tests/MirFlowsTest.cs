@@ -371,6 +371,22 @@ public sealed class MirFlowsTest
         AssertBroken(c, c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Kind == MirBodyKind.Closure), "short", "long", "outlives `p` (Parameter)");
     }
 
+    // SPEC 15.8.2, 15.6.5: a captured binding stands at the Origin that the signature reads there, also where a `let` local of the Closure names it by the
+    // region that a nested body supplied (PLAN G3045), beside the argument that the body stores it in: nothing is asked for in the program as written, and
+    // an argument of an unrelated Origin is, which nothing but the captured binding stands with.
+    [Fact]
+    public void AnArgumentIsAskedWithACapturedBindingAtTheSignaturesOrigin()
+    {
+        var (c, body) = Built(
+            Declarations + "func f(b: ref/i32, o: ref/i32, u: ref/i32 during j) -> i32\n    origin b outlives o\n    let make = func [o, b] ()\n" +
+                "        var hh: Option<View{h}> = .None\n        var cc: Option<View{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.v) during b> = .None\n" +
+                "        let e: Option<ref/(ref/i32 during c.v) during (h.v and o)> = .None\n" +
+                "        return func [e] (z: ref/i32 during b, s: uniq/(ref/i32 during (h.v and o))) => s@follow = z\n" +
+                "    let g = make@move()\n    var y: ref/i32 = o\n    var x: ref/i32 = u\n    g(b, y@uniq)\n    return y@follow + x@follow\n",
+            "f");
+        AssertBroken(c, body, "y", "x", "outlives");
+    }
+
     // Warm: the positions, their maps and a body's flows are read from storage the first pass formed.
     [Trait("Purpose", "Allocation")]
     [Fact]

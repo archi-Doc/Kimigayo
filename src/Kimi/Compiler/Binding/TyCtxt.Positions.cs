@@ -32,6 +32,14 @@ internal sealed partial class TyCtxt
     // Whether an Origin that a call's signature names is the callee's own, no atom of `body` at the call.
     internal bool IsCalleeOrigin(BoundOrigin origin, BindingSymbol? callee, ExecutableBody body) => binding.IsCalleeOrigin(origin, callee, body);
 
+    // What `origin`, one that a Closure's definition states by an Origin argument of its Type, is in the call signature that the value reads (SPEC 15.8.2;
+    // Binding.ClosureSignature), through the reference it is called by; null for any other Origin or callable.
+    internal BoundOrigin? SignatureOrigin(BoundType callee, BoundOrigin origin)
+    {
+        var value = callee is { Kind: BoundTypeKind.Semantics } ? callee.Components[0] : callee;
+        return BoundClosure.Of(value)?.EnvironmentType is { } definition && binding.ArgumentImage(origin, definition, value) is var image && !ReferenceEquals(image, origin) ? image : null;
+    }
+
     /// <summary>Gets the Type a value call's callee declares for the reference it is called through (SPEC 7.7.3, 15.8.2): a Closure's own
     /// environment, as its definition states it, over its receiver Origin, which its result may name both; the reference itself for any other
     /// callable, whose result names none of it.</summary>
