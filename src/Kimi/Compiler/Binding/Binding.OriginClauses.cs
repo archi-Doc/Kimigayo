@@ -540,10 +540,10 @@ public sealed partial class Binding
     // (JudgeDeclarationRows). A formation root's row over a projection without evidence (FormationRow) rests on that projection's record.
     // An abstract Type's owned atom forms no row at a held declaration site outside every Function Type (StoredTypeSite, PLAN G2134),
     // whichever walk formed it: a layer's stored Origins or a nested Type's clause or formation (NextClause), so the site's condition has
-    // one verdict (owner O-875 (A)). Inside a Function Type the row is judged here: a nested signature's result, in a Field, an associated
-    // binding, a Contract's fixed binding or a conformance's argument as at a parameter, is a Type of the declaration that contains it, its
-    // conditions published by none and judged where it is written, for every choice of its per-call Origins (SPEC 15.3.4 "Nested
-    // signatures", 15.6.1 "Published conditions").
+    // one verdict (owner O-875 (A)). Inside a Function Type the row is judged here: a nested signature's result, in a Field as at a parameter, is a
+    // Type of the declaration that contains it, judged where it is written, for every choice of its per-call Origins (SPEC 15.3.4 "Nested
+    // signatures", 15.6.1 "Published conditions"). But one in a Type for which a conformance publishes, a Contract's own included, is owed at each use of
+    // it (SPEC 8.6.1), and only a condition on a per-call Origin, which no use names, is judged where it is written.
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -564,7 +564,7 @@ public sealed partial class Binding
                 this.obligationSet.Remove(new(obligation));
                 if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter) ||
                     (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner.Declaration) is null) ||
-                    (HoldsOwnedAtom(longer) && this.StoredTypeSite(obligation.Use)))
+                    (HoldsOwnedAtom(longer) && !QuantifiedBy(shorter, obligation.Use) && this.StoredTypeSite(obligation.Use)))
                 {
                     continue;
                 }

@@ -81,6 +81,8 @@ public class ConformanceConditionTest
 
     private const string Take = "func take<T>(t: ref/T, x: ref/i32 during a, q: ref/i32 during b) -> i32\n    T is Keep<Rf<ref/i32 during a> during b>\n    return t.size()\nfunc outer(x: ref/i32 during m, q: ref/i32 during e) -> i32\n";
     private const string Lent = "contract Mark<E>\ncontract Kid<E> : Mark<ref/E during static>\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n";
+    private const string Nh = "struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\nstruct Hs {a}\n    Self is Keep<() -> Hold during a>\n";
+    private const string Nk = "func take<T>(t: ref/T, w: ref/i32 during b) -> i32\n    T is Keep<() -> Hold during b>\n    return 0\nfunc go(x: ref/i32 during q, h: ref/Hs{w}) -> i32\n    origin w.a == q\n";
     private const string Call = "    let s: H0<ref/i32 during m> during e = H0.init()\n    return take(s@ref, x, q)\n";
     // Sc{a, b} is Conv needs `a outlives b` and lets cv turn its input into its output; Cv's go uses that evidence through its Type parameter.
     private const string Cv = "contract Conv\n    associate In\n    associate Out\n    associate Wit\n    func cv(x: Self.In, w: Self.Wit) -> Self.Out\n    func wt() -> Self.Wit\n" +
@@ -697,8 +699,26 @@ public class ConformanceConditionTest
     [InlineData("conf-use-i", "struct H0<Y> {c}\n    Self is Keep<Rf<Y> during c>\n", Take + Call, "UnprovenOriginRelation_Kd take(s@ref, x, q)")]
     [InlineData("conf-nog-v", "struct H1 {x, c}\n    Self is Keep<Rf<ref/i32 during x> during c>\n", "", "")]
     [InlineData("conf-ref2-v", "struct H1 {x, c}\n    Self is Keep<ref/(ref/i32 during x) during c>\n", "", "")]
+    [InlineData("kp-use-i", Nh, Nk + "    return take(h, x)\n", "UnprovenOriginRelation_Kd Hold during b; UnprovenOriginRelation_Kd take(h, x)")] // the where clause of take is judged where it is written
+    [InlineData("kp-use, proven at the use", Nh, Nk + "    origin q outlives static\n    return take(h, x)\n", "UnprovenOriginRelation_Kd Hold during b")]
     public void ABoundReferencesConditionsAreOwedAtEachUse(string form, string conformance, string use, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Kp + conformance + "    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n" + use, records, null);
+
+    // SPEC 8.6.1 (the owner's O-1128 (A); `joint3/spec-review/p/con-*`): a nested result in a Contract's own Type is judged where the Contract's flat Types are,
+    // at each use of a conformance: the Contract has no record, over its argument, over Self or over a binding of its own.
+    [Theory]
+    [InlineData("over its argument", "contract La<E>\n    associate Out is () -> Option<ref/E during static>\n", "La<ref/i32 during b>")]
+    [InlineData("over Self", "contract La<E>\n    associate Out is () -> Option<ref/Self during static>\n", "La<i32>")]
+    [InlineData("in a parent reference", "contract Mk<E>\ncontract La<E>: Mk<() -> Option<ref/E during static>>\n", "La<ref/i32 during b>")]
+    public void AContractsNestedResultIsOwedAtEachUse(string form, string contract, string reference)
+    {
+        foreach (var given in new[] { string.Empty, "    origin w.b outlives static\n" })
+        {
+            var source = $"{contract}struct Sb {{b}}\n    Self is {reference}\n    public let u: Option<ref/i32 during b>\n    public init() => self.u = .None\nfunc take<T, V>(t: ref/T, v: Option<V>) -> i32\n    T is La<V>\n    return 0\n" +
+                $"func go(h: ref/Sb{{w}}, x: Option<{reference[3..^1].Replace("during b", "during w.b", System.StringComparison.Ordinal)}>) -> i32\n{given}    return take(h, x)\n";
+            OriginRelationDiagnosticTest.AssertRecords(form + given, source, given.Length == 0 ? "UnprovenOriginRelation_Kd take(h, x)" : string.Empty, null);
+        }
+    }
 
     // SPEC 15.3.4 "Nested signatures", 15.6.1 "Published conditions" (PLAN G2134, G2242; `class1-study/d1220`): a nested signature's result
     // needs `OwnedOrigins(V) outlives p` for its per-call p, which no premise of the declaration proves; it is published by none and judged
