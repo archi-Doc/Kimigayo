@@ -378,8 +378,8 @@ public sealed partial class MirBorrowsTest
         new Stratum(c.Types).Run(program);
         Assert.Equal(
             [
-                "e: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0)",
-                "eEnded: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0)",
+                "e: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0), Cause v",
+                "eEnded: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0), Cause v",
                 "eHeld: State.writeOlog(): Anchor State.olog, Use v@follow, EffectWrite public var olog: Option<i32> = .Some(0)",
             ],
             program.Problems.All.ToArray().Select((x, i) => (x, i)).Where(static x => !x.x.IsRecord && x.x.Subject.Module == 0 && LoanCodes.Contains(x.x.Code))
