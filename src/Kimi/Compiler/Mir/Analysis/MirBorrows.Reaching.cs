@@ -194,10 +194,11 @@ internal sealed partial class MirBorrows
                 this.AddSpot(i, holds ? flowing | SpotKind.Slot : SpotKind.None); // One for all (SpotOf).
             }
 
-            for (var known = this.ordinals.Length; known < positions.Length; known++)
+            var known = this.ordinals.Length;
+            MirDataflow.Grow(ref this.ordinals, positions.Length);
+            for (; known < this.ordinals.Length; known++)
             {
-                MirDataflow.Grow(ref this.ordinals, positions.Length);
-                this.ordinals[known] = known;
+                this.ordinals[known] = known; // All that Grow made: it may be more than was asked.
             }
         }
 

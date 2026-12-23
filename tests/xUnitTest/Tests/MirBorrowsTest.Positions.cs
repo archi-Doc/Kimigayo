@@ -107,6 +107,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "", "let e = Ed.init(a@uniq)", "e: #1")]
     [InlineData("", "", "let e = Cup.init(a@uniq)", "e: e.0 | #1")]
     [InlineData("", "", "let e = Cup.init(a@ref)", "e: e.0 | e.0")]
+    [InlineData("", "", "let t = (a, b, a)\n    var w = (a, b, a, a)\n    let u = w@uniq", "t: t.0 | t.0 | t.0; w: w.0 | w.1 | w.2 | w.3; u: u.0 | w.0 | w.1 | w.2 | w.3")]
     [InlineData("", "", "let r = lend(a@uniq)", "r: r.0 | #1")]
     [InlineData("", "", "let r = lend(a@uniq)\n    let q = r@follow@uniq", "r: r.0 | #1*; q: q.0 | #1*")]
     [InlineData("", "", "let h = func [a@uniq] () -> () => ()", "h: h.0 | #1 a.0")]
