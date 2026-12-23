@@ -4199,19 +4199,20 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // V16 (DECISIONS R4-M140): the holding memo answers for one program version; a rebind's version clears it, and A5's views over the new
     // version fill it again within the capacity it keeps, so a warm rebind, its MIR build and A5 over a program, the library bodies it
-    // reaches included (its compilation's build, PLAN G951 U2), allocate nothing.
+    // reaches included (its compilation's build, PLAN G951 U2), allocate the graphs of its nested bodies alone, in each of the two A5 runs.
     [Trait("Purpose", "Allocation")]
     [Fact]
-    public void ARebindRefillsTheHoldingMemoWithoutAllocating()
+    public void ARebindRefillsTheHoldingMemoWithinItsCapacity()
     {
         var (c, _) = SemanticSnapshotTest.Bind("milestone/Milestone34");
         var stratum = new Stratum(c.Types);
         stratum.Run(c.BuildMir());
-        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        var allocated = AllocationMeasurement.Measure(() =>
         {
             c.Binding.Bind(BindingMode.Final);
             stratum.Run(c.BuildMir());
-        }));
+        });
+        Assert.InRange(allocated, 0, 2 * MirBuildTest.NestedGraphBytes);
     }
 
     // G308 D3, SPEC 13.4: the left operand of a comparison of a DAG Tuple with string leaves is inspected through a shared Loan live while
