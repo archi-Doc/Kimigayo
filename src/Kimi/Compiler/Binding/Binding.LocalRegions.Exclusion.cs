@@ -293,12 +293,13 @@ public sealed partial class Binding
         return (less, gives);
     }
 
-    // SPEC 15.3.6: the bounds that form the candidate of a variable, `members` (a case variable's rows in one case, CaseRows), on the side asked, appended to
-    // `into`, as what each gives (KeepGiving): the upper ones that each member's candidate reads (TakenBounds), in order, as atoms (BoundEntries); the
+    // SPEC 15.3.6: the bounds that form the candidate of the case variable at `set` (its rows in one case, CaseRows), on the side asked, appended to
+    // `into`, as what each gives (KeepGiving), none that names the variable itself (SetNamed), so no member is asked whether its fellow gives: the upper ones that each member's candidate reads (TakenBounds), in order, as atoms (BoundEntries); the
     // lower ones, whole, an own one only beside a candidate by the ordinary ones (HasCandidateBy; PLAN G2483). The candidates read it (CaseAtoms;
     // CaseStrongest, a slot's lower side).
-    private void CaseTaking(ReadOnlySpan<CaseMember> members, bool lowers, Koto? body, List<RegionEntry> into)
+    private void CaseTaking(int set, bool lowers, Koto? body, List<RegionEntry> into)
     {
+        var members = this.CaseRows(set);
         var (start, has) = (into.Count, false);
         for (var m = 0; lowers && !has && m < members.Length; m++)
         {
@@ -321,6 +322,14 @@ public sealed partial class Binding
             }
         }
 
+        var kept = start;
+        for (var i = start; i < into.Count; i++)
+        {
+            into[kept] = into[i];
+            kept += this.SetNamed(this.ReadTarget(into[i].Origin, body, members[0].Borrows), set) ? 0 : 1;
+        }
+
+        into.RemoveRange(kept, into.Count - kept);
         _ = this.KeepGiving(into, start, members[0].Member.Body, lowers, members[0].Borrows);
     }
 
@@ -337,13 +346,12 @@ public sealed partial class Binding
         }
 
         var (left, at, visits) = (false, this.tableAt, this.reachVisits);
-        foreach (var bound in this.TakenBounds(origin))
+        foreach (var bound in this.HasCandidateBy(origin, false, borrows) ? this.TakenBounds(origin) : [])
         {
             var read = bound.Condition.PresentIn(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
             left = left || (read is not null && !ReferenceEquals(this.Giving(read, origin.Body, borrows), read));
         }
 
-        left = left && this.HasCandidateBy(origin, false, borrows);
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == at)
         {
             this.leftRows[(origin, borrows)] = left;

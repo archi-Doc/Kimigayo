@@ -625,10 +625,14 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 8.15.2: what is read with `region` where it is read as its value in the case whose borrows are `borrows` of `varying`, appended to `into`:
     // each operand of that value, then the regions that are one variable with it there and those on the path to its candidate (PathRegions). The one step
-    // of a Closure's walk (CarriedRegions) and of a proof's (MarkTaken).
+    // of a Closure's walk (CarriedRegions) and of a proof's (MarkTaken). A region in `asked` is one variable with one read before: the same is read with it.
     private void ReadWith(BoundOrigin region, BorrowPattern varying, BorrowPattern borrows, HashSet<RegionEntry> asked, List<BoundOrigin> into)
     {
         var there = varying.IsNone ? BorrowPattern.All : borrows;
+        if (asked.Contains(new(region, there)))
+        {
+            return;
+        }
 
         // "With no premise from a candidate otherwise": nothing is read in turn from a region that has none in the case (HasCandidate).
         var (value, _, lowers) = varying.IsNone ? this.RegionValue(region, null) : this.Table.Request(region, CaseSet(borrows, varying));

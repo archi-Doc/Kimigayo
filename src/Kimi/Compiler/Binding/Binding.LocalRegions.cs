@@ -1638,8 +1638,8 @@ public sealed partial class Binding
     // the cases where it stands: an invariant position is a covariant one too, and a candidate may leave out a bound that a source comes through
     // (15.3.6's exclusion). A region without a candidate that `value` names, or a raw anchor the body formed (a source that gives no bound), is read by
     // its sources, as the published position reads it (ClosureResults' AnchorSources): a candidate that is a raw anchor publishes what stands above it.
-    // An inferred region left above it is its own end (EndsItself): no value is supplied there, so it is no source ("the Origin, other than the region
-    // itself, of a value"). The relation that a bound that names it asks is the body's own (ReadsShorter).
+    // A region of the body left above it is its own end (EndsItself): no value is supplied there, so it is no source ("the Origin, other than the region
+    // itself, of a value"). From one of a body around it values do come: the fit of what the body returns asks it to outlive what is published (r-enc-i). The relation that a bound that names it asks is the body's own (ReadsShorter).
     private bool SourcesOutlive(BoundOrigin region, BorrowPattern borrows, BoundOrigin value, ExecutableBody body)
     {
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
@@ -2704,7 +2704,8 @@ public sealed partial class Binding
             Debug.Assert(false, "A value of a `var` region open in the running close was read (OpenPassVarReads; G2188 rulings 4.3 (6), 8).");
         }
 
-        // The memo key, RegionTable's partition rule: an upper row at its least case's key (UpperRow), a lower or case-free row at its request's.
+        // The memo key, RegionTable's partition rule: an upper row at its least case's key (UpperRow), a lower or case-free row at its request's. A region
+        // without pair binders has one case, so its case-free read is that case's.
         var read = (origin, request);
         this.KeepTable();
         if (this.requestRows.TryGetValue(read, out var row))
@@ -2714,7 +2715,7 @@ public sealed partial class Binding
         }
 
         var mask = this.PairMask(origin);
-        if (request is { } asked && this.UpperRow(origin, asked.Fixed & mask, out row))
+        if ((request is not null || mask.IsNone) && this.UpperRow(origin, (request?.Fixed ?? BorrowPattern.None) & mask, out row))
         {
             Debug.Assert(this.Recomputes((row.Value, row.Every, row.Lowers), read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return (row.Value, row.Every, row.Lowers);
@@ -3385,7 +3386,7 @@ public sealed partial class Binding
             this.OriginProofMetrics?.CandidateStep();
         }
 
-        this.CaseTaking(this.CaseRows(set), false, body, into);
+        this.CaseTaking(set, false, body, into);
     }
 
     // Whether `bound` is an ordinary (not own) recorded bound of `region` (LocalRegion.Parents).
@@ -3804,7 +3805,7 @@ public sealed partial class Binding
         }
 
         var (borrows, bounds, start) = (this.caseSets[set].Borrows, this.valueAtoms, this.valueAtoms.Count);
-        this.CaseTaking(this.CaseRows(set), true, body, bounds);
+        this.CaseTaking(set, true, body, bounds);
         var count = bounds.Count - start;
         var (lowers, recorded, present) = (this.originScratch.Rent(Math.Max(count, 1)), this.originScratch.Rent(Math.Max(count, 1)), 0);
         try
@@ -3855,11 +3856,6 @@ public sealed partial class Binding
         // What `read`, a Target's, is compared as in the case; null where it is no bound there.
         BoundOrigin? Compared(BoundOrigin read)
         {
-            if (this.SetNamed(read, set))
-            {
-                return null;
-            }
-
             var fellow = this.InVariable(read, variable);
             if (fellow && !this.CaseLowers(this.CaseSet(read, variable, body, borrows), variable, body))
             {
@@ -5529,11 +5525,11 @@ public sealed partial class Binding
     private BoundOrigin? RecordedLower(int variable, Koto? body, int set)
     {
         var (borrows, bounds, start) = (this.caseSets[set].Borrows, this.valueAtoms, this.valueAtoms.Count);
-        this.CaseTaking(this.CaseRows(set), true, body, bounds);
+        this.CaseTaking(set, true, body, bounds);
         var (recorded, alone) = (default(BoundOrigin?), true);
         for (var i = start; alone && i < bounds.Count; i++)
         {
-            if (bounds[i].Condition.PresentIn(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read && !this.SetNamed(read, set))
+            if (bounds[i].Condition.PresentIn(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read)
             {
                 alone = read.Kind != OriginKind.Intersection && this.Waiting(read) && !this.InVariable(read, variable) && (!VarRegion(read) || recorded is null || ReferenceEquals(recorded, read));
                 recorded = alone && VarRegion(read) ? read : recorded;

@@ -600,6 +600,7 @@ public sealed partial class Binding
         inference.Marked.Clear();
         inference.Folded.Clear();
         inference.Owed.Clear();
+        inference.Standing.Clear();
         inference.SlotVariableCount = 0;
         inference.StaticClauses.Clear();
         inference.Positions.Clear();
@@ -874,6 +875,7 @@ public sealed partial class Binding
         inference.Marked.Clear();
         inference.Folded.Clear();
         inference.Owed.Clear();
+        inference.Standing.Clear();
         var held = this.flagScratch.Rent(count);
         var departed = this.originScratch.Rent(count); // The lower bound each variable's latest departure took (Candidate), or null.
         try
@@ -886,6 +888,7 @@ public sealed partial class Binding
             }
 
             Owe(origins, inputs, slotValues);
+            Stand(origins, inputs, slotValues);
 
             // G944 (the owner's O-712 (a), O-713 (a')): Folded's second writer, the departure. Only a solve with a case limit opens a case
             // region, whose candidate's trial reads Folded. An opened variable without E, whose value is its region alone, is marked as if it
@@ -1119,6 +1122,57 @@ public sealed partial class Binding
                 }
             }
         }
+
+        // SPEC 8.15.2, 15.3.6: the cases in which each operand of a folded variable's value bounds it (OriginInference.Standing), by its upper bounds, one
+        // that is such a variable read in turn: the least fixed point over the bounds. Which variables are such is found once (FoldedUppers): each answer reads
+        // every bound of its variable.
+        void Stand(Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            inference.FoldedUppers.Clear();
+            foreach (var variable in inference.Folded)
+            {
+                if (inference.Conditional && FoldsUpper(variable, origins, inputs, slotValues))
+                {
+                    inference.FoldedUppers.Add(variable);
+                }
+            }
+
+            for (var grown = inference.FoldedUppers.Count != 0; grown;)
+            {
+                grown = false;
+                foreach (var bound in inference.Bounds)
+                {
+                    grown |= bound.ShorterVariable && OriginInference.UpperBounded(bound) is { } variable && Stands(variable, bound.Longer, bound.LongerVariable, bound.Condition, origins, inputs, slotValues);
+                }
+
+                foreach (var (longer, shorter, substitute, condition) in inference.WellFormed)
+                {
+                    grown |= Stands(shorter, longer, substitute, condition, origins, inputs, slotValues);
+                }
+            }
+        }
+
+        bool Stands(BoundOrigin variable, BoundOrigin longer, bool substitute, BorrowPattern condition, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var (grown, turns) = (false, substitute && inference.FoldedUppers.Contains(longer));
+            var value = inference.FoldedUppers.Contains(variable) ? Bounding(longer, substitute, origins, inputs, slotValues) : null;
+            for (var k = 0; value is not null && k < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); k++)
+            {
+                var operand = value.Kind == OriginKind.Intersection ? value.Operands[k] : value;
+                grown |= !turns && inference.Stand(variable, operand, condition);
+                for (var i = 0; turns && i < inference.Standing.Count; i++)
+                {
+                    var stands = inference.Standing[i];
+                    grown |= ReferenceEquals(stands.Variable, longer) && ReferenceEquals(stands.Operand, operand) && inference.Stand(variable, operand, condition | stands.Condition);
+                }
+            }
+
+            return grown;
+        }
+
+        // Whether the value of `variable`, one of Folded, is the meet of its upper bounds of different cases, no case's own, rather than a lower bound or its region's.
+        bool FoldsUpper(BoundOrigin variable, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+            => !CaseOpened(variable) && ReferenceEquals(SolvedValue(variable, origins, inputs, slotValues), Limits(variable, true, origins, inputs, slotValues).Upper);
 
         // The upper bounds of `variable` in the case whose borrows are `condition`, read from the solution reached, as their meet, and what they give there.
         (BoundOrigin? Every, BoundOrigin? Given) There(BoundOrigin variable, BorrowPattern condition, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
@@ -2300,6 +2354,39 @@ public sealed partial class Binding
         // SPEC 15.3.6, 8.15.2: what the solve's values leave to a row of the body (RecordOpenings): bounds of every case, as a meet, that give a variable
         // nothing owe to outlive the limit that some cases, `Condition`, give it. Written once its values are found (Owe).
         internal List<(BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)> Owed { get; } = new();
+
+        // SPEC 8.15.2, 15.3.6: the cases in which an operand of a folded variable's value bounds that variable, by their least Conditions, None for every
+        // case (the solve's Stand). A relation that asks the variable to outlive asks the operand there alone (Binding.FormCallRow).
+        internal List<(BoundOrigin Variable, BoundOrigin Operand, BorrowPattern Condition)> Standing { get; } = new();
+
+        // The variables that Standing is about, for the solve's Stand alone.
+        internal HashSet<BoundOrigin> FoldedUppers { get; } = new();
+
+        // Adds a case of Standing, in place of the larger ones, unless a lesser one is there; true where it adds one.
+        internal bool Stand(BoundOrigin variable, BoundOrigin operand, BorrowPattern condition)
+        {
+            for (var i = this.Standing.Count - 1; i >= 0; i--)
+            {
+                var stands = this.Standing[i];
+                if (!ReferenceEquals(stands.Variable, variable) || !ReferenceEquals(stands.Operand, operand))
+                {
+                    continue;
+                }
+
+                if (stands.Condition.PresentIn(condition))
+                {
+                    return false;
+                }
+
+                if (condition.PresentIn(stands.Condition))
+                {
+                    this.Standing.RemoveAt(i);
+                }
+            }
+
+            this.Standing.Add((variable, operand, condition));
+            return true;
+        }
 
         // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
         // the openings' reset (OpenWaited, the one writer).

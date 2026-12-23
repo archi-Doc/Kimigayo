@@ -615,7 +615,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.FormBodyRelation(WellFormedRow(premise, at));
+                this.FormCallRow(WellFormedRow(premise, at), premise.Longer, solved);
             }
         }
     }
