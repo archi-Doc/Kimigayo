@@ -11,7 +11,8 @@
 //   its definition's under its closure context, each definition argument replaced by the Type's; ClosureDefinitionSignature, the
 //   definition's under the context, which a call declares (CallPlan.DeclaredSignature) and retention reads; ClosureArgumentOccurrence,
 //   an argument's variance by its occurrences in the definition's signature, and their pair layers by the Origin naming it there
-//   (RegionPosition; a meet in the Type's arguments, ArgumentImage);
+//   (RegionPosition; a meet in the Type's arguments, ArgumentImage); StatedImage, what an Origin that the definition states is in the
+//   environment of a Closure Type whose arguments a local opens (LocalOpening.Stated);
 //   CloseNestedTypes, the nested definitions' Types an instance makes closed, each holding that instance as its context
 //   (BoundType.InstanceContext: a function's instance, or TyCtxt.HeldContext of the enclosing Container's instance).
 // - Inputs: the definition (BoundClosure.Of), its published signature and its Type (EnvironmentType); for the closing step, the
@@ -346,4 +347,25 @@ public sealed partial class Binding
     // The Type with these components and this closure context, every other part kept.
     private BoundType WithContext(BoundType type, ReadOnlySpan<BoundType> components, Subst? context)
         => this.types.Intern(type.Kind, type.Symbol, type.Semantics, components, type.Length, type.Origin ?? type.RawOrigin, (BoundOrigin[])type.OriginArguments, type.LengthExpression, context, type.LengthArguments, type.Binder);
+
+    // What an Origin of a Closure's definition is in the environment of the Closure at `closure`, at a place of row `row` (LocalOpening.Stated):
+    // an argument's atom is what the argument was opened to, where that is of the place's row or invariant; another one its signature names is itself.
+    private readonly struct StatedImage(Binding binding, PartSite closure, OriginVariance row) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom)
+        {
+            var definition = BoundClosure.Of(closure.Whole)!;
+            var atoms = binding.PartsOf(definition.EnvironmentType!).Origins;
+            for (var i = 0; i < atoms.Count; i++)
+            {
+                if (ReferenceEquals(atoms[i], atom))
+                {
+                    var argument = ComposeVariance(closure.Row, binding.OriginArgumentVariance(closure.Whole!, i, binding));
+                    return argument == row || argument == OriginVariance.Invariant ? closure.Arguments[i] : null;
+                }
+            }
+
+            return binding.MentionsOrigin(definition.Signature!, atom) ? atom : null;
+        }
+    }
 }

@@ -781,27 +781,6 @@ public sealed partial class Binding
         public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, CaseSet(borrows, BorrowPattern.None), at, body);
     }
 
-    // What an Origin of a Closure's definition is in the environment of the Closure at `closure`, at a place of row `row` (LocalOpening.Stated):
-    // an argument's atom is what the argument was opened to, where that is of the place's row or invariant; another one its signature names is itself.
-    private readonly struct StatedImage(Binding binding, PartSite closure, OriginVariance row) : IOriginImage
-    {
-        public BoundOrigin? Of(BoundOrigin atom)
-        {
-            var definition = BoundClosure.Of(closure.Whole)!;
-            var atoms = binding.PartsOf(definition.EnvironmentType!).Origins;
-            for (var i = 0; i < atoms.Count; i++)
-            {
-                if (ReferenceEquals(atoms[i], atom))
-                {
-                    var argument = ComposeVariance(closure.Row, binding.OriginArgumentVariance(closure.Whole!, i, binding));
-                    return argument == row || argument == OriginVariance.Invariant ? closure.Arguments[i] : null;
-                }
-            }
-
-            return binding.MentionsOrigin(definition.Signature!, atom) ? atom : null;
-        }
-    }
-
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a
     // reassignable one, whose paths are opened apart) and marks a part met again Merged; each Origin position takes the next slot, but a
     // reassignable local's in a Closure's environment that the Closure's signature names is what the signature names there (Stated); a `let`

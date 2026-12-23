@@ -49,6 +49,10 @@ public partial class ClosureResultOriginTest
 
     private const string HeldTail = "    return 0\n" + MainUnit;
 
+    private const string HeldCovariant =
+        HeldHead + "    let mk = func (p: ref/i32)\n        let last: Option<ref/i32 during p> = .Some(p)\n" +
+            "        return func [last] () -> Option<ref/i32 during p> => last\n    var c = mk(s0)\n    _ = c()\n" + HeldTail;
+
     private const string HeldParameters =
         HeldHead + "    let mk = func (p: ref/i32, q: ref/i32)\n        var a: Option<ref/i32 during p> = .None\n        var b: Option<ref/i32 during q> = .None\n" +
             "        return func [var b, var a] (v: ref/i32 during p, w: ref/i32 during q) -> (Option<ref/i32 during p>, Option<ref/i32 during q>)\n" +
@@ -337,6 +341,7 @@ public partial class ClosureResultOriginTest
     [InlineData("var", HeldRegion + HeldHead + HeldMaker + "    var c = mk()\n    _ = c(s0)\n" + HeldTail, "A&B A&B | A&B")]
     [InlineData("reassigned", HeldRegion + HeldHead + HeldMaker + "    var c = mk()\n    c = mk()\n    _ = c(s0)\n" + HeldTail, "A&B A&B | A&B")]
     [InlineData("tuple", HeldRegion + HeldHead + HeldMaker + "    var c = (1, mk())\n    _ = c.1(s0)\n" + HeldTail, "A&B A&B | A&B")]
+    [InlineData("covariant", HeldCovariant, "A | A")]
     [InlineData("parameters", HeldParameters, "A B A B | B A")]
     [InlineData("nested", HeldNested, "A&B A&B | C A&C")]
     [InlineData("method", HeldMethod, "A&B A&B | A&B")]
