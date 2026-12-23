@@ -1310,7 +1310,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(G6Single + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p\n        return 0\n    _ = c()\n    _ = c()\n    return 0\n", "p\n")]
     [InlineData(G6Single + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p\n        return 0\n    return 0\n", "p\n")]
     // The array form also has a conflict at `p.append(7)`: the text would have the relation alone, as only the store's relation leads p[0]'s Loan to
-    // q, and it fails (SPEC 15.6.5); an Unknown relation still passes its Loan in the body's own analysis (PLAN G3197).
+    // q, and it fails (SPEC 15.6.5); an Unknown relation still passes its Loan in the body's own analysis (PLAN G3200).
     [InlineData(G6Array + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p[0]@uniq\n        p.append(7)\n        q@follow@follow = 5\n        return 1\n    return c()\n", "p[0]@uniq", "p")]
     [InlineData("func use(p: uniq/i32) -> i32\n    var c = func [p@move] () -> uniq/i32 during p => p\n    return 0\n", "p\n")]
     [InlineData("func use(p: uniq/i32) -> i32\n    let c = func [p@move] () -> ref/i32 during p => p@follow@ref\n    return 0\n", "p@follow@ref")]

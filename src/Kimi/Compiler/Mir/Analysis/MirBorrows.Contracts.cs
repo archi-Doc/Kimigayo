@@ -315,7 +315,7 @@ internal sealed partial class MirBorrows
     }
 
     // What a node of a contract stands for in this body: each operand of a meet; a hidden part's Origins are fixed here, as `static` is; null for an
-    // Origin that the call leaves its callee, which may be any.
+    // Origin that the call leaves its callee, which may be any: one for which the call gives nothing, so that the node stands for itself.
     private void AddGroupEnds(short node, BoundOrigin origin, in (BoundType? Closure, Subst? Subst) behind)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -326,7 +326,30 @@ internal sealed partial class MirBorrows
         if (origin.Operands.Count == 0)
         {
             var given = types.OriginBehind(origin, behind) ?? BoundOrigin.Static;
-            this.groupEnds.Add((node, types.IsCalleeOrigin(given, null, this.body.Key.Body) ? null : given));
+            if (ReferenceEquals(given, origin) && types.IsCalleeOrigin(given, null, this.body.Key.Body))
+            {
+                this.groupEnds.Add((node, null));
+            }
+            else
+            {
+                this.AddGiven(node, given);
+            }
+        }
+    }
+
+    // What the call gives a node. An Origin there that another callable chooses at each call of its own, as for a result without a source (SPEC 15.8.2),
+    // is none of this body: no relation here leads to it (15.6.4), so it is no end, and a meet that names one has its other operands as its ends.
+    private void AddGiven(short node, BoundOrigin given)
+    {
+        if (!types.IsCalleeOrigin(given, null, this.body.Key.Body))
+        {
+            this.groupEnds.Add((node, given));
+            return;
+        }
+
+        for (var i = 0; i < given.Operands.Count; i++)
+        {
+            this.AddGiven(node, given.Operands[i]);
         }
     }
 
