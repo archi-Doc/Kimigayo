@@ -19,7 +19,8 @@ namespace XunitTest;
 // keeps nothing (SPEC 15.6.4: a raw layer the abstract Type does not show adds no reach of its own; the proj*Ok rows, rejected on
 // aefb3194d), and with a writer of the projection handed keeps the child, or the raw pointer by rule 3 (the proj*FnBad twins).
 // Rule R (SPEC 15.6, 15.6.4; DECISIONS Q34) asks the signature alone: a T that `set` has behind `uniq/` takes the child's Loan, whatever lies
-// between, and `other`, an argument that holds T by value, gets it, "one that gets the Loan is enough" (byVUniqRefFnOk, projRawArgCopyFnBad).
+// between, and `other`, an argument that holds T by value, gets it, "one that gets the Loan is enough" (byVUniqRefFnOk); not where the premises prove
+// the part Copy, for its Origins then stand at no exclusive position (projRawArgCopyFnBad beside projRawArgFnBad).
 // A callable that takes `uniq/i32` at an Origin of each call takes nothing (byVUniqRefCallOk).
 // A stated holder whose state comes from a `ref/` parameter alone reaches what its slot addresses for reads only (SPEC 5.2.1
 // condition 3: a pointer read past a shared layer, and every pointer derived from it, has no write authority; 15.6.4's reads-only
@@ -176,7 +177,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("projPlainArgOk", "")]
     [InlineData("projRawArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("projRawArgRawFnBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
-    [InlineData("projRawArgCopyFnBad", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R (that nothing is written behind a Copy part, PLAN G2560, is not asked)
+    [InlineData("projRawArgCopyFnBad", "")] // V by SPEC 3.5 and 15.6 (an abstract Type that is proven Copy: nothing is written behind it), PLAN G2560
     [InlineData("projPlainArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     public void AWriterOfWhatAPartHidesKeepsTheArgumentThere(string row, string expected)
         => Assert.Equal(expected, Records(HiddenWritableRows[row] + "public func main() => ()\n"));
