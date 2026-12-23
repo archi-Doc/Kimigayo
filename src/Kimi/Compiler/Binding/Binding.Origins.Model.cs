@@ -311,8 +311,7 @@ public enum PositionLayers : byte
     /// <summary>The same with an exclusive one: what stands past a shared layer below it is replaced with that layer's whole value.</summary>
     BelowExclusive = 4,
 
-    /// <summary>A callable's signature in a Field names it, which says what a call of the callable writes: written whatever stands above. Without Named,
-    /// that signature alone names it.</summary>
+    /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
     Signature = 8,
 
     /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it, or, beside Signature, anywhere else.</summary>
@@ -321,6 +320,10 @@ public enum PositionLayers : byte
     /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
     /// value stands (SPEC 15.6).</summary>
     Inline = 32,
+
+    /// <summary>Beside Signature: such a signature gives a value at an Origin that each call of it chooses, so a call that is given the callable may put a
+    /// Loan at what it names, whatever stands above (SPEC 15.6).</summary>
+    Gives = 64,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
