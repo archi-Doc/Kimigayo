@@ -2167,6 +2167,7 @@ public sealed partial class Binding
             if ((reads ? this.Table.At(origin, CaseSet(request, BorrowPattern.None)) : null) is { } candidate)
             {
                 // A self value (a column row unfloored over ↑request; vi-own-i) is that region, a fixed Origin (TB's invariant; rs-6g ruling 03:0x B2).
+                this.readsUnboundedRegion |= call && this.NoAnswerYet(origin); // Its sources' value, a `var` region among them by its bounds so far.
                 var value = ReferenceEquals(candidate, origin) ? (Read: origin, Cased: false) : this.ValueIn(candidate, function, request);
                 return (value.Read, cased || value.Cased);
             }

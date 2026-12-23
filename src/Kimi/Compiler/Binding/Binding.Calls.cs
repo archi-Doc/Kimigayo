@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -270,6 +271,8 @@ public sealed partial class Binding
         }
 
         var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
+        Debug.Assert(this.candidateTrials == 0, "A call selects to publish outside every candidate's trial, so what its selection owes is recorded.");
+        evaluation.Site = QuerySite.Owing(call, call);
         evaluation.Evaluated = evaluated;
         evaluation.Self = self;
         evaluation.Requirements = requirementGroup;
@@ -627,6 +630,7 @@ public sealed partial class Binding
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweEvidence(selected.TypeConstraints, solution.Pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
+        this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride);
         if (evaluation.RestsOf(winner) is (var self, var contract))
         {
             this.OweEvidence(self, contract, evaluation.Scope, call);

@@ -18,6 +18,7 @@ public sealed partial class Binding
             ChildSlice = evaluation.ChildSliceOf(candidate),
             Binding = this,
             Call = evaluation.Call,
+            Site = evaluation.Site,
             Binder = function,
             Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
@@ -120,6 +121,7 @@ public sealed partial class Binding
     {
         internal Binding Binding;
         internal InvocationKoto Call;
+        internal QuerySite Site; // A candidate's (CallEvaluation.Site): where its applicability is asked (Prove); default for every other solution.
         internal Koto Binder;
         // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf), a Case construction's (its
         // Case's), a property's accessor (PropertyCalls) or a value solve's function binder (ResultPremises); default for a value
@@ -576,7 +578,7 @@ public sealed partial class Binding
             var function = this.Function;
             var constructor = function.IsConstructor;
             var arguments = constructor ? this.Types[..CallSlotCount(function)] : slots;
-            binding.BeginProof(this.Call); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
+            binding.BeginProof(this.Site); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).

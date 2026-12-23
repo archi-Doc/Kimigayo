@@ -868,7 +868,7 @@ public sealed partial class Binding
     private HirAcquire BareAcquire(BoundType type, Koto node, ReadOnlySpan<PairCase> assignment, out ConstraintProof proof, out SemanticsMask reborrow)
     {
         reborrow = SemanticsMask.None;
-        proof = this.ProveCopy(type, node);
+        proof = this.ProveCopy(type, this.ConstraintScope(EvaluatedAt(node)), QuerySite.Owing(node, node));
         if (proof == ConstraintProof.Proven)
         {
             return HirAcquire.Copy;

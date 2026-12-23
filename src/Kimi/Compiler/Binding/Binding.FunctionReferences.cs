@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -104,6 +105,8 @@ public sealed partial class Binding
             return this.Fail(use, BindingFailure.Unsupported);
         }
 
+        Debug.Assert(this.candidateTrials == 0, "A reference is bound outside every candidate's trial, so what its selection owes is recorded.");
+
         // SV (DECISIONS R7-M132, row 8): the group's rows at S, no receiver; EV: each row's trial in its own frame (R7-M40), which the
         // winner's Item and the one candidate's record read (SPEC 10.5.3), so nothing is tried again.
         var evaluated = this.RentCandidates(group, new(symbol, null, null, false, [], null), scope, out var count);
@@ -126,7 +129,7 @@ public sealed partial class Binding
                 var function = (FunctionKoto)row.Symbol!.Declaration;
                 var unformedMark = this.unformedWrites;
                 var state = row.Accessible
-                    ? this.FunctionReferenceApplicability(use, ref row, required, scope, operations.AsSpan(index * stride, stride - 1), frames[index])
+                    ? this.FunctionReferenceApplicability(use, ref row, required, scope, QuerySite.Owing(use, use), operations.AsSpan(index * stride, stride - 1), frames[index])
                     : CandidateApplicability.Inapplicable;
                 if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
                 {
@@ -284,6 +287,7 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.DirectCallFunctionValue, []);
             }
 
+            this.OweRefutations(use, evaluated.AsSpan(0, count), winner, [], 0);
             if (target.GenericArguments.Count != 0)
             {
                 // The selected generic Item keeps the arguments its trial bound in its own frame (R7-M40); at a common Function Type it is
@@ -357,7 +361,7 @@ public sealed partial class Binding
             var row = new EvaluatedCandidate(candidate, default, null, 0) { Signature = new((FunctionKoto)candidate.Declaration) };
             var unformedMark = this.unformedWrites;
             var state = this.Accessible(candidate, scope)
-                ? this.FunctionReferenceApplicability(use, ref row, required, scope) : CandidateApplicability.Inapplicable;
+                ? this.FunctionReferenceApplicability(use, ref row, required, scope, use) : CandidateApplicability.Inapplicable;
             if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
             {
                 return true;
@@ -402,7 +406,7 @@ public sealed partial class Binding
             static (binding, check) =>
             {
                 var row = new EvaluatedCandidate(check.candidate, default, null, 0) { Signature = new((FunctionKoto)check.candidate.Declaration) };
-                return binding.FunctionReferenceApplicability(check.use, ref row, check.required, check.scope) == check.failing;
+                return binding.FunctionReferenceApplicability(check.use, ref row, check.required, check.scope, check.use) == check.failing;
             });
 
     // SPEC 10.5: a generic candidate's own slots are bound by matching its parameter Types against those of S and its result
@@ -410,7 +414,7 @@ public sealed partial class Binding
     // Origins are left to the per-call solver, and a per-call Origin of S never becomes part of a bound argument. Explicit Type
     // arguments bind first (InferReferenceSlots) and are then compared with the binding as normalized Types, so equivalent Function
     // Types with distinct binders agree.
-    private bool BindReferenceArguments(Koto use, ref EvaluatedCandidate row, FunctionKoto function, BoundType required, SlotFrame frame, BindingScope scope, GenericsKoto? explicitReference, BoundType? container, out ConstraintProof proof)
+    private bool BindReferenceArguments(Koto use, ref EvaluatedCandidate row, FunctionKoto function, BoundType required, SlotFrame frame, BindingScope scope, QuerySite site, GenericsKoto? explicitReference, BoundType? container, out ConstraintProof proof)
     {
         proof = ConstraintProof.Proven;
         var count = function.GenericArguments.Count;
@@ -426,7 +430,7 @@ public sealed partial class Binding
             (int Slot, ulong Parameters)? perCallSlot = null;
             if (this.InferReferenceSlots(row.Signature, function, opened, frame, container, true, true, explicitReference) &&
                 (explicitReference is null || this.ExplicitReferenceAgrees(explicitReference, frame, count, true, function, scope)) &&
-                !(ReferenceSlotsComplete(function, frame.Types, frame.Lengths) && (proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, use, frame.Lengths)) != ConstraintProof.Proven) &&
+                !(ReferenceSlotsComplete(function, frame.Types, frame.Lengths) && (proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths)) != ConstraintProof.Proven) &&
                 (perCallSlot = this.PerCallReferenceSlot(use, row.Symbol!, function, required, scope, explicitReference, container)) is null &&
                 VariableReferenceSlot(count, frame, explicitReference, opened, use) >= 0)
             {
@@ -448,7 +452,7 @@ public sealed partial class Binding
             }
         }
 
-        proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, use, frame.Lengths);
+        proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths);
         for (var i = 0; i < count; i++)
         {
             if (function.GenericArguments[i] is LengthParameterKoto)
@@ -736,7 +740,7 @@ public sealed partial class Binding
             }
 
             var row = new EvaluatedCandidate(symbol, default, null, 0) { Signature = signature };
-            return this.FunctionReferenceApplicability(use, ref row, required, scope, boundFrame: frame, presolved: true) == CandidateApplicability.Applicable ? (found.Slot, found.Parameters) : null;
+            return this.FunctionReferenceApplicability(use, ref row, required, scope, use, boundFrame: frame, presolved: true) == CandidateApplicability.Applicable ? (found.Slot, found.Parameters) : null;
         }
         finally
         {
@@ -795,9 +799,9 @@ public sealed partial class Binding
 
     // EV (SPEC 10.5.3; DECISIONS R7-M132 row 8): a reference row's trial at S. It returns the row's verdict and writes the facts it
     // failed with (ConstraintFailure, ReferenceFailure); its slots are `boundFrame`, the row's own frame. Its contract is not a call's
-    // trial's (no argument, no adaptation: 10.7 compatibility), so it stays the form's own (TryCandidate is a call's). With `presolved`,
+    // trial's (no argument, no adaptation: 10.7 compatibility), so it stays the form's own (TryCandidate is a call's). `site` asks its proofs (owing in the reference's own selection, BindFunctionReference). With `presolved`,
     // `boundFrame` already holds the slots and only the substituted signature is checked against S.
-    private CandidateApplicability FunctionReferenceApplicability(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, Span<BoundArgumentOperation> operations = default, SlotFrame? boundFrame = null, bool presolved = false)
+    private CandidateApplicability FunctionReferenceApplicability(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations = default, SlotFrame? boundFrame = null, bool presolved = false)
     {
         var symbol = row.Symbol!;
         var function = (FunctionKoto)symbol.Declaration;
@@ -822,7 +826,7 @@ public sealed partial class Binding
         try
         {
             var proof = ConstraintProof.Proven;
-            if (frame is { } bound && !presolved && !this.BindReferenceArguments(use, ref row, function, required, bound, scope, explicitReference, container, out proof))
+            if (frame is { } bound && !presolved && !this.BindReferenceArguments(use, ref row, function, required, bound, scope, site, explicitReference, container, out proof))
             {
                 if (proof == ConstraintProof.Proven)
                 {
@@ -848,7 +852,7 @@ public sealed partial class Binding
             // Keep Unknown distinct from Refuted so another reference cannot win by missing proof.
             if (frame is null && !presolved)
             {
-                proof = this.ReferenceArgumentProof(function, [], scope, container, use);
+                proof = this.ReferenceArgumentProof(function, [], scope, container, site);
             }
 
             if (proof is ConstraintProof.Refuted or ConstraintProof.Unknown)
