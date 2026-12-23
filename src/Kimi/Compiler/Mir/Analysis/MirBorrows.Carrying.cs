@@ -24,6 +24,7 @@ internal sealed partial class MirBorrows
     private Entry[] entries = []; // What the location puts into slots, in order.
     private int entryCount;
     private int planLocation; // The location that is planned.
+    private bool joins; // Whether what it puts into a slot is not, or need not be, the value of one Place (MirBorrows.Inputs' Loose).
 
     // E's stores by location (SPEC 7.2.3's stores into storage the body does not own; DIAGNOSTICS' `Store`): the union of what its entries put into
     // E, from its last plan. A location's last plan in the forward solve is on its converged state, as the replay's is, so from the solve's end
@@ -47,7 +48,7 @@ internal sealed partial class MirBorrows
     // Plans a location on the state before it.
     private void Transfer(ulong[] state, int block, int index, int location)
     {
-        (this.entryCount, this.planLocation) = (0, location);
+        (this.entryCount, this.planLocation, this.joins) = (0, location, true);
         this.eStores[location] = 0;
         ref readonly var data = ref this.body.Blocks[block];
         if (index < data.Count)
@@ -77,7 +78,7 @@ internal sealed partial class MirBorrows
                 this.Delivered(state, terminator, location);
                 break;
             case MirTerminatorKind.Drop:
-                this.Deliver(state, this.deliveries[location], inputs: 1);
+                this.Deliver(state, this.deliveries[location], null);
                 this.EndHolder(state, terminator.Place);
                 break;
             case MirTerminatorKind.Goto or MirTerminatorKind.SwitchInt or MirTerminatorKind.CaseSwitch:
@@ -111,6 +112,8 @@ internal sealed partial class MirBorrows
 
         var rvalue = statement.Rvalue.Kind == MirRvalueKind.Adapt ? cases.Adapt(statement.Rvalue, out _) : statement.Rvalue;
         var guard = statement.Place is { Projection: 0, Root: >= 0 and var root } && this.MarkerOf(root) == Marker.Guard ? this.sets.Add(0, Markers + root) : 0;
+        this.joins = rvalue.Kind == MirRvalueKind.Aggregate || statement.Place.Projection != 0;
+        this.Given(state, statement.Place, rvalue);
         this.EndMoved(state, rvalue.Start, rvalue.Count);
         this.EndHolder(state, statement.Place);
         for (var f = 0; f < count; f++)
@@ -147,11 +150,16 @@ internal sealed partial class MirBorrows
     {
         ref readonly var delivery = ref this.deliveries[location];
         var callee = call.Callee.Kind == MirCalleeKind.Value;
-        this.Deliver(state, delivery, callee ? call.Count + 1 : call.Count);
+        this.Deliver(state, delivery, call);
         var tied = delivery.Count > 0 && call.Target >= 0 && this.Ties(delivery.Graph);
         if (tied)
         {
             this.KeepOperands(state, delivery.Graph);
+        }
+
+        if (delivery.Count > 0 && call.Target >= 0)
+        {
+            this.Given(state, call.Place, this.results.AsSpan(0, this.Flow(delivery.Graph).Nodes(ContractFlow.Result).Length));
         }
 
         this.EndMoved(state, call.Start, call.Count);
@@ -188,18 +196,18 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The bodies of a location one after another, each on what the one before it left: the first has `inputs`, a `drop` one.
-    private void Deliver(ulong[] state, in Delivery delivery, int inputs)
+    // The bodies of a location one after another, each on what the one before it left: a call's callee first, else each a `drop`.
+    private void Deliver(ulong[] state, in Delivery delivery, MirTerminator? call)
     {
         for (var graph = delivery.Graph; graph < delivery.Graph + delivery.Count; graph++)
         {
-            this.Deliver(state, graph, graph == delivery.Graph ? inputs : 1);
+            this.Deliver(state, graph, graph == delivery.Graph ? call : null);
         }
     }
 
-    // One body: what stands at each place of its inputs goes along the edges of its graph; an exit's storage takes what comes there and what the
-    // other places at its node have. Its result's value, for the call to store.
-    private void Deliver(ulong[] state, int graph, int inputs)
+    // One body, the callee of `call` or a `drop`: what stands at each place of its inputs goes along the edges of its graph; an exit's storage takes
+    // what comes there and what the other places at its node have. Its result's value, for the call to store.
+    private void Deliver(ulong[] state, int graph, MirTerminator? call)
     {
         var flow = this.Flow(graph);
         this.deep |= this.replaying && flow.State == FlowState.Deep;
@@ -238,8 +246,16 @@ internal sealed partial class MirBorrows
         }
 
         var place = given;
-        for (var input = inputs - 1; input >= 0; input--)
+        for (var input = call is { } by ? by.Count - (by.Callee.Kind == MirCalleeKind.Value ? 0 : 1) : 0; input >= 0; input--)
         {
+            var delivered = 0;
+            var through = 0;
+            this.written = 0;
+            for (var at = place - flow.Nodes(input).Length; this.carried > 0 && at < place; at++)
+            {
+                through = nodes[at] >= 0 ? this.sets.Union(through, this.values[at]) : through;
+            }
+
             for (var p = flow.Nodes(input).Length - 1; p >= 0; p--)
             {
                 if (nodes[--place] is not (>= 0 and var node))
@@ -251,6 +267,9 @@ internal sealed partial class MirBorrows
                 {
                     var arriving = this.sets.Union(this.led[node], this.sets.Union(this.before[place], this.after[node]));
                     arriving = flow.Many(input, p) ? this.sets.Union(arriving, this.values[place]) : arriving; // It is another place to itself.
+                    arriving = this.Handed(call, flow, input, arriving);
+                    this.Reached(state, this.SpotsAt(first + place), through);
+                    delivered = this.sets.Union(delivered, arriving);
                     foreach (var spot in this.SpotsAt(first + place))
                     {
                         this.Enter(state, spot, arriving, 0);
@@ -259,12 +278,14 @@ internal sealed partial class MirBorrows
 
                 this.after[node] = this.sets.Union(this.after[node], this.values[place]);
             }
+
+            this.Delivered(call, input, delivered);
         }
 
         MirDataflow.Grow(ref this.results, outputs.Length);
         for (var p = 0; p < outputs.Length; p++)
         {
-            this.results[p] = outputs[p] is >= 0 and var node ? this.sets.Union(this.led[node], this.got[node]) : 0;
+            this.results[p] = outputs[p] is >= 0 and var node ? this.Handed(call, flow, ContractFlow.Result, this.sets.Union(this.led[node], this.got[node])) : 0;
         }
 
         foreach (var node in nodes)
@@ -387,6 +408,12 @@ internal sealed partial class MirBorrows
 
     private void EnterSlot(ulong[] state, int slot, int set, int own)
     {
+        if (slot > Escaped && slot <= this.carried)
+        {
+            return; // It has what its input had at the entry; what comes to that storage now, E has too.
+        }
+
+        set = this.Marking(slot, set);
         var word = this.Word(state, slot);
         this.Put(slot, State(this.sets.Union(this.sets.Union(Placed(word), set), own), Onward(word)));
         MirDataflow.Grow(ref this.entries, this.entryCount + 1);

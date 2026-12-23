@@ -87,6 +87,21 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    // SPEC 15.6.3 (rule R): a read through a shared reference meets no Loan that the reference itself carries, unless a value or a part that is used
+    // after it, and that is or may hold a reference that writes, carries the Loan too. Row's `s` and `n` have one Origin, so `knot` gives the Loan on
+    // `x.s` to both: `s` alone is used later (the first row); `n`, in the loop's next turn alone (the second).
+    [Theory]
+    [InlineData("    Console.writeLine(\"\\(x.s@follow)\")\n    Console.writeLine(\"\\(x.s@follow)\")\n", "")]
+    [InlineData("    for i in 0..2\n        if i == 1\n            let k = see(x.n@ref)\n        Console.writeLine(\"\\(x.s@follow)\")\n", "ComparisonLoanConflict_Kd x.s@follow")]
+    public void AReadPastASharedReferenceMeetsTheLoanThatAPartWhichWritesCarriesOn(string uses, string expected)
+        => Assert.Equal(
+            expected,
+            Records(
+                "struct Row {w, v}\n    origin w outlives v\n    public var s: ref/i32 during w\n    public var n: Option<uniq/(ref/i32 during w) during v>\n" +
+                "    public init(s: ref/i32 during w)\n        self.s = s\n        self.n = .None\n" +
+                "func knot(r: uniq/(ref/i32 during w) during w, t: ref/i32 during w) => r@follow = t\nfunc see<T>(t: ref/T) -> i32 => 1\n" +
+                "public func main()\n    let one: i32 = 1\n    let two: i32 = 2\n    var x = Row.init(one@ref)\n    knot(x.s@uniq, two@ref)\n" + uses));
+
     // Per row of the groups' table: what each position of f's locals reaches. a and b are `ref/i32` locals of f.
     [Theory]
     // A Borrow: K's slot into the list of what leads to it.

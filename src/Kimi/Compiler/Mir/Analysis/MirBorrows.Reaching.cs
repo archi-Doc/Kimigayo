@@ -27,6 +27,7 @@ internal sealed partial class MirBorrows
     private readonly List<int> taking = []; // Pass: those that it stands for where it goes.
     private readonly List<PositionPair> pairs = []; // Pass: a flow's, by the position that takes (PairUp).
     private readonly List<PositionPair> landing = []; // Pass: a formed value's and its target's, by the value's position (Land).
+    private readonly List<MirPlace> layers = []; // The references that a borrow of a Place goes through (Layers).
     private int[] landed = []; // By position of the formed value: its first pair in landing.
     private Standing[] shown = []; // By position of a value's Type (Show).
     private int shownCount;
@@ -38,7 +39,6 @@ internal sealed partial class MirBorrows
     private int mapStartCount;
     private int[] mapItems = [];
     private int mapItemCount;
-    private readonly List<MirPlace> layers = []; // The references that a borrow of a Place goes through (Layers).
     private bool[] holding = []; // By local: whether a Loan can stand at one of its positions.
     private bool[] apart = []; // By local: whether each position has a spot of its own (Divides).
     private int[] spotFirst = []; // By web: its first spot; web L is local L's first.
@@ -119,6 +119,11 @@ internal sealed partial class MirBorrows
     /// <returns>Whether another holder can have it.</returns>
     internal bool HasOthers(int slot) => this.leaders[slot] >= 0;
 
+    // Whether a holder's one slot could not tell a position apart: a write through it or a Loan of what it leads to reaches it alone (an exclusive
+    // one, as in a local that the view lends exclusively), and a read past a reference takes what lies behind its shared layer alone (a position that
+    // only a callable's signature names does not say what it lies behind).
+    private static bool Divides(in OriginPlace at) => at.Exclusive || (at.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != 0;
+
     private ReadOnlySpan<int> SlotsOf(int spot) => this.slotLists.AsSpan(this.runs[spot].Start, this.runs[spot].Count);
 
     // The spot of a position of a web: each its own where the holder can be written through (apart), else one for all.
@@ -171,7 +176,11 @@ internal sealed partial class MirBorrows
             }
         }
 
-        this.AddSpot(-1, SpotKind.Slot | SpotKind.Flow);
+        for (var own = Escaped; own <= this.carried; own++)
+        {
+            this.AddSpot(-1, SpotKind.Slot | SpotKind.Flow); // E, then what each marked input had behind its exclusive positions (MirBorrows.Inputs).
+        }
+
         this.webCount = locals.Length;
         for (var i = 0; i < locals.Length; i++)
         {
@@ -216,11 +225,6 @@ internal sealed partial class MirBorrows
             this.viewed.Walk(this.body, 0, checks: true, cases);
         }
     }
-
-    // Whether a holder's one slot could not tell a position apart: a write through it or a Loan of what it leads to reaches it alone (an exclusive
-    // one, as in a local that the view lends exclusively), and a read past a reference takes what lies behind its shared layer alone (a position that
-    // only a callable's signature names does not say what it lies behind).
-    private static bool Divides(in OriginPlace at) => at.Exclusive || (at.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != 0;
 
     // Whether a Loan can stand at a position in the view.
     private bool Stands(in OriginPlace at) => cases.Has(at) && (at.Hidden is not { } hidden || types.Carries(hidden, this.body.Key.Decl));

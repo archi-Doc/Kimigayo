@@ -6,8 +6,9 @@ namespace Kimi.Compiler.Mir;
 // Input: the view's spots and what each location's values do with them, in their webs (MirBorrows.Reaching's SpotFlow, MirBorrows.Webs).
 // Output: by spot its slots (runs, read by SlotsOf); leaders; the slots' numbers, those that cross heads first; behind these the entries of the
 // classes (MirBorrows.Relations), which have numbers as slots do and are none.
-// A list has the slot of each position that a value brings, E where the storage may be the caller's, and a slot of its own where no local's
-// position stands for the storage (Owns; a flow into a part, or one that no spot gives). A value below one exclusive layer brings its giver's
+// A list has the slot of each position that a value brings, E where the storage may be the caller's, a marked input's own (MirBorrows.Inputs)
+// where it is that input's, and a slot of its own where no local's position stands for the storage (Owns; a flow into a part, or one that no
+// spot gives). A value below one exclusive layer brings its giver's
 // list and leaves the giver's as it is (Bring): `let p = if c => l@uniq else => r@uniq` leads to both, l to its own alone. Below two or more the
 // two have one list (Group), for `pp@follow = q` puts a pointer into the local that pp borrows. Positions that bring each other their lists have
 // one (Condense), so each list is made once, after those that it takes in.
@@ -91,6 +92,10 @@ internal sealed partial class MirBorrows
             if ((spot.Kind & SpotKind.Group) != 0 && (caller || (this.shown[shown + p] & Standing.Within) != 0))
             {
                 spot.Kind |= caller && !positions[p].Shared ? SpotKind.Escapes : SpotKind.Own;
+                if (this.MarkerOf(local) == Marker.Input)
+                {
+                    this.Brings(OwnOf(this.inputOf[local]), this.spotFirst[web] + p);
+                }
             }
         }
     }
@@ -389,7 +394,7 @@ internal sealed partial class MirBorrows
             this.groupWebs[this.Root(spot)] = web;
             foreach (var slot in this.SlotsOf(spot))
             {
-                if (slot != Escaped && this.slotWebs[slot] == ManyWebs)
+                if (slot > this.carried && this.slotWebs[slot] == ManyWebs)
                 {
                     MirDataflow.Grow(ref this.leaderEntries, 2 * (count + 1));
                     (this.leaderEntries[2 * count], this.leaderEntries[(2 * count) + 1]) = (web, this.leaders[slot]);

@@ -31,7 +31,7 @@
 // - W's reading keys and their facts: MirBorrows.LayerKeys (PLAN G667b).
 // - the positions where a Loan can stand and the slots they reach, by web: MirBorrows.Reaching, MirBorrows.Webs, MirBorrows.Lists (PLAN
 //   G3008; no rule reads them yet: rule R's commit 2b turns the transfer and the checks to them).
-// - a specialization's input markers, ι and the θ block, and their checks at its outputs: MirBorrows.Inputs (SPEC 8.13.2).
+// - a specialization's input markers, their slots, and their checks at its outputs: MirBorrows.Inputs (SPEC 8.13.2).
 // Invariants: a holder is a root local whose case Type may hold a Loan (MirTypes.HoldsLoans, a raw layer included), that is exposed
 // (MirBorrows.Loans' Exposed: a write A5 reads no store of may change it, whatever its Type) or that a store of the body gives a value read
 // from a holder (SPEC 15.6 Holders, whatever its Type; MirBorrows.Holders), or E, the storage the
@@ -41,7 +41,7 @@
 // which only a read a bound (the Case or the referent bound) empties reads, and reads whole where it holds Φ_B (MirBorrows.Holders' WriteSlots, WriteStored,
 // MirBorrows.Values' Read; SPEC 15.6 Holders' Case-payload sentence, the owner's O-383 (b); R4-M250); its state is two MirLoanSets nodes, Placed and Shared, whose union σ(h) every reader
 // reads (MirBorrows.States, R4-M160), of Loans, receiver entries and markers, of which only Loans conflict and only Loans, with their
-// indirect markers, an ending removes (Φ_E, Φ_W, Φ_N, Φ_B, which no value's set holds, the per-local markers of the role table, Marker, the θ block
+// indirect markers, an ending removes (Φ_E, Φ_W, Φ_N, Φ_B, which no value's set holds, the per-local markers of the role table, Marker, Loose
 // (MirBorrows.Inputs) and rule W's indirect markers, MirBorrows.Causes); Φ_W is always beside Φ_E, and only reads through a shared Loan drop it (MirBorrows.Reach, R4-M170); Φ_N is in
 // every state a call's W writes into a holder (MirBorrows.Calls' Deliver, route 1): Φ_N marks bytes A5 did not see formed, and with no
 // direct Loan they reach E (MirBorrows.Reach's ReachesE), while
@@ -84,9 +84,8 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private MirProgram program = null!;
     private long view;
     private ulong views;
-    private int loanBase; // The element of Loan 0: after the per-local markers and the θ block.
-    private int carried; // The θ block's size k: θ_j, what a read through flagged input j carries (SPEC 15.6.4), is element Markers plus
-    // the locals plus j, after the per-local markers; 0 in a body without a specialization bound.
+    private int loanBase; // The element of Loan 0: after the per-local markers and Loose (MirBorrows.Inputs).
+    private int carried; // The marked inputs, whose own slots are those after E (MirBorrows.Inputs); 0 in a body without a specialization bound.
 
     /// <summary>What a local's marker, element <see cref="Markers"/> plus the local, is: the role table of the per-local markers (R4-M70),
     /// by the local's role (<see cref="MarkerOf"/>).</summary>
@@ -94,7 +93,7 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     {
         None,
         Guard, // A guard candidate H's γ_H (E7): on the Loans issued into H; at H's EndBorrow a value that keeps it escapes (err(ended)).
-        Input, // A marked input's ι (MirBorrows.Inputs): on its entry value, carried as any element; checked at its outputs.
+        Input, // A marked input's (MirBorrows.Inputs): at each of its positions at the entry, carried as any element; checked at its outputs.
     }
 
     /// <summary>Gets the work of the runs (A3 6.2): the pre-pass's walks, transfers, both problems' slot joins, the holders of each point

@@ -109,7 +109,7 @@ internal sealed partial class MirBorrows
 
     // What the shared reference that a read goes through carries (SPEC 15.6.3), 0 where it goes through none: a read of a Place whose first layer
     // is a shared one, reached by own steps alone, or of such a reference itself; each position of the root at which the reference's own stands lies
-    // behind shared layers alone.
+    // behind shared layers alone, or no part that the other ones stand in is used after the access.
     private int Carrier(ulong[] state, in Access access, int count)
     {
         var place = access.Place;
@@ -141,7 +141,7 @@ internal sealed partial class MirBorrows
         var positions = types.Positions(cases.KnownType(this.body.Locals[place.Root].Type));
         foreach (var root in this.Roots(this.Map(place), 0))
         {
-            if (!positions[root].Shared)
+            if (!positions[root].Shared && !this.LivesAlone(place.Root))
             {
                 return 0;
             }
@@ -154,6 +154,9 @@ internal sealed partial class MirBorrows
 
         return carried;
     }
+
+    // Whether a local has a part holder and none of the parts that it asks for is used after the location.
+    private bool LivesAlone(int local) => this.partHolders[local] is >= 0 and var part && !this.IsLive(part);
 
     // Whether the access reads through the shared reference that carries the Loan (SPEC 15.6.3): the Loan is on the reference's own root, and no
     // holder has it where the root could be written through it.

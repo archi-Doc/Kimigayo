@@ -49,17 +49,46 @@ internal sealed partial class MirBorrows
         this.Work += statements.Length + this.body.Blocks.Length + this.touchCount;
     }
 
-    // A touch of a local's holder, a kill also of its drop slot.
-    private void Mark(int local, byte flags)
+    // A touch of a local's holder, a kill also of its drop slot; of its part holder, a use only where the Place used is, or has, a part that can be
+    // written through.
+    private void Mark(MirPlace place, byte flags)
     {
-        if (local >= 0 && this.holders[local] >= 0)
+        if (place.Root is >= 0 and var local && this.holders[local] >= 0)
         {
             this.Touched(this.holders[local], flags);
+            if (this.partHolders[local] >= 0)
+            {
+                this.Touched(this.partHolders[local], this.ReadsAlone(place) ? (byte)(flags & ~Uses) : flags);
+            }
+
             if ((flags & Kills) != 0 && this.drops.Count > 0 && this.dropHolders[local] >= 0)
             {
                 this.Touched(this.dropHolders[local], Kills);
             }
         }
+    }
+
+    // Whether nothing of a Place can be written through: a shared layer comes first on its way, or each position of its Type lies behind such ones.
+    private bool ReadsAlone(MirPlace place)
+    {
+        var count = this.placeSteps.Walk(place, reborrow: false, ref this.walk);
+        for (var i = 0; i < count; i++)
+        {
+            if (this.walk[i].Class is MirStepClass.Shared or MirStepClass.Uniq or MirStepClass.Raw)
+            {
+                return this.walk[i].Class == MirStepClass.Shared;
+            }
+        }
+
+        foreach (ref readonly var at in types.Positions(cases.KnownTypeOf(place)))
+        {
+            if (!at.Shared && this.Stands(at))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // A Drop's touch of its root's holder (A3 5, R4-M6): an observing destruction uses it, a shallow one touches nothing, and one past the
@@ -69,11 +98,15 @@ internal sealed partial class MirBorrows
         var kind = this.Dropping(block);
         if (kind != AccessKind.Unclassified)
         {
-            this.Mark(place.Root, kind != AccessKind.Destroy && this.Observes(place, this.Location(block, this.body.Blocks[block].Count)) ? Uses : (byte)0);
+            this.Mark(place, kind != AccessKind.Destroy && this.Observes(place, this.Location(block, this.body.Blocks[block].Count)) ? Uses : (byte)0);
         }
         else if (place.Root >= 0 && this.holders[place.Root] >= 0)
         {
             this.Touched(this.dropHolders[place.Root], Uses);
+            if (this.partHolders[place.Root] >= 0)
+            {
+                this.Touched(this.partHolders[place.Root], Uses);
+            }
         }
     }
 
@@ -177,12 +210,12 @@ internal sealed partial class MirBorrows
             var whole = place.Projection == 0;
             if ((access & MirAccess.Kills) != 0)
             {
-                owner.Mark(place.Root, this.kind == MirStatementKind.EndBorrow ? (byte)(Uses | Kills) : Kills);
+                owner.Mark(place, this.kind == MirStatementKind.EndBorrow ? (byte)(Uses | Kills) : Kills);
             }
             else if ((access & MirAccess.Writes) != 0 && (access & MirAccess.Reads) == 0)
             {
                 var through = owner.Through(place) && !owner.RawAt(place) ? Uses : (byte)0;
-                owner.Mark(place.Root, whole ? Kills : through);
+                owner.Mark(place, whole ? Kills : through);
             }
             else if ((access & MirAccess.DropUse) != 0)
             {
@@ -192,7 +225,7 @@ internal sealed partial class MirBorrows
             {
                 var rawPart = (access & MirAccess.Borrows) == 0 && owner.RawAt(place); // A read or move of a raw part, not its borrow.
                 var unmoved = rawPart ? (byte)0 : Uses;
-                owner.Mark(place.Root, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : unmoved);
+                owner.Mark(place, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : unmoved);
             }
         }
 
