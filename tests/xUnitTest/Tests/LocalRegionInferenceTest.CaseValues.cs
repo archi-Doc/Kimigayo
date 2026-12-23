@@ -15,6 +15,10 @@ public partial class LocalRegionInferenceTest
 
     private const string SlotInCases = "    let cf: Option<C during f> = .None\n    let ch: Option<(s/i32 during h) -> i32> = .None\n    let x1: (Option<C{x}>, Option<(s/i32 during x.s) -> i32>) = (cf@move, ch@move)\n";
 
+    private const string Bare = "    let v0: Option<D{x0}> = .None\n    let j1: Option<(s/i32 during h) -> i32> = .None\n    let y1: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (v0, j1@move)\n    let cc: Option<ref/i32 during x0.s> = .None\n";
+
+    private const string OverAVar = "    var b: Option<D{r}> = .None\n        origin g outlives r.s\n    let cw: Option<s/i32 during f> = .None\n    let y1: (Option<C{k}>, Option<s/i32 during k.s>) = (.None, cw@move)\n        origin k.s outlives r.s\n    let v: Option<D{w}> = .None\n        origin k.s outlives w.s\n        origin q outlives w.s\n    let d = func [v] (z: ref/i32 during f) -> ref/i32 during w.s => z\n    return 0\n";
+
     private const string ReadAtQ = "    let e1: Option<ref/(ref/i32 during y.s) during q> = .None\n    return 0\n";
 
     // SPEC 15.3.6 ("Contravariant: a lower bound proven to outlive every other lower bound"), 15.6.4 (PLAN G1421): a call's region at a contravariant input alone is the strongest of its
@@ -33,7 +37,8 @@ public partial class LocalRegionInferenceTest
     // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2 (PLAN G3172): what a `let` slot's declaration fixes is formed in each Semantics case from that case
     // alone, so a program at a pair layer is accepted exactly where it is at `owner` and at `ref`. x.s is f where s is owner; where s is ref f and h are its lower bounds, in no order, and it
     // is a region without a candidate. lgc, lgd: y.s then is g there, so g must outlive q (before, the owner case's f answered for both). chain: the same in a later slot whose bound is x.s, with
-    // no premise: y.s has no candidate in either case. mint: with the relation in a clause. Labels: the author's, by the spelled forms.
+    // no premise: y.s has no candidate in either case. bare: y.s is read as x0.s where s is owner; where s is ref it is h. rec: where s is owner k.s, over the `var` region r.s
+    // alone, has no candidate and gives w.s none, so g must outlive q; where s is ref it is f. Labels: blind for lgc-i, lgd-i (.84, .85), the others the author's, by the spelled forms.
     [Theory]
     [InlineData("lgc-v", "    origin f outlives g\n    origin f outlives q\n    origin g outlives q\n", "    let dx: Option<D during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<C{y}>, Option<D during y.s>) = (cg@move, dx)\n" + ReadAtQ, "", "")]
     [InlineData("lgc-i", "    origin f outlives g\n    origin f outlives q\n", "    let dx: Option<D during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<C{y}>, Option<D during y.s>) = (cg@move, dx)\n" + ReadAtQ, "", "let e1")]
@@ -41,6 +46,10 @@ public partial class LocalRegionInferenceTest
     [InlineData("lgd-i", "    origin f outlives g\n    origin f outlives q\n", "    let dx: Option<D during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<D{y}>, Option<C during y.s>) = (dx, cg@move)\n" + ReadAtQ, "", "let e1")]
     [InlineData("chain-v", "", "    let cy: Option<C during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<C{y}>, Option<C during y.s>) = (cy@move, cg@move)\n" + ReadAtQ, "", "")]
     [InlineData("chain-i", "", "    let cy: Option<C during x.s> = .None\n    let y1: Option<C{y}> = cy@move\n" + ReadAtQ, "let e1", "")]
+    [InlineData("bare-v", "", Bare + "    let d = func [cc] (w: ref/i32 during y.s) -> ref/i32 during y.s => w\n    return 0\n", "", "")]
+    [InlineData("bare-i", "", Bare + "    let d = func [cc] (w: ref/i32 during y.s) -> ref/i32 during x0.s => w\n    return 0\n", "", "let d")]
+    [InlineData("rec-v", "    origin f outlives g\n    origin g outlives q\n", OverAVar, "", "")]
+    [InlineData("rec-i", "    origin f outlives g\n", OverAVar, "let v: Option<D{w}>|let d", "")]
     public void ALetSlotIsFixedInEachCaseFromThatCaseAlone(string form, string premises, string body, string owner, string reference)
     {
         var program = CopyD + ContraSlot + InCases + premises + SlotInCases + body + "public func main() => ()\n";
@@ -50,6 +59,6 @@ public partial class LocalRegionInferenceTest
         AssertAt($"{form} pair", program, owner.Length != 0 ? owner : reference);
 
         static void AssertAt(string form, string program, string at)
-            => CompilationTestHelper.AssertRecordsAtLines(form, program, at.Length == 0 ? string.Empty : "UnprovenOriginRelation_Kd: " + program.Split('\n').Single(x => x.Contains(at)).Trim());
+            => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Join(" | ", at.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(a => "UnprovenOriginRelation_Kd: " + program.Split('\n').Single(x => x.Contains(a)).Trim())));
     }
 }
