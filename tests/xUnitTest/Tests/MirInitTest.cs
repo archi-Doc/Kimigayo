@@ -1929,7 +1929,7 @@ public sealed class MirInitTest
         // that moves and reinitializes grow the allocation of the body's cold analysis (fresh components, the driver's per-body steps with A2,
         // which A1's checks replay feeds; a fresh driver's pools would hold the widest library body) linearly, with no problem; the output gives
         // the dense arena's words (R4-M20).
-        // MirBuildTest.WarmRebuildAllocatesNothing covers the warm re-analysis, which BuildMir runs.
+        // MirBuildTest.AWarmRebuildAllocatesItsNestedGraphsAlone covers the warm re-analysis, which BuildMir runs.
         [Theory]
         [InlineData("    let v{0} = text({0})\n    keep(v{0}@move)\n")]
         [InlineData("    let v{0} = text({0})\n    if flag => keep(v{0}@move) else => other(v{0}@move)\n")]
