@@ -847,6 +847,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   1 棚卸し： 記録済みの誤りを新しいdevで一度に調べ、直っているものを閉じる
   2 実際に漏れるものを直す（規則Rの16本もここ）。メモリの安全に関わる。1本ずつではなく原因ごとに直す
   3 断られるようになった正しい書き方を戻す」): the Rule above and its landing condition hold for R7 and R9 too, which follow RegionSolution alone; its end is the start of the repairs, in the order of the three steps. PLAN's Hold rule and the order "RegionSolution, R7, class 1, a native leak of dev first" (12-23) rest until then.
+  - Amended (the owner, 2026-12-24, verbatim 「RegionSolutionの2回目が着地したら、R7とR9をすぐに開始してください。」 and
+    「コンパイル時間が、R7の開始時より増えていないこと→撤回します。ただし、着地毎の速度測定は行って、3%超えていたら修正単位を開始してください。」):
+    the first half of the [R7, R8 and R9 plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md)'s §10.1 item 3, Bind time not above
+    R7's start, is no exit condition of R7 any more. RP8 is measured at every landing; a rise above 3 % starts a repair unit and does not hold the landing.
 
 ## Code rules (2026-10-12)
 
