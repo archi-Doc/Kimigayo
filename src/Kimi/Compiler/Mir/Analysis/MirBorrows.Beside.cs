@@ -15,11 +15,13 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.now, this.slotCount);
         MirDataflow.Grow(ref this.changed, this.slotCount);
         MirDataflow.Grow(ref this.eStores, this.body.Statements.Length + this.body.Blocks.Length);
+        var scanned = this.sets.Scanned;
         this.beside = flow.Prepare(0, this.flowSlotCount, this.slotCount, out _)!;
         var carrying = new Slots(this, null);
         flow.Forward(ref carrying);
         carrying = new Slots(this, read);
         flow.Replay(ref carrying);
+        this.Work += this.sets.Scanned - scanned;
     }
 
     /// <summary>Gets the Places of the Loans at a position before the location that is read, in order.</summary>
@@ -45,7 +47,10 @@ internal sealed partial class MirBorrows
                 owner.Settle(state);
                 for (var s = 0; s < owner.slotCount; s++)
                 {
-                    state[s] = (uint)owner.sets.Remove((int)state[s], owner.ended[location]); // E8.
+                    if (s < owner.flowSlotCount - owner.classCount || s >= owner.flowSlotCount)
+                    {
+                        state[s] = State(owner.sets.Remove(Placed(state[s]), owner.ended[location]), Onward(state[s])); // E8.
+                    }
                 }
 
                 owner.Cross(location);

@@ -8,19 +8,20 @@ namespace Kimi.Compiler.Mir;
 // Input: the state before the location, one set for each slot; what its values do by position (Reaching's SpotFlow, Webs) and what its bodies allow
 // (Deliveries, CallFlow). It reads neither MirFlows nor a Type.
 // Output: the location's entries, each a slot that ends or a set that enters one, in the order of the operation: read, move (what a call leaves in
-// its operands' storage), end (the operands moved whole, the target stored whole, what is destroyed), begin (the target takes the value).
-// Record and state: the entries are the record, what each step let in or ended, for the checks, and nothing is worked out from them. Now is the
+// its operands' storage), relate (what lasts of it), end (the operands moved whole, the target stored whole, what is destroyed), begin (the target takes the value).
+// Record and state: the entries are the record, what each step let in or ended, for the checks, and nothing is worked out from them. Word is the
 // state while the location runs, each slot's set after what was planned so far; Settle writes it to the state that the dataflow carries.
 // - A value takes the Loans that its spot's slots have. It enters where it goes at each position that is not exclusive in its own Type; what an
 //   exclusive one leads to is in the taker's list already, with its Loans.
 // - An exit takes what comes from ANOTHER place: a place's own Loans are in its storage, whichever of its slots that is.
-// Invariants: Enter alone adds to a slot, End alone empties one; an operand is read before anything is written, but a second `drop` of a location
+// - What enters a slot goes on to the slots that it leads to (MirBorrows.Relations), one step, each an entry of its own.
+// Invariants: Enter alone adds to a slot, EndSlot alone empties one; an operand is read before anything is written, but a second `drop` of a location
 // reads what the one before it left. A warm view allocates nothing.
 // Must not: judge a relation, or end a Loan by its Place (MirBorrows.Solve's End, E8).
 internal sealed partial class MirBorrows
 {
     private readonly List<int> settling = []; // The slots that the location's entries change (Put).
-    private int[] now = []; // By slot: its set after the entries so far, where changed says so (Now).
+    private ulong[] now = []; // By slot: its word after the entries so far, where changed says so (Word).
     private bool[] changed = [];
     private int[] values = []; // By spot flow of the location, or by place of a graph: what is read there.
     private int[] before = []; // By place of a graph: what the places before it at its node have.
@@ -44,7 +45,7 @@ internal sealed partial class MirBorrows
                     this.Assigned(state, statement, location);
                     break;
                 case MirStatementKind.StorageLive or MirStatementKind.StorageDead or MirStatementKind.EndBorrow:
-                    this.EndHolder(statement.Place);
+                    this.EndHolder(state, statement.Place);
                     break;
                 case MirStatementKind.FakeRead:
                     break;
@@ -63,7 +64,7 @@ internal sealed partial class MirBorrows
                 break;
             case MirTerminatorKind.Drop:
                 this.Deliver(state, this.deliveries[location], inputs: 1);
-                this.EndHolder(terminator.Place);
+                this.EndHolder(state, terminator.Place);
                 break;
             case MirTerminatorKind.Goto or MirTerminatorKind.SwitchInt or MirTerminatorKind.CaseSwitch:
             case MirTerminatorKind.Return or MirTerminatorKind.Unreachable:
@@ -73,7 +74,8 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // An Assign: its values are read, its operands moved whole and its target stored whole end, then each value enters where it goes.
+    // An Assign: its values are read, its operands moved whole and its target stored whole end, then each value enters where it goes. A group that
+    // keeps its Origins (IsPart) is equal to what a value brings it: it takes the values' Loans, then each of these its own.
     private void Assigned(ulong[] state, in MirStatement statement, int location)
     {
         var (first, count) = this.spotFlowsAt[location];
@@ -81,12 +83,21 @@ internal sealed partial class MirBorrows
         for (var f = 0; f < count; f++)
         {
             ref readonly var flow = ref this.spotFlows[first + f];
-            this.values[f] = flow.Kind == SpotFlowKind.Value && flow.From != IssuedHere ? this.Held(state, flow.From) : 0;
+            var part = this.classCount > 0 && this.IsPart(flow);
+            this.values[f] = part || (flow.Kind == SpotFlowKind.Value && flow.From != IssuedHere) ? this.Held(state, flow.From) : 0;
+            if (part)
+            {
+                var own = this.sets.Add(0, this.OwnSlot(flow.To));
+                this.GrowPlaces(2 * count);
+                this.placeSlots[f] = this.sets.Remove(this.SlotSet([flow.From]), own);
+                this.placeSlots[count + f] = own;
+                this.Keep(state, f);
+            }
         }
 
         var rvalue = statement.Rvalue.Kind == MirRvalueKind.Adapt ? cases.Adapt(statement.Rvalue, out _) : statement.Rvalue;
-        this.EndMoved(rvalue.Start, rvalue.Count);
-        this.EndHolder(statement.Place);
+        this.EndMoved(state, rvalue.Start, rvalue.Count);
+        this.EndHolder(state, statement.Place);
         for (var f = 0; f < count; f++)
         {
             ref readonly var flow = ref this.spotFlows[first + f];
@@ -94,6 +105,22 @@ internal sealed partial class MirBorrows
             {
                 this.Enter(state, flow.To, this.values[f], flow.From == IssuedHere ? this.sets.Add(0, this.loanBase + this.loanAt[location]) : 0);
             }
+        }
+
+        foreach (var f in this.keeping)
+        {
+            this.Enter(state, ~this.spotFlows[first + f].To, this.values[f], 0);
+        }
+
+        foreach (var f in this.keeping)
+        {
+            var own = Placed(this.Word(state, this.OwnSlot(this.spotFlows[first + f].To)));
+            foreach (var slot in this.sets.Elements(this.SideAt(state, f).To))
+            {
+                this.EnterSlot(state, slot, own, 0);
+            }
+
+            this.Relate(state, f, count + f, both: true);
         }
 
         this.Work += count;
@@ -105,10 +132,16 @@ internal sealed partial class MirBorrows
         ref readonly var delivery = ref this.deliveries[location];
         var callee = call.Callee.Kind == MirCalleeKind.Value;
         this.Deliver(state, delivery, callee ? call.Count + 1 : call.Count);
-        this.EndMoved(call.Start, call.Count);
+        var tied = delivery.Count > 0 && call.Target >= 0 && this.Ties(delivery.Graph);
+        if (tied)
+        {
+            this.KeepOperands(state, delivery.Graph);
+        }
+
+        this.EndMoved(state, call.Start, call.Count);
         if (callee && call.Operand.Kind == MirOperandKind.Move)
         {
-            this.EndHolder(call.Operand.Place);
+            this.EndHolder(state, call.Operand.Place);
         }
 
         if (call.Target < 0)
@@ -116,7 +149,7 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        this.EndHolder(call.Place);
+        this.EndHolder(state, call.Place);
         if (delivery.Count == 0)
         {
             return; // Broken: the location records it.
@@ -130,6 +163,12 @@ internal sealed partial class MirBorrows
             {
                 this.Enter(state, spot, this.results[p], 0);
             }
+        }
+
+        if (tied)
+        {
+            this.Related(state, delivery.Graph, results: 1);
+            this.Related(state, delivery.Graph, results: 2);
         }
     }
 
@@ -218,22 +257,26 @@ internal sealed partial class MirBorrows
         }
 
         this.Work += nodes.Length + flow.Edges.Length;
+        if (this.Ties(graph))
+        {
+            this.Related(state, graph, results: 0);
+        }
     }
 
     // Each local that an operand moves whole ends.
-    private void EndMoved(int start, int count)
+    private void EndMoved(ulong[] state, int start, int count)
     {
         for (var o = start; o < start + count; o++)
         {
             if (this.body.Operands[o] is { Kind: MirOperandKind.Move, Place: var moved })
             {
-                this.EndHolder(moved);
+                this.EndHolder(state, moved);
             }
         }
     }
 
     // A whole local's web ends: its own slots, and its groups' own that no other holder leads to.
-    private void EndHolder(MirPlace place)
+    private void EndHolder(ulong[] state, MirPlace place)
     {
         if (place is not { Root: >= 0 and var local, Projection: 0 })
         {
@@ -245,8 +288,7 @@ internal sealed partial class MirBorrows
         {
             if (this.spots[this.Root(spot)].Slot is > Escaped and var slot && !this.others[slot])
             {
-                this.Put(slot, 0);
-                this.AddEntry(new(slot, 0, 0, Cleared, Issue: false));
+                this.EndSlot(state, slot);
             }
         }
     }
@@ -257,13 +299,14 @@ internal sealed partial class MirBorrows
         var held = 0;
         foreach (var slot in this.SlotsOf(spot))
         {
-            held = this.sets.Union(held, this.Now(state, slot));
+            held = this.sets.Union(held, Placed(this.Word(state, slot)));
         }
 
         return held;
     }
 
-    // A set, and a Loan that the location issues with it, enter a spot's slots; ~spot: the storage of its group alone, E where the group has it.
+    // A set, and a Loan that the location issues with it, enter a spot's slots and those that these lead to; ~spot: the storage of its group alone, E
+    // where the group has it.
     private void Enter(ulong[] state, int spot, int set, int own)
     {
         if ((set | own) == 0)
@@ -273,19 +316,32 @@ internal sealed partial class MirBorrows
 
         if (spot < 0)
         {
-            this.EnterSlot(state, Math.Max(this.spots[this.Root(~spot)].Slot, Escaped), set, own);
+            this.EnterOnward(state, this.OwnSlot(~spot), set, own);
             return;
         }
 
         foreach (var slot in this.SlotsOf(spot))
         {
-            this.EnterSlot(state, slot, set, own);
+            this.EnterOnward(state, slot, set, own);
+        }
+    }
+
+    private void EnterOnward(ulong[] state, int slot, int set, int own)
+    {
+        this.EnterSlot(state, slot, set, own);
+        foreach (var other in this.sets.Elements(Onward(this.Word(state, slot))))
+        {
+            if (other != slot)
+            {
+                this.EnterSlot(state, other, set, own);
+            }
         }
     }
 
     private void EnterSlot(ulong[] state, int slot, int set, int own)
     {
-        this.Put(slot, this.sets.Union(this.sets.Union(this.Now(state, slot), set), own));
+        var word = this.Word(state, slot);
+        this.Put(slot, State(this.sets.Union(this.sets.Union(Placed(word), set), own), Onward(word)));
         this.AddEntry(new(slot, set, own, Joined, Issue: own != 0));
         if (slot == Escaped)
         {
@@ -300,9 +356,9 @@ internal sealed partial class MirBorrows
         this.Work++;
     }
 
-    private int Now(ulong[] state, int slot) => this.changed[slot] ? this.now[slot] : (int)state[slot];
+    private ulong Word(ulong[] state, int slot) => this.changed[slot] ? this.now[slot] : state[slot];
 
-    private void Put(int slot, int set)
+    private void Put(int slot, ulong word)
     {
         if (!this.changed[slot])
         {
@@ -310,7 +366,7 @@ internal sealed partial class MirBorrows
             this.settling.Add(slot);
         }
 
-        this.now[slot] = set;
+        this.now[slot] = word;
     }
 
     // The location's entries become the state.
@@ -318,19 +374,20 @@ internal sealed partial class MirBorrows
     {
         foreach (var slot in this.settling)
         {
-            (state[slot], this.changed[slot]) = ((uint)this.now[slot], false);
+            (state[slot], this.changed[slot]) = (this.now[slot], false);
         }
 
         this.settling.Clear();
+        this.Forget();
     }
 
-    // One union for each slot.
+    // One union for each slot, of its Loans and of where it leads: neither is closed.
     private bool JoinSlots(Span<ulong> target, ReadOnlySpan<ulong> incoming)
     {
         var grew = false;
         for (var s = 0; s < target.Length; s++)
         {
-            var union = (ulong)this.sets.Union((int)target[s], (int)incoming[s]);
+            var union = State(this.sets.Union(Placed(target[s]), Placed(incoming[s])), this.sets.Union(Onward(target[s]), Onward(incoming[s])));
             grew |= union != target[s];
             target[s] = union;
         }

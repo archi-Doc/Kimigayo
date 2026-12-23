@@ -214,7 +214,7 @@ internal sealed partial class MirBorrows
     private void AddSpot(int web, SpotKind kind)
     {
         MirDataflow.Grow(ref this.spots, this.spotCount + 1);
-        this.spots[this.spotCount] = new() { Web = web, Kind = kind, Parent = this.spotCount, First = -1, Last = -1, Slot = -1, Brought = -1 };
+        this.spots[this.spotCount] = new() { Web = web, Kind = kind, Parent = this.spotCount, First = -1, Last = -1, Slot = -1, Class = -1, Brought = -1 };
         this.spotCount++;
     }
 
@@ -664,6 +664,9 @@ internal sealed partial class MirBorrows
 
         /// <summary>Gets or sets its slot, at a group's root the group's own; -1 for none.</summary>
         internal int Slot { get; set; }
+
+        /// <summary>Gets or sets, at a group's root, the group toward its class's root, itself at that one; -1 for no class (Relations).</summary>
+        internal int Class { get; set; }
 
         /// <summary>Gets or sets, at a group's root, its place in Condense's walk: 0 for none yet, Closed once its list's givers are known.</summary>
         internal int Visit { get; set; }

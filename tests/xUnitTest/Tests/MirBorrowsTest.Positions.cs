@@ -30,10 +30,31 @@ public sealed partial class MirBorrowsTest
                 self.x = x
                 self.y = y
                 self.r = x
+        struct Link {s, c}
+            origin c outlives s
+            public var p: uniq/(ref/i32 during c) during s
+            public init(p: uniq/(ref/i32 during c) during s) => self.p = p
+        struct Fin {e, g}
+            origin g outlives e
+            public var p: uniq/(ref/i32 during e) during e
+            public var q: ref/i32 during g
+            public init(p: uniq/(ref/i32 during e) during e, q: ref/i32 during g)
+                self.p = p
+                self.q = q
+            drop => self.p@follow = self.q
+        struct Late {x, y, l}
+            origin y outlives x
+            public var p: uniq/(ref/i32 during x) during l
+            public var r: ref/i32 during y
+            public init(p: uniq/(ref/i32 during x) during l, r: ref/i32 during y)
+                self.p = p
+                self.r = r
+            drop => self.p@follow = self.r
         enum Pointers {e}
             Two(uniq/(ref/i32 during e) during e, uniq/(ref/i32 during e) during e)
             None
         func lend(slot: uniq/(ref/i32 during a) during s) -> uniq/(ref/i32 during a) during s => slot
+        func two<T>(h: uniq/T during m, i: uniq/T during m) -> (uniq/T during m, uniq/T during m) => (h@move, i@move)
         func same(slot: ref/(ref/i32 during a) during a) -> ref/i32 during a => slot@follow
         func use<T>(value: T) => ()
 
@@ -217,11 +238,88 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "let r = lend(a@uniq)\n    use(b) //!", "a.0: one; b.0: one; r.0: a one; r.1: one")]
     [InlineData("", "var left: Array<ref/i32> = [one@ref]\n    var right: Array<ref/i32> = [k@ref]\n    let p = if flag => left@uniq else => right@uniq\n    p@follow.append(b)\n    use(p@follow.length) //!", "a.0: one; b.0: one; left.0: one; right.0: k one; p.0: left right; p.1: k one")]
     [InlineData("", "var t = Duo.init(one@ref, one@ref)\n    do\n        let u = t.r@uniq\n        u@follow = k@ref\n    use(a) //!", "a.0: one; b.0: one; t.0: k one; t.1: k one; u.1: k one")]
+
+    // What a call ties lasts: what enters one storage later enters the other, through a value that has moved on and between two places of one result
+    // too. A `drop` is a call of its body: what stands at self's one name comes to the storage that the other leads to.
+    [InlineData("", "let e = Ed.init(a@uniq)\n    e.p@follow = k@ref\n    use(b) //!", "a.0: a k one; b.0: one; e.0: a k one")]
+    [InlineData("", "let r = two(a@uniq, b@uniq)\n    r.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; r.0: a b one; r.1: k one; r.2: a b one; r.3: k one")]
+    [InlineData("", "let r = lend(a@uniq)\n    let q = lend(r@move)\n    q@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; r.1: k one; q.0: a one; q.1: k one")]
+    [InlineData("", "let q = lend(lend(a@uniq))\n    q@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; q.0: a one; q.1: k one")]
+    [InlineData("", "var r = lend(a@uniq)\n    while flag\n        r = lend(r@move)\n    r@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; r.0: a one; r.1: k one")]
+    [InlineData("", "do\n        var x = Fin.init(a@uniq, one@ref)\n        x.q = k@ref\n    use(a) //!", "a.0: a k one; b.0: one")]
+    [InlineData("", "do\n        var e = Late.init(b@uniq, one@ref)\n        e.p = a@uniq\n        e.r = k@ref\n    use(a) //!", "a.0: k one; b.0: k one; e.0: k one")]
+
+    // A Tuple that is lent in part has two slots; a copy of it that nothing borrows has one, with the Loans of both.
+    [InlineData("", "var t = (a, b)\n    do\n        let p = t.1@uniq\n        p@follow = k@ref\n    let u = t\n    use(u) //!", "a.0: one; b.0: one; t.0: one; t.1: k one; p.1: k one; u.0: k one; u.1: k one")]
     public void ALocationCarriesTheLoansOfEachPosition(string parameters, string body, string expected)
     {
         var found = LentBefore($"func f(flag: bool{(parameters.Length > 0 ? ", " + parameters : string.Empty)})\n    let one: i32 = 1\n    var k: i32 = 2\n    var a = one@ref\n    var b = one@ref\n    {body}\n    use(b)\n");
         output.WriteLine(found);
         Assert.Equal(expected, found);
+    }
+
+    // Where k's Loan is after it entered a: a relation holds from its operation on, along each path that comes there and along no two that differ,
+    // until the whole local receives a value.
+    [Theory]
+    [InlineData("Kimi.Intrinsics.swap(a@uniq, b@uniq)", "a.0: k one; b.0: k one; c.0: one")]
+    [InlineData("Kimi.Intrinsics.swap(a@uniq, b@uniq)\n    a = one@ref", "a.0: k one; b.0: one; c.0: one")]
+    [InlineData("Kimi.Intrinsics.swap(a@uniq, b@uniq)\n    Kimi.Intrinsics.swap(b@uniq, c@uniq)\n    b = one@ref", "a.0: k one; b.0: one; c.0: k one")]
+    [InlineData("if flag => Kimi.Intrinsics.swap(a@uniq, b@uniq)\n    else => Kimi.Intrinsics.swap(b@uniq, c@uniq)", "a.0: k one; b.0: k one; c.0: one")]
+    [InlineData("while flag\n        if flag => Kimi.Intrinsics.swap(a@uniq, b@uniq)\n        else => Kimi.Intrinsics.swap(b@uniq, c@uniq)", "a.0: k one; b.0: k one; c.0: k one")]
+    [InlineData("do\n        let q = if flag => a@uniq else => b@uniq\n        Kimi.Intrinsics.swap(q@move, c@uniq)", "a.0: k one; b.0: one; c.0: k one; q.1: k one")]
+
+    // A value that goes into a place which keeps its Origins: a part, an element. A Tuple has Origins for each.
+    [InlineData("do\n        var e = Link.init(a@uniq)\n        e.p = b@uniq", "a.0: k one; b.0: k one; c.0: one; e.1: k one")]
+    [InlineData("do\n        let xs = [a@uniq, b@uniq]\n        use(xs.length)", "a.0: k one; b.0: k one; c.0: one; xs.1: k one")]
+    [InlineData("do\n        let t = (a@uniq, b@uniq)\n        use(t.0@follow)", "a.0: k one; b.0: one; c.0: one; t.1: k one; t.3: one")]
+    public void ARelationLasts(string body, string expected)
+    {
+        var found = LentBefore($"func f(flag: bool)\n    let one: i32 = 1\n    var k: i32 = 2\n    var a = one@ref\n    var b = one@ref\n    var c = one@ref\n    {body}\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!\n    use(b)\n    use(c)\n");
+        output.WriteLine(found);
+        Assert.Equal(expected + "; p.0: a; p.1: k one", found);
+    }
+
+    // A body whose calls and values have one exclusive place each has no entry for a relation; one call with two has.
+    [Theory]
+    [InlineData("xs.append(k@ref)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow)", false)]
+    [InlineData("xs.append(k@ref)\n    Kimi.Intrinsics.swap(a@uniq, b@uniq)", true)]
+    public void ABodyWithoutARelationHasNoEntryForOne(string body, bool relating)
+    {
+        var c = MirBuildTest.Compile($"{PositionShapes}func f(flag: bool)\n    let one: i32 = 1\n    let k: i32 = 2\n    var a = one@ref\n    var b = one@ref\n    var xs = [one@ref]\n    {body}\n    use(b)\npublic func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Empty(c.Binding.Issues);
+        var stratum = new Stratum(c.Types);
+        stratum.Run(program, Body(program, "f"), () => Assert.Equal(relating, stratum.Borrows.Relating));
+    }
+
+    // What relations cost, in the steps of the carrying at N and 2N: separate pairs are linear; a chain of N locals is N relations of up to N each.
+    [Theory]
+    [InlineData("pairs", 2.2, "«N:    var p{0} = one@ref\n    var q{0} = one@ref\n»«N:    Kimi.Intrinsics.swap(p{0}@uniq, q{0}@uniq)\n    let s{0} = p{0}@uniq\n    s{0}@follow = k@ref\n»")]
+    [InlineData("chain", 4.4, "«N:    var p{0} = one@ref\n»    var p@N = one@ref\n«N:    Kimi.Intrinsics.swap(p{0}@uniq, p{1}@uniq)\n»")]
+    public void RelationsCostWhatTheyJoin(string shape, double factor, string body)
+    {
+        long[] work = [.. new[] { 16, 32 }.Select(Carried)];
+        output.WriteLine($"{shape}, N 16, 32: {string.Join(", ", work)}, {(double)work[1] / work[0]:F2} times");
+        Assert.True(work[1] <= factor * work[0], $"{shape}: {string.Join(", ", work)}");
+
+        long Carried(int n)
+        {
+            var c = MirBuildTest.Compile($"func f(flag: bool)\n    let one: i32 = 1\n    let k: i32 = 2\n{Expand(body, n, 0).Replace("@N", n.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)}\npublic func main() => ()\n");
+            var program = c.BuildMir();
+            Assert.Empty(program.Findings);
+            Assert.Empty(c.Binding.Issues);
+            var stratum = new Stratum(c.Types);
+            var work = 0L;
+            stratum.Run(program, Body(program, "f"), () =>
+            {
+                Assert.True(stratum.Borrows.Relating);
+                work -= stratum.Borrows.Work;
+                stratum.Borrows.CarrySlots(static _ => { });
+                work += stratum.Borrows.Work;
+            });
+            return work;
+        }
     }
 
     // The Places of the Loans at each position of f's named locals, `*` for a part of one or what it leads to, before the line of `source` that is marked `//!`.

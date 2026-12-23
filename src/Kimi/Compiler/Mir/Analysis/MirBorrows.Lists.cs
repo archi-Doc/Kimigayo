@@ -4,7 +4,8 @@ namespace Kimi.Compiler.Mir;
 
 // The lists of A5's exclusive positions (SPEC 15.6 rule R; PLAN G3008): the slots of each storage that a position leads to.
 // Input: the view's spots and what each location's values do with them, in their webs (MirBorrows.Reaching's SpotFlow, MirBorrows.Webs).
-// Output: by spot its slots (runs, read by SlotsOf); others; the slots' numbers, those that cross heads first.
+// Output: by spot its slots (runs, read by SlotsOf); others; the slots' numbers, those that cross heads first; behind these the entries of the
+// classes (MirBorrows.Relations), which have numbers as slots do and are none.
 // A list has the slot of each position that a value brings, E where the storage may be the caller's, and a slot of its own where no local's
 // position stands for the storage (Owns; a flow into a part, or one that no spot gives). A value below one exclusive layer brings its giver's
 // list and leaves the giver's as it is (Bring): `let p = if c => l@uniq else => r@uniq` leads to both, l to its own alone. Below two or more the
@@ -27,8 +28,8 @@ internal sealed partial class MirBorrows
     private int[] slotWebs = []; // By slot: the web that leads to it, NoWeb or ManyWebs.
     private int[] groupWebs = []; // By spot: at a group's root, the web that has the group, or ManyWebs.
     private bool[] others = []; // By slot: a group's own, and two or more holders lead to it.
-    private int slotCount;
-    private int flowSlotCount;
+    private int slotCount; // With the classes' entries.
+    private int flowSlotCount; // What a head stores: the slots that cross heads, then the classes' entries.
 
     // The webs that lead to a group or slot, with one more.
     private static int Led(int webs, int web) => webs == NoWeb || webs == web ? web : ManyWebs;
@@ -61,6 +62,7 @@ internal sealed partial class MirBorrows
         }
 
         this.Condense();
+        this.Classes();
         this.Extend();
         this.Number();
         this.List();
@@ -231,8 +233,8 @@ internal sealed partial class MirBorrows
         this.order.Add(group);
     }
 
-    // What goes along the lists before the slots have numbers: E from a giver to those that it brings its list; that a holder crosses heads from
-    // these to the giver, whose own slot they lead to.
+    // What goes along the lists before the slots have numbers: E from a giver to those that it brings its list; that a holder crosses heads, and its
+    // class, from these to the giver, whose own slot they lead to.
     private void Extend()
     {
         for (var spot = 0; spot < this.spotCount; spot++)
@@ -250,15 +252,26 @@ internal sealed partial class MirBorrows
 
         for (var i = this.order.Count - 1; i >= 0; i--)
         {
+            var classed = this.spots[this.order[i]].Class >= 0;
             var crosses = this.spots[this.order[i]].Kind & SpotKind.Flow;
+            if (classed && (this.spots[this.order[i]].Kind & SpotKind.Escapes) != 0)
+            {
+                this.Classed(Escaped, this.order[i]);
+            }
+
             for (var entry = this.spots[this.order[i]].First; entry >= 0; entry = this.listEntries[(2 * entry) + 1])
             {
                 this.spots[this.Root(this.listEntries[2 * entry])].Kind |= crosses;
+                if (classed)
+                {
+                    this.Classed(this.listEntries[2 * entry], this.order[i]);
+                }
             }
         }
     }
 
-    // The slots: E, then those that cross heads, then the others: a Slot position's, and the group's own where its list has no E.
+    // The slots: E, then those that cross heads, then, behind the classes' entries, the others: a Slot position's, and the group's own where its list
+    // has no E.
     private void Number()
     {
         this.slotCount = 0;
@@ -274,7 +287,30 @@ internal sealed partial class MirBorrows
                 }
             }
 
-            this.flowSlotCount = pass == 0 ? this.slotCount : this.flowSlotCount;
+            if (pass == 0)
+            {
+                MirDataflow.Grow(ref this.classEntries, this.spotCount);
+                for (var spot = 0; spot < this.spotCount; spot++)
+                {
+                    this.classEntries[spot] = this.spots[spot].Class == spot ? this.slotCount + this.classCount++ : -1;
+                }
+
+                this.slotCount += this.classCount;
+                this.flowSlotCount = this.slotCount;
+            }
+        }
+
+        if (this.classCount > 0)
+        {
+            MirDataflow.Grow(ref this.classes, this.slotCount);
+            Array.Fill(this.classes, -1, 0, this.slotCount);
+            for (var spot = 0; spot < this.spotCount; spot++)
+            {
+                if (this.spots[spot] is { Slot: >= 0 and var slot, Class: >= 0 })
+                {
+                    this.classes[slot] = this.classEntries[this.ClassOf(spot)];
+                }
+            }
         }
     }
 
