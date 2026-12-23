@@ -316,16 +316,6 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         }
     }
 
-    // A borrow of a reference slot is a reference to it (SPEC 10.2), so a_k of N chained borrows is ref^k/i32: a chain up to height 64 is accepted
-    // (the owner's answer to O-1152; what it costs is PLAN G3207).
-    [Fact]
-    public void AChainOf64BorrowsIsAccepted()
-    {
-        var c = MinimalEmissionTest.Analyze("func f() -> i32\n    let a0: i32 = 1\n" + string.Concat(Enumerable.Range(1, 64).Select(static k => $"    let a{k} = a{k - 1}@ref\n")) +
-            "    return 0\npublic func main() => ()\n");
-        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
-    }
-
     // A5's work and Loan-set bytes on three sizes of a workload, each double the one before, without a Loan problem
     // (MirBorrowsTest.Measured): the work grows within the factor, the bytes linearly (MirBorrowsTest.Grows).
     internal static void WorkScales(ITestOutputHelper output, string[] sources, double factor)
@@ -340,7 +330,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // The cold Analyze of three sizes of a workload, each double the one before, bound with its startup checked outside the window:
     // each verifies, and the allocation grows within the factor (V16: a[2] - a[1] <= factor (a[1] - a[0]); 3 is linear).
-    internal static void ColdAnalysisScales(ITestOutputHelper output, string[] sources, double factor)
+    internal static long[] ColdAnalysisScales(ITestOutputHelper output, string[] sources, double factor)
     {
         var compilations = new Compilation[sources.Length];
         var allocated = AllocationMeasurement.MeasureSeries(sources.Length, i =>
@@ -351,6 +341,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         output.WriteLine($"cold analysis allocation {string.Join(", ", allocated)}");
         Assert.All(compilations, static c => Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c)));
         Assert.True(allocated[2] - allocated[1] <= factor * (allocated[1] - allocated[0]), $"cold analysis allocation {string.Join(", ", allocated)}");
+        return allocated;
     }
 
     // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref/i64 during xk) -> ref/i64 during p`
@@ -407,6 +398,13 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         public void TheColdAnalysisOfManyBorrowsAllocatesLinearly()
             => ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(Borrows)], 3);
 
+        // A borrow of a reference slot is a reference to it (SPEC 10.2), so a_k of N chained borrows (`let a_k = a_(k-1)@ref`) is ref^k/i32, with k Origins
+        // of its own. The owner's answer to O-1152 (PLAN G3207): each N is accepted, the bytes grow at most 4 times per doubling and are at most
+        // 64 MB at N = 512, a MB of 1024 * 1024 bytes.
+        [Fact]
+        public void TheColdAnalysisOfABorrowChainStaysWithinItsBound()
+            => Assert.InRange(ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(BorrowChain)], 4)[2], 1, 64L * 1024 * 1024);
+
         // RP8 (PLAN G492-a (iii)): a warm rebind of comparisons over chained regions allocates nothing (the row sink is one reused list).
         [Fact]
         public void WarmComparisonsOverChainedRegionsAllocateNothing()
@@ -417,6 +415,11 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
             Assert.True(valid, MinimalEmissionTest.Describe(c));
         }
+
+        // A body of one local and N borrows, each of the borrow before it.
+        private static string BorrowChain(int n)
+            => "func f() -> i32\n    let a0: i32 = 1\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    let a{k} = a{k - 1}@ref\n")) +
+                "    return 0\npublic func main() => ()\n";
 
         // A body of N locals and N borrows, each of its own local.
         private static string Borrows(int n)
