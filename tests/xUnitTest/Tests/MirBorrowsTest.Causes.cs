@@ -325,7 +325,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.5, 23.1.2 (DECISIONS R4-M132): a conflict some carrier keeps otherwise stays independent: a local live past the write (SPEC's
     // `keep`), a guard's candidate stored where its Origin is not Fixed, a local a call writes that is read later, a part read of a holder whose
-    // Origins share a slot (m-twice-v, same-root-v, m-pair-v's y: no conflict by SPEC 15.6, a loss of PLAN G3008), a call result read by part,
+    // Origins share a slot (m-twice-v, same-root-v, m-pair-v's y: by SPEC 15.6 pair.0 has the first Loan alone, a loss: PLAN G3195), a call result read by part,
     // a conflict with no Refuted relation, a report of one key both derived and direct (one direct problem, R4-M96 per report), a relation
     // that holds beside a refused one (r2-b1a-v); a repair loses the conflict.
     [Theory]
@@ -337,7 +337,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("m-scope-use", "f: let local = 1")]
     [InlineData("m-twice-v", "tw: var x = 1")]
     [InlineData("same-root-v", "sr: var x = F.init()")]
-    [InlineData("m-pair-v", "pr: var y = 2 | pr: var x = 1 <- pair.0")] // y's record is no conflict by SPEC 15.6 (pair.0 has x's Loan alone): pair's two Origins share a slot (PLAN G3008).
+    [InlineData("m-pair-v", "pr: var y = 2 | pr: var x = 1 <- pair.0")] // y's record is no conflict by SPEC 15.6 (pair.0 has x's Loan alone): pair's two Origins share a slot (PLAN G3195).
     [InlineData("r3-b1d-v", "")]
     [InlineData("r2-b1a-v", "b1a: q@follow = 2 | b1a: let local = 1 <- (l, q@follow@ref)")] // q@follow = 2 is independent: q's Loan is in a by a relation that holds.
     [InlineData("r2-b1b-v", "b1b: q@follow = 2")]
@@ -354,6 +354,18 @@ public sealed partial class MirBorrowsTest
     [InlineData("m-store-v.r1", "")]
     public void AConflictAnotherCarrierKeepsStaysIndependent(string name, string expected)
         => Assert.Equal(expected, string.Join(" | ", Caused(CausedSources[name])));
+
+    // A refused relation passes no Loan (SPEC 15.6.5), and where no value that is used later has it either there is no conflict (the rows f4p of
+    // AnArgumentsStorageEndsWithItsBody and r3-b1d-v above): the program is refused by the relation, its one record.
+    [Fact]
+    public void ARelationThatPassesNoLoanIsItselfRefused()
+    {
+        const string Main = "public func main() => ()\n";
+        Assert.Equal(
+            "UnsatisfiedOriginRelation_Kd x@ref",
+            Records(Slot + "func f4p(q: ref/i32, x: i32) -> i32\n    let c: uniq/(ref/i32 during q) during q = slot()\n    c@follow = x@ref\n    return 0\n" + Main));
+        Assert.Equal("UnsatisfiedOriginRelation_Kd u", Records(CausedSources["r3-b1d-v"] + Main));
+    }
 
     // PD31 (DECISIONS R4-M132): each Cause fact names, by its index, an UnsatisfiedOriginRelation_Kd of the derived problem's body at the
     // fact's site whose finite source is its Borrow's Origin: anchored at the conflict's Borrow, or at another Borrow of its root, each
