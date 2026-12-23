@@ -651,7 +651,7 @@ public partial class LocalOriginClauseTest
             var pair = Assert.Single(body.Locals.ToArray(), static x => x.Name == "pair");
             var region = pair.Type!.Components[1].Origin!;
             Assert.Equal(OriginKind.Inference, region.Kind);
-            Assert.Equal(OriginKind.Intersection, c.Binding.RegionValueAtUse(region, region.Binder!, BorrowPattern.None).Kind);
+            Assert.Equal(OriginKind.Intersection, c.Binding.RegionValueAtUse(region, region.Binder!, RegionCases.Every).Kind);
         }
     }
 

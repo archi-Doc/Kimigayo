@@ -1045,7 +1045,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, BorrowPattern.None, out var pair);
+                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, RegionCases.Every, out var pair);
                 ComparisonFailure conflict = default;
                 for (var (i, k) = (0, 0); pair.Floor >= 0 && i < inference.Bounds.Count; i++)
                 {
@@ -1180,13 +1180,13 @@ public sealed partial class Binding
         // such meet is one more node of the session's graph that every later closure reaching an operand walks (PLAN G2485, s-call).
         bool Outlives(BoundOrigin value, BoundOrigin meet, RegionCases cases)
         {
-            var read = this.OriginAtUse(value, use, inference.Comparison, cases.Fixed);
+            var read = this.OriginAtUse(value, use, inference.Comparison, new(cases.Fixed));
             if (read.Kind != OriginKind.Intersection)
             {
                 return Proves(value, meet, cases);
             }
 
-            var shorter = this.OriginAtUse(meet, use, inference.Comparison, cases.Fixed);
+            var shorter = this.OriginAtUse(meet, use, inference.Comparison, new(cases.Fixed));
             for (var i = 0; i < read.Operands.Count; i++)
             {
                 if (!Proves(read.Operands[i], shorter, cases))
@@ -1725,18 +1725,18 @@ public sealed partial class Binding
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive
     // the one held so far replaces it; once a pair is incomparable (`conflict`: the one held and the first lower bound that neither outlives
     // nor is outlived by it, as indices; (-1, -1) with none), the first one proven to outlive every lower bound, whatever the order, none
-    // when none is. Proofs at `use` in `comparison`, in the case `condition` (SPEC 15.6.5; None: every case).
-    private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, BorrowPattern condition, out (int Lower, int Floor) conflict)
+    // when none is. Proofs at `use` in `comparison`, in `cases` (SPEC 15.6.5).
+    private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, RegionCases cases, out (int Lower, int Floor) conflict)
     {
         conflict = (-1, -1);
         var held = -1;
         for (var i = 0; i < lowers.Length; i++)
         {
-            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, this.formingBody, comparison, new(condition)))
+            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, this.formingBody, comparison, cases))
             {
                 held = i;
             }
-            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, this.formingBody, comparison, new(condition)))
+            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, this.formingBody, comparison, cases))
             {
                 conflict = (held, i);
             }
@@ -1752,7 +1752,7 @@ public sealed partial class Binding
             var every = true;
             for (var k = 0; every && k < lowers.Length; k++)
             {
-                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, this.formingBody, comparison, new(condition));
+                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, this.formingBody, comparison, cases);
             }
 
             if (every)

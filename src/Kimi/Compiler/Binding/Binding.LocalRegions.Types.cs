@@ -174,7 +174,7 @@ public sealed partial class Binding
 
     // An Origin of a Type read at a use, when it carries `origin` (CarrierOf).
     private BoundOrigin? RegionCarrier(BoundOrigin? expression, BoundOrigin origin, Koto use)
-        => expression is not null && this.OriginAtUse(expression, use, BorrowPattern.None) is var read && this.RegionContains(read, origin) ? read : null;
+        => expression is not null && this.OriginAtUse(expression, use, RegionCases.Every) is var read && this.RegionContains(read, origin) ? read : null;
 
     private bool LocalRegionPart(BoundType type, uint query)
     {
@@ -488,10 +488,10 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, BorrowPattern.None);
+                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
                 }
 
-                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, BorrowPattern.None) : null;
+                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;
                 read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally

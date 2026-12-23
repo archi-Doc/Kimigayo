@@ -153,7 +153,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (!chain && !equality && longer.Kind == OriginKind.Intersection && this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition) == ConjunctFit.None)
+        if (!chain && !equality && longer.Kind == OriginKind.Intersection && this.FitConjunct(this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)), at, default, condition) == ConjunctFit.None)
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -163,7 +163,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (from, to) = (this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition));
+        var (from, to) = (this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)));
         var forward = this.FitConjunct(from, to, at, default, condition);
         if (!equality && forward == ConjunctFit.Initializer)
         {
@@ -171,7 +171,7 @@ public sealed partial class Binding
             return;
         }
 
-        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition) != ConjunctFit.None;
+        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, new(condition)), this.OriginAtUse(longer, at, new(condition)), at, default, condition) != ConjunctFit.None;
         if (chain || forward == ConjunctFit.None || !backward)
         {
             this.AddObligation(row);
@@ -182,7 +182,7 @@ public sealed partial class Binding
     // the forming body, so the row bounds the region graph and A5 alone judges it, with every bound recorded. Where one forms no failure is known,
     // so nothing may rest on one (OriginInference.Marked); of any other relation the premises decide, and an unproven one is its row's record.
     private bool IsBodyChain(BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition)
-        => ConstrainsRegions(this.RegionValueAtUse(longer, at, condition), this.RegionValueAtUse(shorter, at, condition), this.formingBody);
+        => ConstrainsRegions(this.RegionValueAtUse(longer, at, new(condition)), this.RegionValueAtUse(shorter, at, new(condition)), this.formingBody);
 
     // The door of a declaration's rows, those that wait to become one (ownAtomRows) included.
     private void AddObligation(BindingObligation obligation)

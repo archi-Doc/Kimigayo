@@ -772,7 +772,7 @@ public sealed partial class Binding
         {
             if (given is null || !(this.Implied(given, row, use) || GivenWith(comparison, row)))
             {
-                Place(row with { Longer = this.OriginAtUse(row.Longer, use, row.Cases.Fixed), Shorter = this.OriginAtUse(row.Shorter, use, row.Cases.Fixed) });
+                Place(row with { Longer = this.OriginAtUse(row.Longer, use, new(row.Cases.Fixed)), Shorter = this.OriginAtUse(row.Shorter, use, new(row.Cases.Fixed)) });
             }
         }
 
@@ -1530,7 +1530,7 @@ public sealed partial class Binding
     // (ComparedAtUse): two slots of an annotation that equalities make one Origin are one.
     private List<OriginRelation> Common(List<List<OriginRelation>> ways, Koto use)
     {
-        ways = ways.ConvertAll(way => way.ConvertAll(x => x with { Longer = this.ComparedAtUse(x.Longer, use, x.Cases.Fixed), Shorter = this.ComparedAtUse(x.Shorter, use, x.Cases.Fixed) }));
+        ways = ways.ConvertAll(way => way.ConvertAll(x => x with { Longer = this.ComparedAtUse(x.Longer, use, new(x.Cases.Fixed)), Shorter = this.ComparedAtUse(x.Shorter, use, new(x.Cases.Fixed)) }));
         var common = ways[0];
         for (var i = 1; i < ways.Count; i++)
         {
@@ -1582,7 +1582,7 @@ public sealed partial class Binding
     private bool Remains(in OriginRelation row, in EvidenceUse at)
     {
         var (use, cases, body) = (at.Use, Required(row.Cases), this.formingBody);
-        var (longer, shorter) = (this.RegionValueAtUse(row.Longer, use, cases.Fixed), this.RegionValueAtUse(row.Shorter, use, cases.Fixed));
+        var (longer, shorter) = (this.RegionValueAtUse(row.Longer, use, new(cases.Fixed)), this.RegionValueAtUse(row.Shorter, use, new(cases.Fixed)));
         return !HeldAlone(longer, shorter) && longer.Kind != OriginKind.Static && !(FixedIn(longer, body) && BodyLocalIn(shorter, body)) &&
             (ConstrainsRegions(longer, shorter, body) || !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, body, at.Comparison, cases, OriginPremiseRules.Of(OriginPremiseRule.Evidence)));
     }
@@ -1593,7 +1593,7 @@ public sealed partial class Binding
     private bool HoldsInItsCases(OriginRelation row, Koto use, CallableInstance comparison)
     {
         var body = this.formingBody;
-        return !row.Cases.Absent.IsNone && !ConstrainsRegions(this.RegionValueAtUse(row.Longer, use, default), this.RegionValueAtUse(row.Shorter, use, default), body) &&
+        return !row.Cases.Absent.IsNone && !ConstrainsRegions(this.RegionValueAtUse(row.Longer, use, RegionCases.Every), this.RegionValueAtUse(row.Shorter, use, RegionCases.Every), body) &&
             Proves(row.Longer, row.Shorter) && (!row.Equality || Proves(row.Shorter, row.Longer));
 
         bool Proves(BoundOrigin longer, BoundOrigin shorter)

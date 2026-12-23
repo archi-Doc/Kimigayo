@@ -338,7 +338,7 @@ public sealed partial class Binding
             return true;
         }
 
-        (longer, shorter) = (this.OriginAtUse(longer, use, borrows), this.OriginAtUse(shorter, use, borrows));
+        (longer, shorter) = (this.OriginAtUse(longer, use, new(borrows)), this.OriginAtUse(shorter, use, new(borrows)));
         if (!ByBody(longer) && !ByBody(shorter))
         {
             return false;
@@ -745,7 +745,7 @@ public sealed partial class Binding
         if (!environment.Resolved.TryGetValue(origin, out var resolved))
         {
             resolved = this.ResolvedAtUse(environment, origin);
-            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
+            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, RegionCases.Every)
                 : environment.Closure.Body is { IsBody: true } body && this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None) is var read &&
                     this.ReadsOneAbove(resolved, this.BodyFunction(body), read, RegionCases.Every) // RS-7f c2, R-6 (d)
                     ? this.CompletedOrigin(read)

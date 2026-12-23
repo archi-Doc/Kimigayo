@@ -763,7 +763,7 @@ public sealed partial class Binding
                 lowers[i - start] = ends[i].Origin;
             }
 
-            var value = this.StrongestLowerBound(lowers.AsSpan(0, ends.Count - start), this.callUse!, default, this.callAt.Fixed, out _); // Commit 8: this.callAt.
+            var value = this.StrongestLowerBound(lowers.AsSpan(0, ends.Count - start), this.callUse!, default, this.callAt, out _);
             this.originScratch.Return(lowers, clearArray: true);
             return (value, this.callWaits && value is not { Kind: OriginKind.Static });
         }

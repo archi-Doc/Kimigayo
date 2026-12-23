@@ -545,14 +545,13 @@ public sealed partial class Binding
     // declaration's bounds, 15.8.2, PLAN G2269): any other body nested in that body, or a named function's signature, reads the region
     // itself, fixed there (15.3.4; DECISIONS BU-28; equal to its value where the body carries it, which the oracle and ValueIn read, not
     // this). A value holds no region of its own body with a value
-    // (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read once each per read (at
-    // `least`, and again at All where that read changes the Origin). A Callable
+    // (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read once each per read (in
+    // the least case, and in the others where that read changes the Origin). A Callable
     // comparison's relation reads the region where that may lie inside its value (EqualValue; the owner's O-363 (a); the contract above).
-    // SPEC 8.15.2, 15.6.5 (Rule 3's equality over an up-set; RS-7d): a judgment required in the cases from `least` up (None where it is
-    // required in every case, a case-free use) reads the value where it is one Origin in every one of them: the read at `least`
-    // (RegionValueIn) where it is the read at All, every entry's, the same object (Meet interns); else the region itself, which the
-    // graph and A5 judge case by case (rule B). Each caller passes the case its judgment holds; none chooses one.
-    internal BoundOrigin RegionValueAtUse(BoundOrigin origin, Koto use, BorrowPattern least)
+    // SPEC 8.15.2, 15.6.5 (Rule 3's equality; RS-7d): a judgment required in `cases` (Every: a case-free use) reads the value where it is one
+    // Origin in every one of them (ReadsOneAbove; the same object, as Meet interns); else the region itself, which the graph and A5 judge
+    // case by case (rule B). Each caller passes the cases its judgment holds in; none chooses them.
+    internal BoundOrigin RegionValueAtUse(BoundOrigin origin, Koto use, RegionCases cases)
     {
         if (this.regionValues != 0 && origin.Projection is { } projection)
         {
@@ -565,8 +564,8 @@ public sealed partial class Binding
         }
 
         var body = BodyOwner(use);
-        var read = this.RegionValueIn(origin, body, least);
-        return ReferenceEquals(read, origin) || least == BorrowPattern.All || this.ReadsOneAbove(origin, body, read, new(least)) ? read : origin;
+        var read = this.RegionValueIn(origin, body, cases.Fixed);
+        return ReferenceEquals(read, origin) || this.ReadsOneAbove(origin, body, read, cases) ? read : origin;
     }
 
     // SPEC 15.3.6, 15.6.5 (R7-O2 A1+A2): an Origin with each region that the body of `function` reads as its value read so: a `let` region

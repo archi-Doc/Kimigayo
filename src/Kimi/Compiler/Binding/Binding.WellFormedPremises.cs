@@ -633,7 +633,7 @@ public sealed partial class Binding
         // Whether two Origins are one as the fit reads them at the use (OriginAtUse: a `let` region of the use's body as its value; PLAN
         // G492-a (ii)).
         private readonly bool SameAtUse(BoundOrigin a, BoundOrigin b, BorrowPattern condition)
-            => ReferenceEquals(this.binding.OriginAtUse(a, this.use, this.comparison, condition), this.binding.OriginAtUse(b, this.use, this.comparison, condition));
+            => ReferenceEquals(this.binding.OriginAtUse(a, this.use, this.comparison, new(condition)), this.binding.OriginAtUse(b, this.use, this.comparison, new(condition)));
 
         // Whether a result's definition proves the relation, in its own terms, without the rule Result (SPEC 15.6.1: no premise proves
         // itself; RR-1 c2 design 5 point 2): its own result premise and an enclosing function's, whose row is then owed at the use inside
