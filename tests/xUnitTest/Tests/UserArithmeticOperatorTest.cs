@@ -671,7 +671,7 @@ public class UserArithmeticOperatorTest
     [InlineData("s1f-cf-mix", Flow + AddableOption + "    return x + (if c => 1 else => null)\n", "none; UnresolvedBinding_Kd 5:35 null")]
     [InlineData("s1r-cf-o", Flow + AddableOption + "    return x + (if c => 1 else => 2)\n", "none; clean")]
     [InlineData("s1f-cf-o", None + Flow + AddableOption + "    return x + (if c => none() else => none())\n", "Addable; clean")]
-    [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; TypeMismatch_Kd 3:17 if c => 0..5 else => 1..3")]
+    [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; ArithmeticSelection_Kd 3:12 x + (if c => 0..5 else => 1..3)")]
     [InlineData("s1rc-left-nofit", "func f<T, V>(x: T, v: ref/V) -> T\n    T is PrimitiveInteger\n    V is LeftAddable<i64>\n    V.(LeftAddable<i64>).Output is T\n    return x + v\n", "none; UnprovenConstraint_Kd 5:12 x + v")]
     [InlineData("s1rc-neg-p", Step + Negatable + "    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
     [InlineData("s1n-out", "func neg<T>(x: T) -> i64\n    T is PrimitiveInteger\n    T is Negatable\n    T.(Negatable).Output is i64\n    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]

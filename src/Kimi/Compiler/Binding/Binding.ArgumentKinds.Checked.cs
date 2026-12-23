@@ -156,7 +156,7 @@ public sealed partial class Binding
             this.EndSelectionQuery(query);
         }
 
-        bool Fits(Koto operand) => this.FitArgumentPart(operand, type, scope, operand, out _) != CandidateApplicability.Inapplicable;
+        bool Fits(Koto operand) => this.FitsOperand(operand, type);
     }
 
     // SPEC 10.6 (ArgFlow ruling 188): an outermost resolution begins where no evaluation is open, its count afresh: a named call's

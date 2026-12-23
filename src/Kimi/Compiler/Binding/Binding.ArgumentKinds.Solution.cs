@@ -297,25 +297,29 @@ public sealed partial class Binding
         // slots (FnSig.ResultHoldsEverySlot). Origin slots are not counted.
         internal readonly bool ResultHoldsUnsolved()
         {
-            var provider = false;
-            return this.ResultHoldsUnsolved(defaults: false, ref provider);
-        }
+            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
+            try
+            {
+                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
+                var open = new OpenWaitingSlots(ref unsolved, this);
+                for (var i = 0; i < this.Mapping.Length; i++)
+                {
+                    this.Binding.TakeWaiting(PartAt(this.Call, i), this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
+                }
 
-        // SPEC 14.9.2 step 3, 10.2.1: what the waiting call has when it is resolved with no expected result. Defaults, a Type: the defaults
-        // of the literals inside it (its literal arguments, the parts of literal ones and its waiting nested calls that are typed so,
-        // TypedByDefaults) would fix every such slot. Provider, that Type is a user provider or a raw pointer (SPEC 13.3.4): by its
-        // declared result, or for a bare slot by the nested call that fixes it. It applies none (DefaultArguments does).
-        internal readonly CallRelation AloneRelation()
-        {
-            var result = this.Binder is FunctionKoto ? ComparisonReferent(this.Binding.ResultPattern(this.Function)) : null;
-            var provider = result is null || result.IsPointer || UserArithmeticProvider(result);
-            return this.ResultHoldsUnsolved(defaults: true, ref provider) ? CallRelation.None
-                : provider ? CallRelation.Defaults | CallRelation.Provider : CallRelation.Defaults;
+                return !unsolved.IsEmpty &&
+                    (this.Signature.ResultHoldsEverySlot || (HirTables.Symbol(this.Function)?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
+            }
+            finally
+            {
+                this.Binding.ReturnSlotSet(unsolved);
+            }
         }
 
         // SPEC 14.9.2 step 3, 10.2.1: the Type the waiting call has when it is resolved with no expected result, where the Types its
         // arguments' literals and waiting calls take alone bind its result's slots (MeetAlone); null where one stays open or does not
-        // agree, or the Type names an Origin, which only the call's own solve gives. A query: the frame is left as it was.
+        // agree. A structure: an Origin it names is the callee's, which only the call's own solve gives. A query: the frame is left as
+        // it was.
         internal readonly BoundType? AloneType()
         {
             var binding = this.Binding;
@@ -334,7 +338,7 @@ public sealed partial class Binding
                 }
 
                 var result = this.Binder is FunctionKoto function ? binding.ResultPattern(function) : binding.SelfType(HirTables.Symbol(this.Binder)!);
-                return result is not null && this.FrameType(result) is { CarriesAnyOrigin: false } type ? type : null;
+                return result is null ? null : this.FrameType(result);
             }
             finally
             {
@@ -698,34 +702,6 @@ public sealed partial class Binding
         // The binder's input Origins: none when the call solves no Origins (its input scratch is empty), else every input of the binder,
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
-
-        private readonly bool ResultHoldsUnsolved(bool defaults, ref bool provider)
-        {
-            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
-            try
-            {
-                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
-                var open = new OpenWaitingSlots(ref unsolved, this);
-                for (var i = 0; i < this.Mapping.Length; i++)
-                {
-                    this.Binding.TakeWaiting(PartAt(this.Call, i), this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
-                }
-
-                for (var i = 0; defaults && i < this.Mapping.Length; i++)
-                {
-                    var start = this.Binding.OpenPosition(PartAt(this.Call, i));
-                    this.RemoveDefaulted(start, this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, ref unsolved, ref provider);
-                    this.Binding.ClosePosition(start);
-                }
-
-                return !unsolved.IsEmpty &&
-                    (this.Signature.ResultHoldsEverySlot || (HirTables.Symbol(this.Function)?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
-            }
-            finally
-            {
-                this.Binding.ReturnSlotSet(unsolved);
-            }
-        }
 
         // Whether the callable value converts to the common Function Type: a function group by one of its functions (SPEC 7.7.4).
         private readonly bool FitsCallable(Koto node, BoundType type)

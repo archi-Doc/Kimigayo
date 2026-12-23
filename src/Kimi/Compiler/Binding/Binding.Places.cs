@@ -282,16 +282,18 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 3: the Type of a place without a typed part: the one its literals give (`formed`), where every other part checks
-    // there; else the one a call there takes alone (KindRecord.Alone) at which every other part checks. At most one is: where two own
-    // Types differ, one of them is written, not a default, and the call that wrote it checks at no other; so the order of the parts does
-    // not matter. Where none is, `formed` stands and the misfit is its part's record; without it the calls take their own Types
-    // (ownTypeParts from `own` on, TakeOwnTypes). No part is queried while the calls' own Types are `formed`.
+    // there; else the one Type that a call there has alone (KindRecord.Alone) and at which every other part checks. Where more are, they
+    // are reference layers over one read Type, which meet as in step 2, or no one Type is: null is returned and their calls take their own
+    // Types (ownTypeParts from `own` on, TakeOwnTypes), which step 2 judges. A Type that names an Origin is returned as a structure and its
+    // calls are gathered so too, since only their own binding gives the Origin. Where no such Type is, `formed` stands and the misfit is
+    // its part's record. No part is queried where the calls' own Types are `formed`.
     private BoundType? OneSourceType(int start, BoundType? formed, int own)
     {
         var agree = formed is not null;
         for (var i = start; agree && i < this.positionParts.Count; i++)
         {
-            agree = this.RecordedPart(this.positionParts[i].Node!).Alone is not { } alone || this.SameBinding(alone, formed!);
+            var part = this.positionParts[i];
+            agree = this.RecordedPart(part.Node!).Alone is { } alone ? this.SameStructuralPart(alone, formed!) : !this.AwaitsCall(part);
         }
 
         if (agree || (formed is not null && this.ChecksAt(start, formed)))
@@ -299,23 +301,34 @@ public sealed partial class Binding
             return formed;
         }
 
-        BoundType? tried = null;
-        for (var i = start; i < this.positionParts.Count; i++)
+        BoundType? one = null, other = null, tried = null;
+        for (var i = start; other is null && i < this.positionParts.Count; i++)
         {
-            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (tried is null || !this.SameBinding(alone, tried)))
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && !this.SameAlone(alone, one) && !this.SameAlone(alone, tried))
             {
-                if (this.ChecksAt(start, alone))
-                {
-                    this.CloseOwnTypes(own);
-                    return alone;
-                }
-
-                tried = alone;
+                var checks = this.ChecksAt(start, alone);
+                (one, other, tried) = !checks ? (one, null, alone) : one is null ? (alone, null, tried) : (one, alone, tried);
             }
         }
 
-        return formed;
+        if (one is null)
+        {
+            return formed;
+        }
+
+        this.CloseOwnTypes(own);
+        for (var i = start; (other is not null || one.CarriesAnyOrigin) && i < this.positionParts.Count; i++)
+        {
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (this.SameAlone(alone, one) || this.SameAlone(alone, other)))
+            {
+                this.ownTypeParts.Add(this.positionParts[i].Node!);
+            }
+        }
+
+        return other is null ? one : null;
     }
+
+    private bool SameAlone(BoundType alone, BoundType? type) => type is not null && this.SameStructuralPart(alone, type);
 
     // SPEC 14.9.2 step 3, 10.2.1: the Type the parts of the open place from `start` on take with no Type from outside it (FormPlaces); null
     // where they conflict, one failed or only binding them tells. Binds nothing.

@@ -945,8 +945,11 @@ public sealed partial class Binding
             {
                 return CandidateApplicability.Inapplicable;
             }
-            else if (expected is not null && result is null && openResult && !expectedStructure)
+            else if (expected is not null && result is null && openResult && !expectedStructure &&
+                !(solution.AloneType() is { } alone && this.AdmitsAt(alone, this.ContractType(expected, scope), call)))
             {
+                // SPEC 10.3, 10.2.2 item 2: an unknown result is never inferred backward from the Type it is adapted to, so it is
+                // judged there as the Type the literals of the call give it (a `ref/T` value-read at `i32`).
                 return CandidateApplicability.Inapplicable;
             }
 

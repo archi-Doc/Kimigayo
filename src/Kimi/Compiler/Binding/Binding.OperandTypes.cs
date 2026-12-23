@@ -64,29 +64,6 @@ public sealed partial class Binding
         return type;
     }
 
-    // SPEC 10.5.1, 14.9.2 step 3: what waiting operands have when they are taken without the Type they wait for: a Type, by the defaults of
-    // their literals or of the ones inside their calls (Defaults), and a user provider's or a raw pointer's (Provider).
-    private CallRelation AloneRelation(Koto first, Koto? second = null)
-    {
-        var start = this.positionParts.Count;
-        this.AddResultPart(first);
-        if (second is not null)
-        {
-            this.AddResultPart(second);
-        }
-
-        var alone = CallRelation.None;
-        for (var i = start; i < this.positionParts.Count; i++)
-        {
-            var part = this.positionParts[i].Node!;
-            alone |= this.KindOf(part) == PartKind.Literal && this.PartDefault(part) is not null ? CallRelation.Defaults
-                : this.RecordedPart(part).Relation & (CallRelation.Defaults | CallRelation.Provider);
-        }
-
-        this.ClosePosition(start);
-        return alone;
-    }
-
     // SPEC 14.9.2 step 3: the Type waiting operands take together with none from outside (PlaceAlone), which is their operation's.
     private BoundType? AloneType(Koto first, Koto? second, BindingScope scope)
     {
@@ -184,7 +161,7 @@ public sealed partial class Binding
         var (waiting, other) = leftWaits ? (first, rightWaits ? second : null) : (second!, null);
         if (together && !comparison && expected is null && this.AtClassifiedPosition(operation))
         {
-            return !this.DeferNestedCall(operation, null, this.AloneRelation(waiting, other) & CallRelation.Defaults, this.AloneType(waiting, other, scope));
+            return !this.DeferNestedCall(operation, null, ComparisonReferent(this.AloneType(waiting, other, scope)));
         }
 
         if (this.AwaitsCall(operation))
