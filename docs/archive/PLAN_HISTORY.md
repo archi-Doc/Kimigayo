@@ -1017,5 +1017,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2977** (class 2; Front): `.Ready == status` and `(if big => 100 else => 10) * scale` were refused, their mirrors accepted. Closed by Q-1475 (DECISIONS R7-M613).
 - **G1959** (class 3; Front): `x + id(2)` was refused where `id` is generic and `x` is not `i32`. Closed by Q-1475 (DECISIONS R7-M613).
 - **G3007** (class 3; Front): `same(make(1), parse("5"))` was refused, since the call that takes no Type alone was not asked after the one that does. Closed by Q-1475 (DECISIONS R7-M596, R7-M613).
-- **G3087** (class 1, native in safe code; Front): the partition of a region's bounds per Semantics case counted a bound that had left in that case. Closed by Q-1501 (W-638; DECISIONS R7-M609); its price is PLAN G3108.
 - **G3093** (class 1, native in safe code; Front): what a callable may store by its contract was not supplied where the argument's own Type proved the relation, or where the callable was handed on or converted. Closed by Q-1502 (W-638; DECISIONS R7-M610); its price is PLAN G3106.
