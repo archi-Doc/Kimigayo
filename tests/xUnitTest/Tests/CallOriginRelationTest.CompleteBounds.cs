@@ -433,4 +433,21 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, WaitsCase.Replace("#", "    origin y outlives " + given + "\n", StringComparison.Ordinal) + tail, "UnprovenOriginRelation_Kd: " + refused);
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", WaitsCase.Replace("#", "    origin y outlives a\n    origin y outlives z\n", StringComparison.Ordinal) + tail, string.Empty);
     }
+
+    // SPEC 15.6.5 ("read as the value the call fixed"), 8.15.2: x0 is bounded by q.s and by z, and q.s has entries of their own cases: where s is a borrow a region without a
+    // candidate, where t is one o, neither in the last case (two-form); a where s is a borrow, e0's region where it is not (form-mix). What h.s holds leaves at z in each of
+    // them, so it needs that relation of o, of a. The rows guard the walk of a call's sources; labels: the author's.
+    [Theory]
+    [InlineData("two-form", "s/T, t/U>(v: Option<s/T during a0>, vo: t/U during a0", "    s is owner or ref\n    t is owner or ref\n", "s/T, t/U>(wo: t/i32 during o", "o", "    let e0: Option<s/i32> = .None\n    let b: Option<D{q}> = mk(e0@move, wo@move)\n")]
+    [InlineData("form-mix", "s/T>(v: s/T during a0, vo: Option<ref/i32 during a0>", "    s is owner or ref\n", "s/T>(wv: s/i32 during a", "a", "    let e0: Option<ref/i32> = .None\n    let b: Option<D{q}> = mk(wv@move, e0)\n")]
+    public void ACallsRegionBoundedByARegionWithEntriesOfTheirOwnCasesReadsEach(string form, string made, string kinds, string inputs, string source, string slot)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), "UnprovenOriginRelation_Kd: let d = func [g] () -> Option<ref/i32 during z> => g");
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", Program($"    origin {source} outlives z\n"), string.Empty);
+
+        string Program(string stated) => Waits + $"func mk<{made}) -> Option<D during q0>\n{kinds}    origin a0 outlives q0\n    return .None\n" +
+            "func pick2(we: Option<ref/i32 during a0>, wn: Option<ref/i32 during a0>, wm: Option<ref/i32 during m0>) -> (i32, Option<D during x0>)\n    origin a0 outlives m0\n    origin m0 outlives x0\n    return (0, .None)\n" +
+            $"func f<{inputs}, wz: ref/i32 during z) -> Option<ref/i32 during z>\n{kinds}{stated}{slot}    let e: Option<ref/i32 during q.s> = .None\n    let t9 = pick2(e, .Some(wz), .None)\n" +
+            "    let t: Option<D{h}> = t9.1@move\n    let g: Option<ref/i32 during h.s> = .None\n    let d = func [g] () -> Option<ref/i32 during z> => g\n    return d()\n" + Main;
+    }
 }

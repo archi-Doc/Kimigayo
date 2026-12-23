@@ -396,7 +396,7 @@ public sealed partial class Binding
                     MergeEntry(region, region.Sources, item); // SPEC 15.6.5, 15.3.6: fixed in the region's own body, or reached, so a source there, never followed.
 
                     // SPEC 15.3.6, 8.15.2 (PLAN G3167): in the further cases where a reached slot has a value, that value is the source.
-                    foreach (var entry in !EnclosingAtom(current, origin.Body) && this.Region(current) is { Exact.IsNone: true } cased && CasedValue(cased) ? cased.Published : [])
+                    foreach (var entry in !EnclosingAtom(current, origin.Body) && this.Region(current) is { } cased && CasedValue(cased) ? cased.Published : [])
                     {
                         this.FollowUnder(item, entry, this.sourceWork);
                     }
@@ -406,13 +406,17 @@ public sealed partial class Binding
 
                 // SPEC 15.3.6, 15.4.4 (PLAN G2191): from a call's region, a node met past the start whose value is published
                 // (RegionValueIn answers other than the node in the item's cases) is read as that value: each published entry, completed
-                // and resolved as Parents are, under its Condition; its own row is never followed.
+                // and resolved as Parents are, in its own cases, and itself where some case of the item has no entry (8.15.2: "Cases are never
+                // merged"; the reader leaves it out where an entry stands, EntryIn); its own row is never followed.
                 if (!ReferenceEquals(current, origin) && current.Kind != OriginKind.Intersection && this.SourcesAreValue(origin) &&
-                    this.Region(current) is { } valued && this.RegionValueIn(current, valued.Body, condition) is var read && !ReferenceEquals(read, current) &&
-                    (valued.Exact.IsNone || this.ReadsOneAbove(current, valued.Body, read, new(condition))))
+                    this.Region(current) is { } valued && !ReferenceEquals(this.RegionValueIn(current, valued.Body, condition), current))
                 {
-                    // RS-7f c2, R-2: an exact row is read where it has one value over the item's cases; elsewhere it is followed as a region without one.
-                    foreach (var entry in valued.Exact.IsNone ? valued.Published : [new(read)])
+                    if (!this.StandInEach(valued.Published, valued.Body, item.Cases))
+                    {
+                        MergeEntry(region, region.Sources, item);
+                    }
+
+                    foreach (var entry in valued.Published)
                     {
                         this.FollowUnder(item, entry, this.sourceWork);
                     }
