@@ -182,8 +182,9 @@ internal sealed partial class TyCtxt
     /// <param name="function">The callee; null for a value.</param>
     /// <param name="subst">The call's Subst.</param>
     /// <param name="value">The Type of a callee that is a value, else null.</param>
+    /// <param name="cases">The Semantics case that the call is read in.</param>
     /// <returns>Both, as the graph of the function that runs was asked for.</returns>
-    internal (BoundType? Closure, Subst? Subst) BehindContract(BindingSymbol? function, Subst? subst, BoundType? value)
+    internal (BoundType? Closure, Subst? Subst) BehindContract(BindingSymbol? function, Subst? subst, BoundType? value, ReadOnlySpan<PairCase> cases)
     {
         if (value is not null && Binding.CallableCore(value) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } itself } item)
         {
@@ -194,6 +195,7 @@ internal sealed partial class TyCtxt
             return (closure, null);
         }
 
+        subst = subst is null ? null : this.HeldCase(subst, cases);
         if (function is not null && subst is not null && this.RequirementImplementation(function, subst) is { Kind: RequirementTargetKind.Body } runs)
         {
             subst = runs.Subst;
@@ -236,7 +238,7 @@ internal sealed partial class TyCtxt
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
     {
         var own = callable is { Row: Binding.HandedRow.Conformance, Function: { } member }
-            ? this.Contract(member.Target, member, null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
+            ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
         if (own.Origins.IsEmpty)
         {
             return new(own, []);
@@ -338,10 +340,13 @@ internal sealed partial class TyCtxt
         return flow;
     }
 
-    // The graph of the function that a call runs: the witness of a requirement at a Self that is known (SPEC 8.15).
+    // The graph of the function that a call runs in a view: the witness of a requirement at a Self that is known (SPEC 8.15).
     private ContractFlow RunContract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases)
-        => subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs
+    {
+        subst = subst is null ? null : this.HeldCase(subst, cases);
+        return subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs
             ? this.Contract(runs.Target!, runs.Subst, held, premises, cases) : this.Contract(callee, subst, held, premises, cases);
+    }
 
     // A declared callee's graph under its Subst numbered (NumberedInstance), `held` the Type instance that holds an Item. The key's Signature is
     // that instance, which a direct call's lacks. What a requirement at an abstract Self runs, its call does not see: it hands its body what

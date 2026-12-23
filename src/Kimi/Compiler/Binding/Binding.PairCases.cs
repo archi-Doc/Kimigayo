@@ -389,7 +389,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.15.2: a Struct's or Enum's instance is the case its arguments select, so a pair slot, which holds its binder's whole
-        // Type (R4-M246), keeps its component as formed; Component i holds the schema's slot i.
+        // Type (R4-M246), holds its component as formed (HeldCase); Component i holds the schema's slot i.
         var slots = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? type.Symbol!.Schema?.GenericSlots : null;
         var scratch = this.RentTypes(type.Components.Count);
         try
@@ -398,7 +398,7 @@ public sealed partial class Binding
             for (var i = 0; i < type.Components.Count; i++)
             {
                 scratch[i] = slots is not null && i < slots.Count && slots[i].Kind == GenericSlotKind.Pair
-                    ? type.Components[i] : this.CaseType(type.Components[i], cases);
+                    ? this.HeldCase(type.Components[i], cases) : this.CaseType(type.Components[i], cases);
                 changed |= !ReferenceEquals(scratch[i], type.Components[i]);
             }
 
@@ -415,6 +415,11 @@ public sealed partial class Binding
             this.typeScratch.Return(scratch, clearArray: true);
         }
     }
+
+    // SPEC 8.15.2: a Type that a pair slot or a call's substitution holds, in the cases: as formed (R4-M246), since a pair layer there says which
+    // case its slot's binder has and its case form does not; but an adaptation family `x@s` is no layer, it is one complete Type per case,
+    // whose Semantics says the binder's case, and nothing reads its parts before the case is known. So a Type with one is read in its case.
+    internal BoundType HeldCase(BoundType type, ReadOnlySpan<PairCase> cases) => type.ContainsFamily ? this.CaseType(type, cases) : type;
 
     // SPEC 3.5, 3.5.1, 8.14, 15.1.5: the bare acquisition of a Place storing the Type, taken by value without an operator: a Copy-proven
     // Type Copies, a pair layer whose every admitted case Copies or Reborrows acquires by case, a stored exclusive reference whose path
