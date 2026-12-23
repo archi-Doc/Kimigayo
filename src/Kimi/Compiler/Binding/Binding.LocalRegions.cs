@@ -3857,7 +3857,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6's contravariant candidate of the case variable at `set`, `member`'s, of `variable`, in its case: the strongest of the
     // Targets present there of all its members (CaseTaking), each read as stored with its receivers resolved and a `let` region of `body` as its value;
-    // null with none, and where it gives nothing (Giving): a region without a candidate is one of the lower bounds that a candidate is proven to outlive, and is none. One naming the variable itself, or a meet naming it (SetNamed), is no bound. A waiting region of another variable on
+    // null with none, and where it gives nothing (Giving): a region without a candidate is one of the lower bounds that a candidate is proven to outlive, and is none.
+    // Where the own ones beside them leave none, the candidate of the others stays ("Own relations then join the candidate's bounds"). One naming the
+    // variable itself, or a meet naming it (SetNamed), is no bound. A waiting region of another variable on
     // the reading cycle, as an atom, is not compared: it stays that variable, is no proven lower bound and is none of the other lower
     // bounds a candidate is proven to outlive (SPEC 15.3.6; the owner's O-643 (A)); nor is a fellow off the variable's cycle in the case
     // that reads its upper bounds there, as one bound is an edge both ways. One off the reading cycle there is read in turn (InTurn). None
@@ -3875,24 +3877,15 @@ public sealed partial class Binding
         var (lowers, recorded, present) = (this.originScratch.Rent(Math.Max(count, 1)), this.originScratch.Rent(Math.Max(count, 1)), 0);
         try
         {
-            for (var i = start; i < start + count; i++)
-            {
-                if (bounds[i].In(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read && Compared(read) is { } bound)
-                {
-                    recorded[present] = read;
-                    lowers[present++] = bound;
-                }
-            }
+            Compare(false);
+            var ordinary = present;
+            Compare(true);
 
             // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"): an answered `var`
             // region (R3), or a meet naming one, read in turn (off the reading cycle: Compared) is compared by its value and is the candidate
             // as recorded, the region itself; one compared as recorded keeps the test below.
-            var chosen = this.StrongestEnd(lowers.AsSpan(0, present), member, borrows, -1);
-            for (var k = 0; chosen >= 0 && this.Giving(recorded[chosen]!, member.Body, borrows) is null; k++)
-            {
-                chosen = k == present ? -1 : this.Giving(recorded[k]!, member.Body, borrows) is not null && this.OrderedInBody(lowers[k]!, lowers[chosen]!, member, borrows) ? k : chosen;
-            }
-
+            var chosen = Strongest(present);
+            chosen = chosen < 0 && ordinary != present ? Strongest(ordinary) : chosen;
             var strongest = chosen < 0 ? null : lowers[chosen];
             strongest = chosen >= 0 && !ReferenceEquals(lowers[chosen], recorded[chosen]) && this.NamesAnsweredVar(recorded[chosen]!) ? recorded[chosen]
                 : strongest is not null && this.NamesWaiting(strongest) ? null : strongest;
@@ -3905,6 +3898,38 @@ public sealed partial class Binding
             this.originScratch.Return(recorded, clearArray: true);
             this.originScratch.Return(lowers, clearArray: true);
         }
+
+        // The present bounds of one kind, own or not, as they are compared.
+        void Compare(bool own)
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                if (bounds[i].Own == own && bounds[i].In(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read && Compared(read) is { } bound)
+                {
+                    recorded[present] = read;
+                    lowers[present++] = bound;
+                }
+            }
+        }
+
+        // The strongest of the first `ends` that gives something, -1 with none. Of equal ones one recorded as a fixed Origin is taken: a use of the slot is
+        // then judged against that Origin alone, not through a region of the body too.
+        int Strongest(int ends)
+        {
+            var chosen = this.StrongestEnd(lowers.AsSpan(0, ends), member, borrows, -1);
+            var best = chosen < 0 ? 0 : Rank(chosen);
+            for (var k = 0; best is 1 or 2 && k < ends; k++)
+            {
+                if (Rank(k) > best && this.OrderedInBody(lowers[k]!, lowers[chosen]!, member, borrows))
+                {
+                    (chosen, best) = (k, Rank(k));
+                }
+            }
+
+            return best > 1 ? chosen : -1;
+        }
+
+        int Rank(int k) => this.Giving(recorded[k]!, member.Body, borrows) is null ? 1 : FixedIn(recorded[k]!, member.Body) ? 3 : 2;
 
         // What `read`, a Target's, is compared as in the case; null where it is no bound there.
         BoundOrigin? Compared(BoundOrigin read)
@@ -5616,7 +5641,8 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("No candidate": "Where its row has bounds and none gives anything, it is read as what the row forms from them as recorded, if it forms one, as if
     // that were its candidate"): what `member`, a `let` region of `variable` that reads its lower bounds in the case of `set` and has no candidate there
     // (CaseStrongest), is read as: the one of its lower bounds as recorded that is proven to outlive every other (StrongestEnd). Null where one that does not
-    // wait gives a candidate something (Giving), and where the strongest names a waiting `let` region, which is read as this one in turn.
+    // wait gives a candidate something (Giving), and where the strongest names a waiting `let` region. One that is read in turn as this one alone is none of them
+    // (`a outlives a`); one that another bound ends too is.
     private BoundOrigin? RecordedLower(BoundOrigin member, int variable, Koto? body, int set)
     {
         var (borrows, bounds, start) = (this.caseSets[set].Borrows, this.valueAtoms, this.valueAtoms.Count);
@@ -5627,7 +5653,10 @@ public sealed partial class Binding
             if (bounds[i].In(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read)
             {
                 none = !this.NamesVariable(read, variable) && (this.NamesWaiting(read) || this.Giving(read, member.Body, borrows) is null);
-                ends[count++] = read;
+                if (!this.InVariable(this.Waiting(read) && !VarRegion(read) ? this.InTurn(read, body, borrows) : read, variable))
+                {
+                    ends[count++] = read;
+                }
             }
         }
 
@@ -6061,7 +6090,7 @@ public sealed partial class Binding
             }
         }
 
-        return SlotRegion(end) && this.Region(end) is not { Equality: true } &&
+        return SlotRegion(end) && this.Region(end) is not { FixedByEquality: true } &&
             (end.Binder is not VariableKoto local ? ReferenceEquals(use, end.Binder)
                 : (local.TypeKoto is { } type ? IsWithin(use, type) : ReferenceEquals(use, local.InitializerKoto)) ||
                     (local.InitializerKoto is { } initializer && end.Body == body && IsWithin(use, initializer)));
@@ -6999,8 +7028,12 @@ public sealed partial class Binding
         // fixed by equality", where no inclusion is read through the equality's end; an end that holds an inclusion makes it one; a `let` slot
         // that is one variable with a `var` region, 15.3.6 "equal and solved as one", PLAN G3149, or whose value is its strongest lower bound in
         // every case; and a call's region, which is its candidate, 15.6.4 step 3). Written with the value (PublishRegionValue; FixedKind and FixCallRegions for theirs). Read by ReadsLetValue (O-400
-        // (b)'s limit, FixedKind's reading of an equality's end), EqualValue (what a Callable comparison reads), OwnEnd and LocalSlot.
+        // (b)'s limit, FixedKind's reading of an equality's end) and EqualValue (what a Callable comparison reads).
         internal bool Equality { get; set; }
+
+        // SPEC 15.3.6 ("Unless fixed by equality"): whether an equality fixes the region. None fixes a slot that equals its strongest lower bound (RegionEntry.Lower):
+        // that is its candidate, so what bounds it stays an own relation of the local. Read by OwnEnd, HandOmittedBounds and LocalSlot.
+        internal bool FixedByEquality => this.Equality && !this.published.Lower;
 
         // A `let` local's region that merges a stored part met on several of its paths (DECISIONS R8-M56; LocalBorrowType's MarkMerged), read
         // by a name outside its body alone (UnmergedSelection: its path region, PLAN G922 U2, or the owner's O-534 (a) interim limit). Written

@@ -350,7 +350,7 @@ public sealed partial class Binding
 
             foreach (var (pending, region) in declaration.SubstitutionPairs)
             {
-                if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || this.Region(region) is { Equality: true } ||
+                if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || this.Region(region) is { FixedByEquality: true } ||
                     handed?.Substitution(pending) is not null || this.Region(pending) is not { } record)
                 {
                     continue;
