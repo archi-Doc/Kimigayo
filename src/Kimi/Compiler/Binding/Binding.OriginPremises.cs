@@ -171,14 +171,10 @@ public sealed partial class Binding
     private static void AddPremiseEdge(OriginPremiseClosure closure, int longer, int shorter, OriginPremiseRule rule, RegionCases cases)
         => closure.AddEdge(longer, shorter, rule, GraphCases(cases));
 
-    // The cases of a relation as the premise graph holds and asks them. One that needs every number is given in no case, for a binder without one
-    // (PairBinder.Bit), whatever numbers it leaves out besides (FormationCase, RelationAt): those are dropped, so that the requests of every number
-    // follow it and no request is split by them.
-    private static RegionCases GraphCases(RegionCases cases)
-    {
-        Debug.Assert(!cases.IsEmpty || cases.Fixed == BorrowPattern.All, "A relation that stands in no case is no edge and no request (InternalInvariant).");
-        return cases.Fixed == BorrowPattern.All ? new(BorrowPattern.All) : cases;
-    }
+    // The cases of a relation as the premise graph holds and asks them: Fixed decides, so a number that they need is none that they leave out. Two hand a set
+    // that says both of one number: a relation of a binder without a number, which needs every one (PairBinder.Bit; FormationCase, RelationAt), and a
+    // region's bound that was handed on to a value of other cases (HandBounds; AddBodyRelations, from its Parents or Below).
+    private static RegionCases GraphCases(RegionCases cases) => RegionCases.Exact(cases.Fixed, cases.Absent);
 
     // SPEC 11.4, 11.5, 15.6.1: the getter whose result a computed or requirement Property's header is, reached from that header; a use
     // in the header has the getter's premises as its body does: its inputs' (R2) and its result's (R3, AssumedResult; PLAN G214).

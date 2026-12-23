@@ -34,6 +34,22 @@ public partial class LocalRegionInferenceTest
     public void ACallsRegionOfLowerBoundsAloneIsTheStrongest(string form, string premises, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LentOnce + "func f(a: E{p}, b: E{q}, v: ref/i32 during p.s, w: ref/i32, c: bool) -> i32\n" + premises + body + "public func main() => ()\n", records);
 
+    // SPEC 15.3.6, 15.6.5, 8.15.2: y.s is u where s is owner, and its bound `static`, of fs, stands where s is a borrow, so u, to which the bound is handed on,
+    // has it in no case (HandBounds), and the body's relations, which v.s's lower bounds c and (u and r0) read, hand it to the premise graph
+    // (GraphCases; before, a Debug build stopped there). v.s is c exactly where c outlives r0.
+    // Labels: `artifacts/units/region-solution/t1b/attack/labels4.tsv`, lowmeetpre (V 0.7, I 0.68), without what d does not read.
+    [Theory]
+    [InlineData("lowmeetpre-v", "    origin c outlives r0\n", "")]
+    [InlineData("lowmeetpre-i", "", "UnprovenOriginRelation_Kd: let d = func [k0@move] (w: ref/i32 during c) -> ref/i32 during v.s => w")]
+    public void ABoundHandedToAValueOfOtherCasesIsReadByTheBodysRelations(string form, string premise, string records)
+    {
+        var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref/i32 during c, r0: ref/i32, rp: raw/i32, fc: C, fs: (s/i32 during static) -> i32) -> i32\n    s is owner or ref\n    origin fc.s == c\n" + premise +
+            "    unsafe\n        let u = (*rp)@uniq\n        let cb: C{w} = C.init(use)\n            origin w.s == u\n        let w0: (C{y}, (s/i32 during y.s) -> i32) = (cb@move, fs@move)\n" +
+            "        var k0: Option<C{v}> = .Some(fc@move)\n        let e: Option<ref/(ref/i32 during v.s) during (u and r0)> = .None\n" +
+            "        let d = func [k0@move] (w: ref/i32 during c) -> ref/i32 during v.s => w\n    return 0\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2 (PLAN G3172): what a `let` slot's declaration fixes is formed in each Semantics case from that case
     // alone, so a program at a pair layer is accepted exactly where it is at `owner` and at `ref`. x.s is f where s is owner; where s is ref f and h are its lower bounds, in no order, and it
     // is a region without a candidate. lgc, lgd: y.s then is g there, so g must outlive q (before, the owner case's f answered for both). chain: the same in a later slot whose bound is x.s, with
