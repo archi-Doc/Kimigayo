@@ -6248,7 +6248,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2: the target's side of `row`'s relation `source outlives target` (RecordRegionParent). A slot
-    // whose value differs by case stays the target as the row reads it, and hands the bound on (HandBound); one that a comparison keeps as the slot does not.
+    // that the row reads as its value hands the bound on to that value's entries, each in its own cases (HandBound; the bound stays on the slot too, which has the
+    // cases without an entry): one of the use's body (PublishedValueIn), but for one that a comparison keeps as the slot (EqualValue).
     // One whose value is a meet in every case gives the row that meet, and the bound its operands (RecordOperands); a meet that the relation names itself (`named`, the end as formed) does not.
     private void RecordRowParent(in BindingObligation row, RegionBound bound, BoundOrigin target, BoundOrigin named)
     {
@@ -6258,8 +6259,8 @@ public sealed partial class Binding
             this.RecordOperands(bound, target, row.Body);
         }
 
-        if (this.Region(target) is { Published.IsEmpty: false } slot && !ReferenceEquals(this.SuppliedAtUse(target, row with { Cases = new(BorrowPattern.All) }), target) &&
-            this.BoundableIn(bound.Origin, target, row.Body))
+        var slot = this.Region(target);
+        if (PublishedValueIn(target, slot, BodyOwner(row.Use)) && (!row.Compared || slot.Equality) && this.BoundableIn(bound.Origin, target, row.Body))
         {
             this.HandBound(target, slot.Published, bound, row.Body);
         }
