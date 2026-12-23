@@ -336,6 +336,21 @@ public sealed partial class Binding
         return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
+    // SPEC 15.3.6, 15.6.5 ("equal to its candidate ... when it has one"), 8.15.2: what a call's region outlives in each case from the one whose borrows are
+    // `borrows` on: the meet of every entry of its value that stands in one of them (ValueSources), as the case with every borrow has entries of its own and
+    // lacks others'; null where it has no value in the first case. Its value in one case is SourcesValue. Every premise about the region reads it.
+    private BoundOrigin? EveryValue(BoundOrigin origin, BorrowPattern borrows)
+    {
+        var (meet, valued) = ((BoundOrigin?)null, false);
+        foreach (var entry in this.ValueSources(origin))
+        {
+            valued = valued || this.EntryIn(entry, borrows);
+            meet = !entry.StandsFrom(borrows) ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
+        }
+
+        return valued ? meet : null;
+    }
+
     // ValueSources' row of the table (givenRows): what `sources`, the entries that the value of `region` is the meet of, give it (KeepGiving), null where each
     // gives itself, so that they stand for it. Read and written as each row is (TableHolds; reachVisits, as it asks the existence walk).
     private List<RegionEntry>? GivenEntries(BoundOrigin region, ReadOnlySpan<RegionEntry> sources)

@@ -44,9 +44,10 @@ public partial class LocalRegionInferenceTest
 
     // y.input outlives the call's region a0, whose value is a where s is a borrow and which has none where s is an owner. So a nested body may be told that y.input
     // outlives a in the one case alone (a native leak: 91 for 7 at O0 and O2), and with a borrow in every case in all (-v). What a0 has beside a, of which nothing
-    // is known: the region of a maker's result and of a `.None` local.
+    // is known: the region of a maker's result, in a local and in the call itself, and of a `.None` local.
     [Theory]
     [InlineData("maker", "wb: Conv{h}", "h.o", "    let e = idc()\n", "e@move", "    let c = func [h@move] (w: ref/i32 during y.input) -> ref/i32 during a => w\n    return c(p)\n")]
+    [InlineData("inline", "wb: Conv{h}", "h.o", "", "idc()", "    let c = func [h@move] (w: ref/i32 during y.input) -> ref/i32 during a => w\n    return c(p)\n")]
     [InlineData("none", "wb: Option<ref/i32 during e0>", "e0", "    let b: Option<Box{y0}> = .None\n    let e: Option<ref/i32 during y0.b> = .None\n", "e", "    let u: ref/i32 during y.input = p\n    let c = func [u, h@move] () -> ref/i32 during a => u\n    return c()\n")]
     public void ANestedBodyIsToldACallsValueOnlyWhereItHasOne(string form, string parameter, string end, string locals, string argument, string use)
     {
@@ -57,5 +58,22 @@ public partial class LocalRegionInferenceTest
             => $"{ToldTypes}func mkh<{layer}U>(wa: {spelled}U during a0, {parameter}) -> Hook{{k}}\n{clause}    origin {end} outlives a0\n    origin k.input outlives a0\n    return Hook.init()\n" +
                 $"func f<{layer}T>(p: ref/i32, wm: Option<{spelled}(ref/i32 during p) during a>, wa: {spelled}i32 during a) -> ref/i32 during a\n{clause}{locals}" +
                 $"    var h: Hook{{y}} = mkh(wa@move, {argument})\n{use}public func main() => ()\n";
+    }
+
+    // h.o is a0, whose value is the maker's own region where s is an owner and a beside it where s is a borrow: the limit of the one case leaves the bound of every
+    // case in the solution (8.15.2), so nothing more is asked of it. -i: p does not outlive r. Labels: blind VALID .90, .87 (`k-eo-let-let-{ret,ci}-v`).
+    [Theory]
+    [InlineData("result", "    return t\n")]
+    [InlineData("closure", "    let c = func [t] () => t\n    return c()\n")]
+    public void ALimitOfOneCaseLeavesTheBoundOfEveryCase(string form, string use)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: let t = join(p, wa@move, g@move, r)");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin p outlives r\n"), string.Empty);
+
+        string Program(string more)
+            => $"{ToldTypes}func join<s2/U>(w: ref/i32 during p0, wa: s2/U during a0, wb: Conv{{h}}, z: ref/i32 during z0) -> ref/i32 during q\n    s2 is owner or ref\n" +
+                "    origin p0 outlives h.i\n    origin h.o == a0\n    origin a0 outlives q\n    origin z0 outlives q\n    let c = wb.call@move\n    return c(w)\n" +
+                $"func f<s/T>(p: ref/i32, wm: Option<s/(ref/i32 during p) during a>, wa: s/i32 during a, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    origin a outlives r\n{more}" +
+                $"    let g = idc()\n    let t = join(p, wa@move, g@move, r)\n{use}public func main() => ()\n";
     }
 }

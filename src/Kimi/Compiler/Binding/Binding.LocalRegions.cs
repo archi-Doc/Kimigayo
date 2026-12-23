@@ -843,10 +843,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
-    // of its sources present there (LocalRegionSources' entries, BorrowPattern.PresentIn); at All every source's, the reading
-    // Resolve takes for it. Of a region without a value, which retention alone asks (BodyLocal; AddRegionMeet, at each borrow pattern of its view), the meet
-    // of all that its values may hold there (15.8.2), which is no value of it (ValueSources). Null with none.
+    // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the one case whose borrows are `borrows`: the meet
+    // of its sources present there (LocalRegionSources' entries, BorrowPattern.PresentIn); what holds in every case is EveryValue. Of a region
+    // without a value, which retention alone asks (BodyLocal; AddRegionMeet, at each borrow pattern of its view), the meet of all that its values
+    // may hold there (15.8.2), which is no value of it (ValueSources). Null with none.
     internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows)
         => this.PresentMeet(this.SourcesAreValue(origin) || this.Region(origin) is { Published.IsEmpty: false } ? this.ValueSources(origin) : this.LocalRegionSources(origin), borrows);
 
@@ -1398,7 +1398,7 @@ public sealed partial class Binding
             return none ? null : meet;
         }
 
-        return this.FixedAtCall(value) && this.SourcesValue(value, BorrowPattern.All) is { } called && !ReferenceEquals(called, value) &&
+        return this.FixedAtCall(value) && this.EveryValue(value, BorrowPattern.None) is { } called && !ReferenceEquals(called, value) &&
             this.CarriedRead(called) is { } turn && !ReferenceEquals(turn, called) ? turn : value;
     }
 
@@ -2482,9 +2482,9 @@ public sealed partial class Binding
         {
             // R7-M256 (amended; R7-M369, rs-6g ruling (i)): the call-fixed column, its sources' meet in the request's least case where each
             // case of the request proves it (OneValueAbove over the request, G2175's one floor proof), else the region itself, a fixed
-            // Origin read as that region, with that read as Every; every source's meet where the request is case-free. A request with no case
+            // Origin read as that region, with that read as Every; EveryValue where the request is case-free. A request with no case
             // beyond its least one within the region's pair binders is that case alone, floored by its own case (no proof to run).
-            var value = this.SourcesValue(origin, request?.Fixed ?? BorrowPattern.All);
+            var value = request is { Fixed: var least } ? this.SourcesValue(origin, least) : this.EveryValue(origin, BorrowPattern.None);
             return request is not { } cases || value is null || (cases.Free & this.PairMask(origin)).IsNone ||
                 this.OneValueAbove(origin, cases, value, origin.Body) is true ? Both(value) : (origin, value, false);
         }
@@ -2628,9 +2628,9 @@ public sealed partial class Binding
         if (this.SourcesAreValue(origin))
         {
             // R7-M256 (amended): a row of the call-fixed column reads its upper bounds, its call's: its sources, each under its Condition, and
-            // `Opposite` their meet (RegionValue's case-free value; E is present in every case).
+            // `Opposite` what it outlives in each case from `borrows` on (EveryValue).
             into.AddRange(this.ValueSources(origin));
-            return (OriginVariance.Covariant, this.SourcesValue(origin, BorrowPattern.All));
+            return (OriginVariance.Covariant, this.EveryValue(origin, borrows));
         }
 
         if (!this.ReadsVarPath(origin, region))
