@@ -1911,6 +1911,55 @@ public class ClosureEnvironmentOriginTest
     public void AVariableThatItsOwnFloorNamesThroughARegionsValueIsReadOnce(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // `CasedSlot`: v1.s is n where s is owner, (n and m) where s is ref, in k's own body. {p}: the premises under which k is valid.
+    private const string SlotHead = "func k<s/T>(p: ref/i32 during q, n: ref/i32 during nn, m0: s/i32 during m) -> ref/i32 during q\n    s is owner or ref\n    origin nn outlives m\n{p}    let z1: Option<s/i32 during m> = .None\n";
+
+    private const string SlotW1 = "    let w1: (Option<D{v1}>, Option<s/i32 during v1.s>) = (.Some(D.init(n)), z1@move)\n";
+
+    private const string CasedSlot = SlotHead + SlotW1 + "    let x: ref/i32 during v1.s = n\n";
+
+    private const string BothOutliveQ = "    origin nn outlives q\n    origin m outlives q\n";
+
+    // SPEC 15.6.5 ("In a nested body ... every inferred region of a body around it is a fixed Origin"), 15.3.6, 8.15.2 (PLAN G3078): a `let` region with a value per
+    // Semantics case is a bound of its own in the regions of a nested body, which no value stands beside there, so a body nested once more reads both bounds of `b`.
+    // Each row without its premises is refused at the inner Closure's result alone and is valid with them. Accepted before without them: min, mid (the slot is a
+    // nested body's own), twoslots, pattern, refonly (a leak where s is ref alone), slslot, meet (an operand of a bound), thr (a bound handed on through a slot). let was
+    // the located limit, slotfg had more records; only is a guard.
+    [Theory]
+    [InlineData("min", CasedSlot + "    let f = func [x, p] () -> ref/i32 during q\n        var b = p\n        b = x\n        let g = func [b] () -> ref/i32 during q => b\n        return g()\n    return f()\n", BothOutliveQ, "let g = func [b] () -> ref/i32 during q => b")]
+    [InlineData("mid", SlotHead + "    let f = func [n, p] () -> ref/i32 during q\n        let z0: Option<s/i32 during m> = .None\n        let w1: (Option<D{v1}>, Option<s/i32 during v1.s>) = (.Some(D.init(n)), z0@move)\n        let x: ref/i32 during v1.s = n\n        let g = func [x, p] () -> ref/i32 during q\n            var b = p\n            b = x\n            let h = func [b] () -> ref/i32 during q => b\n            return h()\n        return g()\n    return f()\n", BothOutliveQ, "let h = func [b] () -> ref/i32 during q => b")]
+    [InlineData("twoslots", "func k<s/T, u/V>(p: ref/i32 during q, n: ref/i32 during nn, m0: s/i32 during m, d0: u/i32 during m2) -> ref/i32 during q\n    s is owner or ref\n    u is owner or ref\n    origin nn outlives m\n    origin nn outlives m2\n{p}    let z1: Option<s/i32 during m> = .None\n" + SlotW1 + "    let x: ref/i32 during v1.s = n\n    let z2: Option<u/i32 during m2> = .None\n    let w2: (Option<D{v2}>, Option<u/i32 during v2.s>) = (.Some(D.init(n)), z2@move)\n    let x2: ref/i32 during v2.s = n\n    let f = func [x, x2, p] () -> ref/i32 during q\n        var b = p\n        b = x\n        b = x2\n        let g = func [b] () -> ref/i32 during q => b\n        return g()\n    return f()\n", BothOutliveQ + "    origin m2 outlives q\n", "let g = func [b] () -> ref/i32 during q => b")]
+    [InlineData("pattern", "func k<s/T>(p: ref/i32 during q, n: ref/i32 during nn, m0: s/i32 during m) -> Option<D during q>\n    s is owner or ref\n    origin nn outlives m\n{p}    let z1: Option<s/i32 during m> = .None\n" + SlotW1 + "    match w1@move\n        (let e1, let e2)\n            let f = func [e1, p] () -> Option<D during q>\n                var b: Option<D> = .Some(D.init(p))\n                b = e1\n                let g = func [b] () -> Option<D during q> => b\n                return g()\n            return f()\n", BothOutliveQ, "let g = func [b] () -> Option<D during q> => b")]
+    [InlineData("refonly", "func k<s/T>(p: ref/i32 during q, pn: Option<s/i32 during q>, m0: Option<s/i32 during m>) -> Option<s/i32 during q>\n    s is owner or ref\n{p}    let a1: Option<s/i32 during m> = .None\n    let w1: (Option<D{v1}>, Option<s/i32 during v1.s>) = (.Some(D.init(p)), a1@move)\n    let x: Option<s/i32 during v1.s> = m0@move\n    let f = func [x@move, pn@move] () -> Option<s/i32 during q>\n        var b: Option<s/i32> = pn@move\n        b = x@move\n        let g = func [b@move] () -> Option<s/i32 during q> => b@move\n        return g()\n    return f()\n", "    origin m outlives q\n", "let g = func [b@move] () -> Option<s/i32 during q> => b@move")]
+    [InlineData("slslot", SlotHead + SlotW1 + "    let w2: (Option<D{v2}>, Option<s/i32 during v2.s>) = w1@move\n    let x: ref/i32 during v2.s = n\n    let f = func [x, p] () -> ref/i32 during q\n        var b = p\n        b = x\n        let g = func [b] () -> ref/i32 during q => b\n        return g()\n    return f()\n", BothOutliveQ, "let g = func [b] () -> ref/i32 during q => b")]
+    [InlineData("only", CasedSlot + "    let f = func [x] () -> ref/i32 during q\n        var b = x\n        let g = func [b] () -> ref/i32 during q => b\n        return g()\n    return f()\n", BothOutliveQ, "let g = func [b] () -> ref/i32 during q => b")]
+    [InlineData("let", CasedSlot + "    let f = func [x] () -> ref/i32 during q\n        let b = x\n        let g = func [b] () -> ref/i32 during q => b\n        return g()\n    return f()\n", BothOutliveQ, "let g = func [b] () -> ref/i32 during q => b")]
+    [InlineData("slotfg", CasedSlot + "    let f = func [x] () -> ref/i32 during q\n        let z3: Option<s/i32 during q> = .None\n        let w3: (Option<D{v3}>, Option<s/i32 during v3.s>) = (.Some(D.init(x)), z3@move)\n        let y: ref/i32 during v3.s = x\n        let g = func [y] () -> ref/i32 during q => y\n        return g()\n    return f()\n", BothOutliveQ, "let g = func [y] () -> ref/i32 during q => y")]
+    [InlineData("meet", SlotHead + SlotW1 + "    let xm: ref/i32 during (v1.s and q) = n\n    let f = func [xm, p] () -> ref/i32 during q\n        var b = p\n        b = xm\n        let g = func [b] () -> ref/i32 during q => b\n        return g()\n    return f()\n", BothOutliveQ, "let g = func [b] () -> ref/i32 during q => b")]
+    [InlineData("thr", "func k<s/T>(p: ref/i32 during q, n: ref/i32 during nn, m0: s/i32 during m) -> Option<D during q>\n    s is owner or ref\n    origin nn outlives m\n{p}    let z1: Option<s/i32 during m> = .None\n" + SlotW1 + "    let x: ref/i32 during v1.s = n\n    let f = func [p] () -> Option<D during q>\n        var b: Option<D{bb}> = .Some(D.init(p))\n        let z3: Option<s/i32 during m> = .None\n        let w3: (Option<D{m3}>, Option<s/i32 during m3.s>) = (b, z3@move)\n        let e: Option<ref/(ref/i32 during v1.s) during m3.s> = .None\n        let g = func [b] () -> Option<D during q> => b\n        return g()\n    return f()\n", "    origin nn outlives q\n", "let g = func [b] () -> Option<D during q> => b")]
+    public void AnEnclosingSlotWithAValuePerCaseIsAFixedBoundInANestedBody(string form, string function, string premises, string asked)
+    {
+        var program = "struct D {s}\n    Self is Copy\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" + function + "public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", program.Replace("{p}", string.Empty), $"{Unproven}: {asked}");
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("{p}", premises), string.Empty);
+    }
+
+    // SPEC 15.3.6 ("No candidate"), 15.6.5: where s is owner, v3.s has no candidate and `e` gives it one lower bound, fixed in this body whichever it is: a region of
+    // the body around it (with a value per case, with one value) or a universal Origin. Its row forms nothing, so the inner Closure has no premise about it: unproven
+    // there, not the located limit of a reading cycle (StandsUnread; v2.s was that limit). Each is valid with a candidate for v3.s and q outlives nn.
+    [Theory]
+    [InlineData("v1.s")]
+    [InlineData("v2.s")]
+    [InlineData("nn")]
+    public void AFixedLowerBoundOfARegionWithoutACandidateSharesNoReadingCycle(string bound)
+    {
+        const string AtE = "let e: Option<ref/(ref/i32 during v3.s) during ";
+        const string AtG = "let g = func [z] () -> Option<ref/i32 during q> => z";
+        var program = "struct D {s}\n    Self is Copy\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k<s/T>(p: ref/i32 during q, n: ref/i32 during nn, m0: s/i32 during m) -> Option<ref/i32 during q>\n    s is owner or ref\n    origin nn outlives m\n{p}    let z1: Option<s/i32 during m> = .None\n" + SlotW1 + "    let x: ref/i32 during v1.s = n\n    let w2: Option<D{v2}> = .Some(D.init(n))\n    let f = func [x, p] () -> Option<ref/i32 during q>\n        let a3: Option<s/i32 during q> = .None\n        let w3: (Option<D{v3}>, Option<s/i32 during v3.s>) = ({c}, a3@move)\n        " + AtE + bound + "> = .None\n        let z: Option<ref/i32 during v3.s> = .None\n        " + AtG + "\n        return g()\n    return f()\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(bound + "-i", program.Replace("{p}", string.Empty).Replace("{c}", ".None"), $"{Unproven}: {AtE}{bound}> = .None | {Unproven}: {AtG}");
+        CompilationTestHelper.AssertRecordsAtLines(bound + "-v", program.Replace("{p}", "    origin q outlives nn\n").Replace("{c}", ".Some(D.init(p))"), string.Empty);
+    }
+
     // A program's records as `code line:column`, joined by " | " (MirOriginsTest's form).
     private static string CaseRecords(string program)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))));
