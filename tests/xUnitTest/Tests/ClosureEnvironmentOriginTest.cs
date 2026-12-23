@@ -1309,8 +1309,9 @@ public class ClosureEnvironmentOriginTest
     [InlineData(G6a, "p[0]@uniq")]
     [InlineData(G6Single + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p\n        return 0\n    _ = c()\n    _ = c()\n    return 0\n", "p\n")]
     [InlineData(G6Single + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p\n        return 0\n    return 0\n", "p\n")]
-    // The array form's `p.append(7)` meets no Loan: only the store's relation leads p[0]'s to q, and it fails (SPEC 15.6.5).
-    [InlineData(G6Array + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p[0]@uniq\n        p.append(7)\n        q@follow@follow = 5\n        return 1\n    return c()\n", "p[0]@uniq")]
+    // The array form also has a conflict at `p.append(7)`: the text would have the relation alone, as only the store's relation leads p[0]'s Loan to
+    // q, and it fails (SPEC 15.6.5); an Unknown relation still passes its Loan in the body's own analysis (PLAN G3197).
+    [InlineData(G6Array + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p[0]@uniq\n        p.append(7)\n        q@follow@follow = 5\n        return 1\n    return c()\n", "p[0]@uniq", "p")]
     [InlineData("func use(p: uniq/i32) -> i32\n    var c = func [p@move] () -> uniq/i32 during p => p\n    return 0\n", "p\n")]
     [InlineData("func use(p: uniq/i32) -> i32\n    let c = func [p@move] () -> ref/i32 during p => p@follow@ref\n    return 0\n", "p@follow@ref")]
     [InlineData(LocalView + "    let c = func [u] () -> ref/i32 during u => u@follow@ref\n    return 0\n", "u@follow@ref")]
@@ -1318,16 +1319,18 @@ public class ClosureEnvironmentOriginTest
     [InlineData(LocalView + "    var outer = func [u] () -> i32\n        let inner = func [u] () -> uniq/i32 during u => u@move\n        return 0\n    return 0\n", "u@move")]
     [InlineData("func use(p: ref/i32) -> i32\n    let n: i32 = 1\n    let c = func [n] () -> ref/i32 during p => n@ref\n    return c()@follow\n", "n@ref")]
     [InlineData("func use(p: ref/i32) -> i32\n    let n: i32 = 1\n    let c = func [n] () -> ref/i32 during p => n@ref\n    return 0\n", "n@ref")]
-    public void ABorrowThroughTheEnvironmentIsContainedInTheCallReceiver(string function, string at)
+    public void ABorrowThroughTheEnvironmentIsContainedInTheCallReceiver(string function, string at, string? conflict = null)
     {
         foreach (var beside in new[] { false, true })
         {
             var source = function + (beside ? "func unrelated() -> i32\n    let wrong: Missing = 1\n    return 0\n" : string.Empty) + "public func main() => ()\n";
             var records = ContextualCaptureTest.PublishedRecords(source).Where(static x => x.Severity == DiagnosticSeverity.Error).ToArray();
-            var error = Assert.Single(records, static x => x.Code != nameof(DiagnosticCode.UnresolvedBinding_Kd));
+            var conflicts = records.Where(static x => x.Code == nameof(DiagnosticCode.ComparisonLoanConflict_Kd)).Select(static x => x.Text);
+            Assert.Equal(conflict is null ? [] : [conflict], conflicts);
+            var error = Assert.Single(records, static x => x.Code is not (nameof(DiagnosticCode.UnresolvedBinding_Kd) or nameof(DiagnosticCode.ComparisonLoanConflict_Kd)));
             Assert.Equal(Unproven, error.Code);
             Assert.StartsWith(at, source[error.Span.Start..], StringComparison.Ordinal);
-            Assert.Equal(beside ? 2 : 1, records.Length);
+            Assert.Equal((beside ? 2 : 1) + (conflict is null ? 0 : 1), records.Length);
         }
     }
 
