@@ -841,6 +841,12 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Suspends for these two units the blocking findings of WORKFLOW's Review, the attacks and the owner's page for each lost program; PLAN's Hold rule (R7 plan revision 69) rests as well.
   - Amended (the owner, 2026-12-23 22:29, verbatim 「切り替えません。R規則を着地させます。問題は、そこから修正していきます。」): there is no fallback to dev's check beside rule R; rule R lands, and what is wrong then is repaired from there. A test row that no small repair closes and whose expectation is right gets a PLAN number and says beside it what the build does today, by the Coordinator, row by row, and the landing report lists it; never a row that would hide a crash or a wrong native result.
   - Amended (the owner's O-1153 (A), 2026-12-23, with the order of the entry repeated): RegionSolution's rest lands in two, on the head after rule R. **I, what a bound gives a candidate:** PLAN G2973 with what stands under it (G2842, G2090, G2947, G3071, G3180), G1421, G3172. **II, a call is solved in each Semantics case:** PLAN G834, one unit without a second solve beside the new one where that can be built, the helpers that wait for it removed in the same landing. What RS-6e left (G2157, G2171) and the cleanup rows are no condition of "RegionSolution has landed". Rejected: the small steps of plan revision 9, each without a new error, which write code only to remove it; the scope of revision 8 as the end, which leaves a call solved once for all cases. Price told: landing I refuses at least 56 spellings that are valid and accepted on dev, 24 of them everyday ones; PLAN rows, repaired afterwards.
+  - Amended (the owner, 2026-12-24, verbatim 「今後の方針です。
+  RegionSolutionが着地したら、R7とR9のみ作業。それ以外は凍結。class 1の作業はしない。新しい漏れも探さない。偶然見つけたら、記録する。漏れの修正もしない。条件は、コンパイルとテストが通ることのみ。
+  R7とR9が着地したら、修正フェーズに入る。
+  1 棚卸し： 記録済みの誤りを新しいdevで一度に調べ、直っているものを閉じる
+  2 実際に漏れるものを直す（規則Rの16本もここ）。メモリの安全に関わる。1本ずつではなく原因ごとに直す
+  3 断られるようになった正しい書き方を戻す」): the Rule above and its landing condition hold for R7 and R9 too, which follow RegionSolution alone; its end is the start of the repairs, in the order of the three steps. PLAN's Hold rule and the order "RegionSolution, R7, class 1, a native leak of dev first" (12-23) rest until then.
 
 ## Code rules (2026-10-12)
 
