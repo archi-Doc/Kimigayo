@@ -851,6 +851,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     「コンパイル時間が、R7の開始時より増えていないこと→撤回します。ただし、着地毎の速度測定は行って、3%超えていたら修正単位を開始してください。」):
     the first half of the [R7, R8 and R9 plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md)'s §10.1 item 3, Bind time not above
     R7's start, is no exit condition of R7 any more. RP8 is measured at every landing; a rise above 3 % starts a repair unit and does not hold the landing.
+- **Q35 H7 is a named exception of R7: both 128-bit checks stay until PLAN G121** (2026-12-24, the owner in K's dialog, O-1154 (A), verbatim 「いずれもA」)
+  - Rule: Binding's own refusal of the i128 and u128 division, remainder and floating-point conversions (R5-M190's H7) stays beside the capability table's operation rows when R7 ends. It goes with PLAN G121's kept operands and a body for the initializer of a layer that no constructor completes.
+  - Reason: without it the independent record of such an operation under a rejected parent is lost, and by the probes of 2026-11-05 (`docs/archive/Sketches/R6-check/H7-design.md`, P4 and P6; not run again) `public var n: i128 = 7@i128 / 2` in a derived struct left without a constructor is accepted silently. Deleting it wins no program and removes about 12 lines.
+  - Replaces R5-M190's "until R7" for H7. Rejected (B): deleting it in R7.
 
 ## Code rules (2026-10-12)
 
