@@ -5,18 +5,20 @@ using Xunit;
 
 namespace XunitTest;
 
-// A selected call's checks over a variable its solve marked (DECISIONS BU-241 as R7-M617 amends it; PLAN G2242).
+// A selected call's checks over an Origin at two places whose Origins are not proven equal (DECISIONS R7-M616, R7-M617; PLAN G3094, G3104, G3122). Where a region of the
+// body is one of them the equality is A5's and fails at no solve, so the variable has its class's one value and no mark: the three tables. Where the premises leave the equality
+// unproven it is a record and a mark, and each check over it is owed at the partners: AFailedEqualityIsFoundInEveryOrderOfItsPlaces and ACheckOverAMeetIsOwedAtAMarkedOperandsPartners.
 public partial class CallOriginRelationTest
 {
     private const string MarkedHead = "contract Src\n    associate It\n    associate Jt\nstruct Host<T> {h}\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref/T during h\n    public let z: ref/i32 during h\ncontract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\n";
 
     // SPEC 15.6.4 step 3, 15.6.1, 8.6.1, 15.3.6, 23.1.2 (the owner's O-831 (B); PLAN G2242): g's body assumes `T outlives t.b` (what the
     // formation of its parameter `Option<D<T>{t}>` uses as evidence) and `t.b == y`, so `g(.None, bx@ref, q)` with T := `Box during p` owes
-    // `p outlives q`. Its solve marks t.b (its partners `q` and the `.None` argument's meet with a free call region are not proven equal), and
-    // the condition bounds no solve, so the call owes it at t.b's equality class's partners, not at the stand-in, and never rests on the
-    // mark: through a formation root (dv, `Need<Host<T> during b>`) and a Type's own premise past which Bounding read (propwf). Labels: blind
-    // readers (`artifacts/units/g2242/c3/fix/blind`, `fix/review/blind2`). The forms through a projection (gen-base, propz) need the
-    // evidence that a declaration publishes (G2242): `(Host<T> during b).(Src).It` does not bind before it.
+    // `p outlives q`. t.b stands at `q` and, in the `.None` argument's Type, at a meet with a region of the body, whose equality A5 takes;
+    // the condition bounds no solve, so the call owes it over t.b's value: through a formation root (dv, `Need<Host<T> during b>`) and a
+    // Type's own premise past which Bounding read (propwf). Labels: blind readers (`artifacts/units/g2242/c3/fix/blind`,
+    // `fix/review/blind2`). The forms through a projection (gen-base, propz) need the evidence that a declaration publishes (G2242):
+    // `(Host<T> during b).(Src).It` does not bind before it.
     public static TheoryData<string, string, string> ChecksOverAMarkedVariable => new()
     {
         { "dv-i", MarkedHead + "struct Need<U>\n    U is Src\n    public let n: i32\nstruct D<T> {b}\n    public let f: Option<Need<Host<T> during b>>\nfunc g<T>(s: Option<D<T>{t}>, x: ref/T, y: ref/i32) -> ref/i32 during y\n    T is Into\n    origin t.b == y\n    return x.into(.None, y)\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let bx: Box during p = Box.init(p)\n    return g(.None, bx@ref, q)\n", "UnprovenOriginRelation_Kd: return g(.None, bx@ref, q)" },
@@ -30,12 +32,12 @@ public partial class CallOriginRelationTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.3.6 (`(a and b) outlives c` exactly when `a outlives c` and `b outlives c`), 15.6.4 step 3, 15.6.1 (PLAN G3094): a call's check
-    // whose longer end is a meet with the marked operand `a`, named at two invariant places whose regions are not proven equal, is owed of each
-    // operand, `a` at its partners: a formation premise's (`H`'s and `Cu`'s Field relates the whole Type argument to `b`: fl, lp) and a
-    // clause's (cl-l, lc). lp and lc give p's Borrow back as q's where nothing states `p outlives q`. A meet at the shorter end is never split
-    // (sh, cl-s), nor one in an equality (em): it is read whole, `a` at its class's value (PLAN G3104). Labels: lp-m-i and lc-m-i blind I
-    // (.92, .93; `artifacts/units/joint3/cursor`), the others their author's. Fail first: a located limit on ab8cd44d81 (all nine);
-    // 11f279d73 accepts all but em-i, and sh-i reads freed storage natively there.
+    // whose longer end is a meet with `a`, which stands at two regions of the body or at one and `q`, is owed of each operand: a formation
+    // premise's (`H`'s and `Cu`'s Field relates the whole Type argument to `b`: fl, lp) and a clause's (cl-l, lc). lp and lc give p's Borrow
+    // back as q's where nothing states `p outlives q`. A meet at the shorter end is never split (sh, cl-s), nor one in an equality (em): it is
+    // read whole, `a` at its class's value (PLAN G3104). Labels: lp-m-i and lc-m-i blind I (.92, .93; `artifacts/units/joint3/cursor`), the
+    // others their author's. Fail first: a located limit on ab8cd44d81 (all nine); 11f279d73 accepts all but em-i, and sh-i reads freed
+    // storage natively there. An operand that is marked: ACheckOverAMeetIsOwedAtAMarkedOperandsPartners.
     public static TheoryData<string, string, string> ChecksOverAMeetWithAMarkedOperand => new()
     {
         { "fl-aak-v", "struct H<T> {c}\n    public let r: ref/T during c\n    public init(r: ref/T during c) => self.r = r\nfunc tch(c: uniq/(H<(ref/i32 during a, ref/i32 during a, ref/i32 during k)> during b)) => ()\nfunc f()\n    let q: i32 = 3\n    let z: i32 = 4\n    let t = (q@ref, z@ref, z@ref)\n    var h = H.init(t@ref)\n    tch(h@uniq)\n", string.Empty },
@@ -53,6 +55,19 @@ public partial class CallOriginRelationTest
     [MemberData(nameof(ChecksOverAMeetWithAMarkedOperand))]
     public void ACheckOverAMeetReadsEachMarkedOperandsEqualityClass(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (PLAN G3094): `a` stands at p and at r, two Origins of the caller, so `r == p` is a record and marks it. What `H`'s Field needs at
+    // `.None`, `(a and k) outlives b`, is owed of m and, in a's place, of both p and r; with these three stated the equality's record is the only one. Labels: their author's, a
+    // reader's (`artifacts/units/g3094/rvc/p12/lp-i`, `lp-b-i`). Fail first on bb9527d06: the first has the equality's record alone there.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd 7:10 | UnprovenOriginRelation_Kd 7:13 | UnprovenOriginRelation_Kd 7:13 | UnprovenOriginRelation_Kd 7:13")]
+    [InlineData("    origin p outlives q\n    origin r outlives q\n    origin m outlives q\n", "UnprovenOriginRelation_Kd 10:10")]
+    public void ACheckOverAMeetIsOwedAtAMarkedOperandsPartners(string given, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
+            "struct H<T> {c}\n    public let r: ref/T during c\n    public init(r: ref/T during c) => self.r = r\n" +
+            "func g(x: uniq/(ref/i32 during a), z: uniq/(ref/i32 during a), w: Option<H<(ref/i32 during a, ref/i32 during k)> during b>, v: ref/i32 during k, y: uniq/(ref/i32 during b))\n    ()\n" +
+            $"func k(s: uniq/(ref/i32 during p), t: uniq/(ref/i32 during r), v: ref/i32 during m, y: uniq/(ref/i32 during q))\n{given}    g(s, t, .None, v, y)\n" + Main)
+            .Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
     // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"; the candidate is the meet of every
     // upper bound), 15.6.1 (PLAN G3104): m is tied each way to `a`, which two arguments fix, so m is a's partner and the argument at m is judged

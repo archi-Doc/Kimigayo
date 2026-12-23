@@ -130,7 +130,8 @@ public sealed partial class Binding
     // of a conformance reads both then.
     private static bool ReadsConformingType(in WellFormedPremise premise, Koto? definition) => premise.Clause is not null || premise.ByBinding || definition is PropertyAccessorKoto;
 
-    // SPEC 23.1.2: whether `premise` is over a variable that the call's solve `solved` marked: it rests on that failure, for what a row asks and for what is supplied by it.
+    // SPEC 23.1.2: whether `premise` is over a variable that the call's solve `solved` marked: what the callee may store by it rests on that failure, so SupplyInput
+    // leaves it out. The row over it is asked all the same (OweOverMarks).
     private static bool RestsOnMarked(in WellFormedPremise premise, OriginInference? solved)
         => solved is not null && ((premise.Longer is { } longer && solved.ReadsMarked(longer)) || (premise.Outer is { } outer && solved.ReadsMarked(outer)));
 
