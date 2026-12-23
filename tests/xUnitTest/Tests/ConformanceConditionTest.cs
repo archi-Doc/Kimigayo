@@ -1436,6 +1436,21 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(given, source, records, null);
     }
 
+    // SPEC 15.3.4, 15.6.5 (`joint3/o1128-read/p6/con66-*`): a condition of a pair binder past the numbered ones (PairBinder.Bit) is needed in every case, so what the
+    // input gives where another binder borrows does not prove it, and the use owes it.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd need(h)")]
+    [InlineData("    origin c outlives static\n", "")]
+    public void AnUnnumberedPairsConditionIsNotProvenInAnotherPairsCase(string given, string records)
+    {
+        var pairs = Enumerable.Range(0, 66);
+        var source = "contract Kz\n    associate W\nstruct P<s/T> {r}\n    s is owner or ref\n    Self is Kz\n    associate Kz.W is Option<s/T during r>\n    public let y: Option<ref/i32 during r>\n    public let z: Option<s/T>\n" +
+            "struct Shelf<M>\n    M is Kz\n    public let item: Option<M>\ncontract Pa\n    associate L\ncontract Ca<q/A, B>: Pa\n    q is owner or ref\n    associate Pa.L is (B) -> Option<Shelf<P<q/A> during static>>\n" +
+            $"struct H<{string.Concat(pairs.Select(static i => $"s{i}/Y{i}, "))}u/X>\n{string.Concat(pairs.Select(static i => $"    s{i} is owner or ref\n"))}    u is owner or ref\n    Self is Ca<u/X, Option<s0/X during static>>\n    public let w: Option<X>\n" +
+            $"func need<Z>(z: ref/Z) -> i32\n    Z is Pa\n    return 1\nfunc go(h: ref/H<{string.Concat(pairs.Select(static _ => "i32, "))}ref/(ref/i32 during c) during d>) -> i32\n{given}    return need(h)\n";
+        OriginRelationDiagnosticTest.AssertRecords(given, source, records, null);
+    }
+
     // SPEC 8.8.2, 8.6.1 (PLAN G2677; `g2677/second/review/p/{hw,hwr}-*`): an inherited path's binding and reference are read by the base's `when` (PartUse), so what its
     // evidence needs is owed at the use alone, by the path that proves the premise there: Wq<J0, ..> is Mark by MB, which needs nothing, and Wq<i32, ..> by MA alone.
     [Theory]

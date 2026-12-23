@@ -694,6 +694,8 @@ public sealed partial class Binding
             {
                 Join(given, this.FormationEvidence(input, at with { Given = true }));
             }
+
+            given.RemoveAll(static x => x.Condition == BorrowPattern.All); // Given in no case (RequiredCondition).
         }
 
         List<BoundConstraint> atoms = [];
@@ -737,6 +739,7 @@ public sealed partial class Binding
         // Whether the premises of `inputs` prove `row` by steps of what is `given`, which is no premise before the publication ends.
         bool GivenWith(CallableInstance inputs, OriginRelation row)
         {
+            var condition = RequiredCondition(row.Condition);
             List<BoundOrigin> reached = [row.Longer];
             for (var i = 0; i < reached.Count && !row.Equality; i++)
             {
@@ -745,10 +748,10 @@ public sealed partial class Binding
                     return true;
                 }
 
-                reached.AddRange(given.Where(x => (x.Condition.IsNone || x.Condition == row.Condition) && (x.FixedBinders.IsNone || x.FixedBinders == row.FixedBinders) &&
+                reached.AddRange(given.Where(x => (x.Condition.IsNone || x.Condition == condition) && (x.FixedBinders.IsNone || x.FixedBinders == row.FixedBinders) &&
                     !reached.Contains(x.Shorter) && Proves(x.Longer)).Select(static x => x.Shorter).ToList());
 
-                bool Proves(BoundOrigin shorter) => this.ProvesOriginOutlives(reached[i], shorter, use, default, inputs, row.Condition, fixedBinders: row.FixedBinders);
+                bool Proves(BoundOrigin shorter) => this.ProvesOriginOutlives(reached[i], shorter, use, default, inputs, condition, fixedBinders: row.FixedBinders);
             }
 
             return false;
