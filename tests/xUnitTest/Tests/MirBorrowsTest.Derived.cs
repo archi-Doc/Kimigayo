@@ -413,9 +413,9 @@ public sealed partial class MirBorrowsTest
     // states stays, also one whose value reaches its holder only through rows that hold whatever the failed part is (Selection: `result`
     // receives choose's result, which the contract's relation ties to pair and so to first's Loan, and the value-flow rule H makes it a
     // holder whatever its failed payload's Type; the check reads holder states, never which input failed: AGENTS Diagnostics, a record
-    // kept under DECISIONS Q13). An independent conflict stays (m1: y written while r lives, also in its repair). A genuine limit stays its record at the call, the depth limit (the
-    // owner's 「G272: (1)」, R4-M153), beside the failed part (a Field of height 66, a growing Field) and in its repair, and so do X and T,
-    // which reach T's Box^64 Field.
+    // kept under DECISIONS Q13). An independent conflict stays (m1: y written while r lives, also in its repair). A part past the
+    // bound gives no record at the call, beside the failed part (a Field of height 66, a growing Field; X and T, which reach T's Box^64
+    // Field) and in its repair: the Types name no Origin, so nothing is passed (SPEC 15.6.4).
     [Theory]
     [InlineData(RetentionTest.Keep2, "Missing", "i32", "g: v = 2")]
     [InlineData(RetentionTest.Stash, "Missing", "i32", "g: x = 3")]
@@ -425,9 +425,9 @@ public sealed partial class MirBorrowsTest
     [InlineData(Kept, "Missing", "i32", "g: y = 3")]
     [InlineData(RetentionTest.Fielded, "C{x}\n        origin x.s == zz", "C{x}\n        origin x.s == s", "")]
     [InlineData(RetentionTest.Fielded, "Missing", "C{x}\n        origin x.s == s", "")]
-    [InlineData(RetentionTest.Tall, "Missing", "i32", "g: f(b, null) OwnershipDepthLimit_Kd")]
-    [InlineData(RetentionTest.Growing, "Missing", "i32", "h: f(g, null) OwnershipDepthLimit_Kd")]
-    [InlineData(RetentionTest.Beyond + "func g(t: uniq/T, x: uniq/X)\n    fx(x, null)\n    ft(t, null)\n", "Missing", "i32", "g: fx(x, null) OwnershipDepthLimit_Kd | g: ft(t, null) OwnershipDepthLimit_Kd")]
+    [InlineData(RetentionTest.Tall, "Missing", "i32", "")]
+    [InlineData(RetentionTest.Growing, "Missing", "i32", "")]
+    [InlineData(RetentionTest.Beyond + "func g(t: uniq/T, x: uniq/X)\n    fx(x, null)\n    ft(t, null)\n", "Missing", "i32", "")]
     public void ACallOverRejectedStorageKeepsItsRows(string source, string failed, string repaired, string expected)
     {
         Assert.Equal(expected, CallRecords(source.Replace("MISSING", failed, StringComparison.Ordinal), complete: false));
