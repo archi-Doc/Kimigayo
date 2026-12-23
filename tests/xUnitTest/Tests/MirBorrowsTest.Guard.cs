@@ -961,16 +961,16 @@ public sealed partial class MirBorrowsTest
 
     // A raw layer past an exclusive borrow is no raw source (raw C plan B1a, S2-h2; it replaces DECISIONS BU-66 A2's Chain retention): r
     // keeps nothing of `m` read through `m@uniq`, so tiedExclBad is valid where tiedRawBad, which takes `m` by value, errs; tiedExclOk,
-    // tiedExclOk2 and writerExclOk, which keep the borrowed `m` past the call, are valid (fail before: `r`, `m = …` and `var m`). A by-value
-    // input keeps its own value whole (R4-M154's grain, the owner's precision line, which accepts the over-approximation): writerPairOk's
-    // `t` keeps the `ref` Loan on `k` beside the raw layer, the accepted false error at `var k`.
+    // tiedExclOk2 and writerExclOk, which keep the borrowed `m` past the call, are valid (fail before: `r`, `m = …` and `var m`). absorbP
+    // quantifies the Origin `a` of its by-value input itself, so by rule R (SPEC 15.6.4, "Without a relation, nothing is passed"; DECISIONS
+    // Q34) writerPairOk's `t` keeps nothing of `k`.
     [Theory]
     // V from B1a (S2-h2: a raw layer read past a borrow is no raw source; setQ's store where m points reaches nothing r keeps).
     [InlineData("tiedExclBad", "<S>(s: S)\n    S is Mk\n", "var y: i32 = 1\nvar w: ref/i32 = y@ref\nvar m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nr.setQ(w@raw@raw/u8)\nconsume(r@move)\ny = 5", "")]
     [InlineData("tiedExclOk", "<S>(s: S)\n    S is Mk\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nconsume(r@move)", "")]
     [InlineData("tiedExclOk2", "<S>(s: S)\n    S is Mk\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nm = Raw.allocate<u8>(1)\nconsume(r@move)", "")]
     [InlineData("writerExclOk", "<T>(t: uniq/T)\n    T is Abs\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbX(m@uniq)", "")]
-    [InlineData("writerPairOk", "<T>(t: uniq/T)\n    T is Abs\n", "var k: i32 = 1\nvar m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbP((k@ref, m))", "writerPairOk: var k: i32 = 1")]
+    [InlineData("writerPairOk", "<T>(t: uniq/T)\n    T is Abs\n", "var k: i32 = 1\nvar m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbP((k@ref, m))", "")]
     public void ATiedAbstractValueRetainsARawLayerPastAnExclusiveBorrowByItsChain(string name, string head, string body, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + """

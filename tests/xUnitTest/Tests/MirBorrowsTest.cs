@@ -1496,14 +1496,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 15.6, 15.6.4 (A3's transit, 25a, 25b, 29c): a value a location stores into a holder live after it is checked with its access,
     // so storing what borrows the destination into it is an error, unless the destination is dead; a write through a reference stores
-    // into the holders its Loans name (P10). `pin`'s result is `ref/i32 during slot`, which can hold neither its argument's own value nor
-    // a borrow formed through it (`**slot` lies past a second shared layer, SPEC 15.6.3), so it keeps only what a read through the
-    // argument carries, never the argument's Loan, and selfStore and partStore store nothing borrowing their destination (the owner's
-    // 「SPEC 15.6.4 の読み (iii) と (β)」, DECISIONS R4-M154; dev kept the Loan by the result's Origin).
+    // into the holders its Loans name (P10). `pin`'s result is `ref/i32 during slot`, so by rule R (SPEC 15.6.4, the signature alone;
+    // DECISIONS Q34, which replaces R4-M154's reading of what such a result can hold) it carries the argument's Loan, and selfStore and
+    // partStore store a borrow of their destination into it.
     [Fact]
     public void AStoredValueIsCheckedInTransit()
         => Assert.Equal(
-            ["throughStore: x = 3"],
+            ["selfStore: x = pin(x@ref)", "partStore: s.r = pin(s.r@ref)", "throughStore: x = 3"],
             Problems("""
                 func selfStore(y: ref/i32)
                     var x = y
@@ -2498,11 +2497,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 13.7.2, 15.6 (A3's writeback row; 109, 121): a compound assignment reserves its destination and activates it at the write, which
-    // conflicts with a live shared Loan of it, also one the holder's own state carries (E5).
+    // conflicts with a live shared Loan of it, also one the holder's own state carries (E5) where the holder is used after it (w109Used);
+    // where it is not, the write is its last use and no conflict (SPEC 15.6, "An operation is checked against each Loan that a value carries
+    // before it if the value is used after it"; rule R, DECISIONS Q34).
     [Fact]
     public void TheWritebackActivatesItsReservation()
         => Assert.Equal(
-            ["shared: x += 1 PlacementActivationConflict_Kd", "w109: s.n += 1 PlacementActivationConflict_Kd", "w121: r.n += 1 PlacementActivationConflict_Kd"],
+            ["shared: x += 1 PlacementActivationConflict_Kd", "w109Used: s.n += 1 PlacementActivationConflict_Kd"],
             Problems("""
                 func counter()
                     var x = 1
@@ -2521,6 +2522,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var s = S.init(r: z@ref)
                     s.r = s.n@ref
                     s.n += 1
+                func w109Used()
+                    var z = 0
+                    var s = S.init(r: z@ref)
+                    s.r = s.n@ref
+                    s.n += 1
+                    inspect(s)
                 func w121()
                     var z = 0
                     var s = S.init(r: z@ref)
@@ -3556,12 +3563,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 4.8.2 (A3 E6, ret): a Slice handle is a borrow, so a call retaining it by its own Origin also carries what a read through it
-    // reaches, and one retaining only its elements' Origins (toArray) keeps their Loans but not the handle's (SliceToArrayTest's References);
-    // a view of a view keeps the outer view's own Loan beside its elements' (P4, Milestone27:100–101).
+    // reaches, and one retaining only its elements' Origins (toArray) keeps their Loans but not the handle's (SliceToArrayTest's References),
+    // also through a view of a view (m27): retained's Type names the elements' Origin alone (rule R, SPEC 15.6, "A value carries the Loans in
+    // the Origins of its Type"; DECISIONS Q34).
     [Fact]
     public void ASliceHandleIsABorrowForRetention()
         => Assert.Equal(
-            ["elementsKept: number = 5", "m27: references = [copied@ref]"],
+            ["elementsKept: number = 5"],
             Problems("""
                 func copiedThenWritten()
                     var first = 4
@@ -3750,8 +3758,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // A3 6.4, R4-M3a: a problem's facts are its Loan's or guard candidate's anchor and its witness: the holder's next use in its chain (for
     // an activation from its call on; past it the holder's declaration as a Store, as `saved` after the match), or the store that carries
-    // the Loan (TheWarningCarriesItsFacts's `Store b`); and an activation's reservation. selfStore is valid (AStoredValueIsCheckedInTransit;
-    // DECISIONS R4-M154).
+    // the Loan (selfStore, by rule R, AStoredValueIsCheckedInTransit; TheWarningCarriesItsFacts's `Store b`); and an activation's
+    // reservation.
     [Fact]
     public void AProblemNamesItsLoanAndWitness()
     {
@@ -3781,7 +3789,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         var problems = program.Problems.All.ToArray();
         Assert.Equal(
             [
-                "x = 2: Anchor x@ref, Use inspect(r)", "two(a@uniq, a@ref): Anchor a@ref, Use two(a@uniq, a@ref), Reservation a@uniq",
+                "x = 2: Anchor x@ref, Use inspect(r)", "x = pin(x@ref): Anchor x@ref, Store x = pin(x@ref)",
+                "two(a@uniq, a@ref): Anchor a@ref, Use two(a@uniq, a@ref), Reservation a@uniq",
                 "let d: Anchor let d, Store var saved = fallback@ref",
             ],
             problems.Select((x, i) => (x, i)).Where(static x => LoanCodes.Contains(x.x.Code)).Select(x =>
