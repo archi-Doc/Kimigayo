@@ -16,7 +16,7 @@
 //   variables whose value is no Semantics case's own, the fold's or the departure's (OriginInference.Folded, which step five's
 //   per-case read reads), the variables made `static` with the clause that fixed each (OriginInference.Statics, which
 //   RecordOpenings publishes as LocalRegion.StaticClause), and the failed equalities (OriginInference.Marked, BU-241), written before any
-//   value is read, with a call's value for each marked variable's class (OriginInference.Fixed) and what a check over one reads in its
+//   value is read, with a call's value for each class whose partners are apart (OriginInference.Fixed) and what a check over one reads in its
 //   place (Ends: the fixed partners of its class), which the selected call's checks read (OweOverMarks; R7-M617).
 // - Invariants: a candidate depends neither on the order of the bounds nor on that of the variables, except through RowCandidate's
 //   departure (PLAN G1208), which a reading takes before a variable read later has a value, and so Folded's departure entries, whose
@@ -596,6 +596,7 @@ public sealed partial class Binding
         inference.Source = default;
         inference.Marked.Clear();
         inference.Folded.Clear();
+        inference.Apart.Clear();
         inference.Fixed.Clear();
         inference.ClassPartners.Clear();
         inference.ClassMembers.Clear();
@@ -840,20 +841,22 @@ public sealed partial class Binding
         var count = inference.Variables.Count;
         inference.Marked.Clear();
         inference.Folded.Clear();
+        inference.Apart.Clear();
         inference.Fixed.Clear();
         foreach (var (variable, polarity) in inference.Variables)
         {
-            if (polarity == 3 && !inference.Statics.ContainsKey(variable) && EqualityFails(variable))
+            if (polarity == 3 && !inference.Statics.ContainsKey(variable))
             {
-                inference.Marked.Add(variable);
+                ReadEquality(variable);
             }
         }
 
         // A call's checks over a marked variable read its class's partners (OweOverMarks), so its value is one of them; a comparison's read the
         // value (ContractFits, CompareCallableContracts), so nothing is fixed there and a marked variable bounds no other (Bounding).
-        if (!InComparison(inference.Comparison) && inference.Marked.Count != 0)
+        if (!InComparison(inference.Comparison) && inference.Apart.Count != 0)
         {
             Grow(inference.Marked);
+            Grow(inference.Apart);
             FixClasses();
         }
 
@@ -1430,28 +1433,55 @@ public sealed partial class Binding
             return false;
         }
 
-        // Whether an invariant variable's own equality fails: a fixed equality partner is not proven equal to the first, at which the variable is
-        // held (Partner), and the premises decide that relation, which the partner's fit forms and records, in the cases that have the partner's
-        // place (Condition, SPEC 8.15.2). A body chain is no failure here (IsBodyChain): A5 may accept its row, and a mark would drop, without a
-        // record, what the call asks and supplies. The variable's other bounds (a clause, a covariant binding, a premise) are checks of their own.
-        bool EqualityFails(BoundOrigin variable)
+        // Writes an invariant variable whose fixed equality partners are apart, two not proven equal in every case (Apart), and whether its own equality
+        // fails (Marked): the premises decide the relation of two partners, which the partners' fits form and record, and do not prove it in the cases
+        // that have both places (their Conditions, SPEC 8.15.2). So a mark has a record, on which a check left out over it may rest: were both fits
+        // proven, each at the class's one value (Fixed), the two would be equal. A body chain is no failure (IsBodyChain): A5 may accept its row. Every two
+        // are asked, whatever the order of the arguments (PLAN G3104, B10), but none beside a region of the body once the variable is apart. The
+        // variable's other bounds (a clause, a covariant binding, a premise) are checks of their own.
+        void ReadEquality(BoundOrigin variable)
         {
-            var at = inference.NextPartner(variable, 0, out var first);
-            while (at >= 0 && (at = inference.NextPartner(variable, at + 1, out var partner)) >= 0)
+            var apart = false;
+            for (var i = inference.NextPartner(variable, 0, out var one); i >= 0; i = inference.NextPartner(variable, i + 1, out one))
             {
-                var condition = inference.Bounds[at].Condition;
-                if (!this.IsBodyChain(first, partner, use, condition) &&
-                    (!this.ProvesOriginOutlives(first, partner, use, this.formingBody, inference.Comparison, condition) || !this.ProvesOriginOutlives(partner, first, use, this.formingBody, inference.Comparison, condition)))
+                if (apart && this.IsBodyChain(one, one, use, inference.Bounds[i].Condition))
                 {
-                    return true;
+                    continue;
+                }
+
+                for (var j = inference.NextPartner(variable, i + 1, out var other); j >= 0; j = inference.NextPartner(variable, j + 1, out other))
+                {
+                    if (Equal(one, other, BorrowPattern.None))
+                    {
+                        continue;
+                    }
+
+                    if (!apart)
+                    {
+                        apart = true;
+                        inference.Apart.Add(variable);
+                    }
+
+                    var condition = inference.Bounds[i].Condition | inference.Bounds[j].Condition;
+                    if (!this.IsBodyChain(one, other, use, condition) && (condition.IsNone || !Equal(one, other, condition)))
+                    {
+                        inference.Marked.Add(variable);
+                        return;
+                    }
+                }
+
+                if (!apart)
+                {
+                    return; // Each equals the first.
                 }
             }
-
-            return false;
         }
 
+        bool Equal(BoundOrigin one, BoundOrigin other, BorrowPattern condition)
+            => this.ProvesOriginOutlives(one, other, use, this.formingBody, inference.Comparison, condition) && this.ProvesOriginOutlives(other, one, use, this.formingBody, inference.Comparison, condition);
+
         // G1128 R1.3 (i) (G147 rulings 23, 26) and G944 (the owner's O-710 (a), O-712 (a)): each of the solve's published facts over its
-        // variables (OriginInference.Marked, Folded) grows from the variables the solve wrote it for (an own equality failed; the fold, the
+        // variables (OriginInference.Marked, Apart, Folded) grows from the variables the solve wrote it for (an own equality failed; the fold, the
         // departure) to every variable whose bounds or premises read one, as an upper or a lower bound, a direct read inside the solve.
         void Grow(List<BoundOrigin> facts)
         {
@@ -1568,14 +1598,14 @@ public sealed partial class Binding
             return region is null ? meet ?? exact : exact ?? region;
         }
 
-        // Writes OriginInference.Fixed from the solve's marks, each class once.
+        // Writes OriginInference.Fixed from the variables whose partners are apart, each class once.
         void FixClasses()
         {
-            foreach (var marked in inference.Marked)
+            foreach (var variable in inference.Apart)
             {
-                if (!inference.Fixed.ContainsKey(marked))
+                if (!inference.Fixed.ContainsKey(variable))
                 {
-                    inference.WalkClass(marked);
+                    inference.WalkClass(variable);
                     var value = Value();
                     foreach (var member in inference.ClassMembers)
                     {
@@ -2076,17 +2106,21 @@ public sealed partial class Binding
 
         internal Dictionary<BoundOrigin, Koto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
 
-        // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"): the value of each marked variable
-        // of a call whose equality class has a fixed partner (WalkClass): one of them, whatever the order of the arguments (Value). The checks over
-        // the class are owed at every partner in place of the value (Ends), so none would owe what an argument put into a value of the
+        // The invariant variables of which two fixed equality partners are not proven equal in every case, each Marked one among them, and in a call
+        // every variable that reads one: a region of the body or a case's place may make them equal, and no bound tells which is the value (Fixed). It
+        // is no mark: such an equality may hold without a record, so no check and no supply is left out for it (Marked alone: OweOverMarks).
+        internal List<BoundOrigin> Apart { get; } = new();
+
+        // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"): the value of each variable of a call
+        // that is Apart, where its equality class has a fixed partner (WalkClass): one of them, whatever the order of the arguments (Value). The
+        // checks over a Marked class are owed at every partner in place of the value (Ends), so none would owe what an argument put into a value of the
         // variable's own; at a partner the argument's own fit owes it. Null for a class without a partner. Written once at each solve's start.
         internal Dictionary<BoundOrigin, BoundOrigin?> Fixed { get; } = new(ReferenceEqualityComparer.Instance);
 
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal by the premises that decide it; its record is the partners' `==`, formed by the fits) and every
-        // variable whose bounds or premises read a marked one. The held value of a marked variable is read by no check: each check of the
-        // selected call or construction that reads one rests on it (rule W, SPEC 23.1.2), its clauses (FormCallClauses) and its inputs'
-        // premises (RequireInputPremises). The result's fit at its destination and a construction Type's clause proof read the substituted
+        // variable whose bounds or premises read a marked one. Each check of the selected call or construction that reads one, its clauses'
+        // (FormCallClauses) and its inputs' premises' (RequireInputPremises), is owed at its class's partners (OweOverMarks). The result's fit at its destination and a construction Type's clause proof read the substituted
         // value instead (PLAN: a dependent record of a failed equality outside the solve's readers), as does a value call, whose solve
         // its solution does not carry.
         internal List<BoundOrigin> Marked { get; } = new();
