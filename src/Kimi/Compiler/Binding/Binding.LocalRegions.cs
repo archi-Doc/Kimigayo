@@ -856,7 +856,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
     // of its sources present there (LocalRegionSources' entries, BorrowPattern.PresentIn); at All every source's, the reading
     // Resolve takes for it; Retention's AddRegionMeet reads it at each borrow pattern of its view. Null with none.
-    internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.ValueSources(origin), borrows);
+    internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.ValueSources(origin), this.RegionBody(origin), borrows);
 
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
     // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears at its root's query).
@@ -2224,7 +2224,7 @@ public sealed partial class Binding
         try
         {
             this.SourcesAbove(region, borrows, body, entries);
-            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && !this.EachStands(meet, body, borrows) ? meet : null;
+            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], this.RegionBody(region), borrows) is { } meet && !this.EachStands(meet, body, borrows) ? meet : null;
         }
         finally
         {
@@ -2255,7 +2255,7 @@ public sealed partial class Binding
         try
         {
             this.LeadsTo(region, borrows, body, entries);
-            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows);
+            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], this.RegionBody(region), borrows);
         }
         finally
         {
@@ -2357,7 +2357,7 @@ public sealed partial class Binding
     // R7-M280).
     private bool? AbsentAbove(List<RegionEntry> entries, int start, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, BoundOrigin region)
     {
-        var one = true;
+        var (one, body) = (true, this.RegionBody(region));
         for (var i = start; i < entries.Count; i++)
         {
             // The request's cases only (rs-6g ruling (i), R7-M369): an entry present at the least case is in `value`, and one present in
@@ -2366,7 +2366,7 @@ public sealed partial class Binding
             if (condition.PresentIn(cases.Fixed) || !condition.PresentIn(cases.Fixed | cases.Free))
             {
                 // One that is there at the least case and not above leaves the value of a larger case without it.
-                one = one && (!this.EntryIn(entries[i], cases.Fixed) || this.EntryIn(entries[i], cases.Fixed | cases.Free));
+                one = one && (!this.EntryIn(entries[i], body, cases.Fixed) || this.EntryIn(entries[i], body, cases.Fixed | cases.Free));
                 continue;
             }
 
@@ -2866,7 +2866,7 @@ public sealed partial class Binding
             var meet = this.EveryEntry(CollectionsMarshal.AsSpan(into)[start..]);
             for (var i = start; i < into.Count; i++)
             {
-                some |= this.EntryIn(into[i], borrows);
+                some |= this.EntryIn(into[i], body, borrows);
                 into[i] = into[i] with { Origin = this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)) };
             }
 
@@ -2956,7 +2956,7 @@ public sealed partial class Binding
         for (var i = 0; through is not null && i < (through.Kind == OriginKind.Intersection ? through.Operands.Count : 1); i++)
         {
             var slot = this.Region(through.Kind == OriginKind.Intersection ? through.Operands[i] : through)!;
-            if (this.PresentMeet(slot.Published, borrows) is null or { Kind: OriginKind.Intersection })
+            if (this.PresentMeet(slot.Published, slot.Body, borrows) is null or { Kind: OriginKind.Intersection })
             {
                 return false;
             }
@@ -2967,16 +2967,18 @@ public sealed partial class Binding
 
     private BoundOrigin? BothSlots(BoundOrigin? a, BoundOrigin? b) => a is null ? b : b is null ? a : this.Meet(a, b);
 
-    // SPEC 15.3.6, 8.15.2: whether `entry` of a list that BoundEntries or ValueEntries composed is there in the case of `borrows`. A region with a value in
-    // some cases alone stands itself only where it has none: where it has one, its value's entries stand in the list beside it.
-    private bool EntryIn(RegionEntry entry, BorrowPattern borrows)
+    // SPEC 15.3.6, 15.6.5, 8.15.2 (PLAN G3078): whether `entry` of a list that BoundEntries or ValueEntries composed for `body` is there in the case of `borrows`.
+    // It leaves out a region exactly where the list holds the region's value beside it, so it asks what they compose by, whether `body` reads the region as its
+    // value (ValueRow). Such a region, with a value in some cases alone, stands itself only where it has none. In any other body it is a
+    // fixed Origin, which stands in every case: no value stands beside it. A reader that asks the region's own row instead loses that bound.
+    private bool EntryIn(RegionEntry entry, Koto? body, BorrowPattern borrows)
     {
         if (!entry.In(borrows) || !this.SlotsAlone(entry.Through, borrows))
         {
             return false;
         }
 
-        if (this.Region(entry.Origin) is not { } row || !CasedValue(row))
+        if (this.ValueRow(entry.Origin, body) is not { Value: null } row)
         {
             return true;
         }
@@ -2993,14 +2995,15 @@ public sealed partial class Binding
     }
 
     // The raw meet of the entries present in the cases whose borrows include `borrows` (BorrowPattern.PresentIn), in their order; one
-    // entry: its Origin itself. Null with none. The one loop of a call's open region's value (SourcesValue), of a published row's
+    // entry: its Origin itself. Null with none. `body` is the one that the list was composed for (EntryIn): a row's own list, its region's
+    // body, never the body that reads the row. The one loop of a call's open region's value (SourcesValue), of a published row's
     // (RegionValueIn, PublishedValue) and of every entry (EveryEntry).
-    private BoundOrigin? PresentMeet(ReadOnlySpan<RegionEntry> entries, BorrowPattern borrows)
+    private BoundOrigin? PresentMeet(ReadOnlySpan<RegionEntry> entries, Koto? body, BorrowPattern borrows)
     {
         BoundOrigin? meet = null;
         foreach (var entry in entries)
         {
-            if (this.EntryIn(entry, borrows))
+            if (this.EntryIn(entry, body, borrows))
             {
                 meet = meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
             }
@@ -3388,7 +3391,7 @@ public sealed partial class Binding
 
         for (var i = end; !has && i < into.Count; i++)
         {
-            has = this.EntryIn(into[i], borrows) && this.IsOrigin(into[i].Origin, this.caseSets[set].Member.Body, borrows); // no walk where a bound is one
+            has = this.EntryIn(into[i], body, borrows) && this.IsOrigin(into[i].Origin, this.caseSets[set].Member.Body, borrows); // no walk where a bound is one
         }
 
         for (var k = set; !has && k < last; k++)
@@ -3488,7 +3491,7 @@ public sealed partial class Binding
         var end = atoms.Count;
         for (var i = start; i < end; i++)
         {
-            if (this.EntryIn(atoms[i], borrows) && !(this.InVariable(atoms[i].Origin, variable) && this.CaseSet(atoms[i].Origin, variable, body, borrows) == set))
+            if (this.EntryIn(atoms[i], body, borrows) && !(this.InVariable(atoms[i].Origin, variable) && this.CaseSet(atoms[i].Origin, variable, body, borrows) == set))
             {
                 this.caseBounds.Add(atoms[i].Origin);
             }
@@ -4363,7 +4366,7 @@ public sealed partial class Binding
                 return origin;
             }
 
-            var value = this.PresentMeet(row.Published, least);
+            var value = this.PresentMeet(row.Published, row.Body, least);
             return value is null ? origin : row.Value is null ? this.RegionValueIn(value, body, least) : value;
         }
 
@@ -4397,7 +4400,7 @@ public sealed partial class Binding
     // every case), its receivers resolved and its defaults completed: the meet of its entries present there (PresentMeet, RegionValueIn's
     // raw read); null with none. An entry absent there is not read here: whether the value stands in the cases above too is AbsentAbove's proof.
     private BoundOrigin? PublishedValue(LocalRegion region, BorrowPattern least)
-        => this.PresentMeet(region.Published, least) is { } meet ? this.ResolveReceiver(this.CompletedOrigin(region.Value is null ? this.RegionValueIn(meet, region.Body, least) : meet)) : null;
+        => this.PresentMeet(region.Published, region.Body, least) is { } meet ? this.ResolveReceiver(this.CompletedOrigin(region.Value is null ? this.RegionValueIn(meet, region.Body, least) : meet)) : null;
 
     // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-2 over every case): a published row's every-case end, the meet of every entry (EveryEntry: PresentMeet
     // at All), each region of its body that the meet names read in turn only where it has one value in every case (ReadsOneAbove), else itself:
@@ -4500,7 +4503,7 @@ public sealed partial class Binding
 
         if (!exact)
         {
-            this.OneValue(entries, start, record.Row);
+            this.OneValue(entries, start, record);
         }
 
         if (entries.Count == start + 1 && entries[start] is { Condition.IsNone: true, Absent.IsNone: true })
@@ -4591,14 +4594,14 @@ public sealed partial class Binding
             var (condition, absent) = (value.Condition | b, value.Absent | exact.Less(b));
             if ((value.Condition & exact.Less(b)).IsNone && (value.Absent & b).IsNone)
             {
-                this.MeetEntry(into, start, new(this.RegionValueIn(value.Origin, body, condition), condition) { Absent = absent });
+                this.MeetEntry(into, start, new(this.RegionValueIn(value.Origin, body, condition), condition) { Absent = absent }, body);
                 for (var a = 0; a < (value.Origin.Kind == OriginKind.Intersection ? value.Origin.Operands.Count : 1); a++)
                 {
                     foreach (var entry in this.ValueRow(value.Origin.Kind == OriginKind.Intersection ? value.Origin.Operands[a] : value.Origin, body) is { } row ? row.Published : [])
                     {
                         if (!entry.Condition.PresentIn(condition) && (entry.Condition & exact).PresentIn(b) && (entry.Absent & b).IsNone)
                         {
-                            this.MeetEntry(into, start, new(entry.Origin, condition | entry.Condition) { Absent = absent });
+                            this.MeetEntry(into, start, new(entry.Origin, condition | entry.Condition) { Absent = absent }, body);
                         }
                     }
                 }
@@ -4608,9 +4611,9 @@ public sealed partial class Binding
     }
 
     // `entry` among the entries from `start`, one per Condition: the meet of those under it; none that the entries present there hold already.
-    private void MeetEntry(List<RegionEntry> entries, int start, RegionEntry entry)
+    private void MeetEntry(List<RegionEntry> entries, int start, RegionEntry entry, Koto? body)
     {
-        var present = this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], entry.Condition);
+        var present = this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], body, entry.Condition);
         if (entry.Absent.IsNone && present is not null && ReferenceEquals(this.Meet(present, entry.Origin), present))
         {
             return;
@@ -4628,12 +4631,12 @@ public sealed partial class Binding
         entries.Add(entry);
     }
 
-    // The entries from `start` as one, in every case, where the slot of the positions `row` has one Origin in each case it exists in.
-    private void OneValue(List<RegionEntry> entries, int start, RegionRow row)
+    // The entries from `start` as one, in every case, where the slot whose row is `record` has one Origin in each case it exists in.
+    private void OneValue(List<RegionEntry> entries, int start, LocalRegion record)
     {
-        var slot = row.Covariant.Join(row.Contravariant).Common;
+        var slot = record.Row.Covariant.Join(record.Row.Contravariant).Common;
         var span = CollectionsMarshal.AsSpan(entries)[start..];
-        if (this.PresentMeet(span, slot) is { } value && ReferenceEquals(value, this.EveryEntry(span)))
+        if (this.PresentMeet(span, record.Body, slot) is { } value && ReferenceEquals(value, this.EveryEntry(span)))
         {
             entries.RemoveRange(start, entries.Count - start);
             entries.Add(new(value, BorrowPattern.None));
@@ -4859,7 +4862,7 @@ public sealed partial class Binding
             }
 
             var (value, at) = (entry.Origin, bound.Condition | condition);
-            if (FollowedIn(value, body) && !this.FixedAtCall(value) && !ReferenceEquals(value, bound.Origin) && ReferenceEquals(this.PresentMeet(values, at), value))
+            if (FollowedIn(value, body) && !this.FixedAtCall(value) && !ReferenceEquals(value, bound.Origin) && ReferenceEquals(this.PresentMeet(values, this.Region(region)!.Body, at), value))
             {
                 var through = this.BothSlots(bound.Through, ReferenceEquals(this.EveryEntry(values), value) ? null : region);
                 this.RecordBound(bound with { Condition = at, Through = through }, value, body);
@@ -6196,7 +6199,7 @@ public sealed partial class Binding
 
             if (!read.TryGetValue(origin, out var value))
             {
-                read[origin] = value = this.PresentMeet(row.Published, inCase) is { } present ? Read(this.ResolveReceiver(this.CompletedOrigin(present))) : origin;
+                read[origin] = value = this.PresentMeet(row.Published, row.Body, inCase) is { } present ? Read(this.ResolveReceiver(this.CompletedOrigin(present))) : origin;
             }
 
             return value;
