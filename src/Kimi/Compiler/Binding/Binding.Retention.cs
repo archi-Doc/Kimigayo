@@ -72,7 +72,7 @@ public sealed partial class Binding
 
     // EvidenceAt's answers, which a requirement's own record and each record that is handed the requirement ask (AddEvidence), at their
     // state (RetentionState), kept as they are (ForgetRecords).
-    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves)> retentionEvidence = new();
+    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, HashSet<BoundConstraint> Callables, List<BoundType> Selves)> retentionEvidence = new();
 
     // The walked signature as its declaration writes it (DeclareSignature): its inputs, then its result, each the declared counterpart
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
@@ -589,11 +589,17 @@ public sealed partial class Binding
     // F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
     private void Hand(BoundType subject, BoundConstraint fact, List<HandedCallable> handed)
     {
-        var (callable, kind) = (fact.RequiredType!, CallableReceiver(fact.Mask));
+        handed.Add(this.HandedCallableOf(subject, fact.RequiredType!, fact.Mask));
+        this.Reach(fact.RequiredType!);
+    }
+
+    // The entry of the callable `subject` under a Callable condition's signature and mask: a premise's (Hand) and that of an atom of the evidence (AddEvidence).
+    private HandedCallable HandedCallableOf(BoundType subject, BoundType callable, SemanticsMask mask)
+    {
+        var kind = CallableReceiver(mask);
         var receiver = kind == SemanticsKind.Owner ? subject : this.types.Reference(kind, subject);
         var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]], binder: callable.Binder);
-        handed.Add(new(signature, signature, callable.Binder, subject, null, null));
-        this.Reach(callable);
+        return new(signature, signature, callable.Binder, subject, null, null);
     }
 
     // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the callee's declared Types, a Closure's
@@ -1018,6 +1024,17 @@ public sealed partial class Binding
         {
             this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
         }
+
+        // SPEC 15.6.4 (PLAN G3147): what a callable that is handed over with the atom's signature may keep (DECISIONS R4-M52): its own premises, which
+        // the comparison does not name; and what each Function part of the signature may keep, which the body gets from it, as for a handed
+        // callable. A limit of the key, not the language's rule: Self fixes the callable, whose body may keep less (O-1082 (A)), but a
+        // computation is open here, so its own record cannot be asked for (PLAN G3171).
+        foreach (var callable in evidence.Callables)
+        {
+            List<HandedCallable> handed = [this.HandedCallableOf(callable.Subject!, callable.RequiredType!, callable.Mask)];
+            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated.Cases);
+            handed.ForEach(x => this.AddErasedSignature(environment, x, rule));
+        }
     }
 
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
@@ -1169,26 +1186,28 @@ public sealed partial class Binding
     // are read by need, a level at a time: nothing is formed past one that is out or free, but what is kept. A supply that grows without an
     // end is read as the use's walk (EvidenceRows) reads one (EvidenceSupply); what is kept is read past it, as before. That walk is no
     // reading of a key: it selects by complete Types, takes an Unknown atom for no path and discharges by the premises and body of its use.
-    // Selves: the Types whose conformances are kept.
+    // Callables: the Callable atoms that a use may have proved with it (EvidenceNode); Selves: the Types whose conformances are kept.
     // Temporary, until PLAN G2677's second unit, which can remove them now that a Type publishes what its formation takes (PLAN G2242): the
     // kept ways (EvidenceWay.Kept, HasEvidence), what the record read before the fold, which stay assumed beside a free one.
-    private (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves) EvidenceAt(BoundConstraint atom, BindingScope scope)
+    private (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, HashSet<BoundConstraint> Callables, List<BoundType> Selves) EvidenceAt(BoundConstraint atom, BindingScope scope)
     {
         Dictionary<(object Of, object At), EvidenceNode> nodes = [];
         var root = Node(atom, scope, null);
         var kept = Reached(x => (x.Ways = Ways(x, null)).Where(static y => y.Kept).SelectMany(static y => y.Needs));
         var needed = kept;
         Settle(static x => x.Decide());
-        for (needed = Needed(); needed.FindAll(static x => x.Ways is null) is { Count: > 0 } level; needed = Needed())
+        for (var read = true; read;)
         {
+            var level = Needed().FindAll(static x => x.Ways is null);
             level.ForEach(x => x.Ways = Ways(x, x.Supplies));
-            needed = Needed();
+            read = level.Count > 0;
+            needed = Needed(); // With a Type's clauses, which are read as they are made (TypeClauses) and decided here.
             Settle(static x => x.Decide());
         }
 
         Settle(x => x.Gather(this.ProvenByEach));
         Settle(x => x.Share(this.ProvenByEach));
-        return ([.. root.Kept, .. root.Rows], [.. kept.Where(static x => x.Of is BoundConformance).Select(static x => (BoundType)x.At)]);
+        return ([.. root.Kept, .. root.Rows], root.Callables, [.. kept.Where(static x => x.Of is BoundConformance).Select(static x => (BoundType)x.At)]);
 
         EvidenceNode Node(object of, object at, EvidenceSupply? supplies)
         {
@@ -1281,7 +1300,7 @@ public sealed partial class Binding
                 }
             }
 
-            return [new([], [.. open, .. parts], Kept: false)];
+            return [OwnWay(premise, [.. open, .. parts])];
         }
 
         List<EvidenceWay> ways = declared ? [] : [new([], [node], Kept: false)];
@@ -1327,6 +1346,36 @@ public sealed partial class Binding
         }
 
         return ways;
+    }
+
+    // SPEC 15.6.4, 8.6.1 (PLAN G3147): the way of an atom that no conformance gives, resting on `needs`: what every use that proved it proved with it.
+    //   an identity                    the Origins at each same place are one (ConformanceArguments; SPEC 8.2.3)
+    //   Callable                       what a callable that is handed over with this signature may keep (AddEvidence)
+    //   Contract                       nothing: its proof is a leaf's or the Type structure's
+    //   Semantics, or, not             nothing: no Origin; no premise of a body (AddConstraintPremises)
+    // A kind gives nothing only where it is named here.
+    private static EvidenceWay OwnWay(BoundConstraint atom, List<EvidenceNode> needs)
+    {
+        EvidenceWay way = new([], needs, Kept: false);
+        switch (atom.Kind)
+        {
+            case ConstraintKind.TypeIdentity:
+                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
+                ConformanceArguments(agreed, atom.Subject!, atom.RequiredType!);
+                foreach (var (a, b) in agreed)
+                {
+                    AddOwed(way.Rows, a, b);
+                    AddOwed(way.Rows, b, a);
+                }
+
+                return way;
+            case ConstraintKind.Callable:
+                return way with { Callable = atom };
+            case ConstraintKind.Contract or ConstraintKind.Semantics or ConstraintKind.Or or ConstraintKind.Not or ConstraintKind.Error or ConstraintKind.Unresolved:
+                return way;
+            default:
+                throw new InvalidOperationException($"No rule says what a use of {atom.Kind} proved (InternalInvariant).");
+        }
     }
 
     // The ways that give a conformance: its available paths (8.9.2; Unavailable), each with its own conditions (PathConditions, in the
@@ -1994,10 +2043,12 @@ public sealed partial class Binding
     }
 
     // One way that gives a node: the relations that it owes and the nodes that it needs; Kept: what needs it is read whatever is free; Given:
-    // what holds with it and never decides whether it is left (TypeClauses).
+    // what holds with it and never decides whether it is left (TypeClauses); Callable: the Callable atom that it is (OwnWay), null for none.
     private readonly record struct EvidenceWay(HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Rows, List<EvidenceNode> Needs, bool Kept)
     {
         internal List<EvidenceNode> Given { get; init; } = [];
+
+        internal BoundConstraint? Callable { get; init; }
 
         internal bool Out => this.Needs.Exists(static x => x.Out);
 
@@ -2015,6 +2066,9 @@ public sealed partial class Binding
     // the atom or every way that is left rests on an open node; else its Rows are, of the ways that are left: what all owe for an atom, whose
     // conformances a use takes any of, the open ones only where no other is, and what each proves for one conformance (One), whose paths one member
     // serves and is checked under, the open ones too.
+    // Callables: the Callable atoms of the ways that are left, but none where the paths of one conformance have a free one: what the paths of one
+    // member bring counts only where each of them proves it, "whether or not the path is available there" (15.6.4, 8.9.2). A limit: a path that
+    // this Self does not meet is out and one that it leaves open is not free, so neither frees the others (PLAN G3171).
     // Kept: what its kept ways and its paths' own conditions owe, free or not. Decide, Gather and Share say whether they changed it: the first
     // two only ever add, and Share, after them, only takes away, so Gather joins what the paths of a conformance prove together.
     private sealed class EvidenceNode(object of, object at, EvidenceSupply? supplies)
@@ -2031,6 +2085,8 @@ public sealed partial class Binding
 
         internal HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Kept { get; } = [];
 
+        internal HashSet<BoundConstraint> Callables { get; } = [];
+
         internal bool Out { get; private set; }
 
         internal bool Free { get; private set; }
@@ -2044,14 +2100,14 @@ public sealed partial class Binding
         {
             var was = (this.Out, this.Free, this.Open);
             this.Out = this.Ways?.TrueForAll(static x => x.Out) == true;
-            this.Free = this.Ways?.Exists(static x => x.Rows.Count == 0 && x.Needs.Concat(x.Given).All(static y => y.Free)) == true;
+            this.Free = this.Ways?.Exists(static x => x.Rows.Count == 0 && x.Callable is null && x.Needs.Concat(x.Given).All(static y => y.Free)) == true;
             this.Open |= !this.Out && this.Ways?.TrueForAll(static x => x.Out || x.Open) == true;
             return was != (this.Out, this.Free, this.Open);
         }
 
         internal bool Gather(Func<List<List<(BoundOrigin Longer, BoundOrigin Shorter)>>, HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> provenByEach)
         {
-            var count = this.Rows.Count + this.Kept.Count;
+            var count = this.Rows.Count + this.Kept.Count + this.Callables.Count;
             foreach (var way in this.Ways!.FindAll(static x => !x.Out))
             {
                 if (way.Kept || this.Of is BoundConformance)
@@ -2063,12 +2119,18 @@ public sealed partial class Binding
                 {
                     way.Needs.ForEach(x => this.Kept.UnionWith(x.Kept));
                 }
+
+                if (!this.One || !this.Free)
+                {
+                    this.Callables.UnionWith(way.Needs.Concat(way.Given).SelectMany(static x => x.Callables));
+                    this.Callables.UnionWith(way.Callable is { } callable ? [callable] : []);
+                }
             }
 
             var owed = this.Owed();
             List<(BoundOrigin Longer, BoundOrigin Shorter)> all = [.. owed.SelectMany(static x => x)];
             this.Rows.UnionWith(owed.Count > 1 && this.One ? provenByEach([all]) : all);
-            return this.Rows.Count + this.Kept.Count > count;
+            return this.Rows.Count + this.Kept.Count + this.Callables.Count > count;
         }
 
         internal bool Share(Func<List<List<(BoundOrigin Longer, BoundOrigin Shorter)>>, HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> provenByEach)

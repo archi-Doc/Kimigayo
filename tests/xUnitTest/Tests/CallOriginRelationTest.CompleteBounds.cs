@@ -35,6 +35,16 @@ public partial class CallOriginRelationTest
 
     private const string WaitsInput = "    let d = func [] (g: Option<ref/i32 during h.s>) -> Option<ref/i32 during q.s> => g\n    return d(.Some(wy))\n";
 
+    // A slot's region with an Origin where s is a borrow alone, wv's own or by a call; `#` is f's relations.
+    private const string WaitsCase = WaitsPick + "func mk<s/T>(v: s/T during a0) -> Option<D during q0>\n    s is owner or ref\n    origin a0 outlives q0\n    return .None\n" +
+        "func f<s/T>(wv: s/i32 during a, wy: ref/i32 during y, wk: Option<ref/(s/i32 during a) during z>) -> Option<ref/i32 during z>\n    s is owner or ref\n#    let b: ";
+
+    private const string WaitsCaseSlot = "(Option<D{q}>, Option<s/i32 during q.s>) = (.None, .Some(wv@move))\n";
+
+    private const string WaitsCaseCall = "Option<D{q}> = mk(wv@move)\n";
+
+    private const string WaitsCaseUse = "    let e: Option<ref/i32 during q.s> = .None\n    let t9 = pick(e, .None)\n    let t: Option<D{h}> = t9.1@move\n";
+
     private const string TwoFrom = "func two(first: ref/i32 during k, second: Option<ref/i32 during k>) -> ref/i32 during k\n    return match second\n        .Some(let v) => v\n        .None => first\n";
 
     private const string TwoCycle = "func cy(x: ref/i32 during q, w: Option<ref/i32 during q>, y: Option<ref/i32 during u>) -> ref/i32 during q\n    origin q outlives u\n    origin u outlives q\n    return x\n";
@@ -407,5 +417,20 @@ public partial class CallOriginRelationTest
     {
         CompilationTestHelper.AssertRecordsAtLines(form, head.Replace("#", string.Empty, StringComparison.Ordinal) + body + Main, "UnprovenOriginRelation_Kd: " + refused);
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", head.Replace("#", "    origin y outlives z\n", StringComparison.Ordinal) + body + Main, string.Empty);
+    }
+
+    // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"), 8.15.2 (PLAN G3167): x0's one bound is q.s, the region of a
+    // `let` local that has `a` where s is a borrow and no candidate where it is `owner`; h.s is q.s in each case, so wy at h.s needs `y outlives a` for the one and, as d() gives
+    // it at z, `y outlives z` for the other. Each row gives one of the two, was accepted, and is valid with both.
+    [Theory]
+    [InlineData("ref-slot", WaitsCaseSlot, "z", "let g: Option<ref/i32 during h.s> = .Some(wy)")]
+    [InlineData("ref-call", WaitsCaseCall, "z", "let g: Option<ref/i32 during h.s> = .Some(wy)")]
+    [InlineData("owner-slot", WaitsCaseSlot, "a", "return d()")]
+    [InlineData("owner-call", WaitsCaseCall, "a", "return d()")]
+    public void ACallsRegionBoundedByARegionWithAValueInSomeCasesIsReadInEach(string form, string slot, string given, string refused)
+    {
+        var tail = slot + WaitsCaseUse + WaitsCapture + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, WaitsCase.Replace("#", "    origin y outlives " + given + "\n", StringComparison.Ordinal) + tail, "UnprovenOriginRelation_Kd: " + refused);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", WaitsCase.Replace("#", "    origin y outlives a\n    origin y outlives z\n", StringComparison.Ordinal) + tail, string.Empty);
     }
 }
