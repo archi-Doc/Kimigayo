@@ -55,8 +55,10 @@ public sealed partial class MirOriginsTest
     // first input naming its longer Origin (G); G3 is 15.6.1's "several fixed Origins" sentence, reached through a declared `==`. A pair
     // layer's target is invariant where `uniq` is admitted (H3: the only A5 row for a generic pair layer's invariant target, the verdict's
     // layer since R7-M66), and a case's well-formedness premise serves the case that requires it (H4, SPEC 15.6.5). Each I row is one
-    // record per failing position and nothing else (SPEC 23.1.2); the Unknown part's R7Inv, Phantom, h0@move, ClauseBound, r7-subst, c2,
-    // c22 and j-pick rows hold the other cells.
+    // record per failing position and nothing else (SPEC 23.1.2), but where a check over a marked variable repeats the failed equality
+    // at another input (DECISIONS R7-M617): G3's failing row (`b outlives a` at p too), a dependent record (Q13; PLAN's class-4 row).
+    // The Unknown part's R7Inv, Phantom,
+    // h0@move, ClauseBound, r7-subst, c2, c22 and j-pick rows hold the other cells.
     [Theory]
     [InlineData(CovariantCall + "    origin b outlives a\n" + PutMove)]
     [InlineData(CovariantCall + PutMove, "value@move: b > a")]
@@ -84,7 +86,7 @@ public sealed partial class MirOriginsTest
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    link(p, q)\n", "p: a > b")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin b outlives a\n    link(p, q)\n", "p: a > b")]
-    [InlineData(Link + "    origin u == w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n", "q: b > a")]
+    [InlineData(Link + "    origin u == w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n", "q: b > a", "p: b > a")]
     [InlineData(Link + "    origin w outlives u\n" + LinkReturnAndCaller + "    link(p, q)\n", "q: b > a")]
     [InlineData("func run<m/T>(value: m/(ref/i32 during b) during c) -> m/(ref/i32 during a) during c\n    m is owner or uniq\n    origin a outlives b\n" + ReturnMove, "value@move: b > a")]
     [InlineData("struct Box<E>\n    public let item: E\nfunc pick<m/T>(b: ref/Box<m/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n" +

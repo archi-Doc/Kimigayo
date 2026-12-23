@@ -130,7 +130,8 @@ public sealed partial class Binding
     // of a conformance reads both then.
     private static bool ReadsConformingType(in WellFormedPremise premise, Koto? definition) => premise.Clause is not null || premise.ByBinding || definition is PropertyAccessorKoto;
 
-    // SPEC 23.1.2: whether `premise` is over a variable that the call's solve `solved` marked: it rests on that failure, for what a row asks and for what is supplied by it.
+    // SPEC 23.1.2: whether `premise` is over a variable that the call's solve `solved` marked: what the callee may store by it rests on that failure, so SupplyInput
+    // leaves it out. The row over it is asked all the same (OweOverMarks).
     private static bool RestsOnMarked(in WellFormedPremise premise, OriginInference? solved)
         => solved is not null && ((premise.Longer is { } longer && solved.ReadsMarked(longer)) || (premise.Outer is { } outer && solved.ReadsMarked(outer)));
 
@@ -649,8 +650,8 @@ public sealed partial class Binding
     // the argument never returns (OwnContribution; SPEC 15.6.5, DECISIONS R7-M599). An input Binding already failed (its fit's
     // structure, SPEC 5.7's raw-layer rules, a located limit, or its conversion's contract: a Function value's, ConvertFunctionValue,
     // whose relations are records beside it, RecordOrigin) is no instance of its parameter, so its well-formedness, read from its
-    // supplied Type, would rest on that failure (SPEC 23.1.2), as a premise over a variable `solved`, the call's solve, marked does
-    // (OriginInference.Marked).
+    // supplied Type, would rest on that failure (SPEC 23.1.2); a premise over a variable that `solved`, the call's solve, marked reads
+    // what OweOverMarks gives in its place.
     private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, OriginInference? solved)
     {
         this.SupplyHanded(parameter, at);
@@ -659,10 +660,7 @@ public sealed partial class Binding
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, null, at, default))
             {
-                if (!RestsOnMarked(premise, solved))
-                {
-                    this.FormBodyRelation(WellFormedRow(premise, at));
-                }
+                this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at));
             }
         }
     }
