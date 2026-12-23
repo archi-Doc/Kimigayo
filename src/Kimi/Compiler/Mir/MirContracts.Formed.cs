@@ -1,0 +1,527 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+// Owns what a nested body forms (SPEC 15.6.4, 15.6.5; PLAN G3008): which Loans the body of a nested function or a Closure may move from one
+// Origin to another, those of the bodies around it among them, which no declaration of it says.
+// Input: a validated program's bodies, read in every Semantics case and at every block that the case reaches; stage 1 of the contracts that
+// their calls name (TyCtxt.Premises).
+// Output: Of, one graph per definition, in the form that a contract has (ContractFlow), so that stage 2 composes it as it composes a contract's
+// (MirContracts): its nodes are the Origins that MIR's Types name in the body, its rows what its values and borrows move, its Handed one call
+// each per call, drop and conversion of a callable, and its Meets those of its values' Types.
+// Invariants: a node of a callee's row is a node of that one call, never one of all calls of the callee; an Origin that a signature chooses per
+// call is a node of the one flow that shows it; an Origin around the body that only a definition named in it relates has a node too. The walk of
+// a body asks no row, so it ends in every cycle of bodies.
+// Must not: read a body's relations or its Loans, judge a relation, compare Origins as atoms (`let c = b` keeps two names), or decide what an
+// unseen callable does: that is a group, which the body that owns the Origins decides.
+
+using Kimi.Compiler.Parsing;
+
+namespace Kimi.Compiler.Mir;
+
+/// <summary>What the nested bodies of a program form, for one version of it.</summary>
+/// <param name="types">The Type context.</param>
+/// <param name="cases">Case views of its own, since the analyses' are at the body they judge.</param>
+internal sealed class MirFormed(TyCtxt types, MirCases cases)
+{
+    private readonly MirFlows flows = new(types, cases);
+    private readonly MirSteps steps = new(cases);
+    private readonly MirReach reach = new();
+    private readonly Dictionary<BindingSymbol, Graph> walked = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BindingSymbol, ContractFlow> formed = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance);
+    private readonly List<FlowPair> pairs = new();
+    private readonly HashSet<BindingSymbol> named = new(ReferenceEqualityComparer.Instance); // Named's answer.
+    private MirStep[] path = [];
+
+    /// <summary>Gets the bodies read so far, each once for every nested body that names it, at any depth.</summary>
+    internal int Bodies { get; private set; }
+
+    /// <summary>Gets whether a definition is declared in a body: a nested function, or a Closure's definition.</summary>
+    /// <param name="definition">The definition.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsNested(BindingSymbol definition)
+        => definition.Declaration is FunctionKoto { IsAnonymous: var closure } && (closure || types.EnclosingDeclaration(definition) is not null);
+
+    /// <summary>Forgets every graph: the program has another version.</summary>
+    internal void Clear()
+    {
+        this.walked.Clear();
+        this.formed.Clear();
+    }
+
+    /// <summary>Gets what a nested body forms.</summary>
+    /// <param name="program">The program.</param>
+    /// <param name="definition">The nested function or the Closure's definition.</param>
+    /// <returns>The graph; one without a node where the body has a record of its own.</returns>
+    internal ContractFlow Of(MirProgram program, BindingSymbol definition)
+    {
+        if (!this.formed.TryGetValue(definition, out var flow))
+        {
+            var graph = this.Walk(program, definition);
+            var reached = new List<BindingSymbol> { definition };
+            var known = new HashSet<BindingSymbol>(reached, ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < reached.Count; i++)
+            {
+                this.Bodies++;
+                var other = this.Walk(program, reached[i]);
+                foreach (var origin in other.Origins.ToArray())
+                {
+                    graph.Around(origin);
+                }
+
+                foreach (var named in other.Named)
+                {
+                    if (known.Add(named))
+                    {
+                        reached.Add(named);
+                    }
+                }
+            }
+
+            this.formed.Add(definition, flow = graph.Close());
+        }
+
+        return flow;
+    }
+
+    /// <summary>Gets the nested definitions that a body names where a view of it reaches: the Closures it makes, the nested functions it calls
+    /// and those that are values in it (SPEC 7.7.4).</summary>
+    /// <param name="body">The body.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>The definitions, until the next question.</returns>
+    internal HashSet<BindingSymbol> Named(MirBody body, long view)
+    {
+        this.named.Clear();
+        this.Reach(body, view);
+        this.AddNamed(body, this.named);
+        return this.named;
+    }
+
+    private void Reach(MirBody body, long view)
+    {
+        _ = cases.Select(body, view);
+        this.reach.Clear(body.Blocks.Length);
+        this.reach.Walk(body, 0, checks: false, cases);
+    }
+
+    private void AddNamed(MirBody body, HashSet<BindingSymbol> named)
+    {
+        foreach (var at in this.reach.Postorder)
+        {
+            ref readonly var block = ref body.Blocks[at];
+            for (var i = block.Start; i < block.Start + block.Count; i++)
+            {
+                if (body.Statements[i] is { Kind: MirStatementKind.Assign, Rvalue: { Kind: MirRvalueKind.Aggregate, Op: (byte)MirAggregateKind.Closure, Type.Symbol: { } closure } })
+                {
+                    named.Add(closure);
+                }
+            }
+
+            if (block.Terminator is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Fn, Symbol: { } called } } && this.IsNested(called))
+            {
+                named.Add(called);
+            }
+        }
+
+        foreach (ref readonly var constant in body.Consts)
+        {
+            if (constant is { Kind: MirConstKind.FnItem, Type.Symbol: { } item } && this.IsNested(item))
+            {
+                named.Add(item);
+            }
+        }
+    }
+
+    private Graph Walk(MirProgram program, BindingSymbol definition)
+    {
+        if (this.walked.TryGetValue(definition, out var graph))
+        {
+            return graph;
+        }
+
+        var key = new MirDefKey(definition, definition.Declaration is FunctionKoto { IsAnonymous: true } ? MirBodyKind.Closure : MirBodyKind.Fn);
+        this.walked.Add(definition, graph = new Graph(types, key));
+        if (program[key] is not { HasFinding: false, HasConstructionRecord: false } body)
+        {
+            return graph; // Its record stands.
+        }
+
+        for (var view = 0L; view < MirCases.Count(body); view++)
+        {
+            this.Reach(body, view);
+            this.AddNamed(body, graph.Named);
+            foreach (var block in this.reach.Postorder)
+            {
+                for (var i = 0; i <= body.Blocks[block].Count; i++)
+                {
+                    this.At(graph, body, block, i);
+                }
+            }
+
+            for (var local = 0; local < body.Locals.Length; local++)
+            {
+                if (cases.KnownTypeOf(new MirPlace(local)) is { } type)
+                {
+                    types.StoredMeets(type, graph.Node, graph.Meets);
+                }
+            }
+        }
+
+        return graph;
+    }
+
+    // The edges of one location: what each of its flows moves.
+    private void At(Graph graph, MirBody body, int block, int index)
+    {
+        ref readonly var data = ref body.Blocks[block];
+        graph.Begin();
+        var flows = this.flows.At(block, index);
+        if (index == data.Count && data.Terminator.Kind == MirTerminatorKind.Call)
+        {
+            this.Call(graph, body, data.Terminator, flows);
+            return;
+        }
+
+        foreach (ref readonly var flow in flows)
+        {
+            switch (flow)
+            {
+                case { Kind: MirFlowKind.Drop, From: { } destroyed }:
+                    var visitor = new Destroyed(this, types, graph);
+                    this.entered.Clear();
+                    _ = MirTypes.Destruction(types, destroyed, cases.View, ref visitor);
+                    break;
+                case { From: null } or { To: null }:
+                    break;
+                case { Kind: MirFlowKind.Value, Base: not 0 }:
+                    this.Upcast(graph, flow);
+                    break;
+                case { Kind: MirFlowKind.Value }:
+                    this.Between(graph, flow.From, flow.To, OriginVariance.Covariant);
+                    break;
+                case { Kind: MirFlowKind.Borrow }: // Below an exclusive layer both ways: one node per Origin, though a pointer chosen of two joins them so.
+                    this.Between(graph, flow.From, flow.To.Components[0], MirTypes.IsExclusive(flow.To) ? OriginVariance.Invariant : OriginVariance.Covariant);
+                    this.Lend(graph, flow);
+                    break;
+                case { Kind: MirFlowKind.Fit }:
+                    this.Fit(graph, flow.From, flow.To);
+                    break;
+                default:
+                    throw new InvalidOperationException($"No row for the flow {flow.Kind} of `{graph.Key}` (InternalInvariant).");
+            }
+        }
+    }
+
+    // What a Type gives and what one takes, place by place: with Upcast, the one door to which position stands for which (TyCtxt.Pair), where a
+    // map from the taker's positions to the giver's comes in once a part is listed by its place and no longer by each path to it.
+    private void Between(Graph graph, BoundType from, BoundType to, OriginVariance variance)
+    {
+        types.Pair(from, to, variance, this.pairs);
+        foreach (var (left, right, at) in this.pairs)
+        {
+            graph.Join(left, right, at);
+        }
+    }
+
+    // An upcast's payload stands at the base that its target names (MirFlow.Base); its own layers stand where they stood.
+    private void Upcast(Graph graph, in MirFlow flow)
+    {
+        var given = types.Positions(flow.From);
+        var taken = types.Positions(flow.To);
+        var own = given.Length - types.Positions(flow.From!.Components[0]).Length;
+        var bases = this.flows.PartPositions(flow.From.Components[0], MirProjectionKind.Base, flow.Base, flow.To!.Components[0]);
+        for (var i = 0; i < taken.Length; i++)
+        {
+            foreach (var at in i < own ? new ReadOnlySpan<int>(in i) : bases.Of(i - own))
+            {
+                if (at != PositionMap.Static && types.PlaceOrigin(given[i < own ? at : own + at]) is { } from && types.PlaceOrigin(taken[i]) is { } to)
+                {
+                    graph.Join(from, to, taken[i].Exclusive ? OriginVariance.Invariant : taken[i].Variance);
+                }
+            }
+        }
+    }
+
+    // SPEC 15.6.2: a borrow lends what each layer lends that its Place passes, from its end outward, to the first shared one, past which nothing
+    // is lent again.
+    private void Lend(Graph graph, in MirFlow flow)
+    {
+        if (types.Positions(flow.To) is not [{ Origin: { } lent, Hidden: null }, ..])
+        {
+            return;
+        }
+
+        for (var i = this.steps.Walk(flow.Source, flow.Operand >= 0, ref this.path) - 1; i >= 0; i--)
+        {
+            var step = this.path[i];
+            if (step.Class is not (MirStepClass.Shared or MirStepClass.Uniq))
+            {
+                continue;
+            }
+
+            if (types.Positions(cases.TypeOf(flow.Source with { Projection = step.Prefix })) is [{ Origin: { } layer }, ..])
+            {
+                graph.Join(layer, lent, OriginVariance.Covariant);
+            }
+
+            if (step.Class == MirStepClass.Shared)
+            {
+                return;
+            }
+        }
+    }
+
+    // A callable taken as a Function Type is that callable called at the Function Type's inputs and result.
+    private void Fit(Graph graph, BoundType callable, BoundType function)
+    {
+        var contract = types.Premises(callable, function, graph.Key.Decl, cases.View);
+        var inputs = TyCtxt.Inputs(function);
+        var places = new List<HandedPlace>();
+        for (var i = 0; i < inputs.Length && !contract.Origins.IsEmpty; i++)
+        {
+            types.Meet(inputs[i], contract.Type(i + contract.Inputs - inputs.Length), OriginVariance.Covariant, contract, graph.Node, places);
+        }
+
+        if (!contract.Origins.IsEmpty)
+        {
+            types.Meet(function.Components[1], contract.Type(ContractFlow.Result), OriginVariance.Contravariant, contract, graph.Node, places);
+        }
+
+        graph.Add(contract, places);
+    }
+
+    private void Call(Graph graph, MirBody body, in MirTerminator call, ReadOnlySpan<MirFlow> flows)
+    {
+        if (MirContracts.Contract(types, cases, body, call) is not { } contract)
+        {
+            return;
+        }
+
+        var places = new List<HandedPlace>();
+        var ran = false;
+        foreach (ref readonly var flow in flows)
+        {
+            ran |= flow.Kind == MirFlowKind.Call;
+            if (contract.Origins.IsEmpty || flow is not { From: { } from, To: { } to })
+            {
+                continue;
+            }
+
+            if (ran)
+            {
+                types.Meet(to, contract.Type(MirContracts.Output(call)), OriginVariance.Contravariant, contract, graph.Node, places);
+            }
+            else if (MirContracts.Input(contract, call, flow.Operand) is { } input)
+            {
+                types.Meet(from, contract.Type(input), OriginVariance.Covariant, contract, graph.Node, places);
+            }
+        }
+
+        graph.Add(contract, places);
+
+        // An operand that an intrinsic retains beside its declaration (MirDescriptors.Retained) stands in its result.
+        if (call.Callee is { Kind: MirCalleeKind.Intrinsic, Arg: var id } && MirDescriptors.Of((IntrinsicId)id).Retained is >= 0 and var retained &&
+            cases.KnownTypeOf(body.Operands[call.Start + retained]) is { } held && cases.KnownTypeOf(call.Place) is { } result)
+        {
+            this.Between(graph, held, result, OriginVariance.Covariant);
+        }
+    }
+
+    // One part of a destroyed value: whether the walk stops there.
+    private bool Destroy(Graph graph, BoundType type, int depth)
+    {
+        var owner = graph.Key.Decl;
+        if (AdtDef.DestructorSymbol(type) is { } destructor)
+        {
+            var contract = types.Premises(destructor, types.Synthesized(destructor, type, [], []), owner, cases.View);
+            var places = new List<HandedPlace>();
+            if (!contract.Origins.IsEmpty)
+            {
+                types.Meet(type, contract.Type(0).Components[0], OriginVariance.Invariant, contract, graph.Node, places);
+            }
+
+            graph.Add(contract, places);
+            var visitor = new Destroyed(this, types, graph);
+            return MirTypes.Parts(types, type, cases.View, ref visitor, depth);
+        }
+
+        if (type.Kind == BoundTypeKind.Semantics && MirTypes.SealedPayload(type, types, owner) is { } payload)
+        {
+            var visitor = new Destroyed(this, types, graph);
+            return MirTypes.Destruction(types, payload, cases.View, ref visitor, depth + 1);
+        }
+
+        var erased = type.Kind == BoundTypeKind.Semantics ? type.Components[0] : type;
+        if (erased.IsAbstract && !types.Copies(owner).Copy(erased))
+        {
+            graph.Group(types.Positions(erased));
+        }
+
+        return false;
+    }
+
+    // One nested body's graph while it is made: each Origin that the view of the body classes is one node; any other, which a signature in one of
+    // the flow's Types chooses per call, is a node of that one flow (Begin).
+    private sealed class Graph(TyCtxt types, MirDefKey key)
+    {
+        private readonly Dictionary<BoundOrigin, short> index = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<BoundOrigin, short> chosen = new(ReferenceEqualityComparer.Instance);
+        private readonly List<(short From, short To)> edges = new();
+        private readonly List<short[]> groups = new();
+
+        internal MirDefKey Key => key;
+
+        internal List<BoundOrigin> Origins { get; } = new();
+
+        internal List<HandedCall> Calls { get; } = new();
+
+        internal List<StoredMeet> Meets { get; } = new();
+
+        internal HashSet<BindingSymbol> Named { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal FlowState State { get; set; }
+
+        internal void Begin() => this.chosen.Clear();
+
+        // A call: the places where its contract meets the Types of this body, and each Origin that the contract names of this body or of one around
+        // it, which no operand and no result has to name (a callable's signature, a nested function's).
+        internal void Add(ContractFlow contract, List<HandedPlace> places)
+        {
+            for (var i = 0; i < contract.Origins.Length; i++)
+            {
+                if (this.Stays(contract.Origins[i], contract.Callee))
+                {
+                    places.Add(new(this.Node(contract.Origins[i]), (short)i, Given: true, Taken: true));
+                }
+            }
+
+            this.Calls.Add(new(contract, [.. places]));
+        }
+
+        // An Origin of another definition's body, where it stands around this one.
+        internal void Around(BoundOrigin origin)
+        {
+            if (this.Stays(origin, null))
+            {
+                _ = this.Node(origin);
+            }
+        }
+
+        internal short Node(BoundOrigin origin)
+        {
+            if (origin.Kind == OriginKind.Static)
+            {
+                return -1;
+            }
+
+            var own = this.Stays(origin, null) ? this.index : this.chosen;
+            if (own.TryGetValue(origin, out var node))
+            {
+                return node;
+            }
+
+            own.Add(origin, node = (short)Math.Min(this.Origins.Count, short.MaxValue));
+            this.Origins.Add(origin);
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.Node(origin.Operands[i]) is >= 0 and var operand)
+                {
+                    this.edges.Add((operand, node)); // SPEC 15.3.6: what stands at an operand of a meet stands at the meet.
+                }
+            }
+
+            return node;
+        }
+
+        internal void Join(BoundOrigin left, BoundOrigin right, OriginVariance variance)
+        {
+            var from = this.Node(left);
+            var to = this.Node(right);
+            if (from < 0 || to < 0 || from == to)
+            {
+                return;
+            }
+
+            if (variance != OriginVariance.Contravariant)
+            {
+                this.edges.Add((from, to));
+            }
+
+            if (variance != OriginVariance.Covariant)
+            {
+                this.edges.Add((to, from));
+            }
+        }
+
+        // The places of a part that a body no one knows here is given.
+        internal void Group(ReadOnlySpan<OriginPlace> places)
+        {
+            var nodes = new List<short>();
+            foreach (ref readonly var place in places)
+            {
+                if (types.PlaceOrigin(place) is { } origin && this.Node(origin) is >= 0 and var node && !nodes.Contains(node))
+                {
+                    nodes.Add(node);
+                }
+            }
+
+            if (nodes.Count > 1)
+            {
+                this.groups.Add([.. nodes]);
+            }
+        }
+
+        internal ContractFlow Close()
+        {
+            var count = this.Origins.Count;
+            if (count > TyCtxt.FlowBound)
+            {
+                return ContractFlow.PastNodes;
+            }
+
+            var words = (count + 63) >> 6;
+            var rows = new ulong[count * words];
+            foreach (var (from, to) in this.edges)
+            {
+                rows[(from * words) + (to >> 6)] |= 1UL << to;
+            }
+
+            MirContracts.Close(rows, count);
+            var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
+            {
+                Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State,
+            };
+            for (var from = 0; from < count; from++)
+            {
+                for (var to = 0; to < count; to++)
+                {
+                    if (flow.Has(rows, from, to))
+                    {
+                        flow.Relate(from, to, leads: true);
+                    }
+                }
+            }
+
+            this.groups.ForEach(group => flow.AddUnseen(group));
+            return flow;
+        }
+
+        // Whether an Origin is one of this body or of one around it, or a hidden part's, not one that a signature chooses per call.
+        // A callee's own is none, also where the callee is this body's function.
+        private bool Stays(BoundOrigin origin, BindingSymbol? callee) => origin.OwnedType is not null || !types.IsCalleeOrigin(origin, callee, key.Body);
+    }
+
+    // What a destruction runs (SPEC 16.3): each `drop` body is one call with the part as its receiver's referent; an erased one is not seen.
+    private readonly ref struct Destroyed(MirFormed owner, TyCtxt types, Graph graph) : IMirDestruction
+    {
+        public bool First(BoundType type, int depth) => MirDepths.Enter(owner.entered, type, depth);
+
+        public bool Visit(BoundType type, int depth) => owner.Destroy(graph, type, depth);
+
+        public bool Deep(BoundType type)
+        {
+            MirDepths.Meet(owner.entered, type);
+            graph.State = types.Positions(type).Length > 0 ? FlowState.Deep : graph.State; // A part without a position holds no Loan.
+            return false;
+        }
+    }
+}

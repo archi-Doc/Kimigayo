@@ -98,7 +98,7 @@ public sealed partial class Binding
             return ContractFlow.PastNodes;
         }
 
-        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Meets = [.. meets] };
+        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Meets = [.. meets] };
         if (origins.Count < 2)
         {
             return flow; // One node relates to itself alone: no premise and no callable is asked.
@@ -214,6 +214,80 @@ public sealed partial class Binding
 
         this.PairCallables(left, right, variance, pairs);
     }
+
+    // SPEC 15.6: the meets of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest depth
+    // (Enters). One with fewer than two positions has none, nor has what it stores. Past HandedBound the graph is Deep by what the same Type hands
+    // (TyCtxt.HandedSubjects).
+    internal void AddStoredMeets(BoundType whole, Func<BoundOrigin, short> node, List<StoredMeet> meets)
+    {
+        if (this.Positions(whole).Length < 2)
+        {
+            return;
+        }
+
+        var walked = new Dictionary<BoundType, int>(ReferenceEqualityComparer.Instance);
+        Walk(whole, 0);
+
+        void Walk(BoundType type, int depth)
+        {
+            if (this.Positions(type).Length < 2 || !Enters(ref CollectionsMarshal.GetValueRefOrAddDefault(walked, type, out var met), ref met, depth, TyCtxt.HandedBound))
+            {
+                return;
+            }
+
+            var below = type.Kind == BoundTypeKind.Closure ? 0 : depth + 1;
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                Walk(type.Components[i], below);
+            }
+
+            var cases = AdtDef.CaseTypes(this.types, type);
+            for (var i = 0; i < (cases?.Length ?? AdtDef.Count(type)); i++)
+            {
+                Part(type, cases is null ? OwnPart.Field : OwnPart.Case, i, below);
+            }
+
+            Part(type, OwnPart.Base, 1, below);
+        }
+
+        void Part(BoundType type, OwnPart own, int index, int depth)
+        {
+            if (this.OwnPartOf(type, own, index) is not { } part)
+            {
+                return;
+            }
+
+            for (var i = 0; i < this.Positions(part).Length; i++)
+            {
+                if (this.Positions(part)[i].Origin is not { Operands.Count: > 1 } meet)
+                {
+                    continue;
+                }
+
+                var slots = new List<short>();
+                foreach (var slot in this.StoredPositions(type, own, index, part, []).Of(i))
+                {
+                    if (slot >= 0 && this.PlaceOrigin(this.Positions(type)[slot]) is { Kind: not OriginKind.Static } origin && node(origin) is >= 0 and var at && !slots.Contains(at))
+                    {
+                        slots.Add(at);
+                    }
+                }
+
+                if (slots.Count > 1 && node(meet) is >= 0 and var stored)
+                {
+                    meets.Add(new(stored, [.. slots]));
+                }
+            }
+
+            Walk(part, depth);
+        }
+    }
+
+    // The Origin at a position: the one that stands there, or the owned atom of the abstract part; null where the Type names none.
+    internal BoundOrigin? PlaceOrigin(in OriginPlace place) => place.Origin ?? (place.Hidden is { } hidden ? this.OwnedOrigin(hidden) : null);
+
+    // An Origin that a callee declares, as a call's Subst gives it.
+    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
 
     // The closure of the premises between the nodes `at`, into the graph's rows. A node that is above `static` outlives all: what it leads to is
     // read without that, by the closure that leaves `static` out of its seeds, unless the node is a seed itself (IsTop).
@@ -385,74 +459,6 @@ public sealed partial class Binding
         return nodes;
     }
 
-    // SPEC 15.6: the meets of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest depth
-    // (Enters). One with fewer than two positions has none, nor has what it stores. Past HandedBound the graph is Deep by what the same Type hands
-    // (TyCtxt.HandedSubjects).
-    private void AddStoredMeets(BoundType whole, Func<BoundOrigin, short> node, List<StoredMeet> meets)
-    {
-        if (this.Positions(whole).Length < 2)
-        {
-            return;
-        }
-
-        var walked = new Dictionary<BoundType, int>(ReferenceEqualityComparer.Instance);
-        Walk(whole, 0);
-
-        void Walk(BoundType type, int depth)
-        {
-            if (this.Positions(type).Length < 2 || !Enters(ref CollectionsMarshal.GetValueRefOrAddDefault(walked, type, out var met), ref met, depth, TyCtxt.HandedBound))
-            {
-                return;
-            }
-
-            var below = type.Kind == BoundTypeKind.Closure ? 0 : depth + 1;
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                Walk(type.Components[i], below);
-            }
-
-            var cases = AdtDef.CaseTypes(this.types, type);
-            for (var i = 0; i < (cases?.Length ?? AdtDef.Count(type)); i++)
-            {
-                Part(type, cases is null ? OwnPart.Field : OwnPart.Case, i, below);
-            }
-
-            Part(type, OwnPart.Base, 1, below);
-        }
-
-        void Part(BoundType type, OwnPart own, int index, int depth)
-        {
-            if (this.OwnPartOf(type, own, index) is not { } part)
-            {
-                return;
-            }
-
-            for (var i = 0; i < this.Positions(part).Length; i++)
-            {
-                if (this.Positions(part)[i].Origin is not { Operands.Count: > 1 } meet)
-                {
-                    continue;
-                }
-
-                var slots = new List<short>();
-                foreach (var slot in this.StoredPositions(type, own, index, part, []).Of(i))
-                {
-                    if (slot >= 0 && this.PlaceOrigin(this.Positions(type)[slot]) is { Kind: not OriginKind.Static } origin && node(origin) is >= 0 and var at && !slots.Contains(at))
-                    {
-                        slots.Add(at);
-                    }
-                }
-
-                if (slots.Count > 1 && node(meet) is >= 0 and var stored)
-                {
-                    meets.Add(new(stored, [.. slots]));
-                }
-            }
-
-            Walk(part, depth);
-        }
-    }
-
     private bool ChoosesIn(BoundType hidden, Koto? binder, Koto? inner)
     {
         foreach (var origin in this.SummaryOf(hidden).Nodes)
@@ -465,9 +471,6 @@ public sealed partial class Binding
 
         return false;
     }
-
-    // The Origin at a position: the one that stands there, or the owned atom of the abstract part; null where the Type names none.
-    private BoundOrigin? PlaceOrigin(in OriginPlace place) => place.Origin ?? (place.Hidden is { } hidden ? this.OwnedOrigin(hidden) : null);
 
     // SPEC 8.2.3, 15.2.3 (PLAN G2447): the stored parts of the contract's Types that the view gives a form, for AddFormPremises, with the node of
     // each position of the form: no position of the whole shows an Origin that only the form of a part names.
@@ -559,6 +562,9 @@ internal sealed class ContractFlow
     /// <summary>The graph of a contract with more than <see cref="TyCtxt.FlowBound"/> nodes: it has none of them.</summary>
     internal static readonly ContractFlow PastNodes = new([], [], new(), [], [], [], []) { State = FlowState.Limited };
 
+    /// <summary>The graph of a callee without a declaration, which relates nothing: it has no node.</summary>
+    internal static readonly ContractFlow None = new([], [], new(), [], [], [], []);
+
     private readonly BoundType[] types;
     private readonly BoundOrigin[] origins;
     private readonly Dictionary<BoundOrigin, short> index;
@@ -616,6 +622,12 @@ internal sealed class ContractFlow
 
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];
+
+    /// <summary>Gets the Subst the contract is read under, whose arguments stand for the abstract parts that its body names; null for none.</summary>
+    internal Subst? Instance { get; init; }
+
+    /// <summary>Gets the nested definitions that a body names, of the graph of what that body forms (<see cref="Mir.MirFormed"/>); none of a contract.</summary>
+    internal BindingSymbol[] Named { get; init; } = [];
 
     /// <summary>Gets the meets at which its Types store a part.</summary>
     internal StoredMeet[] Meets { get; init; } = [];
@@ -691,6 +703,21 @@ internal sealed class ContractFlow
     /// <param name="to">The other node; the same one, unless it is placed at `static`.</param>
     /// <returns>Whether it may.</returns>
     internal bool Leads(int from, int to) => this.Has(this.leads, from, to);
+
+    /// <summary>Gets whether an edge is one that a stored meet gives back to a slot of it (<see cref="Meets"/>).</summary>
+    /// <param name="from">The node it begins at.</param>
+    /// <param name="to">The node it ends at.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool GivesBack(int from, int to)
+    {
+        var back = false;
+        foreach (var meet in this.Meets)
+        {
+            back |= meet.Node == from && Array.IndexOf(meet.Slots, (short)to) >= 0;
+        }
+
+        return back;
+    }
 
     /// <summary>Gets whether a graph's rows have an edge.</summary>
     /// <param name="rows">The rows, in the form of <see cref="Rows"/>.</param>

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
@@ -9,7 +10,7 @@ namespace XunitTest;
 
 /// <summary>What a call's contract allows (SPEC 15.6.4; PLAN G3008): a Type's positions numbered by placeholders (<see cref="TyCtxt.Numbered"/>)
 /// and whether a Loan can stand at a hidden one (<see cref="TyCtxt.Carries"/>).</summary>
-public sealed class ContractFlowTest
+public sealed class ContractFlowTest(ITestOutputHelper output)
 {
     private const string Main = "public func main() => ()\n";
 
@@ -25,6 +26,15 @@ public sealed class ContractFlowTest
         "struct Zp<T> {q}\n    public let r: ref/T during q\n    public init(r: ref/T during q) => self.r = r\ncontract Src\n    associate Item\n" +
         "struct Bag {w}\n    Self is Src\n    associate Item is ref/i32 during w\n    public let r: ref/i32 during w\n    public init(r: ref/i32 during w) => self.r = r\n" +
         "contract Mark<E>\nstruct Mk<Y> {c}\n    Self is Copy\n    Self is Mark<ref/Y during c>\n    public init() => ()\n";
+
+    private const string Nested =
+        "func same(v: ref/i32) -> ref/i32 => v\nfunc show(v: ref/i32) => ()\n" +
+        "func made(u: ref/i32 during i, v: ref/i32 during j) -> (ref/i32 during i, ref/i32 during j) -> ref/i32 during j\n    return func (y: ref/i32 during i, w: ref/i32 during j) -> ref/i32 during j => w\n" +
+        "func tied(u: ref/i32 during i, v: ref/i32 during j) -> (ref/i32 during i, ref/i32 during j) -> ref/i32 during j\n    origin i outlives j\n    return func (y: ref/i32 during i, w: ref/i32 during j) -> ref/i32 during j => y\n" +
+        "struct Later {x, y, o}\n    origin y outlives x\n    let out: uniq/(ref/i32 during x) during o\n    public var value: ref/i32 during y\n    public init(out: uniq/(ref/i32 during x) during o, value: ref/i32 during y)\n        self.out = out@move\n        self.value = value\n    drop => self.out@follow = self.value\n";
+
+    private const string Duo =
+        "struct Duo {x, y}\n    public var first: ref/i32 during x\n    public var second: ref/i32 during y\n    public var both: ref/i32 during (x and y)\n    public init(first: ref/i32 during x, second: ref/i32 during y)\n        self.first = first\n        self.second = second\n        self.both = first\n";
 
     private const string Marks =
         "contract Mark<E>\n    func put(self: uniq/Self, e: E) -> ()\nstruct Cell {c}\n    Self is Mark<ref/i32 during c>\n    public var at: ref/i32 during c\n" +
@@ -326,6 +336,7 @@ public sealed class ContractFlowTest
     [InlineData("func put(t: uniq/Meet{q}, v: ref/i32 during (q.m and q.n)) => ()\nfunc g<F, T, U>(f: F, t: uniq/T, v: U)\n    F is Callable<(uniq/T, U) -> ()>\n    f(t, v@move)\n", "(t: uniq/Meet{q}, v: ref/i32 during (q.m and q.n))", "g(put, t, v)", "; Input #0 #1; #2;  | #0>Input #0>#0 and #1 #1>Input #1>#0 and #1 #0 and #1>Input #0 and #1>#0 #0 and #1>#1 #2>Input #2>#0 #2>#1 #2>#0 and #1")]
     [InlineData("func g<F, A>(h: uniq/F, a: A) -> Option<A>\n    F is Callable<uniq, (A) -> Option<A>>\n    return h(a@move)\n", "(v: ref/i32 during a, w: ref/i32 during b)\n    var last: Option<ref/i32 during (a and b)> = .None\n    var h = func [var last] (z: ref/i32 during (a and b)) -> Option<ref/i32 during (a and b)>\n        let old = last\n        last = .Some(z)\n        return old", "_ = g(h@uniq, v)", "Input #0; #1; #1 | #0>Input #0>#1 #1>Input #1>#0")]
     [InlineData("func take(t: Meet{q}, o: uniq/(ref/i32 during k))\n    origin q.m outlives k\n    origin q.n outlives k\n    o@follow = t.r\nfunc g<F, K>(h: F, t: Meet{q}, v: ref/i32 during (q.m and q.n), o: uniq/K)\n    F is Callable<(Meet{p}, uniq/K) -> ()>\n    origin p.m == q.m\n    origin p.n == q.n\n    $abort(\"x\")\n", "(t: Meet{q}, v: ref/i32 during (q.m and q.n), o: uniq/(ref/i32 during k))\n    origin q.m outlives k\n    origin q.n outlives k", "g(take, t@move, v, o)", "; Input Input; Input and Input; Input #0;  | Input>Input and Input Input>Input Input>#0 Input>Input and Input Input>Input Input>#0 Input and Input>Input Input and Input>Input Input and Input>Input Input and Input>#0 #0>Input")]
+    [InlineData("", "(t: uniq/Meet{q} during z, v: ref/i32 during (q.m and q.n))", "func g(s: uniq/Meet{r} during k, w: ref/i32 during (r.m and r.n)) => ()\n    g(t, v)", "k Input Input; Input and Input;  | Input>k Input>Input and Input Input>k Input>Input and Input Input and Input>k Input and Input>Input Input and Input>Input")] // A nested function, whose body names the same meet.
     public void WhatEntersAtAStoredMeetOfAnInstanceEntersEachSlot(string callee, string signature, string call, string row)
     {
         var (c, body) = Built($"{Declarations}{Stores}{callee}func f{signature}\n    {call}\n");
@@ -379,6 +390,97 @@ public sealed class ContractFlowTest
         Assert.Equal(state, new MirContracts(c.Types).Flow(c.BuildMir(), Called(c, body)).State.ToString());
     }
 
+    // SPEC 15.6.5: what a body nested in `f` may move between the Origins `b`, `c` and `d` that `f` declares: by its flows, what it calls and what it
+    // destroys, the callables that it converts, and those whose Type it changes at any depth. Each call is one of its own, so what a function
+    // is given at one of them does not come out of another. Bodies that call each other have one answer, whichever is asked first. A callable
+    // that the body does not see, or that it hands on or is given back, makes a group, which `f` decides. `-` is a Closure.
+    [Theory]
+    [InlineData("pass", "    func pass(x: ref/i32 during b) -> ref/i32 during c => x\n    _ = pass(p)\n", "b>c")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b, y: ref/i32 during c) -> ref/i32 during c => y\n    _ = pass(p, q)\n", "")]
+    [InlineData("-", "    let g = func [p] () -> ref/i32 during c => p\n    _ = g()\n", "b>c")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b, out: uniq/(ref/i32 during c))\n        let l = Later.init(out@move, x)\n    var r: ref/i32 during c = q\n    pass(p, r@uniq)\n", "b>c")]
+    [InlineData("walk", "    func walk(m: i32, x: ref/i32 during b) -> ref/i32 during c\n        if m == 0\n            return x\n        return walk(m - 1, x)\n    _ = walk(n, p)\n", "b>c")]
+    [InlineData("even odd", "    func even(m: i32, x: ref/i32 during b) -> ref/i32 during c\n        if m == 0\n            return x\n        return odd(m - 1, x)\n    func odd(m: i32, x: ref/i32 during b) -> ref/i32 during c => even(m - 1, x)\n    _ = odd(n, p)\n", "b>c; b>c")]
+    [InlineData("odd even", "    func even(m: i32, x: ref/i32 during b) -> ref/i32 during c\n        if m == 0\n            return x\n        return odd(m - 1, x)\n    func odd(m: i32, x: ref/i32 during b) -> ref/i32 during c => even(m - 1, x)\n    _ = odd(n, p)\n", "b>c; b>c")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b) -> ref/i32 during c\n        let g: (ref/i32 during b) -> ref/i32 during c = func (y: ref/i32 during b) -> ref/i32 during c => y\n        return g(x)\n    _ = pass(p)\n", "b>c {b c}")]
+    [InlineData("pass", "    let g: (ref/i32 during b) -> ref/i32 during c = func (y: ref/i32 during b) -> ref/i32 during c => y\n    func pass(x: ref/i32 during b, h: ref/((ref/i32 during b) -> ref/i32 during c)) -> ref/i32 during c => h(x)\n    _ = pass(p, g@ref)\n", "{b c}")]
+    [InlineData("mk pass", "    func mk() -> ((ref/i32 during b) -> ref/i32 during c) => same\n    func pass(x: ref/i32 during b, k: ref/i32 during c) -> ref/i32 during c\n        let r = k\n        let h: (ref/i32 during b) -> ref/i32 during r = mk()\n        return h(x)\n    _ = pass(p, q)\n", "b>c; b>c {b c}")]
+    [InlineData("pass", "    func mk() -> Option<(ref/i32 during b) -> ref/i32 during c> => .Some(same)\n    func pass(x: ref/i32 during b, k: ref/i32 during d) -> ref/i32 during d\n        let r = k\n        let o: Option<(ref/i32 during b) -> ref/i32 during r> = mk()\n        return match o@move\n            .Some(let h) => h(x)\n            .None => k\n    _ = pass(p, s)\n", "b>c b>d c>d {b c} {b d}")]
+    [InlineData("pass", "    func mk() -> ((ref/i32 during b) -> ref/i32 during c) => same\n    func pass(x: ref/i32 during b, k: ref/i32 during d) -> ref/i32 during d\n        let r = k\n        let g = mk()\n        let u: ref/((ref/i32 during b) -> ref/i32 during r) = g@ref\n        return u(x)\n    _ = pass(p, s)\n", "b>c b>d c>d {b c}")]
+    [InlineData("fill go", "    var g: Option<(ref/i32 during b) -> ref/i32 during c> = .None\n    func fill(o: uniq/Option<(ref/i32 during b) -> ref/i32 during c>) => o@follow = .Some(same)\n    func go(o: uniq/Option<(ref/i32 during b) -> ref/i32 during c>) => fill(o@follow@uniq)\n    go(g@uniq)\n", "b>c; b>c {b c}")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b, z: ref/i32 during c) -> ref/i32 during c\n        show(same(x))\n        return same(z)\n    _ = pass(p, q)\n", "")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b) -> ref/i32 during c\n        show(same(x))\n        return same(x)\n    _ = pass(p)\n", "b>c")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b, z: ref/i32 during c) -> ref/i32 during c\n        let r = x\n        let g: (ref/i32 during b) -> ref/i32 during r = func (y: ref/i32 during b) -> ref/i32 during r => y\n        let h = made(r, z)\n        return h(g(x), z)\n    _ = pass(p, q)\n", "{b c}")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b, z: ref/i32 during c) -> ref/i32 during c\n        var r = x\n        let h = made(r, z)\n        return h(r, z)\n    _ = pass(p, q)\n", "")]
+    [InlineData("pass", "    func pass(x: ref/i32 during b, z: ref/i32 during c) -> ref/i32 during c\n        let r = x\n        let h = tied(r, z)\n        return h(x, z)\n    _ = pass(p, q)\n", "b>c {b c}")]
+    public void ANestedBodyFormsRelationsOfTheBodiesAroundIt(string definitions, string body, string formed)
+    {
+        var (c, f) = Built($"{Nested}func f(p: ref/i32 during b, q: ref/i32 during c, s: ref/i32 during d, n: i32)\n    origin b outlives c\n    origin c outlives d\n{body}");
+        var (program, contracts) = (c.BuildMir(), new MirContracts(c.Types));
+        Assert.Equal(formed, string.Join("; ", definitions.Split(' ').Select(x => Formed(contracts.Formed(program, Defined(program, f, x))))));
+    }
+
+    // SPEC 15.6: a nested body that stores a part at a meet of a value's slots, or gives out a value of its own that has the part there, brings what
+    // it stores to a slot at which a reader of the part finds it: to each one, or to one that it reaches already, though by no value's slot.
+    // `w` is a Loan at `b`; the row is the positions of `t` that it comes to.
+    [Theory]
+    [InlineData("origin b outlives (q.x and q.y)", "        var u = Duo.init(t.first, t.second)\n        u.both = w\n        t@follow = u@move\n", "1 2")]
+    [InlineData("origin b outlives (q.x and q.y)", "        show(w)\n        var u = Duo.init(t.first, t.second)\n        u.both = t.first\n        t@follow = u@move\n", "")]
+    [InlineData("origin b outlives (q.x and q.y)", "        t@follow.both = w\n", "1 2")]
+    [InlineData("origin b outlives q.x", "        let other: ref/i32 during q.x = w\n        show(other)\n        t@follow.both = w\n", "1")]
+    public void ANestedBodyFormsWhatEntersAtAStoredMeet(string clause, string body, string positions)
+    {
+        var (c, f) = Built($"{Nested}{Duo}func f(v: ref/i32 during b, t: uniq/Duo{{q}} during z)\n    {clause}\n    var g = func [t@move] (w: ref/i32 during b)\n{body}    g(v)\n");
+        var program = c.BuildMir();
+        var row = new MirContracts(c.Types).Formed(program, Defined(program, f, "-"));
+        var given = row.Premises.Node(Places("v")[0].Origin!);
+        var taken = Places("t").Select(x => row.Premises.Node(x.Origin!)).ToArray();
+        Assert.True(given >= 0, "No node for the parameter's Origin.");
+        Assert.Equal(positions, string.Join(" ", Enumerable.Range(0, taken.Length).Where(x => taken[x] >= 0 && row.Edge(given, taken[x]))));
+
+        OriginPlace[] Places(string local) => c.Types.Positions(f.Locals.ToArray().Single(x => x.Name == local).Type).ToArray();
+    }
+
+    // n nested functions, each in the body of the one before, which calls it twice, handing on a callable that it is given and one of its own
+    // (deep), or n beside each other, each calling the next one and the last the first (ring): what one of them forms goes to those that call it,
+    // each call is composed a bounded number of times, and the body of each is read once for every one that comes to it, at any depth.
+    [Theory]
+    [InlineData("deep", 15, "b>c {b c}")]
+    [InlineData("deep", 30, "b>c {b c}")]
+    [InlineData("deep", 60, "b>c {b c}")]
+    [InlineData("ring", 15, "b>c")]
+    [InlineData("ring", 30, "b>c")]
+    [InlineData("ring", 60, "b>c")]
+    public void NestedBodiesThatCallEachOtherAreComposedOnce(string shape, int count, string formed)
+    {
+        var (c, f) = Built($"{Nested}{(shape == "deep" ? DeepBodies(count) : RingOfBodies(count))}");
+        var (program, contracts) = (c.BuildMir(), new MirContracts(c.Types));
+        Assert.All(Enumerable.Range(1, count), i => Assert.Equal(formed, Formed(contracts.Formed(program, Defined(program, f, $"g{i}")))));
+        output.WriteLine($"{shape} {count}: {contracts.Work} calls composed, {contracts.Bodies} bodies read");
+        Assert.True(contracts.Work <= 24 * count && contracts.Bodies <= 2 * count * count, $"{contracts.Work} calls composed, {contracts.Bodies} bodies read");
+    }
+
+    // SPEC 15.6.4: where a Loan may come to by what a body relates, which it asks for a callee that is not seen. A dag of locals, each of two of the
+    // ones before: 2^n paths, of which none is walked for itself. What is borrowed of a local comes to none of them.
+    [Theory]
+    [InlineData("let", 15)]
+    [InlineData("let", 30)]
+    [InlineData("let", 60)]
+    [InlineData("var", 15)]
+    [InlineData("var", 30)]
+    [InlineData("var", 60)]
+    public void ALoanComesThroughADagOfLocals(string binding, int depth)
+    {
+        var (c, f) = Built($"{Nested}{DagOfLocals(binding, depth)}");
+        var origins = new MirOrigins(c.Types, new MirCases(c.Types));
+        origins.Judge(f, MirCases.Count(f), new MirReport());
+        var site = f.Subject(f.Blocks.ToArray().First(static x => x.Terminator.Kind == MirTerminatorKind.Call).Terminator.Source);
+        Assert.Equal((true, false, false), (Comes("a0", $"a{depth}"), Comes("other", $"a{depth}"), Comes($"a{depth}", "other")));
+
+        bool Comes(string from, string to) => origins.Reaches(f, 0, At(from), At(to), [], site);
+        BoundOrigin At(string local) => c.Types.Positions(f.Locals.ToArray().Single(x => x.Name == local).Type)[0].Origin!;
+    }
+
     // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement.
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -415,6 +517,76 @@ public sealed class ContractFlowTest
         var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
         var edges = nodes.SelectMany(from => nodes.Where(to => to != from && flow.Proven(from, to)).Select(to => $"{Name(flow, from)}{(flow.Leads(from, to) ? '>' : '~')}{Name(flow, to)}"));
         return string.Join("; ", lists) + " | " + string.Join(" ", edges.Concat(nodes.Where(x => !flow.Leads(x, x)).Select(x => $"={Name(flow, x)}")));
+    }
+
+    // The definition of a function nested in a body, `-` of its one Closure.
+    private static BindingSymbol Defined(MirProgram program, MirBody body, string name)
+    {
+        var nested = KotoTree.Walk(body.Key.Decl!.Declaration).OfType<FunctionKoto>().ToHashSet<Koto>(ReferenceEqualityComparer.Instance);
+        return program.Bodies.ToArray().Select(static x => x.Key).Single(x => x.Decl is { } own && nested.Contains(own.Declaration) && (name == "-" ? x.Kind == MirBodyKind.Closure : own.Name == name)).Decl!;
+    }
+
+    // A nested body's row between `b`, `c` and `d`: its edges, then the groups that have two of them.
+    private static string Formed(ContractRow row)
+    {
+        Assert.Equal(FlowState.Whole, row.State);
+        var flow = row.Premises;
+        var shown = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: OriginKind.Parameter, Name: "b" or "c" or "d" }).OrderBy(x => Name(flow, x), StringComparer.Ordinal).ToArray();
+        var found = shown.SelectMany(from => shown.Where(to => to != from && row.Edge(from, to)).Select(to => $"{Name(flow, from)}>{Name(flow, to)}")).ToList();
+        for (var start = 0; start < row.Unseen.Length; start += flow.Words)
+        {
+            var group = row.Unseen.Slice(start, flow.Words).ToArray();
+            var names = shown.Where(x => (group[x >> 6] & (1UL << x)) != 0).Select(x => Name(flow, x)).ToArray();
+            if (names.Length > 1)
+            {
+                found.Add($"{{{string.Join(" ", names)}}}");
+            }
+        }
+
+        return string.Join(" ", found.Distinct().Order(StringComparer.Ordinal));
+    }
+
+    private static string DeepBodies(int count)
+    {
+        const string Callable = "(ref/i32 during b) -> ref/i32 during c";
+        var source = new StringBuilder($"func f(p: ref/i32 during b, h0: ref/({Callable})) -> ref/i32 during c\n    origin b outlives c\n");
+        for (var i = 1; i <= count; i++)
+        {
+            var indent = new string(' ', 4 * i);
+            source.Append($"{indent}func g{i}(x{i}: ref/i32 during b, h{i}: ref/({Callable})) -> ref/i32 during c\n{indent}    let k{i}: {Callable} = func (y{i}: ref/i32 during b) -> ref/i32 during c => y{i}\n");
+        }
+
+        source.Append($"{new string(' ', 4 * (count + 1))}return h{count}(x{count})\n");
+        for (var i = count; i > 1; i--)
+        {
+            var indent = new string(' ', 4 * i);
+            source.Append($"{indent}show(g{i}(x{i - 1}, h{i - 1}))\n{indent}return g{i}(x{i - 1}, k{i - 1}@ref)\n");
+        }
+
+        return source.Append("    return g1(p, h0)\n").ToString();
+    }
+
+    // Only the one in the middle returns what it is given.
+    private static string RingOfBodies(int count)
+    {
+        var source = new StringBuilder("func f(p: ref/i32 during b, q: ref/i32 during c, n: i32)\n    origin b outlives c\n");
+        for (var i = 1; i <= count; i++)
+        {
+            source.Append($"    func g{i}(m: i32, x: ref/i32 during b) -> ref/i32 during c\n{(i == count / 2 ? "        if m == 0\n            return x\n" : string.Empty)}        return g{(i % count) + 1}(m - 1, x)\n");
+        }
+
+        return source.Append("    _ = g1(n, p)\n").ToString();
+    }
+
+    private static string DagOfLocals(string binding, int depth)
+    {
+        var source = new StringBuilder($"func f(p: ref/i32 during b, k: bool)\n    let z = 1\n    let other = z@ref\n    {binding} a0 = p\n    {binding} b0 = p\n");
+        for (var i = 1; i <= depth; i++)
+        {
+            source.Append($"    {binding} a{i} = if k => a{i - 1} else => b{i - 1}\n    {binding} b{i} = if k => b{i - 1} else => a{i - 1}\n");
+        }
+
+        return source.Append($"    show(a{depth})\n    show(other)\n").ToString();
     }
 
     private static string Edges(ContractFlow flow, Func<int, int, bool> leads)

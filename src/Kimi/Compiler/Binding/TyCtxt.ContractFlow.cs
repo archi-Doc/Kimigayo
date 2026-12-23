@@ -27,6 +27,7 @@ internal sealed partial class TyCtxt
 
     private readonly Dictionary<(BoundType Type, int First), BoundType> numbered = new();
     private readonly List<BoundOrigin> placeholders = new();
+    private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
     // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
     // FlowBound).
@@ -102,6 +103,129 @@ internal sealed partial class TyCtxt
         return flow.Handed;
     }
 
+    /// <summary>Gets the Origins at each same place of two Types side by side (<see cref="Binding.Pair"/>).</summary>
+    /// <param name="left">The one Type.</param>
+    /// <param name="right">The other.</param>
+    /// <param name="variance">The variance of the place that both stand at.</param>
+    /// <param name="pairs">What receives them, emptied first.</param>
+    internal void Pair(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
+    {
+        pairs.Clear();
+        binding.Pair(left, right, variance, pairs);
+    }
+
+    /// <summary>Adds where a Type of one who calls a contract meets the contract's: an operand's its input's, the destination's its result's.</summary>
+    /// <param name="type">The caller's Type.</param>
+    /// <param name="own">The contract's.</param>
+    /// <param name="variance">Covariant for what the call is given, contravariant for what it gives.</param>
+    /// <param name="contract">The contract's graph.</param>
+    /// <param name="node">The caller's node of an Origin, or -1.</param>
+    /// <param name="places">What receives the places.</param>
+    internal void Meet(BoundType type, BoundType own, OriginVariance variance, ContractFlow contract, Func<BoundOrigin, short> node, List<HandedPlace> places)
+    {
+        this.Pair(type, own, variance, this.contractPairs);
+        foreach (var (left, right, at) in this.contractPairs)
+        {
+            if (node(left) is >= 0 and var from && contract.Node(right) is >= 0 and var to)
+            {
+                places.Add(new(from, (short)to, at != OriginVariance.Contravariant, at != OriginVariance.Covariant));
+            }
+        }
+    }
+
+    /// <summary>Gets the Origin at a position of a Type, an abstract part's owned atom among them (<see cref="Binding.PlaceOrigin(in OriginPlace)"/>).</summary>
+    /// <param name="place">The position.</param>
+    /// <returns>The Origin, or null where the Type names none.</returns>
+    internal BoundOrigin? PlaceOrigin(in OriginPlace place) => binding.PlaceOrigin(place);
+
+    /// <summary>Adds the meets at which a Type and what it holds store a part (<see cref="Binding.AddStoredMeets"/>).</summary>
+    /// <param name="type">The Type.</param>
+    /// <param name="node">The node of an Origin, or -1.</param>
+    /// <param name="meets">What receives them.</param>
+    internal void StoredMeets(BoundType type, Func<BoundOrigin, short> node, List<StoredMeet> meets) => binding.AddStoredMeets(type, node, meets);
+
+    /// <summary>Gets where an Origin that a contract's body names stands in the contract: at its own node, or, for an abstract part of the
+    /// definition, at each place of what the contract's instance has there.</summary>
+    /// <param name="flow">The contract's graph.</param>
+    /// <param name="origin">The Origin, as the body names it.</param>
+    /// <returns>The nodes; none where the contract does not show it.</returns>
+    internal List<short> NodesOf(ContractFlow flow, BoundOrigin origin)
+    {
+        var nodes = new List<short>();
+        if (flow.Node(origin) is >= 0 and var own)
+        {
+            nodes.Add((short)own);
+        }
+        else if (origin.OwnedType is { } hidden && flow.Instance is { } instance && this.Apply(hidden, instance).Type is { } part)
+        {
+            foreach (ref readonly var place in this.Positions(part))
+            {
+                if (binding.PlaceOrigin(place) is { } atom && flow.Node(atom) is >= 0 and var node)
+                {
+                    nodes.Add((short)node);
+                }
+            }
+        }
+
+        return nodes;
+    }
+
+    /// <summary>Gets what the nodes of a call's contract stand for at the call (<see cref="OriginBehind"/>): the Closure whose positions its
+    /// placeholders count, or the Subst whose values they count, which maps the callee's own Origins too.</summary>
+    /// <param name="function">The callee; null for a value.</param>
+    /// <param name="subst">The call's Subst.</param>
+    /// <param name="value">The Type of a callee that is a value, else null.</param>
+    /// <returns>Both, as the graph of the function that runs was asked for.</returns>
+    internal (BoundType? Closure, Subst? Subst) BehindContract(BindingSymbol? function, Subst? subst, BoundType? value)
+    {
+        if (value is not null && Binding.CallableCore(value) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } itself } item)
+        {
+            (function, subst) = (itself, this.SubstOfItem(item));
+        }
+        else if (value is not null && Closure(value) is { } closure)
+        {
+            return (closure, null);
+        }
+
+        if (function is not null && subst is not null && this.RequirementImplementation(function, subst) is { Kind: RequirementTargetKind.Body } runs)
+        {
+            subst = runs.Subst;
+        }
+
+        return (null, subst);
+    }
+
+    /// <summary>Gets the Origin of the calling body that a node of a contract stands for.</summary>
+    /// <param name="origin">The node's Origin, no meet.</param>
+    /// <param name="behind">What the call gives the contract (<see cref="BehindContract"/>).</param>
+    /// <returns>The Origin; null for a hidden part.</returns>
+    internal BoundOrigin? OriginBehind(BoundOrigin origin, in (BoundType? Closure, Subst? Subst) behind)
+    {
+        if (origin.OwnedType is not null)
+        {
+            return null;
+        }
+
+        if (origin.Slot >= this.placeholders.Count || origin.Slot < 0 || !ReferenceEquals(this.placeholders[origin.Slot], origin))
+        {
+            return behind.Subst is { } subst ? binding.InstanceOrigin(origin, subst) : origin;
+        }
+
+        var number = origin.Slot;
+        for (var i = 0; i < (behind.Subst is { } count ? count.Types.Length + 2 : 1); i++)
+        {
+            var places = this.Positions(behind.Subst is { } given ? this.NumberedValue(given, i) : behind.Closure);
+            if (number < places.Length)
+            {
+                return places[number].Origin;
+            }
+
+            number -= places.Length;
+        }
+
+        throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
+    }
+
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
     {
         var own = callable is { Row: Binding.HandedRow.Conformance, Function: { } member }
@@ -111,27 +235,20 @@ internal sealed partial class TyCtxt
             return new(own, []);
         }
 
-        var pairs = new List<FlowPair>();
+        var places = new List<HandedPlace>();
         var inputs = Inputs(callable.Signature);
         for (var (i, first) = (0, inputs.Length - own.Inputs); i < own.Inputs; i++)
         {
             // An Item has no call receiver, which the signature of a bound has at 0 (RecordOf); a Closure's is in the layer of its own body.
             var there = i > 0 || callable.Instance is not { } value || Closure(value) is null ? inputs[i + first]
                 : own.Type(0) is { Kind: BoundTypeKind.Semantics } layer ? this.Reference(layer.Semantics, value) : value;
-            binding.Pair(there, own.Type(i), OriginVariance.Covariant, pairs);
+            this.Meet(there, own.Type(i), OriginVariance.Covariant, own, Stated, places);
         }
 
-        binding.Pair(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, pairs);
-        var places = new List<HandedPlace>();
-        foreach (var (left, right, variance) in pairs)
-        {
-            if (!Binding.NamesPerCall(left, callable.Binder) && flow.Node(left) is >= 0 and var node && own.Node(right) is >= 0 and var at)
-            {
-                places.Add(new((short)node, (short)at, variance != OriginVariance.Contravariant, variance != OriginVariance.Covariant));
-            }
-        }
-
+        this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
         return new(own, [.. places]);
+
+        short Stated(BoundOrigin origin) => Binding.NamesPerCall(origin, callable.Binder) ? (short)-1 : (short)flow.Node(origin);
     }
 
     // The graph of a callable value under the premises its Types are read in (Premises, RecordOf's rule for one that is handed over).
@@ -319,24 +436,27 @@ internal sealed partial class TyCtxt
             return subst is null || result is not null;
         }
 
-        var (types, next) = (subst.Types.ToArray(), 0);
-        for (var i = 0; i < types.Length; i++)
+        var (values, next) = (new BoundType?[subst.Types.Length + 2], 0);
+        for (var i = 0; i < values.Length; i++)
         {
-            types[i] = Number(types[i])!;
+            var (type, first) = (this.NumberedValue(subst, i), next);
+            next += this.Positions(type).Length;
+            values[i] = type is null ? null : this.Numbered(type, first);
         }
 
-        var (self, declaring) = (Number(subst.Self), this.EnclosingDeclaration(subst.Target) is null ? Number(subst.Declaring) : subst.Declaring);
-        result = next > FlowBound ? null : this.Intern(subst.Target, self, declaring, types, subst.Lengths, [], []);
+        var declaring = this.EnclosingDeclaration(subst.Target) is null ? values[^1] : subst.Declaring;
+        result = next > FlowBound ? null : this.Intern(subst.Target, values[^2], declaring, values.AsSpan(0, values.Length - 2), subst.Lengths, [], []);
         this.numberedInstances.Add(subst, result);
         return result is not null;
-
-        BoundType? Number(BoundType? type)
-        {
-            var first = next;
-            next += this.Positions(type).Length;
-            return type is null ? null : this.Numbered(type, first);
-        }
     }
+
+    // The values of a Subst that its numbers count, one after another: its Types, its Self and the declaring Type that no frame holds.
+    private BoundType? NumberedValue(Subst subst, int index) => (index - subst.Types.Length) switch
+    {
+        < 0 => subst.Types[index],
+        0 => subst.Self,
+        _ => this.EnclosingDeclaration(subst.Target) is null ? subst.Declaring : null,
+    };
 
     // The Type part by part, in the order its positions are in (Binding.Positions): a layer's own Origin or an abstract part's hidden position,
     // the Origin arguments, then the components. A Closure's Origin arguments are what its signature names, no places of the value.

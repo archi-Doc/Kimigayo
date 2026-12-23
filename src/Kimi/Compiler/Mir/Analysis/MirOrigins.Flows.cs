@@ -1,10 +1,13 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// MirOrigins' check of its own view in a Debug build (SPEC 15.3.7, 15.6.5; PLAN G3008): every value flow of a judged body is related.
+// MirOrigins' relations as a value flow has them (SPEC 15.3.7, 15.6.5; PLAN G3008): in a Debug build, that every value flow of a judged body is
+// related, and, for A5's calls, where a Loan may come to by them.
 // - Responsibility (Covered, which MirAnalysis asks after Judge): for each class of views, at each location its first view reaches, for each
 //   value or borrow flow (MirFlows.At) and each position the two Types share: the Origin the value has outlives the Origin of what takes it (a
 //   covariant position), is outlived by it (a contravariant one), or both (an invariant one); of a call, whose signature names the callee's own
 //   Origins, the Origins its arguments give one of them outlive those that its result and its written parameters take from it.
+// - Responsibility (Reaches, which MirBorrows asks where a callee is not seen): whether what this body and the bodies nested in it do may bring a
+//   Loan from one Origin to another. The body's Fixed Origins count as one, for no one here sees what relates them.
 // - Inputs: the body Judge last judged, whose class edges, atoms, kinds and oracle answer (Related).
 // - Outputs: none; a flow without a relation is a broken contract of the C1-F4 view, Binding's rows, and throws.
 // - Invariants: a relation is an identity, a chain of the class's edges, or the premises' proof between two Fixed Origins the chains reach. No
@@ -26,7 +29,8 @@ internal sealed partial class MirOrigins
     private readonly List<CalleeEnd> calleeEnds = []; // A call's positions at the callee's own Origins.
     private readonly List<int> descended = []; // Related's Fixed nodes at or below the longer end, and at or above the shorter one.
     private readonly List<int> ascended = [];
-    private readonly HashSet<(int Longer, int Shorter)> asked = []; // The pairs one relation has asked (Joined).
+    private readonly HashSet<(int Longer, int Shorter)> asked = []; // The pairs one relation has asked (Joined), the ends that one question has read (Holds).
+    private readonly List<(int Tail, int Head)> formedEdges = []; // What the nested bodies form, for one question of Reaches.
 
     /// <summary>Checks, in a Debug build, that the body <see cref="Judge"/> last judged has a relation for each of its value flows; the driver of a
     /// compiled body asks, whose rows and MIR are one Binding's.</summary>
@@ -38,6 +42,7 @@ internal sealed partial class MirOrigins
             return;
         }
 
+        this.formedEdges.Clear();
         var judged = this.work;
         var chained = this.chains.Work;
         var blocks = this.body.Blocks;
@@ -61,6 +66,48 @@ internal sealed partial class MirOrigins
         }
 
         (this.work, this.chains.Work) = (judged, chained);
+    }
+
+    /// <summary>Gets whether a Loan at one Origin may come to another by what the body <see cref="Judge"/> last judged and the bodies nested in it do,
+    /// in a view (SPEC 15.6.4): a chain of relations leads there, all Fixed Origins of the body taken as one.</summary>
+    /// <param name="body">The body Judge last judged.</param>
+    /// <param name="view">The view.</param>
+    /// <param name="from">The Origin with the Loan.</param>
+    /// <param name="to">The other Origin.</param>
+    /// <param name="formed">What the nested bodies form (<see cref="MirContracts.AddFormed"/>), one leading to the other each.</param>
+    /// <param name="site">A site in the body, where a `let` with one value is read as that value.</param>
+    /// <returns>Whether it may; true where a recorded failure leaves it open.</returns>
+    internal bool Reaches(MirBody body, long view, BoundOrigin from, BoundOrigin to, ReadOnlySpan<(BoundOrigin From, BoundOrigin To)> formed, SourceRef site)
+    {
+        if (!ReferenceEquals(body, this.body))
+        {
+            throw new InvalidOperationException("MirOrigins.Reaches reads the body Judge last judged.");
+        }
+
+        var c = 0;
+        while (c < this.classCount && (this.classes[c].Views & (1UL << (int)view)) == 0)
+        {
+            c++;
+        }
+
+        if (c == this.classCount)
+        {
+            throw new InvalidOperationException($"MirOrigins.Reaches reads view {view}, which Judge did not classify (InternalInvariant).");
+        }
+
+        if (!this.IndexClass(c))
+        {
+            return true; // The body's one OwnershipStorageLimit_Kd, which Judge recorded (JudgeClass, D20).
+        }
+
+        this.formedEdges.Clear();
+        foreach (var (longer, shorter) in formed)
+        {
+            this.formedEdges.Add((this.NodeIn(c, longer, site), this.NodeIn(c, shorter, site)));
+        }
+
+        this.asked.Clear();
+        return this.Comes(new(c, (int)view, site, -1, -1), this.NodeIn(c, from, site), this.NodeIn(c, to, site));
     }
 
     private static OriginVariance Reversed(OriginVariance variance) => variance switch
@@ -230,12 +277,44 @@ internal sealed partial class MirOrigins
             return true;
         }
 
-        var borrows = this.classes[at.Class].Borrows;
         this.asked.Clear();
-        return this.Joined(
-            at,
-            this.CaseRead(types.OriginAtom(this.key, longer, at.Site), at.Site, borrows),
-            this.CaseRead(types.OriginAtom(this.key, shorter, at.Site), at.Site, borrows));
+        return this.Joined(at, this.NodeIn(at.Class, longer, at.Site), this.NodeIn(at.Class, shorter, at.Site));
+    }
+
+    private int NodeIn(int c, BoundOrigin origin, SourceRef site) => this.CaseRead(types.OriginAtom(this.key, origin, site), site, this.classes[c].Borrows);
+
+    // Reaches over nodes: a chain, or one to a Fixed node and one from a Fixed node, over the class's edges and formedEdges, with what either
+    // end holds as edges of the question, so each node is walked once.
+    private bool Comes(in FlowSite at, int from, int to)
+    {
+        if (this.Holds(at, from, gives: true) || this.Holds(at, to, gives: false) || this.Follow(from, to, at.Class, down: true))
+        {
+            return true;
+        }
+
+        _ = this.Follow(to, from, at.Class, down: false);
+        return this.descended.Count > 0 && this.ascended.Count > 0;
+    }
+
+    // Adds to formedEdges that a meet, or an atom with a value in the class, stands at either end for any of its operands, and each of those so:
+    // a Loan that stands at one of them may be the one that is asked for. Whether one is Dependent, which may be any.
+    private bool Holds(in FlowSite at, int node, bool gives)
+    {
+        if (!this.asked.Add(gives ? (node, -1) : (-1, node)))
+        {
+            return false;
+        }
+
+        var read = this.ClassRead(node, at.Class);
+        var dependent = read.Kind == OriginAtomKind.Dependent;
+        for (var i = 0; !dependent && this.HeldBy(node, read.Value) is { } held && i < TyCtxt.HeldOperands(held); i++)
+        {
+            var operand = types.HeldAtom(this.key, TyCtxt.HeldOperand(held, i), at.Site);
+            this.formedEdges.Add(gives ? (node, operand) : (operand, node));
+            dependent = this.Holds(at, operand, gives);
+        }
+
+        return dependent;
     }
 
     // Related over nodes: a meet, or an atom with a value in the class, is as the longer end every operand and as the shorter end one of them
@@ -320,8 +399,8 @@ internal sealed partial class MirOrigins
         return false;
     }
 
-    // Whether a walk over the class's edges from `start`, down to shorter Origins or up, past Fixed nodes too, meets `end`; the Fixed nodes it
-    // met, `start` included, in `descended` or `ascended`.
+    // Whether a walk over the class's edges, and formedEdges, from `start`, down to shorter Origins or up, past Fixed nodes too, meets `end`; the
+    // Fixed nodes it met, `start` included, in `descended` or `ascended`.
     private bool Follow(int start, int end, int c, bool down)
     {
         var found = down ? this.descended : this.ascended;
@@ -344,6 +423,14 @@ internal sealed partial class MirOrigins
             }
 
             tail = down ? this.Expand(node, tail, this.queryOutStart, this.queryOut, this.queryHeads) : this.Expand(node, tail, this.queryInStart, this.queryIn, this.queryTails);
+            foreach (var (longer, shorter) in this.formedEdges)
+            {
+                var next = down ? shorter : longer;
+                if ((down ? longer : shorter) == node && this.reachStamps[next] != this.reachStamp)
+                {
+                    (this.reachStamps[next], this.reachQueue[tail++]) = (this.reachStamp, next);
+                }
+            }
         }
 
         return false;
