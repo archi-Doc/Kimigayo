@@ -956,12 +956,15 @@ public sealed partial class RetentionTest
 
     // SPEC 4.3.3 (G810): an Empty element keeps its Loans, so a value a call may store there (zWrite: `b@follow = [0 of s]`) or return
     // (zPass) carries the argument's Loan, and the write of x conflicts while the array lives.
-    // Rule R (SPEC 15.6.2; DECISIONS Q34): zWrite's b and its element share q, so a carries an exclusive Loan of itself too: `a@ref` conflicts.
+    // zWrite's b and its element share q, so a carries an exclusive Loan of itself too. A Copy value that stores a shared reference and may hold no
+    // exclusive one counts as that reference (SPEC 15.6.2), so `a@ref` is free; cCopy's Tuple too, but where e, used later, may write a (cCopyBad).
     [Theory]
-    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteBad()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    x = 3\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd x = 3; ComparisonLoanConflict_Kd a@ref")]
-    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteOk()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n    x = 3\n", "ComparisonLoanConflict_Kd a@ref")]
+    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteBad()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    x = 3\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd x = 3")]
+    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteOk()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n    x = 3\n", "")]
     [InlineData("func pass(a: [0 of ref/i32 during p]) -> [0 of ref/i32 during p] => a@move\nfunc zPassBad()\n    var x = 1\n    let r = pass([0 of x@ref])\n    x = 2\n    inspect(r@ref)\n", "ComparisonLoanConflict_Kd x = 2")]
     [InlineData("func pass(a: [0 of ref/i32 during p]) -> [0 of ref/i32 during p] => a@move\nfunc zPassOk()\n    var x = 1\n    let r = pass([0 of x@ref])\n    inspect(r@ref)\n    x = 2\n", "")]
+    [InlineData("func g(b: uniq/(ref/i32 during q, i32) during q) -> uniq/(ref/i32 during q, i32) during q => b\nfunc cCopyOk()\n    let z = 2\n    var a = (z@ref, 1)\n    let e = g(a@uniq)\n    let c = a\n    inspect(c@ref)\n", "")]
+    [InlineData("func g(b: uniq/(ref/i32 during q, i32) during q) -> uniq/(ref/i32 during q, i32) during q => b\nfunc cCopyBad()\n    let z = 2\n    var a = (z@ref, 1)\n    let e = g(a@uniq)\n    let c = a\n    inspect(c@ref)\n    inspect(e)\n", "ComparisonLoanConflict_Kd a")]
     public void AZeroLengthArrayKeepsItsElementsLoans(string form, string records)
         => Assert.Equal(records, MirBorrowsTest.Records(ZeroShapes + form + "public func main() => ()\n"));
 

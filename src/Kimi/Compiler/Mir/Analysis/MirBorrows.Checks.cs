@@ -108,8 +108,8 @@ internal sealed partial class MirBorrows
     }
 
     // What the shared reference that a read goes through carries (SPEC 15.6.2, a holder that lends to itself), 0 where it goes through none: the first
-    // shared layer on the Place's way, or such a reference itself, whichever value stores it, a local or one that exclusive layers lead to; none past
-    // a raw layer. Who else has the Loan and may write is asked of each candidate (CarrierRead).
+    // value on the Place's way that counts as one, or the Place's own, whichever value stores it, a local or one that exclusive layers lead to. Who else
+    // has the Loan and may write is asked of each candidate (CarrierRead).
     private int Carrier(ulong[] state, in Access access, int count)
     {
         var place = access.Place;
@@ -120,29 +120,25 @@ internal sealed partial class MirBorrows
 
         for (var i = 0; i < count; i++)
         {
-            if (this.accessSteps[i].Class == MirStepClass.Raw)
+            var way = place with { Projection = this.accessSteps[i].Prefix };
+            if (this.CountsShared(cases.KnownTypeOf(way)))
             {
-                return 0;
-            }
-
-            if (this.accessSteps[i].Class == MirStepClass.Shared)
-            {
-                place = place with { Projection = this.accessSteps[i].Prefix };
+                place = way;
                 break;
             }
         }
 
-        if (cases.KnownTypeOf(place) is not { } type || !Binding.HasOwnPosition(type) || (types.Positions(type)[0].Layers & PositionLayers.Exclusive) != 0)
-        {
-            return 0;
-        }
-
+        var type = cases.KnownTypeOf(place);
+        var positions = this.CountsShared(type) ? types.Positions(type).Length : 0;
         var carried = 0;
-        foreach (var root in this.Roots(this.Map(place), 0))
+        for (var p = 0; p < positions; p++)
         {
-            foreach (var slot in this.SlotsOf(this.SpotOf(this.current[place.Root], root)))
+            foreach (var root in this.Roots(this.Map(place), p))
             {
-                carried = this.sets.Union(carried, Placed(state[slot]));
+                foreach (var slot in this.SlotsOf(this.SpotOf(this.current[place.Root], root)))
+                {
+                    carried = this.sets.Union(carried, Placed(state[slot]));
+                }
             }
         }
 
@@ -151,6 +147,19 @@ internal sealed partial class MirBorrows
 
     // Whether a local has a part holder and none of the parts that it asks for is used after the location.
     private bool LivesAlone(int local) => this.partHolders[local] is >= 0 and var part && !this.IsLive(part);
+
+    // Whether a value counts as a shared reference (SPEC 15.6.2): a `ref`, an `objref`, a Slice, or another Copy value that shows no exclusive reference.
+    // One without a position, a raw pointer too, has nothing that a Loan stands at.
+    private bool CountsShared(BoundType? type)
+    {
+        var counts = type is not null && types.Copies(this.body.Key.Decl).Copy(type);
+        foreach (ref readonly var at in counts && !Binding.HasOwnPosition(type!) ? types.Positions(type) : [])
+        {
+            counts &= at.Shared || (at.Hidden is not null && !this.IsExclusive(at));
+        }
+
+        return counts;
+    }
 
     // Whether the access reads through the shared reference that carries the Loan (SPEC 15.6.2): the Loan is on the reference's own root, and it was
     // found behind shared layers alone. One that a value used later has where it may write, or a fixed Origin has, is another candidate.
