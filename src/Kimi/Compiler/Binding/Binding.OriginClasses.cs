@@ -647,6 +647,6 @@ public sealed partial class Binding
             into.Add(value.Kind == OriginKind.Intersection ? value.Operands[i] : value);
         }
 
-        this.PathRegions(region, there, asked, into);
+        this.PathRegions(region, there, lowers, asked, into);
     }
 }
