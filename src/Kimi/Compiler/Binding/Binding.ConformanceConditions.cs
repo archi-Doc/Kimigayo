@@ -1406,13 +1406,19 @@ public sealed partial class Binding
             }
         }
 
-        var rows = this.RelationsAt(at, CollectionsMarshal.AsSpan(declared.OriginConditions), use, comparison);
+        return (this.ColumnsAt(path, type, (declared, at), use, comparison), premises);
+    }
+
+    // The columns of `path` at `type`, read at `use`: its declared path's at the declared Self, `declared`, and beside it an inherited path's own (SPEC 8.8.2).
+    private List<OriginRelation> ColumnsAt(BoundConformancePath path, BoundType type, (BoundConformancePath Path, BoundType Type) declared, Koto use, in CallableInstance comparison)
+    {
+        var rows = this.RelationsAt(declared.Type, CollectionsMarshal.AsSpan(declared.Path.OriginConditions), use, comparison);
         if (path.InheritedFrom is not null)
         {
             Join(rows, this.RelationsAt(type, CollectionsMarshal.AsSpan(path.OriginConditions), use, comparison));
         }
 
-        return (rows, premises);
+        return rows;
     }
 
     // The images of relations published over `type`'s declaration at its occurrence `use` (RelationAt, its Semantics cases there).
