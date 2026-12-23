@@ -84,6 +84,10 @@ public sealed partial class Binding
                 if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
                 {
                     this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
+                    foreach (var (region, cases) in this.CarriedRegions(plan, (FunctionKoto)this.nodes[i]))
+                    {
+                        this.Region(region)!.Taken |= cases; // SPEC 15.6.5: its body reads each as its value.
+                    }
                 }
             }
 

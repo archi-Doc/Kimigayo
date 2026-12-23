@@ -144,6 +144,16 @@ public sealed partial class Binding
 
         if (proven)
         {
+            var (varying, borrows) = (this.VaryingBinders(Definition(JudgedAt(scope))) ?? BorrowPattern.None, BorrowPattern.None);
+            do
+            {
+                if ((slot & varying).PresentIn(borrows))
+                {
+                    this.Take(resolved!, varying, borrows);
+                }
+            }
+            while (!(borrows = borrows.Next(varying)).IsNone);
+
             this.readsUnboundedRegion = held;
             return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
         }

@@ -564,7 +564,9 @@ public sealed partial class Binding
     // No end names an operand on the region's reading cycle there (EndsIn's choices), so no read of a value ends in itself. Of equal strongest
     // ends the first is taken: the ends are kept in the tie rule's order. `floor`:
     // also what a nested body is told that the region outlives there (15.6.5): that end where it is no meet, else, with none, each fixed or
-    // finite end; a call's region with the meet of all its sources, which it outlives in every case. Kept where the region table
+    // finite end; a call's region with the meet of all its sources, which it outlives in every case, not with its value, which one that gives nothing is
+    // left out of (15.3.6, "What is only checked"). An end that is a `let` region is told as that region: its own body reads it as its value (15.6.5, "no
+    // kind of its own"), so each bound that the value leaves out is asked there against it, whether a nested body carries it or only names it. Kept where the region table
     // holds (strongestRows), read there where no floor is asked; Retention reads it
     // at each borrow pattern of its view (AddRegionMeet).
     private (BoundOrigin? End, BoundOrigin? Read) StrongestEnd(BoundOrigin region, Koto? body, BorrowPattern borrows, List<RegionEntry>? floor = null)
@@ -589,7 +591,7 @@ public sealed partial class Binding
             if (end.Kind != OriginKind.Intersection && (strongest.End is null || ReferenceEquals(end, strongest.End)))
             {
                 floor.Add(new(end, BorrowPattern.None));
-                if (this.FixedAtCall(end) && this.SourcesValue(end, BorrowPattern.All) is { } sources)
+                if (this.FixedAtCall(end) && this.PresentMeet(this.LocalRegionSources(end), BorrowPattern.All) is { } sources)
                 {
                     floor.Add(new(sources, BorrowPattern.None));
                 }

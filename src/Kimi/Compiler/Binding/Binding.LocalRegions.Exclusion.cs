@@ -51,10 +51,13 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("Every bound of a variable, a meet as a whole, is checked against its candidate"), 15.6.5 (O-747 (A); PLAN G2297, G2420): whether what a
     // reader takes as the value of `origin`, a region of a body, in the case whose borrows are `borrows` (A5's class), may not be outlived by every Origin
-    // the body puts above the region, so that A5 relates each of the region's in-edges to that value (ReadMeetIn), as a meet's: a bound gives its candidate
-    // less than the bound is (Giving), a call's region one of its sources (ValueSources). A function of the rows, so of no reader's order.
+    // the body puts above the region, so that A5 relates each of the region's in-edges to that value (ReadMeetIn), as a meet's: a call's region leaves out
+    // one of its sources (ValueSources), or a bound gives another's candidate less than the bound is (Giving), which bounds the region alone and its
+    // candidate only where a reader takes that as the region's value (Taken). A function of the rows, so of no reader's order.
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
-        => this.SourcesAreValue(origin) ? this.ValueSources(origin) != this.LocalRegionSources(origin) : RegionVariable(origin) && this.LeavesOut(origin, borrows);
+        => this.SourcesAreValue(origin) ? this.ValueSources(origin) != this.LocalRegionSources(origin)
+            : RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
+                (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0 && this.LeavesOut(origin, borrows);
 
     // SPEC 8.15.2: each entry of `entries` from `first` on, from the case whose borrows are `borrows` on, loses the cases where `giving` stands, and
     // becomes one entry for each part that is left: without one of the binders that `giving` needs, or with one that it excludes (Absent).
@@ -84,6 +87,26 @@ public sealed partial class Binding
         }
 
         entries.RemoveRange(first, count - first);
+    }
+
+    // SPEC 15.6.5: a Constraint proof takes the value of `origin`, or of a meet's operand, in the case whose borrows are `borrows` of `varying`: each region
+    // of it is taken there (LocalRegion.Taken), and each that its value names, read in turn.
+    private void Take(BoundOrigin origin, BorrowPattern varying, BorrowPattern borrows)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            this.Take(origin.Operands[i], varying, borrows);
+        }
+
+        var pattern = PatternAt(varying, borrows);
+        if (this.Region(origin) is { } row && (row.Taken & pattern) == 0)
+        {
+            row.Taken |= pattern;
+            if (this.Table.At(origin, CaseSet(borrows, varying)) is { } value)
+            {
+                this.Take(value, varying, borrows);
+            }
+        }
     }
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.

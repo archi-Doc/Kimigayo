@@ -5514,7 +5514,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.Unevidenced, region.StaticClause) = (null, false, null);
+            (region.Solved, region.Unevidenced, region.StaticClause, region.Taken) = (null, false, null, 0);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -6466,6 +6466,11 @@ public sealed partial class Binding
         // published one whose value names it, a call's, found that no entry of the value gives a candidate anything in any case (KeepGiving), reading no
         // region that waits: it has no candidate, for good. PublishRegionValue writes it; the existence walk ends there (Meets). Reset with Published.
         internal bool GivesNothing { get; set; }
+
+        // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
+        // 8.15.2: the cases, patterns of its definition's varying binders (PatternsAbove's bits), in which a body carries the region (ProduceFailures, from
+        // CarriedRegions) or a proof reads it (StaticOrigin, Take), in turn included. Complete once Final has judged; read by A5 (ReadsShorter).
+        internal ulong Taken { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
         // and OneValueInEveryCase by `every`, the case with every pair binder in scope of the region's declaration a borrow (Binding.EveryBorrow),
