@@ -2822,8 +2822,8 @@ public sealed partial class Binding
     // of a carried region slot as entries (Origin, Condition) in the case whose borrows are `borrows` (clipped to the region's pair binders
     // where it enters, as RegionValue's request), appended to `into`, whose range the caller copies and removes. Returns `Reading`, the
     // candidate's polarity in the request's least case (CaseLowers, as VarCandidate reads it), and `Opposite`, its other end in every case
-    // (r4.1). A published value (`let`, or fixed by equality): its entries, completed (LocalRegion.Published), Covariant, `Opposite` their
-    // value (PublishedValue). A row reading its upper bounds: its upper entries (UpperEntries) and its own one for each larger case that reads none of them
+    // (r4.1). A published value or a call's region: what the value is the meet of (ValueSources), each entry in its own cases, completed, Covariant, `Opposite` what it
+    // outlives in each case from there on (EveryValue). A row reading its upper bounds: its upper entries (UpperEntries) and its own one for each larger case that reads none of them
     // (OwnCases), `Opposite` their meet (EveryEntry), value(0), only where it has a value in every case; none otherwise. A row reading its lower bounds (SPEC 15.6.5;
     // the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's value where that is
     // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. A region RegionValue's gate
@@ -2839,31 +2839,10 @@ public sealed partial class Binding
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);
-        if (this.SourcesAreValue(origin))
+        if (region is { Published.IsEmpty: false } || this.SourcesAreValue(origin))
         {
-            // R7-M256 (amended): a row of the call-fixed column, asked first as RegionValue does, published or not: what its value is the meet of, each entry in its
-            // own cases, completed, and `Opposite` what it outlives in each case from `borrows` on (EveryValue).
             this.PublishedEntries(this.ValueSources(origin), into);
             return (OriginVariance.Covariant, this.EveryValue(origin, new(borrows)) is { } every ? this.ResolveReceiver(this.CompletedOrigin(every)) : null);
-        }
-
-        if (region is { Published.IsEmpty: false })
-        {
-            if (!region.Exact.IsNone)
-            {
-                // RS-7f c2, R-2: an exact row's floor over the up-set of `borrows` is its one value there, else none (the region itself).
-                var read = this.RegionValueIn(origin, region.Body, borrows);
-                var one = !ReferenceEquals(read, origin) && this.ReadsOneAbove(origin, region.Body, read, new(borrows)) ? this.PublishedValue(origin, region, borrows) : null;
-                if (one is not null)
-                {
-                    into.Add(new(one));
-                }
-
-                return (OriginVariance.Covariant, one);
-            }
-
-            this.PublishedEntries(this.ValueSources(origin), into);
-            return (OriginVariance.Covariant, this.PublishedValue(origin, region, borrows) is null ? null : this.EveryCaseValue(origin, region));
         }
 
         if (!this.ReadsVarPath(origin, region))
@@ -4453,8 +4432,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-2 over every case): a published row's every-case end, the meet of every entry (EveryEntry: PresentMeet
     // at All), each region of its body that the meet names read in turn only where it has one value in every case (ReadsOneAbove), else itself:
-    // a region it names with a value in some cases alone (an exact row's gap) is no value of every case. The one reading of CandidateEntries'
-    // `Opposite` and RegionValue's case-free value; null with no entry.
+    // a region it names with a value in some cases alone (an exact row's gap) is no value of every case. RegionValue's case-free value; null with no entry.
     private BoundOrigin? EveryCaseValue(BoundOrigin origin, LocalRegion region)
     {
         if (this.EveryEntry(this.ValueSources(origin)) is not { } meet)
