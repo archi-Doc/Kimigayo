@@ -1598,22 +1598,6 @@ public sealed partial class Binding
             return region is null ? meet ?? exact : exact ?? region;
         }
 
-        // SPEC 15.6.5, 15.6.1: the value of a class that a relation of cases where a binder is `owner` reads (OriginRelation.FixedBinders), where it is not Value: the
-        // partner that a meet of the others holds as an operand. The region of that meet is bounded against it by a row of its own, and the relation keeps its cases, which
-        // one over a region loses: the region graph asks it in every case (RecordLocalRegionBound). Temporary: it goes when a region's bound carries those cases.
-        BoundOrigin? OwnerCaseValue()
-        {
-            foreach (var relation in inference.WellFormed)
-            {
-                if (!relation.Cases.FixedBinders.IsNone && (OriginInference.Reads(inference.ClassMembers, relation.Longer) || OriginInference.Reads(inference.ClassMembers, relation.Shorter)))
-                {
-                    return inference.OperandPartner();
-                }
-            }
-
-            return null;
-        }
-
         // Writes OriginInference.Fixed from the variables whose partners are apart, each class once.
         void FixClasses()
         {
@@ -1622,7 +1606,7 @@ public sealed partial class Binding
                 if (!inference.Fixed.ContainsKey(variable))
                 {
                     inference.WalkClass(variable);
-                    var value = OwnerCaseValue() ?? Value();
+                    var value = Value();
                     foreach (var member in inference.ClassMembers)
                     {
                         inference.Fixed.TryAdd(member, value);
@@ -2497,23 +2481,6 @@ public sealed partial class Binding
                     }
                 }
             }
-        }
-
-        // The first of WalkClass's partners that a meet among them holds as an operand, or null.
-        internal BoundOrigin? OperandPartner()
-        {
-            foreach (var partner in this.ClassPartners)
-            {
-                foreach (var meet in this.ClassPartners)
-                {
-                    if (meet.Operands.Contains(partner))
-                    {
-                        return partner;
-                    }
-                }
-            }
-
-            return null;
         }
 
         // Where bound `i` ties `variable` from above, the index of the one that ties it from below to the same end, the other side of an
