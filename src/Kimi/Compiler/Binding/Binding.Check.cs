@@ -84,10 +84,6 @@ public sealed partial class Binding
                 if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
                 {
                     this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
-                    foreach (var (region, cases) in this.CarriedRegions(plan, (FunctionKoto)this.nodes[i]))
-                    {
-                        this.Region(region)!.Taken |= cases; // SPEC 15.6.5: its body reads each as its value.
-                    }
                 }
             }
 
@@ -156,6 +152,7 @@ public sealed partial class Binding
         if (mode == BindingMode.Final)
         {
             this.LimitSplits(); // It reads what the pass publishes and fails no node (PLAN G2158).
+            this.MarkTaken();
         }
 
         this.FailNeededSites(); // The sites the loop's checks needed (BU-76).

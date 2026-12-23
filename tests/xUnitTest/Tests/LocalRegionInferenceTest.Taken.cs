@@ -10,10 +10,11 @@ public partial class LocalRegionInferenceTest
 {
     // Both stores give t's region a bound without a candidate that y outlives, beside its candidate x.
     private const string TakenPut = "    var t = x\n    put(t@uniq, y)\n";
-    private const string TakenSlot = "    let g: Option<Dt{k}> = .None\n    let z: ref/i32 during k.s = y\n    var t = x\n    t = z\n";
+    private const string TakenEnd = "    let g: Option<Dt{k}> = .None\n    let z: ref/i32 during k.s = y\n    var t = x\n";
+    private const string TakenSlot = TakenEnd + "    t = z\n";
 
     private const string TakenTypes = "struct Dt {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
-        "func put(slot: uniq/(ref/i32 during (a and b)), v: ref/i32 during (a and b)) -> ()\n    slot@follow = v\nfunc owned<X>(value: X) -> i32\n    X is Owned\n    return 0\n" +
+        "func put(slot: uniq/(ref/i32 during (a and b)), v: ref/i32 during (a and b)) -> ()\n    slot@follow = v\nfunc same(p: uniq/(ref/i32 during a), q: uniq/(ref/i32 during a)) -> () => ()\nfunc owned<X>(value: X) -> i32\n    X is Owned\n    return 0\n" +
         "func pick<X>(value: X, n: bool) -> i32\n    X is Owned\n    return 0\nfunc pick<X>(value: X, n: i32) -> i32 => 1\n";
 
     private const string ToldTypes = "struct Hook {input}\n    public let call: Option<(ref/i32 during input) -> i32>\n    public init() => self.call = .None\n" +
@@ -24,6 +25,7 @@ public partial class LocalRegionInferenceTest
     // Without a premise the program has `records`; with `y outlives x` it has none. free-*: no reader takes t's candidate. leaves: t is given out at r, which y
     // does not outlive. The takers: a Closure, also one made before the store (15.6.5: "Statements after the nested body count"), and a
     // Constraint proof. not-chosen: the proof is another overload's, which the call does not choose; chosen: it is the call's own.
+    // cycle, equal: the proof reads q, one variable with t (15.3.6), whose bound is the one left out (a native leak: 91 for 7 at O0).
     // Labels: blind .79 to .93, set 1225-m-yy (free-*, leaves).
     [Theory]
     [InlineData("free-put", "i32", "", TakenPut + "    return t@follow\n", "")]
@@ -32,6 +34,8 @@ public partial class LocalRegionInferenceTest
     [InlineData("closure", "ref/i32 during x", "", TakenSlot + "    let d = func [t] () -> ref/i32 during x => t\n    return d()\n", "UnprovenOriginRelation_Kd: t = z")]
     [InlineData("closure-before", "ref/i32 during x", "", "    var t = x\n    let d = func [t] () -> ref/i32 during x => t\n    put(t@uniq, y)\n    return d()\n", "UnprovenOriginRelation_Kd: put(t@uniq, y)")]
     [InlineData("proof", "i32", "    origin x outlives static\n", TakenSlot + "    return owned(t)\n", "UnprovenOriginRelation_Kd: t = z")]
+    [InlineData("cycle", "i32", "    origin x outlives static\n", TakenEnd + "    var q = t\n    t = z\n    q = t\n    t = q\n    return owned(q)\n", "UnprovenOriginRelation_Kd: t = z")]
+    [InlineData("equal", "i32", "    origin x outlives static\n", TakenEnd + "    var q = t\n    same(t@uniq, q@uniq)\n    t = z\n    return owned(q)\n", "UnprovenOriginRelation_Kd: t = z")]
     [InlineData("chosen", "i32", "    origin x outlives static\n", TakenPut + "    return pick(t, true)\n", "UnprovenOriginRelation_Kd: put(t@uniq, y)")]
     [InlineData("not-chosen", "i32", "    origin x outlives static\n", TakenPut + "    return pick(t, 1)\n", "")]
     public void ARegionOutlivesItsCandidateWhereItIsTaken(string form, string result, string premise, string body, string records)
@@ -75,5 +79,22 @@ public partial class LocalRegionInferenceTest
                 "    origin p0 outlives h.i\n    origin h.o == a0\n    origin a0 outlives q\n    origin z0 outlives q\n    let c = wb.call@move\n    return c(w)\n" +
                 $"func f<s/T>(p: ref/i32, wm: Option<s/(ref/i32 during p) during a>, wa: s/i32 during a, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    origin a outlives r\n{more}" +
                 $"    let g = idc()\n    let t = join(p, wa@move, g@move, r)\n{use}public func main() => ()\n";
+    }
+
+    // As above with nothing that says of p what the limit asks: h.o gives a0 nothing, so where s is a borrow a0 is the limit, which h.o, and so p, owes to
+    // outlive (the owner's O-1126 (A)), as with `ref` written; with two limits in the case it is their meet, so either premise is enough.
+    [Theory]
+    [InlineData("a", "", "", "")]
+    [InlineData("static", "", "", "")]
+    [InlineData("a", ", wc: s2/U during a0", ", wc: s/i32 during c", ", wc@move")]
+    [InlineData("c", ", wc: s2/U during a0", ", wc: s/i32 during a", ", wc@move")]
+    public void ABoundOfEveryCaseThatGivesNothingOutlivesTheLimitOfOneCase(string limit, string parameter, string second, string argument)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{limit}{second}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: return sink(p, wa@move{argument}, g@move)");
+        CompilationTestHelper.AssertRecordsAtLines($"{limit}{second}-v", Program($"    origin p outlives {limit}\n"), string.Empty);
+
+        string Program(string more)
+            => $"{ToldTypes}func sink<s2/U>(w: ref/i32 during p0, wa: s2/U during a0{parameter}, wb: Conv{{h}}) -> i32\n    s2 is owner or ref\n    origin p0 outlives h.i\n    origin h.o == a0\n    return 7\n" +
+                $"func f<s/T>(p: ref/i32, wa: s/i32 during {limit}{second}) -> i32\n    s is owner or ref\n{more}    let g = idc()\n    return sink(p, wa@move{argument}, g@move)\npublic func main() => ()\n";
     }
 }

@@ -1616,6 +1616,8 @@ public sealed partial class Binding
     // the cases where it stands: an invariant position is a covariant one too, and a candidate may leave out a bound that a source comes through
     // (15.3.6's exclusion). A region without a candidate that `value` names, or a raw anchor the body formed (a source that gives no bound), is read by
     // its sources, as the published position reads it (ClosureResults' AnchorSources): a candidate that is a raw anchor publishes what stands above it.
+    // An inferred region left above it is its own end (EndsItself): no value is supplied there, so it is no source ("the Origin, other than the region
+    // itself, of a value"). The relation that a bound that names it asks is the body's own (ReadsShorter).
     private bool SourcesOutlive(BoundOrigin region, BorrowPattern borrows, BoundOrigin value, ExecutableBody body)
     {
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
@@ -1626,7 +1628,7 @@ public sealed partial class Binding
             this.SourcesAbove(region, borrows, body, entries);
             for (var i = start; i < entries.Count; i++)
             {
-                if (!this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, this.formingBody, borrows | entries[i].Condition))
+                if (entries[i].Origin.Kind != OriginKind.Inference && !this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, this.formingBody, borrows | entries[i].Condition))
                 {
                     return false;
                 }
@@ -5525,6 +5527,7 @@ public sealed partial class Binding
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.pathSlots?.Clear();
         (this.reachOpen, this.casesOpen) = (0, 0);
+        this.taken.Clear();
         this.regionWork.Clear();
         this.regionVisited.Clear();
         this.regionVariables.Clear();
@@ -6468,8 +6471,8 @@ public sealed partial class Binding
         internal bool GivesNothing { get; set; }
 
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
-        // 8.15.2: the cases, patterns of its definition's varying binders (PatternsAbove's bits), in which a body carries the region (ProduceFailures, from
-        // CarriedRegions) or a proof reads it (StaticOrigin, Take), in turn included. Complete once Final has judged; read by A5 (ReadsShorter).
+        // 8.15.2: the cases, patterns of its definition's varying binders (PatternsAbove's bits), in which a body carries the region
+        // or a proof reads it, in turn included (MarkTaken; a proof's own regions from its judgment on, Take). Read by A5 (ReadsShorter).
         internal ulong Taken { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,

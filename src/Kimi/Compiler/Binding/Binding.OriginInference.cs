@@ -599,6 +599,7 @@ public sealed partial class Binding
         inference.Source = default;
         inference.Marked.Clear();
         inference.Folded.Clear();
+        inference.Owed.Clear();
         inference.SlotVariableCount = 0;
         inference.StaticClauses.Clear();
         inference.Positions.Clear();
@@ -872,6 +873,7 @@ public sealed partial class Binding
         var count = inference.Variables.Count;
         inference.Marked.Clear();
         inference.Folded.Clear();
+        inference.Owed.Clear();
         var held = this.flagScratch.Rent(count);
         var departed = this.originScratch.Rent(count); // The lower bound each variable's latest departure took (Candidate), or null.
         try
@@ -882,6 +884,8 @@ public sealed partial class Binding
             {
                 return false;
             }
+
+            Owe(origins, inputs, slotValues);
 
             // G944 (the owner's O-712 (a), O-713 (a')): Folded's second writer, the departure. Only a solve with a case limit opens a case
             // region, whose candidate's trial reads Folded. An opened variable without E, whose value is its region alone, is marked as if it
@@ -1083,6 +1087,52 @@ public sealed partial class Binding
 
             inference.Fold(variable, folds || whole);
             return upper;
+        }
+
+        // SPEC 15.3.6 ("Every bound of a variable, a meet as a whole, is checked against its candidate"), 8.15.2 (the owner's O-1126 (A)): where the bounds of
+        // every case give a variable nothing, what the limits that some cases require give together is its candidate there, which each bound owes to
+        // outlive; the value names all of them for the other cases (Joined), so the solve's own check of them says nothing (OriginInference.Owed).
+        void Owe(Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            for (var v = 0; inference.Conditional && v < inference.Variables.Count; v++)
+            {
+                var (variable, polarity, first) = (inference.Variables[v].Origin, inference.Variables[v].Polarity, inference.Owed.Count);
+                if (CaseOpened(variable) || There(variable, BorrowPattern.None, origins, inputs, slotValues) is not ({ }, null) ||
+                    !ReferenceEquals(SolvedValue(variable, origins, inputs, slotValues), Limits(variable, polarity != 3, origins, inputs, slotValues).Upper))
+                {
+                    continue;
+                }
+
+                foreach (var bound in inference.Bounds)
+                {
+                    var written = first;
+                    while (written < inference.Owed.Count && inference.Owed[written].Condition != bound.Condition)
+                    {
+                        written++;
+                    }
+
+                    if (!bound.Condition.IsNone && written == inference.Owed.Count && bound.ShorterVariable && ReferenceEquals(OriginInference.UpperBounded(bound), variable))
+                    {
+                        var (every, given) = There(variable, bound.Condition, origins, inputs, slotValues);
+                        inference.Owed.Add((every!, given ?? every!, bound.Condition)); // With no candidate nothing is owed.
+                    }
+                }
+            }
+        }
+
+        // The upper bounds of `variable` in the case whose borrows are `condition`, read from the solution reached, as their meet, and what they give there.
+        (BoundOrigin? Every, BoundOrigin? Given) There(BoundOrigin variable, BorrowPattern condition, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var (every, given) = ((BoundOrigin?)null, (BoundOrigin?)null);
+            foreach (var bound in inference.Bounds)
+            {
+                if (bound.ShorterVariable && bound.Condition.PresentIn(condition) && ReferenceEquals(OriginInference.UpperBounded(bound), variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
+                {
+                    (every, given) = (every is null ? limit : this.Meet(every, limit), Joined(given, limit, false));
+                }
+            }
+
+            return (every, given is null ? null : this.Giving(given, this.formingBody, null));
         }
 
         // Conditional's question, whether `value`, read from the solution reached, outlives `meet`, the meet so far, in the cases
@@ -2246,6 +2296,10 @@ public sealed partial class Binding
         // records (RecordOpenings). E is never read back from a meet. An entry with a Condition is a case limit of a variable opened for its case limits (the solve's
         // CaseOpened; Limit): such a region's value is known at its call in each case, E with the limits present there (R7-M256).
         internal List<(BoundOrigin Region, BoundOrigin Bound, BorrowPattern Condition)> Opened { get; } = new();
+
+        // SPEC 15.3.6, 8.15.2: what the solve's values leave to a row of the body (RecordOpenings): bounds of every case, as a meet, that give a variable
+        // nothing owe to outlive the limit that some cases, `Condition`, give it. Written once its values are found (Owe).
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)> Owed { get; } = new();
 
         // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
         // the openings' reset (OpenWaited, the one writer).

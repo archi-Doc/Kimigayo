@@ -90,7 +90,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: a Constraint proof takes the value of `origin`, or of a meet's operand, in the case whose borrows are `borrows` of `varying`: each region
-    // of it is taken there (LocalRegion.Taken), and each that its value names, read in turn.
+    // of it is taken there (LocalRegion.Taken), and what is read with it is, once Final has judged (MarkTaken).
     private void Take(BoundOrigin origin, BorrowPattern varying, BorrowPattern borrows)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -102,10 +102,44 @@ public sealed partial class Binding
         if (this.Region(origin) is { } row && (row.Taken & pattern) == 0)
         {
             row.Taken |= pattern;
-            if (this.Table.At(origin, CaseSet(borrows, varying)) is { } value)
+            this.taken.Add((origin, varying, borrows));
+        }
+    }
+
+    // SPEC 15.6.5: marks every region that Final's bodies take as its value (LocalRegion.Taken), after the last proof has named its own (Take): those that a
+    // Closure carries, and those that are read with a proof's (ReadWith), in turn.
+    private void MarkTaken()
+    {
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
             {
-                this.Take(value, varying, borrows);
+                foreach (var (region, cases) in this.CarriedRegions(plan, this.nodes[i]))
+                {
+                    this.Region(region)!.Taken |= cases;
+                }
             }
+        }
+
+        var (with, start, scratch) = (this.walkPath, this.walkPath.Count, this.RentRegionScratch());
+        try
+        {
+            for (var i = 0; i < this.taken.Count; i++)
+            {
+                var (region, varying, borrows) = this.taken[i];
+                this.ReadWith(region, varying, borrows, scratch.Reads, with);
+                for (var j = start; j < with.Count; j++)
+                {
+                    this.Take(with[j], varying, borrows);
+                }
+
+                with.RemoveRange(start, with.Count - start);
+            }
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+            this.taken.Clear();
         }
     }
 

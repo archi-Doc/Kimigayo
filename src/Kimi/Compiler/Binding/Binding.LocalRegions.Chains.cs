@@ -75,11 +75,11 @@ public sealed partial class Binding
     // (CaseSet), so whichever of them a body captures or names is that one, whatever bounds it reads and also with no candidate; and, where the
     // variable reads its lower bounds there, the regions of each one's path to its candidate (CandidatePath); where it reads its upper ones,
     // its candidate names the others. The case alone decides, whatever a larger one has. Asked once per case variable: its set and what each
-    // region of it adds are the same whichever is asked, so a region in `asked`, those of the variables asked before, adds nothing. Read once no
+    // region of it adds are the same whichever is asked, so a region in `asked`, those of the variables asked before in a case, adds nothing. Read once no
     // body is being bound, so the kept walk stays.
-    internal void PathRegions(BoundOrigin region, BorrowPattern borrows, HashSet<BoundOrigin> asked, List<BoundOrigin> into)
+    internal void PathRegions(BoundOrigin region, BorrowPattern borrows, HashSet<RegionEntry> asked, List<BoundOrigin> into)
     {
-        if (asked.Contains(region) || !this.ReadsVarPath(region, this.Region(region)))
+        if (asked.Contains(new(region, borrows)) || !this.ReadsVarPath(region, this.Region(region)))
         {
             return;
         }
@@ -93,7 +93,7 @@ public sealed partial class Binding
             var fellows = this.CaseRows(set);
             foreach (var fellow in fellows)
             {
-                asked.Add(fellow.Member);
+                asked.Add(new(fellow.Member, borrows));
                 into.Add(fellow.Member);
             }
 

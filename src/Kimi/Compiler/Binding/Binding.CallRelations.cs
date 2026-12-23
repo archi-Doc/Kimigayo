@@ -128,7 +128,7 @@ public sealed partial class Binding
     // SolveCallOrigins) (OriginInference.Opened: a waited or case-limited variable's and a Type slot's) and the clauses that made its
     // variables `static` (Statics: LocalRegion.StaticClause) become the region graph's records (RecordOpening), before its fits and
     // clauses are judged; a candidate that opened
-    // nothing has none (its state is rented clean). An opened variable whose typed bounds are all case limits has no E and no opening
+    // nothing has none (its state is rented clean). What the solve owes in some cases alone is a row at the call (Owed). An opened variable whose typed bounds are all case limits has no E and no opening
     // (Folded: they are left to its region), so that region is marked here (LocalRegion.Unevidenced; an opening beside E clears the mark):
     // the bounds recorded on it are the same as a region's whose arguments all waited.
     private void RecordOpenings(Koto call, in SlotSolution solution)
@@ -143,6 +143,11 @@ public sealed partial class Binding
             foreach (var (region, bound, condition) in inference.Opened)
             {
                 this.RecordOpening(region, bound, condition, call);
+            }
+
+            foreach (var (longer, shorter, condition) in inference.Owed)
+            {
+                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, call, BindingDeadline.BodyOrigins, null, longer, shorter) { Condition = condition });
             }
 
             foreach (var (variable, clause) in inference.Statics)

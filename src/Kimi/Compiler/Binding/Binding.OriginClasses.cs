@@ -50,6 +50,9 @@ public sealed partial class Binding
     // CarriedRegions' path (PathRegions), one range per walk from its start, as walks nest (AdmittedEntry, a region's value); reused.
     private readonly List<BoundOrigin> walkPath = new();
 
+    // The regions that a Constraint proof takes, each with the case it is taken in (Take; read and emptied at Final's end, MarkTaken).
+    private readonly List<(BoundOrigin Region, BorrowPattern Varying, BorrowPattern Borrows)> taken = new();
+
     // The C1-F4 view's row 6 (2a0-D section 3): an atom of a body that B's evaluation reaches, B's Closure's evaluating body and so on
     // outward, by the body that formed it or its slot's role (RootOf); in the declaration judge's frame, any body's atom (BU-89).
     internal static bool EnclosingAtom(BoundOrigin atom, ExecutableBody body)
@@ -533,7 +536,6 @@ public sealed partial class Binding
         {
             do
             {
-                scratch.Regions.Clear();
                 for (at = 0; at < carried.Count; at++)
                 {
                     var (region, cases) = carried[at];
@@ -543,24 +545,13 @@ public sealed partial class Binding
                     }
 
                     path.RemoveRange(start, path.Count - start);
-                    var there = varying.IsNone ? BorrowPattern.All : borrows;
-                    this.PathRegions(region, there, scratch.Regions, path);
-
-                    // "With no premise from a candidate otherwise": nothing is read in turn from a region that has none in the case (HasCandidate).
-                    var (value, _, lowers) = varying.IsNone ? this.RegionValue(region, null) : this.Table.Request(region, CaseSet(borrows, varying));
-                    value = value is not null && this.ReadsVarPath(region, this.Region(region)) && !this.HasCandidate(region, there, lowers) ? null : value;
-                    for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
-                    {
-                        var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                        if (RegionVariable(atom))
-                        {
-                            Carry(carried, atom, pattern, ref at);
-                        }
-                    }
-
+                    this.ReadWith(region, varying, borrows, scratch.Reads, path);
                     for (var i = start; i < path.Count; i++)
                     {
-                        Carry(carried, path[i], pattern, ref at);
+                        if (RegionVariable(path[i]))
+                        {
+                            Carry(carried, path[i], pattern, ref at);
+                        }
                     }
                 }
 
@@ -577,5 +568,23 @@ public sealed partial class Binding
         plan.WalkVersion = this.regionVersion;
         this.OriginProofMetrics?.CarriedWalk();
         return carried;
+    }
+
+    // SPEC 15.6.5, 8.15.2: what is read with `region` where it is read as its value in the case whose borrows are `borrows` of `varying`, appended to `into`:
+    // each operand of that value, then the regions that are one variable with it there and those on the path to its candidate (PathRegions). The one step
+    // of a Closure's walk (CarriedRegions) and of a proof's (MarkTaken).
+    private void ReadWith(BoundOrigin region, BorrowPattern varying, BorrowPattern borrows, HashSet<RegionEntry> asked, List<BoundOrigin> into)
+    {
+        var there = varying.IsNone ? BorrowPattern.All : borrows;
+
+        // "With no premise from a candidate otherwise": nothing is read in turn from a region that has none in the case (HasCandidate).
+        var (value, _, lowers) = varying.IsNone ? this.RegionValue(region, null) : this.Table.Request(region, CaseSet(borrows, varying));
+        value = value is not null && this.ReadsVarPath(region, this.Region(region)) && !this.HasCandidate(region, there, lowers) ? null : value;
+        for (var i = 0; value is not null && i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
+        {
+            into.Add(value.Kind == OriginKind.Intersection ? value.Operands[i] : value);
+        }
+
+        this.PathRegions(region, there, asked, into);
     }
 }
