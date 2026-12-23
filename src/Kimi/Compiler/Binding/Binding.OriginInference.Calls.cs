@@ -8,6 +8,30 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    private readonly List<CallNode> callNodes = new(); // What the open solve values: the call's variables, in Variables' order, then the slot variables an earlier solve settled.
+    private readonly Dictionary<BoundOrigin, int> callIndex = new(ReferenceEqualityComparer.Instance); // Each node by its region.
+    private readonly List<CallOutlives> callOutlives = new();
+    private readonly List<(int Node, RegionCases Cases, CallValue Value)> callGiven = new(); // Values that stand before the solve, each in its cases; the first of a class that has one.
+    private readonly List<int> callClassOf = new(); // The case's class of each node.
+    private readonly List<CallClass> callClasses = new(); // The case's classes, reused, a class after each that bounds it from above.
+    private readonly List<BorrowPattern> callCases = new(); // The cases solved, in Next's order.
+    private readonly List<CallValue> callValues = new(); // Their values, a range of the solved nodes for each case.
+    private readonly HashSet<int> callNamed = new(); // The nodes that a value names by their region, though they have one of their own.
+    private readonly List<BoundOrigin> callPartners = new();
+    private readonly List<int> callHeads = new(); // The graph of ConnectCall: each node's last edge, an index into callEdges, or -1.
+    private readonly List<(int To, int Next)> callEdges = new();
+    private readonly List<int> callSets = new(); // ConnectCall's answer: each node's set, in the order in which they close.
+    private readonly List<int> callStack = new();
+    private OriginInference? callInference; // The inference of the open solve; null for a call's recorded regions (SolveCallRegions).
+    private Koto? callUse; // The call of the open solve; null: none is open.
+    private int callSolved; // How many of callNodes the solve values.
+    private RegionCases callAt; // The case being solved.
+    private bool callWaits; // Whether the lower bounds being read lead to a region whose value is not known yet (CallEnds).
+
+    private static int AtomCount(BoundOrigin origin) => origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
+
+    private static BoundOrigin AtomAt(BoundOrigin origin, int index) => origin.Kind == OriginKind.Intersection ? origin.Operands[index] : origin;
+
     // G1128 R1.3 (i) (G147 rulings 23, 26) and G944 (the owner's O-710 (a), O-712 (a)): each of the solve's published facts over its
     // variables (OriginInference.Marked, Apart, Folded) grows from the variables the solve wrote it for (an own equality failed; the fold, the
     // departure) to every variable whose bounds or premises read one, as an upper or a lower bound, a direct read inside the solve.
@@ -48,6 +72,1102 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 15.3.6, 8.15.2, 15.6.4 step 3: the fresh Origins of a call, each Semantics case alone.
+    // Input: the bounds, premises, positions and clauses that its producers collected (OriginInference), each with its cases, and the variables that wait
+    // (OpensRegion). Output: in the spans each variable's one value, null for none, or its region, whose entries stand in OriginInference.Opened.
+    private void SolveCall(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    {
+        Debug.Assert(!InComparison(inference.Comparison), "A contract comparison has its own solve (InternalInvariant; SolveComparison).");
+        CloseStatics(inference.Statics, inference.StaticClauses, 0);
+        this.MarkEqualities(inference);
+        this.BeginCallSolve(inference.Use, inference);
+        try
+        {
+            foreach (var (variable, _) in inference.Variables)
+            {
+                if (inference.FixedAt(variable) is { } value)
+                {
+                    this.callGiven.Add((this.callNodes.Count, RegionCases.Every, new(value)));
+                }
+
+                this.AddCallNode(this.CallName(inference, variable), inference.RowOf(variable), inference.OpensRegion.Contains(variable));
+            }
+
+            this.callSolved = this.callNodes.Count;
+            foreach (var (region, bound, condition) in inference.Opened) // Commit 9: (region, entry, waits).
+            {
+                if (!this.callIndex.TryGetValue(region, out var node))
+                {
+                    node = this.callNodes.Count;
+                    this.callGiven.Add((node, RegionCases.Every, default));
+                    this.AddCallNode(region, default, false);
+                }
+
+                if (node >= this.callSolved)
+                {
+                    this.callGiven.Add((node, new(condition), new(bound) { Waits = condition.IsNone })); // Commit 9: (node, entry.Cases, new(entry.Origin) { Lower, Recorded, Waits }).
+                }
+            }
+
+            var varying = this.VaryingBinders(Definition(inference.Use));
+            foreach (var bound in inference.Bounds)
+            {
+                this.Relate(this.EndAtCall(inference, bound.Longer, bound.LongerVariable), this.EndAtCall(inference, bound.Shorter, bound.ShorterVariable), varying is null ? default : new(bound.Condition), false); // Commit 9: bound.Cases.
+            }
+
+            foreach (var (longer, shorter, substitute, cases) in inference.WellFormed)
+            {
+                this.Relate(this.EndAtCall(inference, longer, substitute), this.EndAtCall(inference, shorter, true), varying is null ? default : cases, true);
+            }
+
+            this.SolveCases(varying ?? BorrowPattern.None);
+            this.WriteCallValues(inference, origins, inputs, slotValues);
+        }
+        finally
+        {
+            this.EndCallSolve();
+        }
+    }
+
+    // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions`, regions of `call` after its last relation: those that waited, and
+    // those without a value. Each one that has a value now publishes it (PublishCallValue).
+    private void SolveCallRegions(Koto call, List<BoundOrigin> regions)
+    {
+        this.BeginCallSolve(call, null);
+        try
+        {
+            foreach (var region in regions)
+            {
+                if (this.Region(region) is { Published.IsEmpty: true } open)
+                {
+                    this.AddCallNode(region, open.Row, false);
+                }
+            }
+
+            this.callSolved = this.callNodes.Count;
+            var varying = this.VaryingBinders(Definition(call));
+            foreach (var node in this.callNodes)
+            {
+                var row = this.Region(node.Region)!;
+                foreach (var bound in row.Parents)
+                {
+                    this.Relate(Recorded(bound.Origin), new(node.Region), varying is null ? default : bound.Cases, false);
+                }
+
+                for (var i = 0; i < row.BelowCount; i++)
+                {
+                    this.Relate(new(node.Region), Recorded(row.Below(i).Origin), varying is null ? default : row.Below(i).Cases, false);
+                }
+            }
+
+            this.SolveCases(varying ?? BorrowPattern.None);
+
+            // What a value names by its region has published first, so that the value is read through it (ValueEntries).
+            foreach (var named in (ReadOnlySpan<bool>)[true, false])
+            {
+                for (var node = 0; node < this.callSolved; node++)
+                {
+                    var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
+                    if (this.callNamed.Contains(node) == named)
+                    {
+                        this.CallEntries(node, entries);
+                        this.PublishCallValue(this.callNodes[node].Region, entries, start);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            this.EndCallSolve();
+        }
+
+        CallEnd Recorded(BoundOrigin origin) => new(this.ResolveReceiver(this.CompletedOrigin(origin)));
+    }
+
+    // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
+    // body reads in its place, so an entry that names a region with a value is read through it (ValueEntries). Without an entry the row stays open.
+    private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start)
+    {
+        var (row, body, first, gives) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false);
+        for (var i = start; i < first; i++)
+        {
+            this.ValueEntries(entries[i], body, entries, first);
+        }
+
+        if (entries.Count != first)
+        {
+            ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[first..];
+            foreach (var entry in published)
+            {
+                gives |= !entry.Recorded;
+            }
+
+            row.Publish(published, this.MovingCases(region, row, this.EveryEntry(published)!));
+            (row.Body, row.Equality, row.GivesNothing) = (body, true, !gives);
+            this.valuesByCase |= CasedValue(row);
+            this.regionValues++;
+        }
+
+        entries.RemoveRange(start, entries.Count - start);
+    }
+
+    private void BeginCallSolve(Koto use, OriginInference? inference)
+    {
+        Debug.Assert(this.callUse is null && this.callNodes.Count == 0 && this.callValues.Count == 0, "One call is solved at a time, and its rows end with its solve (InternalInvariant; EndCallSolve).");
+        (this.callUse, this.callInference) = (use, inference);
+    }
+
+    private void EndCallSolve()
+    {
+        (this.callUse, this.callInference, this.callSolved, this.callAt, this.callWaits) = (null, null, 0, default, false);
+        this.callNodes.Clear();
+        this.callIndex.Clear();
+        this.callOutlives.Clear();
+        this.callGiven.Clear();
+        this.callCases.Clear();
+        this.callValues.Clear();
+        this.callNamed.Clear();
+    }
+
+    private void AddCallNode(BoundOrigin region, RegionRow row, bool waits)
+    {
+        this.callIndex.Add(region, this.callNodes.Count);
+        this.callNodes.Add(new(region, row, waits));
+    }
+
+    // `atom`, an atom of an end that the callee's declaration states, as the solve names it: a variable by its region, so that no Origin of the caller, which in a
+    // recursive call may be the same object, is taken for it; any other as the call reads it.
+    private BoundOrigin CallName(OriginInference inference, BoundOrigin atom)
+        => !inference.IsVariable(atom) ? this.AtomsAtUse(atom, inference.Use) : inference.SolvesSlotVariable(atom) ? atom : this.CallRegion(inference.Use, atom);
+
+    private readonly struct CallNameImage(Binding binding, OriginInference inference) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.CallName(inference, atom);
+    }
+
+    // An end of a bound or a premise as the solve reads it: `variable`, the callee's or one that names a slot variable; else the caller's own.
+    private CallEnd EndAtCall(OriginInference inference, BoundOrigin end, bool variable)
+    {
+        if (!variable || this.AtomNamesVariable(inference, end))
+        {
+            return variable ? new(end, true) : new(this.AtomsAtUse(end, inference.Use));
+        }
+
+        var image = new CallNameImage(this, inference);
+        return new(this.MeetImage(end, ref image, out _));
+    }
+
+    // SPEC 15.3.6 ("`(a and b) outlives c` exactly when `a outlives c` and `b outlives c`"): records `longer outlives shorter` for the solve, a longer meet that holds a
+    // projection's atom operand by operand, since such an atom is read in each case alone. One that stands in no case is none, and its numbers move nothing; so is one that
+    // names an Origin that the annotation of the initialized local omits ("a relation of its result's destination ... giving them none").
+    private void Relate(CallEnd longer, CallEnd shorter, RegionCases cases, bool premise)
+    {
+        if (cases.IsEmpty || !cases.Fixed.IsCase || this.OmittedByDestination(longer.Origin) || this.OmittedByDestination(shorter.Origin))
+        {
+            return;
+        }
+
+        if (!longer.Projects || longer.Origin.Kind != OriginKind.Intersection)
+        {
+            this.callOutlives.Add(new(longer, shorter, cases, premise));
+            return;
+        }
+
+        foreach (var operand in longer.Origin.Operands)
+        {
+            this.Relate(this.EndAtCall(this.callInference!, operand, true), shorter, cases, premise);
+        }
+    }
+
+    private bool OmittedByDestination(BoundOrigin end)
+        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, this.callUse!) is not null && !this.InitializerForms(end);
+
+    // SPEC 8.15.2: solves each case of the numbers that move a value of the call (CallNumbers), in one premise session.
+    private void SolveCases(BorrowPattern varying)
+    {
+        var (numbers, borrows, session) = (this.CallNumbers(varying), BorrowPattern.None, this.OpenPremiseSession());
+        try
+        {
+            do
+            {
+                var classes = this.IndexCallCase(RegionCases.Exact(borrows, numbers));
+                this.callCases.Add(borrows);
+                for (var at = 0; at < classes; at++)
+                {
+                    this.CallCandidate(at);
+                }
+
+                for (var node = 0; node < this.callSolved; node++)
+                {
+                    this.callValues.Add(this.CallCandidate(this.callClassOf[node]));
+                }
+            }
+            while (!(borrows = borrows.Next(numbers)).IsNone);
+        }
+        finally
+        {
+            session?.Close();
+        }
+    }
+
+    // SPEC 8.15.2: the numbers of `varying`, the definition's, that can move a value of the call: those of its relations and positions, those by which a region of
+    // the body that an end names differs, by its value or, while a `var` holds that back, by its recorded bounds in turn, and, where some class compares two ends, those of
+    // the premises that may order them. A call that touches no binder has one case.
+    private BorrowPattern CallNumbers(BorrowPattern varying)
+    {
+        if (varying.IsNone || this.callNodes.Count == 0)
+        {
+            return BorrowPattern.None;
+        }
+
+        var (numbers, compares, scratch) = (BorrowPattern.None, 0, this.RentRegionScratch());
+        var (ends, body) = (scratch.Work, this.BodyFunction(this.formingBody));
+        try
+        {
+            foreach (var node in this.callNodes)
+            {
+                numbers |= node.Row.Covariant.Binders | node.Row.Contravariant.Binders;
+            }
+
+            foreach (var given in this.callGiven)
+            {
+                numbers |= given.Cases.Numbers;
+            }
+
+            foreach (var relation in this.callOutlives)
+            {
+                numbers |= relation.Cases.Numbers;
+                compares += relation.Premise || !relation.Cases.IsEvery ? 2 : this.NamesCall(relation.Longer.Origin) ? 1 : 0;
+                AddEnds(relation.Longer.Origin);
+                AddEnds(relation.Shorter.Origin);
+            }
+
+            var own = ends.Count;
+            for (var i = 0; i < ends.Count; i++)
+            {
+                numbers |= this.EntryConditions(ends[i], body);
+                if (RegionIn(ends[i], this.formingBody) && this.Region(ends[i]) is { Published.IsEmpty: true } row)
+                {
+                    foreach (var bound in row.Parents)
+                    {
+                        numbers |= bound.Cases.Numbers;
+                        AddEnds(bound.Origin);
+                    }
+
+                    for (var below = 0; below < row.BelowCount; below++)
+                    {
+                        numbers |= row.Below(below).Cases.Numbers;
+                        AddEnds(row.Below(below).Origin);
+                    }
+                }
+            }
+
+            if (compares > 1 && !varying.Less(numbers).IsNone)
+            {
+                ends.RemoveRange(own, ends.Count - own);
+                numbers |= this.PremiseCases(this.callNodes[0].Region, ends, 0);
+            }
+
+            return numbers & varying;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
+        void AddEnds(BoundOrigin end)
+        {
+            for (var i = 0; i < AtomCount(end); i++)
+            {
+                if (!this.callIndex.ContainsKey(AtomAt(end, i)) && scratch.Index.TryAdd(AtomAt(end, i), 0))
+                {
+                    ends.Add(AtomAt(end, i));
+                }
+            }
+        }
+    }
+
+    // The classes of the case `at` and their rows, over the relations that stand in it. SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal
+    // and solved as one"): one row for each class, which closes after every class that bounds it from above. Returns how many there are.
+    private int IndexCallCase(RegionCases at)
+    {
+        this.callAt = at;
+        this.BeginCallGraph(this.callNodes.Count);
+        foreach (var relation in this.callOutlives)
+        {
+            for (var i = 0; relation.Cases.In(at.Fixed) && this.callIndex.TryGetValue(relation.Shorter.Origin, out var shorter) && i < AtomCount(relation.Longer.Origin); i++)
+            {
+                if (this.callIndex.TryGetValue(AtomAt(relation.Longer.Origin, i), out var longer))
+                {
+                    this.AddCallEdge(shorter, longer);
+                }
+            }
+        }
+
+        var (count, reads) = (this.ConnectCall(), false);
+        this.callClassOf.Clear();
+        this.callClassOf.AddRange(this.callSets);
+        for (var c = 0; c < count; c++)
+        {
+            if (c == this.callClasses.Count)
+            {
+                this.callClasses.Add(new());
+            }
+
+            this.callClasses[c].Clear(c);
+        }
+
+        for (var node = 0; node < this.callNodes.Count; node++)
+        {
+            var into = this.callClasses[this.callClassOf[node]];
+            into.Region ??= this.callNodes[node].Region;
+            into.Row = into.Row.Join(this.callNodes[node].Row);
+            into.Waits |= this.callNodes[node].Waits;
+        }
+
+        foreach (var (node, cases, value) in this.callGiven)
+        {
+            if (cases.In(at.Fixed) && this.callClasses[this.callClassOf[node]] is { Candidate: null or { Origin: null } } into)
+            {
+                (into.Given, into.Candidate) = (true, value);
+            }
+        }
+
+        foreach (var (longer, shorter, cases, premise) in this.callOutlives)
+        {
+            if (!cases.In(at.Fixed))
+            {
+                continue;
+            }
+
+            if (this.callIndex.TryGetValue(shorter.Origin, out var below))
+            {
+                this.callClasses[this.callClassOf[below]].AddUpper(longer, cases.IsEvery, premise);
+            }
+
+            for (var i = 0; !premise && i < AtomCount(longer.Origin); i++)
+            {
+                if (this.callIndex.TryGetValue(AtomAt(longer.Origin, i), out var above))
+                {
+                    this.callClasses[this.callClassOf[above]].Lowers.Add(shorter);
+                }
+            }
+
+            reads |= longer.Projects || shorter.Projects || (shorter.Origin.Kind == OriginKind.Intersection && this.NamesCall(shorter.Origin));
+        }
+
+        if (reads)
+        {
+            this.CloseCallReadings(count);
+        }
+
+        return count;
+    }
+
+    // SPEC 15.3.6 ("where reading in turn comes back to a variable whose candidate is being read, every variable on that reading cycle ... takes its own candidate"): the
+    // reading cycles of the case's `count` classes (CallClass.Ring), asked only where a class reads another's value otherwise than as an upper bound of its own: an
+    // operand of a shorter meet, or a variable that a projection's atom names. Node c is what class c's candidate reads, count + c what its lower bounds lead to.
+    private void CloseCallReadings(int count)
+    {
+        this.BeginCallGraph(2 * count);
+        for (var at = 0; at < count; at++)
+        {
+            var read = this.callClasses[at];
+            if (read.Given)
+            {
+                continue; // It reads nothing: its value stood before.
+            }
+
+            foreach (var upper in read.Uppers)
+            {
+                AddReads(at, upper);
+            }
+
+            if (read.Row.At(this.callAt.Fixed) != OriginVariance.Covariant)
+            {
+                this.AddCallEdge(at, count + at);
+            }
+
+            foreach (var lower in read.Lowers)
+            {
+                if (this.callIndex.TryGetValue(lower.Origin, out var below))
+                {
+                    this.AddCallEdge(count + at, count + this.callClassOf[below]);
+                }
+                else
+                {
+                    AddReads(count + at, lower);
+                }
+            }
+        }
+
+        this.ConnectCall();
+        for (var at = 0; at < count; at++)
+        {
+            this.callClasses[at].Ring = this.callSets[at];
+        }
+
+        // Each class whose candidate `end` reads; below an operand of a meet also what its lower bounds lead to, as its choices are those where it has no candidate.
+        void AddReads(int from, CallEnd end)
+        {
+            for (var i = 0; i < AtomCount(end.Origin); i++)
+            {
+                var atom = AtomAt(end.Origin, i);
+                if (!end.Projects)
+                {
+                    Read(from, atom);
+                    continue;
+                }
+
+                foreach (var node in atom.Projection is { } projection ? this.SummaryOf(projection).Nodes : [atom])
+                {
+                    if (this.callInference!.IsVariable(node))
+                    {
+                        Read(from, this.CallName(this.callInference, node));
+                    }
+                }
+            }
+        }
+
+        void Read(int from, BoundOrigin atom)
+        {
+            if (this.callIndex.TryGetValue(atom, out var node))
+            {
+                this.AddCallEdge(from, this.callClassOf[node]);
+                if (from >= count)
+                {
+                    this.AddCallEdge(from, count + this.callClassOf[node]);
+                }
+            }
+        }
+    }
+
+    private void BeginCallGraph(int count)
+    {
+        this.callEdges.Clear();
+        this.callHeads.Clear();
+        this.callSets.Clear();
+        for (var i = 0; i < count; i++)
+        {
+            this.callHeads.Add(-1);
+            this.callSets.Add(Unvisited);
+        }
+    }
+
+    private void AddCallEdge(int from, int to)
+    {
+        this.callEdges.Add((to, this.callHeads[from]));
+        this.callHeads[from] = this.callEdges.Count - 1;
+    }
+
+    // Tarjan's sets of the graph, each numbered after every set that it leads to (callSets); how many there are.
+    private int ConnectCall()
+    {
+        var count = 0;
+        for (var node = 0; node < this.callSets.Count; node++)
+        {
+            if (this.callSets[node] == Unvisited)
+            {
+                Visit(node);
+            }
+        }
+
+        return count;
+
+        int Visit(int node)
+        {
+            var (own, low) = (this.callStack.Count, this.callStack.Count);
+            this.callStack.Add(node);
+            this.callSets[node] = ~own; // open: its place on the stack
+            for (var edge = this.callHeads[node]; edge >= 0; edge = this.callEdges[edge].Next)
+            {
+                var set = this.callSets[this.callEdges[edge].To];
+                low = Math.Min(low, set == Unvisited ? Visit(this.callEdges[edge].To) : set < 0 ? ~set : low);
+            }
+
+            if (low == own)
+            {
+                for (var i = own; i < this.callStack.Count; i++)
+                {
+                    this.callSets[this.callStack[i]] = count;
+                }
+
+                this.callStack.RemoveRange(own, this.callStack.Count - own);
+                count++;
+            }
+
+            return low;
+        }
+    }
+
+    // SPEC 15.3.6 ("Candidate", its table): the value of the class `at` in the case, read once, after every class that it reads (a read of a class on its own reading
+    // cycle names that class instead: ReadCallAtom, CallChoices).
+    private CallValue CallCandidate(int at)
+    {
+        var row = this.callClasses[at];
+        if (row.Candidate is { } known)
+        {
+            return known;
+        }
+
+        this.OriginProofMetrics?.CallReachStep(); // Commit 9: CallCaseStep, one for a class in a case.
+        var value = Solve();
+        row.Candidate = value;
+        return value;
+
+        CallValue Solve()
+        {
+            if (this.CallPartner(row) is { } partner)
+            {
+                return new(partner); // "Unless fixed by equality"
+            }
+
+            // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
+            var position = row.Row.At(this.callAt.Fixed);
+            var (upper, form) = position == OriginVariance.Contravariant ? default : this.CallUpper(at);
+            if (row.Waits)
+            {
+                return new(upper) { Waits = true };
+            }
+
+            if (!ReadsLowerBounds(position, upper is not null))
+            {
+                // Whether an upper bound gives something decides the side, so where only one whose value is not known yet does, the side is not known either.
+                return upper is null ? Form() : position == OriginVariance.Covariant || row.Lowers.Count == 0 || this.KnownInPart(upper) ? new(upper) : new(null) { Waits = true };
+            }
+
+            var (lower, waits) = this.CallLower(at);
+            return waits ? new(null) { Waits = true } : lower is null ? Form() : new(lower) { Lower = true };
+
+            // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone.
+            CallValue Form() => form is null ? default : new(form) { Recorded = true };
+        }
+    }
+
+    // SPEC 15.3.6 ("Unless fixed by equality"), 15.6.1: the caller's own Origin that the case ties the class to from both sides; of several, which are equal, the
+    // one that EqualityValue takes. A premise ties none, as it is an upper bound alone.
+    private BoundOrigin? CallPartner(CallClass row)
+    {
+        this.callPartners.Clear();
+        for (var i = 0; row.Lowers.Count != 0 && i < row.Bounds; i++)
+        {
+            var end = row.Uppers[i];
+            if (!end.Projects && !this.NamesCall(end.Origin) && row.Lowers.Contains(end))
+            {
+                this.callPartners.Add(end.Origin);
+            }
+        }
+
+        return this.EqualityValue(this.callPartners);
+    }
+
+    // SPEC 15.3.6 ("the meet of all upper bounds"; "What a bound gives"): what the upper bounds of the class `at` give it in the case, null for nothing, and only then
+    // what the row forms from them as recorded. The bounds of every case join as they are; one of some cases and a premise only where it is not proven to outlive
+    // the meet so far, so that the value names no Origin that it does not depend on (15.2.2). A premise over a Type's owned Origins only shortens a value and never
+    // is one (DECISIONS R7-M422).
+    private (BoundOrigin? Given, BoundOrigin? Form) CallUpper(int at)
+    {
+        var (row, given, form) = (this.callClasses[at], (BoundOrigin?)null, (BoundOrigin?)null);
+        for (var i = 0; i < row.Uppers.Count; i++)
+        {
+            var (gives, recorded) = this.ReadCallUpper(row.Uppers[i], at);
+            if (gives is not null && (given is not null || i < row.Bounds || !HoldsOwnedAtom(gives)))
+            {
+                given = given is null ? gives : i < row.Every || !this.OutlivesInCase(gives, given) ? this.Meet(given, gives) : given;
+            }
+
+            form = recorded is null || given is not null ? form : form is null ? recorded : this.Meet(form, recorded);
+        }
+
+        return (given, given is null ? form : null);
+    }
+
+    // SPEC 15.3.6 ("What a bound gives": "In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"): what `end`, an
+    // upper bound of the class `at`, gives, null for nothing, and only then the end as recorded; neither where the class alone stands in it.
+    private (BoundOrigin? Gives, BoundOrigin? Recorded) ReadCallUpper(CallEnd end, int at)
+    {
+        var origin = this.CaseEnd(end, at);
+        var parts = this.originScratch.Rent(AtomCount(origin));
+        var (first, last) = (0, AtomCount(origin));
+        try
+        {
+            for (var i = 0; i < AtomCount(origin); i++)
+            {
+                if (this.ReadCallAtom(AtomAt(origin, i), at) is ({ } read, var gives))
+                {
+                    parts[gives ? first++ : --last] = read;
+                }
+            }
+
+            return first != 0 ? (this.MeetOf(parts.AsSpan(0, first)), null) : last != AtomCount(origin) ? (null, this.MeetOf(parts.AsSpan(last, AtomCount(origin) - last))) : default;
+        }
+        finally
+        {
+            this.originScratch.Return(parts, clearArray: true);
+        }
+    }
+
+    // SPEC 15.3.6 ("What a bound gives"): one atom of an upper bound of the class `at`, and whether it gives the candidate something. Another class is its candidate; it
+    // stands by its region, and gives, where it waits or is on the reading cycle of `at`. A region of the body keeps its name: it gives where its value is not known
+    // yet (Settled), else what it gives in the case.
+    private (BoundOrigin? Read, bool Gives) ReadCallAtom(BoundOrigin atom, int at)
+    {
+        if (!this.callIndex.TryGetValue(atom, out var node))
+        {
+            return (atom, !this.KnownAtCall(atom) || (this.Gives(atom, this.formingBody, this.callAt.Fixed) && !this.OnlyRead(atom, this.BodyFunction(this.formingBody), this.callAt.Fixed)));
+        }
+
+        var row = this.callClasses[this.callClassOf[node]];
+        if (this.callClassOf[node] == at)
+        {
+            return default;
+        }
+
+        if (row.Ring == this.callClasses[at].Ring)
+        {
+            this.callNamed.Add(this.callIndex[row.Region!]);
+            return (row.Region, true);
+        }
+
+        var value = this.CallCandidate(this.callClassOf[node]);
+        return value.Waits ? (row.Region, true) : (value.Origin ?? row.Region, value.Gives);
+    }
+
+    // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
+    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`.
+    private (BoundOrigin? Value, bool Waits) CallLower(int at)
+    {
+        var (row, ends, start, outer) = (this.callClasses[at], this.valueAtoms, this.valueAtoms.Count, this.callWaits);
+        var scratch = this.RentRegionScratch();
+        this.callWaits = false;
+        try
+        {
+            this.CallEnds(at, scratch.Work);
+            var meets = false;
+            foreach (var end in scratch.Work)
+            {
+                ends.Add(new(end));
+                meets |= end.Kind == OriginKind.Intersection;
+            }
+
+            if (meets)
+            {
+                this.Choices(row.Region!, this.BodyFunction(this.formingBody), this.callAt.Fixed, ends, start);
+            }
+
+            var lowers = this.originScratch.Rent(ends.Count - start);
+            for (var i = start; i < ends.Count; i++)
+            {
+                lowers[i - start] = ends[i].Origin;
+            }
+
+            var value = this.StrongestLowerBound(lowers.AsSpan(0, ends.Count - start), this.callUse!, default, this.callAt.Fixed, out _); // Commit 8: this.callAt.
+            this.originScratch.Return(lowers, clearArray: true);
+            return (value, this.callWaits && value is not { Kind: OriginKind.Static });
+        }
+        finally
+        {
+            ends.RemoveRange(start, ends.Count - start);
+            this.callWaits = outer;
+            this.ReturnRegionScratch(scratch);
+        }
+    }
+
+    // SPEC 15.3.6 ("every fixed Origin, finite Origin and meet that the body's relations lead to from it through the inner nodes of a chain"), 15.6.5: the ends of the class
+    // `at` in the case, appended to `into`: another class by its own lower bounds in turn, a region of the body as its value there or, without one, by what the
+    // body's chains gather (GatheredEnds). A meet stays whole (Choices takes it apart), each class in it by its region; one that names `at` is none. Where an end is not
+    // known yet it is left out and callWaits is set.
+    private void CallEnds(int at, List<BoundOrigin> into)
+    {
+        var (region, borrows, body, scratch) = (this.callClasses[at].Region!, this.callAt.Fixed, this.BodyFunction(this.formingBody), this.RentRegionScratch());
+        var (work, met) = (scratch.Work, scratch.Index);
+        try
+        {
+            met.Add(region, 0);
+            AddLowers(at);
+            for (var i = 0; i < work.Count; i++)
+            {
+                if (this.callIndex.TryGetValue(work[i], out var node))
+                {
+                    var (below, row) = (this.callClassOf[node], this.callClasses[this.callClassOf[node]]);
+                    if (!met.TryAdd(row.Region!, 0))
+                    {
+                        continue;
+                    }
+
+                    this.callWaits |= row.Waits || (row.Given && row.Candidate is { Waits: true });
+                    if (row.Given && row.Candidate is { Gives: true } given)
+                    {
+                        work.Add(given.Origin!);
+                    }
+                    else if (!row.Waits && !row.Given)
+                    {
+                        AddLowers(below);
+                    }
+
+                    continue;
+                }
+
+                if (!met.TryAdd(work[i], 0))
+                {
+                    continue;
+                }
+
+                var image = new CallClassImage(this);
+                var end = this.ReadTarget(this.MeetImage(work[i], ref image, out _), body, borrows);
+                if (end.Kind == OriginKind.Intersection)
+                {
+                    if (this.WaitsInCase(end))
+                    {
+                        this.callWaits = true;
+                    }
+                    else if (!HoldsOrigin(end, region))
+                    {
+                        into.Add(end);
+                    }
+                }
+                else if (!ReferenceEquals(end, work[i]))
+                {
+                    work.Add(end);
+                }
+                else if (!this.KnownAtCall(end))
+                {
+                    this.callWaits = true;
+                }
+                else if ((this.NodeOf(end, this.formingBody) & RelationNode.End) != 0 && !this.FixedAtCall(end))
+                {
+                    into.Add(end);
+                }
+                else
+                {
+                    this.GatheredEnds(this.ChainsOf(end, region, body, borrows), borrows, into);
+                }
+            }
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
+        void AddLowers(int of)
+        {
+            foreach (var lower in this.callClasses[of].Lowers)
+            {
+                work.Add(this.CaseEnd(lower, at));
+            }
+        }
+    }
+
+    // OwnEnds' answer in the open solve for the node `operand` of a lower meet of the node `region` (SPEC 15.3.6: an inferred region gives its candidate "as an operand of a
+    // meet alone"): its candidate in the case as the one choice; without one, or on the reading cycle of `region`, its own ends.
+    private void CallChoices(int operand, int region, List<BoundOrigin> own)
+    {
+        var (of, at) = (this.callClassOf[operand], this.callClassOf[region]);
+        own.Clear();
+        if (this.callClasses[of].Ring != this.callClasses[at].Ring && this.CallCandidate(of) is var value && (value.Waits || value.Gives))
+        {
+            this.callWaits |= value.Waits;
+            if (!value.Waits)
+            {
+                own.Add(value.Origin!);
+            }
+
+            return;
+        }
+
+        this.CallEnds(of, own);
+    }
+
+    // SPEC 8.2.3 (PLAN G2414): `end` in the case: where a projection's atom in it names variables, each is read as its value, or by its region where it has none, waits or is on the
+    // reading cycle of the class `at`, and the atom is then read at the call.
+    private BoundOrigin CaseEnd(CallEnd end, int at)
+    {
+        if (!end.Projects)
+        {
+            return end.Origin;
+        }
+
+        var image = new CaseAtomImage(this, at);
+        return this.MeetImage(end.Origin, ref image, out _);
+    }
+
+    private readonly struct CaseAtomImage(Binding binding, int at) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.CaseAtom(atom, at);
+    }
+
+    private BoundOrigin CaseAtom(BoundOrigin atom, int at)
+    {
+        var inference = this.callInference!;
+        if (atom.Projection is not { } projection || !this.AtomNamesVariable(inference, atom))
+        {
+            return this.CallName(inference, atom);
+        }
+
+        var origins = this.originScratch.Rent(CallOriginCount(inference.Binder));
+        var inputs = this.originScratch.Rent(InputOriginCount(inference.Binder));
+        var slots = this.originScratch.Rent(inference.SlotVariableCount);
+        try
+        {
+            foreach (var node in this.SummaryOf(projection).Nodes)
+            {
+                if (inference.IsVariable(node))
+                {
+                    SetSolved(node, this.ReadCallAtom(this.CallName(inference, node), at).Read ?? this.callClasses[at].Region, origins, inputs, slots.AsSpan(0, inference.SlotVariableCount));
+                }
+            }
+
+            return this.SubstituteType(this.SubstituteSlotVariables(projection, inference, slots.AsSpan(0, inference.SlotVariableCount)), inference.Binder, [], default, origins, inputs) is { Kind: BoundTypeKind.AssociatedProjection } read
+                ? this.AtomsAtUse(this.ProjectionAtom(read), inference.Use) : atom;
+        }
+        finally
+        {
+            this.originScratch.Return(slots, clearArray: true);
+            this.originScratch.Return(inputs, clearArray: true);
+            this.originScratch.Return(origins, clearArray: true);
+        }
+    }
+
+    // The values of the node over the cases as entries, appended to `into`, each under the fewest numbers by which they differ (SPEC 8.15.2: a later reader asks no number that does not
+    // matter); a case without a value has none. A number matters where some case's value is not that of the same case without it, which is a case too. Returns whether the
+    // node waits in some case.
+    private bool CallEntries(int node, List<RegionEntry> into)
+    {
+        var (numbers, waits) = (BorrowPattern.None, false);
+        for (var i = 0; i < this.callCases.Count; i++)
+        {
+            var value = Value(i);
+            waits |= value.Waits;
+            for (var left = this.callCases[i]; !left.IsNone; left = left.Less(left.Lowest))
+            {
+                numbers |= value == Value(this.callCases.IndexOf(this.callCases[i].Less(left.Lowest))) ? BorrowPattern.None : left.Lowest;
+            }
+        }
+
+        for (var i = 0; i < this.callCases.Count; i++)
+        {
+            if (this.callCases[i].Less(numbers).IsNone && Value(i) is { Origin: { } origin } value)
+            {
+                into.Add(new(origin, RegionCases.Exact(this.callCases[i], numbers)) { Lower = value.Lower, Recorded = value.Recorded });
+            }
+        }
+
+        return waits;
+
+        CallValue Value(int i) => this.callValues[(i * this.callSolved) + node];
+    }
+
+    // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
+    // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open). Any other, and one that another value names, is its
+    // region with an entry for each case that has a value: such a region "is in every case what that case solves", and a case without an entry has no candidate.
+    // The position of a variable ends with a value that does not name its region, as nothing reads that region.
+    private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    {
+        for (var node = 0; node < this.callSolved; node++)
+        {
+            var (variable, region, entries, start) = (inference.Variables[node].Origin, this.callNodes[node].Region, this.valueAtoms, this.valueAtoms.Count);
+            var (waits, one, alike) = (this.CallEntries(node, entries), this.callValues[node].Origin, true);
+            for (var i = node; i < this.callValues.Count; i += this.callSolved)
+            {
+                alike &= ReferenceEquals(this.callValues[i].Origin, one) && this.callValues[i].Waits == waits;
+            }
+
+            var solved = one;
+            if (alike && waits && one is not null)
+            {
+                solved = this.Meet(inference.Open(this, region, one), region);
+            }
+            else
+            {
+                for (var i = inference.Opened.Count - 1; i >= 0; i--)
+                {
+                    if (ReferenceEquals(inference.Opened[i].Region, region))
+                    {
+                        inference.Opened.RemoveAt(i); // An earlier solve's.
+                    }
+                }
+
+                if (!alike || waits || (one is not null && this.callNamed.Contains(node)))
+                {
+                    solved = region;
+                    for (var i = start; i < entries.Count; i++)
+                    {
+                        inference.Opened.Add((region, entries[i].Origin, entries[i].Cases.Fixed)); // Commit 9: (region, entries[i], waits).
+                    }
+                }
+            }
+
+            SetSolved(variable, solved, origins, inputs, slotValues);
+            entries.RemoveRange(start, entries.Count - start);
+        }
+
+        for (var i = inference.Positions.Count - 1; i >= 0; i--)
+        {
+            var variable = inference.Positions[i].Variable;
+            if (SolvedValue(variable, origins, inputs, slotValues) is { } value && !HoldsOrigin(value, this.CallName(inference, variable)))
+            {
+                inference.Positions.RemoveAt(i);
+            }
+        }
+    }
+
+    // Whether `longer` outlives `shorter` in the case, a meet by its operands (SPEC 15.2.2).
+    private bool OutlivesInCase(BoundOrigin longer, BoundOrigin shorter)
+    {
+        for (var i = 0; i < AtomCount(longer); i++)
+        {
+            if (!this.ProvesOriginOutlives(AtomAt(longer, i), shorter, this.callUse!, this.formingBody, this.callAt))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Whether what a region of the body gives the call is known: Settled, or a region of this call that has published its value already.
+    private bool KnownAtCall(BoundOrigin atom)
+        => this.Settled(atom, this.formingBody) || (ReferenceEquals(atom.Binder, this.callUse) && this.Region(atom) is { Published.IsEmpty: false });
+
+    // Whether some atom of `value`, which a class read from its upper bounds, is known, so that they give something whatever the others come to.
+    private bool KnownInPart(BoundOrigin value)
+    {
+        for (var i = 0; i < AtomCount(value); i++)
+        {
+            if (!this.WaitsInCase(AtomAt(value, i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether some atom of `end` is a class that waits, or a region of the body whose value is not known yet.
+    private bool WaitsInCase(BoundOrigin end)
+    {
+        for (var i = 0; i < AtomCount(end); i++)
+        {
+            if (this.callIndex.TryGetValue(AtomAt(end, i), out var node) ? this.callClasses[this.callClassOf[node]] is { Waits: true } or { Candidate.Waits: true } : !this.KnownAtCall(AtomAt(end, i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool NamesCall(BoundOrigin end)
+    {
+        for (var i = 0; i < AtomCount(end); i++)
+        {
+            if (this.callIndex.ContainsKey(AtomAt(end, i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Each class of a meet by its one region, so that two members of a class are one atom (Choices).
+    private readonly struct CallClassImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.callIndex.TryGetValue(atom, out var node) ? binding.callClasses[binding.callClassOf[node]].Region! : atom;
+    }
+
+    // Until commit 3 (part 2, 2.1) brings it, word for word, into Binding.LocalRegions.Exclusion.cs.
+    // SPEC 15.3.6, 15.4.4, 15.6.4 step 3: whether nothing that `body` relates later changes what `atom` gives: an Origin fixed in the body, a Borrow's or a raw Borrow's that it formed, or a
+    // region whose bounds are complete (RegionBounded) and whose value names, in a case where it gives (Recorded), only such Origins. A region of a call with a recorded failure is none:
+    // the record stands alone (23.1.2). Must not: ask whether it gives anything (Gives).
+    private bool Settled(BoundOrigin atom, ExecutableBody body)
+    {
+        if (FixedIn(atom, body) || FormedIn(atom, body))
+        {
+            return true;
+        }
+
+        if (!RegionIn(atom, body) || (atom.IsOpenStandIn && this.RecordedFailure(atom.Binder!) != BindingFailure.None) || !this.RegionBounded(atom))
+        {
+            return false;
+        }
+
+        var row = this.Region(atom);
+        foreach (var entry in row is null or { GivesNothing: true } ? [] : row.Published)
+        {
+            for (var i = 0; !entry.Recorded && i < AtomCount(entry.Origin); i++)
+            {
+                if (!this.Settled(AtomAt(entry.Origin, i), body))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // A variable of the open solve: its region in the body (CallName), its positions and whether the call opens it for a part that waits (J2; OriginInference.OpensRegion).
+    private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits);
+
+    // An end of a relation as the solve reads it, a variable by its region. Projects: a projection's atom in it names variables, so it is still the callee's expression, read in each case (CaseEnd).
+    private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false);
+
+    // `Longer outlives Shorter` in `Cases`. Premise: what a layer or an instantiated input needs to be well formed (15.6.4 step 3), an upper bound of its shorter end alone.
+    private readonly record struct CallOutlives(CallEnd Longer, CallEnd Shorter, RegionCases Cases, bool Premise);
+
+    // What a class is in a case: its candidate (Lower: from its lower bounds), or what it is only read as without one (Recorded); null for neither. Waits: it may still change, as a part of the
+    // call waits or a `var`'s region decides it, so that only the evidence so far stands in Origin.
+    private readonly record struct CallValue(BoundOrigin? Origin)
+    {
+        public bool Lower { get; init; }
+
+        public bool Recorded { get; init; }
+
+        public bool Waits { get; init; }
+
+        internal bool Gives => this.Origin is not null && !this.Recorded && !this.Waits;
+    }
+
+    // The row of a class in a case: the region of its first member, its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
+    // and its lower ones; the reading cycle that it lies on (CloseCallReadings; its own number where none was asked) and its value once read, or the one that stood before (Given).
+    private sealed class CallClass
+    {
+        internal BoundOrigin? Region { get; set; }
+
+        internal RegionRow Row { get; set; }
+
+        internal bool Waits { get; set; }
+
+        internal bool Given { get; set; }
+
+        internal CallValue? Candidate { get; set; }
+
+        internal List<CallEnd> Uppers { get; } = new();
+
+        internal List<CallEnd> Lowers { get; } = new();
+
+        internal int Every { get; private set; }
+
+        internal int Bounds { get; private set; }
+
+        internal int Ring { get; set; }
+
+        internal void Clear(int ring)
+        {
+            (this.Region, this.Row, this.Waits, this.Given, this.Candidate, this.Every, this.Bounds, this.Ring) = (null, default, false, false, null, 0, 0, ring);
+            this.Uppers.Clear();
+            this.Lowers.Clear();
+        }
+
+        internal void AddUpper(CallEnd end, bool every, bool premise)
+        {
+            this.Uppers.Insert(premise ? this.Uppers.Count : every ? this.Every : this.Bounds, end);
+            this.Every += every && !premise ? 1 : 0;
+            this.Bounds += premise ? 0 : 1;
+        }
     }
 
     // SPEC 15.3.6 ("Unless fixed by equality"), 15.6.1: what a solve knows of its invariant variables' equalities before any value is read: the variables that two
