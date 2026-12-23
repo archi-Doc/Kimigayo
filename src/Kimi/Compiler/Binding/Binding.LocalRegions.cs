@@ -1296,6 +1296,9 @@ public sealed partial class Binding
     // publishes. Which local's own relation it is, its ends decide (OwnRelation).
     private static bool OwnRelationForm(in BindingObligation row) => !row.Equality && (row.WellFormed || row.Clause is not null);
 
+    // SPEC 15.8.2: whether a Type or a clause of the body only states `row`'s relation, which is then no source (RecordSupply); an equality makes its ends one.
+    private static bool OnlyStated(in BindingObligation row) => row.Stated && !row.Equality;
+
     // SPEC 15.3.6, 15.6.5 (M's 12-21 14:17 ruling on RS-7f c2: design-r4's "Rule B at None read as the value in every case" row): the meet of
     // `origin`'s value in each case of its binders (RegionTable.Binders, in turn), each case read alone by the one per-case reader (At over
     // CaseSet(k, All)). The region outlives it in every case, so it is `static` exactly where every case's value is; null where a case has
@@ -6017,7 +6020,7 @@ public sealed partial class Binding
         {
             if (!ReferenceEquals(source, target) && body == this.completedBody)
             {
-                this.RecordSupply(source, target, condition, body, OwnRelationForm(row));
+                this.RecordSupply(source, target, condition, body, OnlyStated(row));
             }
             else if (!ReferenceEquals(source, target))
             {
@@ -6033,7 +6036,7 @@ public sealed partial class Binding
 
                 if (!Omitted(source) && !Omitted(target))
                 {
-                    this.RecordSupply(source, target, condition, body, OwnRelationForm(row)); // else the row recorded again gives it (RecordReplacedRows)
+                    this.RecordSupply(source, target, condition, body, OnlyStated(row)); // else the row recorded again gives it (RecordReplacedRows)
                 }
             }
         }

@@ -376,7 +376,7 @@ public sealed partial class Binding
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition);
+                this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, stated: false);
             }
             else
             {
@@ -409,7 +409,7 @@ public sealed partial class Binding
 
                     if (premise.Clause is { } clause)
                     {
-                        this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition);
+                        this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, stated: false);
                     }
                     else
                     {
@@ -466,12 +466,13 @@ public sealed partial class Binding
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3 (DECISIONS R7-M318, PLAN G2002): the clauses of `formed` that are relations of the forming body, as
     // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case), an associated application or
     // a Type that stands in a projection. A clause is a premise of its definition alone, so no callee states it.
-    private void FormOwnClauses(BoundType formed, Koto use)
+    // `stated`: no callee's body assumes them there (BindingObligation.Stated).
+    private void FormOwnClauses(BoundType formed, Koto use, bool stated)
     {
         var cursor = ClausesOf(formed);
         while (this.NextClause(formed, ref cursor, use, out var clause))
         {
-            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition);
+            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition, stated);
         }
     }
 
@@ -486,7 +487,7 @@ public sealed partial class Binding
             var cursor = ClausesOf(formed);
             while (this.NextClause(formed, ref cursor, use, out var clause))
             {
-                this.FormBodyRelation(ClauseRow(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition));
+                this.FormBodyRelation(ClauseRow(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition) with { Stated = true });
             }
         }
     }
@@ -498,7 +499,7 @@ public sealed partial class Binding
     {
         if (this.formingBody.IsBody && this.StatesClauses(formed))
         {
-            this.FormOwnClauses(formed, use);
+            this.FormOwnClauses(formed, use, stated: true);
         }
     }
 
@@ -509,11 +510,11 @@ public sealed partial class Binding
     // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local
     // or a nested result (AddTypeClauseObligations) and an inferred binding's (PLAN G1995). Every other Type of a body holds its Origins
     // through one of these, so no derived position asks again.
-    private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause, BorrowPattern condition)
+    private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause, BorrowPattern condition, bool stated)
     {
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
-            this.FormBodyRelation(ClauseRow(use, longer, shorter, equality, clause, condition));
+            this.FormBodyRelation(ClauseRow(use, longer, shorter, equality, clause, condition) with { Stated = stated });
         }
     }
 
