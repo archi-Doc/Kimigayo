@@ -4933,7 +4933,7 @@ public sealed partial class Binding
                 var end = cases.Count;
                 for (var i = start; i < end; i++)
                 {
-                    this.RecordRegionBound(bound with { Condition = cases[i].Condition, Absent = cases[i].Absent }, value, body);
+                    this.RecordBothEnds(bound with { Condition = cases[i].Condition, Absent = cases[i].Absent }, value, body);
                 }
 
                 cases.RemoveRange(start, end - start);
@@ -6194,10 +6194,10 @@ public sealed partial class Binding
     // The relation `source outlives target` on both of its sides: the target's (RecordBound) and the source's (RecordRegionTarget). `body` is
     // the body the relation is formed in (RecordRegionTarget).
     private void RecordRegionBound(BoundOrigin source, BoundOrigin target, Koto evidence, BorrowPattern condition, ExecutableBody body, bool own)
-        => this.RecordRegionBound(new(source, evidence, condition) { Own = own }, target, body);
+        => this.RecordBothEnds(new(source, evidence, condition) { Own = own }, target, body);
 
     // One that leaves in a larger case (Absent) is the target's side alone: its source names the slot that handed it on, which each case reads.
-    private void RecordRegionBound(RegionBound bound, BoundOrigin target, ExecutableBody body)
+    private void RecordBothEnds(RegionBound bound, BoundOrigin target, ExecutableBody body)
     {
         if (!ReferenceEquals(bound.Origin, target))
         {
@@ -6430,7 +6430,7 @@ public sealed partial class Binding
         // relation reads.
         if (region.Solved is { } solved && !this.TakesNoBoundFrom(solved, bound.Origin) && BoundsSolved(bound.Origin, target, solved))
         {
-            this.RecordRegionBound(bound, solved, body);
+            this.RecordBothEnds(bound, solved, body);
         }
     }
 
@@ -6534,7 +6534,7 @@ public sealed partial class Binding
         {
             if (BoundsSolved(entry.Parents[i].Origin, solution, region))
             {
-                this.RecordRegionBound(entry.Parents[i], region, this.formingBody);
+                this.RecordBothEnds(entry.Parents[i], region, this.formingBody);
             }
         }
     }
