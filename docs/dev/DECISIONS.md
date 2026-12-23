@@ -32646,6 +32646,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       `InternalInvariant_Kd`); opening before binding with a per-region `let` fact (the same timing gap moved onto the region). The cause of all three: which held variables a standing `let` stores is known only after the Patterns are bound, so the step reads the standing positions (re-scope, one cause missed twice).
     - The `for` `_` slot's position dropped (changes generated code, above).
     - The deferred side list of per-binding Types: the positions carry `SelectedType` and `Dependency` instead; no second writer.
+  - **Amended by R7-M597 (PLAN G3008):** A `let` Pattern binding's or for slot's opened Type is fitted from its Subject's (`FormBindingTypes`: `CheckTypeUse`), as a local's is (`LocalBorrowType`). Well-formedness alone left no obligation between the Subject's Origin and the binding's region where the variable reaches nothing (no candidate), so the C1-F4 view had no row for the move. The rows moved no verdict in 778 programs.
 - **Amended by R7-M332:** R7-M305 (its "an Origin written before the declaration (a Pattern binding's, a `for` slot's: an earlier local's)" now names the construct's region that a standing `let` binding or immutable slot stores, FormBindingTypes' HeldOpening; a variable only `var` bindings store keeps the call's region).
 - **R7-M333 RS-F11's read takes Owned's anchor reading** (Front, 2026-12-13; PLAN G2080, G2097, class 1, leaks in safe code; Major, an
   acceptance mover; the owner's O-744 (A); `artifacts/units/g1997/`: design-b1.md, proto-g2080.md, f-ruling.md 16 and 23 to 26,
@@ -41093,3 +41094,37 @@ current plan's prefix (R7-M* during R7).
   - **Rejected.** (a) The supply in `SourcesValue`: the candidate, the proof and the capability facts read that member, and a supply bounds nothing. (b) The bound of the result's fit put back: it proved what a nested body needs (R7-M598's twelve programs). (c) Nested bodies' supplies alone, without the region's own body's: `func [y] () -> ref/V during p.s => y` with `let y: ref/V during p.s = r`, r a borrow of a dropped place, is accepted by dev and has no nested supplier (`nin/keep/q/o8`).
   - **Measured** (beside dev 98591f073; authors' labels). Of the unit's 688 programs 86 are refused that dev accepts, 85 of them INVALID and `k2-oth-p-y` (below); none is newly accepted; 42 that were refused before have the Loan's conflict beside their record (23.1.2). Natives of the 86 on dev, O0 and O2: 84 read freed storage ("live 7 / after drop 99"); `k2-oth-p-y` and `k2-oth-unc-i` do not, since the value that comes out is the longer borrow's (`k2-oth-unc-i` is INVALID by the contract alone, 15.8.2). Middle's attacker, 123 programs: 24 more INVALID ones closed (no natives of them were run). Frame S, l5, l7 and the lists of Q-1502 and Q-1508 (3,074 programs), `docs/examples` and `src/Benchmark/Kimi` (31) and the 44 milestones: no move.
   - **Price: none by the readers.** Fourteen programs that dev accepts through the hole, VALID by their authors' labels, are INVALID: the Closure captures the shorter borrow too, so its call's result may retain it (SPEC 15.6.4: "Retention is decided per argument, never per Origin"), as dev already refuses their kin (`nin/keep/q/o1`, `s-maker-v`). Of the form four were read blind by two readers (`f-blind-1225ct`) and seven by one (`m-blind-keys/labels-qo.tsv`), all INVALID; the rest have the same cause. Way out, run for each: capture only what goes on (table in `nin/docs-g3130.md`).
+- **R7-M597, first part (rule R, commit 1; PLAN G3008; W-638).** How a body's values carry Origins has one switch over MIR's closed forms, `MirFlows.At`, over one
+  numbering of the places in a Type where an Origin stands, `Binding.Positions`.
+  - **Reads a Type by position, not by Origin:** `Pair<ref/i32 during a, ref/i32 during a>`'s two arguments are two places. A part's positions are mapped to the
+    whole's by walking the part as its declaration writes it beside the part in the instance (`MapWritten`), so two arguments of one Origin stay apart.
+  - **A part's map is asked with the part's own Type** in the reader's view and scope: in a pair layer's owner case the step selects the Place itself (the
+    identity), and an identity premise gives a Field a Type of its own, each position of which stands for the whole argument.
+  - **A pair layer's own position names its binder (`OriginPlace.Pair`),** and `MirCases.Has` says whether the view has it: a Struct's or Enum's pair slot keeps its layer
+    in every case (`Binding.CaseType`), so the owner case of `Slot<s/i32>` lists a place at which no Origin stands. The part of such an instance has the case's Type, so
+    the map reads the view's cases.
+  - **A written `static` is `PositionMap.Static`,** apart from no position (behind a raw layer). An Origin that a declaration writes and its own Type does not
+    have, and a Type kind without a row, throw: no position would lose a Loan.
+  - **A borrow's flow is between the borrowed Place's Type and the reference,** whose positions behind its own layer have the variance of its Semantics (invariant
+    under `uniq`). A pair binder's by-case Reborrow is the same two rows.
+  - **A Closure's positions are its captures as its Type states them:** a local's own regions at a caller, the definition's environment only as the receiver that a
+    call declares (`TyCtxt.DeclaredReceiver`).
+  - **The rule is checked in Debug builds only and throws:** no accepted program rests on the answer (a Loan is moved by position, not by row); a
+    release build does not refuse a program because the proof is short. `MirAnalysis` asks it, not `Judge`: a test that re-roots a body after Binding judges
+    a body whose rows are not its own.
+  - **Binding's door takes a part of its own (`OwnPart`), not MIR's projection kind:** Binding reads no MIR; `MirFlows.PartPositions` maps the step.
+  - **A callee's own Origin at a call** (`IsCalleeOrigin`) is one of its declaration, one that the calling body does not class, or the call receiver or result of a Closure
+    that neither is the calling body nor encloses it (`Binding.RunsIn`, which `PublishedBound` reads too): a Closure called where its value is held has the call's.
+  - **The name is `OriginPlace`:** `OriginPosition` is a record of `Binding.OriginDeclarations` already.
+  - **Places that agree are one position** (Open 11, c4d47f29ef with the message of 316a584a53). Two places with one Origin, or one abstract part, are one entry where all that the entry says agrees
+    (variance, `Pair`, `Static`, exclusive layers above); a part shared as a DAG was listed once per path, 2^n for `let x1 = (x0, x0)` n deep. `OriginPlace.Many` says that an exclusive position stands at more
+    than one place (`t.0 = t.1` of `uniq/(T, T)` moves a value from one place of the position to the other, so a reader of the second commit relates it with itself). `OriginPlace.Layers` keeps T of
+    `uniq/T` apart from T of `uniq/(uniq/T)`; it is no upper bound of the exclusive layers and no reader asks it (the second commit makes it one). Never "a part once per Type": one shared and one
+    exclusive place in one entry would lose a Loan.
+  - **Which positions of a flow's two ends stand at one place is a relation** (`MirFlows.Pairs`), formed by one walk over pairs of parts; the two ends have no lists of one length (a `let` local opens a
+    shared part once, a reassignable one at each place). The Debug check asks that every position of either end is in a pair.
+  - **An Origin that Binding left `Unbound` stands for no position:** the declaration that names it has its record.
+  - **A Closure's captured place reads what the definition states** (PLAN G2664): where a reassignable local's Type opens a Closure's Origin arguments, a captured place at an Origin that the definition's
+    signature names takes that argument's image and opens no region of its own (`LocalOpening`, `StatedImage`; SPEC 15.8.2, 15.3.6). No verdict moves; the second commit reads it.
+  - **Rejected:** matching a part's Origins against the whole's by identity (wrong where two arguments name one Origin); a rule in `MirValidator`
+    (`InternalInvariant_Kd`), which has no containment edges, no meet law and no oracle.
