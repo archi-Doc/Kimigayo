@@ -185,20 +185,6 @@ public sealed partial class Binding
             return value;
         }
 
-        // Whether some entry of a reading is present under `k` (SPEC 15.6.5; (s2)): a reading with none has no answer (EntriesOutlive).
-        private static bool Present(ReadOnlySpan<RegionEntry> entries, BorrowPattern k)
-        {
-            foreach (var entry in entries)
-            {
-                if (entry.Cases.In(k))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         // Outlives under the condition `k`, the Close's borrows joined with the Conditions of the entries read on the way ((s2)); `inTurn`:
         // `source` is reached as an entry of a carried region's reading, not named by the relation (Carried).
         private bool Outlives(BoundOrigin source, BorrowPattern k, bool inTurn)
@@ -248,7 +234,7 @@ public sealed partial class Binding
                     lowers = floor.Reading == OriginVariance.Contravariant;
                 }
 
-                var holds = this.EntriesOutlive(start, k, inTurn || isCarried, lowers);
+                var holds = this.EntriesOutlive(source, start, k, inTurn || isCarried, lowers);
                 this.solved[(source, k, inTurn)] = holds;
                 return holds;
             }
@@ -301,13 +287,13 @@ public sealed partial class Binding
             return true;
         }
 
-        // A reading's entries, entries[start..]: some is present under `k`, and each outlives the target under `k` joined with its own
-        // Condition ((s2); SPEC 15.6.5), or, for one case, each present there (RegionCases.StandsFrom); none present no answer. With `any` (a region reading its lower
+        // The entries of a reading of `source`, entries[start..]: some stands in each case that the Close stands for under `k` (StandInEach), and each outlives the target under `k`
+        // joined with its own Condition ((s2); SPEC 15.6.5), or, for one case, each present there (RegionCases.StandsFrom); a case with none has no answer. With `any` (a region reading its lower
         // bounds, which outlives each entry) one that does is enough, one absent in the one case none. The range is removed on every exit.
-        private bool EntriesOutlive(int start, BorrowPattern k, bool inTurn, bool any)
+        private bool EntriesOutlive(BoundOrigin source, int start, BorrowPattern k, bool inTurn, bool any)
         {
             binding.OriginProofMetrics?.RegionRead();
-            var (end, all) = (this.entries.Count, Present(CollectionsMarshal.AsSpan(this.entries)[start..], k));
+            var (end, all) = (this.entries.Count, binding.StandInEach(CollectionsMarshal.AsSpan(this.entries)[start..], binding.RegionBody(source), RegionCases.Exact(k, this.numbers)));
             for (var i = start; all && i < end; i++)
             {
                 var (origin, cases) = this.entries[i];

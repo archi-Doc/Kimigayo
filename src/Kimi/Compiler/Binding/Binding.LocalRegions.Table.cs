@@ -28,7 +28,7 @@ namespace Kimi.Compiler;
 // none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet; with, for each
 // enclosing body's `let` region with a published row that a row names (a published entry's atom, an end its walk gathers), that region's
 // own Binders, never walked (the per-case value R-7 writes reads it in turn, SPEC 15.6.5; M's RS-7f c2 A1 ruling): the Conditions
-// that computing At(region, ·) and R-7's value (RegionPairValue) test for presence, closed over what they read in turn; a case-free read
+// that computing At(region, ·) and R-7's value (ReadInCase) test for presence, closed over what they read in turn; a case-free read
 // and a read whose cases Binders does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and
 // BindersCover checks it; PLAN G2191, R7-M376), a row of
 // the table per region per key (T6, binderRows; RS-6b c2a rv4 R2), its value the per-read closure's: each stored row equals that closure
@@ -410,7 +410,7 @@ public sealed partial class Binding
         }
 
         var entries = this.FloorEntries(row.Range);
-        Debug.Assert(entries.Length != 1 || this.ExactReadHolds(region, new(least), entries[0].Origin), "An exact row's floor holds an entry that does not stand in every case above its key (InternalInvariant; RS-7f c2, S-presence S-p1).");
+        Debug.Assert(entries.Length != 1 || !entries[0].Cases.Absent.IsNone || this.ExactReadHolds(region, new(least), entries[0].Origin), "An exact row's floor holds an entry that does not stand in every case above its key (InternalInvariant; RS-7f c2, S-presence S-p1).");
         return new(entries, row.Reading, row.Meet);
     }
 
@@ -595,7 +595,7 @@ public sealed partial class Binding
         => cases.Beside(this.PairMask(region)).IsNone ? BorrowPattern.None : cases.Beside(this.RegionBinders(region));
 
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
-    // is read from: a published value, its entries' Conditions, its atoms of an enclosing body appended to `into`; a row reading its upper
+    // is read from: a published value, its entries' Conditions, its atoms of an enclosing body, and each atom of a call's region, appended to `into`; a row reading its upper
     // bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
     // review B1), none without pair binders; any other such row, as a row that may read its lower bounds, since a meet's reader may read its
@@ -643,13 +643,13 @@ public sealed partial class Binding
         }
 
         var binders = BorrowPattern.None;
-        var (column, first) = (region.Published.IsEmpty && this.SourcesAreValue(origin), into.Count);
+        var (column, first) = (this.SourcesAreValue(origin), into.Count); // as RegionValue's arm asks, published or not: its one value is proven by premises (OneValueAbove)
         foreach (var entry in this.ValueSources(origin))
         {
             binders |= entry.Cases.Numbers; // SPEC 15.3.6: the cases in which a region that an entry names has a candidate (KeepGiving).
         }
 
-        foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
+        foreach (var entry in column && region.Published.IsEmpty ? this.LocalRegionSources(origin) : region.Published)
         {
             binders |= entry.Cases.Numbers; // RS-7f c2, R-4: an exact row's binders are its E
             for (var i = 0; i < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); i++)
@@ -669,7 +669,7 @@ public sealed partial class Binding
 
     // DEBUG (M's rulings 5.2 and rs-6a 6.2): Binders' check, recomputed over the request's cases: in each case k within the region's pair
     // binders its value over the up-set of k, and over k alone, is its value at k's borrows on `binders`, and so is R-7's value of a paired
-    // region (RegionPairValue, M's A1 ruling), so none differs on a binder outside them, which lie within the pair binders.
+    // region (ReadInCase, M's A1 ruling), so none differs on a binder outside them, which lie within the pair binders.
     private bool BindersCover(BoundOrigin origin, BorrowPattern binders)
     {
         var (mask, k, paired) = (this.PairMask(origin), BorrowPattern.None, this.PairedRegion(origin) ? this.Region(origin) : null);
@@ -677,7 +677,7 @@ public sealed partial class Binding
         {
             if (!Same(this.Table.At(origin, new(k)), this.Table.At(origin, new(k & binders))) ||
                 !Same(this.OperandAt(origin, k), this.OperandAt(origin, k & binders)) ||
-                (paired is not null && !Same(this.RegionPairValue(origin, paired, k), this.RegionPairValue(origin, paired, k & binders))))
+                (paired is not null && !Same(this.ReadInCase(origin, paired.Body, k), this.ReadInCase(origin, paired.Body, k & binders))))
             {
                 return false;
             }

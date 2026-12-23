@@ -86,13 +86,13 @@ public sealed partial class Binding
         return origin;
     }
 
-    // SPEC 15.6.5 (RS-7f c2, R-7): whether `origin` is a `let` local's region with a published row, whose per-case pairs a premise graph
+    // SPEC 15.6.5 (RS-7f c2, R-7): whether `origin` is a region with a published row, a `let` local's or a call's, whose per-case pairs a premise graph
     // writes at its interning (AddRegionPairs); the oracle interns such an enclosing region the graph does not name yet (Outlives).
     internal bool PairedRegion(BoundOrigin origin)
         => this.regionValues != 0 && origin.Kind == OriginKind.Inference && IsLocalRegion(origin) && !VarRegion(origin) && this.Region(origin) is { Published.IsEmpty: false };
 
     // SPEC 15.6.5, 15.3.6 (RS-7f c2, R-7; design r6 §1, §2; B's N1; M's A1 ruling): the per-case equality of a `let` region `origin` that
-    // `closure` interned as `node`, at its interning, so that a pair is never late. Its value M_k (RegionPairValue) is read in each case k of
+    // `closure` interned as `node`, at its interning, so that a pair is never late. Its value M_k (ReadInCase) is read in each case k of
     // its binders (Table.Binders, the one owner of the bits its per-case value depends on, in turn; BindersCover checks M_k against it), and
     // equal M_k share one stamp: E is the bits of those binders on which M_k differs, and for each case k of E, M_k is written both ways under
     // Exact(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
@@ -115,7 +115,7 @@ public sealed partial class Binding
 
         do
         {
-            values.Add(this.RegionPairValue(origin, row, k));
+            values.Add(this.ReadInCase(origin, row.Body, k));
         }
         while (!(k = k.Next(binders)).IsNone);
 
@@ -145,10 +145,10 @@ public sealed partial class Binding
         values.RemoveRange(start, values.Count - start);
     }
 
-    // SPEC 15.6.5, 15.3.6 (R-7's one read, design r6 §1): the value of `origin`, a paired region with the published row `row`, in the case
-    // with the borrows `k`: rule B's read (RegionValueIn) through its own body, completed and its receivers resolved, as an interning reads it.
-    internal BoundOrigin RegionPairValue(BoundOrigin origin, LocalRegion row, BorrowPattern k)
-        => this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(origin, row.Body, k)));
+    // SPEC 15.6.5, 15.3.6: the value of `origin` in the case with the borrows `k`: rule B's read (RegionValueIn) through `body`, completed and its receivers
+    // resolved. The one reading of an Origin in one case: a paired region's at its interning (R-7, through its own body), a row's end in a class (ReadCaseIn).
+    internal BoundOrigin ReadInCase(BoundOrigin origin, Koto? body, BorrowPattern k)
+        => this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(origin, body, k)));
 
     // The place of the case `k` in the enumeration of `mask`'s cases (BorrowPattern.Next's order).
     private static int CaseIndex(BorrowPattern k, BorrowPattern mask)

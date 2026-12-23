@@ -156,11 +156,40 @@ public sealed partial class Binding
         return given;
     }
 
+    // SPEC 15.3.6, 15.4.4, 15.6.4 step 3: whether nothing that `body` relates later changes what `atom` gives: an Origin fixed in the body, a Borrow's or a
+    // raw Borrow's that it formed, or a region whose bounds are complete (RegionBounded) and whose value names, in a case where it gives (Recorded), only
+    // such Origins. A region of a call with a recorded failure is none: the record stands alone (23.1.2). The reads end, as a value names no region whose
+    // value names it back. Must not: ask whether it gives anything (Gives).
+    private bool Settled(BoundOrigin atom, ExecutableBody body)
+    {
+        if (FixedIn(atom, body) || FormedIn(atom, body))
+        {
+            return true;
+        }
+
+        if (!RegionIn(atom, body) || (atom.IsOpenStandIn && this.RecordedFailure(atom.Binder!) != BindingFailure.None) || !this.RegionBounded(atom))
+        {
+            return false;
+        }
+
+        foreach (var entry in this.Region(atom) is { GivesNothing: false } row ? row.Published : [])
+        {
+            for (var k = 0; !entry.Recorded && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
+            {
+                if (!this.Settled(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin, body))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     // SPEC 15.3.6: whether `atom`, an Origin that bounds a variable of `body`, gives the variable's candidate something in the case: the existence walk's
-    // answer to that one bound (Meets), so HasCandidateBy's of a region. `borrows` null: a solve's, so what is settled alone gives nothing: a raw Borrow's
-    // Origin, a region that its `let` declaration fixed and that has a candidate in no case (one that gives something in some case stays), or a call's
-    // region that its call completed with no value, or with one that is only what it is read as (GivesNothing; such a bound is then checked by its own
-    // row alone). Any other region stays in the value, whose reader leaves it out once the body has ended (KeepGiving).
+    // answer to that one bound (Meets), so HasCandidateBy's of a region. `borrows` null: a solve's: whether it gives something in some case, or is not
+    // Settled, so that it stays in the value, whose reader leaves it out once the body has ended (KeepGiving). A call's region without a published value,
+    // or with one that is only what it is read as (GivesNothing), gives nothing; such a bound is then checked by its own row alone.
     private bool Gives(BoundOrigin atom, ExecutableBody body, BorrowPattern? borrows)
     {
         if (FixedIn(atom, body))
@@ -176,15 +205,18 @@ public sealed partial class Binding
             return this.CloseQuestion(question);
         }
 
-        if (!RegionIn(atom, body) || !SlotRegion(atom))
+        if (!this.Settled(atom, body))
         {
-            return !(this.Stands(atom, body, null) || (RegionIn(atom, body) && atom.IsOpenStandIn && this.RecordedFailure(atom.Binder!) == BindingFailure.None &&
-                this.CallRegionComplete(atom) && this.Region(atom) is not { Published.IsEmpty: false, GivesNothing: false }));
+            return true;
         }
 
-        var fixing = !IsMutableDeclaration(atom.Binder) && this.Region(atom) is { FixedBy: RegionFixing.Declaration };
-        var (every, cases) = (fixing ? this.VaryingBinders(Definition(atom.Binder!)) ?? BorrowPattern.None : BorrowPattern.None, BorrowPattern.None);
-        while (fixing && !this.Gives(atom, body, cases))
+        if (!RegionIn(atom, body) || !SlotRegion(atom))
+        {
+            return RegionIn(atom, body) ? this.Region(atom) is { Published.IsEmpty: false, GivesNothing: false } : !this.Stands(atom, body, null);
+        }
+
+        var (every, cases) = (this.VaryingBinders(Definition(atom.Binder!)) ?? BorrowPattern.None, BorrowPattern.None);
+        while (!this.Gives(atom, body, cases))
         {
             if ((cases = cases.Next(every)).IsNone)
             {
@@ -386,13 +418,17 @@ public sealed partial class Binding
         return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
-    // SPEC 15.3.6, 15.6.5 ("equal to its candidate ... when it has one"), 8.15.2: what a call's region outlives in each case from the one whose borrows are
-    // `borrows` on: the meet of every entry of its value that stands in one of them (ValueSources), as the case with every borrow has entries of its own and
-    // lacks others'; null where it has no value in one of them (StandInEach). Its value in one case is SourcesValue. Every premise about the region reads it.
-    private BoundOrigin? EveryValue(BoundOrigin origin, BorrowPattern borrows)
+    // SourcesValue's entries, in whatever case each stands: what the value of `origin` is the meet of, else what its values may hold.
+    private ReadOnlySpan<RegionEntry> SourceEntries(BoundOrigin origin)
+        => this.SourcesAreValue(origin) || this.Region(origin) is { Published.IsEmpty: false } ? this.ValueSources(origin) : this.LocalRegionSources(origin);
+
+    // SPEC 15.3.6, 15.6.5 ("equal to its candidate ... when it has one"), 8.15.2: what a call's region outlives in each of `cases`: the meet of every entry of
+    // its value that stands in one of them (ValueSources), as the case with every borrow has entries of its own and lacks others'; null where it has no value
+    // in one of them (StandInEach). Its value in one case is SourcesValue. Every premise about the region reads it.
+    private BoundOrigin? EveryValue(BoundOrigin origin, RegionCases cases)
     {
         var sources = this.ValueSources(origin);
-        if (!this.StandInEach(sources, this.RegionBody(origin), borrows))
+        if (!this.StandInEach(sources, this.RegionBody(origin), cases))
         {
             return null;
         }
@@ -400,7 +436,7 @@ public sealed partial class Binding
         BoundOrigin? meet = null;
         foreach (var entry in sources)
         {
-            meet = !entry.Cases.StandsFrom(borrows) ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
+            meet = entry.Cases.And(cases).IsEmpty ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
         }
 
         return meet;

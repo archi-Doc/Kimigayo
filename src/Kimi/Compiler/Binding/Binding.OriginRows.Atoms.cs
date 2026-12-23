@@ -97,10 +97,10 @@ public sealed partial class Binding
     {
         var slice = this.OriginRows(body);
         var held = slice.Atoms[end].Atom;
-        var read = this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(held, this.BodyFunction(slice.Body), borrows)));
+        var read = this.ReadInCase(held, this.BodyFunction(slice.Body), borrows);
         if (slice.Layer.IsBody)
         {
-            read = this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(read, this.BodyFunction(slice.Layer), borrows)));
+            read = this.ReadInCase(read, this.BodyFunction(slice.Layer), borrows);
         }
 
         return ReferenceEquals(read, held) ? end : this.HeldAtomIn(slice, read, site);

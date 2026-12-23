@@ -821,4 +821,18 @@ public partial class CallOriginRelationTest
     [InlineData("rp-both-v", "func g<s2/U>(b: ref/i32 during q, d: s2/U during o) -> (ref/i32 during q, Option<ref/(s2/i32 during o) during q>)\n    s2 is owner or ref\n    origin o outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(z: s/T, p: ref/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives p\n    let x: i32 = 1\n    let t = g<s/i32>(p, x@s)\n    let r = t.0\n    let h: (ref/i32 during r) -> i32 = use1\n    return h(n)\n", "UnsatisfiedOriginRelation_Kd: let t = g<s/i32>(p, x@s)")]
     public void ACaseLimitThroughAnotherVariableOpensWhateverItsValue(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.3.6, 8.15.2 ("Cases are never merged"): t's value is m where s is a borrow and p where it is not, so `h(n)` needs n to outlive m and p, each in its cases. A
+    // binder with raw beside owner and ref has two numbers: no entry of t stands in a case above both, and yet the bound on t is a bound on each of its entries.
+    [Theory]
+    [InlineData("threer-v", "    origin n outlives e\n", "")]
+    public void ABoundOnASlotReachesTheEntriesOfItsValueInEachCase(string form, string stated, string records)
+    {
+        var program =
+            "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref or raw\n    return $abort(\"no\")\n" +
+            "func use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n" +
+            $"    s is owner or ref or raw\n    origin p outlives e\n    origin n outlives m\n{stated}    var b = p\n    let t = g5<s/i32>(.Some(b), z@move)\n" +
+            "    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n    let c = func [b] () -> ref/i32 during e => b\n    return c()\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
 }

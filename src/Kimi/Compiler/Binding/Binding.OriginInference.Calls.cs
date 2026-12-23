@@ -1078,37 +1078,6 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.callIndex.TryGetValue(atom, out var node) ? binding.callClasses[binding.callClassOf[node]].Region! : atom;
     }
 
-    // Until commit 3 (part 2, 2.1) brings it, word for word, into Binding.LocalRegions.Exclusion.cs.
-    // SPEC 15.3.6, 15.4.4, 15.6.4 step 3: whether nothing that `body` relates later changes what `atom` gives: an Origin fixed in the body, a Borrow's or a raw Borrow's that it formed, or a
-    // region whose bounds are complete (RegionBounded) and whose value names, in a case where it gives (Recorded), only such Origins. A region of a call with a recorded failure is none:
-    // the record stands alone (23.1.2). Must not: ask whether it gives anything (Gives).
-    private bool Settled(BoundOrigin atom, ExecutableBody body)
-    {
-        if (FixedIn(atom, body) || FormedIn(atom, body))
-        {
-            return true;
-        }
-
-        if (!RegionIn(atom, body) || (atom.IsOpenStandIn && this.RecordedFailure(atom.Binder!) != BindingFailure.None) || !this.RegionBounded(atom))
-        {
-            return false;
-        }
-
-        var row = this.Region(atom);
-        foreach (var entry in row is null or { GivesNothing: true } ? [] : row.Published)
-        {
-            for (var i = 0; !entry.Recorded && i < AtomCount(entry.Origin); i++)
-            {
-                if (!this.Settled(AtomAt(entry.Origin, i), body))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
     // A variable of the open solve: its region in the body (CallName), its positions and whether the call opens it for a part that waits (J2; OriginInference.OpensRegion).
     private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits);
 
