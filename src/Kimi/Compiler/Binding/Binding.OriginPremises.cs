@@ -97,9 +97,11 @@ public sealed partial class Binding
     // equal M_k share one stamp: E is the bits of those numbers on which M_k differs, and for each case k of E, M_k is written both ways under
     // Exact(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
     // reads, never facts. None where M_k is the region itself (no candidate in k: a fixed Origin with no premise from it). In the region's own
-    // body, none where the body's own bounds relate them both ways at k (StatedByRow: the body's chains read those bounds and R5 turns them into the
-    // request's edges). A region with one value in every case shares its value's node instead (EqualRaw), so it never reaches here in a
-    // nested body. Each pair touches the new node alone; the values' range of regionPairValues is its own, as nested internings append after it.
+    // body, none of a region published as an inclusion where the body's own bounds relate them at k (StatedByRow: the body's chains read those bounds and R5
+    // turns them into the request's edges). An equality (LocalRegion.Equality: a call's region is the value that the call fixed, SPEC 15.6.4) has its pair there
+    // too: a comparison reads it as that value (EqualValue), and its publication records no bound that says so. A region with one value in every case
+    // shares its value's node instead (EqualRaw), so it never reaches here in a nested body. Each pair touches the new node alone; the values' range of
+    // regionPairValues is its own, as nested internings append after it.
     internal void AddRegionPairs(OriginPremiseClosure closure, BoundOrigin origin, int node)
     {
         if (!closure.Body.IsBody || !this.PairedRegion(origin) || this.Region(origin) is not { } row)
@@ -135,7 +137,7 @@ public sealed partial class Binding
         do
         {
             var value = values[start + CaseIndex(k, numbers)];
-            if (!ReferenceEquals(value, origin) && !(own && StatedByRow(row.Published, k)))
+            if (!ReferenceEquals(value, origin) && !(own && !row.Equality && StatedByRow(row.Published, k)))
             {
                 var (other, cases) = (closure.Node(value, out _), RegionCases.Exact(k, every));
                 AddPremiseEdge(closure, node, other, OriginPremiseRule.Declaration, cases);
