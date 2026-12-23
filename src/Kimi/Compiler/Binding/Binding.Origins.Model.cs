@@ -300,29 +300,27 @@ public enum PositionLayers : byte
     None = 0,
 
     /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
-    /// which may hold one.</summary>
+    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw/T during self`),
+    /// what an instance puts in a projection, or what a stored Closure holds.</summary>
     Exclusive = 1,
-
-    /// <summary>What the declaration does not show: a part behind a raw layer that the value owns (`raw/T during self`), what an instance puts in a
-    /// projection, or a slot that nothing stored shows. A body may write there through a shared layer.</summary>
-    Open = 2,
 
     /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past
     /// it. Of a slot: such a way leads to it through the storage that the declaration shows.</summary>
-    BelowShared = 4,
+    BelowShared = 2,
 
     /// <summary>The same with an exclusive one: what stands past a shared layer below it is replaced with that layer's whole value.</summary>
-    BelowExclusive = 8,
+    BelowExclusive = 4,
 
-    /// <summary>A callable's signature in a Field names it, which says what a call of the callable writes, or no storage that the declaration shows
-    /// leads to it: written whatever stands above. Without Named, that signature alone names it.</summary>
-    Signature = 16,
+    /// <summary>A callable's signature in a Field names it, which says what a call of the callable writes: written whatever stands above. Without Named,
+    /// that signature alone names it.</summary>
+    Signature = 8,
 
     /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it, or, beside Signature, anywhere else.</summary>
-    Named = 32,
+    Named = 16,
 
-    /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares.</summary>
-    Inline = 64,
+    /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
+    /// value stands (SPEC 15.6).</summary>
+    Inline = 32,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>

@@ -188,7 +188,7 @@ public sealed partial class Binding
                         var origin = item.Schema.Origins[i];
                         if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Phantom)
                         {
-                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Open);
+                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
                         }
                         else if (origin.Variance != OriginVariance.Unused)
                         {
@@ -202,7 +202,7 @@ public sealed partial class Binding
                         var slot = item.Schema.GenericSlots[i];
                         if (slot.Phantom)
                         {
-                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | PositionLayers.Open);
+                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
                         }
                         else
                         {
@@ -229,7 +229,7 @@ public sealed partial class Binding
                         var origin = item.Schema.Origins[i];
                         if (origin.Variance == OriginVariance.Unused)
                         {
-                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Open);
+                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
                             closed = true;
                         }
