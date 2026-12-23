@@ -862,15 +862,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G1974 (SPEC 15.3.6, 14.8.3; FormBindingTypes): nested, n held match Subjects, each a waiting call over the previous binding (`match
     // Option.Some(wait(.Some(t{i-1})))`), and arms, n guarded arms binding one held Subject. Each `let`-bound variable is one region of its
-    // construct, published once (the CandidateSteps that PublishRegionValue takes for it): the same steps for all the arms of one and for all the
-    // nested constructs, as a call over the previous binding has that binding's region as its value from the call on (PLAN G3167); `perMatch`
-    // steps for each construct and `flat` beside them, at n = 8 to 64 (asserted; the counts and time are printed). Two steps, one for each of two
-    // questions, neither asked twice: whether the value reaches an Origin, which publishes it (ValueReaches), and whether it gives another's
-    // candidate anything (KeepGiving; SPEC 15.3.6 as revised for O-1106), which differs from the first for a region without a candidate: it is
-    // published and gives nothing.
+    // construct, published once (the CandidateSteps that ValueReaches and PublishRegionValue take for it): one step for all the arms of one, and
+    // one for all the nested constructs, as a call over the previous binding has that binding's region as its value from the call on (PLAN
+    // G3167); `perMatch` steps for each construct and `flat` beside them, at n = 8 to 64 (asserted; the counts and time are printed).
     [Theory]
-    [InlineData("nested", 0, 2)]
-    [InlineData("arms", 0, 2)]
+    [InlineData("nested", 0, 1)]
+    [InlineData("arms", 0, 1)]
     public void AHeldSubjectsRegionIsPublishedOnce(string form, int perMatch, int flat)
     {
         int[] sizes = [8, 16, 32, 64];

@@ -192,17 +192,19 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.8.2, 8.15.2, 23.1.1 (PLAN G3045): a nested body supplies b at m.s, a `let` slot that is, where s is a borrow, h.s, met with o where a t{i} is one
     // too, and has no value where s and every t{i} are none: read in each case (RecordSupply), so f's result requires `b outlives o` where s is a borrow and
-    // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. A definition beyond the case bound has its one record.
+    // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. Where s and a t{i} are borrows m.s is o, as h.s gives nothing (15.3.6), so
+    // c.s has the lower bounds b and o, in no order, and no candidate: w's own `b outlives m.s` fails there too, a failure of its own (23.1.2), which `part` mends
+    // where t0 is the one other binder. A definition beyond the case bound has its one record.
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
     [InlineData(15)]
     public void WhatIsSuppliedAtASlotWithAValueInSomeCasesIsReadInEach(int others)
     {
-        string[] missing = others > 5 ? ["OwnershipCaseLimit_Kd"] : ["UnprovenOriginRelation_Kd"];
-        Assert.Equal(missing, Records(string.Empty, string.Empty));
-        Assert.Equal(missing, Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
-        Assert.Equal(others > 5 ? missing : [], Records(string.Empty, "    origin b outlives o\n"));
+        string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result];
+        Assert.Equal(others > 5 ? limit : both, Records(string.Empty, string.Empty));
+        Assert.Equal(others > 5 ? limit : others > 1 ? both : result, Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
+        Assert.Equal(others > 5 ? limit : [], Records(string.Empty, "    origin b outlives o\n"));
 
         string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, others).Select(text));
         IEnumerable<string> Records(string part, string premise)
