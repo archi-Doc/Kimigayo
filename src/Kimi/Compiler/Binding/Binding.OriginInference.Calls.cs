@@ -142,7 +142,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
-    // without a value. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
+    // that some case leaves without a value; one that a case has already stands there. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
     // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
     private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
@@ -151,8 +151,13 @@ public sealed partial class Binding
         {
             foreach (var region in regions.Work)
             {
-                if (this.Region(region) is { Published.IsEmpty: true } open)
+                if (this.Region(region) is { } open && !this.StandInEach(open.Published, this.BodyFunction(this.formingBody), RegionCases.Every))
                 {
+                    foreach (var entry in open.Published)
+                    {
+                        this.callGiven.Add((this.callNodes.Count, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded }));
+                    }
+
                     this.AddCallNode(region, open.Row, false, true);
                 }
             }
@@ -201,49 +206,50 @@ public sealed partial class Binding
 
         CallEnd Recorded(BoundOrigin origin) => new(this.ResolveReceiver(this.CompletedOrigin(origin)));
 
-        // An upper bound that has a value already which names one of these regions bounds as that value, case by case and operand by operand ("`(a and b) outlives c` exactly
-        // when ..."): the classes and their reading cycles then hold what it names, so that no two values name each other.
+        // An upper bound that an earlier solve of the call gave a value naming one of these regions (Later) bounds as that value, in each case that has it and operand by
+        // operand: the classes and their reading cycles then hold what it names, and no two values name each other.
         void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases)
         {
-            var read = false;
+            var (names, numbers, borrows) = (false, BorrowPattern.None, BorrowPattern.None);
             for (var i = 0; i < AtomCount(longer.Origin); i++)
             {
-                read |= NamesOpen(AtomAt(longer.Origin, i));
-            }
-
-            for (var i = 0; read && i < AtomCount(longer.Origin); i++)
-            {
-                var atom = AtomAt(longer.Origin, i);
-                if (!NamesOpen(atom))
+                foreach (var entry in Value(AtomAt(longer.Origin, i)))
                 {
-                    this.Relate(new(atom), shorter, cases, false);
-                    continue;
-                }
-
-                foreach (var entry in this.Region(atom)!.Published)
-                {
-                    this.Relate(new(entry.Origin), shorter, cases.And(entry.Cases), false);
+                    names |= this.NamesCall(entry.Origin);
+                    numbers |= entry.Cases.Numbers;
                 }
             }
 
-            if (!read)
+            if (!names)
             {
                 this.Relate(longer, shorter, cases, false);
+                return;
             }
-        }
 
-        bool NamesOpen(BoundOrigin atom)
-        {
-            foreach (var entry in ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [])
+            do
             {
-                if (this.NamesCall(entry.Origin))
+                for (var i = 0; i < AtomCount(longer.Origin); i++)
                 {
-                    return true;
+                    var (at, valued) = (cases.And(RegionCases.Exact(borrows, numbers)), false);
+                    foreach (var entry in Value(AtomAt(longer.Origin, i)))
+                    {
+                        if (entry.Cases.In(borrows))
+                        {
+                            this.Relate(new(entry.Origin), shorter, at, false);
+                            valued = true;
+                        }
+                    }
+
+                    if (!valued)
+                    {
+                        this.Relate(new(AtomAt(longer.Origin, i)), shorter, at, false);
+                    }
                 }
             }
-
-            return false;
+            while (!(borrows = borrows.Next(numbers)).IsNone);
         }
+
+        ReadOnlySpan<RegionEntry> Value(BoundOrigin atom) => ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [];
     }
 
     // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
@@ -268,6 +274,10 @@ public sealed partial class Binding
             (row.Body, row.Equality, row.GivesNothing) = (body, true, !gives);
             this.valuesByCase |= CasedValue(row);
             this.regionValues++;
+            if (this.ValueNamesOmitted(region))
+            {
+                this.omittedValues.Add(region);
+            }
         }
 
         entries.RemoveRange(start, entries.Count - start);
@@ -396,7 +406,9 @@ public sealed partial class Binding
 
     // SPEC 8.15.2: the numbers of `varying`, the definition's, that can move a value of the call: those of its relations and positions, those by which a region of
     // the body that an end names differs, by its value or, while a `var` holds that back, by its recorded bounds in turn, and, where some class compares two ends, those of
-    // the premises that may order them. A call that touches no binder has one case.
+    // the premises that may order two of them, or of what is read in their place in turn (OriginPremiseClosure.CasesBetween). A premise that leads from none of them to another
+    // moves no value, so a call that no binder touches has one case, whatever its definition states. An end that is still the callee's expression (CallEnd.Projects) stands in no
+    // graph before its case is read, so there each number that the graph holds counts.
     private BorrowPattern CallNumbers(BorrowPattern varying)
     {
         if (varying.IsNone || this.callNodes.Count == 0)
@@ -404,7 +416,7 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        var (numbers, compares, scratch) = (BorrowPattern.None, 0, this.RentRegionScratch());
+        var (numbers, compares, projects, scratch) = (BorrowPattern.None, 0, false, this.RentRegionScratch());
         var (ends, body) = (scratch.Work, this.BodyFunction(this.formingBody));
         try
         {
@@ -422,34 +434,47 @@ public sealed partial class Binding
             {
                 numbers |= relation.Cases.Numbers;
                 compares += relation.Premise || !relation.Cases.IsEvery ? 2 : this.NamesCall(relation.Longer.Origin) ? 1 : 0;
-                AddEnds(relation.Longer.Origin);
-                AddEnds(relation.Shorter.Origin);
+                AddEnds(relation.Longer);
+                AddEnds(relation.Shorter);
             }
 
-            var own = ends.Count;
             for (var i = 0; i < ends.Count; i++)
             {
                 numbers |= this.EntryConditions(ends[i], body);
-                if (RegionIn(ends[i], this.formingBody) && this.Region(ends[i]) is { Published.IsEmpty: true } row)
+                if (!RegionIn(ends[i], this.formingBody) || this.Region(ends[i]) is not { } row)
+                {
+                    continue;
+                }
+
+                foreach (var entry in row.Published)
+                {
+                    AddEnds(new(entry.Origin));
+                }
+
+                if (row.Published.IsEmpty)
                 {
                     foreach (var bound in row.Parents)
                     {
                         numbers |= bound.Cases.Numbers;
-                        AddEnds(bound.Origin);
+                        AddEnds(new(bound.Origin));
                     }
 
                     for (var below = 0; below < row.BelowCount; below++)
                     {
                         numbers |= row.Below(below).Cases.Numbers;
-                        AddEnds(row.Below(below).Origin);
+                        AddEnds(new(row.Below(below).Origin));
                     }
                 }
             }
 
-            if (compares > 1 && !varying.Less(numbers).IsNone)
+            if (compares > 1 && (projects || ends.Count > 1) && !varying.Less(numbers).IsNone)
             {
-                ends.RemoveRange(own, ends.Count - own);
-                numbers |= this.PremiseCases(this.callNodes[0].Region, ends, 0);
+                var graph = this.PremiseGraph(this.callNodes[0].Region, ends, 0);
+                numbers |= graph is null ? varying : projects ? graph.Closure.Cases : graph.Closure.CasesBetween(ends);
+                if (graph is not null)
+                {
+                    this.ReturnPremises(graph);
+                }
             }
 
             return numbers & varying;
@@ -459,13 +484,16 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        void AddEnds(BoundOrigin end)
+        // The ends of a premise that `end` may be: its atoms as a proof request reads them (OriginAtUse), but a region by its name, whose values are ends too.
+        void AddEnds(CallEnd end)
         {
-            for (var i = 0; i < AtomCount(end); i++)
+            projects |= end.Projects;
+            var origin = end.Projects ? end.Origin : this.SlotAtUse(end.Origin, this.callUse!);
+            for (var i = 0; i < AtomCount(origin); i++)
             {
-                if (!this.callIndex.ContainsKey(AtomAt(end, i)) && scratch.Index.TryAdd(AtomAt(end, i), 0))
+                if (!this.callIndex.ContainsKey(AtomAt(origin, i)) && scratch.Index.TryAdd(AtomAt(origin, i), 0))
                 {
-                    ends.Add(AtomAt(end, i));
+                    ends.Add(AtomAt(origin, i));
                 }
             }
         }
@@ -704,7 +732,7 @@ public sealed partial class Binding
         {
             // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
             var position = row.Row.At(this.callAt.Fixed);
-            if (row.Tied && position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && this.CallPartner(row) is { } partner)
+            if (row.Tied && (this.callInference is not null || position is not (OriginVariance.Covariant or OriginVariance.Contravariant)) && this.CallPartner(row) is { } partner)
             {
                 return new(partner); // "Unless fixed by equality"
             }
