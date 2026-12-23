@@ -160,7 +160,8 @@ public sealed partial class Binding
         }
     }
 
-    // The walk: every Origin obligation of the body-origin deadline, each in its body's unit; a declaration's row is a broken contract.
+    // The walk: every Origin obligation of the body-origin deadline, each in its body's unit, but what a call that no use selected owes
+    // (IsUnselected); a declaration's row is a broken contract.
     private void PrepareOriginRows()
     {
         if (this.originRowsVersion == this.storageVersion)
@@ -174,7 +175,7 @@ public sealed partial class Binding
         foreach (var obligation in this.obligationsView)
         {
             if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Deadline: BindingDeadline.BodyOrigins } ||
-                obligation is not { Longer: { } longer, Shorter: { } shorter })
+                obligation is not { Longer: { } longer, Shorter: { } shorter } || this.IsUnselected(obligation.Use))
             {
                 continue;
             }

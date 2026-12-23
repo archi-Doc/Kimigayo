@@ -9,9 +9,10 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 4.7.1: receiver[key] on a user Type resolves through its Indexable<Key> conformance to a synthesized call of
-    // index, and of indexUniq for updates and exclusive borrows. The synthesized calls are ordinary method calls of the
-    // conforming Type's implementations, so receiver acquisition, key adaptation, reference results and generic instantiation
-    // follow the ordinary rules; the index expression designates the referent of the reference the selected call returns (LentElement).
+    // index, and of indexUniq for updates and exclusive borrows. The synthesized calls are calls of the conformance's own
+    // implementations, so receiver acquisition, key adaptation, reference results and generic instantiation follow the ordinary rules;
+    // the index expression designates the referent of the reference the selected call returns, at the conformance's Element
+    // (ConformanceBinding; the requirement's own result for an abstract Self).
     private readonly IndexerCallRows indexerCalls;
 
     // The UniqIndexable side of each user or view index expression, the fact indexUniq's binding and SharedIndexNote read: whether
@@ -50,6 +51,20 @@ public sealed partial class Binding
         return key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null ? null : HirTables.TypeOf(key);
     }
 
+    // An index expression's pinned call, the kept one while it is this producer's (a pin whose receiver is the current receiver) and names
+    // the current key: an edit may replace either.
+    private static InvocationKoto IndexCall(IndexKoto source, InvocationKoto? kept)
+    {
+        if (kept is not null && ReferenceEquals(HirTables.CallStorage(kept)?.Pin?.Receiver, source.Left) && ReferenceEquals(kept.ArgumentNodes[0], source.Right))
+        {
+            return kept;
+        }
+
+        var call = new InvocationKoto(source, [source.Right]);
+        HirTables.WriteCallStorage(call, new());
+        return call;
+    }
+
     // SPEC 4.7.1: the element a selected index or indexUniq call lends, the referent of the reference its plan returns; the index
     // expression designates it, whatever the call node itself is typed.
     private BoundType? LentElement(InvocationKoto? call)
@@ -71,12 +86,13 @@ public sealed partial class Binding
             return false;
         }
 
-        bool exclusiveAvailable;
+        var exclusive = this.Library.UniqIndexable; // UniqIndexable, then the reference of it that this index selects.
+        BoundConformance? conformance = null; // The selected Indexable conformance, and its UniqIndexable one; none for an abstract Self.
         BoundConformance? uniq = null;
         BoundType? key = null;
         if (core.Symbol is { Declaration: StructKoto or EnumKoto })
         {
-            var conformance = this.SelectConformance(core, indexable, scope, source, out var candidates);
+            conformance = this.SelectConformance(core, indexable, scope, source, out var candidates);
             if (conformance is null)
             {
                 if (candidates == 0)
@@ -90,7 +106,8 @@ public sealed partial class Binding
                 QuerySite site = source.Right;
                 var reference = this.KeyReference(indexable, source.Right, scope);
                 var byKey = 0;
-                if (reference is null || this.SelectConformance(core, indexable, reference, scope, site, out byKey) is null)
+                conformance = reference is null ? null : this.SelectConformance(core, indexable, reference, scope, site, out byKey);
+                if (conformance is null)
                 {
                     // Several by the key are the members its record names. None, and a key without a reference, keep the fact-less
                     // record until PLAN G1252 chooses one record for every index no conformance fits and fits a literal key per conformance.
@@ -100,34 +117,50 @@ public sealed partial class Binding
                     return true;
                 }
 
-                if (this.Library.UniqIndexable is { } uniqByKey && this.KeyReference(uniqByKey, source.Right, scope) is { } uniqReference)
+                if (exclusive is not null && this.KeyReference(exclusive, source.Right, scope) is { } uniqReference)
                 {
-                    uniq = this.SelectConformance(core, uniqByKey, uniqReference, scope, site, out var uniqMembers);
+                    uniq = this.SelectConformance(core, exclusive, uniqReference, scope, site, out var uniqMembers);
                     key = uniqMembers == 0 ? uniqReference : null;
                 }
             }
             else
             {
-                uniq = this.Library.UniqIndexable is { } uniqIndexable ? this.SelectConformance(core, uniqIndexable, scope, source, out _) : null;
+                uniq = exclusive is null ? null : this.SelectConformance(core, exclusive, scope, source, out _);
             }
-
-            exclusiveAvailable = this.ConformsHere(core, uniq, scope, source);
         }
-        else if (core.IsAbstractType && this.PremiseRefines(core, indexable, scope))
+        else if (!core.IsAbstractType || !this.PremiseRefines(core, indexable, scope))
         {
             // SPEC 4.7.1, 8.4, 8.3.2: an abstract Type (SPEC 8.2.3: a Type parameter, a pair target, a Contract's Self or an unresolved
             // projection) indexes through its Indexable premise; the synthesized call resolves to the requirement, and the instance
             // supplies the conforming Type's implementation.
-            exclusiveAvailable = this.Library.UniqIndexable is { } uniqIndexable && this.PremiseRefines(core, uniqIndexable, scope);
-        }
-        else
-        {
             return false;
         }
 
+        var shared = this.BindIndexerCall(source, scope, core, indexable, conformance, false);
+        if (conformance is not null)
+        {
+            exclusive = uniq?.Contract;
+        }
+        else if (exclusive is not null)
+        {
+            // SPEC 4.7.1 step 3: indexUniq is "of the same conformance", the one that the key fits among the references that the premises
+            // supply. No other one lends the element that index is typed by (PLAN G3032).
+            exclusive = shared is not null && this.CallOf(shared)?.Rests is (_, { Type.Components: [var selected] })
+                ? this.BoundContractReference(this.types.Rebuild(this.SelfType(exclusive), [selected], null, [])) : null;
+        }
+
+        var exclusiveAvailable = this.ConformsHere(core, exclusive, scope, source);
         this.uniqIndexing[source] = new(exclusiveAvailable, uniq, key);
-        var shared = this.BindIndexerCall(source, scope, false);
-        if (this.LentElement(shared) is not { } element)
+        var element = this.LentElement(shared);
+        if (element is not null && conformance is not null)
+        {
+            // SPEC 4.7.1: the element's stored Type is Element. The implementation's own result may be finer, and what index lends as `during
+            // static` indexUniq may lend as `during a`, so no use reads it: the calls agree on Element alone (PLAN G3032).
+            element = this.ConformanceBinding(conformance, core, scope, source, out var path) ?? this.CompleteDependent(source, path.Use);
+            this.OweStatement(shared!, element, scope); // For indexUniq too: it is of the same conformance (step 3).
+        }
+
+        if (element is null)
         {
             result = Complete(source, null);
             return true;
@@ -137,7 +170,7 @@ public sealed partial class Binding
         // the receiver can be exclusively acquired; a use that needs it through another path is diagnosed by that path.
         if (exclusiveAvailable && this.ExclusivelyAcquirable(source.Left))
         {
-            this.BindIndexerCall(source, scope, true);
+            this.BindIndexerCall(source, scope, core, exclusive!, uniq, true);
         }
 
         result = Complete(source, element);
@@ -201,26 +234,45 @@ public sealed partial class Binding
 
     // SPEC 8.3.3: a registered conformance supplies its requirements to this instance only when its conditions hold here;
     // a refuted or unproven condition supplies nothing, and the Type stays usable through its other conformances.
-    private bool ConformsHere(BoundType type, BoundConformance? conformance, BindingScope scope, QuerySite site)
-        => conformance is not null && this.ProveConformance(type, conformance.Contract, scope, site) == ConstraintProof.Proven;
+    private bool ConformsHere(BoundType type, BindingSymbol? contract, BindingScope scope, QuerySite site)
+        => contract is not null && this.ProveConformance(type, contract, scope, site) == ConstraintProof.Proven;
 
-    private InvocationKoto? BindIndexerCall(IndexKoto source, BindingScope scope, bool exclusive)
+    // SPEC 4.7.1 step 3, 8.6.1: whether `use` is the indexUniq call of an index whose use selected index in every case: it runs nothing, so
+    // what it would owe is no requirement of the body. The HIR publisher writes the selection before any body's rows are read. index's own
+    // call owes in each selection, since the element's Type is its conformance's.
+    private bool IsUnselected(Koto use)
+        => use is InvocationKoto { Parent: IndexKoto index } && HirTables.Selection(index) == 0 && this.indexerCalls.TryGetValue((index, true), out var call) && ReferenceEquals(call, use);
+
+    // SPEC 4.7.1 step 3: the call of `contract`'s own requirement (index, or indexUniq when exclusive) that the selected conformance
+    // supplies, pinned (DECISIONS R7-M210). A concrete Self calls the member its conformance maps the requirement to (ConformanceMember)
+    // and rests on that conformance (CallTarget.Rests), so an overload that implements nothing takes no part (PLAN G3032). An abstract Self,
+    // with no `conformance` but its premises, calls index under each reference of `contract` that they supply, one of which the key fits,
+    // and indexUniq under the one bound reference that `contract` then is.
+    private InvocationKoto? BindIndexerCall(IndexKoto source, BindingScope scope, BoundType core, BindingSymbol contract, BoundConformance? conformance, bool exclusive)
     {
-        // A cached call is reused only while it is this producer's and names the current receiver and key; an edit may replace any. A
-        // view's element call in the same row is pinned (BindViewCall), and its pin, not its callee, says so (DECISIONS R7-M210).
-        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || HirTables.CallStorage(call)?.Pin is not null ||
-            !ReferenceEquals(call.ArgumentNodes[0], source.Right) || !ReferenceEquals(((MemberAccessKoto)call.Method!).Left, source.Left))
+        var call = IndexCall(source, this.indexerCalls.TryGetValue((source, exclusive), out var kept) ? kept : null);
+        this.indexerCalls[(source, exclusive)] = call;
+        this.ResetSynthetic(call); // A synthesized node is outside the tree that each Bind resets.
+        var plan = HirTables.CallStorage(call)!;
+        var requirement = contract.Contract!.OwnRequirement()!;
+        if (conformance is null)
         {
-            var callee = new MemberAccessKoto(source, source.Left, new IdentifierNameKoto(source, exclusive ? "indexUniq" : "index"));
-            call = new InvocationKoto(source, callee, [source.Right]);
-            this.indexerCalls[(source, exclusive)] = call;
+            var group = plan.Pin?.Requirements ?? new();
+            group.Begin(core);
+            this.GatherRequirements(group, source, scope, core, requirement.Name, contract);
+            plan.Pin = new(requirement, null, source.Left, Unrestricted: true, [], group);
         }
         else
         {
-            // A synthesized node is outside the tree that each Bind resets.
-            this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method!);
-            this.ResetSynthetic(((MemberAccessKoto)call.Method!).Right);
+            var (member, declaringType, basePath, _, _, _) = this.ConformanceMember(conformance, requirement, core, scope, source, out var path);
+            if (member is null)
+            {
+                this.CompleteDependent(source, path.Use); // The conformance's own record (SPEC 23.1.2).
+                return null;
+            }
+
+            var reference = this.BoundContractReference(this.ConformanceInstance(conformance.Contract.Type!, core)!);
+            plan.Pin = new(member, declaringType, source.Left, Unrestricted: true, [], null) { BasePath = basePath, Rests = (core, reference) };
         }
 
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call
@@ -238,6 +290,31 @@ public sealed partial class Binding
 
         // Like every synthesized call, its own failure is a published fact that the index expression rests on.
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;
+    }
+
+    // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves the element that a conformance states for a call of its
+    // requirement, `index(self: ref/Self, key: ref/Key) -> ref/Element during self`, and the call here is the member's, whose own signature
+    // may ask less. So the index owes what the requirement's signature at this Self asks of these arguments: the key's fit into `ref/Key`,
+    // whatever the form of its operation, and Key and Element well formed. The receiver is the member's own `ref/Self`, and the premises
+    // are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.
+    // Temporary, until PLAN G2242's second commit: the last two, once a conformance publishes the conditions of a specification that stands
+    // in a `when` block or in a Contract.
+    private void OweStatement(InvocationKoto call, BoundType? element, BindingScope scope)
+    {
+        var (plan, argument) = (this.CallOf(call)!, call.Arguments[0]);
+        var key = this.ContractType(plan.Rests!.Value.Contract.Type!.Components[0], scope);
+        var supplied = plan.ArgumentOperations[0].AdaptedType ?? plan.ArgumentOperations[0].ParameterType!; // A key that takes its position's Type has the member's parameter Type.
+        var parameter = this.types.Reference(SemanticsKind.Ref, key, supplied.Origin);
+        if (!this.FitsValueAt(supplied, parameter, argument, out var failure))
+        {
+            this.FailMismatch(argument, argument, supplied, parameter, failure);
+        }
+
+        this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null);
+        if (element is not null)
+        {
+            this.RequireInputPremises(call, element, default, element, null, Contribution.Signature, null);
+        }
     }
 
     // A user or view index expression's UniqIndexable fact (uniqIndexing).

@@ -281,7 +281,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var proof = this.ProveConformance(self, candidate, scope, use);
+            var proof = this.ProveConformance(self, candidate, scope, QuerySite.Owing(use, use));
             if (proof == ConstraintProof.Error)
             {
                 this.Fail(use, BindingFailure.InvalidConstraint);

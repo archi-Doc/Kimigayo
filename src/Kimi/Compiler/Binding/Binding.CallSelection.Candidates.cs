@@ -557,7 +557,7 @@ public sealed partial class Binding
             }
 
             var receiverSlot = receiver is null ? -1 : HirTables.Symbol(function)!.ReceiverIndex;
-            var receiverPath = receiver is not null && name is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
+            var receiverPath = solution.ReceiverPath;
             if (receiver is not null && (receiverSlot < 0 || HirTables.TypeOf(receiver) is not { } receiverType ||
                 (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
                 !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))))
@@ -984,7 +984,7 @@ public sealed partial class Binding
             row.ConstraintFailure = proof == ConstraintProof.Unknown && failure is { } clause ? clause with { Proof = proof } : null;
 
             if (waitingCallables && proof == ConstraintProof.Unknown &&
-                this.ResolvedClauseUnknown(function.TypeConstraints, solution.Substitution(frame.Types[..CallSlotCount(function)]), scope, call))
+                this.ResolvedClauseUnknown(function.TypeConstraints, solution.Substitution(frame.Types[..CallSlotCount(function)]), scope, solution.Site))
             {
                 // SPEC 10.5, 8.3: a Constraint that no waiting argument leaves open, such as a Callable clause on an F that an independent
                 // argument binds, waits on nothing; Unknown proves neither applicability nor negation, so another candidate is never
