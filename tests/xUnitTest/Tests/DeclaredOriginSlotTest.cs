@@ -157,7 +157,7 @@ public class DeclaredOriginSlotTest
         Assert.True(invalid);
     }
 
-    // SPEC 15.2.3, 15.4.2, 15.4.3 rule 3 (the owner's O-724): `static` binds a slot, written, omitted or by an equality, whatever its Type
+    // SPEC 15.2.3, 15.4.2, 15.4.3 rule 4 (the owner's O-724): `static` binds a slot, written, omitted or by an equality, whatever its Type
     // stores behind it, also in some Semantics case only (Holder, Whole) or through an owning iterator (Keep2); a value fits such a slot
     // as it fits any other, so an exclusive borrow of a finite Origin never does.
     [Theory]

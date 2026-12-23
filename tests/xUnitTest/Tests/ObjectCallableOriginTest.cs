@@ -9,7 +9,7 @@ namespace XunitTest;
 
 public class ObjectCallableOriginTest
 {
-    // Program's `apply(identity, n@mode)` borrows the Function Item temporary `identity` for `f: ref/F`, and SPEC 15.4.3 (1) binds the
+    // Program's `apply(identity, n@mode)` borrows the Function Item temporary `identity` for `f: ref/F`, and SPEC 15.4.3 (2) binds the
     // result to `f` as well; but the result can hold neither `f`'s value nor a borrow formed through it (F's handed signature builds it
     // from `value`, and `identity`'s item has no parts), so it keeps only `f`'s Content (SPEC 15.6.4 as the owner's 「SPEC 15.6.4 の読み
     // (iii) と (β)」 reads it, DECISIONS R4-M154) and the later use of `direct` keeps no Loan on the temporary SPEC 3.6 ends: valid, as

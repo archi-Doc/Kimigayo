@@ -240,7 +240,7 @@ public partial class OriginProofScalingTest
             }
         }
 
-        // B1 (design §3.2; SPEC 15.4.3 rule 3, 15.4.4, R7-O2 O2-F): a default completed between two reads. MirBorrowsTest's vb1v, valid: b's
+        // B1 (design §3.2; SPEC 15.4.3 rule 4, 15.4.4, R7-O2 O2-F): a default completed between two reads. MirBorrowsTest's vb1v, valid: b's
         // region holds c's result, whose header default Final proves and completes as `static`. The reads at Final with the completion undone
         // (completedDefaults 0, as before the proof: rows are written there) differ from a fresh compilation's, and once it is restored (the
         // table's key moves) equal them, so no row filled before the proof is read after it.

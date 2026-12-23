@@ -54,7 +54,7 @@ public class DynamicArrayBorrowTest
 
     // SPEC 4.8.4, 15.6.3, 22.2 (R8-A1d): a view keeps the Loan its function's `during a` states, also over an empty Array or `[0 of E]`, where no
     // element backs it, reborrowed, in a generic body and through an owning iterator; each program labelled from SPEC. A function returning
-    // a view with no direct borrowed input omits its slot, which defaults to `static` (SPEC 15.4.3 rule 3, shared and exclusive views
+    // a view with no direct borrowed input omits its slot, which defaults to `static` (SPEC 15.4.3 rule 4, shared and exclusive views
     // alike), so a local's view fails at the `return`.
     [Theory]
     [InlineData("public func main()\n    var a: Array<i32> = []\n    var v = a.sliceUniq()\n    a.append(1)\n    Console.writeLine(\"\\(v.length)\")\n", "ComparisonLoanConflict_Kd")]
