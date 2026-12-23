@@ -2488,8 +2488,9 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6 Holders (raw C plan A3a, design §1.4; M raw-c rulings 23 O1, 60 item 2 and 77): what a call's W writes into a holder (an
     // exclusive Loan of it the call takes: MirBorrows.Calls' Deliver, route 1) carries Φ_N, which a value read from the holder carries
-    // on, so a write through a reference read from it reaches E where it names no direct Loan. guard2 and guard3 are I: a callee or a
-    // stored handle may write `.Some(s@uniq)` into o where A5 reads no store, and s is used after y = 2; they keep 14:5. A body's own
+    // on, so a write through a reference read from it reaches E where it names no direct Loan. By rule R (SPEC 15.6.4, "Without a
+    // relation, nothing is passed"; DECISIONS Q34) guard2 is valid: neither keepO nor fill relates o's Origins to s's, though a body could
+    // write `.Some(s@uniq)` into o; guard3 is I (14:5): setSome's `a` makes them equal, and s is used after y = 2. A body's own
     // store into an exposed holder carries no Φ_N from A3a (Flow's union went, ruling 77), so noneWrite2 (o is `.None`: a dead arm) and
     // scalarCarry2 (t.1 is `.None`) are valid and accepted (V, FIRST A3a; their records were false errors); noneWriteSome and noneCall
     // stay accepted.
@@ -2498,7 +2499,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("noneWriteSome", "")]
     [InlineData("noneCall", "")]
     [InlineData("scalarCarry2", "")]
-    [InlineData("guard2", "14:5")]
+    [InlineData("guard2", "")]
     [InlineData("guard3", "14:5")]
     public void AHolderACallMayWriteCarriesPhiN(string form, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawPointerForms[form])}]");

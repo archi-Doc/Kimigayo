@@ -1048,18 +1048,15 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), form).Select(static x => $"{x.Line} {x.Code}"));
     }
 
-    // Site 5, an erased destruction of an abstract part (SPEC 16.3.3, T not proven Copy), keeps route 1 (15.6.4 item 1: it may write the
-    // holders the whole holder's exclusive Loans name, with a borrow formed through self) and item 2 (it stores the part's Loans, the
-    // holder's (15.6 Holders), in storage the body does not own that it reaches from a parameter, where a value stored there may be used
-    // after every point, 15.6). Every record is I (the Middle's raw C rulings 47 item 3, 48 and 50), and each storage end is an independent
-    // failure (23.1.2); `z = 5` ends z's Loan (15.6.3), so no `var z` record. site5ParamCopyOk (a Copy T has no drop) and
-    // site5ParamSplitOk (z's Loan is held by r, not by x) are V: a unit that stops item 2 at an erased destruction accepts site5ParamBad,
-    // and one that stores every live Loan rejects site5ParamSplitOk. Raw C A4 and A3a must not move any cell.
+    // Site 5, an erased destruction of an abstract part (SPEC 16.3.3, T not proven Copy). By rule R (SPEC 15.6.4, "A destruction asks for no
+    // relation but the well-formedness of the `Self` of each `drop` that it runs"; DECISIONS Q34, which replaces the raw C rulings 47 item 3,
+    // 48 and 50) it passes no Loan of one part to another's Origin, so what h, x's later value or a parameter's referent holds keeps nothing
+    // of the old x: only site5BHolderDiag's `z = 5` conflicts, whose z x.2 borrows and `consume(x@move)` uses.
     [Theory]
-    [InlineData("site5GuardBBad", "5:5; 7:5; 8:5; 11:5; 12:13")]
-    [InlineData("site5GuardBOk", "5:5; 7:5; 8:5; 11:13; 12:5")]
-    [InlineData("site5BHolderDiag", "5:5; 7:5")]
-    [InlineData("site5ParamBad", "5:5")]
+    [InlineData("site5GuardBBad", "")]
+    [InlineData("site5GuardBOk", "")]
+    [InlineData("site5BHolderDiag", "7:5")]
+    [InlineData("site5ParamBad", "")]
     [InlineData("site5ParamCopyOk", "")]
     [InlineData("site5ParamSplitOk", "")]
     public void AnErasedDestructionStoresItsPartsLoansWhereAParameterReaches(string form, string expected)

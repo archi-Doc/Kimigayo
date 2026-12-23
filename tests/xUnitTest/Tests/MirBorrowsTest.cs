@@ -3555,12 +3555,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 4.8.2 (A3 E6, ret): a Slice handle is a borrow, so a call retaining it by its own Origin also carries what a read through it
-    // reaches, and one retaining only its elements' Origins (toArray) keeps their Loans but not the handle's (SliceToArrayTest's References);
-    // a view of a view keeps the outer view's own Loan beside its elements' (P4, Milestone27:100–101).
+    // reaches, and one retaining only its elements' Origins (toArray) keeps their Loans but not the handle's (SliceToArrayTest's References),
+    // also through a view of a view (m27): retained's Type names the elements' Origin alone (rule R, SPEC 15.6, "A value carries the Loans in
+    // the Origins of its Type"; DECISIONS Q34).
     [Fact]
     public void ASliceHandleIsABorrowForRetention()
         => Assert.Equal(
-            ["elementsKept: number = 5", "m27: references = [copied@ref]"],
+            ["elementsKept: number = 5"],
             Problems("""
                 func copiedThenWritten()
                     var first = 4
