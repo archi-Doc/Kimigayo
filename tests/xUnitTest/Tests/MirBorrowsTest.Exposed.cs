@@ -4738,12 +4738,10 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
 
-    // H's coverage table (a5v-u6flow-design.md, section 1 and R1.2), each row labelled from SPEC 15.6 Holders and Loans (O-230 Q1 (a),
-    // O-364 (a): as written, a Scalar part's Copy included), 15.6.4 and 5.7 Calls; rows marked "with G935's rule R" are invalid and keep
-    // today's acceptance until Binding retains an Origin-free input's own value (PLAN G935). The tryErr, case and rvCase rows are the
-    // Case bound's (the owner's O-383 (b)): a value Moved or Copied out of a Case payload of a call's result, a payload of a payload
-    // included, directly or through a shared reference to the result, carries only the Loans the result can hold through that Case;
-    // a Field of the result or of a payload, and a value the body built, keep O-364 (a)'s rule.
+    // H's coverage table (a5v-u6flow-design.md, section 1 and R1.2), each row labelled from SPEC 15.6 Loans, 15.6.4 and 5.7
+    // Calls. By rule R (O-1120) a value, also a part of one, carries the Loans in the Origins of its own Type: a u64, an i32 or a Full, whose
+    // Types name none, carries none, whatever the holder it was read from carries. That decides the rows marked "by rule R", which O-364 (a)
+    // refused, and gives the results of the bounds that the other rows cite (O-383 (b)'s Case bound, O-437 (b)'s referent bound).
     [Theory]
     [InlineData("cpyOutBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("cpyOutOk", "")] // V
@@ -4793,9 +4791,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("rvCompRawBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("rvCompTupBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("rvCompRawOk", "")] // V
-    [InlineData("rvTupPartSafeBad", "rvTupPartSafeBad: a = 2")] // I (15.6 Holders' Copy sentence as written, O-364 (a)): a Scalar part of a Loan-holding Tuple copied, the owner written, the Copy used
+    [InlineData("rvTupPartSafeBad", "")] // V by rule R (15.6: n, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("rvTupPartSafeOk", "")] // V
-    [InlineData("rvFieldSafeBad", "rvFieldSafeBad: a = 2")] // I (O-364 (a)): the same with a struct Field
+    [InlineData("rvFieldSafeBad", "")] // V by rule R (15.6: n, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("rvFieldSafeOk", "")] // V
     [InlineData("rvReborrowRetBad", "")] // V by the owner's O-437 (b) (I under O-364 (a), its name's label): a Scalar read through keep's reference result carries only what KI can hold, nothing, though the reference was reborrowed through another holder
     [InlineData("rvReborrowUseBad", "")] // V by O-437 (b): the same used after x.v = 5
@@ -4806,59 +4804,58 @@ public sealed partial class MirBorrowsTest
     [InlineData("viewRet", "")] // V by O-437 (b): the element of a local array's view, returned past the array's end
     [InlineData("viewWrite", "")] // V by O-437 (b): the element Copy, used after a write of the array
     [InlineData("viewWriteOk", "")] // V
-    [InlineData("viewRefUseBad", "viewRefUseBad: a[1]; viewRefUseBad: a[1] = 5; viewRefUseBad: var a: Array<i32> = [1, 2]")] // I (15.6.4, 15.6): the reference itself retains the view's borrow and is used after the write; `v[0]@ref` is a Borrow the body forms through index's reference (4.7.1), so the i32 read through it keeps O-364 (a) and is returned past a's end
+    [InlineData("viewRefUseBad", "viewRefUseBad: a[1]; viewRefUseBad: a[1] = 5")] // I (15.6, 15.6.3): r carries a's Loan and is used after the write; the i32 that is returned carries none, so nothing at a's end (a third record by O-364 (a) until rule R)
     [InlineData("sliceRet", "")] // V (4.7.1: a Slice element retains s.source's shared Loan, whose reach a carries nothing)
     [InlineData("sliceWrite", "")] // V
     [InlineData("elemRefBad", "elemRefBad: x = 2")] // I (4.7.1, O-437 (b)): an element that stores a reference keeps its Loan, its Type holding one
     [InlineData("refGetBad", "")] // V by O-437 (b) (I under O-364 (a), its name's label): a getter's reference result into a Loan-holding struct; the i32 read through it carries nothing
-    [InlineData("refReadBad", "refReadBad: a = 2")] // I (O-364 (a), kept by O-437 (b)): the same read through a reference the body forms
+    [InlineData("refReadBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("viewRefCopy", "")] // V by O-437 (b): index's reference result kept in a local, then read through
-    [InlineData("viewRefReborrowBad", "viewRefReborrowBad: var a: Array<i32> = [1, 2]")] // I by O-437 (b) as written: q, a reference the body forms through r, keeps O-364 (a) (it reaches v, which carries the uniq Loan on a)
+    [InlineData("viewRefReborrowBad", "")] // V by rule R (15.6: the i32 read through q, carries by its own Type, which names no Origin); by O-364 (a) `var a: Array<i32> = [1, 2]` until then
     [InlineData("dictPayload", "")] // V: tryGet's Option payload reference; d carries no Loan, so V under O-364 (a) too
     [InlineData("optPayloadGet", "")] // V by O-437 (b) where an Option payload of a call's result is the call's reference (I under O-364 (a))
     [InlineData("tupPartGet", "")] // V by O-437 (b): r is the call's reference as a part of its result, a Tuple element, as optPayloadGet's Case payload
-    [InlineData("tupMixedBad", "tupMixedBad: a = 2")] // I (O-364 (a)): on the path through the `if`, r is `s.n@ref`, a reference the body forms, so t holds a value no call returned
+    [InlineData("tupMixedBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("fieldPartGet", "")] // V by O-437 (b): a reference Field of the call's result, held whole in q
     [InlineData("wrapGet", "")] // V by O-437 (b): `w.r` is a reference the call returned as a part of its result, held whole in w and read in place
     [InlineData("wrapDirect", "")] // V by O-437 (b): the same without a local, `s.wrap().r@follow`
-    [InlineData("wrapMixedBad", "wrapMixedBad: a = 2")] // I (O-364 (a)): on the path through the `if`, w.r is `s.n@ref`, a reference the body forms, so w holds a value no call returned
-    [InlineData("wrapHopBad", "wrapHopBad: a = 2")] // I (O-437 (b): a reference the body forms keeps O-364 (a)): q reborrows w.r
+    [InlineData("wrapMixedBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
+    [InlineData("wrapHopBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     // The referent bound at a conformance index's element (MV1, PLAN G1694): an index expression reads the referent of the reference
     // `index` returns, the call's own result read directly (SPEC 4.7.1), so an element of a Type that holds no Loan carries none of the
     // Loans of what that reference reaches (15.6's bound and its `v[0]` example). The start covers any root: an Array or view element of
     // a Loan-free Type that a Loan-carrying holder holds, a plain local's (mvHolderElem) as well as one through a stored view or Reborrow.
-    // An element whose Type holds a Loan, a part of it included, and a Borrow the body forms of the element keep O-364 (a); a fixed
-    // array's element is a built-in projection (4.7.1), not a call's referent. Fail-before: each V row and the record lists of
+    // An element whose Type names an Origin keeps its Loans (mvRefElemsBad). Fail-before: each V row and the record lists of
     // mvViewExclBad, mvViewThreeExclBad, mvMixedViewBad and mvDefaultArgExclBad.
     [InlineData("mvViewTwo", "")] // V (4.7.1, 15.6's bound): `s[0]` of a view stored through two `uniq` layers carries nothing
     [InlineData("mvReborrowElem", "")] // V (4.7.1, 15.6's bound): `a[0]` of a stored Reborrow, met before the Reborrow's Deref
     [InlineData("mvViewExcl", "")] // V: s is not used after the exclusive element borrow
     [InlineData("mvViewExclBad", "mvViewExclBad: (rr@follow)[2]@uniq")] // I (4.8.4, 15.6.2): the exclusive element borrow while s, which Loans the whole Array, is used after it; x carries nothing
     [InlineData("mvArrayWrite", "")] // V (4.7.1, 15.6's bound): x carries nothing, so the Array's write meets no live Loan
-    [InlineData("mvElemRefBad", "mvElemRefBad: values[1]; mvElemRefBad: values[1] = 5; mvElemRefBad: values[1]; mvElemRefBad: x + values[1]")] // I (15.6, O-364 (a)): q is a Borrow the body forms through index's reference, so x carries r's uniq Loan on values
+    [InlineData("mvElemRefBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `values[1]; values[1] = 5; values[1]; x + values[1]` until then
     [InlineData("mvViewThree", "")] // V (4.7.1, 15.6's bound): a view through three layers, returned past values' end
     [InlineData("mvViewThreeExclBad", "mvViewThreeExclBad: (rrr@follow@follow)[2]@uniq")] // I (4.8.4, 15.6.2): mvViewExclBad through three layers
     [InlineData("mvPathDirect", "")] // V (15.6): the direct path reads through r's value, which reaches v alone
-    [InlineData("mvReborrowRetBad", "mvReborrowRetBad: var v: i32 = 1")] // I by SPEC 15.6 as written (the owner's O-619 (a)): a, a Reborrow the body forms, reaches r, which carries the uniq Loan on v
-    [InlineData("mvReborrowUseBad", "mvReborrowUseBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same used after v = 5
-    [InlineData("mvReborrowThreeBad", "mvReborrowThreeBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same through three layers
+    [InlineData("mvReborrowRetBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `var v: i32 = 1` until then
+    [InlineData("mvReborrowUseBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `v = 5` until then
+    [InlineData("mvReborrowThreeBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `v = 5` until then
     [InlineData("mvFieldArray", "")] // V (4.7.1, 15.6's bound): an `Array<i32>` Field's element beside a reference Field
-    [InlineData("mvFieldFixedBad", "mvFieldFixedBad: v = 5")] // I (4.7.1: a fixed array's element is a built-in projection, no call): x carries w's shared Loan on v
+    [InlineData("mvFieldFixedBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `v = 5` until then
     [InlineData("mvRefElemsBad", "mvRefElemsBad: v = 5")] // I (15.6): an `Array<ref/i32>` element keeps its Loan, its Type holding one
     [InlineData("mvMixedView", "")] // V (4.7.1, 15.6's bound): a view through a shared layer over an exclusive one
     [InlineData("mvMixedViewBad", "mvMixedViewBad: r[2] = 7")] // I (4.8.4): a write through r while s, which Loans the whole Array, is used after it
     [InlineData("mvParamWrite", "")] // V (4.7.1, 15.6's bound): the write through the parameter meets no live Loan
-    [InlineData("mvParamElemRefBad", "mvParamElemRefBad: values[1]; mvParamElemRefBad: values[1] = 5")] // I (15.6, O-364 (a)): mvElemRefBad's Borrow over a parameter's referent
+    [InlineData("mvParamElemRefBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `values[1]; values[1] = 5` until then
     [InlineData("mvClosure", "")] // V (4.7.1, 15.6's bound) in a Closure's body
-    [InlineData("mvClosureElemRefBad", ": var values: Array<i32> = [1, 2, 3]")] // I (15.6, O-364 (a)): mvElemRefBad's Borrow in a Closure's body
+    [InlineData("mvClosureElemRefBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `var values: Array<i32> = [1, 2, 3]` until then
     [InlineData("mvAccessor", "")] // V (4.7.1, 15.6's bound): `a[0]` of a Reborrow of an accessor's result
-    [InlineData("mvAccessorElemRefBad", "mvAccessorElemRefBad: var b = B.init()")] // I (15.6, O-364 (a)): a Borrow the body forms of the accessor result's element
+    [InlineData("mvAccessorElemRefBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `var b = B.init()` until then
     [InlineData("mvDefaultArg", "")] // V (7.2.3, 4.7.1, 15.6's bound): the default `s[0]` evaluated at the call
     [InlineData("mvDefaultArgExclBad", "mvDefaultArgExclBad: (rr@follow)[2]@uniq")] // I (15.6.2): the exclusive element borrow through rr while a is used after it
     [InlineData("mvHolderElem", "")] // V (4.7.1, 15.6's bound): `ws[0].a[1]` of a plain local, the inner `index`'s referent an `i32` read directly
-    [InlineData("mvHolderFieldBad", "mvHolderFieldBad: v = 5")] // I (O-364 (a)): `ws[0].n`, the element W holds a Loan, so its Field carries ws's shared Loan on v
-    [InlineData("mvTupleElemPartBad", "mvTupleElemPartBad: v = 5")] // I (15.6): the element `(i32, ref/i32)` holds a Loan, so its Loan-free part `.0` keeps it; the start tests the element's Type, not the part's
-    [InlineData("mvFixedReborrowBad", "mvFixedReborrowBad: var values: [3 of i32] = [1, 2, 3]")] // I by SPEC 15.6 as written (the owner's O-619 (a); 4.7.1: a fixed array's element is a built-in projection): mvReborrowElem's fixed-array twin, x carries r's uniq Loan on values
+    [InlineData("mvHolderFieldBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `v = 5` until then
+    [InlineData("mvTupleElemPartBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `v = 5` until then
+    [InlineData("mvFixedReborrowBad", "")] // V by rule R (15.6: x, an i32, carries by its own Type, which names no Origin); by O-364 (a) `var values: [3 of i32] = [1, 2, 3]` until then
     [InlineData("rvDerefPlainOk", "")] // V, the control: r reaches x only, which carries nothing
     [InlineData("rvCopyUseBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("rvPutROk", "")] // V, a Scalar argument the builder spills into a temporary before a borrow argument; d is not used after
@@ -4873,70 +4870,69 @@ public sealed partial class MirBorrowsTest
     [InlineData("tryErrFreshOk", "")] // V, the control: a fresh Err is returned
     [InlineData("caseHoldsUseBad", "caseHoldsUseBad: a = 2")] // I, a Case whose payload Type holds the reference: e carries the result's Loan on a
     [InlineData("caseHoldsUseOk", "")] // V
-    [InlineData("casePartHoldsBad", "casePartHoldsBad: a = 2")] // I (O-364 (a) within the Case): a Scalar beside the reference in the payload, copied out of the binding
-    [InlineData("caseBuiltLocal", "caseBuiltLocal: var a: i32 = 0")] // I (O-364 (a); O-383 (b) bounds a call's result only): a value the body built, its Err payload returned past a's end
-    [InlineData("callFieldSafeBad", "callFieldSafeBad: a = 2")] // I (O-364 (a)): a struct Field of a call's result, which O-383 (b) does not bound
+    [InlineData("casePartHoldsBad", "")] // V by rule R (15.6: n, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
+    [InlineData("caseBuiltLocal", "")] // V by rule R (15.6: e, a Full, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
+    [InlineData("callFieldSafeBad", "")] // V by rule R (15.6: n, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("tryErrRefRead", "")] // V (O-383 (b); I before the Middle's reading of 2026-11-17): a Copy out of the payload through a shared reference to the result is bounded like a Move
     [InlineData("caseOwnValueBad", "")] // V by 15.6 :63 (`e` of `.Err(let e)` carries no Loan, and spare is raw: S1-h18), FIRST raw C A3a (fold r5, P-m); until then `var a` rested on the Err Case's own value
     [InlineData("rvCaseNestedTryOk", "")] // V (O-383 (b), a Case payload of a Case payload): through Ok then Err the result holds a Full; two `try`s
     [InlineData("rvCaseOptionOk", "")] // V (O-383 (b)): through Some then Err, a fallible iterator's `Option<Result<..>>`
     [InlineData("rvCaseNestedOk", "")] // V (O-383 (b)): the same by two nested matches
     [InlineData("rvCaseNestedHoldsBad", "rvCaseNestedHoldsBad: a = 2")] // I, the other side: through Ok then Err the result holds the reference on a
-    [InlineData("rvCaseNestedBuiltBad", "rvCaseNestedBuiltBad: var a: i32 = 0")] // I (O-364 (a)): the payload's binding also receives a value the body built, so it is no Case payload of a call's result only
-    [InlineData("rvCaseFieldResBad", "rvCaseFieldResBad: var a: i32 = 0")] // I (O-364 (a)'s Field rule before the Case): a Case payload of a Field of a call's result carries what the holder carries
-    [InlineData("rvCasePayloadFieldBad", "rvCasePayloadFieldBad: var a: i32 = 0")] // I (O-364 (a)): the same Field rule inside a payload, a Case payload of a Field of the Ok payload
+    [InlineData("rvCaseNestedBuiltBad", "")] // V by rule R (15.6: e, a Full, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
+    [InlineData("rvCaseFieldResBad", "")] // V by rule R (15.6: e, a Full, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
+    [InlineData("rvCasePayloadFieldBad", "")] // V by rule R (15.6: e, a Full, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
     [InlineData("rvCaseUniqOk", "")] // V (O-383 (b)): an exclusive borrow of the call's result passed to a call does not unbound it (15.6.4: touchR retains nothing)
     [InlineData("rvCaseRawOk", "")] // V (O-383 (b)): the result's address formed and never stored through (a store through it is the body's own, itRawStore, R4-M250)
     [InlineData("rvCaseRefCodeOk", "")] // V (O-383 (b)): a Copy out of the payload through the shared match Subject is bounded like a Move
-    [InlineData("rvCaseRefHoldsBad", "rvCaseRefHoldsBad: a = 2")] // I (O-364 (a) within the Case): through the shared Subject, a Scalar beside the reference in the payload
-    [InlineData("rvCaseRefBuiltBad", "rvCaseRefBuiltBad: var a: i32 = 0")] // I (O-364 (a)): the shared read of a value the body built is not bounded
+    [InlineData("rvCaseRefHoldsBad", "")] // V by rule R (15.6: n, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
+    [InlineData("rvCaseRefBuiltBad", "")] // V by rule R (15.6: the i32 read through code, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
     [InlineData("rvCaseAssignBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("rvCaseRefWriteBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("rvCaseLoopOk", "")] // V (O-383 (b)): two calls' results in one local
     [InlineData("rvCaseSharedOk", "")] // V (O-383 (b)): a shared borrow of the result writes nothing (5.2.1 condition 3)
-    [InlineData("rvMatchBuiltBad", "rvMatchBuiltBad: a = 2")] // I (O-364 (a)): a body-built Result's Copy-type Err payload copied out while its Ok Case may hold a shared Loan on a
+    [InlineData("rvMatchBuiltBad", "")] // V by rule R (15.6: n, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("rvGenCaseBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("rvCaseKeptOk", "")] // V (O-383 (b)): an exclusive reference to the call's result kept in a local and never stored through does not unbound it
     [InlineData("rvCasePairOk", "")] // V (O-383 (b)): an element of a Case payload Moved into a local is bounded as the result is
-    [InlineData("rvCasePairPartBad", "rvCasePairPartBad: a = 2")] // I (O-364 (a) within the Case): the Scalar beside the Result in the payload, whose Type holds the reference
+    [InlineData("rvCasePairPartBad", "")] // V by rule R (15.6: n, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("rvCaseRefNestedOk", "")] // V (O-383 (b)): a Copy out of a nested Case payload through shared references
-    [InlineData("rvCaseRefUniqSubjectBad", "rvCaseRefUniqSubjectBad: var a: i32 = 0")] // I (O-364 (a)): the payload read through an exclusive Subject, which the bound does not follow
-    [InlineData("rvCaseElementBad", "rvCaseElementBad: var a: i32 = 0")] // I (O-364 (a)'s rule for an element before the Case): a Case payload of an element of a Tuple result
+    [InlineData("rvCaseRefUniqSubjectBad", "")] // V by rule R (15.6: the i32 read through code, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
+    [InlineData("rvCaseElementBad", "")] // V by rule R (15.6: e, a Full, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
     [InlineData("rvCaseFieldOfFreeOk", "")] // V (O-383 (b)): a Field of a Case payload whose Type holds no Loan lies in it
     [InlineData("rvCaseRefTwiceOk", "")] // V (O-383 (b)): a Copy through a shared reference stored twice, which refers to a local that is no holder or to the Err payload of a call's result
-    [InlineData("rvCaseRefTwiceBuiltBad", "rvCaseRefTwiceBuiltBad: var a: i32 = 0")] // I (O-364 (a)): the same where the result is a value the body built, so one Place the reference refers to carries what its holder carries
+    [InlineData("rvCaseRefTwiceBuiltBad", "")] // V by rule R (15.6: the i32 read through p, carries by its own Type, which names no Origin); by O-364 (a) `var a: i32 = 0` until then
     [InlineData("rvCaseRefTwoOk", "")] // V (O-383 (b)): both Places the reference refers to are Err payloads of calls' results
     [InlineData("rvCaseRefCycleOk", "")] // V (O-383 (b)): the same Places through reference locals that Copy each other
-    [InlineData("rvCaseRefTwiceHolderBad", "rvCaseRefTwiceHolderBad: a = 2")] // I (O-364 (a)): one Place the reference refers to is a local that is a holder by value flow
+    [InlineData("rvCaseRefTwiceHolderBad", "")] // V by rule R (15.6: v, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("rvCaseRefCopyOk", "")] // V (O-383 (b)): a Copy of the payload's reference refers to what it refers to
     [InlineData("caseWriteR2Bad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("caseWriteR2Ok", "")] // V: e is not used after kk = 2
     [InlineData("caseWriteR2CleanOk", "")] // V: w is plain, so the u64 put may write carries nothing and res stays a call's result
     [InlineData("caseWriteR2ConstOk", "")] // V: a constant written
-    [InlineData("caseWriteR2FieldBad", "caseWriteR2FieldBad: kk = 2")] // I (O-364 (a): w, a Copy of a Field of s, carries kk's Loan); kk = 2 since C-370's landing (G935's rule R), as caseWriteR2Bad
+    [InlineData("caseWriteR2FieldBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `kk = 2` until then
     [InlineData("caseWriteR2KeptBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("caseWriteOtherOk", "")] // V: put writes into oth, not res; res's exclusive reference ro is never written through
     [InlineData("caseWriteOkCaseOk", "")] // V (O-383 (b)): put2 may store y only in the Ok Case, and a value of a Type that holds a Loan reaches no Loan-free payload
     [InlineData("caseWriteR2LenderOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("caseWriteR2LenderUseOk", "")] // V by O-383 (b), the cost the owner's O-383 (b) accepted (R4-M220 approximation (1); rwl is the body's store, R4-M250): put's write reaches only the Err payload, so e carries r's Loan and not a's; a = 2 with G935's rule R while the write mixed res
     [InlineData("caseWriteR2KeptUseOk", "")] // V: the same through a kept exclusive reference
-    [InlineData("caseWriteR2LaterBad", "caseWriteR2LaterBad: kk = 2")] // I (O-364 (a)); kk = 2 since C-370's landing (G935's rule R): the write slot keeps the value written, though w is overwritten after the call
+    [InlineData("caseWriteR2LaterBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `kk = 2` until then
     [InlineData("caseWriteR2ExposedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("caseWriteR2ExposedUseOk", "")] // V by O-383 (b), the cost the owner's O-383 (b) accepted (R4-M220 approximation (1)): the same with e used after a = 2; the lost argument's targets keep their bound
     [InlineData("caseWriteR2BindUseOk", "")] // V: e's address taken, so no store of Flowing reads the bounded payload; Mixing runs before the slots are numbered (MirBorrows.Holders' Holders), so res keeps its write slot (a = 2 with G935's rule R while Mixing ran after the slots were numbered)
     [InlineData("rvResPartBad", "")] // V by O-383 (b), the cost the owner's O-383 (b) accepted: a Loan-free Case payload is bounded by its Case's Type, though it may hold a Loan-free part of an argument whose Type holds a Loan (15.6.4); accepted on every build
-    [InlineData("rvResPartMixedBad", "rvResPartMixedBad: kk = 2")] // I (O-364 (a): the holder is also stored by the body, so no call's result only); kk = 2 since C-370's landing (G935's retention), the control of rvResPartBad
+    [InlineData("rvResPartMixedBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `kk = 2` until then
     [InlineData("rvResTupBad", "")] // V by O-383 (b), the same through a Tuple holding the reference and the u64 by value; accepted on every build
-    [InlineData("rvResTupMixedBad", "rvResTupMixedBad: kk = 2")] // I (O-364 (a)); kk = 2 since C-370's landing (G935's retention), the control of rvResTupBad
+    [InlineData("rvResTupMixedBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `kk = 2` until then
     [InlineData("rvwPartBad", "")] // V by O-383 (b) and R7, the same part reaching the Err payload through putS's write (an input whose Type holds a Loan is no write source); accepted on every build
-    [InlineData("rvwPartBuiltBad", "rvwPartBuiltBad: kk = 2")] // I (O-364 (a): res a value the body built); kk = 2 since C-370's landing (G935's retention), the control of rvwPartBad
+    [InlineData("rvwPartBuiltBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `kk = 2` until then
     // The same bound where the Loan reaches the payload as a value read through a borrowed input (15.6.4, 15.7.1: what a read through
     // the argument carries): the owner's O-383 (b) bounds a Case payload by its Case's Type, so a Loan-free Case payload carries no Loan
-    // whatever reached it (the Middle's decision on the repeated review's R1). Each beside its control, kk = 2 where the holder is no
-    // call's result only (O-364 (a)), on dev's own retention.
+    // whatever reached it (the Middle's decision on the repeated review's R1), as rule R does whoever built the holder.
     [InlineData("xchgFieldD", "")] // V by O-383 (b): e, s.n (which carries s's Loan on kk, O-364 (a)) through exchange's old contents, is used after kk = 2
     [InlineData("xchgFieldExpD", "")] // V by O-383 (b): the same with e's address taken; kk = 2 on the chain's base, where e is a holder by exposure
-    [InlineData("xchgFieldMixedBad", "xchgFieldMixedBad: kk = 2")] // I (O-364 (a): old also stored by the body), the control of xchgFieldD
+    [InlineData("xchgFieldMixedBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `kk = 2` until then
     [InlineData("xchgUserD", "")] // V by O-383 (b): xch's result names s, an Origin inside dst's referent Type, so it may hold what a read through dst carries (w, raw-written)
     [InlineData("xchgUserMixedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("cpyIntoD", "")] // V by O-383 (b) and R7: put2 may store what a read through src carries in res's Err payload (src's Type holds a Loan: no write source)
@@ -4968,11 +4964,11 @@ public sealed partial class MirBorrowsTest
     [InlineData("rw7", "")] // V (15.6 l. 547, completely replaced): res refilled by mk(b) after the store
     [InlineData("rw8", "")] // V (15.6 l. 548): the store through rt reaches only oth; res's exclusive reference ro is never written through
     [InlineData("rw9", "")] // V (O-383 (b)): a call's result stored through rr (the builder holds it in a temporary first); e comes from mk(b)'s Err payload
-    [InlineData("rwl", "rwl: a = 2")] // I (15.6 l. 547-548; R4-M250, a body's store, not approximation (1)'s call write): .Err(w) stored through rr; res still carries a's Loan
+    [InlineData("rwl", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("rwr", "")] // V (15.6 l. 548, 15.6.3): a reference stored through hh into h; n reads x's content, which carries no Loan
     [InlineData("rwry", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("rwryv", "")] // V: the same through a Loan-free z
-    [InlineData("itConstStore", "itConstStore: a = 2")] // I (15.6 l. 547; 548, "ends none"): a constant .Err(5) stored through rr; res still carries a's Loan, so e does
+    [InlineData("itConstStore", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("itRawStore", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("itRawCopy", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("itTupleRef", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
@@ -4988,34 +4984,34 @@ public sealed partial class MirBorrowsTest
     // read. Each V row rests on the owner's O-383 (b) (the Case bound) or O-437 (b) (the referent bound); labels from SPEC before any
     // run (artifacts/units/g1446 probes.txt and review-design-twins.txt).
     [InlineData("vLaterMixed", "")] // V (l. 548; O-383 (b)): the value written through rr is mk(b)'s result; res2's later value is never read
-    [InlineData("iLaterMixed", "iLaterMixed: a = 2; iLaterMixed: b = 2")] // I: on the second iteration res receives the body's .Err(w) (l. 548, 547)
+    [InlineData("iLaterMixed", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2; b = 2` until then
     [InlineData("vEarlierMixed", "")] // V (l. 547; O-383 (b)): res2 completely replaced by mk(b)'s result before the Move through rr
-    [InlineData("iEarlierMixed", "iEarlierMixed: a = 2")] // I: res receives the body's .Err(w) through rr (itConstStore's reason)
+    [InlineData("iEarlierMixed", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("vLaterMixedDirect", "")] // V (l. 547; O-383 (b)): res completely replaced by mk(b)'s result Moved whole
-    [InlineData("iLaterMixedDirect", "iLaterMixedDirect: a = 2; iLaterMixedDirect: b = 2")] // I: on the second iteration res holds the body's .Err(w); a and b by A5's holder-level join, counted (DECISIONS Q13)
+    [InlineData("iLaterMixedDirect", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2; b = 2` until then
     [InlineData("vRefillOk", "")] // V (l. 547; O-383 (b)): the body's .Err(w) completely replaced by mk(b)'s result
     [InlineData("iRefillBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("vLaterWholeOk", "")] // V (O-383 (b)): at the read res holds mk(a)'s result only; the body's store comes after it
     [InlineData("iEarlierWholeBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("wrapLaterPartOk", "")] // V (O-437 (b)): the referent bound at the read; the part store comes after it
-    [InlineData("wrapEarlierPartBad", "wrapEarlierPartBad: a = 2")] // I (l. 548): k reads through a reference the body formed (wrapMixedBad without its `if`)
+    [InlineData("wrapEarlierPartBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("vArgRefillOk", "")] // V (l. 547, SPEC 7; O-383 (b)): the argument's value Moved once, then completely replaced by mk(a)'s result
-    [InlineData("vBranchOtherPath", "vBranchOtherPath: a = 2")] // V (15.6's Case bound read per path, O-550 (a)): rejected, A5 joins the write slots before the bounds (PLAN G1508)
+    [InlineData("vBranchOtherPath", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("tPartWholeOk", "")] // V (15.6 Holders; O-437 (b)): the whole store replaces w after the part store
-    [InlineData("tWholePartBad", "tWholePartBad: a = 2")] // I: the part store after the refill; k reads through a reference the body formed
+    [InlineData("tWholePartBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("tPartRefillMoveOk", "")] // V (O-437 (b); the whole Move, O-383 (b)): v refilled by wrap before its Move into w
-    [InlineData("tPartMoveBad", "tPartMoveBad: a = 2")] // I: w receives v's value, whose r the body formed
+    [InlineData("tPartMoveBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("tCallPartRefillOk", "")] // V (O-437 (b)): the Call into a part, then a whole refill by wrap
-    [InlineData("tCallPartKeepsBad", "tCallPartKeepsBad: a = 2; tCallPartKeepsBad: b = 2")] // I (15.6.4): writing v.p ends none of v's Loans; errOf's Err payload keeps w's value; a and b counted (Q13)
+    [InlineData("tCallPartKeepsBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2; b = 2` until then
     [InlineData("tKeepsRefillOk", "")] // V (O-383 (b)): the KeepsSourced value completely replaced by mk(a)'s result before the read
     [InlineData("tKeepsBad", "")] // V by 15.6 :63 (errOf's Err payload keeps w's value, a raw pointer that carries no Loan: S1-h18), FIRST raw C A3a (fold r5, P-m); `b = 2` until then
     [InlineData("tThroughDirectRefillOk", "")] // V (l. 548; O-437 (b)): w2 refilled by wrap before it is stored through rw; w1 holds only wrap's results
-    [InlineData("tThroughDirectBad", "tThroughDirectBad: a = 2")] // I (l. 548): w1 receives w2's value, whose r the body formed
+    [InlineData("tThroughDirectBad", "")] // V by rule R (15.6: k, an i32, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
     [InlineData("tLoopScopeOk", "")] // V (l. 547; O-383 (b)): res2 completely replaced by mk(b)'s result before the back edge
-    [InlineData("tLoopScopeBad", "tLoopScopeBad: b = 2")] // I: the second iteration's res holds .Err(w); b by the loop head's join, counted (Q13)
+    [InlineData("tLoopScopeBad", "")] // V by rule R (15.6: out, a u64, carries by its own Type, which names no Origin); by O-364 (a) `b = 2` until then
     [InlineData("tWriteSourceMoveBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("tArgThroughBad", "tArgThroughBad: a = 2")] // I (O-383 (b) bounds the body's own calls' results): res holds the caller's value, stored through rr (V control: vArgRefillOk)
-    public void AValueReadFromAHolderCarriesItsLoansWhateverItsType(string form, string expected)
+    [InlineData("tArgThroughBad", "")] // V by rule R (15.6: e, a u64, carries by its own Type, which names no Origin); by O-364 (a) `a = 2` until then
+    public void AValueReadFromAHolderCarriesTheLoansOfItsOwnType(string form, string expected)
     {
         var c = MirBuildTest.Compile(ExposedShapes + FlowForms[form] + "\npublic func main() => ()\n");
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");

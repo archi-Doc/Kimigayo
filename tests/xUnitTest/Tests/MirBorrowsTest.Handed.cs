@@ -615,24 +615,21 @@ public sealed partial class MirBorrowsTest
     public void AWrittenStorageKeepsItsArgumentAtOneLevel(string head, string expected)
         => Assert.Equal(expected, Records($"{head}    v@follow = 5\npublic func main() => ()\n"));
 
-    // SPEC 15.6 Holders ("A value read, Copied or Moved from a part carries every Loan the holder carries"), 15.6.4 (an argument's own
-    // value is retained by a result or storage that can hold a value of its Type), the owner's O-364 (a) (2) (T's R2.3): `h.n`, a `u64`
-    // read from h, carries z's Loan, and a handed callable whose result or written storage can hold a `u64` may keep it in `*slot` (n)
-    // where the callee's premises make the Types one (`T is U`, `E is D`, inside `B<E>`), as a direct `put` does. z = 2 while n is used
-    // after is invalid; without the premise it is valid (CallMayCarry's holder arm; fail-before on T's revision 1: each -i accepted).
-    // Past StorageBound the holder arm asks for the record, which decides: deep34-v holds no Loan anywhere and is valid (M's C1;
-    // fail-before on a8e9a16e5: OwnershipDepthLimit_Kd at f's call).
+    // SPEC 15.6 ("A part of a value carries by the part's own Type, and an argument by its own, not its parameter's"), rule R (O-1120):
+    // `h.n`, a `u64` read from h, carries nothing of z, so a handed callable keeps no Loan of it in `*slot` (n), with the callee's premises
+    // that make the Types one (`T is U`, `E is D`, inside `B<E>`: the -i names, `z = 2` by O-364 (a) until rule R) as without them, and as
+    // for a direct `put`. deep34-v holds no Loan anywhere and is valid (M's C1; fail-before on a8e9a16e5: OwnershipDepthLimit_Kd at f's call).
     [Theory]
-    [InlineData(OriginFreeHolder + "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return\nfunc mku(q: u64) -> u64 => q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, mku)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64rb-i
+    [InlineData(OriginFreeHolder + "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return\nfunc mku(q: u64) -> u64 => q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, mku)\n    z = 2\n    let k = n\n", "")] // h-u64rb-i
     [InlineData(OriginFreeHolder + "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    return\nfunc mku(q: u64) -> u64 => q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, mku)\n    z = 2\n    let k = n\n", "")] // h-u64rb-v
-    [InlineData(OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: E, set: (uniq/T, D) -> ()) -> ()\n    E is D\n    return\nfunc wru(s: uniq/u64, q: u64) => s@follow = q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, wru)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64tb-i
+    [InlineData(OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: E, set: (uniq/T, D) -> ()) -> ()\n    E is D\n    return\nfunc wru(s: uniq/u64, q: u64) => s@follow = q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, wru)\n    z = 2\n    let k = n\n", "")] // h-u64tb-i
     [InlineData(OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: E, set: (uniq/T, D) -> ()) -> ()\n    return\nfunc wru(s: uniq/u64, q: u64) => s@follow = q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, wru)\n    z = 2\n    let k = n\n", "")] // h-u64tb-v
-    [InlineData("struct B<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" + OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: B<E>, set: (uniq/T, B<D>) -> ()) -> ()\n    E is D\n    return\nfunc wrb(s: uniq/u64, b: B<u64>) => s@follow = b.item\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, B.init(h.n), wrb)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64s1-i
+    [InlineData("struct B<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" + OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: B<E>, set: (uniq/T, B<D>) -> ()) -> ()\n    E is D\n    return\nfunc wrb(s: uniq/u64, b: B<u64>) => s@follow = b.item\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, B.init(h.n), wrb)\n    z = 2\n    let k = n\n", "")] // h-u64s1-i
     [InlineData("struct B<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" + OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: B<E>, set: (uniq/T, B<D>) -> ()) -> ()\n    return\nfunc wrb(s: uniq/u64, b: B<u64>) => s@follow = b.item\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, B.init(h.n), wrb)\n    z = 2\n    let k = n\n", "")] // h-u64s1-v
-    [InlineData(OriginFreeHolder + "func put(slot: uniq/u64, y: u64) => slot@follow = y\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    put(n@uniq, h.n)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64dir-i
+    [InlineData(OriginFreeHolder + "func put(slot: uniq/u64, y: u64) => slot@follow = y\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    put(n@uniq, h.n)\n    z = 2\n    let k = n\n", "")] // h-u64dir-i
     [InlineData(OriginFreeHolder + "func put(slot: uniq/u64, y: u64) => slot@follow = y\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    put(n@uniq, h.n)\n    let k = n\n    z = 2\n", "")] // h-u64dir-v
     [InlineData("func f<T, E>(slot: uniq/T, y: E, mk: (E) -> u64) -> ()\n    return\nfunc mkd(q: " + Deep34 + ") -> u64 => 0\nfunc g(d: " + Deep34 + ")\n    var n: u64 = 0\n    f(n@uniq, d@move, mkd)\n    let k = n\n", "")] // deep34-v
-    public void AnOriginFreeInputCarriesItsHoldersLoansIntoAHandedCallablesStorage(string source, string expected)
+    public void AnOriginFreeInputTakesNoLoanIntoAHandedCallablesStorage(string source, string expected)
         => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
 
     // SPEC 15.6.4 ("for a requirement the Contract's signature at the bound `Self`"), 8.6.1 (M's ruling (b), SF-15 as amended by T's
