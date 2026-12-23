@@ -302,14 +302,14 @@ public sealed partial class Binding
             }
 
             return meet is not null &&
-                binding.OrderedInBody(binding.ShorterRead(meet, k | s), binding.LongerRead(least.End!, member, body, k | s), member, k | s)
+                binding.OrderedInBody(binding.ShorterRead(meet, k | s), binding.LongerRead(least.End!, member, body, k | s), member, new(k | s))
                 ? binding.ReadEnd(meet, member, body, k | s) : default;
         }
 
         public (BoundOrigin? End, BoundOrigin? Read) LeastIn(BorrowPattern s) => binding.ReadEnd(ceiling, member, body, k | s);
 
         public bool Outlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BorrowPattern borrows)
-            => binding.EndOutlives(a, b, member, borrows);
+            => binding.EndOutlives(a, b, member, new(borrows));
 
         // Case k | s as this run solves it: whether its case variable reads its lower bounds there (CaseLowers), else its upper bounds' meet
         // (CaseValue, raw).
@@ -402,7 +402,7 @@ public sealed partial class Binding
                 for (var k = start; k < work.Count; k++)
                 {
                     if (IsOpen(work[k], at, every) && !this.LeadsUp(work[k], region, owner, at) &&
-                        !this.EndOutlives(held, this.ReadEnd(work[k], region, owner, at), region, at))
+                        !this.EndOutlives(held, this.ReadEnd(work[k], region, owner, at), region, new(at)))
                     {
                         return false;
                     }
@@ -481,7 +481,7 @@ public sealed partial class Binding
                 for (var i = into.Count - 1; i >= start; i--)
                 {
                     if (meet is null ||
-                        !this.OrderedInBody(meet, this.LongerRead(into[i].Origin, region, body, at), region, at))
+                        !this.OrderedInBody(meet, this.LongerRead(into[i].Origin, region, body, at), region, new(at)))
                     {
                         into.RemoveAt(i);
                     }
@@ -582,7 +582,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.CaseSolve();
         var (ends, start) = (this.valueAtoms, this.valueAtoms.Count);
         this.EndsIn(region, body, borrows, ends);
-        var strongest = this.StrongestOf(start, region, body, borrows);
+        var strongest = this.LowersExist(region, body, borrows) ? this.StrongestOf(start, region, body, new(borrows)) : default;
         Debug.Assert(strongest.End is null || !this.NamesRingOperand(strongest.End, region, body, borrows), "A gathered end names no operand on the region's reading cycle: EndsIn reads it per choice (InternalInvariant; RS-4b R1).");
 
         for (var i = start; floor is not null && i < ends.Count; i++)
@@ -608,26 +608,26 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"): of `region`'s ends in valueAtoms from `start`, each compared as it is
-    // read in the case whose borrows are `borrows` (LongerRead), the one proven to outlive each other there (EndOutlives), the first of equals,
-    // with its read; none with none. One pass leaves the only end that may be it, a second asks it: 2n proofs.
-    private (BoundOrigin? End, BoundOrigin? Read) StrongestOf(int start, BoundOrigin region, Koto? body, BorrowPattern borrows)
+    // read in the least case of `cases` (LongerRead), the one proven to outlive each other in `cases` (EndOutlives), the first of equals,
+    // with its read; none with none. One pass leaves the only end that may be it, a second asks it: 2n proofs. Of a call's region in its solve too (CallLower).
+    private (BoundOrigin? End, BoundOrigin? Read) StrongestOf(int start, BoundOrigin region, Koto? body, RegionCases cases)
     {
-        var (ends, count) = (this.valueAtoms, this.LowersExist(region, body, borrows) ? this.valueAtoms.Count - start : 0);
+        var (ends, count) = (this.valueAtoms, this.valueAtoms.Count - start);
         for (var i = 0; i < count; i++)
         {
-            var read = this.LongerRead(ends[start + i].Origin, region, body, borrows);
+            var read = this.LongerRead(ends[start + i].Origin, region, body, cases.Fixed);
             ends.Add(new(read));
         }
 
         var held = count == 0 ? -1 : 0;
         for (var i = 1; i < count; i++)
         {
-            held = this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
+            held = this.EndOutlives(Pair(held), Pair(i), region, cases) ? held : i;
         }
 
         for (var i = 0; held >= 0 && i < count; i++)
         {
-            held = i == held || this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : -1;
+            held = i == held || this.EndOutlives(Pair(held), Pair(i), region, cases) ? held : -1;
         }
 
         var strongest = held < 0 ? default : Pair(held);
@@ -819,7 +819,7 @@ public sealed partial class Binding
                     if (IsEnd(b) && !scratch.Apart.TryGetValue((a, b), out adds))
                     {
                         var (longer, shorter) = (scratch.Atoms[a].Atom, scratch.Atoms[b].Atom);
-                        scratch.Apart.Add((a, b), adds = !this.EndOutlives((longer, longer), (shorter, shorter), region, borrows));
+                        scratch.Apart.Add((a, b), adds = !this.EndOutlives((longer, longer), (shorter, shorter), region, new(borrows)));
                     }
                 }
 
@@ -995,12 +995,12 @@ public sealed partial class Binding
         return into.Count != start;
     }
 
-    // SPEC 15.6.5 ("A fixed Origin contains every point of the body"): whether end `a` outlives end `b` in the case, each with its read (ReadEnd
-    // at the case): `a` is fixed in the region's body and `b` is finite there or a meet with
-    // a finite operand, or the case's premises or the body's relations prove it (OrderedInBody). The one comparison of two ends.
-    private bool EndOutlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BoundOrigin region, BorrowPattern borrows)
+    // SPEC 15.6.5 ("A fixed Origin contains every point of the body"): whether end `a` outlives end `b` in `cases`, each with its read (ReadEnd
+    // at the least case): `a` is fixed in the region's body and `b` is finite there or a meet with
+    // a finite operand, or the premises there or the body's relations prove it (OrderedInBody). The one comparison of two ends.
+    private bool EndOutlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BoundOrigin region, RegionCases cases)
         => (BodyLocalIn(b.End!, region.Body) && FixedIn(a.End!, region.Body)) ||
-            this.OrderedInBody(a.Read!, b.Read!, region, borrows);
+            this.OrderedInBody(a.Read!, b.Read!, region, cases);
 
     // `end`, an end of `region`, with its read in the case (LongerRead).
     private (BoundOrigin? End, BoundOrigin? Read) ReadEnd(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows)
