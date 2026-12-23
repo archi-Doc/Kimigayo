@@ -6,7 +6,7 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>What the graph of a `drop` that nobody sees says of the destroyed Place's positions (SPEC 15.6.4; PLAN G3008).</summary>
+/// <summary>At which positions of an operand or of a destroyed Place the graph of a call or a `drop` has its own (SPEC 15.6.4; PLAN G3008).</summary>
 public sealed partial class MirBorrowsTest
 {
     private const string ProjectionShapes = """
@@ -28,7 +28,7 @@ public sealed partial class MirBorrowsTest
     // Per hidden part of `v`, the positions of `v` that it stands at: a projection, which the whole need not show, at those of its root.
     [Theory]
     [InlineData("T", "T: 0")]
-    [InlineData("Two<T, Option<T>>", "T: 0 1")]
+    [InlineData("Two<T, Option<T>>", "T: 0")]
     [InlineData("Two<T, Box<I>>", "T: 0; I.Item: 1")]
     [InlineData("Two<I.Item, Box<I>>", "I.Item: 0 1")]
     [InlineData("Box<I.Item>", "I.Item.Item: 0")]
@@ -45,6 +45,102 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void APartThatNothingPlacesStandsEverywhere()
         => Assert.Equal("I.Item: 0 1", Standing("Two<T, ref/i32 during a>", static (_, _, other) => [other]));
+
+    // SPEC 15.6: what a `drop` relates lasts where the part leads to a storage that outlives it (`x` and `y` of Two pointers); what the part has by value,
+    // the shared borrow of One, ends with it.
+    [Theory]
+    [InlineData("Both", "0.1>0.0")]
+    [InlineData("One", "")]
+    public void ADropsRelationsLast(string type, string ties)
+    {
+        const string shapes = """
+            struct Both {x, y, o, p}
+                origin y outlives x
+                let a: uniq/(ref/i32 during x) during o
+                let b: uniq/(ref/i32 during y) during p
+                public init(a: uniq/(ref/i32 during x) during o, b: uniq/(ref/i32 during y) during p)
+                    self.a = a@move
+                    self.b = b@move
+                drop => self.a@follow = self.b@follow
+            struct One {x, y, o}
+                origin y outlives x
+                let a: uniq/(ref/i32 during x) during o
+                let b: ref/i32 during y
+                public init(a: uniq/(ref/i32 during x) during o, b: ref/i32 during y)
+                    self.a = a@move
+                    self.b = b
+                drop => self.a@follow = self.b
+
+            """;
+        var c = MirBuildTest.Compile($"{shapes}func f(v: {type}{{s}}) => ()\npublic func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(c.Binding.Issues);
+        var (body, stratum, found) = (Body(program, "f"), new Stratum(c.Types), string.Empty);
+        stratum.Run(program, body, () =>
+        {
+            var whole = c.Types.Numbered(stratum.TypeOf(body, 1)!);
+            var flow = stratum.Borrows.Flow(stratum.Borrows.FormFlow(AdtDef.DestructorSymbol(whole), whole, whole, default));
+            found = string.Join(' ', flow.Tied.ToArray().Select(static x => $"{x.LeftInput}.{x.LeftPosition}>{x.RightInput}.{x.RightPosition}"));
+        });
+        Assert.Equal(ties, found);
+    }
+
+    // The positions of a call are its contract's: per input, then of the result, the node of each, the operand's positions that stand there, `+` for an exit
+    // and `*` for one that stands at two places. Two names of the callee are two nodes where the call has one Origin; one name is one, whatever
+    // the call has there. Where the caller proves a hidden part Owned no Loan stands, so nothing leaves there and no relation lasts. After `|` those that do.
+    [Theory]
+    [InlineData("func g<A, B>(x: uniq/(Array<A>, Array<B>), v: B) => ()\n", "(x: uniq/(Array<ref/i32 during k>, Array<ref/i32 during k>), v: ref/i32 during k)", "g(x, v)", "0:0 1:1+ 2:1+; 2:0;  | ")]
+    [InlineData("func g<T>(t: (uniq/T during p, uniq/T during q)) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g((v, w))", "0:0 1:1+* 2:2;  | 0.1>0.1")]
+    [InlineData("func g(x: (ref/i32 during p, ref/i32 during p)) => ()\n", "(v: ref/i32 during a, w: ref/i32 during b)", "g((v, w))", "0:0,1;  | ")]
+    [InlineData("func g<T>(x: T) -> (T, T)\n    T is Copy\n    return (x, x)\n", "(v: ref/i32 during a, w: ref/i32 during b)", "let r: (ref/i32 during a, ref/i32 during a) = g(v)", "0:0; 0:0+ | ")]
+    [InlineData("func g<T>(x: uniq/Array<T>, v: T) => ()\n", "<U>(x: uniq/Array<U>, v: U)", "g(x, v@move)", "0:0 1:1+; 1:0+;  | 0.1>1.0 1.0>0.1")]
+    [InlineData("func g<T>(start: T, end: T) => ()\n", "<U>(x: U, y: U)", "g(x@move, y@move)", "0:0+; 0:0+;  | 0.0>1.0 1.0>0.0")]
+    [InlineData("func g<T>(start: T, end: T) => ()\n", "<U>(x: U, y: U)\n    U is Owned", "g(x@move, y@move)", "-1:0; -1:0;  | ")]
+    [InlineData("func g<T>(x: uniq/Array<T>, v: T) => ()\n", "<U>(x: uniq/Array<U>, v: U)\n    U is Owned", "g(x, v@move)", "0:0 -1:1; -1:0;  | ")]
+    public void ACallsPositionsAreItsContracts(string callee, string signature, string call, string positions)
+    {
+        var graph = CallGraph($"{callee}func f{signature}\n    {call}\n", static x => x.Symbol?.Name == "g");
+        Assert.Equal(positions, $"{graph.Positions} | {graph.Ties}");
+    }
+
+    // SPEC 5.6 (DECISIONS R4-M40): the third operand of a range's RawSlice, which its declaration does not name, stands in the Slice that it forms: a Loan at
+    // each of its positions comes to each one of the result.
+    [Theory]
+    [InlineData("i32", "; ; 1:0; 0:0+", "1>0")]
+    [InlineData("ref/i32 during a", "; ; 2:0 3:1; 0:0+ 1:1+", "1>0 2>0 2>1 3>0 3>1")]
+    public void WhatASliceRetainsStandsInIt(string element, string positions, string edges)
+    {
+        var graph = CallGraph($"func f(v: Slice<{element}> during k)\n    _ = v[0..1]\n", static x => x is { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.RawSlice });
+        Assert.Equal((positions, edges), (graph.Positions, graph.Edges));
+    }
+
+    // The graph of f's first call of a callee: per input, then of the result, its positions; its edges; what it ties.
+    private static (string Positions, string Edges, string Ties) CallGraph(string source, Func<MirCallee, bool> callee)
+    {
+        var c = MirBuildTest.Compile($"{source}public func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(c.Binding.Issues);
+        var (body, stratum, found, edges, ties) = (Body(program, "f"), new Stratum(c.Types), new List<string>(), string.Empty, string.Empty);
+        stratum.Run(program, body, () =>
+        {
+            var at = body.Blocks.ToArray().First(x => x.Terminator.Kind == MirTerminatorKind.Call && callee(x.Terminator.Callee)).Terminator;
+            var flow = stratum.Borrows.Flow(stratum.Borrows.FormFlow(at, body.Subject(at.Source)));
+            for (var input = 0; input <= at.Count; input++)
+            {
+                var (run, places) = (input < at.Count ? input : ContractFlow.Result, new List<string>());
+                for (var p = 0; p < flow.Nodes(run).Length; p++)
+                {
+                    places.Add($"{flow.Nodes(run)[p]}:{string.Join(',', flow.Stands(run, p).ToArray())}{(flow.Exit(run, p) ? "+" : string.Empty)}{(flow.Many(run, p) ? "*" : string.Empty)}");
+                }
+
+                found.Add(string.Join(' ', places));
+            }
+
+            edges = string.Join(' ', flow.Edges.ToArray().Order().Select(static x => $"{x.From}>{x.To}"));
+            ties = string.Join(' ', flow.Tied.ToArray().Select(static x => $"{x.LeftInput}.{x.LeftPosition}>{x.RightInput}.{x.RightPosition}"));
+        });
+        return (string.Join("; ", found), edges, ties);
+    }
 
     private static string Standing(string type, Func<Compilation, BoundType, BoundType, List<BoundType>> parts)
     {

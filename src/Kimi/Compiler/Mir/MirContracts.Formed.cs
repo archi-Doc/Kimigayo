@@ -29,6 +29,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     private readonly Dictionary<BindingSymbol, ContractFlow> formed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance);
     private readonly List<FlowPair> pairs = new();
+    private readonly List<PositionPair> placePairs = new(); // Upcast's.
     private readonly HashSet<BindingSymbol> named = new(ReferenceEqualityComparer.Instance); // Named's answer.
     private MirStep[] path = [];
 
@@ -211,8 +212,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
     }
 
-    // What a Type gives and what one takes, place by place: with Upcast, the one door to which position stands for which (TyCtxt.Pair), where a
-    // map from the taker's positions to the giver's comes in once a part is listed by its place and no longer by each path to it.
+    // What a Type gives and what one takes, place by place (TyCtxt.Pair).
     private void Between(Graph graph, BoundType from, BoundType to, OriginVariance variance)
     {
         types.Pair(from, to, variance, this.pairs);
@@ -222,21 +222,21 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
     }
 
-    // An upcast's payload stands at the base that its target names (MirFlow.Base); its own layers stand where they stood.
+    // An upcast's payload stands at the base that its target names (MirFlow.Base); its own layers stand where they stood (MirFlows.Pairs).
     private void Upcast(Graph graph, in MirFlow flow)
     {
+        if (!this.flows.Pairs(flow, this.placePairs))
+        {
+            throw new InvalidOperationException($"`{flow.From}` and `{flow.To}` have not the same layers in `{graph.Key}` (InternalInvariant).");
+        }
+
         var given = types.Positions(flow.From);
         var taken = types.Positions(flow.To);
-        var own = given.Length - types.Positions(flow.From!.Components[0]).Length;
-        var bases = this.flows.PartPositions(flow.From.Components[0], MirProjectionKind.Base, flow.Base, flow.To!.Components[0]);
-        for (var i = 0; i < taken.Length; i++)
+        foreach (var (at, i) in this.placePairs)
         {
-            foreach (var at in i < own ? new ReadOnlySpan<int>(in i) : bases.Of(i - own))
+            if (at != PositionMap.Static && types.PlaceOrigin(given[at]) is { } from && types.PlaceOrigin(taken[i]) is { } to)
             {
-                if (at != PositionMap.Static && types.PlaceOrigin(given[i < own ? at : own + at]) is { } from && types.PlaceOrigin(taken[i]) is { } to)
-                {
-                    graph.Join(from, to, taken[i].Exclusive ? OriginVariance.Invariant : taken[i].Variance);
-                }
+                graph.Join(from, to, taken[i].Exclusive ? OriginVariance.Invariant : taken[i].Variance);
             }
         }
     }

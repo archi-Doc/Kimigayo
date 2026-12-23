@@ -982,7 +982,7 @@ public sealed partial class Binding
 
         internal readonly bool Opened => this.regions is not null; // Whether a region stands for a variable.
 
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row)
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             if (this.variables is null)
             {
@@ -1009,7 +1009,7 @@ public sealed partial class Binding
             return region;
         }
 
-        public BoundType Part(BoundType current, OriginVariance variance)
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
         {
             if (this.variables is null || KeepsOrigins(current))
             {

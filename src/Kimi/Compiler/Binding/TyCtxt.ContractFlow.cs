@@ -12,10 +12,10 @@ namespace Kimi.Compiler;
 // Input: an interned Type and its positions (TyCtxt.Positions); a call's Subst or a callee's Type, the definition that asks and its Semantics
 // case. Output: the same Type with a placeholder at each position; the graph, one per callee, numbered Subst, premise scope, case and retention
 // state (RetentionKey), so a Loan's Origin is in no key; a proof's answer.
-// Invariants: Numbered(type, first) has type's positions, in their order; position i has the placeholder `first + i`, one atom per number in
-// this compilation, or `static` where type has it, or the hidden part itself. A placeholder is an Origin of the kind Input without a binder:
-// no region, not rigid, not at the top, fixed in every body, of no declaration. A Closure's captures are places of its Type like any other
-// (Binding.Positions). Its own graph reads them as its definition states them (ClosureEnvironment), in the Origins that its signature names,
+// Invariants: Numbered(type, first) has type's positions, in their order; position i has, at each place where it stands, the placeholder `first + i`,
+// one atom per number in this compilation, or `static` where type has it, or the hidden part itself. A placeholder is an Origin of the kind Input
+// without a binder: no region, not rigid, not at the top, fixed in every body, of no declaration. A Closure's captures are places of its Type like any
+// other (Binding.Positions). Its own graph reads them as its definition states them (ClosureEnvironment), in the Origins that its signature names,
 // where only the Type arguments of the instance that closed it are numbered.
 // A handed callable's graph is asked for by its reader alone, one level at a time (Handed): a requirement's scope hands the requirement itself,
 // and an instance that hands a larger one has no last graph, so its reader ends the walk.
@@ -27,6 +27,7 @@ internal sealed partial class TyCtxt
 
     private readonly Dictionary<(BoundType Type, int First), BoundType> numbered = new();
     private readonly List<BoundOrigin> placeholders = new();
+    private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
     // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
@@ -51,7 +52,8 @@ internal sealed partial class TyCtxt
 
         if (!this.numbered.TryGetValue((type, first), out var result))
         {
-            result = this.Number(type, first);
+            this.numberedParts.Clear();
+            result = this.Number(type, Enumerable.Range(first, count).ToArray());
             this.numbered.Add((type, first), result);
         }
 
@@ -458,68 +460,104 @@ internal sealed partial class TyCtxt
         _ => this.EnclosingDeclaration(subst.Target) is null ? subst.Declaring : null,
     };
 
-    // The Type part by part, in the order its positions are in (Binding.Positions): a layer's own Origin or an abstract part's hidden position,
-    // the Origin arguments, then the components. A Closure's Origin arguments are what its signature names, no places of the value.
-    private BoundType Number(BoundType type, int first)
+    // The Type part by part, `at` the number of each of its positions: the numbers of a component's are those of the positions that they stand for
+    // (ComponentPositions), so two places that are one position have one number. A part that stands at the same numbers again is made once. A
+    // Closure's Origin arguments are what its signature names, no places of the value.
+    private BoundType Number(BoundType type, ReadOnlySpan<int> at)
     {
-        var count = this.Positions(type).Length;
-        if (count == 0)
+        var hidden = type.IsAbstract && !type.IsPairLayer;
+        if (at.IsEmpty || (hidden && type.OriginArguments.Count == 0))
         {
             return type;
+        }
+
+        ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(this.numberedParts, type, out _);
+        var made = slot ??= [];
+        foreach (var (numbers, part) in made)
+        {
+            if (at.SequenceEqual(numbers))
+            {
+                return part;
+            }
         }
 
         var closure = type.Kind == BoundTypeKind.Closure;
-        var hidden = type.IsAbstract && !type.IsPairLayer;
-        if (hidden && type.OriginArguments.Count == 0)
-        {
-            return type;
-        }
-
-        var (origin, next) = (type.Origin, hidden ? first + 1 : first);
+        var (origin, own) = (type.Origin, hidden ? 1 : 0); // The abstract part's own place is the first.
         if (!hidden && Binding.HasOwnPosition(type))
         {
-            origin = this.Place(binding.OuterOrigin(type), next++);
+            origin = this.Place(binding.OuterOrigin(type), at[this.OwnPosition(type, own++)]);
         }
 
         var origins = (BoundOrigin[])[.. type.OriginArguments];
         for (var i = 0; i < origins.Length && !closure; i++)
         {
-            origins[i] = this.Place(origins[i], next++);
+            origins[i] = this.Place(origins[i], at[this.OwnPosition(type, own++)]);
         }
 
         // An abstract part's components are its subject and its Contract reference, no parts of its value: they hold no position.
         var components = (BoundType[])[.. type.Components];
         for (var i = 0; i < components.Length && !hidden; i++)
         {
-            components[i] = this.Number(components[i], next);
-            next += this.Positions(components[i]).Length;
+            var map = this.ComponentPositions(type, i);
+            var numbers = new int[map.Count];
+            for (var p = 0; p < numbers.Length; p++)
+            {
+                numbers[p] = at[map.Of(p)[0]];
+            }
+
+            components[i] = this.Number(components[i], numbers);
         }
 
-        return this.Rebuild(closure ? this.NumberContext(type, first, count) : type, components, origin, origins);
+        var result = this.Rebuild(closure ? this.NumberContext(type, at) : type, components, origin, origins);
+        made.Add((at.ToArray(), result));
+        return result;
     }
 
-    // A Closure under the numbered Type arguments of the function's instance that closed it, which its captures' Types name. Its numbers are of
-    // the Closure's own range, so an instance with more positions than its captures have, which would leave it, is not numbered; nor is a Type's
-    // instance (HeldType), which no capture names.
-    private BoundType NumberContext(BoundType closure, int first, int count)
+    // A Closure under the numbered Type arguments of the function's instance that closed it, which its captures' Types name: an Origin of an argument
+    // has the number of the position at which the captures have it. An argument with an Origin that no capture has stays as it is, and so does a
+    // Type's instance (HeldType), which no capture names.
+    private BoundType NumberContext(BoundType closure, ReadOnlySpan<int> at)
     {
         if (closure.InstanceContext is not { } context || HeldType(closure) is not null)
         {
             return closure;
         }
 
-        var (types, next) = (context.Types.ToArray(), first);
-        for (var i = 0; i < types.Length && next <= first + count; i++)
+        var types = context.Types.ToArray();
+        for (var i = 0; i < types.Length; i++)
         {
-            if (types[i] is { } type)
+            var places = this.Positions(types[i]);
+            var numbers = new int[places.Length];
+            var shown = true;
+            for (var p = 0; shown && p < places.Length; p++)
             {
-                types[i] = this.Number(type, next);
-                next += this.Positions(type).Length;
+                if (places[p].Origin is { Kind: not OriginKind.Static } origin)
+                {
+                    var held = this.HeldAt(closure, origin);
+                    shown = held >= 0;
+                    numbers[p] = shown ? at[held] : 0;
+                }
+            }
+
+            types[i] = shown && types[i] is { } type ? this.Number(type, numbers) : types[i];
+        }
+
+        return binding.WithContext(closure, this.Intern(context.Target, context.Self, context.Declaring, types, context.Lengths, context.Origins, context.Inputs));
+    }
+
+    // The first position of a Closure's captures with an Origin, or -1.
+    private int HeldAt(BoundType closure, BoundOrigin origin)
+    {
+        var places = this.Positions(closure);
+        for (var i = 0; i < places.Length; i++)
+        {
+            if (ReferenceEquals(places[i].Origin, origin))
+            {
+                return i;
             }
         }
 
-        return next == first || next > first + count ? closure
-            : binding.WithContext(closure, this.Intern(context.Target, context.Self, context.Declaring, types, context.Lengths, context.Origins, context.Inputs));
+        return -1;
     }
 
     private BoundOrigin Place(BoundOrigin? origin, int number) => origin is { Kind: OriginKind.Static } ? origin : this.Placeholder(number);

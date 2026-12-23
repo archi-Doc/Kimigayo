@@ -50,6 +50,32 @@ public sealed partial class MirBorrowsTest
                 self.p = p
                 self.r = r
             drop => self.p@follow = self.r
+        open struct Both {e, f}
+            origin e outlives f
+            origin f outlives e
+            public var p: uniq/(ref/i32 during e) during e
+            public var q: uniq/(ref/i32 during f) during f
+            public init(p: uniq/(ref/i32 during e) during e, q: uniq/(ref/i32 during f) during f)
+                self.p = p
+                self.q = q
+            drop => Kimi.Intrinsics.swap(self.p@follow@uniq, self.q@follow@uniq)
+        struct Over {e, f}: Both{s}
+            origin e outlives f
+            origin f outlives e
+            origin s.e == e
+            origin s.f == f
+            public init(p: uniq/(ref/i32 during e) during e, q: uniq/(ref/i32 during f) during f): base(p, q) => ()
+        struct Deep {x, m, l}
+            public var a: uniq/(uniq/(ref/i32 during x) during m) during l
+            public var b: uniq/(uniq/(ref/i32 during x) during m) during l
+            public init(a: uniq/(uniq/(ref/i32 during x) during m) during l, b: uniq/(uniq/(ref/i32 during x) during m) during l)
+                self.a = a
+                self.b = b
+            drop => Kimi.Intrinsics.swap(self.a@follow@uniq, self.b@follow@uniq)
+        func make(p: uniq/(ref/i32 during e) during e, q: uniq/(ref/i32 during f) during f) -> Option<Both{s}>
+            origin s.e == e
+            origin s.f == f
+            return .Some(Both.init(p, q))
         enum Pointers {e}
             Two(uniq/(ref/i32 during e) during e, uniq/(ref/i32 during e) during e)
             None
@@ -107,7 +133,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "", "let e = Ed.init(a@uniq)", "e: #1")]
     [InlineData("", "", "let e = Cup.init(a@uniq)", "e: e.0 | #1")]
     [InlineData("", "", "let e = Cup.init(a@ref)", "e: e.0 | e.0")]
-    [InlineData("", "", "let t = (a, b, a)\n    var w = (a, b, a, a)\n    let u = w@uniq", "t: t.0 | t.0 | t.0; w: w.0 | w.1 | w.2 | w.3; u: u.0 | w.0 | w.1 | w.2 | w.3")]
+    [InlineData("", "", "let t = (a, b, a)\n    var w = (a, b, a, a)\n    let u = w@uniq", "t: t.0 | t.0; w: w.0 | w.1 | w.2 | w.3; u: u.0 | w.0 | w.1 | w.2 | w.3")]
     [InlineData("", "", "let r = lend(a@uniq)", "r: r.0 | #1")]
     [InlineData("", "", "let r = lend(a@uniq)\n    let q = r@follow@uniq", "r: r.0 | #1*; q: q.0 | #1*")]
     [InlineData("", "", "let h = func [a@uniq] () -> () => ()", "h: h.0 | #1 a.0")]
@@ -243,12 +269,21 @@ public sealed partial class MirBorrowsTest
     // What a call ties lasts: what enters one storage later enters the other, through a value that has moved on and between two places of one result
     // too. A `drop` is a call of its body: what stands at self's one name comes to the storage that the other leads to.
     [InlineData("", "let e = Ed.init(a@uniq)\n    e.p@follow = k@ref\n    use(b) //!", "a.0: a k one; b.0: one; e.0: a k one")]
-    [InlineData("", "let r = two(a@uniq, b@uniq)\n    r.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; r.0: a b one; r.1: k one; r.2: a b one; r.3: k one")]
+    [InlineData("", "let r = two(a@uniq, b@uniq)\n    r.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; r.0: a b one; r.1: k one")]
     [InlineData("", "let r = lend(a@uniq)\n    let q = lend(r@move)\n    q@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; r.1: k one; q.0: a one; q.1: k one")]
     [InlineData("", "let q = lend(lend(a@uniq))\n    q@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; q.0: a one; q.1: k one")]
     [InlineData("", "var r = lend(a@uniq)\n    while flag\n        r = lend(r@move)\n    r@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; r.0: a one; r.1: k one")]
     [InlineData("", "do\n        var x = Fin.init(a@uniq, one@ref)\n        x.q = k@ref\n    use(a) //!", "a.0: a k one; b.0: one")]
     [InlineData("", "do\n        var e = Late.init(b@uniq, one@ref)\n        e.p = a@uniq\n        e.r = k@ref\n    use(a) //!", "a.0: k one; b.0: k one; e.0: k one")]
+
+    // What a `drop` relates its value's giver has tied, and it lasts after the value: a payload out of a call's result, a Field moved out, a base part
+    // (an erased part is Owned, SPEC 15.2.3); what `d.b` is given after the `init` reaches what `d.a` was given through `d` alone, which is dead
+    // (`uniq/(ref/i32 during x) during m` is formed with `x outlives m`, so what is in x is in m too).
+    [InlineData("", "do\n        let x = Both.init(a@uniq, b@uniq)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
+    [InlineData("", "match make(a@uniq, b@uniq)\n        .Some(let y) => ()\n        .None => ()\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; y.0: a b k one; y.1: a b k one; p.0: a; p.1: a b k one")]
+    [InlineData("", "do\n        let x = Cup.init(Both.init(a@uniq, b@uniq))\n        let y = x.item@move\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; x.0: a b k one; x.1: a b k one; y.0: a b k one; y.1: a b k one; p.0: a; p.1: a b k one")]
+    [InlineData("", "do\n        let x = Over.init(a@uniq, b@uniq)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
+    [InlineData("", "var c = one@ref\n    var p1 = a@uniq\n    var p2 = b@uniq\n    var p3 = c@uniq\n    do\n        var d = Deep.init(p1@uniq, p2@uniq)\n        d.b = p3@uniq\n    p1@follow = k@ref\n    use(c) //!", "a.0: k one; b.0: k one; c.0: k one; p1.0: a b c k one; p1.1: k one; p2.0: a b c k one; p2.1: k one; p3.0: a b c k one; p3.1: k one; d.0: k one; d.1: a b c k one")]
 
     // A Tuple that is lent in part has two slots; a copy of it that nothing borrows has one, with the Loans of both.
     [InlineData("", "var t = (a, b)\n    do\n        let p = t.1@uniq\n        p@follow = k@ref\n    let u = t\n    use(u) //!", "a.0: one; b.0: one; t.0: one; t.1: k one; p.1: k one; u.0: k one; u.1: k one")]
@@ -258,6 +293,13 @@ public sealed partial class MirBorrowsTest
         output.WriteLine(found);
         Assert.Equal(expected, found);
     }
+
+    // A Field whose Type names an Origin that is not declared is Binding's error: the Loans of a body that reads it have no record of their own.
+    [Fact]
+    public void AFieldAtAnUndeclaredOriginIsReadLikeAnother()
+        => Assert.Equal(string.Empty, CallRecords(
+            RetentionTest.Fielded.Replace("MISSING", "C{x}\n        origin x.s == zz", StringComparison.Ordinal) +
+            "func probe(d: ref/D)\n    var v = 1\n    let r = v@ref\n    let c = d@follow.h@ref\n    let e = r\n", complete: false));
 
     // Where k's Loan is after it entered a: a relation holds from its operation on, along each path that comes there and along no two that differ,
     // until the whole local receives a value.

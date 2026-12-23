@@ -48,9 +48,9 @@ internal sealed partial class MirBorrows
 
         var result = this.placeSpots.Count;
         var positions = call.Target >= 0 ? types.Positions(cases.KnownTypeOf(call.Place)) : default;
-        for (var p = 0; p < positions.Length; p++)
+        for (var p = 0; call.Target >= 0 && p < flow.Nodes(ContractFlow.Result).Length; p++)
         {
-            this.Stand(flow, ContractFlow.Result, p, call.Place, own: positions[p].Exclusive);
+            this.Stand(flow, ContractFlow.Result, p, call.Place, positions);
         }
 
         var end = this.placeSpots.Count;
@@ -116,12 +116,13 @@ internal sealed partial class MirBorrows
     {
         for (var p = 0; p < flow.Nodes(input).Length; p++)
         {
-            this.Stand(flow, input, p, operand.Kind == MirOperandKind.Const ? null : operand.Place, own: false);
+            this.Stand(flow, input, p, operand.Kind == MirOperandKind.Const ? null : operand.Place, stored: default);
         }
     }
 
-    // One place's spots; `own`: a call's result at an exclusive position comes to the storage of the group alone, not to what else its list has.
-    private void Stand(in CallFlow flow, int input, int position, MirPlace? place, bool own)
+    // One place's spots; `stored`: the positions of the Place that takes a call's result. At an exclusive one it comes to the storage of the group
+    // alone, not to what else its list has.
+    private void Stand(in CallFlow flow, int input, int position, MirPlace? place, ReadOnlySpan<OriginPlace> stored)
     {
         if (place is { } at && flow.Nodes(input)[position] >= 0)
         {
@@ -129,14 +130,13 @@ internal sealed partial class MirBorrows
             foreach (var p in flow.Stands(input, position))
             {
                 this.Give(at, map, p);
-            }
+                foreach (var spot in this.given)
+                {
+                    this.placeSpots.Add(!stored.IsEmpty && stored[p].Exclusive ? ~spot : spot);
+                }
 
-            foreach (var spot in this.given)
-            {
-                this.placeSpots.Add(own ? ~spot : spot);
+                this.given.Clear();
             }
-
-            this.given.Clear();
         }
 
         this.placeEnds.Add(this.placeSpots.Count);

@@ -232,6 +232,7 @@ internal sealed partial class MirBorrows
                 if (flow.Exit(input, p))
                 {
                     var arriving = this.sets.Union(this.led[node], this.sets.Union(this.before[place], this.after[node]));
+                    arriving = flow.Many(input, p) ? this.sets.Union(arriving, this.values[place]) : arriving; // It is another place to itself.
                     foreach (var spot in this.SpotsAt(first + place))
                     {
                         this.Enter(state, spot, arriving, 0);

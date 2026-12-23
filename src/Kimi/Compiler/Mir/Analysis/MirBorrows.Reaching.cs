@@ -25,6 +25,9 @@ internal sealed partial class MirBorrows
     private readonly MirReach viewed = new(); // In a body with a case branch, the blocks that the view reaches.
     private readonly List<int> given = []; // Pass: the spots that a position of the value stands for where it is read.
     private readonly List<int> taking = []; // Pass: those that it stands for where it goes.
+    private readonly List<PositionPair> pairs = []; // Pass: a flow's, by the position that takes (PairUp).
+    private readonly List<PositionPair> landing = []; // Pass: a formed value's and its target's, by the value's position (Land).
+    private int[] landed = []; // By position of the formed value: its first pair in landing.
     private Standing[] shown = []; // By position of a value's Type (Show).
     private int shownCount;
     private int[] ordinals = []; // i at i: the map of a whole local.
@@ -270,7 +273,7 @@ internal sealed partial class MirBorrows
                 }
                 else if (at[0].Kind == MirFlowKind.Borrow)
                 {
-                    this.Borrowed(at[0], last.Target, location);
+                    this.Borrowed(at[0], last, location);
                 }
                 else if (this.body.Operands[last.Operand].Kind != MirOperandKind.Const)
                 {
@@ -289,48 +292,41 @@ internal sealed partial class MirBorrows
         this.Work += this.spotFlowCount - first;
     }
 
-    // A value read at a Place goes to another, position by position; an upcast's payload is read at the base that its target names.
+    // A value read at a Place goes to another, by the positions that stand at one place of both (MirFlows.Pairs).
     private void Moved(in MirFlow flow)
     {
-        var from = flow.From!;
-        var to = flow.To!;
-        var positions = types.Positions(from);
-        var own = flow.Base == 0 ? positions.Length : positions.Length - types.Positions(from.Components[0]).Length;
-        var bases = flow.Base == 0 ? default : this.flows.PartPositions(from.Components[0], MirProjectionKind.Base, flow.Base, to.Components[0]);
+        var positions = types.Positions(flow.To!);
         var source = this.Map(flow.Source);
         var target = this.Map(flow.Target);
-        var shown = this.Show(flow.Source, flow.Target, to);
+        var shown = this.Show(flow.Source, flow.Target, flow.To!);
         var first = this.spotFlowCount;
-        for (var i = 0; i < own + bases.Count && this.IsApart(shown, first); i++)
+        this.PairUp(flow);
+        for (var at = 0; at < this.pairs.Count && this.IsApart(shown, first);)
         {
-            if (i < own)
+            var i = this.pairs[at].Taken;
+            for (; at < this.pairs.Count && this.pairs[at].Taken == i; at++)
             {
-                this.Give(flow.Source, source, i);
-            }
-            else
-            {
-                foreach (var b in bases.Of(i - own))
-                {
-                    this.Give(flow.Source, source, b < 0 ? b : own + b);
-                }
+                this.Give(flow.Source, source, this.pairs[at].Given);
             }
 
             this.Take(flow.Target, target, i);
-            this.Pair(this.Joining(types.Positions(to)[i], shown, i), flow.Target.Projection != 0);
+            this.Pair(this.Joining(positions[i], shown, i), flow.Target.Projection != 0);
         }
     }
 
-    // A Borrow of a Place K goes to another: its own Loan, and what K is reached through, at the reference's own position; K's positions behind it.
-    private void Borrowed(in MirFlow borrow, MirPlace target, int location)
+    // A Borrow of a Place K goes, by the reference, to another: its own Loan, and what K is reached through, at the reference's own position; K's
+    // positions behind it.
+    private void Borrowed(in MirFlow borrow, in MirFlow last, int location)
     {
         var reference = borrow.To!;
+        var target = last.Target;
         var reborrow = borrow.Operand >= 0;
-        var behind = types.ComponentPositions(reference, 0);
         var positions = types.Positions(reference);
         var source = this.Map(borrow.Source);
         var into = this.Map(target);
         var part = target.Projection != 0;
         var shown = this.Show(borrow.Source, target, reference);
+        this.Land(last);
         if (Binding.HasOwnPosition(reference))
         {
             // From K outward, each layer that K dereferences, up to the first shared one: what is behind a raw one has no Loan of a layer above.
@@ -345,7 +341,7 @@ internal sealed partial class MirBorrows
                 }
             }
 
-            this.Take(target, into, 0);
+            this.TakeLanded(target, into, 0);
             if (this.loanAt[location] >= 0)
             {
                 foreach (var spot in this.taking)
@@ -358,14 +354,17 @@ internal sealed partial class MirBorrows
         }
 
         var first = this.spotFlowCount;
-        for (var i = 0; i < behind.Count && this.IsApart(shown, first); i++)
+        this.PairUp(borrow);
+        for (var at = 0; at < this.pairs.Count && this.IsApart(shown, first);)
         {
-            foreach (var at in behind.Of(i))
+            var i = this.pairs[at].Taken;
+            for (; at < this.pairs.Count && this.pairs[at].Taken == i; at++)
             {
-                this.Give(borrow.Source, source, reborrow ? at : i);
-                this.Take(target, into, at);
-                this.Pair(this.Joining(positions[at], shown, at), part);
+                this.Give(borrow.Source, source, reborrow ? i : this.pairs[at].Given); // A reborrow's Source is the pair itself.
             }
+
+            this.TakeLanded(target, into, i);
+            this.Pair(this.Joining(positions[i], shown, i), part);
         }
     }
 
@@ -380,6 +379,7 @@ internal sealed partial class MirBorrows
         var payload = shape.Parts is { } parts && shape.Base is null && !ReferenceEquals(parts, rvalue.Type)
             ? cases.KnownType(MirTypes.Premised(types, this.body, parts)) : null;
         var held = payload is null ? default : this.flows.PartPositions(whole, MirProjectionKind.Downcast, rvalue.Arg, payload);
+        this.Land(at[^1]);
         for (var k = 0; k < rvalue.Count; k++)
         {
             ref readonly var operand = ref at[k];
@@ -393,20 +393,26 @@ internal sealed partial class MirBorrows
             var source = this.Map(operand.Source);
             var shown = this.Show(operand.Source, target, component);
             var first = this.spotFlowCount;
-            for (var i = 0; i < positions.Length && this.IsApart(shown, first); i++)
+            this.PairUp(operand);
+            for (var next = 0; next < this.pairs.Count && this.IsApart(shown, first);)
             {
-                this.Give(operand.Source, source, i);
+                var i = this.pairs[next].Taken;
+                for (; next < this.pairs.Count && this.pairs[next].Taken == i; next++)
+                {
+                    this.Give(operand.Source, source, this.pairs[next].Given);
+                }
+
                 foreach (var p in map.Of(i))
                 {
                     if (payload is null)
                     {
-                        this.Take(target, into, p);
+                        this.TakeLanded(target, into, p);
                         continue;
                     }
 
                     foreach (var h in held.Of(p))
                     {
-                        this.Take(target, into, h);
+                        this.TakeLanded(target, into, h);
                     }
                 }
 
@@ -555,6 +561,39 @@ internal sealed partial class MirBorrows
 
         this.given.Clear();
         this.taking.Clear();
+    }
+
+    // The pairs of a flow (MirFlows.Pairs) in the order of the positions that take: those that one position is given stand together.
+    private void PairUp(in MirFlow flow)
+    {
+        this.flows.Pairs(flow, this.pairs);
+        this.pairs.Sort(static (x, y) => x.Taken.CompareTo(y.Taken));
+    }
+
+    // Where each position of a formed value stands in the Place that it goes to, for TakeLanded: the two Types can have other positions.
+    private void Land(in MirFlow last)
+    {
+        this.flows.Pairs(last, this.landing);
+        this.landing.Sort(static (x, y) => x.Given.CompareTo(y.Given));
+        var count = types.Positions(last.From!).Length;
+        MirDataflow.Grow(ref this.landed, count + 1);
+        for (int p = 0, at = 0; p <= count; p++)
+        {
+            while (at < this.landing.Count && this.landing[at].Given < p)
+            {
+                at++;
+            }
+
+            this.landed[p] = at;
+        }
+    }
+
+    private void TakeLanded(MirPlace target, int into, int position)
+    {
+        for (var at = position < 0 ? 0 : this.landed[position]; position >= 0 && at < this.landed[position + 1]; at++) // Below 0: a written `static`.
+        {
+            this.Take(target, into, this.landing[at].Taken);
+        }
     }
 
     private void Give(MirPlace place, int map, int position) => this.At(this.given, place, map, position);

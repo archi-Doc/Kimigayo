@@ -13,7 +13,8 @@ namespace Kimi.Compiler.Mir;
 // Invariants: at each location Onward is closed on EVERY path that comes there, so entering takes one step. Relate closes it at the operation, a
 // join unites and never closes: two relations that hold on different paths alone make no chain. EndSlot alone takes a slot out, from the kept
 // sides too, and leaves what went through it. An equality is two directions of one Relate: both sides are read before the first write.
-// Not covered yet: what the body of a `drop` ties. Its graph says nothing of it (MirBorrows.Contracts' FormFlow of a drop), so Ties finds nothing.
+// A slot that leads anywhere leads to itself too, so storages that are equal have one set. A side that is kept counts when all its slots have ended.
+// A `drop`'s body is related like a call; two exclusive positions of one value are equal by its Type alone, so the call that made it tied them.
 // Must not: move a Loan, or ask for a form: a whole store ends relations because it ends slots.
 internal sealed partial class MirBorrows
 {
@@ -22,8 +23,8 @@ internal sealed partial class MirBorrows
     private bool[] isKept = [];
     private int[] placeSlots = []; // By place of the body that is related, or of a value's part and its group's own: its slots.
     private int[] equals = []; // By place: the first one with a slot that the body makes equal to it, itself where there is none.
-    private ulong[] pairs = []; // By place: a bit for each other one that it leads to (Ties).
-    private int pairWords;
+    private ulong[] ways = []; // By place: a bit for each other one that it leads to (Ties).
+    private int wayWords;
     private int[] classes = []; // By slot: its class's entry in the state, -1 for none; asked only where classCount is not 0.
     private int[] classEntries = []; // By spot: at a class's root, its entry.
     private int classCount;
@@ -111,7 +112,7 @@ internal sealed partial class MirBorrows
         return this.graphStarts[input < 0 ? this.graphEnds[graph + 1].Starts - 2 : first + input] + position;
     }
 
-    private bool Leads(int place, int other) => (this.pairs[(place * this.pairWords) + (other >> 6)] & (1UL << other)) != 0;
+    private bool Leads(int place, int other) => (this.ways[(place * this.wayWords) + (other >> 6)] & (1UL << other)) != 0;
 
     // Reads what a body ties: the slots of its places, and which of them it makes equal. False for nothing.
     private bool Ties(int graph)
@@ -124,15 +125,15 @@ internal sealed partial class MirBorrows
 
         var first = this.graphEnds[graph].Nodes;
         var count = this.graphEnds[graph + 1].Nodes - first;
-        this.pairWords = (count + 63) >> 6;
+        this.wayWords = (count + 63) >> 6;
         this.GrowPlaces(count);
         MirDataflow.Grow(ref this.equals, count);
-        MirDataflow.Grow(ref this.pairs, count * this.pairWords);
-        Array.Clear(this.pairs, 0, count * this.pairWords);
+        MirDataflow.Grow(ref this.ways, count * this.wayWords);
+        Array.Clear(this.ways, 0, count * this.wayWords);
         foreach (var tie in tied)
         {
             var right = this.PlaceOf(graph, tie.RightInput, tie.RightPosition);
-            this.pairs[(this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition) * this.pairWords) + (right >> 6)] |= 1UL << right;
+            this.ways[(this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition) * this.wayWords) + (right >> 6)] |= 1UL << right;
         }
 
         for (var place = 0; place < count; place++)
@@ -184,14 +185,39 @@ internal sealed partial class MirBorrows
     // that leads to a or b is one side, so what equals it gives a nothing of b's. One whose slots have ended is still related by its kept side.
     private void Related(ulong[] state, int graph, int results)
     {
+        if (results == 0)
+        {
+            this.RelatedWithin(state, graph, result: false);
+        }
+
         foreach (var tie in this.Flow(graph).Tied)
         {
             var left = this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition);
             var right = this.PlaceOf(graph, tie.RightInput, tie.RightPosition);
             var both = this.Leads(right, left);
-            if ((tie.LeftInput < 0 ? 1 : 0) + (tie.RightInput < 0 ? 1 : 0) == results && (!both || this.equals[right] == left))
+            if (left != right && (tie.LeftInput < 0 ? 1 : 0) + (tie.RightInput < 0 ? 1 : 0) == results &&
+                (!both || this.equals[right] == left))
             {
                 this.Relate(state, left, right, both);
+            }
+        }
+
+        if (results == 2)
+        {
+            this.RelatedWithin(state, graph, result: true);
+        }
+    }
+
+    // A position that stands at two places of one Type (CallFlow.Many): all its storages are equal, before it is related with another place, or for
+    // the result's after that.
+    private void RelatedWithin(ulong[] state, int graph, bool result)
+    {
+        foreach (var tie in this.Flow(graph).Tied)
+        {
+            if (tie.LeftInput == tie.RightInput && tie.LeftPosition == tie.RightPosition && tie.LeftInput < 0 == result)
+            {
+                var place = this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition);
+                this.Relate(state, place, place, both: true);
             }
         }
     }

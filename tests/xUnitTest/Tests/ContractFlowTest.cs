@@ -33,6 +33,10 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "func tied(u: ref/i32 during i, v: ref/i32 during j) -> (ref/i32 during i, ref/i32 during j) -> ref/i32 during j\n    origin i outlives j\n    return func (y: ref/i32 during i, w: ref/i32 during j) -> ref/i32 during j => y\n" +
         "struct Later {x, y, o}\n    origin y outlives x\n    let out: uniq/(ref/i32 during x) during o\n    public var value: ref/i32 during y\n    public init(out: uniq/(ref/i32 during x) during o, value: ref/i32 during y)\n        self.out = out@move\n        self.value = value\n    drop => self.out@follow = self.value\n";
 
+    private const string Bases =
+        "open struct Duet<T, U>\n    public let one: Own<T>\n    public let two: Own<Own<U>>\n    public init(one: Own<T>, two: Own<Own<U>>)\n        self.one = one@move\n        self.two = two@move\n" +
+        "open struct Solo<X, T, U>: Duet<T, U>\n    public let own: X\n    public init(own: X, one: Own<T>, two: Own<Own<U>>): base(one@move, two@move) => self.own = own@move\n";
+
     private const string Duo =
         "struct Duo {x, y}\n    public var first: ref/i32 during x\n    public var second: ref/i32 during y\n    public var both: ref/i32 during (x and y)\n    public init(first: ref/i32 during x, second: ref/i32 during y)\n        self.first = first\n        self.second = second\n        self.both = first\n";
 
@@ -67,6 +71,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("v: s/(ref/i32 during a) during b", 0, "#0 #1!")]
     [InlineData("v: K.Kept(a), w: ref/i32 during a", 0, "K.Kept(#1)! #1!")]
     [InlineData("v: [2 of ref/i32 during a]", 0, "#0")]
+    [InlineData("v: (ref/i32 during a, ref/i32 during a, ref/i32 during b)", 2, "#2 #3")]
+    [InlineData("v: (ref/i32 during a, Own<ref/i32 during a>, ref/i32 during a)", 0, "#0 #1!")]
     [InlineData("v: Slice<ref/i32 during a> during b", 0, "#0 #1")]
     public void ATypeIsNumberedPlaceByPlace(string parameter, int first, string positions)
     {
@@ -97,7 +103,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var type = body.Locals[1].Type!;
         for (var count = 1; count < TyCtxt.FlowBound; count *= 2)
         {
-            type = c.Types.Tuple([type, type]);
+            type = c.Types.Tuple([c.Types.Numbered(type), c.Types.Numbered(type, count)]);
         }
 
         Assert.Equal(TyCtxt.FlowBound, c.Types.Positions(type).Length);
@@ -128,12 +134,14 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // The Type arguments of the instance that closed a Closure, which its captures' Types name as its body sees them (`environment`), are numbered
-    // in the Closure's own range, and its Origins are kept there; where the arguments have more positions than the captures, they are kept too.
+    // by the positions at which its captures have them, whatever is captured before, and its Origins are kept there; an argument that no capture has is
+    // kept too.
     [Theory]
-    [InlineData("x: T", "x@move", "#3 #4", "#3")]
-    [InlineData("x: T, y: ref/i32", "x@move, y", "#3 #4 #5", "#3 b")]
+    [InlineData("x: T", "x@move", "#3", "#3")]
+    [InlineData("x: T, y: ref/i32", "x@move, y", "#3 #4", "#3 b")]
+    [InlineData("x: T, y: ref/i32", "y, x@move", "#3 #4", "b #4")]
     [InlineData("x: T, y: ref/i32", "y", "#3 #4", "b")]
-    [InlineData("x: (T, T)", "x@move", "#3 #4 #5", "#3 #3")]
+    [InlineData("x: (T, T)", "x@move", "#3", "#3")]
     public void AClosuresInstanceIsNumbered(string parameters, string captures, string positions, string environment)
     {
         var (c, body) = Built("func f(v: ref/i32 during a, w: ref/i32 during b) -> i32 => make" + (parameters.Contains("(T", StringComparison.Ordinal) ? "((v, v))" : parameters.Contains('y') ? "(v, y: w)" : "(v)") +
@@ -210,6 +218,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("func g<T>(x: T) -> T => x@move\n", "(v: Option<Zp<ref/i32 during a> during b>)", "g(v@move)", "#0 #1; #0 #1 | #1>#0")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during a)", "g(v, w)", "#0; #1;  | ")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during static, w: ref/i32 during a)", "g(v, w)", "-; #1;  | ")]
+    [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during b)", "g((v, v), w)", "#0; #1;  | ")]
     [InlineData("func g<T>(x: T, y: uniq/Array<T> during d) => ()\n", "(v: ref/i32 during a, w: uniq/Array<ref/i32 during a>)", "g(v, w)", "#0; d #0;  | #0>d")]
     [InlineData("func g<I>(x: I) -> I.Item\n    I is Src\n    $abort(\"x\")\n", "(v: Bag during a)", "g(v@move)", "#0; #0 | ")]
     [InlineData("func g<T, K>(k: K, b: T, d: ref/bool during w)\n    K is Mark<ref/T during w>\n    $abort(\"x\")\n", "(k: Mk<ref/i32 during a> during b, b: ref/i32 during a, d: ref/bool during b)", "g(k, b, d)", "#1 #2; #0; w;  | #0>w")]
@@ -236,7 +245,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     // SPEC 15.6: "A relation holds from its operation on": the edges between two exclusive places of a call last, whether or not a body could leave
     // a pointer from the one to the other (`g` that gives back n alone). An equality is a pair each way; past an outermost shared layer nothing
-    // is written, so a place there is the left side alone; what is given at a covariant position is a value of its own.
+    // is written, so a place there is the left side alone; what is given at a covariant position is a value of its own. A position that stands at two
+    // places is related with itself: what enters one of them later is at the other too.
     [Theory]
     [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g(v, w)", "0.1>1.1 1.1>0.1")]
     [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(uniq/(ref/i32 during a) during b), w: uniq/(uniq/(ref/i32 during a) during b))", "g(v, w)", "0.1>1.1 0.2>0.1 0.2>1.1 0.2>1.2 1.1>0.1 1.2>0.1 1.2>0.2 1.2>1.1")]
@@ -245,6 +255,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("struct W<T> {w}\n    public var t: uniq/Array<T> during w\n    public init(t: uniq/Array<T> during w) => self.t = t\n    public func g(self: uniq/Self) -> Option<uniq/T during self.w> => .None\n", "(v: uniq/(W<ref/i32 during a> during c))", "_ = v.g()", "0.2>0.1 0.2>r.1 r.1>0.1 r.1>0.2")]
     [InlineData("struct Q<T>\n    public var item: Array<T>\n    public init() => self.item = []\n    public func g(self: uniq/Self, x: T) => ()\n", "(q: uniq/Q<uniq/(ref/i32 during a) during b>, v: uniq/(ref/i32 during a) during b)", "q.g(v)", "0.2>0.1 0.2>1.1 1.1>0.1 1.1>0.2")]
     [InlineData("", "(v: uniq/Array<ref/i32 during a> during b)", "_ = v.iterateUniq()", "0.1>r.1 r.1>0.1")]
+    [InlineData("func g<T>(t: (uniq/T during p, uniq/T during q)) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g((v, w))", "0.1>0.1")]
+    [InlineData("func g<T>(a: uniq/T during r) -> (uniq/T during r, uniq/T during r) => $abort(\"x\")\n", "(v: uniq/(ref/i32 during a) during c)", "_ = g(v)", "0.1>r.1 r.1>0.1 r.1>r.1")]
     [InlineData("func g<T>(out: uniq/Array<T>, x: T) => ()\n", "(v: uniq/Array<ref/i32 during a>, w: ref/i32 during a)", "g(v, w)", "")]
     [InlineData("func g<T>(a: uniq/Array<T> during r, b: uniq/Array<T>, n: ref/i32 during r) -> ref/i32 during r => n\n", "(v: uniq/Array<ref/i32 during a> during c, w: uniq/Array<ref/i32 during a>, n: ref/i32 during c)", "_ = g(v, w, n)", "0.1>1.1 1.1>0.1")]
     [InlineData("func g<T>(a: uniq/Array<T>, b: ref/(uniq/Array<T> during d)) => ()\n", "(v: uniq/Array<ref/i32 during a>, w: ref/(uniq/Array<ref/i32 during a> during c))", "g(v, w)", "1.2>0.1")]
@@ -285,7 +297,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // read by its Contract (`K is Mark<T>`: what `k.put(b)` stores), so the edge that numbering took from stage 1 is its own row's; at an
     // abstract Self it is a group, below a shared receiver too: a body may give back what an earlier call gave S. A requirement whose scope hands
     // itself ends; an Item and a Closure have their own rows; one that relates nothing adds nothing; an Origin that only handed signatures name
-    // joins two of them; a Type that an argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other).
+    // joins two of them; a Type that an argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other:
+    // at one Origin the two are one position, which nothing relates with itself).
     [Theory]
     [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: uniq/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
     [InlineData("func g<T, K>(k: ref/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: ref/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
@@ -296,7 +309,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z\n    let k = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #2>#1")]
     [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq/i32 during c, v: uniq/(ref/i32 during a))\n    let h = func [n@move] (x: uniq/(ref/i32 during a)) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input")]
     [InlineData("func g<F, T>(h: uniq/F, v: T)\n    F is Callable<uniq, (T) -> i32>\n    let n = h(v@move)\n", "(x: ref/i32 during a, v: ref/i32 during b)\n    origin b outlives a\n    var last: ref/i32 during a = x\n    var h = func [var last] (value: ref/i32 during a) -> i32\n        let old = last@follow\n        last = value\n        return old", "g(h@uniq, v)", "#0>Input | #0>Input #1>Input #1>#0")]
-    [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell during a, ref/i32 during a>)", "g(l@move)", " | #1>#0")]
+    [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell during a, ref/i32 during a>)", "g(l@move)", " | ")]
+    [InlineData("func g<T>(t: T) => ()\n", "<J, S>(l: Late<J, S>)\n    J is Mark<S>", "g(l@move)", " |  {J S}")]
     public void AHandedCallableIsOneMoreCall(string callee, string signature, string call, string row)
     {
         var (c, body) = Built($"{Marks}{callee}func f{signature}\n    {call}\n");
@@ -460,6 +474,45 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.True(contracts.Work <= 24 * count && contracts.Bodies <= 2 * count * count, $"{contracts.Work} calls composed, {contracts.Bodies} bodies read");
     }
 
+    // SPEC 15.6.4: what stands at one place of two Types: a position of either may be with several of the other, `a` is `p` and `q` here, and two Types
+    // that are not one form meet everywhere, both ways (`=`). The inputs of a Function part meet the other way (`<`).
+    [Theory]
+    [InlineData("(ref/i32 during a, ref/i32 during a, ref/i32 during b)", "(ref/i32 during p, ref/i32 during q, ref/i32 during q)", "a>p a>q b>q")]
+    [InlineData("(ref/i32 during a, ref/i32 during a, ref/i32 during b)", "(ref/i32 during p, ref/i32 during q, ref/i32 during r)", "a>p a>q b>r")]
+    [InlineData("(ref/i32 during a, ref/i32 during b)", "ref/i32 during p", "a=p b=p")]
+    [InlineData("((ref/i32 during a) -> ref/i32 during b, ref/i32 during a, ref/i32 during b)", "((ref/i32 during p) -> ref/i32 during q, ref/i32 during q, ref/i32 during p)", "a<p a>q b>p b>q")]
+    public void APositionMeetsEachOneAtItsPlaces(string given, string taken, string pairs)
+    {
+        var (c, body) = Built($"func f(x: {given}, y: {taken}) => ()\n");
+        Assert.Equal(pairs, Pairs(c, body.Locals[1].Type!, body.Locals[2].Type!).Distinct().Order(StringComparer.Ordinal).Aggregate((a, b) => $"{a} {b}"));
+    }
+
+    // A Function part of a Type that has it at 2^26 places is paired at one of them.
+    [Fact]
+    public void AFunctionPartOfASharedPartIsPairedOnce()
+    {
+        var (c, body) = Built("func f(x: (ref/i32 during a) -> ref/i32 during b, y: (ref/i32 during p) -> ref/i32 during q, r: ref/i32 during a, s: ref/i32 during b, t: ref/i32 during p, u: ref/i32 during q) => ()\n");
+        var (given, taken) = (body.Locals[1].Type!, body.Locals[2].Type!);
+        for (var i = 0; i < 26; i++)
+        {
+            (given, taken) = (c.Types.Tuple([given, given]), c.Types.Tuple([taken, taken]));
+        }
+
+        Assert.Equal(["a<p", "b>q"], Pairs(c, given, taken));
+    }
+
+    // SPEC 6.2.2, 15.6.4: an upcast in a nested body keeps the layer's own Origin apart from the payload's, also where that has more positions than the
+    // whole: two slots that differ below the payload alone are one position below `objuniq`.
+    [Fact]
+    public void AnUpcastInANestedBodyKeepsItsLayer()
+    {
+        const string payload = "ref/i32 during static, ref/i32 during static>";
+        var (c, f) = Built($"{Declarations}{Bases}func f(p: ref/i32 during b, q: ref/i32 during c, s: ref/i32 during d)\n    origin b outlives c\n" +
+            $"    func pass(x: objuniq/Solo<ref/i32 during static, {payload} during b) -> objuniq/Duet<{payload} during c => x@objuniq/Duet<{payload}\n    ()\n");
+        var program = c.BuildMir();
+        Assert.Equal("b>c", Formed(new MirContracts(c.Types).Formed(program, Defined(program, f, "pass"))));
+    }
+
     // SPEC 15.6.4: where a Loan may come to by what a body relates, which it asks for a callee that is not seen. A dag of locals, each of two of the
     // ones before: 2^n paths, of which none is walked for itself. What is borrowed of a local comes to none of them.
     [Theory]
@@ -472,13 +525,34 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     public void ALoanComesThroughADagOfLocals(string binding, int depth)
     {
         var (c, f) = Built($"{Nested}{DagOfLocals(binding, depth)}");
-        var origins = new MirOrigins(c.Types, new MirCases(c.Types));
-        origins.Judge(f, MirCases.Count(f), new MirReport());
-        var site = f.Subject(f.Blocks.ToArray().First(static x => x.Terminator.Kind == MirTerminatorKind.Call).Terminator.Source);
-        Assert.Equal((true, false, false), (Comes("a0", $"a{depth}"), Comes("other", $"a{depth}"), Comes($"a{depth}", "other")));
+        var origins = Judged(c, f, out var site);
+        var found = Reached(c, f, origins, site, "a0", $"a{depth}", "other");
+        Assert.Contains($"a0>a{depth}", found);
+        Assert.DoesNotContain(found, static x => x.Contains("other", StringComparison.Ordinal));
+    }
 
-        bool Comes(string from, string to) => origins.Reaches(f, 0, At(from), At(to), [], site);
-        BoundOrigin At(string local) => c.Types.Positions(f.Locals.ToArray().Single(x => x.Name == local).Type)[0].Origin!;
+    // What a meet stands for counts where a chain begins and where it ends, not in its middle: `p` comes to `m`, one of `p` and `q`, and not to `q` by it.
+    [Fact]
+    public void AChainPassesAMeetToNoneOfItsOperands()
+    {
+        var (c, f) = Built($"{Nested}func f(k: bool)\n    let x = 1\n    let y = 2\n    let p = x@ref\n    let q = y@ref\n    let m = if k => p else => q\n    show(m)\n");
+        Assert.Equal(["m>p", "m>q", "p>m", "q>m"], Reached(c, f, Judged(c, f, out var site), site, "p", "q", "m").Order(StringComparer.Ordinal));
+    }
+
+    // n Origins in a chain, one group: one walk from each, and one from what is Fixed; each meets what is below it.
+    [Theory]
+    [InlineData(32)]
+    [InlineData(64)]
+    [InlineData(128)]
+    [InlineData(256)]
+    public void AGroupIsWalkedOncePerMember(int count)
+    {
+        var (c, f) = Built($"{Nested}func f(p: ref/i32 during b)\n    var r1 = p\n{string.Concat(Enumerable.Range(2, count - 1).Select(static i => $"    var r{i} = r{i - 1}\n"))}    show(r{count})\n");
+        var origins = Judged(c, f, out var site);
+        var found = Reached(c, f, origins, site, [.. Enumerable.Range(1, count).Select(static i => $"r{i}")]);
+        output.WriteLine($"{count}: {found.Count} pairs, {origins.ReachWalks.Count} walks, {origins.ReachWalks.Nodes} nodes met");
+        Assert.Equal((count * (count - 1) / 2, count + 1), (found.Count, origins.ReachWalks.Count));
+        Assert.True(origins.ReachWalks.Nodes <= (count + 4) * count, $"{origins.ReachWalks.Nodes} nodes met");
     }
 
     // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement.
@@ -587,6 +661,31 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         }
 
         return source.Append($"    show(a{depth})\n    show(other)\n").ToString();
+    }
+
+    // The Origin stratum with a body judged, and the site of its first call.
+    private static MirOrigins Judged(Compilation c, MirBody body, out SourceRef site)
+    {
+        var origins = new MirOrigins(c.Types, new MirCases(c.Types));
+        origins.Judge(body, MirCases.Count(body), new MirReport());
+        site = body.Subject(body.Blocks.ToArray().First(static x => x.Terminator.Kind == MirTerminatorKind.Call).Terminator.Source);
+        return origins;
+    }
+
+    // Which of some locals' Origins a Loan at another one's may come to, as one group.
+    private static List<string> Reached(Compilation c, MirBody body, MirOrigins origins, SourceRef site, params string[] locals)
+    {
+        var pairs = new List<(short From, short To)>();
+        origins.BeginReaches(body, 0, [], site);
+        origins.Reaches([.. locals.Select((name, i) => ((short)i, c.Types.Positions(body.Locals.ToArray().Single(x => x.Name == name).Type)[0].Origin))], site, pairs);
+        return pairs.ConvertAll(x => $"{locals[x.From]}>{locals[x.To]}");
+    }
+
+    private static List<string> Pairs(Compilation c, BoundType given, BoundType taken)
+    {
+        var pairs = new List<FlowPair>();
+        c.Types.Pair(given, taken, OriginVariance.Covariant, pairs);
+        return pairs.ConvertAll(static x => $"{x.Left.Name}{(x.Variance == OriginVariance.Covariant ? '>' : x.Variance == OriginVariance.Contravariant ? '<' : '=')}{x.Right.Name}");
     }
 
     private static string Edges(ContractFlow flow, Func<int, int, bool> leads)
