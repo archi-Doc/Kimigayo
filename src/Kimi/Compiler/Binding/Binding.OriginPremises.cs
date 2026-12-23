@@ -376,7 +376,7 @@ public sealed partial class Binding
             this.EndRequest(environment);
         }
 
-        bool ByBody(BoundOrigin end) => this.OrderedByBody(end, body, borrows) || (variable >= 0 && this.NamesCycle(end, variable, BodyFunction(body), borrows));
+        bool ByBody(BoundOrigin end) => this.OrderedByBody(end, body, borrows) || (variable >= 0 && this.NamesCycle(end, variable, this.BodyFunction(body), borrows));
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
