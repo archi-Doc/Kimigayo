@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -1540,9 +1541,12 @@ public sealed partial class Binding
     // of its upper bounds, a call's open region's sources present there), or with none outlives the meet of its sources present at b, read
     // in the tense of Binding's fit (JudgeLocalRegion), and is outlived by that meet where its body runs in the call: the callee's own body
     // or one nested in it (retentionCallee; 15.8.2: its values hold what its sources hold; 15.6.5: each source outlives it in its body, a
-    // relation of that body). A body the call does not run, the caller's or one enclosing the callee, supplies the callee none of its
-    // inferred relations (15.6.4, 15.6.5; PLAN G2070); a self-call, whose callee's body is the caller's too, reads the caller's (a limit
-    // that only adds edges). So a Closure's contract naming an enclosing region retains what its value holds in each case (a capture and a
+    // relation of that body). It, or the meet that names it, is so outlived too by each source supplied there in a case the view admits, by
+    // a nested body or by its own, "also" beside its value (15.8.2; LocalRegion.Supplied, read as ReadAbove reads it; no bound, 15.6.5, so
+    // none of SourcesValue, which the candidate, the proof and the capability facts read; PLAN G3130). A body the call does not run, the
+    // caller's or one enclosing the callee, supplies the callee none of its inferred relations (15.6.4, 15.6.5; PLAN G2070); a self-call,
+    // whose callee's body is the caller's too, reads the caller's (a limit that only adds edges). So a Closure's contract naming an enclosing
+    // region retains what its value holds in each case (a capture and a
     // result over one value), and a returned Closure's environment over a region of its maker's body what that region's sources hold. A
     // region with no analyzed case (ViewPatterns null) adds no edge. Every pattern's edges are at Condition 0 in the one retention graph,
     // each relation once: a temporary structure, removed when a retention view fixes the varying binders of every region its contract names
@@ -1600,6 +1604,20 @@ public sealed partial class Binding
         }
         while (!(pattern = pattern.Next(free)).IsNone);
         atoms.RemoveRange(start, atoms.Count - start);
+        foreach (var (supply, meet) in runs ? CollectionsMarshal.AsSpan(this.Region(origin)?.Supplied) : default)
+        {
+            this.BoundEntries(supply, this.RegionBody(origin), atoms);
+            for (var i = start; i < atoms.Count; i++)
+            {
+                if (atoms[i] is var source && source.Condition.PresentIn(borrows | free) && source.StandsFrom(borrows))
+                {
+                    AddPremiseEdge(environment.Closure, this.PremiseNode(environment, source.Origin), this.PremiseNode(environment, meet ?? origin), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    this.AddRegionMeet(environment, source.Origin);
+                }
+            }
+
+            atoms.RemoveRange(start, atoms.Count - start);
+        }
 
         // The edge `region outlives` the Origin at `i` and its read in turn, unless an earlier relation from `start` named it (then it is
         // removed); whether it is kept. A `let` region among a meet's sources with no candidate reaches its own.
