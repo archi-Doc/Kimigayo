@@ -106,7 +106,8 @@ public partial class ClosureResultOriginTest
     // stated-clause; BindingObligation.Stated), also where the argument's own Type proves the premise, so that the call forms no row of it (proven;
     // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; SupplyCallable,
     // FormComparisonRows), also by the condition of a conformance or a Type, and a Function value that another body converted has none (handed-on; SupplyHanded), "whether or not
-    // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*). Taken as only stated, or not at all, b came out
+    // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*); nor does a second place
+    // of the same Origin, whose equality the regions take (two-places; PLAN G3122). Taken as only stated, or not at all, b came out
     // during o alone, and safe code read a freed value (O0 and O2; PLAN G3045, G3093).
     [Theory]
     [InlineData("clause", "hand(z, y@uniq)")]
@@ -130,6 +131,7 @@ public partial class ClosureResultOriginTest
     [InlineData("handed-result", "let h5 = give\n            y = app1(h5@ref, z, g@ref, y)")]
     [InlineData("handed-on", "let h5 = made(z, y)\n            app(h5@ref, z, y@uniq, g)")]
     [InlineData("handed-uncalled", "_ = len(made(z, y)@ref)")]
+    [InlineData("two-places", "var uu: Option<C{u}> = .None\n            var y2: ref/i32 during u.s = o\n            both(z, y@uniq, y2@uniq, g)")]
     [InlineData("literal-tuple", "pair(z, g, (y@uniq, 1))")]
     [InlineData("literal-tuple-function-value", "let h5: (ref/i32 during b, Option<ref/(ref/i32 during b) during t.s>, (uniq/(ref/i32 during t.s), i32)) -> () = pair\n            h5(z, g, (y@uniq, 1))")]
     [InlineData("literal-array-function-value", "let h5: (ref/i32 during b, Option<ref/(ref/i32 during b) during t.s>, [1 of uniq/(ref/i32 during t.s)]) -> () = each\n            h5(z, g, [y@uniq])")]
@@ -313,6 +315,7 @@ public partial class ClosureResultOriginTest
             "func len<F>(f: ref/F) -> i32 => 0\n" +
             "func pair(x: ref/i32 during p, w: Option<ref/(ref/i32 during p) during q>, s: (uniq/(ref/i32 during q) during r, i32)) => s.0@follow = x\n" +
             "func each(x: ref/i32 during p, w: Option<ref/(ref/i32 during p) during q>, s: [1 of uniq/(ref/i32 during q) during r]) => s[0]@follow = x\n" +
+            "func both(x: ref/i32 during p, s: uniq/(ref/i32 during q), s2: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x\n" +
             "func two(x: uniq/(ref/i32 during p), x2: uniq/(ref/i32 during p), s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x@follow\n" +
             "func none2(w: (Option<ref/(ref/i32 during u) during v>, i32)) -> bool => true\nfunc none3(w: [2 of Option<ref/(ref/i32 during u) during v>]) -> bool => true\n" +
             "func none(x: ref/Option<ref/(ref/i32 during u) during v>) -> bool => true\nfunc test<F, A>(f: ref/F, x: ref/A) -> bool\n    F is Callable<(ref/A) -> bool>\n    return f(x)\n" +
