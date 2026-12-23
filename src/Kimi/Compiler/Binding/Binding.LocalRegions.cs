@@ -788,12 +788,12 @@ public sealed partial class Binding
         }
 
         // Whether `value`, the value in the case whose borrows are `borrows`, is the value in every case containing that one: each region
-        // part's entries absent there outlive it (OneValueAbove).
+        // part's entries absent there outlive it (OneValueAbove), or, where the part has a value of its own in each case, `origin`'s value in each is `value`.
         bool OneAbove(BorrowPattern borrows, BoundOrigin value)
         {
             for (var i = 0; i < count; i++)
             {
-                if (RegionIn(Part(i), body) && ((StandsBelowItsValue(Part(i), borrows) ? !PublishedAbove(Part(i), borrows, value)
+                if (RegionIn(Part(i), body) && ((StandsBelowItsValue(Part(i), borrows) || this.Region(Part(i)) is { Exact.IsNone: false } ? !PublishedAbove(Part(i), borrows, value)
                     : this.OneValueAbove(Part(i), new(borrows), value, body) is not true) ||
                     (position.At == OriginVariance.Invariant && !this.SourcesOutlive(Part(i), borrows, value, body))))
                 {
@@ -809,12 +809,12 @@ public sealed partial class Binding
         bool StandsBelowItsValue(BoundOrigin part, BorrowPattern borrows)
             => position.At == OriginVariance.Contravariant && CasedValue(this.Region(part)) && this.StandsIn(part, borrows, body);
 
-        // Whether `value`, `part`'s sources where it stands, is what the position may publish in each larger case too: the same Origin where the part
-        // stands there, else one that outlives the part's own value there, which is all that a contravariant position asks of an argument.
-        // Temporary, removed by PLAN G2769 with the contravariant join (WithStanding).
+        // Whether `value` is what the position may publish in each larger case too: the same Origin, but where `part` stands in the case of `borrows` alone, so that `value` is
+        // its sources', one that outlives the part's own value there, which is all that a contravariant position asks of an argument.
+        // The latter is temporary, removed by PLAN G2769 with the contravariant join (WithStanding).
         bool PublishedAbove(BoundOrigin part, BorrowPattern borrows, BoundOrigin value)
         {
-            var above = borrows.Beside(this.PairMask(part));
+            var (above, below) = (borrows.Beside(this.PairMask(part)), StandsBelowItsValue(part, borrows));
             if (!above.WithinCaseBound)
             {
                 return true; // the definition failed CheckCaseBound
@@ -824,7 +824,7 @@ public sealed partial class Binding
             {
                 var inCase = borrows | more;
                 if (ValueIn(RegionCases.Exact(inCase, BorrowPattern.All)) is not { } there || this.Unresolved(value) || this.Unresolved(there) ||
-                    !(this.StandsIn(part, inCase, body) ? this.SameAt(value, there, part, inCase) is true
+                    !(!below || this.StandsIn(part, inCase, body) ? this.SameAt(value, there, part, inCase) is true
                         : this.ProvesOriginOutlives(value, there, part.Binder!, part.Body, new(inCase))))
                 {
                     return false;
