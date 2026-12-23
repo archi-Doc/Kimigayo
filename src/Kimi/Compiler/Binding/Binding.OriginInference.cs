@@ -970,8 +970,9 @@ public sealed partial class Binding
         // - Key: a variable of the solve, by reference (NamePositions); one that no Type of the signature names has a row without a position.
         // - Writer: Binding.PlacePositions alone, after the run's relations and before each of its solves (CollectPositions in SolveCallOrigins and the late
         //   solve's: a named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
-        //   (BeginOriginInference). The solve takes the entry of a variable away whose value does not name its region (WriteCallValues), as nothing
-        //   reads that region. Readers: the solve (RowOf) and the selected call, which gives each region its row (RecordOpenings).
+        //   (BeginOriginInference). The solve joins the rows of variables that are one region into that region's (JoinPosition) and takes the entry of a variable
+        //   away whose value does not name its region (WriteCallValues), as nothing reads that region. Readers: the solve (RowOf) and the selected call, which
+        //   gives each region its row (RecordOpenings).
         // - Prohibited: another writer, or position cases derived elsewhere (Discover's Polarity is the union, no case's row); a body
         //   variable's row, which stays the region table's.
         // - Solves that write none: a comparison's (one Origin for every case, SPEC 15.3.7).
@@ -1396,6 +1397,13 @@ public sealed partial class Binding
         internal RegionRow RowOf(BoundOrigin variable)
             => this.PositionOf(variable) is >= 0 and var at ? this.Positions[at].Row
                 : throw new InvalidOperationException("Each variable of a call's solve has its row of positions (InternalInvariant; NamePositions).");
+
+        // `variable`'s region has the positions of `row` too (Positions).
+        internal void JoinPosition(BoundOrigin variable, RegionRow row)
+        {
+            var at = this.PositionOf(variable);
+            this.Positions[at] = (variable, this.Positions[at].Row.Join(row));
+        }
 
         // The index of `variable`'s entry in Positions, or -1.
         internal int PositionOf(BoundOrigin variable)

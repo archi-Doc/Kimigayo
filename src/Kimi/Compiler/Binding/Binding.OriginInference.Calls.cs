@@ -312,7 +312,7 @@ public sealed partial class Binding
 
                 for (var node = 0; node < this.callSolved; node++)
                 {
-                    var value = this.CallCandidate(this.callClassOf[node]);
+                    var value = this.CallNodeValue(node);
                     this.callValues.Add(value with { Later = NamesLater(value.Origin) });
                 }
             }
@@ -336,6 +336,22 @@ public sealed partial class Binding
 
             return false;
         }
+    }
+
+    // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"): what the node is in the case: its class's value. Where the class
+    // has none, or one that may still change, its variables are one region of the call, the first one's, which has the positions of each (OriginInference.Positions). A region
+    // that the body has relations on already (SolveCallRegions) stays beside the others: the body's chains lead from each of them to each.
+    private CallValue CallNodeValue(int node)
+    {
+        var (region, value) = (this.callClasses[this.callClassOf[node]].Region!, this.CallCandidate(this.callClassOf[node]));
+        var first = this.callIndex[region];
+        if (first == node || value is { Origin: not null, Waits: false } || this.callInference is not { } inference)
+        {
+            return value;
+        }
+
+        inference.JoinPosition(inference.Variables[first].Origin, this.callNodes[node].Row);
+        return new(region) { Recorded = true };
     }
 
     // SPEC 8.15.2: the numbers of `varying`, the definition's, that can move a value of the call: those of its relations and positions, those by which a region of
@@ -987,10 +1003,11 @@ public sealed partial class Binding
         CallValue Value(int i) => this.callValues[(i * this.callSolved) + node];
     }
 
-    // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
-    // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept. Any
-    // other, and one that another value names, is its region with an entry for each case that has a value: such a region "is in every case what that case solves", and a
-    // case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
+    // The solve's output for each variable. One value in every case is that Origin, the region of its class's first variable among them (CallNodeValue); none in any case is
+    // null (OpenUnsolvedOrigins gives the region). One that waits in every case alike is its region beside the one value that it has so far (J2: `(E and region)`,
+    // OriginInference.Open), and so is one whose E a run before this has kept. Any other, and one that another value names, is its region with an entry for each case that has
+    // a value: such a region "is in every case what that case solves", and a case without an entry has no candidate. The position of a variable ends with a value that does
+    // not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
         for (var node = 0; node < this.callSolved; node++)
