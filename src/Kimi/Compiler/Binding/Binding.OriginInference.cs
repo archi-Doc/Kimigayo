@@ -1397,6 +1397,20 @@ public sealed partial class Binding
             => this.PositionOf(variable) is >= 0 and var at ? this.Positions[at].Row
                 : throw new InvalidOperationException("Each variable of a call's solve has its row of positions (InternalInvariant; NamePositions).");
 
+        // The index of `variable`'s entry in Positions, or -1.
+        internal int PositionOf(BoundOrigin variable)
+        {
+            for (var i = 0; i < this.Positions.Count; i++)
+            {
+                if (ReferenceEquals(this.Positions[i].Variable, variable))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
         // Where bound `i` states that `variable` outlives an end, the index of the first that states the reverse in a case of both, the other side of an equality, or -1.
         private int Reverse(int i, BoundOrigin variable)
         {
@@ -1407,19 +1421,6 @@ public sealed partial class Binding
                     other.LongerVariable == bound.ShorterVariable && !other.Cases.And(bound.Cases).IsEmpty)
                 {
                     return j;
-                }
-            }
-
-            return -1;
-        }
-
-        private int PositionOf(BoundOrigin variable)
-        {
-            for (var i = 0; i < this.Positions.Count; i++)
-            {
-                if (ReferenceEquals(this.Positions[i].Variable, variable))
-                {
-                    return i;
                 }
             }
 

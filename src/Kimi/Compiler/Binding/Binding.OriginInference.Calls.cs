@@ -28,11 +28,11 @@ public sealed partial class Binding
     private readonly List<BorrowPattern> callCases = new(); // The cases solved, in Next's order.
     private readonly List<CallValue> callValues = new(); // Their values, a range of the solved nodes for each case.
     private readonly HashSet<int> callNamed = new(); // The nodes that a value names by their region, though they have one of their own.
-    private readonly List<BoundOrigin> callPartners = new();
     private readonly List<int> callHeads = new(); // The graph of ConnectCall: each node's last edge, an index into callEdges, or -1.
     private readonly List<(int To, int Next)> callEdges = new();
     private readonly List<int> callSets = new(); // ConnectCall's answer: each node's set, in the order in which they close.
     private readonly List<int> callStack = new();
+    private readonly List<BoundOrigin> callPartners = new();
     private OriginInference? callInference; // The inference of the open solve; null for a call's recorded regions (SolveCallRegions).
     private Koto? callUse; // The call of the open solve; null: none is open.
     private int callSolved; // How many of callNodes the solve values.
@@ -95,14 +95,14 @@ public sealed partial class Binding
         this.BeginCallSolve(inference.Use, inference);
         try
         {
-            foreach (var (variable, _) in inference.Variables)
+            foreach (var (variable, polarity) in inference.Variables)
             {
                 if (inference.FixedAt(variable) is { } value)
                 {
                     this.callGiven.Add((this.callNodes.Count, RegionCases.Every, new(value)));
                 }
 
-                this.AddCallNode(this.CallName(inference, variable), inference.RowOf(variable), inference.OpensRegion.Contains(variable));
+                this.AddCallNode(this.CallName(inference, variable), inference.RowOf(variable), inference.OpensRegion.Contains(variable), polarity == 3);
             }
 
             this.callSolved = this.callNodes.Count;
@@ -112,7 +112,7 @@ public sealed partial class Binding
                 {
                     node = this.callNodes.Count;
                     this.callGiven.Add((node, RegionCases.Every, default));
-                    this.AddCallNode(region, default, false);
+                    this.AddCallNode(region, default, false, false);
                 }
 
                 if (node >= this.callSolved)
@@ -153,7 +153,7 @@ public sealed partial class Binding
             {
                 if (this.Region(region) is { Published.IsEmpty: true } open)
                 {
-                    this.AddCallNode(region, open.Row, false);
+                    this.AddCallNode(region, open.Row, false, true);
                 }
             }
 
@@ -246,10 +246,10 @@ public sealed partial class Binding
         this.callNamed.Clear();
     }
 
-    private void AddCallNode(BoundOrigin region, RegionRow row, bool waits)
+    private void AddCallNode(BoundOrigin region, RegionRow row, bool waits, bool tied)
     {
         this.callIndex.Add(region, this.callNodes.Count);
-        this.callNodes.Add(new(region, row, waits));
+        this.callNodes.Add(new(region, row, waits, tied));
     }
 
     // `atom`, an atom of an end that the callee's declaration states, as the solve names it: a variable by its region, so that no Origin of the caller, which in a
@@ -451,6 +451,7 @@ public sealed partial class Binding
             into.Region ??= this.callNodes[node].Region;
             into.Row = into.Row.Join(this.callNodes[node].Row);
             into.Waits |= this.callNodes[node].Waits;
+            into.Tied |= this.callNodes[node].Tied;
         }
 
         foreach (var (node, cases, value) in this.callGiven)
@@ -645,13 +646,13 @@ public sealed partial class Binding
 
         CallValue Solve()
         {
-            if (this.CallPartner(row) is { } partner)
+            // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
+            var position = row.Row.At(this.callAt.Fixed);
+            if (row.Tied && position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && this.CallPartner(row) is { } partner)
             {
                 return new(partner); // "Unless fixed by equality"
             }
 
-            // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
-            var position = row.Row.At(this.callAt.Fixed);
             var (upper, form) = position == OriginVariance.Contravariant ? default : this.CallUpper(at);
             if (row.Waits)
             {
@@ -672,8 +673,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6 ("Unless fixed by equality"), 15.6.1: the caller's own Origin that the case ties the class to from both sides; of several, which are equal, the
-    // one that EqualityValue takes. A premise ties none, as it is an upper bound alone.
+    // SPEC 15.3.6 ("Invariant | The proven equality"), 15.6.1: the caller's own Origin that the case ties the class to from both sides; of several, which are equal, the
+    // one that EqualityValue takes. A premise ties none, as it is an upper bound alone. Only of a class that evidence ties so (Tied, ReadEquality's test): an argument
+    // above it and the expected result below it are two relations, of which one that fails is recorded where it is asked.
     private BoundOrigin? CallPartner(CallClass row)
     {
         this.callPartners.Clear();
@@ -1026,14 +1028,9 @@ public sealed partial class Binding
 
             SetSolved(variable, solved, origins, inputs, slotValues);
             entries.RemoveRange(start, entries.Count - start);
-        }
-
-        for (var i = inference.Positions.Count - 1; i >= 0; i--)
-        {
-            var variable = inference.Positions[i].Variable;
-            if (SolvedValue(variable, origins, inputs, slotValues) is { } value && !HoldsOrigin(value, this.CallName(inference, variable)))
+            if (solved is not null && !HoldsOrigin(solved, region))
             {
-                inference.Positions.RemoveAt(i);
+                inference.Positions.RemoveAt(inference.PositionOf(variable));
             }
         }
     }
@@ -1088,8 +1085,9 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.callIndex.TryGetValue(atom, out var node) ? binding.callClasses[binding.callClassOf[node]].Region! : atom;
     }
 
-    // A variable of the open solve: its region in the body (CallName), its positions and whether the call opens it for a part that waits (J2; OriginInference.OpensRegion).
-    private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits);
+    // A variable of the open solve: its region in the body (CallName), its positions and whether the call opens it for a part that waits (J2; OriginInference.OpensRegion), whether
+    // evidence relates it from both sides (a polarity of 3; true of a region that the body has recorded bounds on, whose row says it).
+    private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits, bool Tied);
 
     // An end of a relation as the solve reads it, a variable by its region. Projects: a projection's atom in it names variables, so it is still the callee's expression, read in each case (CaseEnd).
     private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false);
@@ -1122,6 +1120,8 @@ public sealed partial class Binding
 
         internal bool Waits { get; set; }
 
+        internal bool Tied { get; set; }
+
         internal bool Given { get; set; }
 
         internal CallValue? Candidate { get; set; }
@@ -1138,7 +1138,7 @@ public sealed partial class Binding
 
         internal void Clear(int ring)
         {
-            (this.Region, this.Row, this.Waits, this.Given, this.Candidate, this.Every, this.Bounds, this.Ring) = (null, default, false, false, null, 0, 0, ring);
+            (this.Region, this.Row, this.Waits, this.Tied, this.Given, this.Candidate, this.Every, this.Bounds, this.Ring) = (null, default, false, false, false, null, 0, 0, ring);
             this.Uppers.Clear();
             this.Lowers.Clear();
         }
