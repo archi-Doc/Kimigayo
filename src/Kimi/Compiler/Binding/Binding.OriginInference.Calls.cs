@@ -268,6 +268,10 @@ public sealed partial class Binding
             (row.Body, row.Equality, row.GivesNothing) = (body, true, !gives);
             this.valuesByCase |= CasedValue(row);
             this.regionValues++;
+            if (this.ValueNamesOmitted(region))
+            {
+                this.omittedValues.Add(region);
+            }
         }
 
         entries.RemoveRange(start, entries.Count - start);
@@ -704,7 +708,7 @@ public sealed partial class Binding
         {
             // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
             var position = row.Row.At(this.callAt.Fixed);
-            if (row.Tied && position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && this.CallPartner(row) is { } partner)
+            if (row.Tied && (this.callInference is not null || position is not (OriginVariance.Covariant or OriginVariance.Contravariant)) && this.CallPartner(row) is { } partner)
             {
                 return new(partner); // "Unless fixed by equality"
             }

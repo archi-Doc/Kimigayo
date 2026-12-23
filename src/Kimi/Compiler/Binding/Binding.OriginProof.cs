@@ -185,7 +185,7 @@ public sealed partial class Binding
     {
         for (var i = 0; this.regionValues != 0 && i < (end.Kind == OriginKind.Intersection ? end.Operands.Count : 1); i++)
         {
-            if (this.ValueRow(end.Kind == OriginKind.Intersection ? end.Operands[i] : end, BodyOwner(use)) is { Equality: false })
+            if (this.ValueRow(end.Kind == OriginKind.Intersection ? end.Operands[i] : end, BodyOwner(use)) is { EqualsValue: false })
             {
                 return true;
             }
@@ -423,7 +423,7 @@ public sealed partial class Binding
             // into its parts here (AtomsAtUse): a premise and a row's first reading at the function around it pass through this.
             foreach (var node in this.SummaryOf(projection).Nodes)
             {
-                if (this.ValueRow(node, BodyOwner(use)) is { Equality: false })
+                if (this.ValueRow(node, BodyOwner(use)) is { EqualsValue: false })
                 {
                     return origin;
                 }
@@ -439,7 +439,7 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Inference)
         {
-            return this.ValueRow(origin, BodyOwner(use)) is { Equality: true } ? this.CompletedOrigin(this.RegionValueAtUse(origin, use, cases)) : origin;
+            return this.ValueRow(origin, BodyOwner(use)) is { EqualsValue: true } ? this.CompletedOrigin(this.RegionValueAtUse(origin, use, cases)) : origin;
         }
 
         var image = new EqualValueImage(this, use, cases);
