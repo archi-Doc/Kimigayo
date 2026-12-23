@@ -588,11 +588,13 @@ public sealed partial class Binding
                 {
                     this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.Binder, solution.OriginInference);
                 }
+
+                this.SupplyInput(HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, source, solution.Binder, solution.OriginInference); // The value holds it.
             }
 
             if (forms)
             {
-                this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
+                this.FormOwnClauses(result, use, stated: true); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
             }
 
             if (call is not null)
@@ -708,21 +710,21 @@ public sealed partial class Binding
 
             // SPEC 10.5.1 (D4): at a classified position a construction waits while its result, which holds all its slots, holds one
             // that neither evidence nor a waiting callable fixes, as a nested call does.
-            if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected))
+            if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected, solution.AloneType()))
             {
                 Complete(use, null);
                 return false;
             }
 
             solution.LeaveUnbound(ref left);
-            foreach (var kind in OwnTypeSteps)
+            foreach (var row in OwnTypeSteps)
             {
                 if (unsolved.IsEmpty)
                 {
                     break;
                 }
 
-                if (solution.DefaultArguments(kind, out _) is { } misfit)
+                if (solution.DefaultArguments(row, out _) is { } misfit)
                 {
                     this.CompleteDependent(use, misfit); // SPEC 12.3: the literals' own records, on which the construction rests.
                     return false;
@@ -776,15 +778,20 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
     // that it uses as evidence, shortens the construction's own Origins, as a struct's does (JoinOwnerBounds); one on a Type parameter's
     // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
-    private void CollectFormationBounds(OriginInference inference, InvocationKoto call)
+    private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
     {
         var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
-        var cursor = this.GivenClauses(self, call, default);
+        for (var (i, rows) = (0, this.BoundingEvidence(self, inference.Binder, pairs, call, default)); i < rows?.Count; i++)
+        {
+            this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), result: false, (rows[i].Condition, rows[i].FixedBinders));
+        }
+
+        var cursor = ClausesOf(self);
         while (this.NextClause(self, ref cursor, call, default, out var clause))
         {
-            if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !BoundsNone(clause.Longer, clause.Shorter))
+            if (this.FormationOf(cursor) is not null && !BoundsNone(clause.Longer, clause.Shorter))
             {
-                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Condition);
+                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, (clause.Condition, clause.FixedBinders));
             }
         }
     }

@@ -7,7 +7,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.6.1, 15.6.4 step 3: the Types that a call instantiates are well formed at the call, a value call of a Function Item (PLAN G2226) and a
-// projection that the call binds (PLAN G2227) and the owned atom it holds (PLAN G2863) included.
+// projection that the call binds (PLAN G2227), the owned atom it holds (PLAN G2863) and a Function Type that it infers (PLAN G3121) included.
 public partial class ResultPremiseTest
 {
     private const string Ends = "struct D {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: ref/i32 during n\n";
@@ -120,7 +120,24 @@ public partial class ResultPremiseTest
         { "slot-v", "func pick<T>(t: ref/T, y: ref/i32 during z) -> Option<ref/T during z> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/(ref/i32 during b), y: ref/i32 during e, v: ref/i32) -> i32\n    origin b outlives v\n    origin e outlives v\n    let g = pick<ref/i32 during b>\n    let w: Option<Option<ref/(ref/i32 during v) during v>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
         { "slot-bare-v", "func pick<T>(t: ref/T, y: ref/i32 during z) -> Option<ref/T during z> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/(ref/i32 during b), y: ref/i32 during e, v: ref/i32) -> i32\n    origin b outlives v\n    let g = pick<ref/i32 during b>\n    let w: Option<Option<ref/(ref/i32 during v) during v>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
         { "slot-use-i", "func pick<T>(t: ref/T, y: ref/i32 during z) -> Option<ref/T during z> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> Option<R>\n    F is Callable<(ref/A, B) -> R>\n    return .None\nfunc k(s: ref/(ref/i32 during b), y: ref/i32 during e, v: ref/i32) -> Option<Option<ref/(ref/i32 during v) during v>>\n    origin b outlives v\n    let g = pick<ref/i32 during b>\n    let w: Option<Option<ref/(ref/i32 during v) during v>> = .None\n    return app(g@ref, s, y, w)\n", Chain + "return app(g@ref, s, y, w)" },
+
+        // PLAN G3121: the join keeps the input that gives its result `b outlives e`, so the call owes nothing (inferred-function owes it).
+        { "inferred-v", Joining + "func ij(o: Option<ref/(ref/i32 during m) during n>, k: ref/i32) -> Option<ref/(ref/i32 during m) during n> => o\nfunc outer(x: ref/i32 during b, y: ref/i32 during e)\n    let f: (Option<ref/(ref/i32 during b) during e>, ref/i32 during b) -> Option<ref/(ref/i32 during b) during e> = ij\n    let g: (Option<ref/(ref/i32 during b) during e>, ref/i32 during static) -> Option<ref/(ref/i32 during b) during e> = ij\n    let h = tw(f@move, g@move)\n", string.Empty },
+
+        // The way out where the join is refused and its value is never called (known losses `joint3/find6/q/*-v`): the Type argument written at the call.
+        { "written-v", Joining + "func outer(x: ref/i32 during b)\n    let f: (Option<ref/(ref/i32 during b) during static>) -> Option<ref/(ref/i32 during b) during static> = Fs.io\n" + JoinedG + "    let h = tw<(Option<ref/(ref/i32 during b) during static>) -> Option<ref/(ref/i32 during b) during static>>(f@move, g@move)\n", string.Empty },
     };
+
+    // PLAN G3121: two function values under one Type parameter, whose join takes `static` inputs and gives the result of `f`.
+    private const string Joining = "func tw<F>(a: F, b: F) -> F => a@move\ngroup Fs\n    public func io(o: Option<ref/(ref/i32 during m) during n>) -> Option<ref/(ref/i32 during m) during n> => o\n";
+
+    // The same with a declared clause in place of the layer: `n` stands in an input, so the join takes it from `g`, and `m` from `f`.
+    private const string JoinedClause = "struct D {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: (ref/i32 during n) -> i32\nstruct Two<F>\n    public let f: F\n    public init(a: F, b: F) => self.f = a@move\n" +
+        "func tw<F>(a: F, b: F) -> F => a@move\nfunc outer(x: ref/i32 during b, y: ref/i32 during e, f: () -> Option<D{p}>, g: () -> Option<D{r}>)\n#\n    origin e == static\n    origin p.m == b\n    origin p.n == b\n    origin r.m == e\n    origin r.n == e\n";
+
+    private const string JoinedF = "func outer(x: ref/i32 during b, y: ref/i32 during e)\n#\n    let f: (Option<ref/(ref/i32 during b) during e>) -> Option<ref/(ref/i32 during b) during e> = Fs.io\n";
+
+    private const string JoinedG = "    let g: (Option<ref/(ref/i32 during static) during static>) -> Option<ref/(ref/i32 during static) during static> = Fs.io\n";
 
     // Each row is invalid with its one record, and valid with `origin b outlives e` at its clause line `#`.
     public static TheoryData<string, string, string> CallTypeRows => new()
@@ -161,6 +178,19 @@ public partial class ResultPremiseTest
         // PLAN G2422: a local's region over an abstract subject's projection; fail first (natives `g2227b/build/nat/*-absid-n-*`).
         { "local-let-identity", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterU + "#\n" + ItemIdentity + "    let w: Option<ref/U.(Source).Item> = .None\n    take(w@move, x, y)\n", Chain + "take(w@move, x, y)" },
         { "local-var-identity", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterU + "#\n" + ItemIdentity + "    var w: Option<ref/U.(Source).Item> = .None\n    take(w@move, x, y)\n", Chain + "take(w@move, x, y)" },
+
+        // SPEC 15.3.4, 15.3.5, 15.6.4 step 3 (PLAN G3121): the join loses the input that gave its result `b outlives e`, so the call that inferred the
+        // Function Type owes it, a construction and a value that a conformance gives included. Fail first: all but the last were accepted, and the
+        // native `joint3/attack3/p/zu-pla-i` returned a freed local's value. The last is refused where `f` loses its input, as before.
+        { "inferred-function", Joining + JoinedF + JoinedG + "    let h = tw(f@move, g@move)\n", Chain + "let h = tw(f@move, g@move)" },
+        { "inferred-clause", JoinedClause + "    let h = tw(f@move, g@move)\n", Chain + "let h = tw(f@move, g@move)" },
+        { "inferred-clause-construction", JoinedClause + "    let h = Two.init(f@move, g@move)\n", Chain + "let h = Two.init(f@move, g@move)" },
+        { "inferred-order", Joining + JoinedF + JoinedG + "    let h = tw(g@move, f@move)\n", Chain + "let h = tw(g@move, f@move)" },
+        { "inferred-closure", Joining + JoinedF + JoinedG.Replace("Fs.io", "func [] (o) => .None", StringComparison.Ordinal) + "    let h = tw(f@move, g@move)\n", Chain + "let h = tw(f@move, g@move)" },
+        { "inferred-construction", Joining + "struct Two<F>\n    public let f: F\n    public init(a: F, b: F) => self.f = a@move\n" + JoinedF + JoinedG + "    let h = Two.init(f@move, g@move)\n", Chain + "let h = Two.init(f@move, g@move)" },
+        { "inferred-case", Joining + "enum Pair<F>\n    Both(F, F)\n" + JoinedF + JoinedG + "    let h = Pair.Both(f@move, g@move)\n", Chain + "let h = Pair.Both(f@move, g@move)" },
+        { "inferred-conformance", Joining + "contract Pa\n    associate L\n    func gl(self: ref/Self) -> Self.L\ncontract Ca<E>: Pa\n    associate Pa.L is (Option<E>) -> Option<E>\nstruct Sc {a, c}\n    Self is Ca<ref/(ref/i32 during a) during c>\n    public let r: ref/i32 during a\n    public let w: ref/i32 during c\n    public func gl(self: ref/Self) -> Self.(Pa).L => Fs.io\nfunc tp<T>(t: ref/T) -> T.(Pa).L\n    T is Pa\n    return t.gl()\nfunc outer(s: ref/Sc{p}, x: ref/i32 during b, y: ref/i32 during e)\n    origin p.a == b\n    origin p.c == e\n#\n    let f = tp(s)\n" + JoinedG + "    let h = tw(f@move, g@move)\n", Chain + "let h = tw(f@move, g@move)" },
+        { "inferred-input", Joining + "func ia(o: Option<ref/(ref/i32 during m) during n>) -> Option<ref/i32 during m> => .None\nfunc outer(x: ref/i32 during b, y: ref/i32 during e)\n#\n    let f: (Option<ref/(ref/i32 during b) during e>) -> Option<ref/i32 during b> = ia\n    let g: (Option<ref/(ref/i32 during static) during static>) -> Option<ref/i32 during static> = ia\n    let h = tw(f@move, g@move)\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd) + ": let h = tw(f@move, g@move)" },
     };
 
     // SPEC 8.5.4, 15.2.3: a family's binding may meet its parameter with the subject's Origin, and the projection's own Origin argument in it is the

@@ -17,17 +17,17 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // Closure(view) (the class header's): the entries the outermost request formed (dropped when it returns unless Kept); the running
-    // pass's entry of each (view scope, requirement Contract), its T(G) entry (GroundsEntry), lent by position, and its free entries,
+    // pass's entry of each view, its T(G) entry (GroundsEntry), lent by position, and its free entries,
     // each with its lists and their capacity, are the pass's part's, handed over by EnterPass (enumerateIndex, enumerateGrounds,
     // enumerateGroundsPool, enumerateIndexPool below; PassPart.EnumerateIndex, PassPart.GroundsIndex, PassPart.GroundsPool).
-    private readonly List<(EvidenceView, BindingSymbol?)> enumerateOwned = new();
+    private readonly List<EvidenceView> enumerateOwned = new();
     private readonly List<(BindingScope Scope, BoundConstraint Raw, BoundConstraint Fact)> enumerateNormalized = new();
 
     // A Contract's head depth (HeadDepth) and the walk's Complete supply instances (SupplyOf, G1406-30), one lifetime (the class
     // header's Kept rows): emptied at each publication's start in the capability phase (ForgetKeptTables), by each outermost request's
     // return before it and each pass (ClearClosure), capacity kept (ForgetHeads); the rows themselves are their entry's (ViewIndex.Rows).
     private readonly Dictionary<BindingSymbol, int> enumerateHeads = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(BoundContract Shape, BoundType Root, BindingScope Scope, BindingSymbol? Requirement), (int Start, int Count)> enumerateSupplies = new();
+    private readonly Dictionary<(BoundContract Shape, BoundType Root, BindingScope Scope), (int Start, int Count)> enumerateSupplies = new();
     private readonly List<(int Ancestor, BoundContract Declaration, BoundConstraint? Conjunct, IsKoto? Clause)> enumerateSupplied = new(); // their ranges' items
     private readonly List<List<PremiseRow>> enumeratePool = new();
     private readonly List<PremiseRow> premiseRows = new(); // FirstRows' and PremiseRows' readers' rows, a stack of ranges
@@ -37,8 +37,8 @@ public sealed partial class Binding
     private readonly List<int> enumerateJoins = new(); // their union-find (each number's parent); both emptied at a round's start and by the outermost request's return (LeaveRows)
     private readonly List<BoundType> enumerateDeferred = new(); // PLAN G881b: the round's mates row (5) did not walk (a cycle)
     private readonly List<BoundType> extendRoots = new(); // c2-4b: a closure's roots (CloseRoot, ExtendRound), a request table (LeaveRows)
-    private Dictionary<(EvidenceView, BindingSymbol?), ViewIndex> enumerateIndex; // The running pass's Closure(view) entries.
-    private Dictionary<(EvidenceView, BindingSymbol?), ViewIndex> enumerateGrounds; // e2-7 (i): the running pass's T(G) entries.
+    private Dictionary<EvidenceView, ViewIndex> enumerateIndex; // The running pass's Closure(view) entries.
+    private Dictionary<EvidenceView, ViewIndex> enumerateGrounds; // e2-7 (i): the running pass's T(G) entries.
     private List<ViewIndex> enumerateGroundsPool; // their entries: a pass's k-th T(G) key takes the k-th (GroundsEntry)
     private Stack<ViewIndex> enumerateIndexPool; // The running pass's free entries.
 
@@ -93,7 +93,7 @@ public sealed partial class Binding
         for (var i = 0; rows is not null && i < rows.Count; i++)
         {
             if (rows[i] is { Available: true, Symbol: { } row } && (IsRefinement(row, contract) ||
-                (classes is not null && IsBoundContractReference(row) && IsBoundContractReference(contract) && classes.Same(row.Type!, contract.Type!))))
+                (classes is not null && HasArguments(contract) && ReferenceEquals(row.Declaration, contract.Declaration) && classes.Same(row.Type!, contract.Type!))))
             {
                 return true;
             }
@@ -112,7 +112,7 @@ public sealed partial class Binding
     // judgment, so it cannot answer this). One of them stays non-Alias, the more determined spelling: a closed
     // one first (its members' signatures need no identity reading), then Binding.TypeIdentity's total Order; never premise order
     // (SPEC 8.3.3). Without classes, each reference is its own row; a candidate reader identifies references that are one Type by
-    // another ground (SameNormalizedRequirement, IsSelectionCandidate). A leaf row has no reference and is never Alias.
+    // another ground (SameNormalizedRequirement, NamesReference). A leaf row has no reference and is never Alias.
     private static void FormAliases(List<PremiseRow> rows, int start, IdentityClasses? classes)
     {
         for (var r = start; classes is not null && r < rows.Count; r++)
@@ -148,7 +148,7 @@ public sealed partial class Binding
     {
         var (view, serial, classes, key, final, keep) = this.RowsRequest(subject, scope);
         var keyed = default((List<PremiseRow> Rows, ICheckCause? Limit));
-        if (keep && this.enumerateIndex.TryGetValue((view, this.activeRequirementContract), out var entry) && entry.Serial == serial &&
+        if (keep && this.enumerateIndex.TryGetValue(view, out var entry) && entry.Serial == serial &&
             entry.Rows.TryGetValue(subject, out var kept) && (ReferenceEquals(key, subject) || entry.Rows.TryGetValue(key, out keyed)))
         {
             this.ScopeReads.Limit ??= kept.Limit ?? keyed.Limit; // W6: the limit the kept rows' walk wrote (Not replayed)
@@ -350,7 +350,7 @@ public sealed partial class Binding
     // DropOwnedEntries) and re-filed by its table (FileByTable).
     private void OwnEntry(ViewIndex index, EvidenceView view)
     {
-        this.enumerateOwned.Add((view, this.activeRequirementContract));
+        this.enumerateOwned.Add(view);
         this.FileByTable(index, view);
     }
 
@@ -377,8 +377,7 @@ public sealed partial class Binding
     // object, and over the capacity, that formed it in the pass before; a shared free entry would come back in another role each pass.
     private ViewIndex GroundsEntry(BindingScope scope, EvidenceView view, int serial)
     {
-        var key = (view, this.activeRequirementContract);
-        if (this.enumerateGrounds.TryGetValue(key, out var entry) && entry.Serial == serial && entry.Kept && (!entry.Readings || this.KeptRegion))
+        if (this.enumerateGrounds.TryGetValue(view, out var entry) && entry.Serial == serial && entry.Kept && (!entry.Readings || this.KeptRegion))
         {
             this.ScopeReads.Limit ??= entry.Limit;
             return entry;
@@ -393,7 +392,7 @@ public sealed partial class Binding
             }
 
             entry = this.enumerateGroundsPool[count];
-            this.enumerateGrounds[key] = entry;
+            this.enumerateGrounds[view] = entry;
         }
 
         var outer = this.SetAsideLimit();
@@ -508,7 +507,7 @@ public sealed partial class Binding
         var (view, serial, classes, key, final, keep) = this.RowsRequest(subject, scope);
         var start = into.Count;
         var keyed = default((List<PremiseRow> Rows, ICheckCause? Limit));
-        if (keep && this.enumerateIndex.TryGetValue((view, this.activeRequirementContract), out var entry) && entry.Serial == serial &&
+        if (keep && this.enumerateIndex.TryGetValue(view, out var entry) && entry.Serial == serial &&
             entry.Rows.TryGetValue(subject, out var kept) && (ReferenceEquals(key, subject) || entry.Rows.TryGetValue(key, out keyed)))
         {
             this.ScopeReads.Limit ??= kept.Limit ?? keyed.Limit;
@@ -555,6 +554,28 @@ public sealed partial class Binding
         var classes = this.FirstRows(subject, scope, into);
         FormAliases(into, start, classes);
         return classes;
+    }
+
+    // PLAN G2646: whether the premises of `scope` supply `subject` a conformance to the Contract `declaration` with any arguments, or to one
+    // that refines it: the compiler's own question (an index without a key, SPEC 4.7.1; an operator's Contract, 13.3.4; a recursive
+    // Contract, 8.3.3). An unfound one at a Limited reading is refused as PremiseRefines' is.
+    private bool PremiseRefinesDeclaration(BoundType subject, Koto declaration, BindingScope scope)
+    {
+        var start = this.premiseRows.Count;
+        var classes = this.FirstRows(subject, scope, this.premiseRows);
+        var found = false;
+        for (var i = start; !found && i < this.premiseRows.Count; i++)
+        {
+            found = this.premiseRows[i] is { Available: true, Symbol: { } row } && RefinesDeclaration(row, declaration);
+        }
+
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        if (!found && this.enumerateDepth == 0)
+        {
+            this.ReadIdentityLimit(null, scope, classes);
+        }
+
+        return found;
     }
 
     // The premise-row locator (R7-E3 E3b-1 and E3c-1, one component; DECISIONS R7-M75): the location a record relates for a premise.
@@ -772,8 +793,7 @@ public sealed partial class Binding
     // outermost request forms its own readings, so it forms the entry again (a nested demand reads written facts alone).
     private ViewIndex IndexOf(EvidenceView view, int serial)
     {
-        var key = (view, this.activeRequirementContract);
-        if (this.enumerateIndex.TryGetValue(key, out var index) && index.Serial == serial &&
+        if (this.enumerateIndex.TryGetValue(view, out var index) && index.Serial == serial &&
             (!index.Readings || this.enumerateDepth != 1 || this.KeptRegion))
         {
             return index;
@@ -781,8 +801,8 @@ public sealed partial class Binding
 
         index ??= this.enumerateIndexPool.Count != 0 ? this.enumerateIndexPool.Pop() : new();
         index.Open(serial);
-        this.enumerateIndex[key] = index;
-        this.enumerateOwned.Add(key);
+        this.enumerateIndex[view] = index;
+        this.enumerateOwned.Add(view);
         this.IndexWritten(index, view);
         return index;
     }

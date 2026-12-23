@@ -32,7 +32,8 @@ public partial class ApplicabilityChainRegressionTest
         "func identity<T>(value: T) -> T => value@move\nfunc mkNone<T>() -> Option<T> => .None\nfunc mkT<T>(x: T, w: Option<T>) -> i32 => 0\n" +
         "func mkZero<T>() -> T => $abort(\"zero\")\nfunc consume<T>(x: Array<T>) -> i32 => 0\nfunc h<T>(x: T, f: (T) -> i32) -> i32 => 0\n" +
         "func show(x: i32) -> i32 => 0\nfunc show(x: string) -> i32 => 1\nfunc f<T>(a: T, b: Array<T>) -> i32 => 0\n" +
-        "func stop() -> Never => $abort(\"stop\")\nfunc make<T>(action: () -> T) -> T => action()\nenum W<T>\n    Make(T, Option<T>)\n    Empty\n";
+        "func stop() -> Never => $abort(\"stop\")\nfunc make<T>(action: () -> T) -> T => action()\nenum W<T>\n    Make(T, Option<T>)\n    Empty\n" +
+        "func mkP<A, B>(x: A, w: Option<B>) -> i32 => 0\nenum P<A, B>\n    Make(A, Option<B>)\n    Empty\n";
 
     private const string WrapOpt = "func wrapOpt<T>(o: Option<T>) -> Option<T> => o@move\n";
 
@@ -159,16 +160,18 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 10.5.1, 23.1.2 (PLAN G924, ruling 113 B1): nested calls take their own Types in one step, and the one that fails records the
     // error; the selected candidate's re-check and completion read that failed leaf (PartFailed: rule W) and add no record of their own.
-    [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), mkNone())", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
-    [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), Option.None)", nameof(DiagnosticCode.UnresolvedBinding_Kd), "Option.None")]
-    [InlineData(OwnTypeDeclarations + "let w = W.Make(identity(1), mkNone())", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
-    [InlineData(OwnTypeDeclarations + "func mkT2<T>(x: T, w: (Option<T>, i32)) -> i32 => 0\nlet r = mkT2(identity(1), (mkNone(), 2))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
+    // The failing part's slot is one that nothing binds: over one slot, `identity(1)` types `mkNone()` (the owner's O-1112 question 4 (A);
+    // PLAN G2977: LiteralDefaultsBindBeforeANestedCallTakesItsOwnType).
+    [InlineData(OwnTypeDeclarations + "let r = mkP(identity(1), mkNone())", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
+    [InlineData(OwnTypeDeclarations + "let r = mkP(identity(1), Option.None)", nameof(DiagnosticCode.UnresolvedBinding_Kd), "Option.None")]
+    [InlineData(OwnTypeDeclarations + "let w = P.Make(identity(1), mkNone())", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
+    [InlineData(OwnTypeDeclarations + "func mkP2<A, B>(x: A, w: (Option<B>, i32)) -> i32 => 0\nlet r = mkP2(identity(1), (mkNone(), 2))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
 
     // SPEC 10.5.1, 23.1.2 (PLAN G924, ruling 115 B2): a nested call whose own Type fails only because a part below it failed rests on
     // that part's record at any depth, inside a Tuple too; its failure is final, and the re-check adds no record.
-    [InlineData(OwnTypeDeclarations + WrapOpt + "let r = mkT(identity(1), wrapOpt(mkNone()))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
-    [InlineData(OwnTypeDeclarations + WrapOpt + "let r = mkT(identity(1), wrapOpt(wrapOpt(mkNone())))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
-    [InlineData(OwnTypeDeclarations + WrapOpt + "func mkT2<T>(x: T, w: (Option<T>, i32)) -> i32 => 0\nlet r = mkT2(identity(1), (wrapOpt(mkNone()), 2))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
+    [InlineData(OwnTypeDeclarations + WrapOpt + "let r = mkP(identity(1), wrapOpt(mkNone()))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
+    [InlineData(OwnTypeDeclarations + WrapOpt + "let r = mkP(identity(1), wrapOpt(wrapOpt(mkNone())))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
+    [InlineData(OwnTypeDeclarations + WrapOpt + "func mkP2<A, B>(x: A, w: (Option<B>, i32)) -> i32 => 0\nlet r = mkP2(identity(1), (wrapOpt(mkNone()), 2))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkNone()")]
     public void NestedInferenceHasOneBoundary(string source, string code, string at)
     {
         var check = DiagnosticCorpus.Check(source);
@@ -224,8 +227,40 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(OwnTypeDeclarations + "let c = true\nlet a = [if c => 1 else => mkZero()]")]
     [InlineData(OwnTypeDeclarations + "let a = [2: 1, 3: mkZero()]")]
     [InlineData(OwnTypeDeclarations + "let a = [mkZero(): 1, 2: 3]")]
+
+    // SPEC 10.5.1, 10.2.1 (the owner's O-1112 question 4 (A); PLAN G2977): a nested call that takes a Type alone, the literals inside it
+    // defaulting, takes it first, whatever the order, and that Type reaches the one that takes none (`mkZero()`, an ambiguous `over(1)`).
+    [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), mkNone())")]
+    [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), Option.None)")]
+    [InlineData(OwnTypeDeclarations + "let w = W.Make(identity(1), mkNone())")]
+    [InlineData(OwnTypeDeclarations + "func mkT2<T>(x: T, w: (Option<T>, i32)) -> i32 => 0\nlet r = mkT2(identity(1), (mkNone(), 2))")]
+    [InlineData(OwnTypeDeclarations + WrapOpt + "let r = mkT(identity(1), wrapOpt(mkNone()))")]
+    [InlineData(OwnTypeDeclarations + WrapOpt + "let r = mkT(identity(1), wrapOpt(wrapOpt(mkNone())))")]
+    [InlineData(OwnTypeDeclarations + WrapOpt + "func mkT2<T>(x: T, w: (Option<T>, i32)) -> i32 => 0\nlet r = mkT2(identity(1), (wrapOpt(mkNone()), 2))")]
+    [InlineData(OwnTypeDeclarations + "let r = consume([identity(1), mkZero()])")]
+    [InlineData(OwnTypeDeclarations + "let r = consume([mkZero(), identity(1)])")]
+    [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nlet k: i32 = same(mkZero(), identity(1))")]
+    [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nlet k: i32 = same(identity(1), mkZero())")]
+    [InlineData(OwnTypeDeclarations + "let c = true\nlet k: i32 = identity(if c => mkZero() else => identity(1))")]
+    [InlineData(OwnTypeDeclarations + "func pairUp<A, B>(x: A, y: (A, B), z: B) -> i32 => 0\nlet r = pairUp(mkZero(), (identity(1), identity(\"s\")), mkZero())")]
+    [InlineData(OwnTypeDeclarations + "func app<T>(x: T, g: (T) -> T, y: T) -> i32 => 0\nlet r = app(mkZero(), func (x) => x, identity(1))")]
+    [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc over(value: i32) -> i32 => value\nfunc over(value: i64) -> i64 => value\nlet k: i32 = same(identity(1), over(1))")]
+
+    // A call takes a Type alone only where it checks there: `Array<i32>` is no Copy, so the other argument types `cp([1])` (SPEC 10.5.1).
+    [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc cp<T>(value: T) -> T\n    T is Copy\n    return value\nlet k: [1 of i32] = same(identity(identity(cp([1]))), identity([1 of 5]))")]
     public void LiteralDefaultsBindBeforeANestedCallTakesItsOwnType(string source)
         => Assert.True(DiagnosticCorpus.Check(source).Accepted);
+
+    // SPEC 10.5.1 (the owner's O-1112 question 4 (A); PLAN G2977): the invalid twins of LiteralDefaultsBindBeforeANestedCallTakesItsOwnType's
+    // last rows: a slot that no nested call binds alone, and two Types for one slot.
+    [Theory]
+    [InlineData("two", OwnTypeDeclarations + "func two<A, B>(x: A, y: (A, B)) -> i32 => 0\nfunc half<A, B>(y: B) -> (A, B) => $abort(\"half\")\nlet r = two(identity(1), half(\"s\"))", "UnboundTypeArgument_Kd: let r = two(identity(1), half(\"s\"))")]
+    [InlineData("none", OwnTypeDeclarations + "let r = consume([mkZero(), mkZero()])", "UnboundTypeArgument_Kd: let r = consume([mkZero(), mkZero()])")]
+    [InlineData("meet", OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nlet k = same(identity(1), identity(\"s\"))", "NoApplicableOverload_Kd: let k = same(identity(1), identity(\"s\"))")]
+    [InlineData("over", OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc over(value: i32) -> i32 => value\nfunc over(value: i64) -> i64 => value\nlet k = same(identity(1.5), over(1))", "NoApplicableOverload_Kd: let k = same(identity(1.5), over(1))")]
+    [InlineData("fit", OwnTypeDeclarations + "let a = [identity(99999999999999999999)]", "InvalidNumericLiteral_Kd: let a = [identity(99999999999999999999)]")]
+    public void ASlotThatNoNestedCallBindsAloneIsAnError(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 10.5.1 (PLAN G924, rulings 113 B1 and 115 B2): the valid twins of NestedInferenceHasOneBoundary's B1 and B2 rows generate: a
     // nested call or Case checked at the Type the defaults or an own Type fixed is completed there; completion skips only a part that failed.

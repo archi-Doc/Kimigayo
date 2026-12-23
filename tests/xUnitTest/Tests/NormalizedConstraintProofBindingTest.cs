@@ -180,9 +180,12 @@ public class NormalizedConstraintProofBindingTest
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 162 + 20 + 11 -> 0 + 62 + 11: 193 -> 73 (re-traced with
     // the document-local cut: unchanged).
+    // PLAN G2607 (f1d12270e4): the identification of a requirement reads both sides in their class's form in the conformance's scope (SPEC
+    // 8.8.2). In each of S's two conditional scopes the overload that is not the implementation asks whether U is i32 there, and the request
+    // forms that view's entry with its one written pair (as x41n's): 73 -> 75.
     [Fact]
     public void AValidatorsReadIndexesItsViewOncePerRead()
-        => Assert.Equal(73, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120
+        => Assert.Equal(75, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2
 
     // R7-C2c2 c2-3b at R7-C2e2-2's merge (merge review N1): a Callable fact is a row kind's fact, so a request's entry files it under its
     // subject and its class key, and a validator's read (no classes) under its subject alone. In f's view (`U is T`, whose class key is T)
@@ -355,13 +358,12 @@ public class NormalizedConstraintProofBindingTest
                 "contract K\n    associate X is Q\nfunc g<Z>()\n    Z is Marker\n    ()\nfunc f<T>(x: ref/T.(K).X)\n    T is K\n    T.(K).X.(Q).Y is Marker\n" +
                 "    g<T.(K).X.(Q).Y>()\n    " + uses));
 
-    // DECISIONS R7-C2e1 (F5):a requirement's signature is formed in its declaration's view under the call's reference (SPEC 8.6.4), so
-    // P's clause reads `A.(Src).Item is not Marker` under P<A> and `B.(Src).Item is not Marker` under P<B>, and each call's candidate is
-    // refuted under its own reference (SPEC 8.3.2): a reading is one per requirement Contract. Both orders.
+    // SPEC 8.6.4 (PLAN G2602): a requirement's signature is formed in its declaration's view, whatever Contract reference a call tries it
+    // under, so P's own clause refutes `read`'s `Box<E.(Src).Item>` once and each call's candidate with it. Both orders.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AReadingIsOnePerRequirementReference(bool reversed)
+    public void ARequirementsSignatureIsItsDeclarationsUnderEveryReference(bool reversed)
     {
         const string Declarations = "contract Marker\ncontract Src\n    associate Item\nstruct Box<T>\n    T is Marker\n    public init() => ()\n" +
             "contract P<E>\n    E is Src\n    E.(Src).Item is not Marker\n    func read(self: ref/Self) -> Box<E.(Src).Item>\n";

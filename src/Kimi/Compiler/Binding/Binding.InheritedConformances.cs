@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -152,11 +153,11 @@ public sealed partial class Binding
                 continue; // A judged intrinsic's conformance is the judgment's, never inherited (SPEC 8.7.1).
             }
 
-            var contract = Substitute(identity.Contract);
+            var contract = this.SubstituteRequirementContract(identity.Contract, baseType);
             for (var j = 0; j < this.impls.PathsOf(identity).Count; j++)
             {
                 var source = this.impls.PathsOf(identity)[j];
-                var path = this.impls.Register(type, contract, Substitute(source.RootContract), source.Declaration, this.scopes[declaration], source.Premises);
+                var path = this.impls.Register(type, contract, this.SubstituteRequirementContract(source.RootContract, baseType), source.Declaration, this.scopes[declaration], source.Premises);
                 path.Use = syntax;
                 if (path.InheritedFrom is null)
                 {
@@ -181,9 +182,6 @@ public sealed partial class Binding
 
         this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
         return true;
-
-        BindingSymbol Substitute(BindingSymbol contract)
-            => IsBoundContractReference(contract) ? this.BoundContractReference(this.StoredType(contract.Type!, baseType)!) : contract;
     }
 
     private ConstraintProof VerifyInheritedConformance(BoundConformancePath path)
@@ -273,7 +271,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                proof = CombineProof(proof, this.ProveRequirement(constraint, scope, self, path.Use), true);
+                proof = CombineProof(proof, this.ProveRequirement(constraint, scope, self, this.ReferenceAt(path), path.Use), true);
             }
 
             for (var s = 0; s < path.InheritedSourceCount; s++)
@@ -364,6 +362,14 @@ public sealed partial class Binding
                     var inherited = new BoundWitness(identity, witness.Implementation, this.FunctionWitness(path, identity));
                     path.WitnessStorage.Add(inherited);
                     path.WitnessMap.Add(identity, inherited);
+                }
+            }
+
+            foreach (var (at, row) in CollectionsMarshal.AsSpan(path.PlacedConditions))
+            {
+                if (!this.ProvesPlaced(path, at, row))
+                {
+                    return ConstraintProof.Refuted; // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D.
                 }
             }
 

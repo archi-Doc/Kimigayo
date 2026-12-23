@@ -51,6 +51,30 @@ public partial class ClosureResultOriginTest
 
     private const string PubValSig = "[vv@move, x] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during hb.s), w: ref/i32 during d.a) -> i32";
 
+    // PartBody, a body between hb.s and x; PartMaker, a Closure whose result is a Function value over a raw Borrow that it forms (AFunctionTypePartIsPublishedAsAnyOtherPart).
+    private const string PartBody = "func k(z: ref/i32, x: ref/i32, y: ref/i32, hb: C) -> ref/i32 during z\n    origin x outlives hb.s\n    origin hb.s outlives z\n    let f = func [hb@move, x] ()\n        ";
+
+    private const string PartMaker = "func id(v: ref/i32 during k) -> ref/i32 during k => v\nfunc mk(v: ref/i32 during k) -> ((ref/i32 during k) -> ref/i32 during k) => id\n" +
+        "func g(x: ref/i32, p: raw/i32) -> ref/i32 during x\n    let f = func [p] ()\n        unsafe\n            return mk((*p)@ref)\n";
+
+    // LetHead, a caller of z that gives a Closure Borrows of a and of e (AnOwnResultsFitReadsALetRegionAsWhatItsDeclarationFixed); LetBoth returns
+    // a Function value over the region of a `let` at both positions, LetOut one at the result alone.
+    private const string LetHead = "func mk(v: ref/i32 during k) -> ((ref/i32 during k) -> ref/i32 during k) => func [] (y: ref/i32 during k) -> ref/i32 during k => y\n" +
+        "func none(v: ref/i32 during k) -> (() -> ref/i32 during k) => $abort(\"none\")\n" +
+        "func k(x: ref/i32, z0: ref/i32 during z, t: ref/i32 during a, u: ref/i32 during e, c: bool) -> ref/i32 during z\n";
+
+    private const string LetBoth = "        return func [p@move] (y: ref/i32 during b) -> ref/i32 during b => p(y)\n    let g = f@move()\n    return g(x)\n";
+    private const string LetOut = "        let p: () -> ref/i32 during b = none(b)\n        return func [p@move] () -> ref/i32 during b => p()\n    let g = f@move()\n    return g()\n";
+    private const string LetBorrow = "    let f = func [t] ()\n        let b = t\n        let p: (ref/i32 during b) -> ref/i32 during b = func [] (y: ref/i32 during b) -> ref/i32 during b => y\n" + LetBoth;
+    private const string LetMeet = "    let f = func [t, u, c] ()\n        let b = if c => t else => u\n        let p: (ref/i32 during b) -> ref/i32 during b = mk(b)\n" + LetBoth;
+    private const string LetDay = "    let f = func [t] ()\n        let b = t\n        let p: (ref/i32 during b) -> i32 = func [] (y: ref/i32 during b) -> i32 => y@follow\n" +
+        "        return func [p@move] (y: ref/i32 during b) -> i32 => p(y)\n    let g = f@move()\n";
+
+    // ItemMaker, a body with three nested functions over its region u.s: h reads one Borrow, m an Option of one, o gives one back.
+    private const string ItemMaker = "func k(y: ref/i32, n: ref/i32) -> ref/i32 during y\n    let f = func [] ()\n        let b: Option<V{u}> = .None\n" +
+        "        func h(a: ref/i32 during u.s) -> i32\n            return 0\n        func m(a: Option<ref/i32 during u.s>) -> i32\n            return 0\n" +
+        "        func o() -> Option<ref/i32 during u.s>\n            return .None\n";
+
     // A ring a0, a1, a2, one variable (SPEC 15.3.6), whose member a1 has v0's region m.s above it: the fixed Origin of mk's result.
     private const string MeetRing = "func g(p0: ref/i32)\n    origin p0 outlives static\n    let c = func (x0: ref/i32 during p0)\n        let mk = func [] () => Inv.init()\n" +
         "        let v0: Inv{m} = mk()\n        var a0 = x0\n        var a1 = x0\n        var a2 = x0\n        let e: Option<ref/(ref/i32 during m.s) during a1> = .None\n";
@@ -154,7 +178,7 @@ public partial class ClosureResultOriginTest
     public void ARegionOfAResultIsNoPerCallOriginYet(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
-    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M<m>): a call of the Closure solves the fixed Origin
+    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M529): a call of the Closure solves the fixed Origin
     // where its positions in the result's Type have one variance and the per-call table admits every region it stands for (PerCallRows): at a
     // contravariant position a region with no source and no bound (ret-pc, arg-pc; arg-pre, an input whose premise names it, which is no
     // position), at an invariant one a region with no source and no lower bound (x, SPEC's emptySink; inv-if, whose local then has `static`
@@ -214,6 +238,49 @@ public partial class ClosureResultOriginTest
             locals.Replace("|", "\n        ") + "\n        return " + literal + "\n    " + use.Replace("|", "\n    ") + "\n";
         CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", valid ? string.Empty : "UnprovenOriginRelation_Kd: " + (at.Length == 0 ? statement : at));
     }
+
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (PLAN G1971 (1), G1797, G2005; DECISIONS R7-M598): an inferred result publishes a Function Type part as every other part, so its
+    // Type names no region of the body: one without a bound (free), one that a raw Borrow forms in the body, its result called or left (raw,
+    // raw-idle), and one that a converted literal names beside an Origin of the caller (own). The fit of the returned values to that Type bounds
+    // no region of the body: in leak, x beside a Function value over v.s is no upper bound of v.s, which the nested literal asks. Each but
+    // raw-idle and leak ended in CheckFaulted_Kd or in the compiler's own stack; raw-idle and leak guard the rule.
+    [Theory]
+    [InlineData("free-v", "func g(t: ref/i32) -> i32\n    let f = func [t] ()\n        var n: ref/i32 = t\n        let p: (ref/i32 during n) -> i32 = func [] (y: ref/i32) -> i32 => 0\n        return p@move\n    let h = f@move()\n    return h(t)\n", "")]
+    [InlineData("raw-v", PartMaker + "    let c = f()\n    return c(x)\n", "")]
+    [InlineData("raw-idle-v", PartMaker + "    let c = f()\n    return x\n", "")]
+    [InlineData("own-i", PartBody + PubCell + "\n        let t: (uniq/(ref/i32 during v.s), uniq/(ref/i32 during hb.s)) -> i32 = func " + PubSig + "\n            c@follow = a@follow\n            return 0\n        return t@move\n    var g = f@move()\n    var c0: ref/i32 during hb.s = x\n    var y1 = y\n    let r = g(y1@uniq, c0@uniq)\n    return c0\n", "UnprovenConstraint_Kd: let t: (uniq/(ref/i32 during v.s), uniq/(ref/i32 during hb.s)) -> i32 = func " + PubSig + " | UnprovenOriginRelation_Kd: c@follow = a@follow")]
+    [InlineData("leak-i", PartBody + "let ll: Option<V{l}> = .None\n        " + PubCell + "\n        let e: Option<ref/(ref/i32 during v.s) during (x and l.s)> = .None\n        var cc: Option<C during v.s> = .None\n        let t: (ref/i32 during v.s) -> i32 = func [] (a: ref/i32) -> i32 => 1\n        let h = func [cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s\n            return a\n        return (h@move, t@move)\n    var p = f@move()\n    let g = p.0@move\n    return g(y)\n", "UnprovenOriginRelation_Kd: return a")]
+    public void AFunctionTypePartIsPublishedAsAnyOtherPart(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (PLAN G1971 (1), G1100; DECISIONS R7-M598): the fit of a Closure's own result constrains no region of its body and
+    // no use of the body follows it, so it reads the region of a `let` as the Origin that its declaration fixed, at every position of the
+    // result: at a contravariant one (day), at both (both) and as the meet of two sources (meet). Each valid one was the located limit of
+    // PLAN G1100. What the caller may give is unchanged (the invalid twins), and so is a Borrow of the body's own storage that leaves it (own, store).
+    [Theory]
+    [InlineData("day-v", LetHead + LetDay + "    let r = g(t)\n    return z0\n", "")]
+    [InlineData("day-i", LetHead + LetDay + "    let r = g(x)\n    return z0\n", "UnprovenOriginRelation_Kd: let r = g(x)")]
+    [InlineData("both-v", LetHead + "    origin x outlives a\n    origin a outlives z\n" + LetBorrow, "")]
+    [InlineData("both-i", LetHead + "    origin a outlives z\n" + LetBorrow, "UnprovenOriginRelation_Kd: return g(x)")]
+    [InlineData("meet-v", LetHead + "    origin x outlives a\n    origin x outlives e\n    origin a outlives z\n    origin e outlives z\n" + LetMeet, "")]
+    [InlineData("meet-i", LetHead + "    origin x outlives a\n    origin x outlives e\n    origin e outlives z\n" + LetMeet, "UnprovenOriginRelation_Kd: return g(x)")]
+    [InlineData("own-i", LetHead + "    origin a outlives z\n    let f = func [] ()\n        let one: i32 = 1\n        let b = one@ref\n" + LetOut, "UnprovenOriginContract_Kd: return func [p@move] () -> ref/i32 during b => p() | UnsatisfiedOriginRelation_Kd: return func [p@move] () -> ref/i32 during b => p()")]
+    [InlineData("store-i", LetHead + "    origin a outlives z\n    let f = func [t] ()\n        let one: i32 = 1\n        var v = t\n        let b = v\n        v = one@ref\n" + LetOut, "UnsatisfiedOriginRelation_Kd: return func [p@move] () -> ref/i32 during b => p()")]
+    public void AnOwnResultsFitReadsALetRegionAsWhatItsDeclarationFixed(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.3.4, 15.8.2 (PLAN G2954; DECISIONS R7-M598): a Function Item's Type does not list the Origins around its declaration, so one that a Closure returns
+    // names regions of that Closure's body in its signature. A call whose relations name one is the located limit (call, held in a Tuple: tup),
+    // beside every record of the program (uor); a call that leaves no such relation is none (res, none), nor is the Item alone (idle). Each limit was CheckFaulted_Kd.
+    [Theory]
+    [InlineData("call-lim", ItemMaker + "        return h\n    let g = f@move()\n    let r = g(y)\n    return y\n", "Unsupported_Kd: let r = g(y)")]
+    [InlineData("tup-lim", ItemMaker + "        return (h, 1)\n    let g = f@move()\n    let r = g.0(y)\n    return y\n", "Unsupported_Kd: let r = g.0(y)")]
+    [InlineData("uor-lim", ItemMaker + "        return h\n    let g = f@move()\n    let r = g(y)\n    return n\n", "Unsupported_Kd: let r = g(y) | UnprovenOriginRelation_Kd: return n")]
+    [InlineData("none-v", ItemMaker + "        return m\n    let g = f@move()\n    let r = g(.None)\n    return y\n", "")]
+    [InlineData("res-v", ItemMaker + "        return o\n    let g = f@move()\n    let r = g()\n    return y\n", "")]
+    [InlineData("idle-v", ItemMaker + "        return h\n    let g = f@move()\n    return y\n", "")]
+    public void ACalledItemThatLeftItsBodyIsTheLimitWhereARelationNamesItsRegion(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
     // SPEC 15.8.2, 15.6.4 step 1, 15.3.5, 15.3.6 (M's g1982 ruling 27): a call of the Closure solves a region that its result names at covariant
     // positions alone, as a named callee's. So it is no candidate of a local that also takes `static` data, in a join (if, match, var-if), by a

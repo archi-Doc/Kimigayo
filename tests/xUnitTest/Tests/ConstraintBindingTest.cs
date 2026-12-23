@@ -193,12 +193,13 @@ public class ConstraintBindingTest
     [InlineData(LateAssociated, "1*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, dependent): the user's record reads S's failed closed clause and rests (SPEC 23.1.2)
     public void ALateFailureStaysAtItsDeclaration(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
-    // PLAN G375: a requirement's call is proven under its reference, not as its declaration, so it neither reads nor writes the kept Proven: `P<i32>`'s
-    // call must not answer `P<string>`'s.
+    // SPEC 8.6.4, 23.1.2 (PLAN G2602): a requirement's call reads its declaration's signature verdict whatever Contract reference it goes through.
+    // Where `Box<E>` has no premise, its declaration's record is the cause, and P<string>'s call, whose `Box<string>` fails where the program writes
+    // it, restates neither.
     [Theory]
     [InlineData(BoundRequirement, "clean")]
-    [InlineData(BoundRequirementNoPremise, "1*NoApplicableOverload_Kd 1*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")]
-    public void ARequirementsCallIsOutsideTheKeptProven(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+    [InlineData(BoundRequirementNoPremise, "1*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")]
+    public void ARequirementsCallReadsItsDeclarationsSignatureVerdict(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // SPEC 8.6.4, 10.1 step 5 (PLAN G671): a requirement's clauses read the Contract's parameters at the reference the call goes through, as its
     // signature does, in the trial and in the selected call's obligation: under `C is Put<i32>`, put<U>'s `U is T` is `U is i32` (a direct,

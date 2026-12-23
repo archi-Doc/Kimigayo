@@ -470,7 +470,7 @@ public sealed partial class Binding
             var row = stored.Direct ? discharge : OriginDischarge.Judgment;
             if (stored.Origin is { } longer)
             {
-                this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+                this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)) { Stated = true });
             }
         }
     }

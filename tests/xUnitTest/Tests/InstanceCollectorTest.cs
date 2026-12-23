@@ -1805,6 +1805,32 @@ public sealed partial class InstanceCollectorTest
         Assert.Contains(target, Targets(program, set, item));
     }
 
+    // SPEC 8.6.3, 21.3.1 (`joint3/aw`; fail-before: InternalInvariant_Kd at `q.mk()` for every form but the first): an implementation's own Origin m,
+    // which its comparison solved to the conforming Type's a, is that Type's argument in the instance, so the body's requirement call finds the
+    // conformance that names a: by the Type's own member, a base's, one without a receiver, a requirement's Function Item and an operator.
+    [Theory]
+    [InlineData("a's own name", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during a>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("its own member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("a base's member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\nopen struct Ba<T>\n    public init() => ()\n    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "struct GG<T> {a} : Ba<T>\n", "", ": base()", "return w.g(q, y@move)")]
+    [InlineData("no receiver", "contract Go<A, Q>\n    func g(q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "return G.g(q, y@move)")]
+    [InlineData("a Function Item", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "let h = G.g\n    return h(w, q, y@move)")]
+    public void AnImplementationsOwnOriginIsItsTypesInTheInstance(string form, string contracts, string header, string member, string initializes, string call)
+    {
+        var source = $"{contracts}{header}    Self is Go<ref/i32 during a, T> when T is Kz<ref/i32 during a>\n    public let r: Option<ref/i32 during a>\n    public let t: Option<T>\n" +
+            $"    public init(x: ref/i32 during a, q: ref/T){initializes}\n        self.r = .None\n        self.t = .None\n{member}func ug<G, A, Q>(w: ref/G, q: ref/Q, y: A) -> i32\n    G is Go<A, Q>\n    {call}\n" +
+            "func go(x: ref/i32 during q) -> i32\n    let s: S during q = S.init(x)\n    let w = GG.init(x, s@ref)\n    return ug(w@ref, s@ref, x)\n";
+        AssertReads(form, source);
+    }
+
+    [Fact]
+    public void AnOperatorsOwnOriginIsItsTypesInTheInstance()
+    {
+        const string Source = "struct P {x}\n    public let r: ref/i32 during x\n    public init(r: ref/i32 during x) => self.r = r\nstruct GG<T> {a}\n    Self is Addable<P during a> when T is Kz<ref/i32 during a>\n        associate Output is i32\n" +
+            "    public let r: Option<ref/i32 during a>\n    public let t: T\n    public func added(self: ref/Self, right: ref/(P during m)) -> i32\n        T is Kz<ref/i32 during m>\n        return self.t@ref.mk()\n    public init(x: ref/i32 during a, t: T)\n        self.r = .None\n        self.t = t@move\n" +
+            "func ug<G, R>(w: ref/G, y: R) -> G.(Addable<R>).Output\n    G is Addable<R>\n    return w + y\nfunc go(x: ref/i32 during q) -> i32\n    let s: S during q = S.init(x)\n    let p: P during q = P.init(x)\n    let w = GG.init(x, s@move)\n    return ug(w@ref, p@move)\n";
+        AssertReads("an operator", Source);
+    }
+
     // K 4.5 row 3, S2-S4 X14: a standard property witness's operations are items keyed by the Field, the erased Self and the operation, whose
     // requirement signatures agree with the key's; a set drops the Field's old value, so its item targets the Field Type's glue. The key's
     // signature (StorageSignature, the one statement the agreement and the shim's function read) is the requirement's in the instance:
@@ -3153,6 +3179,14 @@ public sealed partial class InstanceCollectorTest
     private static bool Closes(TyCtxt types, MirBody body, Subst representative)
         => representative.Types.ToArray().Append(representative.Declaring).Append(representative.Self).All(static x => x is not { ContainsParameter: true }) &&
             body.Locals.ToArray().All(x => types.Apply(x.Type!, representative).Type is { ContainsParameter: false });
+
+    // Each requirement call of `source`, over a conformance of S to Kz at S's own Origin, has its target.
+    private static void AssertReads(string form, string source)
+    {
+        var (program, set) = Collect("contract Kz<E>\n    func mk(self: ref/Self) -> i32\nstruct S {a}\n    Self is Kz<ref/i32 during a>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func mk(self: ref/Self) -> i32 => self.r@follow\n" + source);
+        Assert.True(!program.Records(MirRecordClass.Collection).Any(), form);
+        Assert.Contains(set.Items.ToArray().Select(x => Label(program, x)), static x => x.StartsWith("Fn mk", StringComparison.Ordinal));
+    }
 
     private static (MirProgram Program, CheckedSet Set) Collect(string source)
     {

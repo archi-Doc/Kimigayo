@@ -286,6 +286,39 @@ public sealed partial class Binding
         return fits;
     }
 
+    // SPEC 12.3.1, 13.3.1, 13.3.4, 14.9.2 step 3: whether an operand or a source without a Type of its own checks at `type`: the parts it
+    // delivers there, a selection's sources among them, as an argument's do; an untyped literal at `ref/U` is the temporary of U (10.2).
+    private bool FitsOperand(Koto operand, BoundType type)
+    {
+        if (IsUnfittedLiteral(operand))
+        {
+            return this.FitsInputLiteral(operand, this.ExpectedTypeOf(type), this.ConstraintScope(operand));
+        }
+
+        var (writes, adaptations) = (this.lateWrites.Count, this.lateAdaptations.Count);
+        var start = this.positionParts.Count;
+        this.AddResultPart(operand);
+        var least = ArgumentAdaptation.Exact;
+        var fits = this.FitsPosition(start, type, ref least);
+        this.ClosePosition(start);
+        this.TruncateLate(writes, adaptations);
+        return fits;
+    }
+
+    // Whether the parts of the open position from `start` on check at `type`, asked outside a candidate's trial: a query that writes nothing.
+    private bool ChecksAt(int start, BoundType type)
+    {
+        var query = this.BeginSelectionQuery();
+        var (fits, end) = (true, this.positionParts.Count);
+        for (var i = start; fits && i < end; i++)
+        {
+            fits = this.FitsOperand(this.positionParts[i].Node!, type);
+        }
+
+        this.EndSelectionQuery(query);
+        return fits;
+    }
+
     // SPEC 10.2 row 2, 4.3.1, 14.2.1: an aggregate position at `ref/U` is the owner temporary of U (Materialization, the one rule of a
     // value at `ref/U`, read at the part that stands for the position's shape, PartsShape, the part PlaceType and JudgeOwn take as the
     // place's shape), fitted at U with the paths below it within the layer's target, as FitComposite fits a literal argument there

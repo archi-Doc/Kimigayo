@@ -72,7 +72,8 @@ public sealed partial class Binding
     private readonly List<(Koto Node, BoundType Type)> lateWrites = new();
     private readonly List<(Koto Node, BoundType Type)> lateAdaptations = new();
 
-    // The collecting literal whose places are being formed, the decider of its parts (DecidedLater, SPEC 4.3.1).
+    // The collecting literal whose places are being formed, the decider of its parts (DecidedLater, SPEC 4.3.1), or the operation whose
+    // operands are asked for a Type of their own, their decider alike (BindOperand, SPEC 13.4).
     private Koto? collectingElements;
 
     // The sources the join walk (SourcesAwait) visited in the latest pass: one per source it reads, a nested join's own walk included.
@@ -271,7 +272,7 @@ public sealed partial class Binding
 
     // The result target to which the position an expression supplies belongs, or null. The one walk (PartHolder) passes the forms that
     // deliver it and the literals it is a part of (a fill's included, DECISIONS BU-43); `collecting` tells whether one of them is a
-    // collecting literal's root (collectingElements, SPEC 4.3.1).
+    // collecting literal's root, or it ends at an operand of the operation that decides it (collectingElements, SPEC 4.3.1, 13.4).
     private Koto? PositionTarget(Koto node, out bool collecting)
     {
         collecting = false;
@@ -282,6 +283,7 @@ public sealed partial class Binding
             source = parent;
         }
 
+        collecting |= source.Parent is BinaryKoto or UnaryKoto && ReferenceEquals(source.Parent, this.collectingElements);
         return ResultTarget(source);
     }
 
@@ -289,6 +291,11 @@ public sealed partial class Binding
     // expression is reached, by a decider that reads its parts: a collecting literal's root, which forms its places (SPEC 4.3.1), or the
     // result target it supplies (DecidesLater: its call, or an enclosing join that collects without a Target Result Type).
     private bool DecidedLater(Koto node) => this.PositionTarget(node, out var collecting) is { } target ? collecting || this.DecidesLater(target) : collecting;
+
+    // SPEC 13.4, 14.9.2: the same of a join: one that is an operand and has a result source with a Type of its own has that Type itself,
+    // whatever the other operand's is.
+    private bool DecidedLater(Koto join, ResultContext context)
+        => this.DecidedLater(join) && !(this.IsAskedOperand(join) && (context.HasTyped || this.HoldsTypedJoin(context)));
 
     // SPEC 14.9.2, 10.5.1: whether a result target decides the Type of the positions its sources supply after they are reached, from the
     // parts it reads through them (AddResultPart, a waiting nested join flattened): the call whose argument probe it is under
@@ -477,7 +484,7 @@ public sealed partial class Binding
         // A join its position decides later is judged with its root's tree, not by itself: the root's JudgeNested judges the held tree in
         // post-order, again after the root takes its parts' own Types (TakeOwnTypes), an inner conflict still the innermost join's record
         // (DecideWaiting's Conflict row); it judges only itself here.
-        var later = waited && DeliversResult(node) && this.DecidedLater(node);
+        var later = waited && DeliversResult(node) && this.DecidedLater(node, context);
         if (!later)
         {
             this.JudgeNested(node, context);
