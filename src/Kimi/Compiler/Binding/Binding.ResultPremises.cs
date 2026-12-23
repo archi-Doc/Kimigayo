@@ -406,14 +406,15 @@ public sealed partial class Binding
             var parts = this.PublishedTypes(solved, null); // The whole is the first.
             for (var p = stated ? 1 : 0; p < parts.Count; p++)
             {
-                this.RequireFormation(parts[p].Type, parts[p].Inputs, use);
+                this.RequireFormation(parts[p].Type, parts[p].Inputs, use, nested: p > 0);
             }
         }
     }
 
     // What `part` of a solution needs to be well formed, as the call's obligations at `use`: the whole, or a nested signature's result under the
-    // `inputs` of the signatures around it.
-    private void RequireFormation(BoundType part, BoundType? inputs, Koto use)
+    // `inputs` of the signatures around it. A formation proof reads the whole (RequireClause) and enters no signature, so each clause of a
+    // `nested` part is a row, one between fixed Origins too.
+    private void RequireFormation(BoundType part, BoundType? inputs, Koto use, bool nested)
     {
         var around = new CallableInstance(inputs, null, null);
         foreach (var premise in new WellFormedPremises(this, part, default, part, null, WellFormedSubject.CallResult, null, use, around))
@@ -426,7 +427,15 @@ public sealed partial class Binding
 
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }, stated: false);
+                var relation = new OriginRelation(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath };
+                if (nested)
+                {
+                    this.FormBodyRelation(ClauseRow(use, relation));
+                }
+                else
+                {
+                    this.RequireClause(use, relation, stated: false);
+                }
             }
             else
             {
@@ -522,9 +531,9 @@ public sealed partial class Binding
     // (CheckTypeOriginRelations). The sites: a selected call's result (FormResultPremises), a construction (FormOwnClauses) and a Type that
     // stands in a projection (FormProjectedClauses). Every clause is a row of the other sites: a written occurrence's
     // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local
-    // or a nested result (AddTypeClauseObligations) and an inferred binding's (PLAN G1995). Every other Type of a body holds its Origins
-    // through one of these, so no derived position asks again. A conformance's condition is no formation proof's (it takes no part in
-    // applicability; SPEC 8.6.1), so it is owed here whole.
+    // or a nested result (AddTypeClauseObligations), an inferred nested result's (RequireFormation) and an inferred binding's (PLAN G1995).
+    // Every other Type of a body holds its Origins through one of these, so no derived position asks again. A conformance's condition is no
+    // formation proof's (it takes no part in applicability; SPEC 8.6.1), so it is owed here whole.
     private void RequireClause(Koto use, in OriginRelation clause, bool stated)
     {
         if (clause.Rule == OriginPremiseRule.Evidence || ConstrainsRegions(clause.Longer, clause.Shorter, this.formingBody))

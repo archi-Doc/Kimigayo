@@ -131,6 +131,10 @@ public partial class ResultPremiseTest
     // PLAN G3121: two function values under one Type parameter, whose join takes `static` inputs and gives the result of `f`.
     private const string Joining = "func tw<F>(a: F, b: F) -> F => a@move\ngroup Fs\n    public func io(o: Option<ref/(ref/i32 during m) during n>) -> Option<ref/(ref/i32 during m) during n> => o\n";
 
+    // The same with a declared clause in place of the layer: `n` stands in an input, so the join takes it from `g`, and `m` from `f`.
+    private const string JoinedClause = "struct D {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: (ref/i32 during n) -> i32\nstruct Two<F>\n    public let f: F\n    public init(a: F, b: F) => self.f = a@move\n" +
+        "func tw<F>(a: F, b: F) -> F => a@move\nfunc outer(x: ref/i32 during b, y: ref/i32 during e, f: () -> Option<D{p}>, g: () -> Option<D{r}>)\n#\n    origin e == static\n    origin p.m == b\n    origin p.n == b\n    origin r.m == e\n    origin r.n == e\n";
+
     private const string JoinedF = "func outer(x: ref/i32 during b, y: ref/i32 during e)\n#\n    let f: (Option<ref/(ref/i32 during b) during e>) -> Option<ref/(ref/i32 during b) during e> = Fs.io\n";
 
     private const string JoinedG = "    let g: (Option<ref/(ref/i32 during static) during static>) -> Option<ref/(ref/i32 during static) during static> = Fs.io\n";
@@ -179,6 +183,8 @@ public partial class ResultPremiseTest
         // Function Type owes it, a construction and a value that a conformance gives included. Fail first: all but the last were accepted, and the
         // native `joint3/attack3/p/zu-pla-i` returned a freed local's value. The last is refused where `f` loses its input, as before.
         { "inferred-function", Joining + JoinedF + JoinedG + "    let h = tw(f@move, g@move)\n", Chain + "let h = tw(f@move, g@move)" },
+        { "inferred-clause", JoinedClause + "    let h = tw(f@move, g@move)\n", Chain + "let h = tw(f@move, g@move)" },
+        { "inferred-clause-construction", JoinedClause + "    let h = Two.init(f@move, g@move)\n", Chain + "let h = Two.init(f@move, g@move)" },
         { "inferred-order", Joining + JoinedF + JoinedG + "    let h = tw(g@move, f@move)\n", Chain + "let h = tw(g@move, f@move)" },
         { "inferred-closure", Joining + JoinedF + JoinedG.Replace("Fs.io", "func [] (o) => .None", StringComparison.Ordinal) + "    let h = tw(f@move, g@move)\n", Chain + "let h = tw(f@move, g@move)" },
         { "inferred-construction", Joining + "struct Two<F>\n    public let f: F\n    public init(a: F, b: F) => self.f = a@move\n" + JoinedF + JoinedG + "    let h = Two.init(f@move, g@move)\n", Chain + "let h = Two.init(f@move, g@move)" },
