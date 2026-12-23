@@ -2081,10 +2081,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var binders = Enumerable.Range(0, u);
         return new StringBuilder("public func main() => ()\nstruct C {r}\n    public let keep: (ref/i32 during r) -> i32\n")
             .Append("    public init(keep: (ref/i32 during r) -> i32) => self.keep = keep@move\nfunc f<").AppendJoin(", ", binders.Select(static i => $"s{i}/T{i}"))
-            .Append(">(t0: ref/i32, h1: C{e}").AppendJoin(string.Empty, binders.Select(static i => $", q{i}: ref/i32, g{i}: Option<s{i}/T{i} during q{i}>")).Append(") -> i32\n")
+            .Append(">(t0: ref/i32, h1: C{e}").AppendJoin(string.Empty, binders.Select(static i => $", q{i}: ref/i32, g{i}: Option<s{i}/i32 during q{i}>")).Append(") -> i32\n")
             .AppendJoin(string.Empty, binders.Select(static i => $"    s{i} is owner or ref\n")).Append("    origin e.r outlives t0\n")
             .AppendJoin(string.Empty, binders.Select(static i => $"    origin q{i} outlives e.r\n"))
-            .Append("    var x1: (C{x}").AppendJoin(string.Empty, binders.Select(static i => $", Option<s{i}/T{i} during x.r>")).Append(") = (h1@move")
+            .Append("    var x1: (C{x}").AppendJoin(string.Empty, binders.Select(static i => $", Option<s{i}/i32 during x.r>")).Append(") = (h1@move")
             .AppendJoin(string.Empty, binders.Select(static i => $", g{i}@move")).Append(")\n")
             .Append("    let d = func [x1@move] (z: ref/i32 during x.r) -> ref/i32 during t0 => z\n    return 0\n").ToString();
     }

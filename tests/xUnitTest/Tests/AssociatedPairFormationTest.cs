@@ -79,6 +79,7 @@ public class AssociatedPairFormationTest
     // (InvalidOriginBinding_Kd) and its owned-atom row (UnprovenOriginRelation_Kd, the Proof record at the specification's Type), as dev
     // records the concrete form; the copy leaves for the whole family in its own unit (PLAN G2192).
     [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
+    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/T during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
     // M's o757 ruling 31 (reading F; owner question O-782), O-774 (A), as O-820 (B') places it; SPEC 8.6.1, 8.5.4: the uniq case's
     // `U outlives static` names no Origin parameter of the family, so it is the conformance's condition, never H's formation: owed at each
     // use of the conformance and assumed by the specification's proof of 8.5.4's conditions. Valid.

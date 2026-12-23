@@ -93,10 +93,6 @@ public sealed partial class Binding
     private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
         : type is { Semantics: SemanticsKind.Owner, Symbol.Schema.Origins.Count: 1 } && (type.OriginArguments.Count == 0 || type.OriginArguments[0] is null);
 
-    // SPEC 15.3.1, 15.6.1: whether `type` is a layer whose outer Origin is its own: a borrow, a Slice or a SemanticsApplication. The one
-    // kind test of the Origin branch (CompleteOrigins) and of a layer's rows (RetainLayerOutlives).
-    private static bool IsOriginLayer(BoundType type) => IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication;
-
     // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
     private static bool SpellsStatic(TypeSemanticsKoto annotation)
         => (annotation.OriginExpression is { } expression ? (KotoHelper.UnwrapParentheses(expression) as IdentifierNameKoto)?.IdentifierName : annotation.OriginName) == "static";
@@ -149,8 +145,9 @@ public sealed partial class Binding
             return this.Record(use, BindingFailure.InvalidOrigin, []);
         }
 
-        // A written Type parameter here is a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
-        if (IsOriginLayer(type) || (type.Kind == BoundTypeKind.Parameter && written))
+        // SPEC 15.3.1: a layer that takes an outer Origin: a borrow, a Slice or an application `s/U`, and a written Type parameter, which here is
+        // a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
+        if (IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication || (type.Kind == BoundTypeKind.Parameter && written))
         {
             if (annotation?.OriginArguments is not null)
             {
@@ -332,9 +329,8 @@ public sealed partial class Binding
         return type;
     }
 
-    // SPEC 15.6.1: the well-formedness of the completed layer `type` at `use`, a borrow, Slice or SemanticsApplication layer with an outer
-    // Origin and a component, its outer slot active (InactiveOuterOrigin): each Origin its component stores outlives that Origin
-    // (RetainInnerOutlives), in the cases its pair slot exists (PairSlotCondition), discharged as the caller's position takes it. The one
+    // SPEC 15.6.1: the well-formedness of the completed layer `type` at `use` (WellFormedLayer), its outer Origin its own: each Origin its
+    // target stores outlives that Origin (RetainInnerOutlives), in the layer's cases, discharged as the caller's position takes it. The one
     // formation of a layer's rows: at the layer's binding (CompleteOrigins), or for a local's annotation at its declaration
     // (RetainLocalWellFormedness); a layer completed while clauses are open, right after them (FormDeferredLayers).
     private void RetainLayerOutlives(BoundType type, Koto use, OriginDischarge discharge)
@@ -346,12 +342,12 @@ public sealed partial class Binding
             return;
         }
 
-        if (IsOriginLayer(type) && type.Origin is { } origin &&
-            type.Components.Count != 0 && !this.InactiveOuterOrigin(type, this, use, use, default))
+        // A written Type's own layer at its use, in no comparison (default), as its retention below: WellFormedLayer's, so an annotated original
+        // `s/T during b` too (SPEC 8.1.2). An original without an annotation has the Origin of its argument, which formed the relation.
+        var formation = new UseScope(use);
+        if (type.Origin is not null && this.WellFormedLayer(type, ref formation, default) is { } layer)
         {
-            // A written Type's own layer at its use, in no comparison (default), as its retention below.
-            var formation = new UseScope(use);
-            this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, RequiredCondition(this.PairSlotCondition(type, ref formation, default)));
+            this.RetainInnerOutlives(layer.Target, layer.Outer, ref formation, discharge, RequiredCondition(layer.Condition));
         }
     }
 
