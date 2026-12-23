@@ -977,7 +977,7 @@ public sealed partial class Binding
         private uint query;
         private int slot = -2;
 
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row)
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             if (this.variables is null)
             {
@@ -1004,7 +1004,7 @@ public sealed partial class Binding
             return region;
         }
 
-        public BoundType Part(BoundType current, OriginVariance variance)
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
         {
             if (this.variables is null || KeepsOrigins(current))
             {
