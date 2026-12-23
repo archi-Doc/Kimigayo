@@ -685,11 +685,11 @@ public sealed partial class Binding
         return stores;
     }
 
-    // Whether `type` may hold a place that a Borrow could be stored in: a closed list of the parts that hold none, a Type that stores no Origin, an exclusive borrow of one, as no
-    // Borrow fits its slot, and a shared borrow, a Tuple, an array, fixed or not, and the library's Option, each over such parts. A declared Type passes only when all that it holds
-    // is seen, as it may keep a pointer to a place; Option (the library's known declaration, KimiLibrary.Option) is the one whose Cases this walk opens, and every other counts as
-    // a place. Temporary: its entry goes when SPEC 15.5's check walks what a value of a declared Type holds. An exclusive layer over any other Type, an abstract Type, a callable
-    // and a handle count as one too.
+    // Whether `type` may hold a place that a Borrow could be stored in: a closed list of the parts that hold none, a Type that stores no Origin, an exclusive borrow of one, as its
+    // slot takes no Borrow but one at `static`, and a shared borrow, a Tuple, an array, fixed or not, and the library's Option, each over such parts. A declared Type passes only
+    // when all that it holds is seen, as it may keep a pointer to a place; Option (the library's known declaration, KimiLibrary.Option) is the one whose Cases this walk opens,
+    // and every other counts as a place. Temporary: its entry goes when SPEC 15.5's check walks what a value of a declared Type holds. An exclusive layer over any other Type, an
+    // abstract Type, a callable and a handle count as one too.
     private bool HoldsPlace(BoundType type)
     {
         var query = this.visitedParts.Begin(this.storageVersion);

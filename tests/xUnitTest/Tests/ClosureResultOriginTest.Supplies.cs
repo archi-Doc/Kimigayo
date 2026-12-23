@@ -129,6 +129,7 @@ public partial class ClosureResultOriginTest
     [InlineData("handed-pointer", "let h5 = kept\n            let e5 = Ce.init(y@raw)\n            _ = has(h5@ref, z, g@ref, e5@ref)")]
     [InlineData("handed-result", "let h5 = give\n            y = app1(h5@ref, z, g@ref, y)")]
     [InlineData("handed-option", "let h5 = stow\n            var m: Option<ref/i32 during t.s> = .None\n            _ = has(h5@ref, z, g@ref, m@uniq)\n            y = un(m, y)")]
+    [InlineData("handed-closure", "let e5 = Ce.init(y@raw)\n            var c = func [e5@move] (x: ref/i32 during t.s) => e5.set(x)\n            _ = has(func (x, w, s) => true, z, g@ref, c@uniq)")]
     [InlineData("handed-on", "let h5 = made(z, y)\n            app(h5@ref, z, y@uniq, g)")]
     [InlineData("handed-uncalled", "_ = len(made(z, y)@ref)")]
     [InlineData("literal-tuple", "pair(z, g, (y@uniq, 1))")]
