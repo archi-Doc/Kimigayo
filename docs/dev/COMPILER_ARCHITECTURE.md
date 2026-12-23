@@ -301,8 +301,6 @@ is restricted to Parsing/Binding.
     `ConversionKoto`'s `ConversionBinding`, `CreationStorage`, `AdaptationStorage` and `FoldedConstant`; R7; R6-check H14 ended their
     reads outside Binding except the tests', until R7, and the old control-flow analysis', which H10b-2 deleted; DECISIONS R5-M9,
     R5-M190, R5-M193);
-  - rule R commit 1's: `Binding.LacksCaseRow` with its door `TyCtxt.LacksCaseRow` (both Transitional), the one missing row that MIR's Debug check knows: a bound that an Origin omitted by an annotation has in
-    some cases alone is in no row of the initializer (`ResolveInitializerOrigins`). Removed with plan-r9 9.1b, which makes every such Origin a region slot of the local, solved per case;
   - F1's located `Unsupported_Kd` at a returned Closure's call,
     `Binding.ValueCalls.CallAtomsOf`'s `Foreign` row (F1's representation unit; DECISIONS R4-M152);
   - R5's temporaries (recorded by their first units, DECISIONS R5-M18; reviewed with the owner at R5's exit, R5-M148):
