@@ -190,7 +190,7 @@ internal sealed class MirAnalysis
                 var site = this.Open(body);
                 try
                 {
-                    _ = Judge(this.nested[strata++], program, body); // 4. the Origin stratum per judged nested body.
+                    Judge(this.nested[strata++], program, body).Publish(program); // 4. the Origin stratum per judged nested body.
                 }
                 finally
                 {

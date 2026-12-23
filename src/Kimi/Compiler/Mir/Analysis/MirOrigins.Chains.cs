@@ -20,6 +20,7 @@
 // class does not (Promote; Z19's rule (A), staged).
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Mir;
@@ -62,7 +63,7 @@ internal sealed partial class MirOrigins
             }
         }
 
-        var judge = new ChainJudge(this, default, -1);
+        var judge = new ChainJudge(this, default, -1, back: false);
         if (this.chains.Chains(ref judge, atoms.Count))
         {
             return true;
@@ -92,7 +93,7 @@ internal sealed partial class MirOrigins
             }
 
             var row = rows[r];
-            var judge = new ChainJudge(this, row.Site, r);
+            var judge = new ChainJudge(this, row.Site, r, back: false);
             var longer = this.CaseRead(row.Longer, row.Site, known.Borrows);
             var shorter = this.CaseRead(row.Shorter, row.Site, known.Borrows);
             if (longer == shorter)
@@ -103,13 +104,14 @@ internal sealed partial class MirOrigins
             this.chains.Relate(ref judge, longer, shorter);
             if (row.Equality)
             {
+                judge = new(this, row.Site, r, back: true);
                 this.chains.Relate(ref judge, shorter, longer);
             }
         }
 
         foreach (var edge in this.contained.AsSpan(known.Start, known.Count))
         {
-            var judge = new ChainJudge(this, this.refs[edge.Ref].Site, -1);
+            var judge = new ChainJudge(this, this.refs[edge.Ref].Site, -1, back: false);
             var site = this.refs[edge.Ref].Site;
             this.chains.Relate(ref judge, this.CaseRead(edge.Tail, site, known.Borrows), this.CaseRead(edge.Head, site, known.Borrows));
         }
@@ -120,10 +122,10 @@ internal sealed partial class MirOrigins
     // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class.
     private int CaseRead(int end, SourceRef site, BorrowPattern borrows) => this.slice.Atoms[end].ByValue ? types.ReadCase(this.key, end, borrows, site) : end;
 
-    private void Related(int tail, int head, SourceRef site, int row)
+    private void Related(in ClassEdge edge)
     {
         MirDataflow.Grow(ref this.classEdges, this.classEdgeCount + 1);
-        this.classEdges[this.classEdgeCount++] = new(tail, head, site, row);
+        this.classEdges[this.classEdgeCount++] = edge;
     }
 
     // Once per Judge, before its classes are judged: per Ref, the classes reaching it through a borrow layer (with a containment edge of
@@ -222,7 +224,7 @@ internal sealed partial class MirOrigins
     // first (2a0-D §6.3).
     private void Direct(in ClassEdge edge)
     {
-        var (tail, head, _, row) = edge;
+        var (tail, head, _, row, _) = edge;
         var atoms = this.slice.Atoms;
         var oracle = this.Oracle(this.InLayer(tail, head, row));
         oracle.Close(atoms[head].Atom, this.condition, this.valueBinders);
@@ -236,6 +238,7 @@ internal sealed partial class MirOrigins
         {
             var first = this.pending[^1];
             this.pending[^1] = first with { Reason = first.Reason with { Equality = true } };
+            this.Fail(edge);
             this.lastDirect = (-1, -1, -1, -1);
             return;
         }
@@ -357,6 +360,7 @@ internal sealed partial class MirOrigins
                     continue;
                 }
 
+                this.Fail(edge);
                 var start = this.pendingFacts.Count;
                 this.pendingFacts.Add(new(ProblemFactKind.Relation, edge.Site, edge.Row));
                 if (source < this.anchorCount && this.anchors[source] >= 0)
@@ -422,6 +426,7 @@ internal sealed partial class MirOrigins
             return false;
         }
 
+        this.Fail(edge);
         var atoms = this.slice.Atoms;
         var start = this.pendingFacts.Count;
         this.pendingFacts.Add(new(ProblemFactKind.Relation, edge.Site, edge.Row));
@@ -429,6 +434,14 @@ internal sealed partial class MirOrigins
         var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.UnprovenOrigin);
         this.pending.Add(new(DiagnosticCode.UnprovenOriginRelation_Kd, requirement, edge.Site, reason, this.classViews, start, 1));
         return true;
+    }
+
+    // SPEC 15.6.5: the relation with a record, Refuted or Unknown, in the judged class's views (MirProgram.Failed): a row's by the ends that the row has,
+    // the other way round in the second direction of an equality; of a containment edge the two atoms.
+    private void Fail(in ClassEdge edge)
+    {
+        var (longer, shorter) = edge.Row < 0 ? (edge.Tail, edge.Head) : (this.slice.Rows[edge.Row].Longer, this.slice.Rows[edge.Row].Shorter);
+        CollectionsMarshal.GetValueRefOrAddDefault(this.failed, edge.Back ? (shorter, longer) : (longer, shorter), out _) |= this.classViews;
     }
 
     // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's region whose
@@ -470,7 +483,7 @@ internal sealed partial class MirOrigins
 
     // A5's judge of a class's graph (OriginChains): the view's atoms as nodes, of the class's kinds (KindOf), a relation's edges into
     // classEdges at its site and row, and the class's verdicts.
-    private readonly struct ChainJudge(MirOrigins owner, SourceRef site, int row) : TyCtxt.IOriginChainRelation, TyCtxt.IOriginChainJudge
+    private readonly struct ChainJudge(MirOrigins owner, SourceRef site, int row, bool back) : TyCtxt.IOriginChainRelation, TyCtxt.IOriginChainJudge
     {
         public OriginAtomKind Kind(int node) => owner.KindOf(node);
 
@@ -478,7 +491,7 @@ internal sealed partial class MirOrigins
 
         public int Operand(int node, int index) => owner.MeetOperand(node, index, site);
 
-        public void Related(int tail, int head) => owner.Related(tail, head, site, row);
+        public void Related(int tail, int head) => owner.Related(new(tail, head, site, row, back));
 
         public bool Admits(long words) => owner.Admits(words);
 

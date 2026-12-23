@@ -3,7 +3,7 @@
 // Owns what a nested body forms (SPEC 15.6.4, 15.6.5; PLAN G3008): which Loans the body of a nested function or a Closure may move from one
 // Origin to another, those of the bodies around it among them, which no declaration of it says.
 // Input: a validated program's bodies, read in every Semantics case and at every block that the case reaches; stage 1 of the contracts that
-// their calls name (TyCtxt.Premises).
+// their calls name (TyCtxt.Premises); the relations that a body's own judgment refuses (MirProgram.Failed), at which nothing passes.
 // Output: Of, one graph per definition, in the form that a contract has (ContractFlow), so that stage 2 composes it as it composes a contract's
 // (MirContracts): its nodes are the Origins that MIR's Types name in the body, its rows what its values and borrows move, its Handed one call
 // each per call, drop and conversion of a callable, and its Meets those of its values' Types.
@@ -141,8 +141,9 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
 
         var key = new MirDefKey(definition, definition.Declaration is FunctionKoto { IsAnonymous: true } ? MirBodyKind.Closure : MirBodyKind.Fn);
-        this.walked.Add(definition, graph = new Graph(types, key));
-        if (program[key] is not { HasFinding: false, HasConstructionRecord: false } body)
+        var body = program[key];
+        this.walked.Add(definition, graph = new Graph(types, key, body is null ? null : program.Failed.GetValueOrDefault(body.Ordinal)));
+        if (body is not { HasFinding: false, HasConstructionRecord: false })
         {
             return graph; // Its record stands.
         }
@@ -155,7 +156,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             {
                 for (var i = 0; i <= body.Blocks[block].Count; i++)
                 {
-                    this.At(graph, body, block, i);
+                    this.At(graph, body, view, block, i);
                 }
             }
 
@@ -172,10 +173,10 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     }
 
     // The edges of one location: what each of its flows moves.
-    private void At(Graph graph, MirBody body, int block, int index)
+    private void At(Graph graph, MirBody body, long view, int block, int index)
     {
         ref readonly var data = ref body.Blocks[block];
-        graph.Begin();
+        graph.Begin(body, view, index < data.Count ? body.Statements[data.Start + index].Source : data.Terminator.Source);
         var flows = this.flows.At(block, index);
         if (index == data.Count && data.Terminator.Kind == MirTerminatorKind.Call)
         {
@@ -317,6 +318,12 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
+        if (graph.Refuses)
+        {
+            var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
+            graph.Leave(contract, types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View), places);
+        }
+
         graph.Add(contract, places);
 
         // An operand that an intrinsic retains beside its declaration stands in its result (MirContracts.Retained).
@@ -365,15 +372,19 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     }
 
     // One nested body's graph while it is made: each Origin that the view of the body classes is one node; any other, which a signature in one of
-    // the flow's Types chooses per call, is a node of that one flow (Begin).
-    private sealed class Graph(TyCtxt types, MirDefKey key)
+    // the flow's Types chooses per call, is a node of that one flow (Begin). A relation in `failed` (MirProgram.Failed) passes nothing.
+    private sealed class Graph(TyCtxt types, MirDefKey key, Dictionary<(int Longer, int Shorter), ulong>? failed)
     {
         private readonly Dictionary<BoundOrigin, short> index = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<BoundOrigin, short> chosen = new(ReferenceEqualityComparer.Instance);
         private readonly List<(short From, short To)> edges = new();
         private readonly List<short[]> groups = new();
+        private ulong view; // The view that the location is read in, a bit.
+        private SourceRef? site; // Where the location's relations are asked for; none where none of the body fails.
 
         internal MirDefKey Key => key;
+
+        internal bool Refuses => this.site is not null;
 
         internal List<BoundOrigin> Origins { get; } = new();
 
@@ -385,7 +396,26 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         internal FlowState State { get; set; }
 
-        internal void Begin() => this.chosen.Clear();
+        // The next location. A default's copy has no relation of its own: they are its template's.
+        internal void Begin(MirBody body, long view, SourceInfo source)
+        {
+            this.chosen.Clear();
+            (this.view, this.site) = (1UL << (int)view, failed is null || body.Inlining(source.Scope) >= 0 ? null : body.Subject(source));
+        }
+
+        // The places of a call without those at which the relation between the caller's Origin and what the contract's stands for at the call fails.
+        internal void Leave(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places)
+        {
+            for (var i = 0; i < places.Count; i++)
+            {
+                var (node, own, given, taken) = places[i];
+                if (contract.Origins[own] is { Operands.Count: 0 } origin && types.OriginBehind(origin, behind) is { } there)
+                {
+                    var here = this.Origins[node];
+                    places[i] = new(node, own, given && !this.Fails(here, there), taken && !this.Fails(there, here));
+                }
+            }
+        }
 
         // A call: the places where its contract meets the Types of this body, and each Origin that the contract names of this body or of one around
         // it, which no operand and no result has to name (a callable's signature, a nested function's).
@@ -447,12 +477,12 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 return;
             }
 
-            if (variance != OriginVariance.Contravariant)
+            if (variance != OriginVariance.Contravariant && !this.Fails(left, right))
             {
                 this.edges.Add((from, to));
             }
 
-            if (variance != OriginVariance.Covariant)
+            if (variance != OriginVariance.Covariant && !this.Fails(right, left))
             {
                 this.edges.Add((to, from));
             }
@@ -510,6 +540,14 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             this.groups.ForEach(group => flow.AddUnseen(group, group));
             return flow;
         }
+
+        // Whether the body's own judgment refuses that `longer` outlives `shorter` (SPEC 15.6.5). A hidden part's Origin, or one that a signature chooses
+        // per call, is an end of no relation there.
+        private bool Fails(BoundOrigin longer, BoundOrigin shorter)
+            => this.site is { } at && this.IsEnd(longer) && this.IsEnd(shorter) && failed!.TryGetValue(
+                (types.OriginAtom(key.Body, longer, at), types.OriginAtom(key.Body, shorter, at)), out var views) && (views & this.view) != 0;
+
+        private bool IsEnd(BoundOrigin origin) => origin.OwnedType is null && this.Stays(origin, null);
 
         // Whether an Origin is one of this body or of one around it, or a hidden part's, not one that a signature chooses per call.
         // A callee's own is none, also where the callee is this body's function.
