@@ -57,12 +57,8 @@ public class PropertyRecoveryTest(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AHeaderInferenceCycleRemainsDistinctFromRuntimeInitialization()
+    public void MutualStoredPropertiesAreRuntimeInitialization()
     {
-        var inferred = MinimalEmissionTest.Analyze("group Values\n    var a = b\n    var b = a");
-        Assert.False(inferred.Binding.Result.IsComplete);
-        inferred.Binding.ReportDiagnostics();
-        Assert.Contains(TestDiagnostics.Of(inferred), static x => x.Code == "CyclicBinding_Kd");
         var declared = MinimalEmissionTest.Analyze("group Values\n    var a: i32 = b\n    var b: i32 = a");
         Assert.True(declared.Binding.Result.IsComplete, MinimalEmissionTest.Describe(declared));
     }

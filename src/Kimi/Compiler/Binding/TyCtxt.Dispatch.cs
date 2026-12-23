@@ -89,7 +89,8 @@ internal sealed partial class TyCtxt
 
     // SPEC 8.6.1, 8.11.3, 11.9.2, 22.1; IMPL 21.3.1: what a requirement call with the recorded Contract reference runs under a
     // substitution read in `definition`. A Self with an abstract part that is not abstract is resolved as the definition's premises make
-    // it (SPEC 4.9.6, 8.11.3), so its key holds that premise scope, as TyCtxt.Retains' does; a closed Self reads alike in every definition.
+    // it (SPEC 4.9.6, 8.11.3), so its key holds that premise scope, as TyCtxt.Retains' does; a closed Self reads alike in every definition,
+    // whatever Origins it names, since the use proved its conformance and no scope proves it again (Binding.WitnessPath).
     internal RequirementTarget Witness(BindingSymbol requirement, BindingSymbol? contract, Subst subst, BindingSymbol? definition)
     {
         var scope = subst.Self is { HasAbstractPart: true, IsAbstract: false } ? binding.EffectPremises(definition) : null;

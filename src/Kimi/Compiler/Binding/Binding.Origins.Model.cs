@@ -235,7 +235,8 @@ public enum BindingObligationKind : byte
 
     /// <summary>An erasure's Owned condition at <c>Use</c>, the converted value, whose proof read a region with no answer yet while a body
     /// is bound; <c>Type</c> is its subject, judged under Finality at the Final pass (SPEC 7.7.4, 15.8.1, 15.2.3, 8.3.3). With
-    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>.</summary>
+    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>; with
+    /// <see cref="OriginDischarge.Refutation"/>, the clause that dropped a candidate of the selection at <c>Use</c>.</summary>
     Owned,
 }
 
@@ -260,6 +261,10 @@ public enum OriginDischarge : byte
     /// <summary>A result slot's default (SPEC 15.4.3 rule 3) whose inputs' Owned its last resolution deferred while a body was bound: an
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
+
+    /// <summary>A clause that dropped a candidate of the selection at the use by the bounds a region had so far: an Owned obligation with
+    /// that clause (<c>Refuted</c>) and no Type, which must still be Refuted at Final (SPEC 10.1, 8.3.3).</summary>
+    Refutation,
 }
 
 /// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPropertyPart; PLAN G1456, G1466),
@@ -419,6 +424,12 @@ public sealed class BoundOrigin
 
     internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
 
+    // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
+    // place of each per-call Origin. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores:
+    // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
+    // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
+    internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
     internal Koto? Occurrence { get; init; }
 
     // SPEC 15.2.3, 15.6.1 (PLAN G2134): the abstract Type whose owned atom this is (Binding.OwnedOrigin, its one writer): the meet of
@@ -498,9 +509,17 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
 {
     internal ExecutableBody Body { get; init; }
 
+    // The clause of an OriginDischarge.Refutation, as the dropped candidate's trial substituted it; none for any other.
+    internal Binding.ReferenceConstraintFailure? Refuted { get; init; }
+
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).
     internal bool Compared { get; init; }
+
+    // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
+    // where the body writes or infers it, or a local's own clause. Any other row may be what a value or a callee supplies "by its contract": a callee's
+    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). Not in its key.
+    internal bool Stated { get; init; }
 }
 
 internal enum TypePosition : byte
@@ -641,7 +660,8 @@ internal readonly struct CallableInstance
 
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call
 // infers; Member judges them once the member is known.
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false)
+// Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }

@@ -339,7 +339,7 @@ public sealed partial class Binding
         var path = this.NamePath(member.Left, scope, arity: Omitted);
         var projection = path.End == PathEnd.Projection ? UseNode(member.Left) as MemberAccessKoto : null;
         Koto? projectionRecorded = null;
-        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, out projectionRecorded) : null;
+        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) : null;
         if (path.Symbol is null && projected is null)
         {
             // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall).
@@ -740,7 +740,7 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.StoredType(pattern, formed) is { StoresOrigin: true } stored)
                 {
-                    foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, null, WellFormedSubject.Bounds, null, call, default))
+                    foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, WellFormedSubject.Bounds, null, call, default))
                     {
                         // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
                         // A premise whose shorter end a Type argument gives (no Outer) bounds no slot.
@@ -785,7 +785,7 @@ public sealed partial class Binding
                         // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Candidateless(bounds[i], this.formingBody) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
+                            ((this.Candidateless(bounds[i], this.formingBody, null) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
                         {
                             bounds[i] = this.CandidateMeet(bounds[i], bound, call);
                         }

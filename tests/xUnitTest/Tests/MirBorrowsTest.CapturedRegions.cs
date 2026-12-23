@@ -48,6 +48,9 @@ public sealed partial class MirBorrowsTest
     private const string CallOfVar = Id2 + "func need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc takeFn(g: () -> i32) -> i32 => g()\nopen struct Base\n    protected init() => ()\nstruct Leaf<T>: Base\n    public init(): base() => ()\n" + Main +
         "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n";
 
+    // Two clauses for a function reference (PLAN G2331): one reads a region, the other need not.
+    private const string RefBoth = "func refBoth<T, U>(t: T, u: U) -> i32\n    T is Owned\n    U is Copy\n    return 0\n";
+
     private const string OpenHeld = "    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let g = g5<s/i32>\n";
 
     // `need` and a Type whose slot s is contravariant (a stored Function Type's input, SPEC 15.3.5): the reading-cycle rows (LR-cyc).
@@ -378,6 +381,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(p: raw/i32)\n    unsafe\n        need((*p)@ref)\n" + Main, "need((*p)@ref)")] // a-temp-i
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nstruct R\n    public let v: i32\n    public init(v: i32) => self.v = v\n    public func g(self: ref/Self) -> ref/i32 during self => self.v@ref\nfunc f(p: raw/R)\n    unsafe\n        need((*p).g())\n" + Main, "need((*p).g())")] // n-recv-i
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(s: ref/i32 during static, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        var w = s\n        w = u\n        need(w)\n" + Main, "need(w)")] // c-after-i
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(s: ref/i32 during static, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        var w = s\n        need(w)\n        w = u\n" + Main, "need(w)")] // c-asked-first-i: the second question, once the store is recorded
     [InlineData(Keep + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    unsafe\n        var w: ref/i32 = s\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        w = m\n        return keep(w, rd)\n" + Main, "keep(w, rd)")] // c-before-x-i
     [InlineData(Keep + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    origin x outlives static\n    unsafe\n        var w: ref/i32 = s\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        w = m\n        return keep(w, rd)\n" + Main, "keep(w, rd)")] // c-before-xs-v
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, t: ref/i32, s: ref/i32 during static, s2: ref/i32 during static, p: raw/i32, p2: raw/i32) -> i32\n    origin x outlives static\n    unsafe\n        var w: ref/i32 = s\n        let u = (*p)@ref\n        let k0: ref/i32 during u = w\n        w = u\n        var v: ref/i32 = s2\n        let m: ref/i32 during (u and v) = x\n        need(m)\n        return 0\n" + Main, "need(m)")] // b-cyc2-v
@@ -470,20 +474,15 @@ public sealed partial class MirBorrowsTest
     // SPEC 10.7, 7.7.4, 15.6.1 (the owner's O-61, verbatim 「O-61 a」; DECISIONS: G570): a comparison with a Function Type is judged by the
     // contract alone: a Callable bound over a `var`'s region (c12) keeps its record. The conversion's Owned condition reads a local `var`
     // region as its candidate once its body is bound (the owner's O-481 (b), verbatim 「O-481 は (b) でよいです」; R7-O2 A1+A2), so its
-    // erasures at a stated `let` (e6v, s2h) are valid (AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound). At a call's or a
-    // constructor's argument (s2c, e6c, s9) the record is at the argument since PLAN G379 (a): applicability reads
-    // the erasure's structural part alone and its Origin part is judged after selection (SPEC 15.6.1, 10.8; DECISIONS R4-M155's t1d_n
-    // precedent). There the region's Owned is decided only once the body is bound, so the erasure is the located Unsupported_Kd at the
-    // argument (the owner's O-406 (a), G379 (a) R4-R5: a part not decidable before finality at applicability), also for a named value in
-    // a nested body over a carried `var` region, which reads as its candidate and has no answer while the body is bound: at a call's
+    // erasures at a stated `let` (e6v, s2h) are valid (AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound), and so are those at a
+    // call's or a constructor's argument (s2c, e6c, s9): applicability answers by the bounds recorded so far and the selected one is judged
+    // again once the body is bound (PLAN G2331; the located limit of the owner's O-406 (a), G379 (a) R4-R5, before). The limit stays for a
+    // named value in a nested body over a carried `var` region, which has no answer while the body is bound: at a call's
     // argument (ag2v) and a constructor's (ag7v), valid, and their invalid twins (ag2n, ag7n; R7-O2 A1+A2 moved all four from
     // UnprovenConstraint_Kd, Q13: dev read no carried `var` region). G572 U1's f3v (an erasure
     // whose input needs `p outlives R`, R's one bound p) is invalid: R is only named by the nested signature, which gives no premise
     // (SPEC 15.6.5's last clause; R7-O2 A1's ruling 2): MirBorrowsTest.Comparisons.cs.
     [Theory]
-    [InlineData(See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc t(x: ref/i32 during static)\n    var s = x\n    let c = func [s] () => s\n    two(c@move)\n" + Main, DiagnosticCode.Unsupported_Kd, "c@move", null)] // O-406 (a): the located limit at the argument (G379 (a) R4-R5)
-    [InlineData(See + "struct H\n    public var f: () -> ref/i32 during static\n    public init(f: () -> ref/i32 during static)\n        self.f = f@move\nfunc g(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let h = H.init(c@move)\n    see(h.f())\n" + Main, DiagnosticCode.Unsupported_Kd, "c@move", null)] // O-406 (a): the located limit at the argument (G379 (a) R4-R5)
-    [InlineData(See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc k(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    let g = func [y] () => y\n    two(g@move)\n" + Main, DiagnosticCode.Unsupported_Kd, "g@move", null)] // O-406 (a): the located limit at the argument (G379 (a) R4-R5)
     [InlineData(See + "func apply<F>(g: ref/F) -> i32\n    F is Callable<() -> ref/i32>\n    let w = g()\n    return w@follow\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let n = apply(c@ref)\n    see(n@ref)\n" + Main, DiagnosticCode.UnprovenConstraint_Kd, "apply(c@ref)", null)]
     [InlineData(TakeFn + "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32\n        let g = func [r] () -> i32 => r@follow\n        return takeFn(g@move)\n    r = p\n    return c()\n" + Main, DiagnosticCode.Unsupported_Kd, "g@move", null)]
     [InlineData(TakeFn + "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32\n        let g = func [r] () -> i32 => r@follow\n        return takeFn(g@move)\n    r = n@ref\n    return c()\n" + Main, DiagnosticCode.Unsupported_Kd, "g@move", null)]
@@ -597,7 +596,9 @@ public sealed partial class MirBorrowsTest
     // candidate the declaration gives (-v) is the premise; f05-letlet-v and waitref-v name the region itself, which r's candidate is
     // (rejected before), and g2's meet asks nothing of it (15.6.5). The last five read such a region's floor in the oracle (R7-M352): a
     // call's (d06-safe), a slot of `.None` (capslotlate-i), a local input (alias-i), the record in d (a10-conlate-i) and a pair binder
-    // (letfel-i); the floor fill reads RegionValue's gate, so the later bound of z gives none there either.
+    // (letfel-t0-i); the floor fill reads RegionValue's gate, so the later bound of z gives none there either. letfel-v is valid (blind
+    // f-blind-1222r): the bounds of k.input's own row are w.source alone, so "followed without passing that other" they "reach nothing", it "is no
+    // bound in the candidate of another variable of that declaration", and w.source is x.source, which outlives t0 (15.3.6); letfel-t0-i lacks that relation.
     [Theory]
     [InlineData("e01-safe", "struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mc() -> C during q => C.init()\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    let t = mc()\n    let z: ref/i32 during t.s = p\n    let d = func [t@move] (y: ref/i32 during (t.s and w)) -> ref/i32 during w => y\n    return d(m)\n", "UnprovenOriginRelation_Kd: let d = func [t@move] (y: ref/i32 during (t.s and w)) -> ref/i32 during w => y")]
     [InlineData("e01-v", "struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mc() -> C during q => C.init()\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    origin m outlives w\n    let t: C during p = mc()\n    let z: ref/i32 during t.s = p\n    let d = func [t@move] (y: ref/i32 during (t.s and w)) -> ref/i32 during w => y\n    return d(m)\n", "")]
@@ -618,7 +619,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("capslotlate-i", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k(n: ref/i32, w: ref/i32) -> i32\n    let h: Option<D{k}> = .None\n    let z: ref/i32 during k.s = n\n    var v: Option<ref/i32 during k.s> = .None\n    let g = func [h@move, v] () -> Option<ref/i32 during n> => v\n    return 0\n", "UnprovenOriginRelation_Kd: let g = func [h@move, v] () -> Option<ref/i32 during n> => v")]
     [InlineData("alias-i", "func mkw(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    let t = mkw(Option<ref/i32>.None)\n    let z: ref/i32 during t = p\n    let d = func [t] (y: ref/i32 during (t and w)) -> ref/i32 during w => y\n    return d(m)\n", "UnprovenOriginRelation_Kd: let d = func [t] (y: ref/i32 during (t and w)) -> ref/i32 during w => y")]
     [InlineData("a10-conlate-i", "struct H {k}\n    public let call: (ref/i32 during k) -> i32\n    public init(call: (ref/i32 during k) -> i32) => self.call = call@move\nfunc mh() -> H during q => $abort(\"no\")\nfunc mhp(x: ref/i32) -> H during x => $abort(\"no\")\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    let t = mh()\n    let z: Option<ref/i32 during t.k> = .None\n    let z2: Option<ref/i32 during p> = z\n    let d = func [t@move] (y: ref/i32 during (t.k and w)) -> ref/i32 during w => y\n    return d(m)\n", "UnprovenOriginRelation_Kd: let d = func [t@move] (y: ref/i32 during (t.k and w)) -> ref/i32 during w => y | UnprovenOriginRelation_Kd: return d(m)")]
-    [InlineData("letfel-i", "struct View<T> {source}\n    public let data: ref/T during source\nstruct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\nstruct Reader<T>\n    public let call: (T) -> i32\nfunc demo<s/T>(x: View<i32>, t0: ref/i32) -> i32\n    s is owner or ref\n    origin x.source outlives t0\n    let b: (View<i32>{w}, Option<Sink<i32>{k}>, Option<Reader<s/(View<i32> during w.source) during k.input>>) = (x@move, .None, .None)\n        origin k.input outlives w.source\n    let d = func [b@move] (z: ref/i32 during w.source) -> ref/i32 during t0 => z\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [b@move] (z: ref/i32 during w.source) -> ref/i32 during t0 => z")]
+    [InlineData("letfel-v", "struct View<T> {source}\n    public let data: ref/T during source\nstruct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\nstruct Reader<T>\n    public let call: (T) -> i32\nfunc demo<s/T>(x: View<i32>, t0: ref/i32) -> i32\n    s is owner or ref\n    origin x.source outlives t0\n    let b: (View<i32>{w}, Option<Sink<i32>{k}>, Option<Reader<s/(View<i32> during w.source) during k.input>>) = (x@move, .None, .None)\n        origin k.input outlives w.source\n    let d = func [b@move] (z: ref/i32 during w.source) -> ref/i32 during t0 => z\n    return 0\n", "")]
+    [InlineData("letfel-t0-i", "struct View<T> {source}\n    public let data: ref/T during source\nstruct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\nstruct Reader<T>\n    public let call: (T) -> i32\nfunc demo<s/T>(x: View<i32>, t0: ref/i32) -> i32\n    s is owner or ref\n    let b: (View<i32>{w}, Option<Sink<i32>{k}>, Option<Reader<s/(View<i32> during w.source) during k.input>>) = (x@move, .None, .None)\n        origin k.input outlives w.source\n    let d = func [b@move] (z: ref/i32 during w.source) -> ref/i32 during t0 => z\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [b@move] (z: ref/i32 during w.source) -> ref/i32 during t0 => z")]
     public void ALetRegionWithNoCandidateGivesAClosureNoPremise(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
@@ -747,7 +749,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.1, 15.3.6 (PLAN G1974, G1995; DECISIONS R7-M305, R7-M310): two slots of one Type that its clause relates, one with no
     // candidate or both: the relation is a row of the local's own (FormInferredType), since the call's region is no longer the local's, and a
-    // Closure that assumes it passes own's Borrow, or a longer Origin, from the one slot to the other (-i), a Field initializer's too (PLAN
+    // Closure that assumes it passes own's Borrow, or a longer Origin, from the one slot to the other (-i), a member function too (PLAN
     // G2045). The empty slot is no bound in the filled one's candidate (15.3.6, the owner's O-735 (A): n-let, pick, fin-let-a) and is checked
     // against it (late, copy-late: own does not outlive y; the repair leaves out the annotation). A slot that a shared raw Borrow alone
     // fills ends at its anchor, an inferred region (15.6.5), whose relation only a reader of the Borrow states: the local's relation is a
@@ -756,9 +758,9 @@ public sealed partial class MirBorrowsTest
     // anchor is read the same way, by EndsAtAnchor alone (R7-M310's `Held`: never as a body local through the call's value), so x's chain is
     // unproven at the return (a-qex-u4-x; through `id`, x-id-u4-x; a meet's second operand, x3-m2-u4-x; in a Closure body, x3-nest-u4-x),
     // own's Borrow keeps its record there (a-qex-u4-own), and x that outlives y, or y itself, is accepted (a-qex-u1-xo, a-qex-u4-y).
-    // A slot that a Closure Field or a stored Function Type makes invariant (15.3.5) is bounded by its own call's region in the declaration's
-    // fit; that region is a variable of the same declaration, followed (ReachedRegion), so t.b stays y (r4-G-nlet-v, inv-fn-nlet-v) and a
-    // local's Borrow into it is Refuted (r3-G-c1-let, inv-fn-c1-let-i).
+    // A slot that a stored Function Type makes invariant (15.3.5) is bounded by its own call's region in the declaration's
+    // fit; that region is a variable of the same declaration, followed (ReachedRegion), so t.b stays y (inv-fn-nlet-v) and a
+    // local's Borrow into it is Refuted (inv-fn-c1-let-i).
     [Theory]
     [InlineData("letnone-i", OpenSlots + "    public func thru(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z\nfunc f(x: ref/i32, y: ref/i32) -> ref/i32 during x\n    origin y outlives x\n    let own: i32 = 7\n    let t = D.init(p: .None, q: .None)\n    let u: ref/i32 during t.b = x\n    return t.thru(own@ref)\n", "UnsatisfiedOriginRelation_Kd: return t.thru(own@ref)")]
     [InlineData("wr6-i", OpenSlots + "func f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref/i32 during x\n    let mk = func [x, p] ()\n        unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n    let t = mk()\n    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n    return k(a)\n", "UnprovenOriginRelation_Kd: let t = mk()")]
@@ -781,7 +783,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("late-i", "struct Cfg {ns, ky}\n    origin ns outlives ky\n    public let key: ref/i32 during ky\n    public let cache: Option<ref/i32 during ns>\n    public init(key: ref/i32 during ky, cache: Option<ref/i32 during ns>)\n        self.key = key\n        self.cache = cache@move\nfunc late(y: ref/i32) -> i32\n    let own: i32 = 7\n    let c = Cfg.init(key: y, cache: .None)\n    let m: ref/i32 during c.ns = own@ref\n    return m@follow + c.key@follow\n", "UnsatisfiedOriginRelation_Kd: let c = Cfg.init(key: y, cache: .None)")]
     [InlineData("late-rep-v", "struct Cfg {ns, ky}\n    origin ns outlives ky\n    public let key: Option<ref/i32 during ky>\n    public let cache: Option<ref/i32 during ns>\n    public init(key: Option<ref/i32 during ky>, cache: Option<ref/i32 during ns>)\n        self.key = key@move\n        self.cache = cache@move\nfunc late(y: ref/i32) -> i32\n    let own: i32 = 7\n    let c = Cfg.init(key: .Some(y), cache: .None)\n    let m: ref/i32 = own@ref\n    return m@follow\n", "")]
     [InlineData("copy-late-i", OpenSlots + "func f(y: ref/i32) -> i32\n    let own: i32 = 7\n    let t = D.init(p: .None, q: .Some(y))\n    let u = t\n    let m: ref/i32 during u.a = own@ref\n    return 0\n", "UnsatisfiedOriginRelation_Kd: let t = D.init(p: .None, q: .Some(y))")]
-    [InlineData("fi-ab-a2b-none-dir-i", "struct S {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let f = func [] (z: ref/i32 during a) -> ref/i32 during b => z\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n    public func run(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => (self.f)(z)\nfunc f() -> i32\n    let y: i32 = 1\n    let y2: i32 = 2\n    var x: i32 = 3\n    let s = S.init(.None, .None)\n    let r = (s.f)(x@ref)\n    x = 5\n    return r@follow\n", "ComparisonLoanConflict_Kd: x = 5")]
+    [InlineData("fi-ab-a2b-none-dir-i", "struct S {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public func f(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n    public func run(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => self.f(z)\nfunc f() -> i32\n    let y: i32 = 1\n    let y2: i32 = 2\n    var x: i32 = 3\n    let s = S.init(.None, .None)\n    let r = s.f(x@ref)\n    x = 5\n    return r@follow\n", "ComparisonLoanConflict_Kd: x = 5")]
     [InlineData("raw-b-u4-x", OpenSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let s = D.init(p: .None, q: .Some((*p)@ref))\n        let k = func [s] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: return k(x)")]
     [InlineData("r2-rblet-u4-x", OpenSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let ra = (*p)@ref\n        let s = D.init(p: .None, q: .Some(ra))\n        let k = func [s] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: return k(x)")]
     [InlineData("raw-b-u4-xo", OpenSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    origin x outlives y\n    unsafe\n        let s = D.init(p: .None, q: .Some((*p)@ref))\n        let k = func [s] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(x)\n", "")]
@@ -794,9 +796,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("a-qex-u4-own", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    let own: i32 = 7\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(own@ref)\n", "UnsatisfiedOriginRelation_Kd: return k(own@ref)")]
     [InlineData("a-qex-u1-xo", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    origin x outlives y\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        return s.thru(x)\n", "")]
     [InlineData("a-qex-u4-y", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(y)\n", "")]
-    [InlineData("r4-G-nlet-v", "struct G {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let g = func [] () -> i32 => 0\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let t = G.init(p: .None, q: .Some(y))\n    let k = func [t] () -> Option<ref/i32 during y> => t.q\n    return k()\n", "")]
     [InlineData("inv-fn-nlet-v", "struct I {a, b}\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let h: Option<(ref/i32 during a) -> Option<ref/i32 during a>> = .None\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let t = I.init(p: .None, q: .Some(y))\n    let k = func [t@move] () -> Option<ref/i32 during y> => t.q\n    return k()\n", "")]
-    [InlineData("r3-G-c1-let", "struct G {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let g = func [] () -> i32 => 0\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> i32\n    let x: i32 = 3\n    let s = G.init(p: .None, q: .Some(y))\n    let m: ref/i32 during s.b = x@ref\n    return m@follow\n", "UnsatisfiedOriginRelation_Kd: let m: ref/i32 during s.b = x@ref")]
     [InlineData("inv-fn-c1-let-i", "struct I {a, b}\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let h: Option<(ref/i32 during a) -> Option<ref/i32 during a>> = .None\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> i32\n    let x: i32 = 3\n    let s = I.init(p: .None, q: .Some(y))\n    let m: ref/i32 during s.b = x@ref\n    return m@follow\n", "UnsatisfiedOriginRelation_Kd: let m: ref/i32 during s.b = x@ref")]
     public void RelatedSlotsWithNoCandidateKeepTheirRelation(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
@@ -914,7 +914,10 @@ public sealed partial class MirBorrowsTest
     // literal, not by the applicability row that judges a named value's erasure, s2c). An object view's payload erasure reads the same
     // (obj1v, SPEC 15.8.1: RequireObjectErasure takes the same obligation). Each was rejected with UnprovenConstraint_Kd before. Where a
     // call's region has R for a source, the bounds so far prove the erasure, which is judged again there: ec*v stay valid, and a function
-    // reference's Constraints over that region are judged again alike (ecrefv).
+    // reference's Constraints over that region are judged again alike (ecrefv). A reference's Constraints that read such a region with no
+    // answer yet wait in the same way (SPEC 10.5, 8.3.3; PLAN G2331): the `var` itself, plain, in parentheses, twice and beside a clause that
+    // holds at once (rfv, rfpv, rf2v, rfbv), and an enclosing body's in a Closure that carries it (rfcv). Each was rejected with
+    // UnprovenConstraint_Kd at the reference before.
     [Theory]
     [InlineData("s2", See + "func f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    var g: () -> ref/i32 during static = func [y] () => y\n    see(g())\n" + Main)]
     [InlineData("e6v", See + "func t(x: ref/i32 during static)\n    var s = x\n    let c = func [s] () => s\n    let f: () -> ref/i32 during static = c@move\n    see(f())\n" + Main)]
@@ -934,6 +937,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("ecchv", CallOfVar + "    let t2 = id2(.Some(t))\n    let g = takeFn(func [t2] () -> i32 => t2@follow)\n    b = p\n    return 0\n")]
     [InlineData("ecobjv", CallOfVar + "    let h = Kimi.Intrinsics.makeObj(Leaf<ref/i32 during t>.init())\n    let v = h@objref/Base\n    b = p\n    return 0\n")]
     [InlineData("ecrefv", CallOfVar + "    let r = need<ref/i32 during t>\n    b = p\n    return r(t)\n")]
+    [InlineData("rfv", CallOfVar + "    let r = need<ref/i32 during b>\n    b = p\n    return r(b)\n")]
+    [InlineData("rfpv", CallOfVar + "    let r = (need<ref/i32 during b>)\n    b = p\n    return r(b)\n")]
+    [InlineData("rf2v", CallOfVar + "    let r = need<ref/i32 during b>\n    let r2 = need<ref/i32 during b>\n    b = p\n    return r(b) + r2(b)\n")]
+    [InlineData("rfbv", RefBoth + CallOfVar + "    let r = refBoth<ref/i32 during b, i32>\n    b = p\n    return r(b, 1)\n")]
+    [InlineData("rfcv", CallOfVar + "    let c = func [b] () -> i32\n        let r = need<ref/i32 during b>\n        return r(b)\n    b = p\n    return c()\n")]
+    [InlineData("s2c", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc t(x: ref/i32 during static)\n    var s = x\n    let c = func [s] () => s\n    two(c@move)\n" + Main)]
+    [InlineData("e6c", See + "struct H\n    public var f: () -> ref/i32 during static\n    public init(f: () -> ref/i32 during static)\n        self.f = f@move\nfunc g(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let h = H.init(c@move)\n    see(h.f())\n" + Main)]
+    [InlineData("s9", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc k(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    let g = func [y] () => y\n    two(g@move)\n" + Main)]
     public void AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 
@@ -946,7 +957,10 @@ public sealed partial class MirBorrowsTest
     // `n@ref` is an enclosing Borrow, fixed there: Unknown, UnprovenConstraint_Kd. A relation's record stays beside it (c11late, s2late,
     // c11b). Their valid twins: AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound. Through a call's result the same (PLAN G2297):
     // ec*n were accepted, and one written in a loop read ended storage natively (g2245/review: -842150451 for 7); so does a function
-    // reference whose Constraint asks Owned of that region (ecrefn, SPEC 8.3.3, 10.5).
+    // reference whose Constraint asks Owned of that region (ecrefn, SPEC 8.3.3, 10.5). A reference that waited is told once, at the reference
+    // (PLAN G2331): the `var` itself, plain and twice (rfn, rf2n: each its own) and in a Closure that carries it (rfcn); beside a clause that
+    // is never proven: FunctionReferenceConditionTest. A refuted clause never waits (rfrn: `uniq/T` is not Copy). An erasure at an argument
+    // is judged again likewise (PLAN G2331; O-406 (a)'s located limit before): s2cn, e6cn, s9n, twins of s2c, e6c, s9.
     [Theory]
     [InlineData("c11own", "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let outer = func [r] () -> i32\n        let inner = func [r] () -> i32 => r@follow\n        let g: () -> i32 = inner@move\n        return g()\n    r = n@ref\n    return outer()\n" + Main, "UnprovenConstraint_Kd: let g: () -> i32 = inner@move")]
     [InlineData("s2own", "func f(s: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    var g: () -> i32 = func [y] () => y@follow\n    r = n@ref\n    return g()\n" + Main, "UnsatisfiedConstraint_Kd: var g: () -> i32 = func [y] () => y@follow")]
@@ -965,6 +979,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("ecchn", CallOfVar + "    let t2 = id2(.Some(t))\n    let g = takeFn(func [t2] () -> i32 => t2@follow)\n    b = n@ref\n    return 0\n", "UnsatisfiedConstraint_Kd: let g = takeFn(func [t2] () -> i32 => t2@follow)")]
     [InlineData("ecobjn", CallOfVar + "    let h = Kimi.Intrinsics.makeObj(Leaf<ref/i32 during t>.init())\n    let v = h@objref/Base\n    b = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let v = h@objref/Base")]
     [InlineData("ecrefn", CallOfVar + "    let r = need<ref/i32 during t>\n    b = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let r = need<ref/i32 during t>")]
+    [InlineData("rfn", CallOfVar + "    let r = need<ref/i32 during b>\n    b = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let r = need<ref/i32 during b>")]
+    [InlineData("rf2n", CallOfVar + "    let r = need<ref/i32 during b>\n    let r2 = need<ref/i32 during b>\n    b = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let r = need<ref/i32 during b> | UnprovenConstraint_Kd: let r2 = need<ref/i32 during b>")]
+    [InlineData("rfcn", CallOfVar + "    let c = func [b] () -> i32\n        let r = need<ref/i32 during b>\n        return r(b)\n    b = n@ref\n    return c()\n", "UnprovenConstraint_Kd: let r = need<ref/i32 during b>")]
+    [InlineData("rfrn", RefBoth + CallOfVar + "    let r = refBoth<ref/i32 during b, uniq/(ref/i32 during b)>\n    b = p\n    return 0\n", "UnsatisfiedConstraint_Kd: let r = refBoth<ref/i32 during b, uniq/(ref/i32 during b)>")]
+    [InlineData("s2cn", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc t(x: ref/i32 during static)\n    let n: i32 = 1\n    var s = x\n    let c = func [s] () => s\n    two(c@move)\n    s = n@ref\n" + Main, "UnsatisfiedConstraint_Kd: two(c@move) | UnsatisfiedOriginRelation_Kd: two(c@move)")]
+    [InlineData("e6cn", See + "struct H\n    public var f: () -> ref/i32 during static\n    public init(f: () -> ref/i32 during static)\n        self.f = f@move\nfunc g(s: ref/i32 during static)\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let h = H.init(c@move)\n    see(h.f())\n    r = n@ref\n" + Main, "UnsatisfiedConstraint_Kd: let h = H.init(c@move) | UnsatisfiedOriginRelation_Kd: let h = H.init(c@move)")]
+    [InlineData("s9n", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc k(s: ref/i32 during static)\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    let g = func [y] () => y\n    two(g@move)\n    r = n@ref\n" + Main, "UnsatisfiedConstraint_Kd: two(g@move) | UnsatisfiedOriginRelation_Kd: two(g@move)")]
     public void ACarriedVarRegionsCandidateIsReadOnceItsBodyIsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 

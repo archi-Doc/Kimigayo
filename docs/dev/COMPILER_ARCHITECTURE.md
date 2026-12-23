@@ -319,7 +319,7 @@ is restricted to Parsing/Binding.
   - R7-N2d's, removed at R7-D2 d3 (a conformance's specification read by demand; DECISIONS R7-M9): `clausesBindable` (with its RS-1c readers: RetainLayerOutlives' deferred rows, `deferredLayers` and `FormDeferredLayers`, and PairSlotCondition's assertion; DECISIONS R7-M348), `semanticsBound`, the Semantics sweep (BindSemanticsPremises) and the clause order's Semantics and NamesContract rows, W (NoSupplyReaches) and PairSlotCases' Unsettled answer (DECISIONS R7-M372), `notReadyReads`,
     `earlyReads`, `knownBases`, DirectBase's name read of a clause not yet bound (`BaseLayers.cs`, a `ProbePath`; DECISIONS BU-144's exception E1), `knownMode`, `secondRun`, `verifiedClause`, `StartRuns`, `VerifyEarlyReads`, the loop in `Bind` and the second
     `PublishInheritedOptOuts`;
-  - G2588's, removed at R7-D2 d3 with PLAN G381, G552 (DECISIONS R7-M525): `EarlyInferredBody`'s located `Unsupported_Kd`, three readers (the Unproven selection, the waiting re-trial's Pending, the final unproven requirement) in an inferred stored Property's initializer;
+  - G2588's, removed at R7-D2 d3 with PLAN G381, G552 (DECISIONS R7-M525): `EarlyInferredBody`'s located `Unsupported_Kd`, three readers (the Unproven selection, the waiting re-trial's Pending, the final unproven requirement) in the initializer of a static that a header's length names (removal: PLAN G2975 (b));
   - G600's, removed at R7-D2 d3 with R7-N2d's (DECISIONS BU-137): `earlyObjectForms` and `VerifyEarlyObjectForms`, object forms formed
     before the opt-outs are published, judged again after them;
   - G621's, removed at R7-D2 d3 when conformance declarations are read by demand (DECISIONS BU-140):
@@ -347,15 +347,9 @@ is restricted to Parsing/Binding.
     LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589's unit; its
     Reason restated by RS-4b c2, R7-M371).
   - RS-F4's (DECISIONS R7-M328): `LocalRegion.Unevidenced`, a region its call opened without an evidence candidate, read only by `FixCallRegions`; removed with RegionSolution's class of a region's value (RS-6b; the owner's O-760 (A), 2026-12-14).
-  - RS-6b column's (DECISIONS R7-M359): K5 of the leaf rule (a slot kept in a recorded end with a per-case published value is read by Published's Conditions in the column and by its sources in LongerRead), unreachable until RS-7f P2, which owns the fix (LongerRead reads a published operand by the table's At) and the twin pair p2-k5-i / p2-k5-v; removal condition: P2 lands with its twins and c2's Debug gate silent on them.
   - RS-6a c3-3's (DECISIONS R7-M490): `MeetCeiling` (`Binding.LocalRegions.Chains.cs`; Transitional `RS-6a c3-4`), a meet's ceiling as its
     read at the request's least case where no operand varies; removed, the end itself taking its place, once a published position reads its
     entries in turn (PLAN G2601) and the oracle of a nested body reads an open call's region without a source (PLAN G2678).
-  - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by its one case-free reader, FixedRegion (RS-7b moved PathRegion, RestingPart, AddRegionValueRows and Reaches to the entries), removed by RS-7f
-    once RS-7b (Reaches among them) has moved them.
-  - RS-7f c1a's (DECISIONS R7-M425): `LetCases` (`Binding.LocalRegions.cs`), with `IRequestCases` and `RequestEnds`' type parameter
-    (Transitional `RS-7f c2`), a `let` close's per-case candidates for the one request loop (`RequestEnds`), whose two proofs are LocalRegions' last that read the forming body (RS-4b c3a, R7-M524); removed by RS-7f c2
-    (the exact per-case `V_b`, M's ruling 14.2, leaves `LowerEnds` no caller; `ChainCases` stays as the one implementation).
   - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.
   - RR-1 c2's (DECISIONS R7-M417): `ContractRelations.ComparedFit`'s own readings beside `FitOrigin` (a required per-call Origin related only through the required signatures' well-formedness or the comparison's row; a meet operand by operand), removed when `FitOrigin` reads them at every comparison with 0 moves; `StoredOrigin.Held`, read only by `InputPremises.SkipNestedLayer`, removed when that reads the held part from the walk; `ContractRelations.RestsOnSplit`, BU-240's verdict, removed with it (PLAN G886 (R)).
   - O-757 C1's (DECISIONS R7-M422): `WellFormedPremises.TypeClauses`' formation rows beside the same Type only (ArchitectureRulesTest

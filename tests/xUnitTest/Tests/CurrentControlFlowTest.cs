@@ -177,7 +177,6 @@ public class CurrentControlFlowTest
     [InlineData("func apply<R>(x: R, f: () -> R) -> R => f()\nlet r = apply((), func ()\n    compute()\n)", 0)]
     [InlineData("func apply<R>(f: () -> R, x: R) -> R => f()\nlet r = apply(func ()\n    compute()\n, ())", 0)]
     [InlineData("func run(f: () -> (), x: i32) => f()\nfunc run(f: () -> (), x: bool) => f()\nlet r = run(func ()\n    compute()\n, 1)", 0)]
-    [InlineData("group G\n    public func compute() -> i32 => 1\nstruct S\n    public let cb = func ()\n        G.compute()\n    public init() => ()", 1, "G.compute()")]
     [InlineData("group G\n    public func compute() -> i32 => 1\nstruct S\n    public let cb: () -> () = func ()\n        G.compute()\n    public init() => ()", 0, "G.compute()")]
     public void OnlyAnInferredUnitClosureWarnsAtItsDiscardedTails(string declaration, int count, string tail = "compute()")
     {

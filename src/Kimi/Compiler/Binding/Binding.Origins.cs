@@ -167,8 +167,10 @@ public sealed partial class Binding
     // outlives every Origin, yet `static outlives v` is a variable v's upper bound, which SPEC 15.3.6 follows bounds to: its candidate
     // where it is the only one (PLAN G1944); so is a Closure result's fixed Origin (FixedByResult), which a meet keeps, as it is never `static`. A
     // meet keeps each, alone or as an operand (HasTop, HasAnchor), so a meet of one set is one whatever the order of its operands (PLAN G2748). A
-    // relation so formed between fixed Origins is Proven where it is judged.
-    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!HasTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
+    // relation so formed between fixed Origins is Proven where it is judged. What a signature closes (BoundOrigin.Closed) is no Origin that a
+    // Type stores, so it is no bound either: an inference never takes it as a value (SPEC 15.2.3, 15.3.6; DECISIONS R7-M561).
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b)
+        => ReferenceEquals(a, b) || ReferenceEquals(a, BoundOrigin.Closed) || (!HasTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
 
     private static bool HasTop(BoundOrigin origin)
     {
@@ -284,11 +286,10 @@ public sealed partial class Binding
         return this.MeetOf([a, b]);
     }
 
-    // The meet of `origins`, the union of their operands, interned once: at least two distinct atoms among them, `static` none of them (Meet's
-    // shortcuts, which its other caller, ResolveInitializerOrigins, has taken).
+    // The meet of `origins`, the union of their operands without `static`, interned once: `static` where nothing is left, an atom alone where one
+    // is. The one union past Meet's shortcuts, for its two and for every operand's image of a meet (MeetImage).
     private BoundOrigin MeetOf(ReadOnlySpan<BoundOrigin> origins)
     {
-        this.OriginProofMetrics?.Union();
         var capacity = 0;
         foreach (var origin in origins)
         {
@@ -303,6 +304,13 @@ public sealed partial class Binding
             {
                 Add(origin);
             }
+
+            if (count <= 1)
+            {
+                return count == 0 ? BoundOrigin.Static : scratch[0];
+            }
+
+            this.OriginProofMetrics?.Union();
 
             // Small Origin sets: insertion sort avoids a comparison delegate or boxed enumerator.
             for (var i = 1; i < count; i++)
@@ -375,6 +383,11 @@ public sealed partial class Binding
                         Add(origin.Operands[i]);
                     }
 
+                    return;
+                }
+
+                if (origin.Kind == OriginKind.Static)
+                {
                     return;
                 }
 

@@ -30,8 +30,9 @@ namespace Kimi.Compiler;
 // Prohibitions: no lookup, no gathering, no access or applicability judgment, no report.
 public sealed partial class Binding
 {
-    // DECISIONS R7-M210: a pinned call's group: its pin's head with its requirement group (a selected requirement's), never gathered.
-    private static FunctionGroup GroupOf(in CallTarget pin) => new(pin.Symbol, pin.Requirements, null);
+    // DECISIONS R7-M210: a pinned call's group: its pin's head with its requirement group (a selected requirement's), never gathered; a
+    // conformance's member is alone (SPEC 4.7.1, CallTarget.Rests).
+    private static FunctionGroup GroupOf(in CallTarget pin) => new(pin.Symbol, pin.Requirements, null, pin.Rests is null ? null : pin.Symbol?.Next);
 
     private FunctionGroup GroupOf(Koto use, BindingSymbol? head)
         => new(head, this.ReferenceRequirements(use), GatheredGroupRows.GetValueOrDefault(ReferenceName(use)));
@@ -61,7 +62,8 @@ public sealed partial class Binding
         return this.CheckGatheredParameterShapes(use, group);
     }
 
-    private readonly struct FunctionGroup(BindingSymbol? first, RequirementGroup? requirements, List<BindingSymbol>? gathered)
+    // `end`: the declaration of the head's chain that the group ends before; none for the whole chain.
+    private readonly struct FunctionGroup(BindingSymbol? first, RequirementGroup? requirements, List<BindingSymbol>? gathered, BindingSymbol? end = null)
     {
         // The Constraint-gathered group, whose Self a requirement call substitutes.
         internal RequirementGroup? Requirements => requirements;
@@ -109,11 +111,11 @@ public sealed partial class Binding
             }
         }
 
-        public Enumerator GetEnumerator() => new(first, requirements, gathered);
+        public Enumerator GetEnumerator() => new(first, requirements, gathered, end);
 
         internal static FunctionGroup Of(BindingSymbol head) => new(head, null, null);
 
-        internal struct Enumerator(BindingSymbol? first, RequirementGroup? requirements, List<BindingSymbol>? gathered)
+        internal struct Enumerator(BindingSymbol? first, RequirementGroup? requirements, List<BindingSymbol>? gathered, BindingSymbol? end)
         {
             private BindingSymbol? next = first;
             private int index;
@@ -130,7 +132,7 @@ public sealed partial class Binding
                     {
                         candidate = this.index == members.Count ? null : members[this.index++];
                     }
-                    else if ((candidate = this.next) is not null)
+                    else if ((candidate = ReferenceEquals(this.next, end) ? null : this.next) is not null)
                     {
                         this.next = candidate.Next;
                     }

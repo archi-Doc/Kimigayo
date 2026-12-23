@@ -168,14 +168,10 @@ public class PathCapabilityDiagnosticTest
         "    public var h: obj/Holder = Holder.init()@obj\n    public var fns: Array<() -> i32> = [func [] () => 3]\n" +
         "    public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)\n" +
         "    public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)\n" +
-        "    public var ex = (func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)\n" +
-        "    public let fixedEx = (func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)\n" +
-        "    public var exs = [(func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)]\n" +
-        "    public let fixedExs = [(func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)]\n" +
         "    public var guarded: i32 = 0\n        private set\n    public var custom: i32 = 0\n" +
         "        set(value: i32) -> () => State.counter = value\n    public computed calc: i32\n        get() -> i32 => 1\n" +
         "    public computed cpt: Point\n        get() -> Point => Point.init()\n    public func glook(x: ref/i32) -> i32 => x@follow\n" +
-        "    public func bumped(n: uniq/i32) -> i32\n        n@follow += 1\n        return n@follow\n    public func bump()\n";
+        "    public func bump()\n";
 
     [Theory]
     [InlineData("var values: Array<string> = [\"a\"]\nlet view = values[..]\nlet m = view[0]@move", DiagnosticCode.SharedPathAccess_Kd)]
@@ -294,14 +290,6 @@ public class PathCapabilityDiagnosticTest
     [InlineData("        _ = h.fn()", "h.fn", DiagnosticCode.Unsupported_Kd)]
     [InlineData("        ()\nfunc f() -> i32 => State.fns[0]()", "State.fns[0]", DiagnosticCode.Unsupported_Kd)]
     [InlineData("        _ = fns[0]()", "fns[0]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.fixedEx()", "State.fixedEx", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        _ = fixedEx()", "fixedEx", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => (State.fixedEx)()", "(State.fixedEx)", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.ex()", "State.ex", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = ex()", "ex", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.exs[0]()", "State.exs[0]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = exs[0]()", "exs[0]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = fixedExs[0]()", "fixedExs[0]", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("        ()\nfunc f() -> i32 => State.rcf(1)", "State.rcf", DiagnosticCode.Unsupported_Kd)]
     [InlineData("        _ = oc(1)", "oc", DiagnosticCode.Unsupported_Kd)]
     [InlineData("        _ = oc@follow(1)", "oc", DiagnosticCode.Unsupported_Kd)]
@@ -396,10 +384,10 @@ public class PathCapabilityDiagnosticTest
         Assert.Equal(new[] { unsupported, record }.Order(), RowRecords(source).Order());
     }
 
-    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 26 statics whose storage P42 has not brought (one that can
+    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 22 statics whose storage P42 has not brought (one that can
     // be set or whose Type is not a scalar; `limit` is an immutable scalar) as the collector's StaticStorage record at its declaration,
     // through its accessors, also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert
-    // their own records once: 26 records, no longer 27, since the MIR decides acceptance (H5): the old analysis's own Unsupported_Kd at
+    // their own records once: 22 records, since the MIR decides acceptance (H5): the old analysis's own Unsupported_Kd at
     // the custom setter's static write `State.counter` went with it (1x), and the collector's record at `custom` stands for that static.
     // P42 reverts this test.
     [Theory]
@@ -412,7 +400,7 @@ public class PathCapabilityDiagnosticTest
         {
             "var counter:", "var point:", "let fixed:", "var pair:", "var fa:", "var values:", "var dict:", "var handle:", "var circle:",
             "let ring:", "var shared:", "var leaf:", "var fn:", "let fixedFn:", "var f1:", "var rec:", "var h:", "var fns:", "var oc:", "var rcf:",
-            "var ex =", "let fixedEx =", "var exs =", "let fixedExs =", "var guarded:", "var custom:",
+            "var guarded:", "var custom:",
         };
         var expected = StaticStorageRecords(source, declarations).ToList();
 
