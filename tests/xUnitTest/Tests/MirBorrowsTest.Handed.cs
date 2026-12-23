@@ -309,8 +309,14 @@ public sealed partial class MirBorrowsTest
     // converse, `b outlives a`, so beside it no path that is left gives put what each proves (PLAN G2923). Several conformances
     // of D that differ by Origins alone (Nq, Ng) are as several paths, in any order, each owing the identity of its reference with the asked
     // one (8.2.3); G2 at the asked one frees the call. A supply that grows at each level (Gr<Bo<..>> by Dq) is read as far as the free path
-    // beside it (8.3.3).
+    // beside it (8.3.3). Beside `X is Mix<A, B>, D is Copy` the path by `D is Owned` counts also where the record's key, which knows no premise of
+    // g, leaves it open: one put serves both paths and is checked under each. KA and KB give one conformance to Kz<i32> (Two), so its paths are
+    // read together too.
     [Theory]
+    [InlineData("X is Mix<A, B>, D is Copy|D is Owned", "ref/i32 during w", false)] // refused before
+    [InlineData("X is Mix<A, B>, D is Copy|D is Owned, X is Mix<A, B>", "ref/i32 during w", true)]
+    [InlineData("D is Kz<i32>", "Two<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", false)] // refused before
+    [InlineData("D is Kz<i32>", "Tw2<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", true)]
     [InlineData("D is Copy, X is Mix<A, B>", "i32", true)]
     [InlineData("X is Mix<A, B>, D is Owned", "i32", true)]
     [InlineData("D is PrimitiveInteger, X is Mix<A, B>", "i32", true)]
@@ -354,6 +360,8 @@ public sealed partial class MirBorrowsTest
                 "struct In4<T, A, B, C>\n    Self is G1<A> when T is Mix<A, B>\n    Self is G2<C> when T is Mark\n    public let t: T\nstruct In5<T, A, B, C>\n    Self is G2<C> when T is Mark\n    Self is G1<A> when T is Mix<A, B>\n    public let t: T\n" +
                 "struct In1<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    public let t: T\nstruct In2<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    Self is N2 when T is Mark\n    public let t: T\n" +
                 "struct In6<T, A, B>\n    T is Mix<A, B>\n    Self is Tg<A, B>\n    public let t: T\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                "contract Kz<Z>\ncontract KA<Z>: Kz<Z>\ncontract KB<Z>: Kz<Z>\n" + string.Concat(new[] { ("Two", string.Empty), ("Tw2", ", Y is Mix<A, B>") }.Select(static x =>
+                    $"struct {x.Item1}<L, Y, A, B, U, R>\n    Self is KA<U> when L is Owned{x.Item2}\n    Self is KB<R> when Y is Mix<A, B>\n    public let d: Option<L>\n    public let y: Option<Y>\n")) +
                 "struct Wr<X, A, B, D>\n" + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) +
                 "    public let v: X\n    public let d: D\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
                 "struct S {a, b}\n    Self is Mark\n    Self is Mk<ref/i32 during a>\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    Self is Mx2<ref/i32 during a, ref/i32 during b>\n" +
@@ -361,7 +369,7 @@ public sealed partial class MirBorrowsTest
                 "    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func mk2(self: ref/Self) -> Option<ref/(ref/i32 during b) during a> => .None\n" +
                 "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
                 $"func g(s: ref/Wr<S{{t}}, ref/i32 during p, ref/i32 during q, {d}>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
-                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{u}", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.EndsWith(" w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{u}", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.Contains("during w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
                 "    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n";
             Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n")));
             Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));

@@ -1276,7 +1276,9 @@ public sealed partial class Binding
             ConformanceArguments(agreed, asked!, x.Reference);
             return (x.Identity, x.Reference, Apart: agreed.FindAll(static y => !ReferenceEquals(y.Reference, y.Conformance)));
         });
-        foreach (var (identity, reference, apart) in matches.FindAll(static x => x.Apart.Count == 0) is { Count: > 0 } exact ? exact : matches)
+        var exact = matches.FindAll(static x => x.Apart.Count == 0);
+        node.One |= exact.Count > 1; // SPEC 8.6.1: of one bound reference here, so the paths of one conformance.
+        foreach (var (identity, reference, apart) in exact.Count > 0 ? exact : matches)
         {
             var met = supplies;
             while (met is not null && !(ReferenceEquals(met.Identity, identity) && subject.Height >= met.Height))
@@ -1977,8 +1979,9 @@ public sealed partial class Binding
     // An atom (a BoundConstraint, judged in the BindingScope At), a conformance (a BoundConformance at the Type At) or a Type's clauses (the
     // BoundType, TypeClauses) in the evidence at a record's key (EvidenceAt), its Ways null until it is read, in the Supplies in which it was
     // first needed. SPEC 8.9.2: it is out where no way is left, free where one way owes nothing, open where the key neither proves nor refutes
-    // the atom or every way that is left rests on an open node; else its Rows are, of the ways that are left, the open ones only where no other
-    // is, what all owe for an atom, whose conformances a use takes any of, and what each proves for a conformance, whose paths one member serves.
+    // the atom or every way that is left rests on an open node; else its Rows are, of the ways that are left: what all owe for an atom, whose
+    // conformances a use takes any of, the open ones only where no other is, and what each proves for one conformance (One), whose paths one member
+    // serves and is checked under, the open ones too.
     // Kept: what its kept ways and its paths' own conditions owe, free or not. Decide, Gather and Share say whether they changed it: the first
     // two only ever add, and Share, after them, only takes away, so Gather joins what the paths of a conformance prove together.
     private sealed class EvidenceNode(object of, object at, EvidenceSupply? supplies)
@@ -2000,6 +2003,9 @@ public sealed partial class Binding
         internal bool Free { get; private set; }
 
         internal bool Open { get; set; }
+
+        // Whether its ways are the paths of one conformance (8.9.2).
+        internal bool One { get; set; } = of is BoundConformance;
 
         internal bool Decide()
         {
@@ -2028,22 +2034,22 @@ public sealed partial class Binding
 
             var owed = this.Owed();
             List<(BoundOrigin Longer, BoundOrigin Shorter)> all = [.. owed.SelectMany(static x => x)];
-            this.Rows.UnionWith(owed.Count > 1 && this.Of is BoundConformance ? provenByEach([all]) : all);
+            this.Rows.UnionWith(owed.Count > 1 && this.One ? provenByEach([all]) : all);
             return this.Rows.Count + this.Kept.Count > count;
         }
 
         internal bool Share(Func<List<List<(BoundOrigin Longer, BoundOrigin Shorter)>>, HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> provenByEach)
         {
             var (count, owed) = (this.Rows.Count, this.Owed());
-            this.Rows.IntersectWith(owed.Count > 1 && this.Of is BoundConformance ? provenByEach(owed) : owed.SelectMany(static x => x));
+            this.Rows.IntersectWith(owed.Count > 1 && this.One ? provenByEach(owed) : owed.SelectMany(static x => x));
             return this.Rows.Count < count;
         }
 
-        // What each way that counts owes: none of a free node, else those left, the open ones only where no other is.
+        // What each way that counts owes: none of a free node, else those left, an atom's open ones only where no other is.
         private List<List<(BoundOrigin Longer, BoundOrigin Shorter)>> Owed()
         {
             var left = this.Free ? [] : this.Ways!.FindAll(static x => !x.Out);
-            return (left.FindAll(static x => !x.Open) is { Count: > 0 } decided ? decided : left).ConvertAll(static x => x.Rows.Concat(x.Needs.Concat(x.Given).SelectMany(static y => y.Rows)).ToList());
+            return (!this.One && left.FindAll(static x => !x.Open) is { Count: > 0 } decided ? decided : left).ConvertAll(static x => x.Rows.Concat(x.Needs.Concat(x.Given).SelectMany(static y => y.Rows)).ToList());
         }
     }
 }
