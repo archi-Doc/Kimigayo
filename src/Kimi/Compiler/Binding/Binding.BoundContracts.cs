@@ -101,6 +101,17 @@ public sealed partial class Binding
         return syntax is ParenthesizedTypeKoto ? null : syntax;
     }
 
+    // Whether the Contract reference `syntax` is the `(C)` of a projection `X.(C).A`, whose Type does not hold it (SPEC 8.2.3).
+    private static bool QualifiesProjection(Koto syntax)
+    {
+        while (syntax.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } wrapper)
+        {
+            syntax = wrapper;
+        }
+
+        return syntax.Parent is ParenthesizedTypeKoto { Parent: MemberAccessKoto path } reference && ReferenceEquals(path.Right, reference);
+    }
+
     // UnifyTypes' variable term: a parameter, or (with MayUnify's identity) a residual term of no class, one variable keyed by its
     // interned Type.
     private static bool IsVariableTerm(BoundType type)
@@ -185,7 +196,7 @@ public sealed partial class Binding
             return declaration;
         }
 
-        var context = this.TypeContext(syntax, scope) with { SuppressOuter = true };
+        var context = this.TypeContext(syntax, scope) with { SuppressOuter = true, Projected = QualifiesProjection(syntax) };
         BoundType? own = null;
         if (generic is not null)
         {

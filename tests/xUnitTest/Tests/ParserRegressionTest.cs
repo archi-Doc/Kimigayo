@@ -134,7 +134,7 @@ public class ParserRegressionTest
     [Fact]
     public void ParsesGroupBody()
     {
-        var (root, diagnostics) = Parse("group A\n    var x = 1");
+        var (root, diagnostics) = Parse("group A\n    var x: i32 = 1");
 
         Assert.Empty(diagnostics);
         var group = root.GetOrAddGroup("A", TokenKind.Group, default, default);
@@ -462,8 +462,8 @@ public class ParserRegressionTest
 
                 #Example
                 var item: obj/Container<C> = value
-                var converted = item@raw/C
-                var called = transform(item, "text")
+                var converted: raw/C = item@raw/C
+                var called: i32 = transform(item, "text")
 
                 private func map<s/T>(value: ref/T = defaultValue, fallback: owner/T = defaultValue) -> uniq/T
                     return

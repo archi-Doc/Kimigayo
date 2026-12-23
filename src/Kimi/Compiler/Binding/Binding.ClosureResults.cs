@@ -257,8 +257,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
-    // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. A source above a meet alone is none
-    // of its operands': the value's fit asks it (DECISIONS R7-M312).
+    // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. What the body itself puts above a
+    // meet alone is no source of its operands: the value's fit asks it (DECISIONS R7-M312); what a nested body supplies there is one (R7-M605).
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)
@@ -293,6 +293,35 @@ public sealed partial class Binding
         this.completedBody = body;
         try
         {
+            // SPEC 15.8.2: "every source of the region must outlive it, one supplied at a meet that meet", also one that a nested body supplies. Asked of a
+            // meet's operand at another position, it is not asked of the meet, which that relation proves. One asked of a position that is the located limit too
+            // rests on that failure (23.1.2): whether it is supplied beside that position's Origin is what the limit leaves open.
+            HashSet<BoundOrigin>? resting = null;
+            foreach (var (supply, value) in this.unnamedSupplies)
+            {
+                if (this.Rests(value))
+                {
+                    (resting ??= new()).Add(supply.Origin);
+                }
+            }
+
+            foreach (var (supply, value) in this.unnamedSupplies)
+            {
+                var asked = resting?.Contains(supply.Origin) is true;
+                for (var i = 0; !asked && i < value.Operands.Count; i++)
+                {
+                    asked = this.unnamedSupplies.Contains((supply, value.Operands[i]));
+                }
+
+                if (asked)
+                {
+                    continue;
+                }
+
+                this.FormBodyRelation(new(
+                    BindingObligationKind.OriginOutlives, context.SourceNodes.Find(static node => node is not null)!, BindingDeadline.BodyOrigins, null, supply.Origin, this.PublishedOrigin(function, body, value), Condition: supply.Condition));
+            }
+
             for (var i = 0; i < context.Sources.Count; i++)
             {
                 if (context.Sources[i] is { CarriesAnyOrigin: true } source)

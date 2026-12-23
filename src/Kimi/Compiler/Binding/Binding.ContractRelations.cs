@@ -276,7 +276,7 @@ public sealed partial class Binding
         => ReferenceEquals(implementation, required) || !implementation.StoresOrigin ? default
             : this.FirstUnproven(
                 ComparisonFailureKind.WellFormedness,
-                new(this, implementation, default, implementation, null, required, WellFormedSubject.Input, null, use, comparison),
+                new(this, implementation, default, implementation, required, WellFormedSubject.Input, null, use, comparison),
                 use,
                 comparison) with { Part = part };
 
@@ -320,12 +320,12 @@ public sealed partial class Binding
             return AssumedResult(definition) is not { StoresOrigin: true } assumed ? default
                 : this.FirstUnproven(
                     ComparisonFailureKind.ResultPremise,
-                    new(this, assumed, pairs, result, null, null, WellFormedSubject.NamedResult, definition, use, comparison),
+                    new(this, assumed, pairs, result, null, WellFormedSubject.NamedResult, definition, use, comparison),
                     use,
                     comparison);
         }
 
-        return result.StoresOrigin ? this.FirstUnproven(ComparisonFailureKind.ResultPremise, new(this, result, default, result, null, null, WellFormedSubject.Input, null, use, comparison), use, comparison) : default;
+        return result.StoresOrigin ? this.FirstUnproven(ComparisonFailureKind.ResultPremise, new(this, result, default, result, null, WellFormedSubject.Input, null, use, comparison), use, comparison) : default;
     }
 
     // SPEC 15.3.7, the owner's (a): a nested comparison owes the implementation's own well-formedness, the first part of it, its n-th
@@ -337,7 +337,7 @@ public sealed partial class Binding
         for (var i = 0; i <= inputs.Components.Count; i++)
         {
             var part = i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1];
-            var owed = this.FirstUnproven(ComparisonFailureKind.WellFormedness, new(this, part, default, part, null, null, WellFormedSubject.Input, null, use, instance), use, instance);
+            var owed = this.FirstUnproven(ComparisonFailureKind.WellFormedness, new(this, part, default, part, null, WellFormedSubject.Input, null, use, instance), use, instance);
             if (Decides(owed with { Part = i < inputs.Components.Count ? i : -1 }, instance, ref limit) is { } failure)
             {
                 return failure;
@@ -475,7 +475,7 @@ public sealed partial class Binding
             foreach (var fact in clauses.DirectFacts)
             {
                 if (WhereType(fact) is { } type && this.Substitute(clauses.Stated(type), substitution) is { } named &&
-                    Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, named, default, named, null, null, WellFormedSubject.Input, null, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
+                    Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, named, default, named, null, WellFormedSubject.Input, null, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
                 {
                     return unproven;
                 }

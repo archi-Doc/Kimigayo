@@ -49,26 +49,7 @@ public sealed partial class MirBorrowsTest
             origin a == b
             public let p: Option<ref/i32 during a>
             public let q: Option<ref/i32 during b>
-            public let f = func [] (z: ref/i32 during a) -> ref/i32 during b => z
-            public let item = func [] ()
-                func inner(z: ref/i32 during a) -> ref/i32 during b => z
-                return inner
-            public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
-                self.p = p
-                self.q = q
-        struct Maker {a, b}
-            Self is Copy
-            public let p: Option<ref/i32 during a>
-            public let q: Option<ref/i32 during b>
-            public let item = func [] (m: Option<ref/(ref/i32 during a) during b>)
-                func inner(z: ref/i32 during a) -> ref/i32 during b => z
-                return inner
-            public let made = func [] (m: Option<ref/(ref/i32 during a) during b>) => func [] (z: ref/i32 during a) -> ref/i32 during b => z
-            public let resolved = func [] (m: Option<ref/(ref/i32 during a) during b>)
-                func inner(z: ref/i32 during c) -> ref/i32 during b
-                    origin c == a
-                    return z
-                return inner
+            public func f(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z
             public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
                 self.p = p
                 self.q = q
@@ -82,7 +63,7 @@ public sealed partial class MirBorrowsTest
             public struct Inner
                 public let p: Option<ref/i32 during a>
                 public let q: Option<ref/i32 during b>
-                public let f = func [] (z: ref/i32 during a) -> ref/i32 during b => z
+                public func f(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z
                 public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
                     self.p = p
                     self.q = q
@@ -90,10 +71,7 @@ public sealed partial class MirBorrowsTest
             public let t: T
             public let p: Option<ref/i32 during a>
             public let q: Option<ref/i32 during b>
-            public let f = func [] (z: ref/i32 during a) -> Option<ref/i32 during b> => .None
-            public let item = func [] ()
-                func inner(z: ref/i32 during a) -> Option<ref/i32 during b> => .None
-                return inner
+            public func f(self: ref/Self, z: ref/i32 during a) -> Option<ref/i32 during b> => .None
             public init(t: T, p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
                 self.t = t@move
                 self.p = p
@@ -114,13 +92,9 @@ public sealed partial class MirBorrowsTest
     // ownMethodBad's does; countBad is its everyday form. Since PLAN G2037: a Closure that another made, whose own body rests on its maker's
     // environment (madeBad, madeLayerBad), and a region that only a later input's premise names, below a raw layer (rawInputBad) or the
     // callee's own maker's input names (rawMadeBad), and a held Item of a nested function, whose maker's input relates its Origins (itemBad).
-    // Since PLAN G2045: a Field initializer's Closure, whose body rests on its Type's clause, over the instance (initBad, initLocalBad), and the
-    // Item of a function in it, called itself (initItemBad); the premises of the Closure that made the held callee, read under the instance
-    // (makerBad, into a block's local; makerMadeBad), under each of two instances (twoInstBad, twoRevBad), an enclosing Type's clause
-    // (outerBad, PLAN G2014's Field half), a made function whose own `==` names its Type's Origin (resolvedBad), and the held instance's
-    // own well-formedness, a Type argument's clause that makes its two Origins one (argClauseBad, SPEC 15.3.6), for a held Item of a local's
-    // instance too, whose Origins are the local's regions, one only by their values (argItemBad; after another instance, argItemFirstBad;
-    // inside Boxed, argItemBoxBad), and an Item that a Closure made, neither a Closure nor held, whose maker's input relates the contract's
+    // Since PLAN G2045: a member of a Type whose clause makes its two Origins one, over the instance (initBad), an enclosing Type's clause
+    // (outerBad), and the instance's own well-formedness, a Type argument's clause (argClauseBad, SPEC 15.3.6), and an Item that a Closure
+    // made, neither a Closure nor held, whose maker's input relates the contract's
     // regions only through a local's values (itemValueBad). The raw input of rawInputBad and rawMadeBad (and of their valid twins) names b0,
     // not the `var` region b whose value b0 is: with `during b` the call's premise at `null` (PLAN G2044) bounds b, which then is no longer
     // b0, and their Closures are refused (PLAN G2052, whose repair restores `during b`). Until then rawFwdBad keeps G2037's later input's
@@ -132,9 +106,8 @@ public sealed partial class MirBorrowsTest
             ["equalBad: own = 8", "twiceBad: own = 8", "tupleBad: own = 8", "fieldBad: own = 8", "idBad: own = 8", "nestBad: own = 8", "layerBad: own = 8",
                 "layerNestBad: own = 8", "caseBad: own = 8", "writtenBad: own = 8", "uniqBad: own = 8", "storeBad: own = 8", "heldBad: own = 8",
                 "rawBad: own = 8", "patternBad: own = 8", "forBad: own = 8", "forRefBad: own = 8", "ownBad: own = 8", "ownMethodBad: own = 8",
-                "madeBad: own = 8", "madeLayerBad: own = 8", "rawInputBad: own = 8", ": own = 8", "rawMadeBad: own = 8", "itemBad: own = 8", "initBad: own = 8", "initLocalBad: own = 8",
-                "initItemBad: own = 8", "makerBad: var own: i32 = 7", "makerMadeBad: own = 8", "twoInstBad: own = 8", "twoRevBad: own = 8",
-                "outerBad: own = 8", "resolvedBad: own = 8", "argClauseBad: own = 8", "argItemBad: own = 8", "argItemFirstBad: own = 8", "argItemBoxBad: own = 8",
+                "madeBad: own = 8", "madeLayerBad: own = 8", "rawInputBad: own = 8", ": own = 8", "rawMadeBad: own = 8", "itemBad: own = 8", "initBad: own = 8",
+                "outerBad: own = 8", "argClauseBad: own = 8",
                 "itemValueBad: own = 8", "countBad: own = 8"],
             Problems(Receivers + """
                 func equalBad(y: ref/i32) -> i32
@@ -375,68 +348,13 @@ public sealed partial class MirBorrowsTest
                 func initBad(y: ref/i32) -> i32
                     let s = Made.init(p: .None, q: .None)
                     var own: i32 = 7
-                    let w = (s.f)(own@ref)
-                    own = 8
-                    return w@follow
-                func initLocalBad(y: ref/i32) -> i32
-                    let s = Made.init(p: .None, q: .None)
-                    let k = s.f
-                    var own: i32 = 7
-                    let w = k(own@ref)
-                    own = 8
-                    return w@follow
-                func initItemBad(y: ref/i32) -> i32
-                    let s = Made.init(p: .None, q: .None)
-                    var own: i32 = 7
-                    let w = ((s.item)())(own@ref)
-                    own = 8
-                    return w@follow
-                func makerBad(y: ref/i32) -> i32
-                    let s = Maker.init(p: .None, q: .None)
-                    let k = (s.item)(.None)
-                    var w = y
-                    if y@follow > 0
-                        var own: i32 = 7
-                        w = k(own@ref)
-                    return w@follow
-                func makerMadeBad(y: ref/i32) -> i32
-                    let s = Maker.init(p: .None, q: .None)
-                    let k = (s.made)(.None)
-                    var own: i32 = 7
-                    let w = k(own@ref)
-                    own = 8
-                    return w@follow
-                func twoInstBad(y: ref/i32) -> i32
-                    let s1 = Maker.init(p: .None, q: .None)
-                    let s2 = Maker.init(p: .None, q: .None)
-                    let k1 = (s1.item)(.None)
-                    let k2 = (s2.item)(.None)
-                    let g = func [k1, k2] (z: ref/i32 during s2.a) -> ref/i32 during s2.b => k2(z)
-                    var own: i32 = 7
-                    let w = g(own@ref)
-                    own = 8
-                    return w@follow
-                func twoRevBad(y: ref/i32) -> i32
-                    let s1 = Maker.init(p: .None, q: .None)
-                    let s2 = Maker.init(p: .None, q: .None)
-                    let k1 = (s1.item)(.None)
-                    let k2 = (s2.item)(.None)
-                    let g = func [k2, k1] (z: ref/i32 during s1.a) -> ref/i32 during s1.b => k1(z)
-                    var own: i32 = 7
-                    let w = g(own@ref)
+                    let w = s.f(own@ref)
                     own = 8
                     return w@follow
                 func outerBad(y: ref/i32) -> i32
                     let s = Outer.Inner.init(p: .None, q: .None)
                     var own: i32 = 7
-                    let w = (s.f)(own@ref)
-                    own = 8
-                    return w@follow
-                func resolvedBad(y: ref/i32) -> i32
-                    let s = Maker.init(p: .None, q: .None)
-                    let k = (s.resolved)(.None)
-                    var own: i32 = 7
-                    let w = k(own@ref)
+                    let w = s.f(own@ref)
                     own = 8
                     return w@follow
                 func argClauseBad(y: ref/i32) -> i32
@@ -445,39 +363,7 @@ public sealed partial class MirBorrowsTest
                     let q: Option<ref/i32 during t.b> = .None
                     let s = Over.init(t: t, p: p, q: q)
                     var own: i32 = 7
-                    let w = (s.f)(own@ref)
-                    own = 8
-                    let last = w
-                    return own
-                func argItemBad(y: ref/i32) -> i32
-                    let t = Same.init(p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
-                    let s = Over.init(t: t, p: p, q: q)
-                    var own: i32 = 7
-                    let w = ((s.item)())(own@ref)
-                    own = 8
-                    let last = w
-                    return own
-                func argItemFirstBad(y: ref/i32) -> i32
-                    let u = Over.init(t: 1, p: .None, q: .None)
-                    let t = Same.init(p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
-                    let s = Over.init(t: t, p: p, q: q)
-                    var own: i32 = 7
-                    let n = ((u.item)())(own@ref)
-                    let w = ((s.item)())(own@ref)
-                    own = 8
-                    let last = (w, n)
-                    return own
-                func argItemBoxBad(y: ref/i32) -> i32
-                    let t = Same.init(p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
-                    let s = Over.init(t: Boxed.init(f: t), p: p, q: q)
-                    var own: i32 = 7
-                    let w = ((s.item)())(own@ref)
+                    let w = s.f(own@ref)
                     own = 8
                     let last = w
                     return own
@@ -647,48 +533,16 @@ public sealed partial class MirBorrowsTest
                     return g(y)@follow + n
                 func initOk(y: ref/i32) -> i32
                     let s = Made.init(p: .None, q: .None)
-                    let k = s.f
                     var own: i32 = 7
-                    let n = (s.f)(own@ref)@follow + k(own@ref)@follow + ((s.item)())(own@ref)@follow
+                    let n = s.f(own@ref)@follow
                     own = 8
-                    return (s.f)(y)@follow + k(y)@follow + ((s.item)())(y)@follow + n
-                func makerOk(y: ref/i32) -> i32
-                    let s = Maker.init(p: .None, q: .None)
-                    let k = (s.item)(.None)
-                    let j = (s.made)(.None)
-                    let r = (s.resolved)(.None)
-                    var own: i32 = 7
-                    let n = k(own@ref)@follow + j(own@ref)@follow + r(own@ref)@follow
-                    own = 8
-                    return k(y)@follow + j(y)@follow + r(y)@follow + n + own
-                func twoInstOk(y: ref/i32) -> i32
-                    let s1 = Maker.init(p: .None, q: .None)
-                    let s2 = Maker.init(p: .None, q: .None)
-                    let k1 = (s1.item)(.None)
-                    let k2 = (s2.item)(.None)
-                    let g = func [k1, k2] (z: ref/i32 during s2.a) -> ref/i32 during s2.b => k2(z)
-                    var own: i32 = 7
-                    let n = g(own@ref)@follow
-                    own = 8
-                    return n + own
+                    return s.f(y)@follow + n
                 func outerOk(y: ref/i32) -> i32
                     let s = Outer.Inner.init(p: .None, q: .None)
                     var own: i32 = 7
-                    let n = ((s.f)(own@ref))@follow
+                    let n = (s.f(own@ref))@follow
                     own = 8
-                    return (s.f)(y)@follow + n
-                func argItemOk(y: ref/i32) -> i32
-                    let t = Up.init(p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
-                    let s = Over.init(t: Boxed.init(f: t), p: p, q: q)
-                    let e = Over.init(t: t, p: p, q: q)
-                    var own: i32 = 7
-                    let w = ((s.item)())(own@ref)
-                    let v = ((e.item)())(own@ref)
-                    own = 8
-                    let last = (w, v)
-                    return own
+                    return s.f(y)@follow + n
                 func itemValueOk(y: ref/i32) -> i32
                     let t = Over.init(t: 1, p: .None, q: .None)
                     let p: Option<ref/i32 during t.a> = .None

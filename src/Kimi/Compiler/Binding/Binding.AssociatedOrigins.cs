@@ -208,7 +208,7 @@ public sealed partial class Binding
         BoundType? projection;
         try
         {
-            projection = target is MemberAccessKoto member ? this.BindAssociatedProjection(member, scope, out _, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
+            projection = target is MemberAccessKoto member ? this.FormAssociatedProjection(member, scope, out _, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
         }
         finally
         {
@@ -250,7 +250,11 @@ public sealed partial class Binding
 
             projection = this.WithOrigins(projection, null, arguments.AsSpan(0, count));
             this.associatedApplications.Add((application, projection, this.formingBody));
-            this.FormApplicationRows(projection, application, scope);
+            if (this.formingBody.IsBody)
+            {
+                this.FormAtSite(projection, target, static (binding, applied, site) => binding.FormApplicationRows(applied, site));
+            }
+
             HirTables.WriteSymbol(target, associated);
             HirTables.WriteSymbol(application, associated);
             Complete(target, projection);
@@ -267,15 +271,23 @@ public sealed partial class Binding
     // (AppliedFormation) need of the body are rows at the application, a layer's by the layer's one formation (RetainLayerOutlives; one that
     // CompleteOrigins forms here too is the same obligation), and the proof at the pass's end leaves them (ValidateAssociatedApplications).
     // A signature's input, and a named function's result, is its premise and an obligation of each call, as a written Type there is.
-    private void FormApplicationRows(BoundType projection, OriginApplicationKoto application, BindingScope scope)
+    // `target` is the application's projection, which holds `projection`, a transparent wrapper between the two or not (FormAtSite).
+    private void FormApplicationRows(BoundType projection, Koto target)
     {
+        var application = target.Parent!;
+        while (application is not OriginApplicationKoto)
+        {
+            application = application.Parent!;
+        }
+
+        var scope = this.ConstraintScope(application);
         var context = this.TypeContext(application, scope);
-        if (!this.formingBody.IsBody || context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
+        if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
         {
             return;
         }
 
-        this.FormOwnClauses(projection, application);
+        this.FormOwnClauses(projection, application, stated: true);
         if (this.AppliedFormation(projection, scope) is { } formation)
         {
             Form(formation);
@@ -283,7 +295,7 @@ public sealed partial class Binding
 
         void Form(BoundType type)
         {
-            this.FormOwnClauses(type, application);
+            this.FormOwnClauses(type, application, stated: true);
             this.RetainLayerOutlives(type, application, OriginDischarge.Judgment);
             for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
             {

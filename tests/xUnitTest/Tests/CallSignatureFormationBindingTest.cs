@@ -95,25 +95,32 @@ public class CallSignatureFormationBindingTest
         }));
     }
 
-    // G949 S1-r2's rule (b) (the S1-r2 note's g6; DECISIONS BU-120): a SignatureVerdict demand before the gate (contractHeadersReady)
-    // forms the signature outside the query and counts its walk. An unannotated struct Field takes its initializer's Type (SPEC 6.6,
-    // 11.6), so the initializer's calls demand their callees' verdicts before the gate: `(1..^1).resolve(5)` those of `between`,
-    // `fromEnd` and `resolve`; `(1..4).tryResolve(10)` those of `between` and `tryResolve`. Both programs are valid (no record), and each
-    // makes one walk per pre-gate demand more than the control (`var r = 0`), today's walk count too.
+    // G949 S1-r2's rule (b) (DECISIONS BU-120; SPEC 4.2, 4.4): a SignatureVerdict demand before the proof gate (contractHeadersReady) forms the
+    // signature outside the query and counts its walk. A length in a header binds the static it names, with its initializer, before that gate, so
+    // the initializer's calls demand their callees' verdicts there: one walk for each demand and none kept. Behind the literal length the same
+    // initializer binds with the bodies: one walk for the callee. `G.n` is no constant, so the length alone is refused.
     [Theory]
-    [InlineData("var r = (1..^1).resolve(5)", 3)]
-    [InlineData("var o = (1..4).tryResolve(10)", 2)]
-    public void APreGateVerdictDemandFormsTheSignatureOutsideTheQuery(string field, int demands)
+    [InlineData("Q.one(Q.one(3))", 2)]
+    [InlineData("Q.some((1..4).tryResolve(10))", 3)]
+    public void APreGateVerdictDemandFormsTheSignatureOutsideTheQuery(string initializer, int demands)
     {
-        Assert.Equal(demands, Walks(field) - Walks("var r = 0"));
+        Assert.Equal((demands, 1), (Walks("G.n", initializer, complete: false), Walks("3", initializer, complete: true)));
 
-        static int Walks(string field)
+        static int Walks(string length, string initializer, bool complete)
         {
-            var c = MinimalEmissionTest.Analyze("struct S\n    " + field + "\n    public init() => ()\npublic func main() => ()\n");
-            Assert.True(c.Bind().IsComplete);
+            var c = MinimalEmissionTest.Analyze($"group Q\n    public func one(x: i32) -> i32 => x\n    public func some<T>(o: Option<T>) -> i32 => 1\ngroup G\n    public let n: i32 = {initializer}\nstruct S\n    public var a: [{length} of i32]\npublic func main() => ()\n");
+            Assert.Equal(complete, c.Bind().IsComplete);
             return c.Binding.SignatureWalkWork;
         }
     }
+
+    // SPEC 5.7, 23.1.2 (PLAN G375): a signature's Type fails with S's inline layout, before the bodies, so neither a call of `mk` nor its Function
+    // Item in a body reads an answer kept from before that failure.
+    [Theory]
+    [InlineData("let b = mk(2)\n        let c: string = b")]
+    [InlineData("let g: (i32) -> S = mk")]
+    public void NoSignatureAnswerIsKeptBeforeTheInlineLayoutsFailure(string use)
+        => Assert.Equal("1*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd", DiagnosticCorpus.RecordProfile("public struct S\n    public var next: S\npublic group Api\n    public func mk(x: i32) -> S => $abort(\"no\")\n    public func other() -> i32\n        " + use + "\n        return 1\n"));
 
     private static InvocationKoto Call(Compilation c)
         => Assert.IsType<InvocationKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single(x => x.Name == "call").ExpressionBody);

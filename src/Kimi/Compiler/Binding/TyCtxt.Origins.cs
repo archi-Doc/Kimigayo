@@ -139,6 +139,10 @@ internal sealed partial class TyCtxt
     internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern fixedBinders)
         => binding.ClassKindIn(body, atom, borrows, fixedBinders);
 
+    // SPEC 15.3.6: whether a region that `origin` names has no value in the case of `borrows` though it has bounds there
+    // (Binding.StandsUnread).
+    internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows) => binding.StandsUnread(origin, borrows);
+
     // SPEC 15.3.6, 15.6.5: the body's fixed-fixed oracle, extracted at its root (a layer's at its struct); disposed after use.
     internal Binding.UniversalRelations UniversalRelations(ExecutableBody body) => binding.UniversalRelationsOf(body);
 }

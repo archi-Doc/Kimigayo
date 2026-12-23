@@ -354,7 +354,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 15.6.4: the entries that the value of `region` is the meet of, as what each gives it (KeepGiving), the one list for every value
     // reader: a published value's (LocalRegion.Published; RegionValueIn, PublishedValue, EveryCaseValue, PublishedEntries), else a call's region's sources
-    // (LocalRegionSources; SourcesValue, CandidateEntries, step five's CaseValue, Owned's OpensOnOwnAnchor, a nested body's oracle). Any other region has no
+    // (LocalRegionSources; SourcesValue, CandidateEntries, step five's CaseValue, Owned's OpensWithoutCandidate, a nested body's oracle). Any other region has no
     // value, so none: a bound that a later use records on a `let` region fixed without a candidate, or on a raw Borrow's, never becomes one. Must not: be read
     // for what a value may hold (SourcesValue). A list that leaves something out is a row of the table (GivenEntries), a new one at each fill, so a reader's
     // span outlives the key.

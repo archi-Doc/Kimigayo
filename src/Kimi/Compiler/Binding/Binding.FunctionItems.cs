@@ -20,7 +20,7 @@ public sealed partial class Binding
         Unfixed,
     }
 
-    internal readonly record struct ReferenceConstraintFailure(IsKoto Clause, BoundConstraint Constraint, ConstraintProof Proof, BindingSymbol? Declaration = null, BoundConformance? Conformance = null, ulong Cases = 0);
+    internal readonly record struct ReferenceConstraintFailure(IsKoto Clause, BoundConstraint Constraint, ConstraintProof Proof, BindingSymbol? Declaration = null, BoundConformance? Conformance = null, ulong Cases = 0, bool SoFar = false);
 
     // ClassifyItemReference's one outcome: the reference's kind with its witness, a Requirement's group (Requirements), a BoundMethod's
     // stating candidate or an Independent reference's one closed declaration (Found); none for the other kinds.
@@ -320,18 +320,43 @@ public sealed partial class Binding
                 return this.FailUnfixedReference(use, symbol);
         }
 
-        var single = reference.Found!; // Independent: the group's one closed declaration.
-        var container = this.ReferenceContainer(use, single);
+        return this.FormFunctionItem(use, reference.Found!, [], [], scope); // Independent: the group's one closed declaration.
+    }
+
+    // SPEC 10.5, 8.3.3 Finality, 15.3.6: the Item of a reference whose declaration is known, its declared signature and its Constraints
+    // proven over the bound arguments. While a body is bound, an Unknown that read a region with no answer yet (ValueIn's deferral fact) is
+    // no verdict, as an erasure's Owned part is none (DecideErasure): the Item stands, and the reference that waits owes its obligation
+    // whatever its Type names (AddRow keeps one), so its arguments are judged once every body is bound (JudgeErasedOwned,
+    // ProveItemArguments; PLAN G2331). That judgment leaves its own facts, so this one's are dropped.
+    private BoundType? FormFunctionItem(Koto use, BindingSymbol symbol, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, BindingScope scope)
+    {
+        var (function, container) = ((FunctionKoto)symbol.Declaration, this.ReferenceContainer(use, symbol));
         this.failedCause = null;
-        var function = (FunctionKoto)single.Declaration;
-        var proof = CombineProof(this.CheckSignatureTypeConstraints(function, use, null), this.ReferenceArgumentProof(function, [], scope, container, use), true);
-        if (proof != ConstraintProof.Proven)
+        var proof = this.CheckSignatureTypeConstraints(function, use, null);
+        var signed = proof == ConstraintProof.Proven;
+        var held = this.readsUnboundedRegion;
+        this.readsUnboundedRegion = false;
+        proof = CombineProof(proof, this.ReferenceArgumentProof(function, arguments, scope, container, use, lengths), true);
+        var waits = signed && proof == ConstraintProof.Unknown && this.readsUnboundedRegion && this.formingBody.IsBody;
+        this.readsUnboundedRegion = held;
+        if (waits)
+        {
+            _ = this.TakeClauseFact(use);
+            _ = this.TakeUnknownFact();
+        }
+        else if (proof != ConstraintProof.Proven)
         {
             this.RequireClauses(use, proof, this.capabilityMode);
             return null;
         }
 
-        return this.CompleteFunctionItem(use, single, default, container);
+        var item = this.CompleteFunctionItem(use, symbol, arguments, container, lengths);
+        if (waits && item is not null)
+        {
+            this.AddObligation(new(BindingObligationKind.Owned, KotoHelper.UnwrapParentheses(use), BindingDeadline.BodyOrigins, item));
+        }
+
+        return item;
     }
 
     // SPEC 10.5: without a fixed expected call signature, a reference is a value only when one candidate remains and that
@@ -449,16 +474,7 @@ public sealed partial class Binding
                 return this.RecordPending(use, BindingFailure.NoApplicableCandidate, []);
             }
 
-            var container = this.ReferenceContainer(use, selected);
-            this.failedCause = null;
-            var proof = CombineProof(this.CheckSignatureTypeConstraints(target, use, null), this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths), true);
-            if (proof != ConstraintProof.Proven)
-            {
-                this.RequireClauses(use, proof, this.capabilityMode);
-                return null;
-            }
-
-            return this.CompleteFunctionItem(use, selected, arguments.AsSpan(0, count), container, lengths.AsSpan(0, count));
+            return this.FormFunctionItem(use, selected, arguments.AsSpan(0, count), lengths.AsSpan(0, count), scope);
         }
         finally
         {
@@ -552,7 +568,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 8.3.3, 15.3.6 (PLAN G2297): the Constraints of a referenced function over its Item's bound arguments, judged again once
-    // every body is bound (JudgeErasedOwned), as a call's are (RequireCallVerdicts): a later line may bound a region an argument names.
+    // every body is bound (JudgeErasedOwned), as a call's are (RequireCallVerdicts): a later line may bound a region an argument names. It is
+    // the first verdict of a reference that waited (FormFunctionItem).
     private ConstraintProof ProveItemArguments(BoundType item, Koto use)
     {
         var function = (FunctionKoto)item.Symbol!.Declaration;

@@ -8,6 +8,12 @@ namespace XunitTest;
 // candidate, the meet of those bounds. Labelled from SPEC before any build's output (artifacts/units/g2334/labels.md, case-arg/labels.md).
 public partial class CallOriginRelationTest
 {
+    // E: Equatable, Addable<i32> and Negatable while T is Owned (PLAN G2990).
+    private const string Conditional = "struct E<T>\n    Self is Equatable when T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+        "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    Self is Addable<i32> when T is Owned\n        associate Addable<i32>.Output is i32\n" +
+        "        public func added(self: ref/Self, right: ref/i32) -> i32 => 1\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n" +
+        "        public func negated(self: ref/Self) -> i32 => 1\n";
+
     private const string TwoFrom = "func two(first: ref/i32 during k, second: Option<ref/i32 during k>) -> ref/i32 during k\n    return match second\n        .Some(let v) => v\n        .None => first\n";
 
     private const string TwoCycle = "func cy(x: ref/i32 during q, w: Option<ref/i32 during q>, y: Option<ref/i32 during u>) -> ref/i32 during q\n    origin q outlives u\n    origin u outlives q\n    return x\n";
@@ -108,6 +114,90 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // SPEC 15.3.6, 10.1, 10.5, 8.3.3 (PLAN G2331): one Type has one answer whatever expression forms it. The region of the `var` v, itself, through
+    // `id` and through a call's region over it, is `static` by the bounds recorded so far, so each of these selections, conversions and copies is
+    // made; and it is judged again once the body is bound, so a later `v = b` (b1 not proven `static`) refuses it at its own place: at the end,
+    // on one path, in a loop before it in the run, and after a Closure captured v. Each is valid where that line stores p again.
+    [Theory]
+    [InlineData("fixed-signature", "    let f: (ref/i32 during #) -> i32 = need<ref/i32 during #>", "UnprovenConstraint_Kd")]
+    [InlineData("written-argument", "    let z = on(#, need<ref/i32 during #>)", "UnprovenConstraint_Kd")]
+    [InlineData("erased-argument", "    let z = run(func [#] () -> i32 => #@follow)", "UnprovenConstraint_Kd")]
+    [InlineData("conditional-copy", "    let s = Cp<ref/i32 during #>.init(#)\n    let z = s@copy", "TransferRequired_Kd")]
+    [InlineData("waiting-argument", "    let z = each(#, func (x) => x)", "UnprovenConstraint_Kd")]
+    public void OneTypesOwnedIsAnsweredTheSameInEverySpelling(string form, string use, string code)
+    {
+        const string Head = "func id<T>(x: T) -> T => x@move\nfunc need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc on<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\n" +
+            "func each<T, F>(t: T, f: F) -> i32\n    T is Owned\n    F is Callable<(T) -> T>\n    return 0\n" +
+            "func run(g: () -> i32) -> i32 => g()\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1, c: bool)\n    var v = p\n";
+        foreach (var (region, let) in new[] { ("v", string.Empty), ("t", "    let t = id(v)\n"), ("t", "    let t = two(p, .Some(v))\n") })
+        {
+            var asked = let + use.Replace("#", region) + "\n";
+            var line = asked.TrimEnd()[(asked.TrimEnd().LastIndexOf('\n') + 1)..].Trim();
+            var indented = "    " + asked.TrimEnd().Replace("\n", "\n    ") + "\n";
+            foreach (var later in new[] { asked + "    v = $\n", asked + "    if c\n        v = $\n", "    while c\n" + indented + "        v = $\n", "    let h = func [v] () -> i32 => v@follow\n" + asked + "    v = $\n" })
+            {
+                CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + Head + later.Replace('$', 'b') + Main, code + ": " + line);
+                CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + Head + later.Replace('$', 'p') + Main, string.Empty);
+            }
+        }
+    }
+
+    // SPEC 8.2.3, 23.1.2 (PLAN G2331): a written Type's own condition is a failure of its own beside the call's: O's `T is Owned` at the Type
+    // argument and at the call, whichever spelling gives T its region, and neither where the later line stores p again.
+    [Theory]
+    [InlineData("v", "")]
+    [InlineData("t", "    let t = id(v)\n")]
+    [InlineData("t", "    let t = two(p, .Some(v))\n")]
+    public void AWrittenTypesConditionKeepsItsOwnRecordInEverySpelling(string region, string let)
+    {
+        var asked = TwoFrom + "func id<T>(x: T) -> T => x@move\nstruct O<T>\n    T is Owned\n    public init() => ()\nstruct Pair<T>\n    public init() => ()\n" +
+            $"func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n{let}    let a = Pair<O<ref/i32 during {region}>>.init()\n    v = ";
+        CompilationTestHelper.AssertRecordsAtLines("p", asked + "p\n" + Main, string.Empty);
+        Assert.Equal(["UnprovenConstraint_Kd", "UnprovenConstraint_Kd"], CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(asked + "b\n" + Main)).Select(static x => x.Code));
+    }
+
+    // SPEC 8.6.1, 13.4, 13.3.3, 8.3.3 (PLAN G2990): the requirement that an operator runs is its operand's by a conformance, here one conditional on
+    // Owned over the region of the `var` v, itself, through `id` and through a call's region over it (PLAN G2331). It is judged again once the body is bound: a later `v = b` (b1 not proven `static`)
+    // refuses the operator at its place, and with a later `v = p` MIR resolves the same conformance.
+    [Theory]
+    [InlineData("comparison", "s == s")]
+    [InlineData("arithmetic", "s + 1")]
+    [InlineData("negation", "-s")]
+    [InlineData("tuple", "(s@ref, 1) == (s@ref, 1)")]
+    public void AnOperatorsConformanceIsJudgedAgainOnceTheBodyIsBound(string form, string value)
+    {
+        foreach (var operand in new[] { "v", "id(v)", "two(p, .Some(v))" })
+        {
+            var asked = TwoFrom + Conditional + "func id<T>(x: T) -> T => x@move\nfunc use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n" +
+                $"    let s = E.init({operand})\n    let r = {value}\n    v = ";
+            CompilationTestHelper.AssertRecordsAtLines(form, asked + "b\n" + Main, $"UnprovenConstraint_Kd: let r = {value}");
+            CompilationTestHelper.AssertRecordsAtLines(form + "-v", asked + "p\n" + Main, string.Empty);
+        }
+    }
+
+    // SPEC 15.3.6, 15.6.1, 15.6.5, 8.8.2 (PLAN G2990): MIR reads each Origin of an instance's Self where it is bound or formed, with that function's
+    // premises and cases: in the body of a generic called with it, a caller's region, and a caller's parameter by its premise; a join of two
+    // premised parameters; the regions of two bodies in one Self; and a call's region whose value differs by s's case. Without the premise
+    // each of the premised ones is refused where its conformance is asked, and so is each of the caller's regions that a later line gives b.
+    [Theory]
+    [InlineData("caller-region", "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let s = E.init(two(p, .Some(v)))\n    let r = same(s@ref, s@ref)\n    v = p\n", "let r = same(s@ref, s@ref)")]
+    [InlineData("two-bodies", "func pair<T>(x: ref/T, p: ref/i32 during static) -> bool\n    T is Owned\n    T is Copy\n    let d = D.init(x@follow, p)\n    return d == d\nfunc use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let t = two(p, .Some(v))\n    let r = pair(t@ref, p)\n    v = p\n", "let r = pair(t@ref, p)")]
+    [InlineData("premise", "func use(x: ref/i32 during a)\n    origin a outlives static\n    let s = E.init(x)\n    let r = s == s\n", "let r = s == s")]
+    [InlineData("caller-premise", "func use(x: ref/i32 during a)\n    origin a outlives static\n    let s = E.init(x)\n    let r = same(s@ref, s@ref)\n", "let r = same(s@ref, s@ref)")]
+    [InlineData("premise-join", "func use(x: ref/i32 during a, y: ref/i32 during a, c: bool)\n    origin a outlives static\n    let s = E.init(if c => x else => y)\n    let r = s == s\n", "let r = s == s")]
+    [InlineData("cases", "func by<s/T>(p: ref/i32 during static, z: Option<s/T during a>)\n    s is owner or ref\n    origin a outlives static\n    T is Owned\n    let e = E.init(pick(p, z@move))\n    let r = e == e\nfunc use(p: ref/i32 during static)\n    by(p, Option.Some(p))\n    by(p, Option.Some(1@i32))\n", "let r = e == e")]
+    public void AnInstancesConformanceIsReadWhereItsOriginsAreBound(string form, string use, string refused)
+    {
+        const string Head = TwoFrom + Conditional + "func same<T>(a: ref/T, b: ref/T) -> bool\n    T is Equatable\n    return a == b\n" +
+            "struct D<T, U>\n    Self is Equatable when T is Owned, U is Owned\n    public let v: T\n    public let u: U\n    public init(v: T, u: U)\n        self.v = v@move\n        self.u = u@move\n" +
+            "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
+            "func pick<s/T>(x: ref/i32 during q, y: Option<s/T during q>) -> ref/i32 during q\n    s is owner or ref\n    return x\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + use + Main, string.Empty);
+        var twin = use.Replace("    origin a outlives static\n", string.Empty).Replace("    v = p\n", "    v = b\n");
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", Head + twin + Main, "UnprovenConstraint_Kd: " + refused);
+    }
+
     // SPEC 15.3.6, 15.6.5, 5.2.2 (PLAN G2369; O-848 (V)): a call's region whose every end is a shared raw Borrow that its own declaration
     // forms has no candidate at its call's end, so a join's other part, `static`, is the join's value and `need(s)` holds: directly, through
     // pk's region (two calls), as a join of two calls, through a join inside the argument (the review's twin); beside sv's `static` in one
@@ -131,4 +221,147 @@ public partial class CallOriginRelationTest
     [InlineData("g2369-srsr-pk", "        let s = if c => D.init(.Some(sv), .Some((*p)@ref)) else => D.init(.Some(sv), pk(.Some((*p)@ref)))\n", "UnprovenConstraint_Kd: need(s)")]
     public void AnotherDeclarationsRawBorrowGivesTheJoinNothing(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, RawJoin + body + "        need(s)\n" + Main, records);
+
+    // SPEC 15.2.3 (a local region is read as its candidate), 15.3.6 (PLAN G2331; the owner's O-984 (A)): h's inner region has an own relation alone,
+    // which gives no candidate, so no Type that reads it is Owned: bare, through a call's region and as both of a call's bounds. Each is valid where
+    // h's declaration gives that region a bound at `static`.
+    [Theory]
+    [InlineData("bare", "need(h)")]
+    [InlineData("call", "need(id(h))")]
+    [InlineData("both", "need(two(h, h))")]
+    [InlineData("not", "sel(h)")]
+    public void ARegionWithAnOwnRelationAloneIsNotStatic(string form, string use)
+    {
+        const string Head = "func need<T>(t: T) -> i32\n    T is Owned\n    return 1\nfunc id<T>(x: T) -> T => x@move\nfunc two<T>(a: T, b: T) -> T => a@move\n" +
+            "func sel<T>(t: T) -> i32\n    T is not Owned\n    return 1\nfunc sel<T>(t: T, d: i32 = 0) -> i32 => 2\nfunc use(s: ref/(ref/i32 during static) during static)\n";
+        const string Slot = "    var h: Option<ref/(ref/i32 during static)> = ";
+        var asked = "\n    let z = " + use + "\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + Slot + ".None" + asked, "UnprovenConstraint_Kd: let z = " + use);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", Head + Slot + ".Some(s)" + asked, string.Empty);
+    }
+
+    // SPEC 15.2.3, 15.3.6 (PLAN G2990): a body reads its own `var` regions as their candidates whatever its kind, a function's, top-level statements',
+    // an initializer's, a default argument's, an accessor's or a Closure's in one of them: one Type, one answer, by an argument, a written Type and an operator.
+    [Theory]
+    [InlineData("function", 1, "func k() -> i32\n#    return 0\n" + Main)]
+    [InlineData("top", 0, "#")]
+    [InlineData("top-block", 1, "if true\n#")]
+    [InlineData("static", 2, "group G\n    public let n: i32 = label w: do\n#        exit to w 0\n" + Main)]
+    [InlineData("field", 2, "struct F\n    public let n: i32 = label w: do\n#        exit to w 0\n    public init() => ()\n" + Main)]
+    [InlineData("default", 1, "func d(n: i32 = label w: do\n#    exit to w 0\n) -> i32 => n\n" + Main)]
+    [InlineData("accessor", 3, "struct A\n    public init() => ()\n    public computed n: i32\n        get() -> i32\n#            return 0\n" + Main)]
+    [InlineData("closure-top", 1, "let c = func [] () -> i32\n#    return 0\n")]
+    [InlineData("closure-static", 3, "group G\n    public let n: i32 = label w: do\n        let c = func [] () -> i32\n#            return 0\n        exit to w c()\n" + Main)]
+    public void ABodyOfEveryKindReadsItsOwnRegions(string form, int depth, string body)
+    {
+        const string Head = "group H\n    public func need<T>(t: T) -> i32\n        T is Owned\n        return 1\n    public func st() -> ref/i32 during static => $abort(\"s\")\n" +
+            "    public struct E<T>\n        Self is Equatable when T is Owned\n        public let v: T\n        public init(v: T) => self.v = v@move\n" +
+            "        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
+        foreach (var use in new[] { "let z = H.need(r)", "let z = H.need<ref/i32 during r>(r)", "let z = if H.E.init(r) == H.E.init(r) => 1 else => 2" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(form, Head + Placed("var cell: i32 = 1", "var r = cell@ref", use), "UnprovenConstraint_Kd: " + use);
+            CompilationTestHelper.AssertRecordsAtLines(form + "-v", Head + Placed("var r = H.st()", use), string.Empty);
+        }
+
+        string Placed(params string[] lines) => body.Replace("#", string.Concat(lines.Select(x => new string(' ', 4 * depth) + x + "\n")));
+    }
+
+    // SPEC 10.1, 8.3.2, 8.3.3, 15.3.6 (PLAN G2968): a clause whose `not` refuted a candidate by the bounds that v's region had so far decided the
+    // selection, so it is judged again once the body is bound: a later `v = b` (b1 not proven `static`) leaves that candidate unproven, and one
+    // is never dropped so that another wins. Each is valid where that line stores p again. Nothing is owed where another clause (`and`) or
+    // another part of the clause (`or`) refuted the candidate for good, or where the winner is better whatever the clause says (`better`).
+    // A literal's default gives `U` only in the selected candidate (SPEC 10.2.1), so there the first clause alone drops it (`and-literal`).
+    [Theory]
+    [InlineData("owned", "    let z = sel(#)", true)]
+    [InlineData("conditional-conformance", "    let z = mark(Cp<ref/i32 during #>.init(#))", true)]
+    [InlineData("conditional-copy", "    let z = copy(Cp<ref/i32 during #>.init(#))", true)]
+    [InlineData("method", "    let z = m.sel(#)", true)]
+    [InlineData("reference", "    let f: (Bx<ref/i32 during #>) -> i32 = boxed", true)]
+    [InlineData("and-literal", "    let z = both(#, 1)", true)]
+    [InlineData("and", "    let z = both(#, 1@i32)", false)]
+    [InlineData("or", "    let z = either(#)", false)]
+    [InlineData("better", "    let z = plain(Bx.init(#))", false)]
+    public void AClauseThatDroppedACandidateIsJudgedAgainOnceTheBodyIsBound(string form, string use, bool owed)
+    {
+        const string Head = "func id<T>(x: T) -> T => x@move\ncontract Mark\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    Self is Mark when T is Owned\n    public let v: T\n" +
+            "    public init(v: T) => self.v = v@move\nstruct Bx<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\nstruct M\n    public init() => ()\n" +
+            "    public func sel<T>(self: ref/Self, t: T) -> i32\n        T is not Owned\n        return 1\n    public func sel<T>(self: ref/Self, t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func sel<T>(t: T) -> i32\n    T is not Owned\n    return 1\nfunc sel<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func mark<T>(t: T) -> i32\n    T is not Mark\n    return 1\nfunc mark<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func copy<T>(t: T) -> i32\n    T is not Copy\n    return 1\nfunc copy<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func both<T, U>(t: T, u: U) -> i32\n    T is not Owned\n    U is not Copy\n    return 1\nfunc both<T, U>(t: T, u: U, d: i32 = 0) -> i32 => 2\n" +
+            "func either<T>(t: T) -> i32\n    T is not (Owned or Copy)\n    return 1\nfunc either<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func boxed<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc boxed<T>(t: Bx<ref/T during q>) -> i32 => 2\n" +
+            "func plain<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc plain(t: Bx<ref/i32 during q>) -> i32 => 2\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1, m: ref/M)\n    var v = p\n";
+        foreach (var (region, let) in new[] { ("v", string.Empty), ("t", "    let t = id(v)\n"), ("t", "    let t = two(p, .Some(v))\n") })
+        {
+            var asked = Head + let + use.Replace("#", region) + "\n    v = ";
+            CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + asked + "b\n" + Main, owed ? "UnprovenConstraint_Kd: " + use.Replace("#", region).Trim() : string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + asked + "p\n" + Main, string.Empty);
+        }
+    }
+
+    // SPEC 8.3.3, 10.4, 13.5.3, 4.7.1, 15.3.6 (PLAN G2331): v's bounds so far answer only a question that is asked again once the body is bound
+    // (QuerySite.Owing). Each of these is asked once: the Copy of a temporary by a fill and by `@copy`, an exclusive index, a nested call tried
+    // at an outer candidate's parameter, whose dropped clause would drop that candidate, and an inferred construction's second selection at its
+    // fixed Type (SPEC 10.8.1), whose dropped constructor would make the first the only one. None is accepted before a later `v = b`.
+    [Theory]
+    [InlineData("fill", "    let a = [2 of Cp<ref/i32 during v>.init(v)]\n", "InvalidConstraint_Kd: let a = [2 of Cp<ref/i32 during v>.init(v)]")]
+    [InlineData("copy", "    let a = Cp<ref/i32 during v>.init(v)@copy\n", "NonCopyOperand_Kd: let a = Cp<ref/i32 during v>.init(v)@copy")]
+    [InlineData("index", "    var o = Ix<ref/i32 during v>.init(v)\n    o[0] = 1\n", "SharedPathAccess_Kd: o[0] = 1")]
+    [InlineData("nested", "    let a = out(mk(v))\n", "AmbiguousBinding_Kd: let a = out(mk(v))")]
+    [InlineData("fixed-binding", "    let a = V.init(x, y, v)\n", "ConstructorSelectionChanged_Kd: let a = V.init(x, y, v)")]
+    public void AQuestionAskedOnceTakesNoAnswerByTheBoundsSoFar(string form, string use, string record)
+    {
+        const string Head = "struct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "struct Ix<T>\n    Self is Indexable<i32>\n    associate Element is i32\n    Self is UniqIndexable<i32> when T is Owned\n    let v: T\n    var n: i32\n" +
+            "    public init(v: T)\n        self.v = v@move\n        self.n = 0\n    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n" +
+            "struct A\n    public init() => ()\nstruct B\n    public init() => ()\nstruct C\n    public init() => ()\n" +
+            "func mk<T>(t: T) -> A\n    T is not Owned\n    return A.init()\nfunc mk<T>(t: T, d: i32 = 0) -> B => B.init()\nfunc mk<T>(t: T, d: bool = true) -> C => C.init()\n" +
+            "func out(x: A) -> i32 => 1\nfunc out(x: B) -> i32 => 2\n" +
+            "struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: S)\n        S is not Owned\n        self.k = 1\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1, x: ref/(ref/i32 during w), y: ref/i32)\n    var v = p\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + use + "    v = b\n" + Main, record);
+    }
+
+    // SPEC 3.5, 13.5.3, 8.3.3 (PLAN G2331): the Copy of a Place by the same two forms and by a Consuming call is judged again by its acquisition.
+    [Theory]
+    [InlineData("fill", "    let a = [2 of w]\n")]
+    [InlineData("copy", "    let a = w@copy\n")]
+    [InlineData("callee", "    let h = func [w@move] () -> i32 => take(w@move)\n    let a = h()\n")]
+    public void ACopyOfAPlaceIsJudgedAgainOnceTheBodyIsBound(string form, string use)
+    {
+        const string Head = "struct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc take<T>(t: T) -> i32 => 1\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let w = Cp<ref/i32 during v>.init(v)\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + use + "    v = b\n" + Main, "TransferRequired_Kd: " + use.TrimEnd()[(use.TrimEnd().LastIndexOf('\n') + 1)..].Trim());
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", Head + use + "    v = p\n" + Main, string.Empty);
+    }
+
+    // SPEC 8.6.1, 14.6.2, 8.3.3 (PLAN G2990): a loop's entry is its Subject's by a conformance conditional on Owned over v's region: a later `v = b`
+    // refuses the loop.
+    [Theory]
+    [InlineData("v")]
+    [InlineData("two(p, .Some(v))")]
+    public void ALoopsConformanceIsJudgedAgainOnceTheBodyIsBound(string value)
+    {
+        const string Head = TwoFrom + "struct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    var n: i32 = 0\n    public init() => ()\n" +
+            "    public func next(self: uniq/Self) -> Option<i32>\n        require self.n < 3 else => return .None\n        self.n += 1\n        return .Some(self.n)\n" +
+            "struct Bag<T>\n    let value: T\n    Self is IntoIterable when T is Owned\n        associate IntoIterable.IteratorType is Counter\n" +
+            "        public func intoIterator(self: Self) -> Counter => Counter.init()\n    public init(value: T) => self.value = value@move\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let g = Bag.init(";
+        const string Loop = ")\n    for n in g@move\n        let k = n\n    v = ";
+        CompilationTestHelper.AssertRecordsAtLines("i", Head + value + Loop + "b\n" + Main, "UnprovenConstraint_Kd: for n in g@move");
+        CompilationTestHelper.AssertRecordsAtLines("v", Head + value + Loop + "p\n" + Main, string.Empty);
+    }
+
+    // SPEC 8.5, 15.2.3 (PLAN G2990): a declaration's own conformance, first asked inside a function's body, is judged in the declaration's scope.
+    [Fact]
+    public void ADeclarationsConformanceAskedInABodyIsJudgedInItsOwnScope()
+    {
+        const string Asked = "contract C\n    associate Item is Owned\nfunc need<T>(t: T) -> i32\n    T is C\n    return 1\nfunc use(p: ref/i32 during static)\n    let z = need(S.init(p))\n";
+        const string Declared = "struct S {a}\n    Self is C\n    associate C.Item is ref/i32 during a\n    let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n";
+        CompilationTestHelper.AssertRecordsAtLines("item", Asked + Declared + Main, "UnprovenConstraint_Kd: Self is C");
+    }
 }

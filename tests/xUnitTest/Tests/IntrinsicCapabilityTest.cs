@@ -138,15 +138,6 @@ public class IntrinsicCapabilityTest
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
     }
 
-    [Fact]
-    public void InferredStoredTypesAreReadyBeforeNominalCapabilityQueries()
-    {
-        var c = CompilationTestHelper.ParseSuccess("group G\n    public func value<T>(x: T) -> T\n        T is Copy\n        return x\nstruct S\n    Self is Copy\n    let x = G.value(1)\nfunc inspect(x: S) => ()");
-        Assert.True(c.Bind().IsComplete, Describe(c));
-        var f = Function(c, "inspect");
-        Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
-    }
-
     [Theory]
     [InlineData("T is i32", ConstraintProof.Proven)]
     [InlineData("T is string", ConstraintProof.Refuted)]

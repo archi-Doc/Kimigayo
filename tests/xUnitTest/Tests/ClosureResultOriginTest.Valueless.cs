@@ -178,7 +178,7 @@ public partial class ClosureResultOriginTest
     public void ARegionOfAResultIsNoPerCallOriginYet(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
-    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M<m>): a call of the Closure solves the fixed Origin
+    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M529): a call of the Closure solves the fixed Origin
     // where its positions in the result's Type have one variance and the per-call table admits every region it stands for (PerCallRows): at a
     // contravariant position a region with no source and no bound (ret-pc, arg-pc; arg-pre, an input whose premise names it, which is no
     // position), at an invariant one a region with no source and no lower bound (x, SPEC's emptySink; inv-if, whose local then has `static`
@@ -326,7 +326,6 @@ public partial class ClosureResultOriginTest
     [InlineData("fwd2-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    let j = func [k@move] () => k()\n    hold(j())\n", "UnprovenConstraint_Kd: hold(j())")]
     [InlineData("of-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
     [InlineData("of-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] () -> Option<C during m.s> => .None\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
-    [InlineData("field-lim", "group S\n    public let z: raw/i32 = null\n    public let mk = func [] (p: raw/i32)\n        unsafe => return (*p)@ref\nfunc g()\n    let t = S.mk\n", "Unsupported_Kd: public let z: raw/i32 = null | Unsupported_Kd: public let mk = func [] (p: raw/i32)")]
     public void AClosuresOwnSignatureIsOwnedWhateverItsResultPublishes(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 }

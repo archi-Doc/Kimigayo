@@ -47,7 +47,8 @@ namespace Kimi.Compiler;
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
 // (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased), the published
-// positions' reads (positionValues: PositionValue's answer per origin, body, variance and weakest cases; publishedRows: PublishedEnd's per
+// positions' reads (positionValues: PositionValue's answer per origin, body, variance, whether no place of the region is contravariant
+// (Held: SPEC 15.8.2 decides a mixed position by the contravariant rules) and weakest cases; publishedRows: PublishedEnd's per
 // region of a body and case) and the exclusion's
 // check (leftRows: (member, borrows) to whether the member's case variable there leaves out a bound recorded on the member; written by
 // LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
@@ -111,8 +112,8 @@ public sealed partial class Binding
     // What the entries of a region's value give it (above; Exclusion.cs, GivenEntries).
     private readonly Dictionary<BoundOrigin, List<RegionEntry>?> givenRows = new();
 
-    // The published positions' reads (PositionValue, per origin, body, variance and weakest cases; PublishedEnd, per region of a body and case).
-    private readonly Dictionary<(BoundOrigin Origin, ExecutableBody Body, OriginVariance At, BorrowPattern Binders, bool Zero), (BoundOrigin? Value, bool Exact, bool Differs)> positionValues = new();
+    // The published positions' reads (PositionValue, per origin, body, variance, Held and weakest cases; PublishedEnd, per region of a body and case).
+    private readonly Dictionary<(BoundOrigin Origin, ExecutableBody Body, OriginVariance At, bool Held, BorrowPattern Binders, bool Zero), (BoundOrigin? Value, bool Exact, bool Differs)> positionValues = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), (BoundOrigin? Value, bool Differs)> publishedRows = new();
 
     // Binders' rows (T6; RegionBinders' fill).
@@ -241,6 +242,22 @@ public sealed partial class Binding
         act.On(this.givenRows);
     }
 
+    // DEBUG: whether `check` holds over `state`, a check's own reads unseen by what counts or reports the compiler's: no counter counts them, since
+    // a check's work is no work of the compiler (OriginProofMetrics set aside), and the deferral fact stays its reader's (readsUnboundedRegion).
+    private bool Unseen<TState>(TState state, Func<Binding, TState, bool> check)
+    {
+        var (held, metrics) = (this.readsUnboundedRegion, this.OriginProofMetrics);
+        this.OriginProofMetrics = null;
+        try
+        {
+            return check(this, state);
+        }
+        finally
+        {
+            (this.readsUnboundedRegion, this.OriginProofMetrics) = (held, metrics);
+        }
+    }
+
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
     // changed while its key stood; and the read left no other answer (the deferral fact). A hit inside a check reads a row as new as the
     // check: every store is set aside (EachRowStore), the existence rows and TakenBounds' lists included, and the existence walk with its
@@ -265,7 +282,7 @@ public sealed partial class Binding
         this.recomputing = true;
         try
         {
-            return EqualityComparer<T>.Default.Equals(row, read(this, state)) && this.readsUnboundedRegion == held;
+            return this.Unseen((row, state, read, held), static (b, s) => EqualityComparer<T>.Default.Equals(s.row, s.read(b, s.state)) && b.readsUnboundedRegion == s.held);
         }
         finally
         {
@@ -692,7 +709,7 @@ public sealed partial class Binding
         internal BorrowPattern Binders(BoundOrigin region)
         {
             var binders = binding.RegionBinders(region);
-            Debug.Assert(binding.BindersCover(region, binders), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
+            Debug.Assert(binding.Unseen((region, binders), static (b, s) => b.BindersCover(s.region, s.binders)), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
             return binders;
         }
 

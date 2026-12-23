@@ -160,7 +160,8 @@ public sealed partial class Binding
         }
     }
 
-    // The walk: every Origin obligation of the body-origin deadline, each in its body's unit; a declaration's row is a broken contract.
+    // The walk: every Origin obligation of the body-origin deadline, each in its body's unit, but what a call that no use selected owes
+    // (IsUnselected); a declaration's row is a broken contract.
     private void PrepareOriginRows()
     {
         if (this.originRowsVersion == this.storageVersion)
@@ -174,7 +175,7 @@ public sealed partial class Binding
         foreach (var obligation in this.obligationsView)
         {
             if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Deadline: BindingDeadline.BodyOrigins } ||
-                obligation is not { Longer: { } longer, Shorter: { } shorter })
+                obligation is not { Longer: { } longer, Shorter: { } shorter } || this.IsUnselected(obligation.Use))
             {
                 continue;
             }
@@ -209,9 +210,8 @@ public sealed partial class Binding
     // value, which the declaration fixes, is its bound: the row `value outlives region` beside it, under its condition, so A5 solves
     // the region from the value and the row alone (the region stays the region; SPEC 15.3.4). The value is the published one
     // (Binding.LocalRegions.cs): one row per published entry, `entry outlives region` under the obligation's Condition joined with the
-    // entry's, the entry completed and its receivers resolved. That is today's reading, an upper row's entries (one, Condition None,
-    // until P2): in each case their conjunction is the value there outliving the region (SPEC 15.3.6's solver law). RS-7f c2 restates
-    // the row for entries per case (the up-set row is false at a case whose larger case has no candidate). A region of another body (an
+    // entry's (EntryRelations' Longer: none for an entry that gives no such row), the entry completed and its receivers resolved: in each
+    // case their conjunction is the value there outliving the region (SPEC 15.3.6's solver law). A region of another body (an
     // enclosing one, fixed in a nested body, DECISIONS BU-28) and any other end form no row.
     private void AddRegionValueRows(List<OriginRowDraft> unit, BoundOrigin end, in BindingObligation obligation, BorrowPattern condition)
     {
