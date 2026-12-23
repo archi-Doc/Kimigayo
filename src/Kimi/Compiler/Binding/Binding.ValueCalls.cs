@@ -456,7 +456,7 @@ public sealed partial class Binding
 
             // SPEC 7.7.3: a Consuming call Copies a Copy closure; a Non-Copy closure Place needs c@move().
             return receiverType.Semantics == SemanticsKind.Owner && this.IsBarePlace(call.Method!) &&
-                (copy = this.ProveCopy(receiverType, this.ConstraintScope(call), call)) != ConstraintProof.Proven ? CalleeOutcome.TransferRequired : CalleeOutcome.Formed;
+                (copy = this.ProveCopy(receiverType, this.ConstraintScope(call), this.CopySite(call, call.Method!))) != ConstraintProof.Proven ? CalleeOutcome.TransferRequired : CalleeOutcome.Formed;
         }
 
         if (layers != 0)
@@ -514,6 +514,21 @@ public sealed partial class Binding
         if (!acquired)
         {
             return null;
+        }
+
+        // SPEC 15.3.4, 15.8.2 (PLAN G2954): a Function Item's signature is its declaration's, so called outside the body that declares it, it names
+        // regions of a body that is neither this one nor around it (JudgeItemRows).
+        foreach (var origin in this.SummaryOf(signature).Nodes)
+        {
+            if (IsLocalRegion(origin) && origin.Body.IsBody && origin.Body != this.formingBody && !EnclosingAtom(origin, this.formingBody))
+            {
+                if (!this.itemRegions.TryGetValue(origin, out var calls))
+                {
+                    this.itemRegions.Add(origin, calls = []);
+                }
+
+                calls.Add(call);
+            }
         }
 
         // SPEC 7.7.3, 8.15.2 (PLAN G13): the Closure Type whose Receiver gave the call's mode (TryCallable's), which the call declares
