@@ -820,6 +820,16 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Reason: after 2026-12-11's restart the Middle's LocalRegions units (G1819, r5-case-g a, rlp, c4, G944, RS-F1a) shared files and
     landed one per window, about an hour each, while the window held every session's heavy runs.
   - Amends Q18 rule 2 ("two acceptance movers of one area when they share no file").
+- **Q33 First from zero, then by difference; the whole is checked once, in the joint test** (2026-12-23, the owner in K's dialog,
+  verbatim 「1 一つの単位の設計・実装が一度終わる 2 その修正が必要な場合は、差分だけ設計、差分だけ実装、可能なら差分だけテストする 3 完了して、
+  着地前の合同テストで全体チェックすれば良いです。」, 「最初の作業は0から。その後の設計・実装の修正作業は差分のみ。」;
+  [WORKFLOW](WORKFLOW.md) "Implementation", Repairs).
+  - Rule: WORKFLOW's three steps, for every session and every unit, of any size.
+  - Reason: RegionSolution's base (Q-1451, 2026-12-22 and 2026-12-23) met a fresh attacker from zero in each of three rounds and
+    program lists of up to 31,195 programs for repairs, while the window ran the suite and the oracle again. The revision round of
+    2026-12-13 covered the implementation alone and stood in WORKFLOW only.
+  - Amends Q31 (its amendment of 2026-12-13: the unit's gate on the chosen head after each revision) and extends Q30, whose limit of
+    20 lines decides only the first round of a small change.
 
 ## Code rules (2026-10-12)
 
