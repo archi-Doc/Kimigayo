@@ -212,14 +212,16 @@ public sealed partial class Binding
     // (Binding.LocalRegions.cs): one row per published entry, `entry outlives region` in the obligation's cases where the entry
     // stands (RegionEntry.Cases), the entry completed and its receivers resolved: in each
     // case their conjunction is the value there outliving the region (SPEC 15.3.6's solver law). A region of another body (an
-    // enclosing one, fixed in a nested body, DECISIONS BU-28) and any other end form no row.
+    // enclosing one, fixed in a nested body, DECISIONS BU-28) and any other end form no row, nor does a region that each class reads as
+    // its value (ReadByCase): the row would relate the value to itself, and an operand of it that gives nothing (SPEC 15.3.6) to the
+    // value, a second relation into the last end of a chain at a place whose own relation holds (15.6.5).
     private void AddRegionValueRows(List<OriginRowDraft> unit, BoundOrigin end, in BindingObligation obligation, RegionCases cases)
     {
         var parts = end.Kind == OriginKind.Intersection ? end.Operands.Count : 1;
         for (var i = 0; i < parts; i++)
         {
             var region = parts == 1 ? end : end.Operands[i];
-            if (region.Body == obligation.Body && this.Region(region) is { Published.IsEmpty: false } row)
+            if (region.Body == obligation.Body && !this.ReadByCase(region, obligation.Body) && this.Region(region) is { Published.IsEmpty: false } row)
             {
                 foreach (var entry in row.Published)
                 {
