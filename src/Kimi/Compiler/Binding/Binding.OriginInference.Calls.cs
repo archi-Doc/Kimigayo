@@ -704,7 +704,7 @@ public sealed partial class Binding
         {
             // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
             var position = row.Row.At(this.callAt.Fixed);
-            if (row.Tied && position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && this.CallPartner(row) is { } partner)
+            if (row.Tied && (this.callInference is not null || position is not (OriginVariance.Covariant or OriginVariance.Contravariant)) && this.CallPartner(row) is { } partner)
             {
                 return new(partner); // "Unless fixed by equality"
             }
