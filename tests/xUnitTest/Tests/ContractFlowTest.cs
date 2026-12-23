@@ -250,12 +250,15 @@ public sealed class ContractFlowTest
 
     // Where a call may leave a Loan: every position of the result, and of an input an exclusive one that the contract stores through (5.2's
     // Placement writes its place, never its value), below an outermost shared layer only an open one: a shared borrow that stands below an
-    // exclusive one is stored whole, with what stands past it. What a stored callable's signature names is one whatever stands above.
+    // exclusive one is stored whole, with what stands past it. What a stored callable's signature names is one whatever stands above. An abstract
+    // part below a shared layer is none, also of a requirement's receiver: whatever it is, nothing is written past that layer.
     [Theory]
     [InlineData("func g<T>(to: uniq/(ref/T during r), from: ref/T during r) => to@follow = from\n", "(v: uniq/(ref/(ref/i32 during a) during b), w: ref/(ref/i32 during a) during b)", "g(v, w)", "-++; --; ")]
     [InlineData("struct Hold<X>\n    public var at: X\n    public init(at: X) => self.at = at@move\n    public func g(self: uniq/Self, v: X) => self.at = v@move\n", "(h: uniq/Hold<ref/(ref/i32 during a) during b>, v: ref/(ref/i32 during a) during b)", "h.g(v)", "-++; --; ")]
     [InlineData("func g<T>(a: ref/T during r, b: uniq/T, c: T) -> ref/i32 during r => $abort(\"x\")\n", "(v: ref/(uniq/(ref/i32 during a) during b), w: uniq/(uniq/(ref/i32 during a) during b), x: uniq/(ref/i32 during a) during b)", "_ = g(v, w, x@move)", "---; -++; -+; +")]
-    [InlineData("func g<T>(a: ref/T, b: T) => ()\n", "<U>(v: ref/U, w: U)", "g(v, w@move)", "-+; +; ")]
+    [InlineData("func g<T>(a: ref/T, b: T) => ()\n", "<U>(v: ref/U, w: U)", "g(v, w@move)", "--; +; ")]
+    [InlineData("contract Look<K>\n    func g(self: ref/Self, key: K) -> bool\n", "<S>(s: ref/S, x: ref/i32 during a)\n    S is Look<ref/i32 during a>", "_ = s.g(x)", "--; -; ")]
+    [InlineData("contract Keep<K>\n    func g(self: uniq/Self, key: K) -> ()\n", "<S>(s: uniq/S, x: ref/i32 during a)\n    S is Keep<ref/i32 during a>", "s.g(x)", "-+; -; ")]
     [InlineData("struct Handler<X>\n    let show: (uniq/X) -> ()\nfunc g<X>(h: ref/Handler<X>, v: X) -> Handler<X> => $abort(\"x\")\n", "(h: ref/Handler<ref/i32 during a> during b, v: ref/i32 during a)", "_ = g(h, v)", "-+; -; +")]
     [InlineData("struct Bare<T>\n    let p: raw/T\nfunc g<T>(b: ref/Bare<T>, v: ref/T) => ()\n", "(k: ref/Bare<ref/i32 during a> during b, v: ref/(ref/i32 during a) during b)", "g(k, v)", "-+; --; ")]
     [InlineData("", "(p: raw/(uniq/(ref/i32 during a) during b), v: uniq/(ref/i32 during a) during b)", "unsafe => Raw.initialize(p, v@move)", "; --; ")]
@@ -270,13 +273,14 @@ public sealed class ContractFlowTest
 
     // SPEC 15.6.4 (PLAN G3008), stage 2: a callable that the contract hands its body is one more call. A requirement at a Self that is known is
     // read by its Contract (`K is Mark<T>`: what `k.put(b)` stores), so the edge that numbering took from stage 1 is its own row's; at an
-    // abstract Self it is a group. A requirement whose scope hands itself ends; an Item and a Closure have their own rows; one that relates
-    // nothing adds nothing; an Origin that only handed signatures name joins two of them; a Type that an
-    // argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other).
+    // abstract Self it is a group, below a shared receiver too: a body may give back what an earlier call gave S. A requirement whose scope hands
+    // itself ends; an Item and a Closure have their own rows; one that relates nothing adds nothing; an Origin that only handed signatures name
+    // joins two of them; a Type that an argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other).
     [Theory]
     [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: uniq/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
     [InlineData("func g<T, K>(k: ref/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: ref/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
     [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "<J, S>(k: uniq/J, b: S)\n    J is Mark<S>", "g(k, b@move)", "J>Input | J>Input {J S}")]
+    [InlineData("contract Look<K>\n    func g(self: ref/Self, key: K) -> bool\n", "<S>(s: ref/S, x: ref/i32 during a)\n    S is Look<ref/i32 during a>", "_ = s.g(x)", "S>Input | S>Input {S #1}")]
     [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(h: (ref/i32 during a) -> ref/i32 during a, b: ref/i32 during a)", "_ = g(h@move, b)", " |  {#0 #1 a}")]
     [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, b)", " | #0>#1")]
     [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z\n    let k = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #2>#1")]

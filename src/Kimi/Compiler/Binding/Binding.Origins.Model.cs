@@ -294,11 +294,12 @@ public enum PositionLayers : byte
     /// <summary>Shared layers alone, or none.</summary>
     None = 0,
 
-    /// <summary>A layer that is written through: `uniq`, `objuniq`, or a pair layer that some case of its binder makes no shared one.</summary>
+    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
+    /// which may hold one.</summary>
     Exclusive = 1,
 
-    /// <summary>What the declaration does not show: an abstract part, a part behind a raw layer that the value owns (`raw/T during self`), or a
-    /// slot that nothing stored shows. A body may write there through a shared layer.</summary>
+    /// <summary>What the declaration does not show: a part behind a raw layer that the value owns (`raw/T during self`), what an instance puts in a
+    /// projection, or a slot that nothing stored shows. A body may write there through a shared layer.</summary>
     Open = 2,
 
     /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past

@@ -42,7 +42,8 @@ internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidd
     internal bool Held => this.Layers != PositionLayers.Signature;
 
     /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer
-    /// only one that a stored callable's signature names or that no declaration shows to be stored.</summary>
+    /// only one that a stored callable's signature names or that no declaration shows to be stored. That a part is abstract makes it none there:
+    /// whatever it is, safe code writes nothing past a shared layer (SPEC 15.6.2).</summary>
     internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != PositionLayers.BelowShared;
 }
 
@@ -253,10 +254,10 @@ public sealed partial class Binding
 
         if (type.IsAbstract && !type.IsPairLayer)
         {
-            row.Add(new(null, type, OriginVariance.Covariant, true, PositionLayers.Open));
+            row.Add(new(null, type, OriginVariance.Covariant, true, PositionLayers.Exclusive)); // It may hold a layer that is written through.
             for (var i = 0; i < type.OriginArguments.Count; i++)
             {
-                row.Add(new(type.OriginArguments[i], null, OriginVariance.Invariant, true, PositionLayers.Open));
+                row.Add(new(type.OriginArguments[i], null, OriginVariance.Invariant, true, PositionLayers.Exclusive));
             }
 
             return;
