@@ -179,8 +179,10 @@ public sealed partial class Binding
     internal bool PairPositions(BoundType given, BoundType taken, bool behind, List<PositionPair> pairs)
     {
         this.BeginPairs(this.Listed(given), this.Listed(taken));
-        return behind ? this.PairParts(given, AbovePart.Whole, Part(taken, 0), this.Below(this.takers, AbovePart.Whole, taken, 0), pairs)
+        var agree = behind ? this.PairParts(given, AbovePart.Whole, Part(taken, 0), this.Below(this.takers, AbovePart.Whole, taken, 0), pairs)
             : this.PairParts(given, AbovePart.Whole, taken, AbovePart.Whole, pairs);
+        this.EndPairs();
+        return agree;
     }
 
     // PairPositions of an upcast, whose target's payload is a base of the value's (`bases`, its StoredPositions): a position of the base that stands for
@@ -222,6 +224,7 @@ public sealed partial class Binding
                 this.MapWritten(new(self, type, cases), written, stored, AbovePart.Whole);
             }
 
+            this.EndPairs();
             map.Set(this.PositionsOf(stored).Count, this.partPairs);
         }
 
@@ -364,6 +367,12 @@ public sealed partial class Binding
         this.givers.Begin(given);
         this.takers.Begin(taken);
         this.metParts.Clear();
+    }
+
+    private void EndPairs()
+    {
+        this.givers.End();
+        this.takers.End();
     }
 
     // PairPositions' walk of two parts, at `from` and `to` in the wholes of `givers` and `takers`; two that it has taken at such places give nothing new.
@@ -521,6 +530,7 @@ public sealed partial class Binding
 
         row.BeginRun(parts, this.forming.List.Count);
         row.Keep(this.forming.List);
+        this.forming.End();
     }
 
     private void WalkOwn(BoundType type, in AbovePart at, int own)
@@ -582,6 +592,7 @@ public sealed partial class Binding
         }
 
         row.BeginRun(parts, places.Count);
+        this.givers.End();
     }
 
     // The one walk of a written Type: the positions of `part`, which stands at `at` in the stored part, over `written`, any Type that the declaration writes over
@@ -797,14 +808,21 @@ public sealed partial class Binding
 
         internal void Begin(TypePositions row)
         {
+            this.End();
             this.Row = row;
-            this.List.Clear();
-            this.stated.Clear();
-            this.unstated.Clear();
             for (var i = 0; i < row.Count; i++)
             {
                 this.Enter(row.Positions[i], i);
             }
+        }
+
+        // Nothing of a Type stays past the walk: the tables of the library are shared by the programs after it.
+        internal void End()
+        {
+            this.Row = null!;
+            this.List.Clear();
+            this.stated.Clear();
+            this.unstated.Clear();
         }
 
         internal void Add(in OriginPlace position)

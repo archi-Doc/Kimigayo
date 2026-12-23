@@ -138,6 +138,8 @@ internal sealed partial class TyCtxt
                 places.Add(new(from, (short)to, at != OriginVariance.Contravariant, at != OriginVariance.Covariant));
             }
         }
+
+        this.contractPairs.Clear(); // No scratch holds an Origin of another layer (KimiLibraryShapeTest).
     }
 
     /// <summary>Gets the Origin at a position of a Type, an abstract part's owned atom among them (<see cref="Binding.PlaceOrigin(in OriginPlace)"/>).</summary>
