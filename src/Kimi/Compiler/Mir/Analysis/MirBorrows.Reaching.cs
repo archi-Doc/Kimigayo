@@ -121,8 +121,9 @@ internal sealed partial class MirBorrows
 
     // Whether a holder's one slot could not tell a position apart: a write through it or a Loan of what it leads to reaches it alone (an exclusive
     // one, as in a local that the view lends exclusively), and a read past a reference takes what lies behind its shared layer alone (a position that
-    // only a callable's signature names does not say what it lies behind).
-    private bool Divides(in OriginPlace at) => this.IsExclusive(at) || (at.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != 0;
+    // only a callable's signature names does not say what it lies behind). By the declarations alone: a holder has its spots whether or not the body
+    // may write there (IsExclusive), or what one part of it carries would leave by another's relation (SPEC 15.6.4).
+    private static bool Divides(in OriginPlace at) => at.Exclusive || (at.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != 0;
 
     private ReadOnlySpan<int> SlotsOf(int spot) => this.slotLists.AsSpan(this.runs[spot].Start, this.runs[spot].Count);
 
@@ -193,7 +194,7 @@ internal sealed partial class MirBorrows
                 var stands = this.Stands(at);
                 holds |= stands;
                 this.grouped[i] |= stands && this.IsExclusive(at);
-                this.apart[i] |= stands && this.Divides(at);
+                this.apart[i] |= stands && Divides(at);
             }
 
             this.holding[i] = holds;
