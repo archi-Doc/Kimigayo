@@ -839,6 +839,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - A test's expectation changes only where the SPEC text that lands says so, by name and with the sentence, read once by a reader who wrote neither; an expectation is never weakened to pass.
   - Reason: the plan that was to simplify the language and its repairs was held by repairs of itself, while dev has leaks of its own that the framework replaces.
   - Suspends for these two units the blocking findings of WORKFLOW's Review, the attacks and the owner's page for each lost program; PLAN's Hold rule (R7 plan revision 69) rests as well.
+  - Amended (the owner, 2026-12-23 22:29, verbatim 「切り替えません。R規則を着地させます。問題は、そこから修正していきます。」): there is no fallback to dev's check beside rule R; rule R lands, and what is wrong then is repaired from there. A test row that no small repair closes and whose expectation is right gets a PLAN number and says beside it what the build does today, by the Coordinator, row by row, and the landing report lists it; never a row that would hide a crash or a wrong native result.
 
 ## Code rules (2026-10-12)
 
