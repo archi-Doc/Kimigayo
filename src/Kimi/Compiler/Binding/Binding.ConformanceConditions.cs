@@ -343,9 +343,12 @@ public sealed partial class Binding
                 publishes = NamesCallable(HirTables.Constraint((IsKoto)path.Premises.Operands[i]));
             }
 
-            for (var i = 0; !publishes && path.Type.Declaration is DeclarationContainerKoto { ConstraintNodes: var clauses } && i < clauses.Count; i++)
+            for (var container = path.Type.Declaration as DeclarationContainerKoto; !publishes && container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
             {
-                publishes = NamesCallable(HirTables.Constraint(clauses[i]));
+                for (var i = 0; !publishes && i < container.ConstraintNodes.Count; i++)
+                {
+                    publishes = NamesCallable(HirTables.Constraint(container.ConstraintNodes[i]));
+                }
             }
 
             for (var i = 0; !publishes && i < path.Contract.Contract!.ClauseStorage.Count; i++)
@@ -1439,20 +1442,31 @@ public sealed partial class Binding
         }
 
         this.evidenceSupplies[identity] = (depth, type.Height);
+        List<BoundConstraint> assumed = [];
         foreach (var (premise, _, formed) in new SupplyPremises(this, shape, type, at.Scope))
         {
-            if (!formed)
+            if (formed)
+            {
+                assumed.Add(premise);
+            }
+            else
             {
                 Join(rows, this.EvidenceRows(premise, at));
             }
         }
 
-        for (var i = 0; at.Supplies && type.Symbol!.Declaration is DeclarationContainerKoto { ConstraintNodes: var clauses } && i < clauses.Count; i++)
+        if (at.Supplies)
         {
-            if (NamesCallable(HirTables.Constraint(clauses[i])) && this.SubstitutedPremise(clauses[i], type, at.Scope) is { } own)
+            // SPEC 15.8.2 (PLAN G3093, G3151): the bodies of the conformance assume what forming its reference and its Type proves, so whatever that evidence rests on
+            // may be called there. Its rows, and what they wait for, are the formation's and the column's, not this use's; an atom met again stays met (evidenceMet).
+            this.AddFormationAtoms(assumed, type);
+            (var waits, this.evidenceAwaits) = (this.evidenceAwaits, []);
+            foreach (var atom in assumed)
             {
-                this.SupplyCallable(own, at); // The bodies of the Type assume its clauses, whose rows are its formation's.
+                this.EvidenceRows(this.ContractConstraint(atom, at.Scope, self: null), at);
             }
+
+            this.evidenceAwaits = waits;
         }
 
         this.evidenceSupplies[identity] = enclosing;
@@ -1657,8 +1671,8 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
     // supplies (ContractSupply), each an atom that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
     // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: a clause that forming
-    // the reference proves (RolePart), whose evidence is in the column of each path to it (AddFormationAtoms), so no use follows it: temporary, until that
-    // column holds every clause of the Contract and no use follows one. It selects and proves nothing.
+    // the reference proves (RolePart), whose rows are in the column of each path to it (AddFormationAtoms), so no use owes them, and one in a body follows it for
+    // what it supplies alone (AddEvidenceRows): temporary, until that column holds every clause of the Contract and no use owes one. It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);

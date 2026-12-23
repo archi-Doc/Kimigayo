@@ -806,11 +806,14 @@ public partial class KimiLibraryShapeTest
         // declares none pays one test a use (Binding.ConformanceConditions: publishesConditions reads the pass's own paths).
         Assert.Empty(paths.Where(static x => x.OriginConditions.Count != 0).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
 
-        // SPEC 15.8.2 (PLAN G3093): nor does one rest on a Callable condition, its own, its Type's or its Contract's, by which its use would supply.
+        // SPEC 15.8.2 (PLAN G3093): nor does one rest on a Callable condition, its own, its Type's (each Container's) or its Contract's, by which its use would supply.
         Assert.Empty(paths.Where(static x => (x.Premises?.Operands.ToArray().Cast<IsKoto>() ?? []).Concat(Clauses(x.Type)).Concat(Clauses(x.Contract))
             .Any(static c => Binding.NamesCallable(HirTables.Constraint(c)))).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
 
-        static IEnumerable<IsKoto> Clauses(BindingSymbol symbol) => (symbol.Declaration as DeclarationContainerKoto)?.ConstraintNodes ?? [];
+        static IEnumerable<IsKoto> Clauses(BindingSymbol symbol) => Containers(symbol.Declaration).SelectMany(static x => x.ConstraintNodes);
+
+        static IEnumerable<DeclarationContainerKoto> Containers(Koto? declaration)
+            => declaration is DeclarationContainerKoto { IsRoot: false } container ? [container, .. Containers(container.Parent)] : [];
     }
 
     // c1's twin (invalid use: an internal contract; SPEC 12.7, OCC-X): a library whose inherited conformance (an exclusive witness reached
