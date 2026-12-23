@@ -437,11 +437,14 @@ internal sealed partial class MirOrigins
     }
 
     // SPEC 15.6.5: the relation with a record, Refuted or Unknown, in the judged class's views (MirProgram.Failed): a row's by the ends that the row has,
-    // the other way round in the second direction of an equality; of a containment edge the two atoms.
+    // the other way round in the second direction of an equality; of a containment edge the two atoms. A meet outlives what each of its operands does
+    // (15.3.6), so at the longer end it is the operand that fails.
     private void Fail(in ClassEdge edge)
     {
         var (longer, shorter) = edge.Row < 0 ? (edge.Tail, edge.Head) : (this.slice.Rows[edge.Row].Longer, this.slice.Rows[edge.Row].Shorter);
-        CollectionsMarshal.GetValueRefOrAddDefault(this.failed, edge.Back ? (shorter, longer) : (longer, shorter), out _) |= this.classViews;
+        (longer, shorter) = edge.Back ? (shorter, longer) : (longer, shorter);
+        longer = this.slice.Atoms[longer].Atom.Kind == OriginKind.Intersection ? edge.Tail : longer;
+        CollectionsMarshal.GetValueRefOrAddDefault(this.failed, (longer, shorter), out _) |= this.classViews;
     }
 
     // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's region whose

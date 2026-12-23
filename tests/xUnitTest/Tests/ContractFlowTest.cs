@@ -45,6 +45,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
         "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
 
+    private const string PickBody = "x: ref/i32 during o, y: ref/i32 during m, z: ref/i32 during q) -> ref/i32 during q\n        origin m outlives q\n" +
+        "        return pick(x, y)";
+
     private const string Gives = "Callable<ref, () -> R>\n";
 
     private const string Holder = "    public var f: F\n    public init(f: F, n: Option<R>) => self.f = f@move\n    public func get(self: ref/Self) -> R\n        $abort(\"x\")\n";
@@ -492,6 +495,20 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             "        return x\n    var one = 1\n    var two = 2\n    var rx = one@ref\n    var ry = two@ref\n    see(g(rx@uniq, ry@uniq)@follow)\n" +
             $"    {written} = 5\n    see({read})\n";
         OriginRelationDiagnosticTest.AssertRecords(written, source, records, null);
+    }
+
+    // SPEC 15.6.5, 15.6.4: the same of a call in the nested body. `put`: its premise `a outlives b` fails there, so `s` does not come to `r` inside
+    // the callee either. `pick`: its result is at the meet of `o` and `m`, which outlives `q` where both do (15.3.6), so `o` passes nothing, `m` does.
+    [Theory]
+    [InlineData("put", "x: uniq/(ref/i32 during q), y: uniq/(ref/i32 during o)) => put(x, y)", "var r = p\n    var s = k@ref\n    outer(r@uniq, s@uniq)", "UnprovenOriginRelation_Kd y")]
+    [InlineData("pick, the operand that fails", PickBody, "let r = outer(k@ref, p, p)", "UnprovenOriginRelation_Kd pick(x, y)")]
+    [InlineData("pick, the other", PickBody, "let r = outer(p, k@ref, p)", "ComparisonLoanConflict_Kd k = 5; UnprovenOriginRelation_Kd pick(x, y)")]
+    public void AFailedRelationOfACallInANestedBodyPassesNoLoan(string form, string outer, string calls, string records)
+    {
+        var source = "func see(p: ref/i32) => ()\nfunc put(x: uniq/(ref/i32 during b), y: uniq/(ref/i32 during a))\n    origin a outlives b\n" +
+            "    x@follow = y@follow\nfunc pick(a: ref/i32 during c, b: ref/i32 during c) -> ref/i32 during c => a\n" +
+            $"func f(p: ref/i32)\n    func outer({outer}\n    var k = 1\n    {calls}\n    k = 5\n    see(r)\n";
+        OriginRelationDiagnosticTest.AssertRecords(form, source, records, null);
     }
 
     // SPEC 15.6: a nested body that stores a part at a meet of a value's slots, or gives out a value of its own that has the part there, brings what
