@@ -110,12 +110,13 @@ public sealed partial class Binding
     }
 
     // Where a part is read: at `use`, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
-    // comparison with that requirement, whose premises the path keeps.
+    // comparison with that requirement, whose premises the path keeps. No call owes a specialization's own clauses: a call of the original owes that
+    // one's, by the paths that it chose, so the body assumes what every choice gives (Given; SPEC 8.13.2, 8.9.2).
     private EvidenceUse PartUse(BoundConformancePath? path, Koto use)
     {
         if (path?.WitnessScopes?.Find(x => x.Requirement.Symbol.Declaration == use).Premises is not { } premises)
         {
-            return new(this.ConstraintScope(use), use, Verified: new(path));
+            return new(this.ConstraintScope(use), use, Given: use is FunctionKoto { IsSpecialization: true }, Verified: new(path));
         }
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));

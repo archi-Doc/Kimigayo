@@ -672,7 +672,20 @@ public sealed partial class Binding
             }
         }
 
+        this.AddInheritedParts(signature);
         this.StateParts();
+    }
+
+    // SPEC 8.13.2: those of the Constraints that a specialization inherits, at its arguments. Its header writes none.
+    private void AddInheritedParts(Koto signature)
+    {
+        if (signature is FunctionKoto function && this.specializations.TryGetValue(function, out var entry))
+        {
+            foreach (var atom in this.MemberAtoms(entry.Original, new(entry.Original.Declaration, entry.Arguments, entry.Lengths), null, this.ConstraintScope(function)))
+            {
+                this.evidenceParts.Add((null, function, function, BoundType.Unit, atom));
+            }
+        }
     }
 
     // States what the parts of a signature use (evidenceParts) among its clauses.

@@ -1600,6 +1600,21 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.13.2, 8.6.1 (`joint3/attack3/p/sp-*`): a specialization's body assumes the conditions of the Constraints that it inherits, at its arguments;
+    // each call owes the original's. The valid ones were refused before, at the body.
+    [Theory]
+    [InlineData("us(t)")]
+    [InlineData("t.mk()")]
+    public void ASpecializationAssumesTheConditionsOfTheConstraintsItInherits(string result)
+    {
+        foreach (var given in new[] { string.Empty, "    origin q outlives static\n" })
+        {
+            var source = KzAtStatic + "func us<T>(t: ref/T) -> ref/i32 during static\n    T is Kz\n    return t.mk()\nfunc uz<T>(t: ref/T) -> ref/i32 during static\n    T is Kz\n    return t.mk()\n" +
+                $"specialize func uz<S>(t: ref/S) -> ref/i32 during static => {result}\nfunc go(x: ref/i32 during q) -> ref/i32 during static\n{given}    let s = S.init(x)\n    return uz(s@ref)\n";
+            OriginRelationDiagnosticTest.AssertRecords(given + result, source, given.Length == 0 ? "UnprovenOriginRelation_Kd uz(s@ref)" : string.Empty, null);
+        }
+    }
+
     // A use of the heir D's Kid owes `x outlives static`: refused over h, accepted over static.
     private static void AssertOwedAtTheHeir(string form, string declarations)
     {
