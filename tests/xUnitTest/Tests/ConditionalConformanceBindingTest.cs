@@ -958,9 +958,9 @@ public class ConditionalConformanceBindingTest
     // (UnprovenOriginRelation_Kd before).
     [Theory]
     [InlineData("owner or ref", "ref", "ref/i32 during static", "clean", "clean")]
-    [InlineData("owner or ref", "owner", "i32", "2*UnprovenOriginRelation_Kd", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or ref", "owner", "i32", "1*UnprovenOriginRelation_Kd", "1*UnprovenOriginRelation_Kd")]
     [InlineData("owner or raw", "raw", "raw/i32", "clean", "clean")]
-    [InlineData("owner or raw", "owner", "i32", "2*UnprovenOriginRelation_Kd", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or raw", "owner", "i32", "1*UnprovenOriginRelation_Kd", "1*UnprovenOriginRelation_Kd")]
     [InlineData("owner or ref or raw", "ref or raw", "raw/i32", "clean", "clean")]
     public void AnOwnerCasesCopyIsOwedInThatCaseAlone(string stated, string admitted, string argument, string calls, string construction)
     {
@@ -976,6 +976,19 @@ public class ConditionalConformanceBindingTest
             CopyTypes + $"struct S<s/T> {{q, x, m}}\n    s is {stated}\n    public let w: Option<Wc<s/{CopyPart}>>\n    public let n: Option<s/T>\n" +
             $"    public init(w: Option<Wc<s/{CopyPart}>>, r: uniq/(ref/i32 during q), k: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<s/T>)\n        self.w = w@move\n        self.n = n@move\n" +
             $"func f(d: uniq/(ref/i32 during q), e: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<{argument}>) -> i32\n    let s = S<{argument}>.init(.None, d, e, j, n@move)\n    return 0\n"));
+    }
+
+    // SPEC 23.1.2, 15.6.4 step 3 (PLAN G3122): the one record stands at the argument `.None`, whose Type needs `q outlives x` in the owner case; the call's result,
+    // which reads the same `x`, repeats nothing, and no result need name it. Labels: their author's.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd 23:19")]
+    [InlineData("    origin q outlives x\n", "")]
+    public void AnOwnerCasesCopyThatFailsAtItsArgumentAloneIsRecordedThere(string given, string records)
+    {
+        const string Inputs = "d: uniq/(ref/i32 during q), e: uniq/(ref/i32 during x), j: ref/i32 during m";
+        Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
+            CopyTypes + $"func g<s/N>(y: Option<Wc<s/{CopyPart}>>, w: Option<s/N>, {Inputs}) -> i32\n    s is owner or ref\n    return 0\n" +
+            $"func f({Inputs}) -> i32\n{given}    return g<i32>(.None, .None, d, e, j)\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
     }
 
     // A caller whose binder mixes too owes it in that case alone, also where the relation constrains the call's own Origins (UnprovenOriginRelation_Kd before): what
