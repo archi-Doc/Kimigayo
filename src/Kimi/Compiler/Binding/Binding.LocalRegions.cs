@@ -991,7 +991,7 @@ public sealed partial class Binding
             return true;
         }
 
-        var (bits, s) = (cases.Fixed.Beside(cases.Beside(exact)), BorrowPattern.None);
+        var (bits, s) = (cases.Beside(exact), BorrowPattern.None);
         do
         {
             if (!ReferenceEquals(this.PublishedValue(origin, row, cases.Fixed | s), at))
@@ -1314,7 +1314,7 @@ public sealed partial class Binding
     // entries differ by (EntryConditions), so a middle case of an exact row is asked as well as its top.
     private bool ReadsOneAbove(BoundOrigin origin, Koto? body, BoundOrigin read, RegionCases cases)
     {
-        var (least, free) = (cases.Fixed, cases.Fixed.Beside(cases.Beside(BorrowPattern.All)));
+        var (least, free) = (cases.Fixed, cases.Beside(BorrowPattern.All));
         var bits = this.EntryConditions(origin, body) & free;
         if (!bits.WithinCaseBound || !ReferenceEquals(read, this.RegionValueIn(origin, body, least | BorrowPattern.None.Before(free))))
         {
@@ -2330,7 +2330,7 @@ public sealed partial class Binding
     // entry like any other region's (DECISIONS R7-M501); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay.
     private bool? OneValueAbove(BoundOrigin origin, RegionCases cases, BoundOrigin value, ExecutableBody body)
     {
-        if (cases.Fixed.Beside(cases.Beside(this.PairMask(origin))).IsNone)
+        if (cases.Beside(this.PairMask(origin)).IsNone)
         {
             return true; // no case above this one
         }
@@ -2368,9 +2368,9 @@ public sealed partial class Binding
         for (var i = start; i < entries.Count; i++)
         {
             // The request's cases only (rs-6g ruling (i), R7-M369): an entry present at the least case is in `value`, and one present in
-            // no case of the request leaves its value there unchanged.
+            // no case of the request, the other number of a binder that Fixed names included, leaves its value there unchanged.
             var condition = entries[i].Cases.Fixed;
-            if (condition.PresentIn(cases.Fixed) || !(condition & cases.Absent).IsNone)
+            if (condition.PresentIn(cases.Fixed) || !(condition & cases.Absent).IsNone || !(condition | cases.Fixed).IsCase)
             {
                 // One that is there at the least case and leaves above (Absent) leaves the value of a larger case without it, which is asked below.
                 if (this.EntryIn(entries[i], body, cases.Fixed))
@@ -2390,7 +2390,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6 ("each case keeps its own bounds"): in each case without such an entry, `region`'s own value there is `value`.
-        var u = cases.Fixed.Beside(left | (left.IsNone ? left : this.RequestBinders(region, cases)));
+        var u = left | (left.IsNone ? left : this.RequestBinders(region, cases));
         for (var s = BorrowPattern.None.Next(u); one && !s.IsNone; s = s.Next(u))
         {
             if ((s & left).IsNone)
