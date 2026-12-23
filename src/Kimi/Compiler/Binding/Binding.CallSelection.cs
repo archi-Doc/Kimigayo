@@ -341,6 +341,7 @@ public sealed partial class Binding
         var evaluation = new CallEvaluation
         {
             Call = call,
+            Site = call,
             Callee = callee,
             Generic = generic,
             Target = target,
@@ -775,6 +776,9 @@ public sealed partial class Binding
     private struct CallEvaluation
     {
         internal InvocationKoto Call;
+        // SPEC 10.1, 8.3.3 (PLAN G2331): where its trials' clauses are asked. The publishing call's selection owes what they answer (its winner's
+        // clauses, CheckCallObligation; each that dropped a candidate, OweRefutations: SelectFromGroup); a query's owes nothing (RentEvaluation).
+        internal QuerySite Site;
         internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M210).
         internal GenericsKoto? Generic;
         internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M203).
