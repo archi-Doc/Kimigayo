@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
 using System.Reflection;
 using Kimi;
 using Kimi.Compiler;
@@ -2413,8 +2414,10 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; G2401 design section 3, s-chain and s-caps): Rule E adds no
     // record, walk or round. s-chain-n hands f on through n generic callees (k -> g -> h1 ... hn -> put), each its `uniq/F`; s-caps-n hands
     // on twice (k -> g -> put) one Closure of n `uniq` captures, each writing its own slot. Both are valid (V: nothing is written after),
-    // and the retention computations A5 asks for (RetentionWork) grow linearly in n (n = 8, 16, 32 and 64): a re-walk would grow them
-    // with the chain or the captures.
+    // and what rule R does for all the calls written there grows with n at most linearly (n = 8, 16, 32 and 64): the walks for the callables that
+    // each contract hands on (HandedWork), and the nodes and relations of the contracts' graphs. A re-walk would grow them with the square of the
+    // chain or of the captures. The handed calls composed (MirContracts.Work) stay the same few: only k hands on a callable that it knows. A5's
+    // own work over the chain is linear too; over the captures it is not, and is not asserted (PLAN G3203: 2960, 5276, 12020 and 33963).
     [Fact]
     public void AReceiversWritesComposeInLinearWork()
     {
@@ -2423,7 +2426,7 @@ public sealed partial class RetentionTest
         int[] sizes = [8, 16, 32, 64];
         foreach (var caps in new[] { false, true })
         {
-            var work = new long[sizes.Length];
+            var (composed, walked, formed, judged) = (new long[sizes.Length], new long[sizes.Length], new long[sizes.Length], new long[sizes.Length]);
             for (var s = 0; s < sizes.Length; s++)
             {
                 var n = sizes[s];
@@ -2437,13 +2440,27 @@ public sealed partial class RetentionTest
                         "func k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n") +
                     "public func main() => ()\n";
                 var c = MirBuildTest.Compile(source);
-                var before = c.Binding.RetentionWork;
                 var program = c.BuildMir();
                 Assert.Empty(program.Findings);
-                work[s] = c.Binding.RetentionWork - before;
+                var stage = new MirContracts(c.Types);
+                foreach (var body in program.Bodies.ToArray().Where(static x => x.Key is { Kind: MirBodyKind.Fn, Decl: not null }))
+                {
+                    foreach (var call in KotoTree.Walk(body.Key.Decl!.Declaration).OfType<InvocationKoto>().Select(static x => x.CallOf()).OfType<CallPlan>())
+                    {
+                        var flow = c.Types.Premises(call.Target, c.Types.SubstOf(call), body.Key.Decl, []);
+                        Assert.Equal(FlowState.Whole, stage.Flow(program, flow).State);
+                        formed[s] += flow.Origins.Length + flow.Rows.ToArray().Sum(static x => (long)BitOperations.PopCount(x));
+                    }
+                }
+
+                (composed[s], walked[s], judged[s]) = (stage.Work, c.Types.HandedWork, MirBorrowsTest.Measured(source).Work);
             }
 
-            Assert.True((caps || work[0] < work[1]) && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"{(caps ? "s-caps" : "s-chain")}: work {string.Join(", ", work)}");
+            Assert.True(composed[0] > 0 && composed.All(x => x == composed[0]), $"{Shape()}: composed {string.Join(", ", composed)}");
+            Assert.All(caps ? [walked, formed] : new[] { walked, formed, judged }, work =>
+                Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"{Shape()}: work {string.Join(", ", work)}"));
+
+            string Shape() => caps ? "s-caps" : "s-chain";
         }
     }
 

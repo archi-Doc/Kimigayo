@@ -45,6 +45,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
         "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
 
+    private const string PickBody = "x: ref/i32 during o, y: ref/i32 during m, z: ref/i32 during q) -> ref/i32 during q\n        origin m outlives q\n" +
+        "        return pick(x, y)";
+
     private const string Gives = "Callable<ref, () -> R>\n";
 
     private const string Holder = "    public var f: F\n    public init(f: F, n: Option<R>) => self.f = f@move\n    public func get(self: ref/Self) -> R\n        $abort(\"x\")\n";
@@ -496,6 +499,20 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         OriginRelationDiagnosticTest.AssertRecords(written, source, records, null);
     }
 
+    // SPEC 15.6.5, 15.6.4: the same of a call in the nested body. `put`: its premise `a outlives b` fails there, so `s` does not come to `r` inside
+    // the callee either. `pick`: its result is at the meet of `o` and `m`, which outlives `q` where both do (15.3.6), so `o` passes nothing, `m` does.
+    [Theory]
+    [InlineData("put", "x: uniq/(ref/i32 during q), y: uniq/(ref/i32 during o)) => put(x, y)", "var r = p\n    var s = k@ref\n    outer(r@uniq, s@uniq)", "UnprovenOriginRelation_Kd y")]
+    [InlineData("pick, the operand that fails", PickBody, "let r = outer(k@ref, p, p)", "UnprovenOriginRelation_Kd pick(x, y)")]
+    [InlineData("pick, the other", PickBody, "let r = outer(p, k@ref, p)", "ComparisonLoanConflict_Kd k = 5; UnprovenOriginRelation_Kd pick(x, y)")]
+    public void AFailedRelationOfACallInANestedBodyPassesNoLoan(string form, string outer, string calls, string records)
+    {
+        var source = "func see(p: ref/i32) => ()\nfunc put(x: uniq/(ref/i32 during b), y: uniq/(ref/i32 during a))\n    origin a outlives b\n" +
+            "    x@follow = y@follow\nfunc pick(a: ref/i32 during c, b: ref/i32 during c) -> ref/i32 during c => a\n" +
+            $"func f(p: ref/i32)\n    func outer({outer}\n    var k = 1\n    {calls}\n    k = 5\n    see(r)\n";
+        OriginRelationDiagnosticTest.AssertRecords(form, source, records, null);
+    }
+
     // SPEC 15.6: a nested body that stores a part at a meet of a value's slots, or gives out a value of its own that has the part there, brings what
     // it stores to a slot at which a reader of the part finds it: to each one, or to one that it reaches already, though by no value's slot.
     // `w` is a Loan at `b`; the row is the positions of `t` that it comes to.
@@ -619,8 +636,51 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.True(origins.ReachWalks.Nodes <= (count + 4) * count, $"{origins.ReachWalks.Nodes} nodes met");
     }
 
-    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement; in a new version of the
-    // program stage 2 makes its rows again in the storage of the last one's.
+    // SPEC 15.6.5 (PLAN G3008): what stage 2 has read of a nested body holds until an edit (MirContracts.Read, TyCtxt.Edits), so what is built after one is
+    // what the edited program forms, however often it was built before: after an edit of the body, of a contract that it calls, and of a clause around it,
+    // after which its own judgment alone changes, whether `p` may go out at `c` (MirProgram.Failed).
+    [Theory]
+    [InlineData("body", "q", "p")]
+    [InlineData("callee", "ref/i32 during s", "ref/i32 during r")]
+    [InlineData("clause", "d", "b")]
+    public void ANestedBodyIsReadAgainAfterAnEdit(string place, string apart, string related)
+    {
+        var (c, f) = Built(Source(apart));
+        var contracts = new MirContracts(c.Types);
+        Assert.Equal(string.Empty, Formed(contracts.Formed(c.BuildMir(), Defined(c.BuildMir(), f, "-"))));
+        foreach (var form in new[] { related, apart, related })
+        {
+            var edited = Edited(c);
+            var donor = Edited(Built(Source(form)).C);
+            Assert.True(KotoHelper.Replace(edited.Parent!, edited, ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext))));
+            for (var build = 0; build < 2; build++)
+            {
+                Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+                var program = c.BuildMir();
+                f = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" });
+                Assert.Equal(form == related ? "b>c" : string.Empty, Formed(contracts.Formed(program, Defined(program, f, "-"))));
+            }
+        }
+
+        string Source(string form)
+            => $"func give(x: ref/i32 during r, y: ref/i32 during s) -> {(place == "callee" ? form : "ref/i32 during s")} => $abort(\"x\")\n" +
+                $"func f(p: ref/i32 during b, q: ref/i32 during c, n: ref/i32 during d)\n    origin {(place == "clause" ? form : "b")} outlives c\n" +
+                $"    let g = func [p, q] () -> ref/i32 during c => {place switch { "body" => form, "callee" => "give(p, q)", _ => "p" }}\n    _ = g()\n";
+
+        Koto Edited(Compilation compilation)
+        {
+            var nodes = KotoTree.Walk(compilation.Kotonoha.RootKoto).ToArray();
+            return place switch
+            {
+                "body" => nodes.OfType<FunctionKoto>().Single(static x => x.IsAnonymous).ExpressionBody!,
+                "callee" => nodes.OfType<FunctionKoto>().Single(static x => x.Name == "give").ReturnType!,
+                _ => nodes.OfType<OriginRelationKoto>().Single().Left,
+            };
+        }
+    }
+
+    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement; stage 2 also in a new
+    // version of the program, which no edit made.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmFlowAllocatesNothing()
