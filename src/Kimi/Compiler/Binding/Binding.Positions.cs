@@ -16,8 +16,10 @@
 // over it or an identity premise gives the part another form, or none (behind a raw layer). PairPositions: of two Types
 // that agree modulo Origins (MirTypes.Agree), each position of one with each of the other at a common place: a relation, for places that are one
 // position in one Type may be several in the other (a `let` local opens a shared part once, a reassignable one at each place).
-// Invariants: each position of either Type is in a pair. A list is formed only for a Type that is asked, never for its parts: one walk from the whole
-// down, which carries what stands above each part (AbovePart); pairs and maps are found by the same walk. It takes a shared part once more where it
+// Invariants: each position of either Type is in a pair. A Type without a place of its own has its list from its parts' lists, which are formed first;
+// one with a place of its own by one walk from the whole down, which carries what stands above each part (AbovePart), takes a part's list that is
+// there and forms none. Pairs and maps are found by the same walk; it asks a part's list where a map needs to know that the part has a position, and,
+// where the whole has a layer that states no Origin, to count those before a part (Below). A walk takes a shared part once more where it
 // stands at a second place, and a pairing takes two parts once for each place of both, so a list, a map and a relation grow with the distinct parts and
 // positions, not with the paths; only layers that state no Origin are a position at each place. A list is whole or none: a Type past PositionLimit has
 // none, which PastPositionLimit says and every other member throws at. Rows are kept by the Type's dense id and formed once per pass (storageVersion),
@@ -450,11 +452,20 @@ public sealed partial class Binding
         return row;
     }
 
-    // A Type's list, by one walk from the whole down: what stands above a part there is known where the part is met, so no part has a list for it.
+    // A Type's list. One without a place of its own adds nothing to its parts' lists: these are formed first, so whoever goes down such Types, level by
+    // level, has each from the one below. One with a place of its own has one more position than its part at each level, so a list for each part would
+    // cost the square of the levels: it is one walk from the whole down, where what stands above a part is known as the part is met.
     private void FormList(BoundType type, TypePositions row)
     {
         var (own, parts) = PlacesOf(type);
+        var past = false;
+        for (var i = 0; own == 0 && i < parts; i++)
+        {
+            past |= this.PositionsOf(Part(type, i)).IsPast;
+        }
+
         row.Clear(parts);
+        row.IsPast = past;
         this.forming.Begin(row);
         this.walked.Clear();
         this.WalkOwn(type, AbovePart.Whole, own);
@@ -477,18 +488,27 @@ public sealed partial class Binding
     }
 
     // A part of the whole: a second time where it stands at a second place, for its positions then stand at two, and no more, but where a layer in it
-    // states no Origin, a position at each place.
+    // states no Origin, a position at each place. A list that it has is taken as it is.
     private void WalkPart(BoundType type, in AbovePart at)
     {
         var row = this.forming.Row;
+        var (own, parts) = PlacesOf(type);
         var again = this.walked.TryGetValue((type.Id, at), out var twice);
-        if (row.IsPast || twice)
+        if (row.IsPast || twice || own + parts == 0)
         {
             return;
         }
 
         var unstated = row.Unstated;
-        var (own, parts) = PlacesOf(type);
+        if (type.Id < this.typePositions.Length && this.typePositions[type.Id] is { IsPast: false } listed && listed.Version == this.storageVersion)
+        {
+            (own, parts) = (0, 0);
+            foreach (ref readonly var position in listed.Positions)
+            {
+                this.forming.Add(at.Lift(position));
+            }
+        }
+
         this.WalkOwn(type, at, own);
         for (var i = 0; i < parts; i++)
         {
@@ -668,7 +688,6 @@ public sealed partial class Binding
                 Exclusive = position.Exclusive || at == OriginVariance.Invariant,
                 Layers = Under(this.Layers, position.Layers),
                 ExclusiveLayers = Math.Min(this.ExclusiveLayers + position.ExclusiveLayers, 2),
-                Repeated = false,
             };
         }
     }
@@ -735,13 +754,13 @@ public sealed partial class Binding
             this.unstated.Clear();
             for (var i = 0; i < row.Count; i++)
             {
-                this.Enter(row.Positions[i] with { Repeated = false }, i);
+                this.Enter(row.Positions[i], i);
             }
         }
 
         internal void Add(in OriginPlace position)
         {
-            if (position.Joins && this.stated.TryGetValue(position, out var at))
+            if (position.Joins && this.stated.TryGetValue(position with { Repeated = false }, out var at))
             {
                 this.List[at] = position with { Repeated = true };
                 this.Row.Joined = true;
@@ -754,13 +773,13 @@ public sealed partial class Binding
             this.List.Add(position);
         }
 
-        internal int Find(in OriginPlace position, int before) => position.Joins ? this.stated[position] : this.unstated[before];
+        internal int Find(in OriginPlace position, int before) => position.Joins ? this.stated[position with { Repeated = false }] : this.unstated[before];
 
         private void Enter(in OriginPlace position, int at)
         {
             if (position.Joins)
             {
-                this.stated.Add(position, at);
+                this.stated.Add(position with { Repeated = false }, at);
             }
             else
             {
