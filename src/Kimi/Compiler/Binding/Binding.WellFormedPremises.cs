@@ -312,7 +312,7 @@ public sealed partial class Binding
         private readonly BoundType? PatternPart(BoundType? pattern, BoundType type, ref BoundType? projection, out bool slot)
         {
             while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
-                this.pairs.Slot(pattern!.Symbol, out var column, out _) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
+                this.pairs.Slot(pattern!.Symbol, out var column) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
                 if (whole.Semantics != SemanticsKind.Owner || this.binding.IsAbstractBinding(whole))
                 {

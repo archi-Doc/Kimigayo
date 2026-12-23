@@ -116,9 +116,10 @@ public sealed partial class Binding
     // use of a definition whose own choice of the paths is not known yet, which owes each path's. Comparison: the Callable comparison that it is read in,
     // whose scope is then Scope and numbers its Semantics cases, and whose premises are the use's too (SPEC 15.3.7); default outside one. Verified: the path
     // being verified, no evidence for itself at any Origins or Types (SPEC 8.3.3). Late: a use in a body after the publication, whose Constraint may still
-    // be proven where a region of the body closes: it owes what an open path leaves (AddEvidenceRows).
+    // be proven where a region of the body closes: it owes what an open path leaves (AddEvidenceRows). Stated: what it owes is a row that a Type only
+    // states (BindingObligation.Stated), also where it is held for the publication.
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false);
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false);
 
     // What evidence may rest on: the column of the declared `Path`, that of the formation of the Type `Formed`, the atom being walked at `Depth`, or
     // (Undecided) which of several open paths a late use has.
@@ -968,7 +969,7 @@ public sealed partial class Binding
     // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence.
     private ClauseCursor GivenClauses(BoundType type, Koto use, in CallableInstance comparison) => ClausesOf(type) with { Evidence = this.GivenEvidence(type, use, comparison) };
 
-    private ClauseCursor OwedClauses(BoundType type, Koto use) => (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, use, default) };
+    private ClauseCursor OwedClauses(BoundType type, Koto use, bool stated) => (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, use, default, stated: stated) };
 
     // SPEC 15.6.1, 15.3.5, 8.6.1 (DECISIONS R7-M460; PLAN G2242): those that a well-formed `type` gives at `use` once the pass publishes them, so that
     // no publication rests on another's order (15.6.1, "Conditions of a conformance path"). What it asks of a path (Unavailable) judges
@@ -1048,7 +1049,7 @@ public sealed partial class Binding
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
     // clause, which the publication reads (PublishEvidence). Before the publication they are held for it; `every`: a definition's part, whose choice of the paths
     // is published there too (StateEvidence), so the early use owes each path's. A row that the premises there prove in its own cases is none (HoldsInItsCases).
-    private List<OriginRelation>? OwedEvidence(BoundType type, Koto use, in CallableInstance comparison, bool every = false)
+    private List<OriginRelation>? OwedEvidence(BoundType type, Koto use, in CallableInstance comparison, bool every = false, bool stated = false)
     {
         if (this.publishesConditions == false || !this.UsesEvidence(type) || AssumesFormation(use))
         {
@@ -1059,7 +1060,7 @@ public sealed partial class Binding
         {
             if (FormationOwner(use) is null && !(use is IsKoto clause && ConformingDeclaration(clause) is not null))
             {
-                this.HoldEvidence(null, type, new(this.RelationScope(use, comparison)!, use, comparison, Every: every));
+                this.HoldEvidence(null, type, new(this.RelationScope(use, comparison)!, use, comparison, Every: every, Stated: stated));
             }
 
             return null;
@@ -1176,7 +1177,7 @@ public sealed partial class Binding
         }
         else if (formed is not null)
         {
-            this.FormEvidence(this.OwedEvidence(formed, at.Use, at.Comparison, at.Every) ?? [], at.Use);
+            this.FormEvidence(this.OwedEvidence(formed, at.Use, at.Comparison, at.Every) ?? [], at.Use, at.Stated);
         }
         else
         {
@@ -1203,7 +1204,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), Late: this.formingBody.IsBody)), use);
+        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), Late: this.formingBody.IsBody)), use, stated: false);
     }
 
     // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose open paths leave different ones is kept for
@@ -1250,11 +1251,11 @@ public sealed partial class Binding
         }
     }
 
-    private void FormEvidence(List<OriginRelation> rows, Koto use)
+    private void FormEvidence(List<OriginRelation> rows, Koto use, bool stated)
     {
         foreach (var row in rows)
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders, OnOpenPath = row.OnOpenPath });
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders, OnOpenPath = row.OnOpenPath, Stated = stated });
         }
     }
 

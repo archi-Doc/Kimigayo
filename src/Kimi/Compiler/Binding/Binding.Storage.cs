@@ -671,9 +671,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
-    // argument, a pair's outer Origin `o` (a negative slot) its Type argument's when they are given (SPEC 8.1.1, 8.1.2), an input, a
-    // reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom is substituted is this image's existence, never what
-    // the image names: in the binder's own body an image is often one of the binder's own atoms (PLAN G458).
+    // argument, a pair's outer Origin `o` (a negative slot), the binder's or a container's of it (SPEC 6.1.3), its Type argument's when
+    // they are given (SPEC 8.1.1, 8.1.2), an input, a reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom
+    // is substituted is this image's existence, never what the image names: in the binder's own body an image is often one of the binder's
+    // own atoms (PLAN G458).
     private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types)
     {
         if (images.Argument(origin) is { } valueArgument)
@@ -691,17 +692,15 @@ public sealed partial class Binding
             return reserved;
         }
 
-        if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder))
+        if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder) &&
+            (uint)origin.Slot < (uint)arguments.Length && arguments[origin.Slot] is { } argument)
         {
-            if ((uint)origin.Slot < (uint)arguments.Length && arguments[origin.Slot] is { } argument)
-            {
-                return argument;
-            }
+            return argument;
+        }
 
-            if (origin.Slot < 0 && this.PairOuterImage(origin, binder, types) is { } image)
-            {
-                return image;
-            }
+        if (origin.Slot < 0 && this.PairOuterImage(origin, binder, types) is { } image)
+        {
+            return image;
         }
 
         if (origin.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)

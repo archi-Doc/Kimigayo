@@ -194,39 +194,27 @@ public sealed partial class Binding
             => pair is { Kind: BoundTypeKind.Parameter, Symbol: { } symbol } && FrameSlot(this.SlotOwner, symbol) is >= 0 and var slot &&
                 slot < this.Selectors.Length ? this.Selectors[slot] : null;
 
-        // The slot owner's column index of a slot and the binder owning that column: its own (ContainerSlot; the slot owner), else, only
-        // where it owns none, its chain's (ChainSlot; the slot's declaration).
-        internal int ColumnSlot(BindingSymbol parameter, out Koto owner)
-        {
-            owner = this.SlotOwner;
-            if (ContainerSlot(this.SlotOwner, parameter) is var own and >= 0)
-            {
-                return own;
-            }
-
-            owner = parameter.Scope.Owner;
-            return this.ChainSlot(parameter, this.Types.Length);
-        }
+        // The slot owner's column index of a slot: its own (ContainerSlot), else, only where it owns none, its chain's (ChainSlot).
+        internal int ColumnSlot(BindingSymbol parameter)
+            => ContainerSlot(this.SlotOwner, parameter) is var own and >= 0 ? own : this.ChainSlot(parameter, this.Types.Length);
 
         // R7-M153: a slot's column in the slot owner's chain, picked only below the column's length `columns`; -1 for none.
         internal int ChainSlot(BindingSymbol parameter, int columns) => this.Chain.Index(parameter) is var at && (uint)at < (uint)columns ? at : -1;
 
-        // The slot a Type's symbol names, the column binding it and the binder owning that column: the slot owner's own or chain column
-        // (ColumnSlot), else the declaring occurrence's (the one pass over both binders), which a pair's `o` reads too (PairOuterImage;
-        // R7-M153). A constructor's slots are its structure's: a column without them (a plan keeps the callee's own) leaves them to the
-        // declaring occurrence. -1 for no symbol and for a symbol neither binder owns.
-        internal int Slot(BindingSymbol? parameter, out ReadOnlySpan<BoundType?> column, out Koto owner)
+        // The slot a Type's symbol names and the column binding it: the slot owner's own or chain column (ColumnSlot), else the declaring
+        // occurrence's (the one pass over both binders), which a pair's `o` reads too (PairOuterImage; R7-M153). A constructor's slots are
+        // its structure's: a column without them (a plan keeps the callee's own) leaves them to the declaring occurrence. -1 for no symbol
+        // and for a symbol neither binder owns.
+        internal int Slot(BindingSymbol? parameter, out ReadOnlySpan<BoundType?> column)
         {
             column = this.Types;
-            owner = this.SlotOwner;
-            var slot = parameter is null ? -1 : this.ColumnSlot(parameter, out owner);
+            var slot = parameter is null ? -1 : this.ColumnSlot(parameter);
             if (parameter is null || this.OwnsSlot(slot) || this.declaring is null || ContainerSlot(this.declaring.Symbol!.Declaration, parameter) is not (>= 0 and var outer))
             {
                 return slot;
             }
 
             column = (BoundType[])this.declaring.Components;
-            owner = this.declaring.Symbol!.Declaration;
             return outer;
         }
     }

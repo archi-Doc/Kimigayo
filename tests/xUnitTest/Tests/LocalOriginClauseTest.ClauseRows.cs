@@ -95,6 +95,18 @@ public partial class LocalOriginClauseTest
         Assert.Empty(ClauseRecords(lines.Replace("#", "outlives", StringComparison.Ordinal)));
     }
 
+    // SPEC 15.3.6, 15.2.3, 15.6.5 (M's 12-21 14:17 ruling on RS-7f c2): a clause over a `let` region with a value per Semantics case reads its
+    // value in each case (StaticEnd, EveryCaseMeet): y.s is p, or (p and a) where s is ref, and each outlives `static`, so z.s does by its
+    // clause and m is Owned (se-all-v); where a case's value does not, it is not (se-all-i: a where s is ref). With two binders every case is
+    // read, the middle ones included (se-mid: c where t is ref). Labels: `artifacts/units/rs-7/c1b-design/labels.md`, `rs-7/c2/land/labels.tsv`.
+    [Theory]
+    [InlineData("se-all-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T>(d: D during p, w: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    origin a outlives static\n    let b: (D{y}, Option<s/i32 during y.s>) = (d@move, .Some(w))\n    let g: Option<D{z}> = .None\n        origin z.s outlives y.s\n    let m: Option<ref/i32 during z.s> = .None\n    need(m@move)\n    return 0\n", "")]
+    [InlineData("se-all-i", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T>(d: D during p, w: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    let b: (D{y}, Option<s/i32 during y.s>) = (d@move, .Some(w))\n    let g: Option<D{z}> = .None\n        origin z.s outlives y.s\n    let m: Option<ref/i32 during z.s> = .None\n    need(m@move)\n    return 0\n", "UnprovenConstraint_Kd: need(m@move)")]
+    [InlineData("se-mid-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(d: D during p, w: s/i32 during a, x: t/i32 during c) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives static\n    origin a outlives static\n    origin c outlives static\n    let b: (D{y}, Option<s/i32 during y.s>, Option<t/i32 during y.s>) = (d@move, .Some(w), .Some(x))\n    let g: Option<D{z}> = .None\n        origin z.s outlives y.s\n    let m: Option<ref/i32 during z.s> = .None\n    need(m@move)\n    return 0\n", "")]
+    [InlineData("se-mid-i", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(d: D during p, w: s/i32 during a, x: t/i32 during c) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives static\n    origin a outlives static\n    let b: (D{y}, Option<s/i32 during y.s>, Option<t/i32 during y.s>) = (d@move, .Some(w), .Some(x))\n    let g: Option<D{z}> = .None\n        origin z.s outlives y.s\n    let m: Option<ref/i32 during z.s> = .None\n    need(m@move)\n    return 0\n", "UnprovenConstraint_Kd: need(m@move)")]
+    public void AClauseOverALetRegionWithAValuePerCaseReadsEachCase(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // An operand that is no slot of the local stays the clause's own question: `y` is not proven `static`, and the slot beside it is fixed.
     [Theory]
     [InlineData("(r.s and y) outlives static")]
