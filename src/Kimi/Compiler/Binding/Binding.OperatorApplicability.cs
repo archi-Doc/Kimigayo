@@ -132,14 +132,7 @@ public sealed partial class Binding
         }
 
         var expected = left;
-        if (Parser.IsComparison(kind))
-        {
-            if (expected.CarriesAnyOrigin && !IsUnfittedLiteral(pair.Right))
-            {
-                expected = null;
-            }
-        }
-        else if (left.IsPointer && kind is KotoKind.Plus or KotoKind.Minus)
+        if (left.IsPointer && kind is KotoKind.Plus or KotoKind.Minus)
         {
             expected = BoundType.ISize;
         }
@@ -162,7 +155,7 @@ public sealed partial class Binding
     {
         var kind = OperatorKind(binary);
         var arithmetic = kind is KotoKind.Asterisk or >= KotoKind.Slash and <= KotoKind.Minus;
-        if (ReferenceEquals(right, BoundType.Never) || !IsUnfittedLiteral(binary.Left) ||
+        if (ReferenceEquals(right, BoundType.Never) || !this.Deferred(binary.Left) ||
             kind is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan)
         {
             return default;

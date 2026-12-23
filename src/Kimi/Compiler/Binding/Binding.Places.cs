@@ -27,7 +27,8 @@ namespace Kimi.Compiler;
 //   FormPlaces, whose Standing its whole's root judges, or a decider where one judges the join's places: AtClassifiedPosition); a
 //   position's kind (PositionKind) and FormPlaces (PositionType); the evidence walk's places at a call (AddPartsAt: Positions'
 //   AddEvidencePlace; SPEC 10.5.1 ¶2, PLAN G1841).
-// - Prohibitions: no fit, materialization, relation, record or binding here.
+// - Prohibitions: no materialization, relation, record or binding here, and no fit but the query that chooses among its sources' own
+//   Types (OneSourceType).
 public sealed partial class Binding
 {
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
@@ -209,6 +210,7 @@ public sealed partial class Binding
     private BoundType? FormPlaces(
         int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
+        var own = this.ownTypeParts.Count;
         for (var i = start; i < end;)
         {
             if (this.PartFailed(this.positionParts[i]))
@@ -265,7 +267,7 @@ public sealed partial class Binding
                         children[i] = part!;
                     }
 
-                    return formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null;
+                    return this.OneSourceType(start, formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null, own);
                 }
                 finally
                 {
@@ -276,13 +278,74 @@ public sealed partial class Binding
 
         common = this.DefaultsType(start, end, scope, site, out var conflicts);
         conflict |= conflicts ? PartsConflict.Defaults : PartsConflict.None;
-        return common;
+        return this.OneSourceType(start, common, own);
+    }
+
+    // SPEC 14.9.2 step 3: the Type of a place without a typed part: the one its literals give (`formed`), where every other part checks
+    // there; else the one Type that a call there has alone (KindRecord.Alone) and at which every other part checks. Where more are, they
+    // are reference layers over one read Type, which meet as in step 2, or no one Type is: null is returned and their calls take their own
+    // Types (ownTypeParts from `own` on, TakeOwnTypes), which step 2 judges. A Type that names an Origin is returned as a structure and its
+    // calls are gathered so too, since only their own binding gives the Origin. Where no such Type is, `formed` stands and the misfit is
+    // its part's record. No part is queried where the calls' own Types are `formed`.
+    private BoundType? OneSourceType(int start, BoundType? formed, int own)
+    {
+        var agree = formed is not null;
+        for (var i = start; agree && i < this.positionParts.Count; i++)
+        {
+            var part = this.positionParts[i];
+            agree = this.RecordedPart(part.Node!).Alone is { } alone ? this.SameStructuralPart(alone, formed!) : !this.AwaitsCall(part);
+        }
+
+        if (agree || (formed is not null && this.ChecksAt(start, formed)))
+        {
+            return formed;
+        }
+
+        BoundType? one = null, other = null, tried = null;
+        for (var i = start; other is null && i < this.positionParts.Count; i++)
+        {
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && !this.SameAlone(alone, one) && !this.SameAlone(alone, tried))
+            {
+                var checks = this.ChecksAt(start, alone);
+                (one, other, tried) = !checks ? (one, null, alone) : one is null ? (alone, null, tried) : (one, alone, tried);
+            }
+        }
+
+        if (one is null)
+        {
+            return formed;
+        }
+
+        this.CloseOwnTypes(own);
+        for (var i = start; (other is not null || one.CarriesAnyOrigin) && i < this.positionParts.Count; i++)
+        {
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (this.SameAlone(alone, one) || this.SameAlone(alone, other)))
+            {
+                this.ownTypeParts.Add(this.positionParts[i].Node!);
+            }
+        }
+
+        return other is null ? one : null;
+    }
+
+    private bool SameAlone(BoundType alone, BoundType? type) => type is not null && this.SameStructuralPart(alone, type);
+
+    // SPEC 14.9.2 step 3, 10.2.1: the Type the parts of the open place from `start` on take with no Type from outside it (FormPlaces); null
+    // where they conflict, one failed or only binding them tells. Binds nothing.
+    private BoundType? PlaceAlone(int start, BindingScope scope, QuerySite site)
+    {
+        var (own, conflict, failure) = (this.ownTypeParts.Count, PartsConflict.None, ComparisonFailureKind.None);
+        Koto? cause = null;
+        var type = this.FormPlaces(start, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+        this.CloseOwnTypes(own);
+        return conflict == PartsConflict.None && failure == ComparisonFailureKind.None ? type : null;
     }
 
     // SPEC 14.9.2 step 3, 4.3.1 Places, 10.2, 10.5.1 (R7-M221; the owner's O-408 (a); the owner's O-679 (B)): the common Type of the own
     // Types of [start, end): its literals' defaults (at every place, a whole's included, they apply first and reach a nested call
     // checkable against them: SPEC 4.3.1 bullet 3, 14.9.2 step 3); with none, those of its waiting parts of the first row of
-    // JoinOwnTypeRows that holds one (its nested calls, else its anonymous functions), which only binding them alone gives, so the walk
+    // JoinOwnTypeRows that holds one (its nested calls typed by their literals' defaults, else its nested calls, else its anonymous
+    // functions), which only binding them alone gives, so the walk
     // gathers them (ownTypeParts) and forms none now, their root taking them (TakeOwnTypes). Never with no part; `conflicts` tells
     // whether the defaults conflict. A literal without a default (`null`), an empty literal, a waiting Case and a reference that needs S
     // have none: step 3 checks them.
@@ -306,7 +369,7 @@ public sealed partial class Binding
             {
                 for (var i = start; i < end; i++)
                 {
-                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                    if (this.AwaitsCall(this.positionParts[i]) && this.TakesOwnType(this.positionParts[i].Node!, JoinOwnTypeRows[row]))
                     {
                         this.ownTypeParts.Add(this.positionParts[i].Node!);
                     }
