@@ -84,6 +84,13 @@ public sealed partial class Binding
             this.JudgeCallFit(call, selected, solution.Signature, operations, argumentCount, i);
         }
 
+        // SPEC 15.8.2: whether the callee may store what it is handed (MayStore), by the parameters that this call instantiates; a constructor's result holds it.
+        var stores = selected.IsConstructor || solution.Signature.Result is not { StoresOrigin: false };
+        for (var i = 0; !stores && i < operations.Length + defaults.Length; i++)
+        {
+            stores = (i < operations.Length ? operations[i].ParameterType : defaults[i - operations.Length].ParameterType) is { } input && this.HoldsPlace(input);
+        }
+
         for (var i = 0; i < operations.Length; i++)
         {
             var childStart = 0;
@@ -99,6 +106,10 @@ public sealed partial class Binding
                 // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
                 var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
                 this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, solved);
+                if (stores)
+                {
+                    this.SupplyInput(pattern!, solution.Pairs, parameter, at);
+                }
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
