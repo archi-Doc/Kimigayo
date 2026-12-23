@@ -661,6 +661,18 @@ public sealed partial class Binding
 
                 this.FormBodyRelation(WellFormedRow(premise, at));
             }
+
+            if (actual is null)
+            {
+                return;
+            }
+
+            // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: the callee's body assumes its parameter's premises also where the argument's own Type
+            // proves them, so that no row asks them, and may store by them.
+            foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, null, WellFormedSubject.Input, null, at, default))
+            {
+                this.RecordContractSupply(this.Stamped(WellFormedRow(premise, at)));
+            }
         }
     }
 

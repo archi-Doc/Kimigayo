@@ -81,12 +81,18 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a nested body calls may store z in y at t.s, a region of that body, by a clause of its own or by what
     // it assumes of an input's Type, so b is a source of t.s, unlike where a Type or a local's clause only states the relation (the rows stated-inner and
-    // stated-clause; BindingObligation.Stated). Taken as only stated, b came out during o alone, and safe code read a freed value (O0 and O2; PLAN G3045).
+    // stated-clause; BindingObligation.Stated), also where the argument's own Type proves the premise, so that the call forms no row of it (proven;
+    // RecordContractSupply; PLAN G3093). Taken as only stated, or not at all, b came out during o alone, and safe code read a freed value (O0 and O2; PLAN G3045).
     [Theory]
     [InlineData("clause", "hand(z, y@uniq)")]
     [InlineData("method", "M.init(o).put(z, y@uniq)")]
     [InlineData("function-value", "h(z, y@uniq)")]
     [InlineData("assumed", "take(z, y@uniq, .None)")]
+    [InlineData("proven", "take(z, y@uniq, g)")]
+    [InlineData("proven-by-a-written-type", "take(z, y@uniq, Option<ref/(ref/i32 during b) during t.s>.None)")]
+    [InlineData("proven-function-value", "h3(z, y@uniq, g)")]
+    [InlineData("proven-callback", "via(take, z, y@uniq, g)")]
+    [InlineData("proven-method", "M.init(o).hold(z, y@uniq, g)")]
     public void WhatACalleeMayStoreByItsContractIsSupplied(string form, string call)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
@@ -97,9 +103,12 @@ public partial class ClosureResultOriginTest
                 "func take(x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x\n" +
                 "struct M {m}\n    public let g: ref/i32 during m\n    public init(g: ref/i32 during m) => self.g = g\n" +
                 "    public func put(self: ref/Self, x: ref/i32 during p, s: uniq/(ref/i32 during q))\n        origin p outlives q\n        s@follow = x\n" +
+                "    public func hold(self: ref/Self, x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x\n" +
+                "func via(f: (ref/i32 during p, uniq/(ref/i32 during q), Option<ref/(ref/i32 during p) during q>) -> (), x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => f(x, s, w)\n" +
                 $"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n        var cc: Option<C{{c}}> = .None\n" +
                 "        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
-                "        let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n            var tt: Option<C{t}> = .None\n            let h = hand\n            var y: ref/i32 during t.s = o\n" +
+                "        let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n            var tt: Option<C{t}> = .None\n            let h = hand\n            let h3 = take\n            var y: ref/i32 during t.s = o\n" +
+                "            let g: Option<ref/(ref/i32 during b) during t.s> = .None\n" +
                 $"            {call}\n            return y\n        return w(b)\n    return f@move()\npublic func main() => ()\n";
     }
 

@@ -510,7 +510,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
 
     // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
     // where the body writes or infers it, or a local's own clause. Any other row may be what a value or a callee supplies "by its contract": a callee's
-    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). Not in its key.
+    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). In its key, so that a stated row never stands for a supply.
     internal bool Stated { get; init; }
 }
 
