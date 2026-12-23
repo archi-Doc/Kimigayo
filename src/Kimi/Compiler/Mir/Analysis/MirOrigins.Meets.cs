@@ -92,7 +92,7 @@ internal sealed partial class MirOrigins
                 (meet ? this.ClassKind(read, this.formedClass) == OriginAtomKind.Fixed || !this.OperandOf(edge.Head, read, edge.Site)
                     : types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read))
             {
-                this.Related(edge.Tail, read, edge.Site, edge.Row);
+                this.Related(edge with { Head = read });
             }
         }
 
@@ -143,7 +143,7 @@ internal sealed partial class MirOrigins
                 var edge = this.classEdges[this.lawIn[j]];
                 for (var b = this.OperandEdge(edge) ? -1 : this.boundFirst[m]; b >= 0; b = this.boundNext[b])
                 {
-                    this.Related(edge.Tail, this.boundNodes[b], edge.Site, edge.Row);
+                    this.Related(edge with { Head = this.boundNodes[b] });
                 }
             }
         }

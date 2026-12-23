@@ -33,7 +33,8 @@ internal sealed partial class MirBorrows
     /// <param name="program">The program, whose drop table it reads and whose problems it adds to.</param>
     /// <param name="body">The body.</param>
     /// <param name="view">The selected view.</param>
-    internal void Run(MirProgram program, MirBody body, long view)
+    /// <param name="origins">The Origin stratum that judged the body and recorded its problems.</param>
+    internal void Run(MirProgram program, MirBody body, long view, MirOrigins origins)
     {
         if (view > 0 && !moves.ViewDependent)
         {
@@ -41,7 +42,8 @@ internal sealed partial class MirBorrows
         }
 
         var all = MirCases.Every(body);
-        (this.program, this.body, this.view, this.views) = (program, body, view, moves.ViewDependent ? 1UL << (int)view : all);
+        (this.program, this.body, this.origins) = (program, body, origins);
+        (this.view, this.views) = (view, moves.ViewDependent ? 1UL << (int)view : all);
         this.sets.Clear();
         this.Inputs();
         this.loanBase = this.Loose + (this.carried > 0 ? 1 : 0);
