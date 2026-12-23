@@ -937,7 +937,7 @@ public sealed partial class Binding
             }
 
             // A case that meets one binder more starts the cases again, each answer kept.
-            var met = this.reachExists.Binders.Less(from);
+            var met = from.Beside(this.reachExists.Binders);
             met = met.IsNone ? met : met & (every ??= this.VaryingBinders(Definition(region.Binder!)) ?? BorrowPattern.None);
             (step, within) = ((met == within ? step : BorrowPattern.None).Next(met), met);
         }

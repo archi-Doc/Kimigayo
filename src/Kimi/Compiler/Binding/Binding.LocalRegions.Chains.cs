@@ -227,7 +227,7 @@ public sealed partial class Binding
     {
         var (mask, borrows) = (this.EveryBorrow(member.Binder!), cases.Fixed);
         var k = borrows & mask;
-        var u = this.RequestBinders(member, cases.Free);
+        var u = borrows.Beside(this.RequestBinders(member, cases.Free));
         var least = this.StrongestEnd(member, body, k);
         if (least.End is null)
         {
@@ -448,8 +448,8 @@ public sealed partial class Binding
     {
         var (start, mask) = (into.Count, this.EveryBorrow(region.Binder!));
         this.StrongestEnd(region, body, borrows & mask, into);
-        var turns = this.outlivesVariables[variable].Uppers ? this.RegionBinders(region).Less(borrows) : BorrowPattern.None;
-        for (var step = BorrowPattern.None; turns.Less(step) is { IsNone: false } s && into.Count != start; step = step.Next(turns))
+        var turns = this.outlivesVariables[variable].Uppers ? borrows.Beside(this.RegionBinders(region)) : BorrowPattern.None;
+        for (var s = BorrowPattern.None.Before(turns); !s.IsNone && into.Count != start; s = s.Before(turns))
         {
             var (at, set) = ((borrows | s) & mask, this.CaseSet(region, variable, body, borrows | s));
             if (!this.CaseLowers(set, variable, body))

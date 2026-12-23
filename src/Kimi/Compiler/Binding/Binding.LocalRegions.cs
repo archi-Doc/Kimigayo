@@ -804,7 +804,7 @@ public sealed partial class Binding
         // Temporary, removed by PLAN G2769 with the contravariant join (WithStanding).
         bool PublishedAbove(BoundOrigin part, BorrowPattern borrows, BoundOrigin value)
         {
-            var above = this.EveryBorrow(part.Binder!).Less(borrows);
+            var above = borrows.Beside(this.EveryBorrow(part.Binder!));
             if (!above.WithinCaseBound)
             {
                 return true; // the definition failed CheckCaseBound
@@ -979,7 +979,7 @@ public sealed partial class Binding
             return true;
         }
 
-        var (bits, s) = (exact & cases.Free, BorrowPattern.None);
+        var (bits, s) = (cases.Fixed.Beside(exact & cases.Free), BorrowPattern.None);
         do
         {
             if (!ReferenceEquals(this.PublishedValue(row, cases.Fixed | s), at))
@@ -1335,16 +1335,17 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-2): whether `origin`, read through `body`'s published rows as `read` in the case `least` (RegionValueIn),
-    // reads that one Origin in every case from `least` up within `free`: at `least | free`, and at each case between them on the bits the rows'
+    // reads that one Origin in every case from `least` up within `free`: at the last of them, and at each case between them on the bits the rows'
     // entries differ by (EntryConditions), so a middle case of an exact row is asked as well as its top.
     private bool ReadsOneAbove(BoundOrigin origin, Koto? body, BoundOrigin read, BorrowPattern least, BorrowPattern free)
     {
-        if (!ReferenceEquals(read, this.RegionValueIn(origin, body, least | free)))
+        free = least.Beside(free);
+        var bits = this.EntryConditions(origin, body) & free;
+        if (!bits.WithinCaseBound || !ReferenceEquals(read, this.RegionValueIn(origin, body, least | BorrowPattern.None.Before(free))))
         {
-            return false;
+            return false; // a Condition without a number (PairBinder.Bit All) is present in no case
         }
 
-        var bits = (this.EntryConditions(origin, body) & free).Less(least);
         for (var s = BorrowPattern.None.Next(bits); !s.IsNone; s = s.Next(bits))
         {
             if (!ReferenceEquals(read, this.RegionValueIn(origin, body, least | s)))
@@ -2396,7 +2397,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6 ("each case keeps its own bounds"): in each case without such an entry, `region`'s own value there is `value`.
-        var u = left | (left.IsNone ? left : this.RequestBinders(region, cases.Free));
+        var u = cases.Fixed.Beside(left | (left.IsNone ? left : this.RequestBinders(region, cases.Free)));
         for (var s = BorrowPattern.None.Next(u); one && !s.IsNone; s = s.Next(u))
         {
             if ((s & left).IsNone)
@@ -3007,7 +3008,7 @@ public sealed partial class Binding
     private bool OwnCases(BoundOrigin region, int variable, Koto? body, BorrowPattern borrows, List<RegionEntry> into, int start)
     {
         var (end, valued) = (into.Count, this.StandsAt(CollectionsMarshal.AsSpan(into)[start..], body, borrows));
-        var leaving = (this.outlivesVariables[variable].Absent | Leaving(CollectionsMarshal.AsSpan(into)[start..])).Less(borrows);
+        var leaving = borrows.Beside(this.outlivesVariables[variable].Absent | Leaving(CollectionsMarshal.AsSpan(into)[start..]));
         for (var s = BorrowPattern.None.Next(leaving); !s.IsNone; s = s.Next(leaving))
         {
             var lowers = this.CaseLowers(this.CaseSet(region, variable, body, borrows | s), variable, body);
@@ -3038,7 +3039,7 @@ public sealed partial class Binding
     // each choice of the binders by which one leaves, as no other binder takes one away.
     private bool StandInEach(ReadOnlySpan<RegionEntry> entries, Koto? body, BorrowPattern borrows)
     {
-        var (leaving, b, stands) = (Leaving(entries).Less(borrows), BorrowPattern.None, true);
+        var (leaving, b, stands) = (borrows.Beside(Leaving(entries)), BorrowPattern.None, true);
         do
         {
             stands = this.StandsAt(entries, body, borrows | b);
@@ -3108,7 +3109,7 @@ public sealed partial class Binding
     private void UpperEntries(BoundOrigin member, int variable, Koto? body, BorrowPattern borrows, List<RegionEntry> into)
     {
         var (work, sets, at, slice) = (this.caseWork, this.caseSets.Count, this.tableAt, BorrowPattern.None);
-        var leaving = this.outlivesVariables[variable].Absent.Less(borrows);
+        var leaving = borrows.Beside(this.outlivesVariables[variable].Absent);
         do
         {
             work.Add(new(member, slice) { Absent = leaving.Less(slice) });
@@ -3925,14 +3926,14 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.5, 8.15.2 (plan-r9 §5.3: a request over the cases above its least one; the owner's O-758, case interpretation): over
-    // the cases k | s for each non-empty s within u, k | u first, then descending (u less each step of Next ascending), stopping at the first
+    // the cases k | s for each non-empty s within u, k | u first, then descending (BorrowPattern.Before), stopping at the first
     // case with no candidate: whether every case has one (All), and whether the request's ceiling, read in that case (LeastIn), outlives each
     // case's candidate there too (Exact). The walk's request loop (ChainCandidate), which reads each case's candidate and compares two of them
     // through `cases`.
     private (bool All, bool Exact, bool Least) RequestEnds(BorrowPattern k, BorrowPattern u, ref ChainCases cases)
     {
         var (exact, least) = (true, true);
-        for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
+        for (var s = BorrowPattern.None.Before(u); !s.IsNone; s = s.Before(u))
         {
             var end = cases.End(s);
             if (end.End is null)

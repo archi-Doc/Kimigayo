@@ -108,22 +108,24 @@ public sealed partial class Binding
         }
 
         var (values, start, binders, k) = (this.regionPairValues, this.regionPairValues.Count, this.Table.Binders(origin), BorrowPattern.None);
+        if (!binders.WithinCaseBound)
+        {
+            return; // the definition failed CheckCaseBound
+        }
+
         do
         {
             values.Add(this.RegionPairValue(origin, row, k));
         }
         while (!(k = k.Next(binders)).IsNone);
 
-        var (every, bit, at) = (BorrowPattern.None, binders, 0);
-        for (; !bit.IsNone; bit = bit.Less(bit.Lowest), at++)
+        var every = BorrowPattern.None;
+        for (var bit = binders; !bit.IsNone; bit = bit.Less(bit.Lowest))
         {
-            for (var i = 0; i < values.Count - start; i++)
+            for (var i = start; i < values.Count; i++, k = k.Next(binders))
             {
-                if ((i & (1 << at)) == 0 && !ReferenceEquals(values[start + i], values[start + (i | (1 << at))]))
-                {
-                    every |= bit.Lowest;
-                    break;
-                }
+                var with = k | bit.Lowest;
+                every |= with.IsCase && !ReferenceEquals(values[i], values[start + CaseIndex(with, binders)]) ? bit.Lowest : BorrowPattern.None;
             }
         }
 
@@ -148,13 +150,13 @@ public sealed partial class Binding
     internal BoundOrigin RegionPairValue(BoundOrigin origin, LocalRegion row, BorrowPattern k)
         => this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(origin, row.Body, k)));
 
-    // k's place in the enumeration of `mask`'s subsets (BorrowPattern.Next's order): its bits of `mask`, packed.
+    // The place of the case `k` in the enumeration of `mask`'s cases (BorrowPattern.Next's order).
     private static int CaseIndex(BorrowPattern k, BorrowPattern mask)
     {
-        var (index, at) = (0, 0);
-        for (var bit = mask; !bit.IsNone; bit = bit.Less(bit.Lowest), at++)
+        var index = 0;
+        for (var before = BorrowPattern.None; before != k; before = before.Next(mask))
         {
-            index |= bit.Lowest.PresentIn(k) ? 1 << at : 0;
+            index++;
         }
 
         return index;
@@ -1035,8 +1037,7 @@ public sealed partial class Binding
     }
 
     // Whether a premise that needs the binders of `fixedBinders` to be `owner` (PairBinder.NotOwner) holds in some Semantics case of the environment's scope (SPEC 8.15.2),
-    // with the numbers that tell its cases apart there: one of a Semantics that the binder does not admit in the scope is absent in every case, and a binder's two
-    // stand together in none, which the closure is told (Exclude).
+    // with the numbers that tell its cases apart there: one of a Semantics that the binder does not admit in the scope is absent in every case.
     private bool HoldsInScope(OriginPremiseEnvironment environment, ref BorrowPattern fixedBinders)
     {
         var (binders, holds) = (this.RentBinders(), true);
@@ -1048,7 +1049,6 @@ public sealed partial class Binding
                 var needed = binder.NotOwner(binder.Admitted);
                 fixedBinders = fixedBinders.Less(binder.Numbers.Less(needed));
                 holds &= binder.Admitted.Contains(SemanticsKind.Owner);
-                environment.Closure.Exclude(needed);
             }
         }
 

@@ -220,9 +220,34 @@ public class OriginPremiseClosureTest
         Assert.Equal(closes, closure.LastWork.Closes);
     }
 
-    // SPEC 8.15.2, 23.1.1 (PLAN G2957): a binder's two numbers stand together in no case (Exclude), so a split of n binders with both and `links` with one has 3^n * 2^links
+    // SPEC 8.15.2: a walk over the cases of some numbers (BorrowPattern.Next, and Before the other way) meets each case once and no pattern with both numbers of a
+    // binder, from none to the last one, where each binder is a borrow if it can be; beside a case that fixes a binder it varies neither of its numbers.
+    [Fact]
+    public void AWalkOverCasesMeetsNoPairOfNumbers()
+    {
+        var (first, third) = (BorrowPattern.Of(0) | BorrowPattern.OtherOf(0), BorrowPattern.OtherOf(63));
+        var within = first | BorrowPattern.Of(1) | third;
+        var (up, down) = (new List<BorrowPattern> { BorrowPattern.None }, new List<BorrowPattern>());
+        for (var k = BorrowPattern.None.Next(within); !k.IsNone; k = k.Next(within))
+        {
+            up.Add(k);
+        }
+
+        for (var k = BorrowPattern.None.Before(within); !k.IsNone; k = k.Before(within))
+        {
+            down.Insert(0, k);
+        }
+
+        Assert.Equal(12, up.Distinct().Count());
+        Assert.Equal(up, down.Prepend(BorrowPattern.None));
+        Assert.All(up, x => Assert.True(x.IsCase && x.PresentIn(within)));
+        Assert.Equal(BorrowPattern.Of(0) | BorrowPattern.Of(1) | third, up[^1]);
+        Assert.Equal(BorrowPattern.Of(1) | third, BorrowPattern.OtherOf(0).Beside(within));
+    }
+
+    // SPEC 8.15.2, 23.1.1 (PLAN G2957): a binder's two numbers stand together in no case (BorrowPattern.IsCase), so a split of n binders with both and `links` with one has 3^n * 2^links
     // patterns: that is what the case bound counts and what is closed (54 of 128 for three and one, within it; 162 for four and one, beyond it, at one closure), and a pattern that is no case
-    // refuses nothing, the first one asked included.
+    // is not asked.
     [Theory]
     [InlineData(1, 1, true, 2, 7)] // Proven
     [InlineData(1, 1, false, 0, 5)] // Unproven
@@ -234,9 +259,8 @@ public class OriginPremiseClosureTest
         var (x, y) = (closure.Node(Atom("x"), out _), closure.Node(Atom("y"), out _));
         for (var i = 0; i < pairs; i++)
         {
-            var both = BorrowPattern.Of(links + i) | BorrowPattern.Of(63 - i);
+            var both = BorrowPattern.Of(links + i) | BorrowPattern.OtherOf(links + i);
             closure.AddEdge(x, y, OriginPremiseRule.Associated, Binding.CaseSet(BorrowPattern.None, both));
-            closure.Exclude(both);
         }
 
         for (var i = 0; i < links; i++)

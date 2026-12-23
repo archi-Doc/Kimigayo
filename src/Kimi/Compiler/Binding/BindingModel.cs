@@ -5,6 +5,7 @@
 // A symbol or pair binder has one meaning shared by all readers; vocabularies remain closed.
 // Must not embed MIR state or make downstream phases repeat Binding decisions.
 
+using System.Diagnostics;
 using System.Numerics;
 using Kimi.Compiler.Parsing;
 using Kimi.Compiler.Target;
@@ -118,9 +119,9 @@ internal enum CaptureAcquisition : byte
     ExclusiveSlotBorrow,
 }
 
-/// <summary>The pair binders in scope that are borrows in a Semantics case (SPEC 8.15.2, 8.1.2), by <see cref="PairBinder"/>'s one
-/// numbering (<see cref="PairBinder.Bit"/>: a binder's rank among those that mix in their declaring scopes). Read as a case: the Semantics cases with exactly these
-/// borrows, which have one region graph. Read as a Condition (SPEC 15.6.5; a bound's, a row's, a premise edge's): every case whose pattern
+/// <summary>The pair binders in scope that are borrows in a Semantics case (SPEC 8.15.2, 8.1.2), and those that are neither a borrow nor <c>owner</c>, by
+/// <see cref="PairBinder"/>'s one numbering (<see cref="PairBinder.Bit"/>, <see cref="PairBinder.Other"/>: a binder's rank among those that mix in their declaring
+/// scopes, one for both). Read as a case (<see cref="IsCase"/>): the Semantics cases with exactly these numbers, which have one region graph. Read as a Condition (SPEC 15.6.5; a bound's, a row's, a premise edge's): every case whose pattern
 /// contains it (<see cref="PresentIn"/>), so <see cref="None"/> is every case. A third reading has the same bits and another test: a set of
 /// binders each of which is its own weakest case (<c>Binding.PositionCases.Binders</c>), never passed to <see cref="PresentIn"/>; its test is
 /// "some binder a borrow", <c>!(set &amp; borrows).IsNone</c>, its walk by <see cref="Lowest"/>.</summary>
@@ -133,62 +134,97 @@ internal enum CaptureAcquisition : byte
 /// borrows, RS-6b; F less B, a set of non-borrows, is stated only inside such a set).</remarks>
 public readonly record struct BorrowPattern
 {
-    private readonly ulong binders;
+    private readonly ulong borrows; // Bit n: the n-th binder is a borrow.
+    private readonly ulong others; // Bit n: it is neither a borrow nor `owner`, so no case has both.
 
-    private BorrowPattern(ulong binders) => this.binders = binders;
+    private BorrowPattern(ulong borrows, ulong others) => (this.borrows, this.others) = (borrows, others);
 
     /// <summary>Gets the pattern with no borrow; as a Condition, every case.</summary>
     internal static BorrowPattern None => default;
 
     /// <summary>Gets the pattern with every pair binder a borrow; as a Condition, a slot whose binder has no number
     /// (<see cref="PairBinder.Bit"/>), present only in <see cref="All"/>.</summary>
-    internal static BorrowPattern All => new(ulong.MaxValue);
+    internal static BorrowPattern All => new(ulong.MaxValue, ulong.MaxValue);
 
     /// <summary>Gets a value indicating whether the pattern has no borrow.</summary>
-    internal bool IsNone => this.binders == 0;
+    internal bool IsNone => (this.borrows | this.others) == 0;
 
-    /// <summary>Gets the count of its binders.</summary>
-    internal int Count => BitOperations.PopCount(this.binders);
+    /// <summary>Gets a value indicating whether some Semantics case has it: none has both numbers of one binder.</summary>
+    internal bool IsCase => (this.borrows & this.others) == 0;
 
-    /// <summary>Gets a value indicating whether the patterns within it (<see cref="Next"/>'s) are at most <see cref="PairBinder.CaseBound"/>.</summary>
-    internal bool WithinCaseBound => this.Count <= BitOperations.Log2(PairBinder.CaseBound);
+    /// <summary>Gets a value indicating whether the cases within it (<see cref="Next"/>'s) are at most <see cref="PairBinder.CaseBound"/>: a binder with both
+    /// numbers in it has three, any other two.</summary>
+    internal bool WithinCaseBound
+        => Math.ScaleB(Math.Pow(3, BitOperations.PopCount(this.borrows & this.others)), BitOperations.PopCount(this.borrows ^ this.others)) <= PairBinder.CaseBound;
 
-    /// <summary>Gets the pattern of its lowest binder alone; <see cref="None"/> for <see cref="None"/>.</summary>
-    internal BorrowPattern Lowest => new(this.binders & (~this.binders + 1));
+    /// <summary>Gets the pattern of its lowest number alone; <see cref="None"/> for <see cref="None"/>.</summary>
+    internal BorrowPattern Lowest => this.borrows != 0 ? new(this.borrows & (~this.borrows + 1), 0) : new(0, this.others & (~this.others + 1));
 
     /// <summary>Joins two patterns: a Condition under another, or a case with a Condition.</summary>
     /// <param name="a">A pattern.</param>
     /// <param name="b">Another.</param>
     /// <returns>The binders of either.</returns>
-    public static BorrowPattern operator |(BorrowPattern a, BorrowPattern b) => new(a.binders | b.binders);
+    public static BorrowPattern operator |(BorrowPattern a, BorrowPattern b) => new(a.borrows | b.borrows, a.others | b.others);
 
     /// <summary>Gets the borrows two patterns share.</summary>
     /// <param name="a">A pattern.</param>
     /// <param name="b">Another.</param>
     /// <returns>The binders of both.</returns>
-    public static BorrowPattern operator &(BorrowPattern a, BorrowPattern b) => new(a.binders & b.binders);
+    public static BorrowPattern operator &(BorrowPattern a, BorrowPattern b) => new(a.borrows & b.borrows, a.others & b.others);
 
     /// <summary>Gets the pattern of one binder, the one way a binder's bit is formed; called only by <c>Binding.PairBinders</c>' count,
     /// which writes <see cref="PairBinder.Bit"/>.</summary>
     /// <param name="binder">The binder's number, 0 to 63 (a larger one wraps: the count gives no number from 64 on).</param>
     /// <returns>The pattern.</returns>
-    internal static BorrowPattern Of(int binder) => new(1UL << binder);
+    internal static BorrowPattern Of(int binder) => new(1UL << binder, 0);
+
+    /// <summary>Gets the pattern of one binder that is neither a borrow nor <c>owner</c>, the other number that <c>Binding.PairBinders</c>' count forms
+    /// (<see cref="PairBinder.Other"/>).</summary>
+    /// <param name="binder">The binder's number, 0 to 63.</param>
+    /// <returns>The pattern.</returns>
+    internal static BorrowPattern OtherOf(int binder) => new(0, 1UL << binder);
 
     /// <summary>Tests the Condition in a case, the one presence test: every binder it names is a borrow there.</summary>
     /// <param name="case">The case's borrows, or another Condition (whose up-set this one's then contains).</param>
     /// <returns>Whether it is present.</returns>
-    internal bool PresentIn(BorrowPattern @case) => (this.binders & ~@case.binders) == 0;
+    internal bool PresentIn(BorrowPattern @case) => this.Less(@case).IsNone;
 
     /// <summary>Gets its binders outside another pattern.</summary>
     /// <param name="other">The other pattern.</param>
     /// <returns>The binders of this one only.</returns>
-    internal BorrowPattern Less(BorrowPattern other) => new(this.binders & ~other.binders);
+    internal BorrowPattern Less(BorrowPattern other) => new(this.borrows & ~other.borrows, this.others & ~other.others);
 
-    /// <summary>Gets the next pattern within <paramref name="within"/> in the one ascending order, from <see cref="None"/> to
-    /// <paramref name="within"/> itself, whose successor is <see cref="None"/> again; this pattern is one of them.</summary>
-    /// <param name="within">The binders that vary.</param>
+    /// <summary>Gets the numbers of its binders that have both in it, one or the other in each case.</summary>
+    internal BorrowPattern Pairs => new(this.borrows & this.others, this.borrows & this.others);
+
+    /// <summary>Gets what of <paramref name="numbers"/> a case with this pattern may have beside it: neither its own numbers nor the other number of a binder
+    /// that it fixes.</summary>
+    /// <param name="numbers">The numbers that vary.</param>
+    /// <returns>The numbers left, which a walk (<see cref="Next"/>) joins with this pattern to cases alone.</returns>
+    internal BorrowPattern Beside(BorrowPattern numbers) => numbers.Less(this | new BorrowPattern(this.others, this.borrows));
+
+    /// <summary>Gets the next Semantics case (<see cref="IsCase"/>) within <paramref name="within"/> in the one ascending order, from <see cref="None"/> to the
+    /// last one, whose successor is <see cref="None"/> again; this pattern is one of them. The one place where cases are formed: every walk over them is by it
+    /// or by <see cref="Before"/>, and none meets both numbers of a binder.</summary>
+    /// <param name="within">The numbers that vary.</param>
     /// <returns>The successor.</returns>
-    internal BorrowPattern Next(BorrowPattern within) => new((this.binders - within.binders) & within.binders);
+    internal BorrowPattern Next(BorrowPattern within)
+    {
+        Debug.Assert(this.IsCase && this.Less(within).IsNone, "A walk over cases starts at one of them (InternalInvariant; SPEC 8.15.2).");
+        var free = within.others & ~this.borrows;
+        return this.others != free ? new(this.borrows, (this.others - free) & free) : new((this.borrows - within.borrows) & within.borrows, 0);
+    }
+
+    /// <summary>Gets the case before this one in <see cref="Next"/>'s order; for <see cref="None"/> the last one within <paramref name="within"/>, where each
+    /// binder is a borrow, or the other where it has that number alone.</summary>
+    /// <param name="within">The numbers that vary.</param>
+    /// <returns>The predecessor.</returns>
+    internal BorrowPattern Before(BorrowPattern within)
+    {
+        Debug.Assert(this.IsCase && this.Less(within).IsNone, "A walk over cases starts at one of them (InternalInvariant; SPEC 8.15.2).");
+        var before = this.others != 0 ? this.borrows : (this.borrows - 1) & within.borrows;
+        return new(before, (this.others - 1) & within.others & ~before);
+    }
 }
 
 /// <summary>A pair binder in scope of a body with its admitted set (SPEC 8.3); it is resolved into Semantics cases (SPEC 8.15) when
@@ -202,7 +238,7 @@ public readonly record struct BorrowPattern
 /// not mix there. Written by <c>Binding.PairBinders</c> alone; one scope for every reader, so an enclosing scope's numbers are a prefix of an
 /// inner one's, and a requirement's premises scope lists its own binders after the conforming declaration's.</param>
 /// <param name="Other">Its number in the cases where it is neither a borrow nor <c>owner</c> (<c>raw</c>, an object's), by the same rules, where its declared
-/// set admits <c>owner</c> and such a one; counted from 63 down, so that each Bit is the one it is without them.</param>
+/// set admits <c>owner</c> and such a one: <c>OtherOf(n)</c>, with the Bit's n, so that a pattern alone tells the two numbers of one binder.</param>
 internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask Admitted, BorrowPattern Bit, BorrowPattern Other)
 {
     /// <summary>Gets the numbers that it has.</summary>

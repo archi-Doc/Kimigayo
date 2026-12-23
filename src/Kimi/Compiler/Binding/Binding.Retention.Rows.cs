@@ -1210,25 +1210,23 @@ public sealed partial class Binding
         {
             var closure = environment.Closure;
             var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-            var (pattern, first) = (BorrowPattern.None, this.retentionClosureNodes.Count);
+            var (present, first, one) = (BorrowPattern.None, this.retentionClosureNodes.Count, true);
             do
             {
-                if (!closure.IsCase(closure.OwnerCases.Less(pattern)))
-                {
-                    continue;
-                }
-
-                closure.Close(target, -1, CaseSet(BorrowPattern.All.Less(pattern), BorrowPattern.All), excluded);
+                present = present.Before(closure.OwnerCases);
+                closure.Close(target, -1, CaseSet(BorrowPattern.All.Less(closure.OwnerCases.Less(present)), BorrowPattern.All), excluded);
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 for (var k = 0; k < closure.LastWork.Insertions; k++)
                 {
-                    if (pattern.IsNone || this.retentionClosureNodes.IndexOf(closure.ReachedNode(k), first) < 0)
+                    if (one || this.retentionClosureNodes.IndexOf(closure.ReachedNode(k), first) < 0)
                     {
                         this.retentionClosureNodes.Add(closure.ReachedNode(k));
                     }
                 }
+
+                one = false;
             }
-            while (!(pattern = pattern.Next(closure.OwnerCases)).IsNone);
+            while (!present.IsNone);
             run = (first, this.retentionClosureNodes.Count - first);
 
             this.retentionClosures.Add((target, excluded), run);

@@ -438,9 +438,9 @@ public sealed partial class Binding
 
     // The pair binders in scope of a constraint scope, outer to inner in slot order, each with its admitted set and its numbers
     // (PairBinder.Collect); in a requirement's premises scope the requirement's own follow the conforming declaration's
-    // (BindingScope.Requirement). The count is the numbering's one owner and the one caller of BorrowPattern.Of(int): the n-th binder whose set in
-    // its own declaring scope mixes (PairBinder.MixesBorrow) is Of(n), the n-th that admits `owner` and one that is neither it nor a borrow
-    // (AdmitsOther) Of(63 - n) beside it, and All (no number) once the two counts are 64 together; one that does not mix None.
+    // (BindingScope.Requirement). The count is the numbering's one owner and the one caller of BorrowPattern.Of(int) and OtherOf(int): of the binders
+    // whose set in its own declaring scope mixes (PairBinder.MixesBorrow), or admits `owner` and one that is neither it nor a borrow (AdmitsOther), the
+    // n-th has Of(n) for the first and OtherOf(n) for the second, and All (no number) from the 65th on; None where its set does not.
     internal void PairBinders(BindingScope scope, List<PairBinder> binders)
     {
         binders.Clear();
@@ -471,17 +471,18 @@ public sealed partial class Binding
             }
         }
 
-        var (number, other) = (0, 0); // From 0 up and from 63 down: an enclosing scope's stay a prefix of each.
+        var number = 0; // An enclosing scope's stay a prefix.
         for (var i = 0; i < binders.Count; i++)
         {
             var (target, admitted) = (binders[i].Target, binders[i].Admitted);
             var declared = ReferenceEquals(target.Scope, scope) ? admitted : this.AdmittedSemantics(target.WholeType!, target.Scope);
+            var (mixes, others) = (PairBinder.MixesBorrow(declared), declared.Contains(SemanticsKind.Owner) && PairBinder.AdmitsOther(declared));
             binders[i] = binders[i] with
             {
-                Bit = !PairBinder.MixesBorrow(declared) ? BorrowPattern.None : number + other < 64 ? BorrowPattern.Of(number++) : BorrowPattern.All,
-                Other = !declared.Contains(SemanticsKind.Owner) || !PairBinder.AdmitsOther(declared) ? BorrowPattern.None
-                    : number + other < 64 ? BorrowPattern.Of(63 - other++) : BorrowPattern.All,
+                Bit = !mixes ? BorrowPattern.None : number < 64 ? BorrowPattern.Of(number) : BorrowPattern.All,
+                Other = !others ? BorrowPattern.None : number < 64 ? BorrowPattern.OtherOf(number) : BorrowPattern.All,
             };
+            number += mixes || others ? 1 : 0;
         }
     }
 
