@@ -418,13 +418,17 @@ public sealed partial class Binding
         return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
-    // SPEC 15.3.6, 15.6.5 ("equal to its candidate ... when it has one"), 8.15.2: what a call's region outlives in each case from the one whose borrows are
-    // `borrows` on: the meet of every entry of its value that stands in one of them (ValueSources), as the case with every borrow has entries of its own and
-    // lacks others'; null where it has no value in one of them (StandInEach). Its value in one case is SourcesValue. Every premise about the region reads it.
-    private BoundOrigin? EveryValue(BoundOrigin origin, BorrowPattern borrows)
+    // SourcesValue's entries, in whatever case each stands: what the value of `origin` is the meet of, else what its values may hold.
+    private ReadOnlySpan<RegionEntry> SourceEntries(BoundOrigin origin)
+        => this.SourcesAreValue(origin) || this.Region(origin) is { Published.IsEmpty: false } ? this.ValueSources(origin) : this.LocalRegionSources(origin);
+
+    // SPEC 15.3.6, 15.6.5 ("equal to its candidate ... when it has one"), 8.15.2: what a call's region outlives in each of `cases`: the meet of every entry of
+    // its value that stands in one of them (ValueSources), as the case with every borrow has entries of its own and lacks others'; null where it has no value
+    // in one of them (StandInEach). Its value in one case is SourcesValue. Every premise about the region reads it.
+    private BoundOrigin? EveryValue(BoundOrigin origin, RegionCases cases)
     {
         var sources = this.ValueSources(origin);
-        if (!this.StandInEach(sources, this.RegionBody(origin), borrows))
+        if (!this.StandInEach(sources, this.RegionBody(origin), cases))
         {
             return null;
         }
@@ -432,7 +436,7 @@ public sealed partial class Binding
         BoundOrigin? meet = null;
         foreach (var entry in sources)
         {
-            meet = !entry.Cases.StandsFrom(borrows) ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
+            meet = entry.Cases.And(cases).IsEmpty ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
         }
 
         return meet;

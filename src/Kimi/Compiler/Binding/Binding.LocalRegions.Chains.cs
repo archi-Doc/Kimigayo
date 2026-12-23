@@ -591,7 +591,7 @@ public sealed partial class Binding
             if (end.Kind != OriginKind.Intersection && (strongest.End is null || ReferenceEquals(end, strongest.End)))
             {
                 floor.Add(new(end));
-                if (this.FixedAtCall(end) && this.EveryValue(end, borrows) is { } sources)
+                if (this.FixedAtCall(end) && this.EveryValue(end, new(borrows)) is { } sources)
                 {
                     floor.Add(new(sources));
                 }

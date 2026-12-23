@@ -1665,16 +1665,24 @@ public sealed partial class Binding
     // (one present in some cases alone does not count).
     private BoundOrigin? BodyLocal(BoundOrigin? origin)
     {
-        var read = origin is not null && IsLocalRegion(origin) ? this.SourcesValue(origin, BorrowPattern.None) : origin;
-        for (var i = 0; read is not null && i < read.Operands.Count; i++)
+        var region = origin is not null && IsLocalRegion(origin) ? origin : null;
+        var (read, leaving) = region is null ? (origin, BorrowPattern.None) : (this.SourcesValue(region, BorrowPattern.None), Leaving(this.SourceEntries(region)));
+        for (var i = 0; read is not null && i <= read.Operands.Count; i++)
         {
-            if (this.ResolveReceiver(read.Operands[i]) is var operand && this.BoundByItsBody(operand))
+            var atom = i == read.Operands.Count ? read : read.Operands[i];
+            var every = this.BoundByItsBody(this.ResolveReceiver(atom));
+            for (var s = BorrowPattern.None.Next(leaving); every && !s.IsNone; s = s.Next(leaving))
             {
-                return operand;
+                every = this.SourcesValue(region!, s) is { } other && (ReferenceEquals(other, atom) || other.Operands.Contains(atom));
+            }
+
+            if (every)
+            {
+                return this.ResolveReceiver(atom);
             }
         }
 
-        return read is not null && this.ResolveReceiver(read) is var atom && this.BoundByItsBody(atom) ? atom : null;
+        return null;
     }
 
     // SPEC 15.3.6, 15.6.5 (M's ruling 7 on PLAN G2278): whether no finite Origin outlives `region`, a region of `body`, in any Semantics case: the

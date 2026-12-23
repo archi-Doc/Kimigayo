@@ -298,6 +298,26 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, Ordered(program, "see(q)", "m = 2", indent));
     }
 
+    // SPEC 8.15.2 ("Cases are never merged"), 15.6.4 step 3: a call's result at a region that names, in the case where `s` is owner alone, only what the body
+    // borrowed, and in the other a fixed Origin too: it is no Origin that the body bound alone, so what the call may keep is kept, in the case that keeps it. A
+    // comparison's result (ow), the same through a generic callee (oh), a row whose other case has the body's borrow (bo).
+    [Theory]
+    [InlineData("    let xr: ref/i32 during c = x@follow@ref\n    let t: (Option<C{r}>, s/i32 during r.s) = (mc(y@ref), mkO<s/i32>(v@move, xr))\n    let f: (s/i32 during r.s) -> s/i32 during c = g@move\n    let d = eatC(t.0@move)\n    let w = f(t.1@move)\n", "x@follow = 2")]
+    [InlineData("    let xr: ref/i32 during c = x@follow@ref\n    let t: (Option<C{r}>, s/i32 during r.s) = (mc(y@ref), mkO<s/i32>(v@move, xr))\n    let f: (s/i32 during r.s) -> s/i32 during c = g@move\n    let d = eatC(t.0@move)\n    let w = app(f@move, t.1@move)\n", "x@follow = 2")]
+    [InlineData("    let t: (S{r}, s/i32 during r.s) = (S.init(.Some(p)), mkO<s/i32>(v@move, y@ref))\n    let f: (s/i32 during r.s) -> s/i32 during r.s = e1@move\n    let w = f(t.1@move)\n", "y = 2")]
+    public void AnOriginBoundByTheBodyInOneCaseAloneIsNotBoundInTheOthers(string body, string write)
+    {
+        var program = "struct S {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n" +
+            "struct C {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+            "func eatC(c: Option<C during a>) -> i32 => 0\nfunc mc(y: ref/i32 during a) -> Option<C during a> => .None\n" +
+            "func mkO<s2/U>(v: s2/U during a, x: ref/i32 during a) -> s2/U during a\n    s2 is owner or ref\n    return v@move\n" +
+            "func eat<s2/U>(v: s2/U during a) -> i32\n    s2 is owner or ref\n    return 0\nfunc app<K, L>(f: (K) -> L, v: K) -> L => f(v@move)\n" +
+            "func k<s/T>(v: s/i32 during c, p: ref/i32 during c, x: uniq/i32 during c, g: (s/i32 during c) -> s/i32 during c, e1: (s/i32) -> s/i32)\n" +
+            "    s is owner or ref\n    var y: i32 = 5\n" + body;
+        Assert.Equal($"ComparisonLoanConflict_Kd {write}", Ordered(program, write, "let e = eat<s/i32>(w@move)", "    "));
+        Assert.Equal(string.Empty, Ordered(program, "let e = eat<s/i32>(w@move)", write, "    "));
+    }
+
     private static string Ordered(string program, string first, string last, string indent)
         => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\n{program}{indent}{first}\n{indent}{last}\npublic func main() => ()\n");
 
