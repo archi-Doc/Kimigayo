@@ -82,6 +82,7 @@ public sealed partial class MirBorrowsTest
         func lend(slot: uniq/(ref/i32 during a) during s) -> uniq/(ref/i32 during a) during s => slot
         func two<T>(h: uniq/T during m, i: uniq/T during m) -> (uniq/T during m, uniq/T during m) => (h@move, i@move)
         func same(slot: ref/(ref/i32 during a) during a) -> ref/i32 during a => slot@follow
+        func give<T>(x: T) -> T => x@move
         func use<T>(value: T) => ()
 
         """;
@@ -285,6 +286,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "do\n        let x = Over.init(a@uniq, b@uniq)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
     [InlineData("", "var c = one@ref\n    var p1 = a@uniq\n    var p2 = b@uniq\n    var p3 = c@uniq\n    do\n        var d = Deep.init(p1@uniq, p2@uniq)\n        d.b = p3@uniq\n    p1@follow = k@ref\n    use(c) //!", "a.0: k one; b.0: k one; c.0: k one; p1.0: a b c k one; p1.1: k one; p2.0: a b c k one; p2.1: k one; p3.0: a b c k one; p3.1: k one; d.0: k one; d.1: a b c k one")]
 
+    // Two places that were equal before a call both move away in it: what it gives for the one is equal to what it gives for the other.
+    [InlineData("", "let r = give(two(a@uniq, b@uniq))\n    r.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; r.0: a b one; r.1: k one")]
+    [InlineData("", "let t = (lend(a@uniq), lend(b@uniq))\n    Kimi.Intrinsics.swap(t.0@follow@uniq, t.1@follow@uniq)\n    let y = give(give(t@move))\n    y.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; t.1: k one; t.3: k one; y.0: a one; y.1: k one; y.2: b one; y.3: k one")]
+
+    // A reference taken out of raw memory has no place where a Loan stands: a call ties nothing with it.
+    [InlineData("", "var c = one@ref\n    var d = one@ref\n    Kimi.Intrinsics.swap(c@uniq, d@uniq)\n    var q = b@uniq\n    let p = q@raw\n    unsafe => Kimi.Intrinsics.swap(a@uniq, (*p)@move)\n    use(a) //!", "a.0: one; b.0: one; c.0: one; d.0: one; q.0: b; q.1: one")]
+
     // A Tuple that is lent in part has two slots; a copy of it that nothing borrows has one, with the Loans of both.
     [InlineData("", "var t = (a, b)\n    do\n        let p = t.1@uniq\n        p@follow = k@ref\n    let u = t\n    use(u) //!", "a.0: one; b.0: one; t.0: one; t.1: k one; p.1: k one; u.0: k one; u.1: k one")]
     public void ALocationCarriesTheLoansOfEachPosition(string parameters, string body, string expected)
@@ -297,9 +305,11 @@ public sealed partial class MirBorrowsTest
     // A Field whose Type names an Origin that is not declared is Binding's error: the Loans of a body that reads it have no record of their own.
     [Fact]
     public void AFieldAtAnUndeclaredOriginIsReadLikeAnother()
-        => Assert.Equal(string.Empty, CallRecords(
-            RetentionTest.Fielded.Replace("MISSING", "C{x}\n        origin x.s == zz", StringComparison.Ordinal) +
-            "func probe(d: ref/D)\n    var v = 1\n    let r = v@ref\n    let c = d@follow.h@ref\n    let e = r\n", complete: false));
+    {
+        var fielded = RetentionTest.Fielded.Replace("MISSING", "C{x}\n        origin x.s == zz", StringComparison.Ordinal);
+        const string Probe = "func probe(d: ref/D)\n    var v = 1\n    let r = v@ref\n    let c = d@follow.h@ref\n    let e = r\n";
+        Assert.Equal(string.Empty, CallRecords(fielded + Probe, complete: false));
+    }
 
     // Where k's Loan is after it entered a: a relation holds from its operation on, along each path that comes there and along no two that differ,
     // until the whole local receives a value.

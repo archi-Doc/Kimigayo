@@ -39,6 +39,21 @@ internal sealed partial class MirBorrows
         _ => FlowState.Whole,
     };
 
+    /// <summary>Forgets the graphs of the last view, before one of this view is formed; their storage stays.</summary>
+    internal void BeginGraphs()
+    {
+        this.graphEnds.RemoveRange(1, this.graphEnds.Count - 1);
+        this.graphStarts.Clear();
+        this.graphNodes.Clear();
+        this.graphBits.Clear();
+        this.graphEdges.Clear();
+        this.graphTies.Clear();
+        this.graphStands.Clear();
+        this.graphStanding.Clear();
+        this.formedPairs.Clear();
+        this.formedRead = false;
+    }
+
     /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
     /// places are one group; a group of a known one is decided so too, for a number says nothing of this body.</summary>
     /// <param name="drop">The `drop`; null for an erased destruction.</param>
@@ -83,7 +98,6 @@ internal sealed partial class MirBorrows
             this.AddPairs(this.unseenPairs);
         }
 
-        ReadOnlySpan<ulong> rows = [];
         if (drop is null)
         {
             this.GatherNodes(first);
@@ -91,11 +105,10 @@ internal sealed partial class MirBorrows
         }
         else
         {
-            rows = this.contracts.Decide(row, this.unseenPairs);
-            this.AddEdges(contract, rows, first);
+            this.AddEdges(contract, this.contracts.Decide(row, this.unseenPairs), first);
         }
 
-        this.AddTies(places, contract, rows, first);
+        // No tie: a `drop` relates by its Type's premises alone, which each call that gives such a value has too and ties at its result.
         return this.EndGraph(row.State);
     }
 
@@ -170,21 +183,6 @@ internal sealed partial class MirBorrows
 
     private static InvalidOperationException Unlike(BoundType? type, BoundType input, SourceRef site)
         => new($"`{type}` stands for the contract's `{input}` at {site} with positions of another number (InternalInvariant).");
-
-    // Forgets the graphs of the last view: Run asks before it forms one.
-    private void BeginGraphs()
-    {
-        this.graphEnds.RemoveRange(1, this.graphEnds.Count - 1);
-        this.graphStarts.Clear();
-        this.graphNodes.Clear();
-        this.graphBits.Clear();
-        this.graphEdges.Clear();
-        this.graphTies.Clear();
-        this.graphStands.Clear();
-        this.graphStanding.Clear();
-        this.formedPairs.Clear();
-        this.formedRead = false;
-    }
 
     private int EndGraph(FlowState state)
     {
@@ -403,23 +401,6 @@ internal sealed partial class MirBorrows
             if (this.HasNode(startsAt, left, tie.LeftPosition) && this.HasNode(startsAt, right, tie.RightPosition))
             {
                 this.graphTies.Add(tie with { LeftInput = left, RightInput = right });
-            }
-        }
-    }
-
-    // The same of a `drop`, between the positions of the part itself: it is given them below the layer of `self`, where each is exclusive, but what stands
-    // at a covariant one ends with the part. One that no one sees (no `rows`) may relate any two.
-    private void AddTies(ReadOnlySpan<OriginPlace> places, ContractFlow contract, ReadOnlySpan<ulong> rows, int first)
-    {
-        var nodes = CollectionsMarshal.AsSpan(this.graphNodes)[first..];
-        for (var p = 0; p < places.Length; p++)
-        {
-            for (var q = 0; q < places.Length && places[p].Exclusive && nodes[p] >= 0; q++)
-            {
-                if ((places[p].Many || p != q) && places[q].Written && nodes[q] >= 0 && (rows.IsEmpty || contract.Has(rows, nodes[p], nodes[q])))
-                {
-                    this.graphTies.Add(new(0, (short)p, 0, (short)q));
-                }
             }
         }
     }

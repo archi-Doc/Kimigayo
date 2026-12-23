@@ -9,18 +9,21 @@ namespace Kimi.Compiler.Mir;
 // Input: what each body of a location ties, by its places (CallFlow.Tied); the values that go into a group which keeps its Origins (IsPart).
 // Output: Onward, the upper half of a slot's word in the state: the set of slots that it leads to. It is no Loan, so no value takes it.
 // Classes: slots that a relation of the view may join are one class, each of them crosses heads; a class has one more entry in the state, behind
-// the slots that cross heads: those of its slots that lead somewhere, so that Side and EndSlot visit these alone. Without a relation there is none.
+// the slots that cross heads: those of its slots that lead somewhere, so that Side and EndSlot visit these alone. They stand in the upper half too:
+// the lower half of a word is Loans everywhere. Without a relation there is no class.
 // Invariants: at each location Onward is closed on EVERY path that comes there, so entering takes one step. Relate closes it at the operation, a
 // join unites and never closes: two relations that hold on different paths alone make no chain. EndSlot alone takes a slot out, from the kept
 // sides too, and leaves what went through it. An equality is two directions of one Relate: both sides are read before the first write.
 // A slot that leads anywhere leads to itself too, so storages that are equal have one set. A side that is kept counts when all its slots have ended.
-// A `drop`'s body is related like a call; two exclusive positions of one value are equal by its Type alone, so the call that made it tied them.
+// Which pairs count is asked in one place (Counts): one with a place that has no spot, a constant's or one behind a raw layer, does not.
+// A `drop` ties nothing: what its Type relates in the value, the call or the store that made the value has tied, and that lasts.
 // Must not: move a Loan, or ask for a form: a whole store ends relations because it ends slots.
 internal sealed partial class MirBorrows
 {
     private readonly List<int> keeping = []; // The places that kept has, of the location.
     private Side[] kept = []; // By place: its side before the location ended a slot, without those that ended.
     private bool[] isKept = [];
+    private (int Slots, int To)[] stood = []; // By kept place: its slots and where they led when it was kept, those that ended since among both.
     private int[] placeSlots = []; // By place of the body that is related, or of a value's part and its group's own: its slots.
     private int[] equals = []; // By place: the first one with a slot that the body makes equal to it, itself where there is none.
     private ulong[] ways = []; // By place: a bit for each other one that it leads to (Ties).
@@ -51,13 +54,15 @@ internal sealed partial class MirBorrows
             var first = this.graphEnds[graph].Nodes;
             foreach (var tie in this.Flow(graph).Tied)
             {
-                var left = this.SpotsAt(first + this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition));
-                var right = this.SpotsAt(first + this.PlaceOf(graph, tie.RightInput, tie.RightPosition));
-                if (left.IsEmpty || right.IsEmpty)
+                var one = this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition);
+                var other = this.PlaceOf(graph, tie.RightInput, tie.RightPosition);
+                if (!this.Counts(graph, one, other))
                 {
-                    continue; // A constant's place, say, has no slot.
+                    continue;
                 }
 
+                var left = this.SpotsAt(first + one);
+                var right = this.SpotsAt(first + other);
                 foreach (var spot in left)
                 {
                     this.Classed(spot, right[0]);
@@ -112,6 +117,10 @@ internal sealed partial class MirBorrows
         return this.graphStarts[input < 0 ? this.graphEnds[graph + 1].Starts - 2 : first + input] + position;
     }
 
+    // Whether a pair of two places counts: both have a spot. A `.None` has one, and so has a place whose slots have ended.
+    private bool Counts(int graph, int left, int right)
+        => !this.SpotsAt(this.graphEnds[graph].Nodes + left).IsEmpty && !this.SpotsAt(this.graphEnds[graph].Nodes + right).IsEmpty;
+
     private bool Leads(int place, int other) => (this.ways[(place * this.wayWords) + (other >> 6)] & (1UL << other)) != 0;
 
     // Reads what a body ties: the slots of its places, and which of them it makes equal. False for nothing.
@@ -155,6 +164,7 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.placeSlots, count);
         MirDataflow.Grow(ref this.kept, count);
         MirDataflow.Grow(ref this.isKept, count);
+        MirDataflow.Grow(ref this.stood, count);
     }
 
     // The slots of a place's spots.
@@ -194,11 +204,10 @@ internal sealed partial class MirBorrows
         {
             var left = this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition);
             var right = this.PlaceOf(graph, tie.RightInput, tie.RightPosition);
-            var both = this.Leads(right, left);
-            if (left != right && (tie.LeftInput < 0 ? 1 : 0) + (tie.RightInput < 0 ? 1 : 0) == results &&
-                (!both || this.equals[right] == left))
+            if (left != right && (tie.LeftInput < 0 ? 1 : 0) + (tie.RightInput < 0 ? 1 : 0) == results && this.Counts(graph, left, right) &&
+                (!this.Leads(right, left) || this.equals[right] == left))
             {
-                this.Relate(state, left, right, both);
+                this.Relate(state, left, right, both: this.Leads(right, left));
             }
         }
 
@@ -214,9 +223,9 @@ internal sealed partial class MirBorrows
     {
         foreach (var tie in this.Flow(graph).Tied)
         {
-            if (tie.LeftInput == tie.RightInput && tie.LeftPosition == tie.RightPosition && tie.LeftInput < 0 == result)
+            var place = this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition);
+            if (tie.LeftInput < 0 == result && place == this.PlaceOf(graph, tie.RightInput, tie.RightPosition) && this.Counts(graph, place, place))
             {
-                var place = this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition);
                 this.Relate(state, place, place, both: true);
             }
         }
@@ -227,9 +236,11 @@ internal sealed partial class MirBorrows
     {
         foreach (var tie in this.Flow(graph).Tied)
         {
-            if (tie.LeftInput < 0 != tie.RightInput < 0)
+            var left = this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition);
+            var right = this.PlaceOf(graph, tie.RightInput, tie.RightPosition);
+            if (tie.LeftInput < 0 != tie.RightInput < 0 && this.Counts(graph, left, right))
             {
-                this.Keep(state, tie.LeftInput < 0 ? this.PlaceOf(graph, tie.RightInput, tie.RightPosition) : this.PlaceOf(graph, tie.LeftInput, tie.LeftPosition));
+                this.Keep(state, tie.LeftInput < 0 ? right : left);
             }
         }
     }
@@ -239,13 +250,14 @@ internal sealed partial class MirBorrows
         if (!this.isKept[place])
         {
             this.kept[place] = this.SideOf(state, this.placeSlots[place]);
+            this.stood[place] = (this.placeSlots[place], this.kept[place].To);
             this.isKept[place] = true;
             this.keeping.Add(place);
         }
     }
 
-    // What goes to the left place goes to all that the right one leads to, and the reverse where they are equal. A kept side takes the other in:
-    // the slots that it was read from may have ended.
+    // What goes to the left place goes to all that the right one leads to, and the reverse where they are equal. A kept side takes the other in, and
+    // so does each that stood in relation with it (Take): the slots that they were read from may have ended.
     private void Relate(ulong[] state, int left, int right, bool both)
     {
         var from = this.SideAt(state, left);
@@ -256,16 +268,25 @@ internal sealed partial class MirBorrows
             this.Lead(state, to.From, from.To);
         }
 
-        if (this.isKept[left])
-        {
-            this.kept[left] = new(this.sets.Union(from.To, to.To), both ? this.sets.Union(from.From, to.From) : from.From);
-        }
+        this.Take(left, new(to.To, both ? to.From : 0));
+        this.Take(right, new(both ? from.To : 0, from.From));
+    }
 
-        if (this.isKept[right])
+    // A place is related with a side. Where it is kept, each kept place that led to it leads to where the side leads, and what comes to the side
+    // comes to each that it led to; it is among both.
+    private void Take(int place, Side side)
+    {
+        for (var i = 0; this.isKept[place] && i < this.keeping.Count; i++)
         {
-            this.kept[right] = new(both ? this.sets.Union(to.To, from.To) : to.To, this.sets.Union(to.From, from.From));
+            var other = this.keeping[i];
+            var to = other == place || this.Overlap(this.stood[other].To, this.stood[place].Slots) ? side.To : 0;
+            var from = other == place || this.Overlap(this.stood[place].To, this.stood[other].Slots) ? side.From : 0;
+            this.kept[other] = new(this.sets.Union(this.kept[other].To, to), this.sets.Union(this.kept[other].From, from));
         }
     }
+
+    // Whether two sets have an element in common.
+    private bool Overlap(int one, int other) => one != 0 && other != 0 && this.sets.Elements(one).ContainsAny(this.sets.Elements(other));
 
     // Each slot of one set leads to those of another from now on, and to itself: so equal storages have one set.
     private void Lead(ulong[] state, int from, int to)
@@ -277,7 +298,7 @@ internal sealed partial class MirBorrows
             if (onward != Onward(word))
             {
                 this.Put(slot, State(Placed(word), onward));
-                this.Put(this.classes[slot], State(this.sets.Add(Placed(this.Word(state, this.classes[slot])), slot), 0));
+                this.Put(this.classes[slot], State(0, this.sets.Add(Onward(this.Word(state, this.classes[slot])), slot)));
             }
         }
     }
@@ -301,12 +322,12 @@ internal sealed partial class MirBorrows
         var count = 0;
         if (slots != 0)
         {
-            var leading = this.sets.Elements(Placed(this.Word(state, this.classes[this.sets.Elements(slots)[0]])));
+            var leading = this.sets.Elements(Onward(this.Word(state, this.classes[this.sets.Elements(slots)[0]])));
             MirDataflow.Grow(ref this.leads, leading.Length);
             foreach (var slot in leading)
             {
                 this.leads[count] = slot;
-                count += this.sets.Elements(Onward(this.Word(state, slot))).ContainsAny(this.sets.Elements(slots)) ? 1 : 0;
+                count += this.Overlap(Onward(this.Word(state, slot)), slots) ? 1 : 0;
             }
 
             this.Work += leading.Length;
@@ -326,7 +347,7 @@ internal sealed partial class MirBorrows
         }
 
         var ended = this.sets.Add(0, slot);
-        var leading = Placed(this.Word(state, entry));
+        var leading = Onward(this.Word(state, entry));
         foreach (var other in this.sets.Elements(leading))
         {
             var word = this.Word(state, other);
@@ -334,7 +355,7 @@ internal sealed partial class MirBorrows
         }
 
         this.Work += this.sets.Count(leading);
-        this.Put(entry, State(this.sets.Remove(leading, ended), 0));
+        this.Put(entry, State(0, this.sets.Remove(leading, ended)));
         foreach (var place in this.keeping)
         {
             this.placeSlots[place] = this.sets.Remove(this.placeSlots[place], ended);

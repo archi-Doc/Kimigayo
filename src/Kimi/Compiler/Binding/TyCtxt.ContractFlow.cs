@@ -98,8 +98,13 @@ internal sealed partial class TyCtxt
     {
         if (flow.Unread is var (callables, view))
         {
-            flow.Handed = Array.ConvertAll(callables, callable => this.CallOf(flow, callable, view));
-            flow.Unread = null;
+            var handed = new HandedCall[callables.Length]; // No lambda: it would cost every later question.
+            for (var i = 0; i < handed.Length; i++)
+            {
+                handed[i] = this.CallOf(flow, callables[i], view);
+            }
+
+            (flow.Handed, flow.Unread) = (handed, null);
         }
 
         return flow.Handed;

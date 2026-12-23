@@ -588,9 +588,10 @@ internal sealed partial class MirBorrows
         }
     }
 
+    // Nothing for a written `static` (position below 0).
     private void TakeLanded(MirPlace target, int into, int position)
     {
-        for (var at = position < 0 ? 0 : this.landed[position]; position >= 0 && at < this.landed[position + 1]; at++) // Below 0: a written `static`.
+        for (var at = position < 0 ? 0 : this.landed[position]; position >= 0 && at < this.landed[position + 1]; at++)
         {
             this.Take(target, into, this.landing[at].Taken);
         }

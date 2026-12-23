@@ -47,10 +47,7 @@ internal sealed partial class MirBorrows
                 owner.Settle(state);
                 for (var s = 0; s < owner.slotCount; s++)
                 {
-                    if (s < owner.flowSlotCount - owner.classCount || s >= owner.flowSlotCount)
-                    {
-                        state[s] = State(owner.sets.Remove(Placed(state[s]), owner.ended[location]), Onward(state[s])); // E8.
-                    }
+                    state[s] = State(owner.sets.Remove(Placed(state[s]), owner.ended[location]), Onward(state[s])); // E8.
                 }
 
                 owner.Cross(location);
