@@ -392,9 +392,9 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         {
             for (var i = 0; i < contract.Origins.Length; i++)
             {
-                if (this.Stays(contract.Origins[i], contract.Callee))
+                if (this.Stays(contract.Origins[i], contract.Callee) && this.Node(contract.Origins[i]) is >= 0 and var node)
                 {
-                    places.Add(new(this.Node(contract.Origins[i]), (short)i, Given: true, Taken: true));
+                    places.Add(new(node, (short)i, Given: true, Taken: true));
                 }
             }
 
@@ -410,6 +410,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
+        // No node for `static`: a relation into it that fails passes no Loan (SPEC 15.6.5), and none is judged here. One that a premise proves is not seen.
         internal short Node(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Static)
@@ -500,7 +501,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 {
                     if (flow.Has(rows, from, to))
                     {
-                        flow.Relate(from, to, leads: true);
+                        flow.Relate(from, to);
                     }
                 }
             }

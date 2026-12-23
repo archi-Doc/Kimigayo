@@ -131,10 +131,10 @@ public sealed partial class Binding
     private static PositionLayers ToSlot(PositionLayers layers)
         => (layers & ~PositionLayers.Exclusive) == PositionLayers.None ? layers | PositionLayers.Inline : layers;
 
-    // A slot's facts once every way to it is known (SolveSlotProperties' phase 1): where neither a way nor a signature names it, the declaration
-    // does not show how it is stored, and a call may write it whatever stands above.
+    // A slot's facts once every way to it is known (SolveSlotProperties' phase 1): where neither a way nor a signature names it, no Field shows it
+    // to be stored, and it stands where the value stands.
     private static PositionLayers Unshown(PositionLayers slot)
-        => (slot & ~PositionLayers.Named) == PositionLayers.None ? PositionLayers.Signature | PositionLayers.Named : slot;
+        => (slot & ~PositionLayers.Named) == PositionLayers.None ? slot | PositionLayers.Inline : slot;
 
     // Joins what stands at an occurrence of an Origin into each slot it names (AccumulateLayers).
     private static void AddLayers(BoundOrigin origin, DeclarationSchema schema, PositionLayers layers, ref bool changed)
@@ -599,15 +599,15 @@ public sealed partial class Binding
         return changed;
     }
 
-    // What a layer of its own puts at the positions of a Type's target (PositionLayers), and at its own what it is alone: Open where the value owns
-    // what a raw layer points to (SPEC 5.7), Exclusive where it is written through in some case, else a shared one (SPEC 15.6.2: `rc` and `arc`
-    // too). A raw layer that owns nothing opens nothing: what stands behind it is its unsafe body's.
+    // What a layer of its own puts at the positions of a Type's target (PositionLayers), and at its own what it is alone: Exclusive where the value
+    // owns what a raw layer points to (SPEC 5.7), which no safe layer shows, or where it is written through in some case, else a shared one (SPEC
+    // 15.6.2: `rc` and `arc` too). A raw layer that owns nothing puts nothing: what stands behind it is its unsafe body's.
     private PositionLayers LayersOf(BoundType type)
     {
         const SemanticsMask shared = SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Rc | SemanticsMask.Arc;
         if (type.IsPointer && StepOf(type) == HoldStep.Own)
         {
-            return PositionLayers.Open;
+            return PositionLayers.Exclusive;
         }
 
         var semantics = TryPairLayer(type, out _, out _) ? this.LayerAdmitted(type) : type.Semantics.ToMask() & (shared | SemanticsMask.Uniq | SemanticsMask.ObjUniq);
@@ -650,9 +650,8 @@ public sealed partial class Binding
             PositionLayers.BelowShared => 2,
             PositionLayers.BelowShared | PositionLayers.Exclusive => 3,
             PositionLayers.BelowExclusive | PositionLayers.Exclusive => 4,
-            PositionLayers.Open => 5,
-            PositionLayers.Named => 6,
-            PositionLayers.Signature => 7,
+            PositionLayers.Named => 5,
+            PositionLayers.Signature => 6,
             _ => throw new UnreachableException(),
         };
         if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(1 << state)))
@@ -676,11 +675,11 @@ public sealed partial class Binding
         // subject and for its Origin arguments; nor does it show what a stored Closure holds.
         PositionLayers? alone = above == PositionLayers.Signature || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem ? PositionLayers.Signature
             : above == PositionLayers.Named || (type.IsPointer && StepOf(type) != HoldStep.Own) ? PositionLayers.Named : null;
-        var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? PositionLayers.Open : this.LayersOf(type);
+        var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? PositionLayers.Exclusive : this.LayersOf(type);
         var own = alone ?? Under(above, layers);
         if (type.Origin is { } origin)
         {
-            AddLayers(origin, schema, alone ?? Under(above, layers & (PositionLayers.Exclusive | PositionLayers.Open)), ref changed);
+            AddLayers(origin, schema, alone ?? Under(above, layers & PositionLayers.Exclusive), ref changed);
         }
 
         var (parts, declared) = (this.PartsOf(type), DeclaredSlots(type));

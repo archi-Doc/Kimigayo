@@ -206,15 +206,15 @@ public class DeclaredOriginSlotTest
         Assert.Equal(cell, $"{slot.Variance} {!slot.Stored.IsNone} {slot.Occurrence.Unconditional} {slot.Occurrence.Binders.Next(0)}");
     }
 
-    // SPEC 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
-    // one that is written through in some case or may be (an abstract part, "uniq"), or what no declaration shows ("open": a projection's slot, one
-    // behind a raw layer that the value owns, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given
-    // the whole may write there: not where the outermost borrow layer above it is a shared one (`rc` and `arc` too), unless it is open. What stands
+    // SPEC 15.6, 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
+    // or one that is written through in some case or may be ("uniq": an abstract part, a projection's slot, one behind a raw layer that the value
+    // owns, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the whole may write there: not
+    // where the outermost borrow layer above it is a shared one (`rc` and `arc` too), whatever the declaration does not show below it. What stands
     // past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value. At a declaration's slot
     // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
-    // layer (View, Pen), or some not (Two, Mix, Keep, and Pu, whose pair may be `uniq`). What only a raw layer that owns nothing leads to is
-    // written past any layer (Bare, Raws), through a nested declaration too (Lean, Slack), and so is what a stored callable's signature names
-    // (Reads, Cb, Bag). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Cb's T).
+    // layer (View, Pen), or some not (Two, Mix, Keep, and Pu, whose pair may be `uniq`). What no Field shows to be stored stands where the value
+    // stands (Bare, Marker), through a nested declaration too (Lean, Slack). What a stored callable's signature names is written past any layer
+    // (Reads, Cb, Bag, Raws). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Cb's T).
     [Theory]
     [InlineData("v: ref/(ref/i32 during a) during b", "shared shared")]
     [InlineData("v: uniq/(ref/i32 during a) during b", "uniq uniq!")]
@@ -243,8 +243,8 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Dictionary<i32, ref/(Mut<ref/i32 during a> during d) during b>", "shared uniq uniq")]
     [InlineData("v: Keep<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq!")]
     [InlineData("v: Keep<ref/(Mut<ref/i32 during a> during d) during e> during b", "shared shared uniq uniq")]
-    [InlineData("v: Pu<uniq/i32 during e, ref/i32 during a> during b", "uniq open! uniq!")]
-    [InlineData("v: Ps<ref/i32 during e, uniq/(ref/i32 during a) during d> during b", "shared open! uniq uniq")]
+    [InlineData("v: Pu<uniq/i32 during e, ref/i32 during a> during b", "uniq uniq! uniq!")]
+    [InlineData("v: Ps<ref/i32 during e, uniq/(ref/i32 during a) during d> during b", "shared uniq! uniq uniq")]
     [InlineData("v: rc/(Mut<ref/i32 during a> during b)", "uniq uniq")]
     [InlineData("v: arc/(Mut<ref/i32 during a> during b)", "uniq uniq")]
     [InlineData("v: uniq/(rc/(Mut<ref/i32 during a> during b)) during c", "uniq uniq! uniq!")]
@@ -272,17 +272,17 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref/Call<ref/i32 during a> during b", "shared none!")]
     [InlineData("v: ref/Cb<ref/i32 during a, ref/i32 during d> during b", "shared shared! none!")]
     [InlineData("v: Duo<ref/i32 during a> during b", "uniq uniq!")]
-    [InlineData("v: ref/(Cord<ref/i32 during a> during d) during b", "shared uniq open!")]
-    [InlineData("v: Cel<ref/i32 during a>", "open!")]
-    [InlineData("v: ref/Cel<ref/i32 during a> during b", "shared open!")]
-    [InlineData("v: ref/Outer<ref/i32 during a> during b", "shared open!")]
-    [InlineData("v: ref/Marker<ref/i32 during a> during b", "shared open!")]
-    [InlineData("v: ref/Bare<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/(Cord<ref/i32 during a> during d) during b", "shared uniq uniq!")]
+    [InlineData("v: Cel<ref/i32 during a>", "uniq!")]
+    [InlineData("v: ref/Cel<ref/i32 during a> during b", "shared uniq")]
+    [InlineData("v: ref/Outer<ref/i32 during a> during b", "shared uniq")]
+    [InlineData("v: ref/Marker<ref/i32 during a> during b", "shared uniq")]
+    [InlineData("v: ref/Bare<ref/i32 during a> during b", "shared shared")]
     [InlineData("v: ref/Raws<ref/i32 during a> during b", "shared shared!")]
     [InlineData("v: Lean<ref/i32 during a> during b", "shared shared!")]
-    [InlineData("v: ref/(Slack<ref/i32 during a> during d) during b", "shared shared shared!")]
-    [InlineData("v: ref/Shelf<Key during a> during b", "shared open!")]
-    [InlineData("v: ref/(Lent<Key during a> during b) during c", "shared open! open!")]
+    [InlineData("v: ref/(Slack<ref/i32 during a> during d) during b", "shared shared shared")]
+    [InlineData("v: ref/Shelf<Key during a> during b", "shared uniq")]
+    [InlineData("v: ref/(Lent<Key during a> during b) during c", "shared uniq uniq")]
     [InlineData("v: ref/(Pr<ref/(ref/i32 during a) during d> during b) during c", "shared uniq shared shared")]
     [InlineData("v: s/U", "uniq uniq!")]
     [InlineData("v: ref/r/V during b", "shared shared uniq")]
@@ -295,8 +295,8 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref/Array<K> during b", "shared uniq")]
     [InlineData("v: rc/Holds<K>", "uniq")]
     [InlineData("v: View<K> during b", "shared uniq")]
-    [InlineData("v: ref/Bare<K> during b", "shared uniq!")]
-    [InlineData("v: ref/Cel<K> during b", "shared open!")]
+    [InlineData("v: ref/Bare<K> during b", "shared uniq")]
+    [InlineData("v: ref/Cel<K> during b", "shared uniq")]
     [InlineData("v: ref/Cb<K, i32> during b", "shared uniq!")]
     [InlineData("v: ref/Cb<i32, K> during b", "shared none!")]
     public void ADeclarationSaysWhatStandsAtASlot(string parameter, string places)
@@ -321,7 +321,7 @@ public class DeclaredOriginSlotTest
             "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
         var c = CompilationTestHelper.BindSuccess($"{declarations}func f<s/U, r/V, K>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    K is Keeper\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
-        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Open ? "open" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
     }
 
     // A record's 1-based line:column, as the corpus cells write it.

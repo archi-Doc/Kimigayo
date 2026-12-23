@@ -275,6 +275,8 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.5 names the Refuted relation at the returned value. R7-O1 H (F-H-9's class, as j-bad): Binding's twin at the call is
     // gone, so the MIR builds m@ref's Loan and the storage end's conflict is derived from that relation; the published record stays one.
     [InlineData("27e4888a2ae9", "g: let m: i32 = 5 <- f(m@ref, q)")]
+    // f's result places q at `static`, so the relation of local's borrow to it fails at the call and passes no Loan (SPEC 15.6.5, DECISIONS Q34).
+    [InlineData("6d75d7b343f0", "g: let local: i32 = 5 <- fr(local@ref)")]
     [InlineData("d4a09871a00b", "g: let local: i32 = 1 <- x")]
     [InlineData("write-through-store", "w: let local = 1 <- x")]
     [InlineData("content-retention", "cr: let local = 1 <- first(h@ref)")]
@@ -347,7 +349,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("rv-g-annot-esc", "g: let v")]
     [InlineData("no-twin", "nt: x = 2")]
     [InlineData("6227f1ba89a2", "use: let local: i32 = 5")]
-    [InlineData("6d75d7b343f0", "g: let local: i32 = 5")]
     [InlineData("merge-derived-direct-v", "g: let local = 1")]
     [InlineData("rv-guard-annot", "")]
     [InlineData("j-bad-v.r1", "")]
