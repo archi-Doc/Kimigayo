@@ -315,7 +315,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A whole local's web ends: its own slots, and its groups' own that do not last without it.
+    // A whole local's web ends: its own slots, its groups' own and the other groups' own that its lists have, but those that last without it.
     private void EndHolder(ulong[] state, MirPlace place)
     {
         if (place is not { Root: >= 0 and var local, Projection: 0 })
@@ -326,10 +326,16 @@ internal sealed partial class MirBorrows
         var web = this.current[local];
         for (var spot = this.spotFirst[web]; spot < this.spotCount && this.spots[spot].Web == web; spot++)
         {
-            if (this.spots[this.Root(spot)].Slot is > Escaped and var slot && ((this.spots[spot].Kind & SpotKind.Group) == 0 || !this.Lasts(slot, web)))
+            var own = this.spots[this.Root(spot)].Slot;
+            foreach (var slot in this.SlotsOf(spot))
             {
-                this.EndSlot(state, slot);
+                if ((slot == own || this.HasOthers(slot)) && ((this.spots[spot].Kind & SpotKind.Group) == 0 || !this.Lasts(slot, web)))
+                {
+                    this.EndSlot(state, slot);
+                }
             }
+
+            this.Work += this.runs[spot].Count;
         }
     }
 

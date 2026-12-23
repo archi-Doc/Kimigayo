@@ -227,6 +227,22 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // The storage behind a call's result ends with the last holder that leads to it, not with the temporary of a later call: k's Loan is in it while
+    // the holder that has it is used later, the first one or the one that it moved to. A local's own storage ends with the local, not with the last
+    // pointer that leads to it (SPEC 15.6).
+    [Theory]
+    [InlineData("let r = lend(a@uniq)\n    put(r@follow@uniq, k@ref)", "r@follow@follow")]
+    [InlineData("let r = lend(a@uniq)\n    let q = r@move\n    put(q@follow@uniq, k@ref)", "q@follow@follow")]
+    [InlineData("a = k@ref\n    do\n        let p = a@uniq\n        let q = p@follow@uniq", "a@follow")]
+    public void AStorageEndsWithTheLastHolderThatHasIt(string body, string used)
+        => Assert.Equal(
+            "ComparisonLoanConflict_Kd k = 5",
+            Records(
+                "func lend(slot: uniq/(ref/i32 during a) during s) -> uniq/(ref/i32 during a) during s => slot\n" +
+                "func put(slot: uniq/(ref/i32 during a), t: ref/i32 during a) => slot@follow = t\n" +
+                "public func main()\n    let one: i32 = 1\n    var k: i32 = 2\n    var a = one@ref\n    " + body +
+                "\n    k = 5\n    Console.writeLine(\"\\(" + used + ")\")\n"));
+
     // The pre-pass is linear in a body's whole stores of one pointer, in the holders that lead to one storage, one from the other, in a Type's
     // exclusive positions (whose holder has no Loan here: N live Loans cost A5's checks N × N) and in a chain of calls. The webs carry each local
     // that several stores fill over each block, as the dataflow carries its slots, so N such locals in N branches cost N × N (`dense`), and so
@@ -287,7 +303,7 @@ public sealed partial class MirBorrowsTest
     // too. A `drop` is a call of its body: what stands at self's one name comes to the storage that the other leads to.
     [InlineData("", "let e = Ed.init(a@uniq)\n    e.p@follow = k@ref\n    use(b) //!", "a.0: a k one; b.0: one; e.0: a k one")]
     [InlineData("", "let r = two(a@uniq, b@uniq)\n    r.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; r.0: a b one; r.1: k one")]
-    [InlineData("", "let r = lend(a@uniq)\n    let q = lend(r@move)\n    q@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; r.1: k one; q.0: a one; q.1: k one")]
+    [InlineData("", "let r = lend(a@uniq)\n    let q = lend(r@move)\n    q@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; q.0: a one; q.1: k one")]
     [InlineData("", "let q = lend(lend(a@uniq))\n    q@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; q.0: a one; q.1: k one")]
     [InlineData("", "var r = lend(a@uniq)\n    while flag\n        r = lend(r@move)\n    r@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: one; r.0: a one; r.1: k one")]
     [InlineData("", "do\n        var x = Fin.init(a@uniq, one@ref)\n        x.q = k@ref\n    use(a) //!", "a.0: a k one; b.0: one")]
@@ -304,7 +320,7 @@ public sealed partial class MirBorrowsTest
 
     // Two places that were equal before a call both move away in it: what it gives for the one is equal to what it gives for the other.
     [InlineData("", "let r = give(two(a@uniq, b@uniq))\n    r.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; r.0: a b one; r.1: k one")]
-    [InlineData("", "let t = (lend(a@uniq), lend(b@uniq))\n    Kimi.Intrinsics.swap(t.0@follow@uniq, t.1@follow@uniq)\n    let y = give(give(t@move))\n    y.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; t.1: k one; t.3: k one; y.0: a one; y.1: k one; y.2: b one; y.3: k one")]
+    [InlineData("", "let t = (lend(a@uniq), lend(b@uniq))\n    Kimi.Intrinsics.swap(t.0@follow@uniq, t.1@follow@uniq)\n    let y = give(give(t@move))\n    y.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; y.0: a one; y.1: k one; y.2: b one; y.3: k one")]
 
     // A reference taken out of raw memory has no place where a Loan stands: a call ties nothing with it.
     [InlineData("", "var c = one@ref\n    var d = one@ref\n    Kimi.Intrinsics.swap(c@uniq, d@uniq)\n    var q = b@uniq\n    let p = q@raw\n    unsafe => Kimi.Intrinsics.swap(a@uniq, (*p)@move)\n    use(a) //!", "a.0: one; b.0: one; c.0: one; d.0: one; q.0: b; q.1: one")]
