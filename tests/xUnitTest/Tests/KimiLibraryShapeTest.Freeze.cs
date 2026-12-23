@@ -31,6 +31,7 @@ public partial class KimiLibraryShapeTest
         ["ViewIndex.Serial"] = "a Closure(view) entry's view serial at its forming, compared for equality with its scope's (n3's counter, settled by B1)",
         ["OrdinalSet.low"] = "a word of an ordinal bit set, selected by its width",
         ["BorrowPattern.binders"] = "a borrow pattern's word (RS-1: an obligation's, a dedup key's, a region bound's or entry's Condition, a region row's binders), selected by its width",
+        ["LocalRegion.Taken"] = "the cases of a region's row that a proof took as its value (SPEC 15.6.5), a set by their patterns, selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
