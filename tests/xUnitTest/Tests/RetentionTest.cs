@@ -1810,7 +1810,6 @@ public sealed partial class RetentionTest
     [InlineData("func pick<T>(k: ref/H<T> during q, o: ref/i32 during a) -> ref/i32 during a\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pick<W>(h@ref, o)\n", "r")] // e2-prm, native: the argument is o; only the form names its Origin
     [InlineData("func pass<T>(k: ref/H<T> during q) -> T.(HasItem).Item\n    T is HasItem\n    T.(HasItem).Item is Copy\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pass<W>(h@ref)\n", "r")] // ec-prm, native: pass knows no reference
     [InlineData("func fill<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    T.(HasItem).Item is U\n    h@follow.x = v@move\nfunc run<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    f(h@follow@uniq, v@move)\nfunc mid<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    run(h@follow@uniq, v@move, f@move)\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = H<W>.init(o)\n    mid(h@uniq, b@follow@ref, fill<W, ref/i32 during c>)\n", "h")] // hi-itm-prm, native: the write is a handed Item's, two callables down (cy-hnd)
-    [InlineData("struct S<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n    public func seek<K>(self: uniq/Self, key: K) => ()\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = S<W>.init(o)\n    h@uniq.seek(b@follow@ref)\n", "h")] // ls-mth-prm: the receiver fixes the container's parameter
     public void AStoredPartIsReadInItsView(string source, string read)
     {
         const string Prelude = "contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\nfunc see<Q>(x: ref/Q) => ()\n";
@@ -1826,6 +1825,7 @@ public sealed partial class RetentionTest
     [InlineData("func pick<T>(k: ref/H<T> during q, o: uniq/i64 during q) -> uniq/i64 during q\n    T is HasItem\n    T.(HasItem).Item is i32\n    return o\nfunc g<W>(h: uniq/H<W>, n: H<W>, o: uniq/i64) -> i64\n    W is HasItem\n    W.(HasItem).Item is i32\n    let r = pick<W>(h@follow@ref, o)\n    h@follow = n@move\n    return r@follow\n", "")] // e1-prm-v
     [InlineData("struct S<X>\n    func m1(self: ref/Self, b: uniq/i32) -> i32\n        X is HasItem\n        X.(HasItem).Item is i32\n        var h: H<X> = H<X>.init(b@follow)\n        b@follow = 2\n        return h.x\n    func m2(self: ref/Self, b: uniq/i32 during c, y: ref/i32 during c) -> i32\n        X is HasItem\n        X.(HasItem).Item is ref/i32 during c\n        var h: H<X> = H<X>.init(b@follow@ref)\n        b@follow = 3\n        return h.x@follow\n", "ComparisonLoanConflict_Kd b@follow = 3")] // tw-a-i
     [InlineData("func keep<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    return\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h: H<W> = H<W>.init(o)\n    keep(h@uniq, b@follow@ref)\n    b@follow = 2\n    return h.x@follow\n", "")] // ls-inf-prm-v
+    [InlineData("struct S<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n    public func seek<K>(self: uniq/Self, key: K) => ()\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = S<W>.init(o)\n    h@uniq.seek(b@follow@ref)\n    b@follow = 2\n    return h.x@follow\n", "")] // ls-mth-prm: the same through a method: seek relates K to no Origin of S<T>
     public void AStoredPartsFormIsItsScopes(string source, string records)
         => Assert.Equal(records, MirBorrowsTest.Records("contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n" + source + "public func main() => ()\n"));
 
@@ -1944,9 +1944,9 @@ public sealed partial class RetentionTest
     [InlineData("contract HasItem\n    associate Item\nfunc idr(x: ref/i32 during p) -> ref/i32 during p => x\nfunc g<T, C>(k: ref/i32 during a, t: ref/T during q, f: (ref/i32 during q) -> C) -> C\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return f(k)\nfunc use<W>(b: uniq/i32 during c, t: ref/W during d) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let r = g(b@follow@ref, t, idr)\n    return r@follow\npublic func main() => ()\n", "")] // c-law-fk-v
     public void AProjectionsFormKeepsItsRelations(string source, string records) => Assert.Equal(records, MirBorrowsTest.Records(source));
 
-    // SPEC 15.6 Holders, 15.6.4 (PLAN G2515): the equal Origins of an identity tie no result to an argument (TieLeavesOut): `x` is a shared
-    // borrow of an i32, so `s` may write storage that no argument names, where the borrow of `m[0]` stays (`ut-pj`, refused before this rule
-    // too; accepted where the untie test follows the new equalities, 77 for 5 native).
+    // SPEC 5.2.2, 15.6 (rule R; DECISIONS Q34; PLAN G2515): s may lead to storage that no argument names, but "only the Origins of the borrow's Type keep
+    // the Loans of a value stored through it": the borrow of `m[0]` is in s's own Origin, which `b` only bounds, also by E's identity, "a premise of the body"
+    // that names it. Unsafe code that reads that storage later (`nu-pj-i`: a cellar, 77 for 5 native) answers for what it finds there (SPEC 5.2.1, 5).
     [Fact]
     public void AnIdentityTiesNothing()
     {
@@ -1954,12 +1954,11 @@ public sealed partial class RetentionTest
             "    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\n" +
             "func eat<T>(t: T) => ()\nfunc mk<D>(x: ref/i32 during a, d: ref/D) -> D.(HasItem).Item\n    D is HasItem\n    D.(HasItem).Item is Sk during a\n    return $abort(\"x\")\n" +
             "func use<E>(x: ref/i32 during b, m: uniq/Array<i32> during b, d: ref/E)\n    E is HasItem\n    E.(HasItem).Item is Sk during b\n    var s: Sk during b = mk(x, d)\n    s.put(m[0]@ref)\n    eat(s@move)\n";
-        Assert.Equal("CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}public func main() => ()\n"));
     }
 
-    // The same for an abstract part (PLAN G2411): what `D` may be is kept (StatesOrigins) and ties nothing, whatever an identity of its
-    // projection relates, so the borrow of `m[0]` stays (refused before this rule too; accepted where an owned atom's occurrence ties).
+    // The same where the result is written as the form of the projection (PLAN G2411): d stands past a shared layer, where nothing is kept.
     [Fact]
     public void AnAbstractPartTiesNothing()
     {
@@ -1967,7 +1966,7 @@ public sealed partial class RetentionTest
             "    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\n" +
             "func eat<T>(t: T) => ()\nfunc mk<D>(d: ref/D, n: i32) -> Sk during a\n    D is HasItem\n    D.(HasItem).Item is Sk during a\n    return $abort(\"x\")\n" +
             "func use<E>(m: uniq/Array<i32> during b, d: ref/E)\n    E is HasItem\n    E.(HasItem).Item is Sk during b\n    var s: Sk during b = mk(d, 1)\n    s.put(m[0]@ref)\n    eat(s@move)\n";
-        Assert.Equal("CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}public func main() => ()\n"));
     }
 
