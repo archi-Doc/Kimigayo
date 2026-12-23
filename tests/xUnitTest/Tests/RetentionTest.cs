@@ -958,6 +958,7 @@ public sealed partial class RetentionTest
     // (zPass) carries the argument's Loan, and the write of x conflicts while the array lives.
     // zWrite's b and its element share q, so a carries an exclusive Loan of itself too. A Copy value that stores a shared reference and may hold no
     // exclusive one counts as that reference (SPEC 15.6.2), so `a@ref` is free; cCopy's Tuple too, but where e, used later, may write a (cCopyBad).
+    // rReserve's second `a@uniq` is no shared Borrow of the reference: a call reservation is an exclusive one that is delayed (SPEC 15.6.7).
     [Theory]
     [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteBad()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    x = 3\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd x = 3")]
     [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteOk()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n    x = 3\n", "")]
@@ -965,6 +966,7 @@ public sealed partial class RetentionTest
     [InlineData("func pass(a: [0 of ref/i32 during p]) -> [0 of ref/i32 during p] => a@move\nfunc zPassOk()\n    var x = 1\n    let r = pass([0 of x@ref])\n    inspect(r@ref)\n    x = 2\n", "")]
     [InlineData("func g(b: uniq/(ref/i32 during q, i32) during q) -> uniq/(ref/i32 during q, i32) during q => b\nfunc cCopyOk()\n    let z = 2\n    var a = (z@ref, 1)\n    let e = g(a@uniq)\n    let c = a\n    inspect(c@ref)\n", "")]
     [InlineData("func g(b: uniq/(ref/i32 during q, i32) during q) -> uniq/(ref/i32 during q, i32) during q => b\nfunc cCopyBad()\n    let z = 2\n    var a = (z@ref, 1)\n    let e = g(a@uniq)\n    let c = a\n    inspect(c@ref)\n    inspect(e)\n", "ComparisonLoanConflict_Kd a")]
+    [InlineData("func f(b: uniq/(ref/i32 during q) during q, s: ref/i32 during q) => ()\nfunc rReserveBad()\n    var x = 1\n    let z = 2\n    var a = z@ref\n    f(a@uniq, x@ref)\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd a@uniq")]
     public void AZeroLengthArrayKeepsItsElementsLoans(string form, string records)
         => Assert.Equal(records, MirBorrowsTest.Records(ZeroShapes + form + "public func main() => ()\n"));
 

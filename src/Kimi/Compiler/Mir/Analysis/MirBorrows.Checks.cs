@@ -108,12 +108,12 @@ internal sealed partial class MirBorrows
     }
 
     // What the shared reference that a read goes through carries (SPEC 15.6.2, a holder that lends to itself), 0 where it goes through none: the first
-    // value on the Place's way that counts as one, or the Place's own, whichever value stores it, a local or one that exclusive layers lead to. Who else
-    // has the Loan and may write is asked of each candidate (CarrierRead).
+    // value on the Place's way that counts as one, or the Place's own, whichever value stores it, a local or one that exclusive layers lead to; none for
+    // a reservation, whose activation leaves the exclusive Loans to it (Conflicts). Who else has the Loan and may write is asked of each candidate (CarrierRead).
     private int Carrier(ulong[] state, in Access access, int count)
     {
         var place = access.Place;
-        if (access.Kind is not (AccessKind.Read or AccessKind.SharedBorrow) || access.Reborrow || place.Root < 0 || this.holders[place.Root] < 0)
+        if (access is not { Kind: AccessKind.Read or AccessKind.SharedBorrow, Reborrow: false, Reserves: false } || place.Root < 0 || this.holders[place.Root] < 0)
         {
             return 0;
         }
