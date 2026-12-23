@@ -1844,10 +1844,9 @@ public sealed partial class RetentionTest
 
     // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2447): a Closure's signature is read in its use's view as an erased callable's is, so a parameter W that
     // the enclosing premise makes an exclusive reference takes the borrow (`cp-val-par`; fail-before, 2 for 1 native). The storage behind x0
-    // is the caller's, so the borrow of b lives as long as c. SPEC 15.6, fourth bullet, 8.2.3 (rule R; DECISIONS Q34): W and the Type written out (`cp-wr`)
-    // are one Type, and its c, which the header writes more than once, "is one Origin there": x is lent at `uniq/.. during c`, and "a Loan in a
-    // fixed Origin of the body .. is live to the end of the body", so the last read of x is refused without the write too. A callable whose header has
-    // names of its own (`cp-own`), which a Closure's cannot, lends x for the call alone.
+    // is the caller's, so the borrow of b lives as long as c. SPEC 15.6, fourth bullet (rule R; DECISIONS Q34): W "counts as that Type written out, with the
+    // names that it writes" (`cp-wr`), so x is lent during c, and "a Loan in a fixed Origin of the body .. is live to the end of the body": the last
+    // read of x is refused without the write too. A callable whose header has names of its own (`cp-own`), which a Closure's cannot, lends x for the call alone.
     [Theory]
     [InlineData("let f = func (s: W, v: ref/i32 during c) -> ()", "ComparisonLoanConflict_Kd x@follow@follow")] // cp-val-par
     [InlineData("let f = func (s: uniq/(ref/i32 during c) during c, v: ref/i32 during c) -> ()", "ComparisonLoanConflict_Kd x@follow@follow")] // cp-wr
@@ -1860,6 +1859,14 @@ public sealed partial class RetentionTest
         Assert.Equal(read.Length == 0 ? "ComparisonLoanConflict_Kd b@follow = 2" : $"ComparisonLoanConflict_Kd b@follow = 2; {read}", MirBorrowsTest.Records(program));
         Assert.Equal(read, MirBorrowsTest.Records(program.Replace(Write, string.Empty, StringComparison.Ordinal)));
     }
+
+    // The same bullet for a local: a name that its Type writes "only bounds the value's own one", in W's form too, so the borrow of b goes away with t.
+    [Theory]
+    [InlineData("W")] // eat
+    [InlineData("uniq/(ref/i32 during c) during c")] // eat-wr
+    public void ALocalsNamesOnlyBoundItsOwnOrigins(string held) => Assert.Equal(string.Empty, MirBorrowsTest.Records(
+        "func put(slot: uniq/(Option<uniq/(ref/i32 during a) during q>), v: ref/i32 during a) => ()\nfunc eat<T>(t: T) => ()\nfunc g<W>(b: uniq/i32 during c)\n" +
+        $"    W is uniq/(ref/i32 during c) during c\n    var t: Option<{held}> = .None\n    put(t@uniq, b@follow@ref)\n    eat(t@move)\n    b@follow = 2\npublic func main() => ()\n"));
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1; `artifacts/units/g2521/`): the identities that a callee states give its instance's abstract
     // Types their forms (Binding.CalleeFormsOf), whatever Origins the call solves: h's `T.(Fam).View(o1)` is another application than the caller's
