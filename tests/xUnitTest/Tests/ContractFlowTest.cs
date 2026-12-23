@@ -281,7 +281,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     // Where a call may leave a Loan: every position of the result, and of an input an exclusive one that the contract stores through (5.2's
     // Placement writes its place, never its value), below an outermost shared layer none, also where no Field shows what stands there (Bare): a shared
-    // borrow that stands below an exclusive one is stored whole, with what stands past it. What a stored callable's signature names is one whatever stands above. An abstract
+    // borrow that stands below an exclusive one is stored whole, with what stands past it. What a stored callable's signature names is one whatever stands above if the signature gives a value at
+    // an Origin of the call, and else none past a shared layer. An abstract
     // part below a shared layer is none, also of a requirement's receiver: whatever it is, nothing is written past that layer.
     [Theory]
     [InlineData("func g<T>(to: uniq/(ref/T during r), from: ref/T during r) => to@follow = from\n", "(v: uniq/(ref/(ref/i32 during a) during b), w: ref/(ref/i32 during a) during b)", "g(v, w)", "-++; --; ")]
@@ -290,7 +291,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("func g<T>(a: ref/T, b: T) => ()\n", "<U>(v: ref/U, w: U)", "g(v, w@move)", "--; +; ")]
     [InlineData("contract Look<K>\n    func g(self: ref/Self, key: K) -> bool\n", "<S>(s: ref/S, x: ref/i32 during a)\n    S is Look<ref/i32 during a>", "_ = s.g(x)", "--; -; ")]
     [InlineData("contract Keep<K>\n    func g(self: uniq/Self, key: K) -> ()\n", "<S>(s: uniq/S, x: ref/i32 during a)\n    S is Keep<ref/i32 during a>", "s.g(x)", "-+; -; ")]
-    [InlineData("struct Handler<X>\n    let show: (uniq/X) -> ()\nfunc g<X>(h: ref/Handler<X>, v: X) -> Handler<X> => $abort(\"x\")\n", "(h: ref/Handler<ref/i32 during a> during b, v: ref/i32 during a)", "_ = g(h, v)", "-+; -; +")]
+    [InlineData("struct Handler<X>\n    let show: (uniq/X) -> ()\nfunc g<X>(h: ref/Handler<X>, v: X) -> Handler<X> => $abort(\"x\")\n", "(h: ref/Handler<ref/i32 during a> during b, v: ref/i32 during a)", "_ = g(h, v)", "--; -; +")]
+    [InlineData("struct Handler<X>\n    let show: (ref/X) -> ref/X\nfunc g<X>(h: ref/Handler<X>, v: X) -> Handler<X> => $abort(\"x\")\n", "(h: ref/Handler<ref/i32 during a> during b, v: ref/i32 during a)", "_ = g(h, v)", "-+; -; +")]
     [InlineData("struct Bare<T>\n    let p: raw/T\nfunc g<T>(b: ref/Bare<T>, v: ref/T) => ()\n", "(k: ref/Bare<ref/i32 during a> during b, v: ref/(ref/i32 during a) during b)", "g(k, v)", "--; --; ")]
     [InlineData("", "(p: raw/(uniq/(ref/i32 during a) during b), v: uniq/(ref/i32 during a) during b)", "unsafe => Raw.initialize(p, v@move)", "; -+; ")]
     public void ACallLeavesALoanAtAnExit(string callee, string signature, string call, string exits)
@@ -634,8 +636,51 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.True(origins.ReachWalks.Nodes <= (count + 4) * count, $"{origins.ReachWalks.Nodes} nodes met");
     }
 
-    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement; in a new version of the
-    // program stage 2 makes its rows again in the storage of the last one's.
+    // SPEC 15.6.5 (PLAN G3008): what stage 2 has read of a nested body holds until an edit (MirContracts.Read, TyCtxt.Edits), so what is built after one is
+    // what the edited program forms, however often it was built before: after an edit of the body, of a contract that it calls, and of a clause around it,
+    // after which its own judgment alone changes, whether `p` may go out at `c` (MirProgram.Failed).
+    [Theory]
+    [InlineData("body", "q", "p")]
+    [InlineData("callee", "ref/i32 during s", "ref/i32 during r")]
+    [InlineData("clause", "d", "b")]
+    public void ANestedBodyIsReadAgainAfterAnEdit(string place, string apart, string related)
+    {
+        var (c, f) = Built(Source(apart));
+        var contracts = new MirContracts(c.Types);
+        Assert.Equal(string.Empty, Formed(contracts.Formed(c.BuildMir(), Defined(c.BuildMir(), f, "-"))));
+        foreach (var form in new[] { related, apart, related })
+        {
+            var edited = Edited(c);
+            var donor = Edited(Built(Source(form)).C);
+            Assert.True(KotoHelper.Replace(edited.Parent!, edited, ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext))));
+            for (var build = 0; build < 2; build++)
+            {
+                Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+                var program = c.BuildMir();
+                f = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" });
+                Assert.Equal(form == related ? "b>c" : string.Empty, Formed(contracts.Formed(program, Defined(program, f, "-"))));
+            }
+        }
+
+        string Source(string form)
+            => $"func give(x: ref/i32 during r, y: ref/i32 during s) -> {(place == "callee" ? form : "ref/i32 during s")} => $abort(\"x\")\n" +
+                $"func f(p: ref/i32 during b, q: ref/i32 during c, n: ref/i32 during d)\n    origin {(place == "clause" ? form : "b")} outlives c\n" +
+                $"    let g = func [p, q] () -> ref/i32 during c => {place switch { "body" => form, "callee" => "give(p, q)", _ => "p" }}\n    _ = g()\n";
+
+        Koto Edited(Compilation compilation)
+        {
+            var nodes = KotoTree.Walk(compilation.Kotonoha.RootKoto).ToArray();
+            return place switch
+            {
+                "body" => nodes.OfType<FunctionKoto>().Single(static x => x.IsAnonymous).ExpressionBody!,
+                "callee" => nodes.OfType<FunctionKoto>().Single(static x => x.Name == "give").ReturnType!,
+                _ => nodes.OfType<OriginRelationKoto>().Single().Left,
+            };
+        }
+    }
+
+    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement; stage 2 also in a new
+    // version of the program, which no edit made.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmFlowAllocatesNothing()

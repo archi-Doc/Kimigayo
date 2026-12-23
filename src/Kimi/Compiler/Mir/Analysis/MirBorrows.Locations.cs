@@ -7,12 +7,11 @@ namespace Kimi.Compiler.Mir;
 // A5's location driver (A3 5, Check sets and err(conflict), with E5 and E13 (1)): at each location of the checks replay, its accesses of
 // borrowed roots (MirBorrows.Accesses) with the check sets they take, a Call's or Drop's effect access after them, and the reservations it
 // activates; one gather of their check sets (MirBorrows.CheckSets); each access compared with the Loans on its root by the conflicts
-// relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)) and a call's
-// retention input past the mask (R4-M154, MirBorrows.Calls) and a call's or drop's Unsupported retention (CallRetention.Unsupported), each a located Unsupported_Kd, a borrowed root's destruction past the destruction walk's
-// bound, a call's retention Limit or Deep part (R4-M51; CallRetention.IsDeep, beside its rows) and a store undecided past a walk's bound
-// (MirBorrows.Calls), each OwnershipDepthLimit_Kd (R4-M153), a Value call whose contract is broken (G136, MirBorrows.CallRows' Broken)
-// InternalInvariant_Kd, the location's activations (MirBorrows.Activations), its effects (MirBorrows.Effects, whose keys select other
-// case views), a default template's stores in E and at its Return R26-borrow.
+// relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)); what the graphs of the
+// location's call or `drop`s leave undecided (Carrying's `limit` and `deep`), a located Unsupported_Kd or OwnershipDepthLimit_Kd, the latter
+// also for a borrowed root's destruction past the destruction walk's bound (R4-M153); a Value call whose contract is broken (G136,
+// MirBorrows.Deliveries' Broken), InternalInvariant_Kd; the location's activations (MirBorrows.Activations), its effects (MirBorrows.Effects,
+// whose keys select other case views), a default template's stores in E and at its Return R26-borrow.
 // Must not decide whether an access meets a Loan (MirBorrows.Checks) or which problem a conflict becomes (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {

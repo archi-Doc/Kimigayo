@@ -7,17 +7,25 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    private const PositionLayers Signed = PositionLayers.Signature | PositionLayers.Gives;
+
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
     private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private uint slotWorkPass;
     private uint slotWorkConsumer;
+    private bool slotsSolved; // Whether every fact of the slots but Gives is final (SolveSlotProperties' last phase).
+    private ulong positionsVersion; // Of the slots' facts, which PositionsOf forms its rows on.
+    private int slotVisits;
 
     // The words of one binder ordinal beyond 63 (SingleBinder), one array per ordinal, and the buffer NestedUse builds a use's binders
     // into, both reused across passes (OrdinalSet.Union).
     private ulong[]?[] binderSingles = [];
     private ulong[]? binderScratch;
+
+    /// <summary>Gets the declarations that the slots' fixed point visited in this compilation and the rows of positions formed in it, for the scaling tests.</summary>
+    internal (int Visits, int Rows) SlotWork => (this.slotVisits, this.rowsFormed);
 
     // The schema whose pair slots a slot's binders number (SlotCases): the one listing it, its declaring schema for its own slot and
     // the instance's for an inherited copy, which records the nested declaration's own uses (SPEC 6.1.3).
@@ -177,8 +185,9 @@ public sealed partial class Binding
         // every admitted case (SPEC 15.3.5; DECISIONS BU-44) unless a stored Function Type's signature reaches it (InStoredSignature). An
         // Origin slot no position has reached stays Unused through phase 1: a position behind a Type slot phase 1 closes (SPEC 15.3.5's
         // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest.
-        for (var phase = 0; phase < 3; phase++)
+        for (var phase = 0; phase < 4; phase++)
         {
+            this.slotsSolved = phase == 3;
             if (phase == 1)
             {
                 foreach (var item in this.activeSlotWorks)
@@ -241,12 +250,28 @@ public sealed partial class Binding
                     }
                 }
             }
+            else if (phase == 3)
+            {
+                // SPEC 15.6: what a stored signature gives (Gives) rests on the other facts of the slots in it, so it is asked once they are final. It only
+                // adds marks, each of which can only make another signature give.
+                this.positionsVersion++;
+                foreach (var item in this.activeSlotWorks)
+                {
+                    if (item.Schema.Origins.Any(static x => (x.Layers & Signed) != 0) || item.Schema.GenericSlots.Any(static x => (x.Layers & Signed) != 0))
+                    {
+                        item.Queued = true;
+                        this.slotWorkQueue.Enqueue(item);
+                    }
+                }
+            }
 
             while (this.slotWorkQueue.TryDequeue(out var work))
             {
                 work.Queued = false;
+                this.slotVisits++;
                 if (this.VisitSlotTypes(work, collectEdges: false))
                 {
+                    this.positionsVersion++;
                     this.QueueDependents(work);
                 }
             }

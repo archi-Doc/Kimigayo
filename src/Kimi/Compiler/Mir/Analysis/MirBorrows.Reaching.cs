@@ -520,7 +520,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A call's result: no spot gives what its exclusive positions lead to. What stands at the others the delivery brings (MirBorrows.Calls).
+    // A call's result: no spot gives what its exclusive positions lead to. What stands at the others the delivery brings (MirBorrows.Deliveries).
     private void Results(in MirFlow result)
     {
         var positions = types.Positions(result.To);

@@ -49,15 +49,16 @@ internal readonly record struct OriginPlace(
 
     /// <summary>Gets a value indicating whether a value has a Loan that stands there: not at what the declarations name in the signature of a stored
     /// callable alone, which no storage has. A call still passes Loans on at it.</summary>
-    internal bool Held => this.Layers != PositionLayers.Signature;
+    internal bool Held => Holds(this.Layers);
 
     /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer
-    /// only one that a stored callable's signature names. That a part is abstract, or that no declaration shows how it is stored, makes it none there:
-    /// a call puts nothing at what stands in the target of a shared layer alone (SPEC 15.6).</summary>
+    /// only one that the signature of a stored callable names which gives a value at an Origin of the call (<see cref="PositionLayers.Gives"/>). That a
+    /// part is abstract, or that no declaration shows how it is stored, makes it none there: a call puts nothing at what stands in the target of a
+    /// shared layer alone (SPEC 15.6).</summary>
     internal bool Written => this.Exclusive && !this.PastShared;
 
     /// <summary>Gets a value indicating whether it stands past a shared layer alone, where no call keeps anything (SPEC 15.6).</summary>
-    internal bool PastShared => (this.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) == PositionLayers.BelowShared;
+    internal bool PastShared => (this.Layers & (PositionLayers.BelowShared | PositionLayers.Gives)) == PositionLayers.BelowShared;
 
     /// <summary>Gets a value indicating whether this exclusive position stands at more than one place of the Type: whoever asks whether something came
     /// from another place counts the position itself as another place.</summary>
@@ -65,6 +66,9 @@ internal readonly record struct OriginPlace(
 
     /// <summary>Gets a value indicating whether an equal place of the Type is this position too: it states an Origin or a part.</summary>
     internal bool Joins => this.Origin is not null || this.Hidden is not null;
+
+    // Held, of what stands above a place: the storage that it names, not a stored callable's signature alone.
+    internal static bool Holds(PositionLayers layers) => (layers & (PositionLayers.Signature | PositionLayers.Named)) != PositionLayers.Signature;
 }
 
 /// <summary>Two positions at one place: a value's and one of what takes it, or a whole Type's and one of a part that stands for it.</summary>
@@ -103,6 +107,7 @@ public sealed partial class Binding
     private readonly List<PositionPair> partPairs = []; // StoredPositions' pairs.
     private readonly List<int> ordinals = []; // i at i, which OwnPositions' map reads.
     private TypePositions?[] typePositions = []; // By BoundType.Id.
+    private int rowsFormed;
 
     /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts; a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
@@ -247,12 +252,12 @@ public sealed partial class Binding
     }
 
     // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays. What stands in an
-    // argument that only a signature names, only that signature names.
+    // argument that only a signature names, only that signature names; what only a signature in it names stands where the argument stands.
     private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
     {
         const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
-        return outer == PositionLayers.Signature || inner == PositionLayers.Signature ? PositionLayers.Signature
-            : outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
+        var under = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
+        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under : under & ~(PositionLayers.Exclusive | PositionLayers.Named);
     }
 
     // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
@@ -261,7 +266,7 @@ public sealed partial class Binding
     private static PositionLayers AtSlot(PositionLayers slot)
     {
         var kept = slot & PositionLayers.Exclusive;
-        kept |= (slot & PositionLayers.Signature) != 0 ? PositionLayers.Signature | PositionLayers.Named : PositionLayers.None;
+        kept |= (slot & PositionLayers.Signature) != 0 ? (slot & Signed) | PositionLayers.Named : PositionLayers.None;
         return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
             : (slot & PositionLayers.Inline) != 0 ? kept
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
@@ -368,12 +373,13 @@ public sealed partial class Binding
         }
 
         var row = this.typePositions[type.Id] ??= new();
-        if (row.Version != this.storageVersion)
+        if (row.Version != this.positionsVersion)
         {
             row.Clear();
             this.PositionWork++;
             this.WalkPositions(type, row);
-            row.Version = this.storageVersion;
+            row.Version = this.positionsVersion;
+            this.rowsFormed++;
         }
 
         return row;

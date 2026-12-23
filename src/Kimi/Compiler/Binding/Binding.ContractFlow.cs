@@ -322,6 +322,9 @@ public sealed partial class Binding
 
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
+    // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
+    private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
     // Pair by the places that the two Types share (PairPositions): a position of either may be with several of the other.
     private void PairPlaces(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
     {
@@ -442,7 +445,7 @@ public sealed partial class Binding
     private (List<short> Nodes, List<short> Takers) CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
         var (nodes, takers) = (new List<short>(), new List<short>());
-        var (keeps, gives) = (callable.Instance is not { Kind: BoundTypeKind.Function }, false);
+        var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
         var functions = this.types.HandedCallables(callable.Signature, out _);
         for (var f = 0; f < functions.Length; f++)
         {
@@ -464,8 +467,7 @@ public sealed partial class Binding
                     }
 
                     var at = Stated(origin);
-                    var leaves = !inner && place.Held && (i == inputs.Length || place.Written);
-                    gives |= leaves && Chooses(origin);
+                    var leaves = !inner && Leaves(place, i == inputs.Length);
                     if (at >= 0 && !nodes.Contains(at))
                     {
                         nodes.Add(at);
@@ -480,12 +482,9 @@ public sealed partial class Binding
                 this.AddStoredMeets(type, Stated, meets);
             }
 
-            bool Chooses(BoundOrigin origin)
-                => origin.OwnedType is { } hidden ? this.ChoosesIn(hidden, callable.Binder, function.Binder) : Chosen(origin, callable.Binder, function.Binder);
-
             short Stated(BoundOrigin origin)
             {
-                var chosen = Chooses(origin);
+                var chosen = this.Chooses(origin, callable.Binder, function.Binder);
                 return chosen && origin.OwnedType is null ? (short)-1 : node(origin, !chosen);
             }
         }
@@ -498,7 +497,32 @@ public sealed partial class Binding
             }
         }
 
-        return (nodes, gives ? nodes : takers);
+        return (nodes, this.Gives(callable.Signature, callable.Binder, callable.Member) ? nodes : takers);
+    }
+
+    // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
+    // called and is none. A signature past the position limit is read as one that does.
+    private bool Gives(BoundType signature, Koto? binder, Subst? member)
+    {
+        var inputs = TyCtxt.Inputs(signature);
+        for (var i = 0; i <= inputs.Length; i++)
+        {
+            var type = i < inputs.Length ? inputs[i] : signature.Components[1];
+            if (this.PastPositionLimit(type))
+            {
+                return true;
+            }
+
+            foreach (ref readonly var place in this.Positions(type))
+            {
+                if (Leaves(place, i == inputs.Length) && this.PlaceOrigin(place) is { } origin && !this.Quantifies(member, origin) && this.Chooses(origin, binder, signature.Binder))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
@@ -526,6 +550,10 @@ public sealed partial class Binding
             return false;
         }
     }
+
+    // Whether each call of a callable chooses an Origin of its signature: one that `binder` or the Function Type `inner` binds, or an abstract part that names one.
+    private bool Chooses(BoundOrigin origin, Koto? binder, Koto? inner)
+        => origin.OwnedType is { } hidden ? this.ChoosesIn(hidden, binder, inner) : Chosen(origin, binder, inner);
 
     private bool ChoosesIn(BoundType hidden, Koto? binder, Koto? inner)
     {

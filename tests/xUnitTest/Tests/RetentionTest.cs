@@ -956,12 +956,17 @@ public sealed partial class RetentionTest
 
     // SPEC 4.3.3 (G810): an Empty element keeps its Loans, so a value a call may store there (zWrite: `b@follow = [0 of s]`) or return
     // (zPass) carries the argument's Loan, and the write of x conflicts while the array lives.
-    // Rule R (SPEC 15.6.2; DECISIONS Q34): zWrite's b and its element share q, so a carries an exclusive Loan of itself too: `a@ref` conflicts.
+    // zWrite's b and its element share q, so a carries an exclusive Loan of itself too. A Copy value that stores a shared reference and may hold no
+    // exclusive one counts as that reference (SPEC 15.6.2), so `a@ref` is free; cCopy's Tuple too, but where e, used later, may write a (cCopyBad).
+    // rReserve's second `a@uniq` is no shared Borrow of the reference: a call reservation is an exclusive one that is delayed (SPEC 15.6.7).
     [Theory]
-    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteBad()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    x = 3\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd x = 3; ComparisonLoanConflict_Kd a@ref")]
-    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteOk()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n    x = 3\n", "ComparisonLoanConflict_Kd a@ref")]
+    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteBad()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    x = 3\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd x = 3")]
+    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteOk()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n    x = 3\n", "")]
     [InlineData("func pass(a: [0 of ref/i32 during p]) -> [0 of ref/i32 during p] => a@move\nfunc zPassBad()\n    var x = 1\n    let r = pass([0 of x@ref])\n    x = 2\n    inspect(r@ref)\n", "ComparisonLoanConflict_Kd x = 2")]
     [InlineData("func pass(a: [0 of ref/i32 during p]) -> [0 of ref/i32 during p] => a@move\nfunc zPassOk()\n    var x = 1\n    let r = pass([0 of x@ref])\n    inspect(r@ref)\n    x = 2\n", "")]
+    [InlineData("func g(b: uniq/(ref/i32 during q, i32) during q) -> uniq/(ref/i32 during q, i32) during q => b\nfunc cCopyOk()\n    let z = 2\n    var a = (z@ref, 1)\n    let e = g(a@uniq)\n    let c = a\n    inspect(c@ref)\n", "")]
+    [InlineData("func g(b: uniq/(ref/i32 during q, i32) during q) -> uniq/(ref/i32 during q, i32) during q => b\nfunc cCopyBad()\n    let z = 2\n    var a = (z@ref, 1)\n    let e = g(a@uniq)\n    let c = a\n    inspect(c@ref)\n    inspect(e)\n", "ComparisonLoanConflict_Kd a")]
+    [InlineData("func f(b: uniq/(ref/i32 during q) during q, s: ref/i32 during q) => ()\nfunc rReserveBad()\n    var x = 1\n    let z = 2\n    var a = z@ref\n    f(a@uniq, x@ref)\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd a@uniq")]
     public void AZeroLengthArrayKeepsItsElementsLoans(string form, string records)
         => Assert.Equal(records, MirBorrowsTest.Records(ZeroShapes + form + "public func main() => ()\n"));
 
@@ -1844,15 +1849,29 @@ public sealed partial class RetentionTest
 
     // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2447): a Closure's signature is read in its use's view as an erased callable's is, so a parameter W that
     // the enclosing premise makes an exclusive reference takes the borrow (`cp-val-par`; fail-before, 2 for 1 native). The storage behind x0
-    // is the caller's, so the borrow of b lives as long as c: only the program without the write is accepted.
-    [Fact]
-    public void AClosuresSignatureIsReadInItsUsesView()
+    // is the caller's, so the borrow of b lives as long as c. SPEC 15.6, fourth bullet (rule R; DECISIONS Q34): W "counts as that Type written out, with the
+    // names that it writes" (`cp-wr`), so x is lent during c, and "a Loan in a fixed Origin of the body .. is live to the end of the body": the last
+    // read of x is refused without the write too. A callable whose header has names of its own (`cp-own`), which a Closure's cannot, lends x for the call alone.
+    [Theory]
+    [InlineData("let f = func (s: W, v: ref/i32 during c) -> ()", "ComparisonLoanConflict_Kd x@follow@follow")] // cp-val-par
+    [InlineData("let f = func (s: uniq/(ref/i32 during c) during c, v: ref/i32 during c) -> ()", "ComparisonLoanConflict_Kd x@follow@follow")] // cp-wr
+    [InlineData("func f(s: uniq/(ref/i32 during p) during q, v: ref/i32 during p) -> ()", "")] // cp-own
+    public void AClosuresSignatureIsReadInItsUsesView(string callable, string read)
     {
-        const string Program = "func g<W>(x0: W, b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is uniq/(ref/i32 during c) during c\n    var x = x0@move\n" +
-            "    let f = func (s: W, v: ref/i32 during c) -> () => s@follow = v\n    f(x@follow@uniq, b@follow@ref)\n";
-        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{Program}    b@follow = 2\n    return x@follow@follow\npublic func main() => ()\n"));
-        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    return x@follow@follow\npublic func main() => ()\n"));
+        const string Write = "    b@follow = 2\n";
+        var program = "func g<W>(x0: W, b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is uniq/(ref/i32 during c) during c\n    var x = x0@move\n" +
+            $"    {callable} => s@follow = v\n    f(x@follow@uniq, b@follow@ref)\n{Write}    return x@follow@follow\npublic func main() => ()\n";
+        Assert.Equal(read.Length == 0 ? "ComparisonLoanConflict_Kd b@follow = 2" : $"ComparisonLoanConflict_Kd b@follow = 2; {read}", MirBorrowsTest.Records(program));
+        Assert.Equal(read, MirBorrowsTest.Records(program.Replace(Write, string.Empty, StringComparison.Ordinal)));
     }
+
+    // The same bullet for a local: a name that its Type writes "only bounds the value's own one", in W's form too, so the borrow of b goes away with t.
+    [Theory]
+    [InlineData("W")] // eat
+    [InlineData("uniq/(ref/i32 during c) during c")] // eat-wr
+    public void ALocalsNamesOnlyBoundItsOwnOrigins(string held) => Assert.Equal(string.Empty, MirBorrowsTest.Records(
+        "func put(slot: uniq/(Option<uniq/(ref/i32 during a) during q>), v: ref/i32 during a) => ()\nfunc eat<T>(t: T) => ()\nfunc g<W>(b: uniq/i32 during c)\n" +
+        $"    W is uniq/(ref/i32 during c) during c\n    var t: Option<{held}> = .None\n    put(t@uniq, b@follow@ref)\n    eat(t@move)\n    b@follow = 2\npublic func main() => ()\n"));
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1; `artifacts/units/g2521/`): the identities that a callee states give its instance's abstract
     // Types their forms (Binding.CalleeFormsOf), whatever Origins the call solves: h's `T.(Fam).View(o1)` is another application than the caller's
@@ -1945,12 +1964,17 @@ public sealed partial class RetentionTest
 
     // SPEC 15.2.3, 8.2.3 (PLAN G2515): reading a projection as its form drops none of its relations: its atom stays what its subject bounds
     // (the first three, refused before and after, the last three their valid twins), identical projections relate no Origin arguments
-    // (`fa-dec`) and an identity that the caller alone knows makes a callee's storage hold nothing (`lc2-noT`).
+    // (`fa-loc`: r gets nothing) and an identity that the caller alone knows makes a callee's storage hold nothing (`lc2-noT`).
+    // SPEC 15.6.4, 15.6 (rule R; DECISIONS Q34): `U is T.(Fam).View(o)` is an identity that proves a Constraint of f, so it passes Loans: v's may
+    // come to stand in t, "whether or not its body does it or could". Where t is a parameter of `use` (`fa-dec`), its Origins are fixed there and the
+    // Loan is live to the end of the body. `fa-put-i`, the same relations with a requirement that does it, leaves the borrow of b in main's slot.
     [Theory]
     [InlineData("contract HasItem\n    associate Item\nfunc f<T>(k: ref/(ref/i32 during a) during s, t: ref/T during q) -> ref/i32 during q\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return $abort(\"x\")\nfunc g<W>(b: uniq/i32 during c, t: ref/W during d) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let v = b@follow@ref\n    let r = f<W>(v@ref, t)\n    b@follow = 2\n    return r@follow\npublic func main() => Console.writeLine(\"ok\")\n", "ComparisonLoanConflict_Kd b@follow = 2")] // ic-prj-i
     [InlineData("contract HasItem\n    associate Item\nfunc f<T>(k: ref/(ref/i32 during a) during s, t: ref/T during q) -> ref/i32 during q\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return k@follow\nfunc g<W>(b: uniq/i32 during c, t: ref/W during d) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let v = b@follow@ref\n    let r = f<W>(v@ref, t)\n    b@follow = 2\n    return r@follow\npublic func main() => Console.writeLine(\"ok\")\n", "ComparisonLoanConflict_Kd b@follow = 2")] // im-prj-i
     [InlineData("contract HasItem\n    associate Item\nfunc idr(x: ref/i32 during p) -> ref/i32 during p => x\nfunc g<T, C>(k: ref/i32 during a, t: ref/T during q, f: (ref/i32 during q) -> C) -> C\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return f(k)\nfunc use<W>(b: uniq/i32 during c, t: ref/W during d) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let r = g(b@follow@ref, t, idr)\n    b@follow = 2\n    return r@follow\npublic func main() => ()\n", "ComparisonLoanConflict_Kd b@follow = 2")] // c-law-fk-i
-    [InlineData("contract Fam\n    associate View(o)\nfunc see<Q>(x: ref/Q) => ()\nfunc f<T, U>(k: uniq/(ref/i32 during q), v: ref/i32 during o, t: Option<U>)\n    T is Fam\n    U is T.(Fam).View(o)\n    U is T.(Fam).View(q)\n    ()\nfunc use<W>(b: uniq/i32 during c, x: ref/i32 during e, t: Option<W.(Fam).View(c)>)\n    W is Fam\n    W.(Fam).View(c) is W.(Fam).View(e)\n    var r: ref/i32 during e = x\n    f<W, W.(Fam).View(c)>(r@uniq, b@follow@ref, t@move)\n    b@follow = 2\n    see(r@ref)\npublic func main() => ()\n", "")] // fa-dec-v
+    [InlineData("contract Fam\n    associate View(o)\nfunc see<Q>(x: ref/Q) => ()\nfunc f<T, U>(k: uniq/(ref/i32 during q), v: ref/i32 during o, t: Option<U>)\n    T is Fam\n    U is T.(Fam).View(o)\n    U is T.(Fam).View(q)\n    ()\nfunc use<W>(b: uniq/i32 during c, x: ref/i32 during e, t: Option<W.(Fam).View(c)>)\n    W is Fam\n    W.(Fam).View(c) is W.(Fam).View(e)\n    var r: ref/i32 during e = x\n    f<W, W.(Fam).View(c)>(r@uniq, b@follow@ref, t@move)\n    b@follow = 2\n    see(r@ref)\npublic func main() => ()\n", "ComparisonLoanConflict_Kd b@follow = 2")] // fa-dec
+    [InlineData("contract Fam\n    associate View(o)\n    func put(self: ref/Self, t: uniq/Self.(Fam).View(o), v: ref/i32 during o) -> ()\nstruct S\n    Self is Fam\n    associate View(o) is uniq/(ref/i32 during o) during o\n    public init() => ()\n    public func put(self: ref/Self, t: uniq/(uniq/(ref/i32 during o) during o), v: ref/i32 during o) -> () => t@follow@follow = v\nfunc f<T, U>(w: ref/T, v: ref/i32 during o, t: U)\n    T is Fam\n    U is T.(Fam).View(o)\n    var m = t@move\n    w.put(m@uniq, v)\nfunc use<W>(w: ref/W, b: uniq/i32 during c, t: W.(Fam).View(c))\n    W is Fam\n    f<W, W.(Fam).View(c)>(w, b@follow@ref, t@move)\n    b@follow = 2\npublic func main()\n    var n = 1\n    var k = 5\n    var slot = k@ref\n    let s = S.init()\n    use(s@ref, n@uniq, slot@uniq)\n    require slot@follow == 1 else => $abort(\"changed\")\n", "ComparisonLoanConflict_Kd b@follow = 2")] // fa-put-i
+    [InlineData("contract Fam\n    associate View(o)\nfunc see<Q>(x: ref/Q) => ()\nfunc f<T, U>(k: uniq/(ref/i32 during q), v: ref/i32 during o, t: Option<U>)\n    T is Fam\n    U is T.(Fam).View(o)\n    U is T.(Fam).View(q)\n    ()\nfunc use<W>(b: uniq/i32 during c, x: ref/i32 during e)\n    W is Fam\n    W.(Fam).View(c) is W.(Fam).View(e)\n    let t: Option<W.(Fam).View(c)> = .None\n    var r: ref/i32 during e = x\n    f<W, W.(Fam).View(c)>(r@uniq, b@follow@ref, t@move)\n    b@follow = 2\n    see(r@ref)\npublic func main() => ()\n", "")] // fa-loc
     [InlineData("contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\nfunc keep<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    return\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = H<W>.init(o)\n    keep<W, ref/i32 during c>(h@uniq, b@follow@ref)\n    b@follow = 2\n    return h.x@follow\npublic func main() => Console.writeLine(\"ok\")\n", "")] // lc2-noT-v
     [InlineData("contract HasItem\n    associate Item\nfunc f<T>(k: ref/(ref/i32 during a) during s, t: ref/T during q) -> ref/i32 during q\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return $abort(\"x\")\nfunc g<W>(b: uniq/i32 during c, t: ref/W during d) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let v = b@follow@ref\n    let r = f<W>(v@ref, t)\n    let l = r@follow\n    b@follow = 2\n    return l\npublic func main() => Console.writeLine(\"ok\")\n", "")] // ic-prj-v
     [InlineData("contract HasItem\n    associate Item\nfunc f<T>(k: ref/(ref/i32 during a) during s, t: ref/T during q) -> ref/i32 during q\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return k@follow\nfunc g<W>(b: uniq/i32 during c, t: ref/W during d) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let v = b@follow@ref\n    let r = f<W>(v@ref, t)\n    let l = r@follow\n    b@follow = 2\n    return l\npublic func main() => Console.writeLine(\"ok\")\n", "")] // im-prj-v

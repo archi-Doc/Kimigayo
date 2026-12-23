@@ -197,6 +197,7 @@ public sealed partial class MirBorrowsTest
                 "slot@follow.0@follow = .Some(y.value@ref)") +
             WkTwins("pa3Ok", "pa3Bad", "<T>() -> ()\n    T is Copy\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<T>.None)", "sneak4"), "look(inner@ref)", "leaf.value = 5") +
             WkTwins("pa3ConcreteOk", "pa3ConcreteBad", "() -> ()\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<i32>.None)", "sneak4"), "look(inner@ref)", "leaf.value = 5") +
+            WkForm("pa3UsedBad", "<T>() -> ()\n    T is Copy\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<T>.None)", "sneak4") + "\nlook(inner@ref)\nlook(pair.0@ref)") +
             WkForm("pa3WholeBad", "<T>() -> ()\n    T is Copy\n", WkPartLoan("Option<ref/i32>.Some(z@ref)", "(inner@uniq, Option<T>.None)", "sneak4") + "\nleaf.value = 5\nlook(inner@ref)") +
             WkForm("pa5FirstBad", "<T>() -> ()\n    T is Copy\n", WkPartLoan(WkTwoParts, "(inner.0@uniq, inner.1@uniq, Option<T>.None)", "sneak5") + "\nleaf.value = 5\nlook(inner.0@ref)") +
             WkForm("pa5Second", "<T>() -> ()\n    T is Copy\n", WkPartLoan(WkTwoParts, "(inner.0@uniq, inner.1@uniq, Option<T>.None)", "sneak5") + "\nleaf.value = 5\nlook(inner.1@ref)"),
@@ -423,8 +424,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("D3", "concreteTwoBad: v@follow = x 1")]
     // Fails on fd4f56ae3: pa3Bad valid (the holder `inner`, reached through a Loan on its part, took the entry of its whole Type, which
     // none names: the Abstract one). pa5Second: both parts have one erased Type, whose entry joins the storages of both (Revision 2's
-    // pairs separate only a Subst's Origins).
-    [InlineData("partLoan", "pa3Bad: inner@ref 1|pa3Bad: leaf.value = 5 1|pa3ConcreteBad: inner@ref 1|pa3ConcreteBad: leaf.value = 5 1|pa3ConcreteOk: inner@ref 1|pa3Ok: inner@ref 1|pa3WholeBad: inner@ref 1|pa3WholeBad: leaf.value = 5 1|pa5FirstBad: inner.0@ref 1|pa5FirstBad: leaf.value = 5 1|pa5Second: inner.1@ref 1|pa5Second: leaf.value = 5 1")]
+    // pairs separate only a Subst's Origins). `inner`, a Copy value that stores shared references alone, is read past its own Loan (SPEC 15.6.2), but where `pair` is used later (pa3UsedBad).
+    [InlineData("partLoan", "pa3Bad: leaf.value = 5 1|pa3ConcreteBad: leaf.value = 5 1|pa3UsedBad: inner@ref 1|pa3WholeBad: leaf.value = 5 1|pa5FirstBad: leaf.value = 5 1|pa5Second: leaf.value = 5 1")]
     // An address names its Place as a Loan does (SPEC 5.2.1 condition 1, 15.6 Addresses; PLAN G667a): x holds the addresses of h.0 and
     // h.2, of two Types, and putPast writes v (r's Loan) through x's raw layers. x.0 and, through x.1, h.2 are raw layers without an
     // Origin, which retain nothing putPast stores through them (S2-h2/h3), so both twins are valid: twoTypesPastOk as on dev (V, FIRST

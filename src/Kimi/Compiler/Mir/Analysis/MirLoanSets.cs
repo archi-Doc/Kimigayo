@@ -11,7 +11,8 @@
 // memoized by its operands, so repeating it costs one lookup; a Remove of sets that lie apart (one's greatest element below the other's least)
 // is the set, read from the two runs' ends with no memo entry (PLAN G768); a run's Add makes no node of the run itself, and the n-ary Union
 // reads each element once and sorts the marker words it sets, never the range between its least and greatest element (their callers memoize
-// them). Storage is pooled: Clear empties it per body view in proportion to the view's entries (MirTable, DECISIONS R4-M146) and keeps its
+// them, or read each element again; of two distinct sets it is the memoized one). Storage is pooled: Clear empties it per body view in
+// proportion to the view's entries (MirTable, DECISIONS R4-M146) and keeps its
 // capacity, so a warm run of a sized workload allocates nothing.
 // Must not number or interpret elements, read MIR, or keep a set in another form.
 
@@ -132,28 +133,29 @@ internal sealed class MirLoanSets
     }
 
     /// <summary>Gets the union of any number of sets in one pass (R4-M138): each element is set once in a reused bit marker, whose words
-    /// set are listed as they are first set, then sorted and read back in ascending order, each cleared; one or no distinct set is
-    /// returned as it is. Its work is the elements read, the words touched times their
+    /// set are listed as they are first set, then sorted and read back in ascending order, each cleared; of two distinct sets it is the
+    /// memoized union, and one or none is returned as it is. Its work is the elements read, the words touched times their
     /// logarithm and the set made, never the range between the least element and the greatest.</summary>
     /// <param name="parts">The sets.</param>
     /// <returns>The elements of any.</returns>
     internal int Union(ReadOnlySpan<int> parts)
     {
-        var (first, distinct, total, high) = (0, false, 0, -1);
+        var (first, second, many, total, high) = (0, 0, false, 0, -1);
         foreach (var part in parts)
         {
             if (part != 0)
             {
-                distinct |= first != 0 && part != first;
+                many |= second != 0 && part != first && part != second;
                 first = first == 0 ? part : first;
+                second = second == 0 && part != first ? part : second;
                 var run = this.Elements(part);
                 (total, high) = (total + run.Length, Math.Max(high, run[^1]));
             }
         }
 
-        if (!distinct)
+        if (!many)
         {
-            return first;
+            return this.Union(first, second);
         }
 
         MirDataflow.Grow(ref this.marker, (high >> 6) + 1);

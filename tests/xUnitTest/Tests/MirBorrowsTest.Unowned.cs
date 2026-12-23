@@ -75,8 +75,8 @@ public sealed partial class MirBorrowsTest
     // B1): callFirstBad's head iteration stores y0's Loan before the N call iterations, and `y0@follow = 5` errs only if that first
     // Loan survives them (dev: Anchor `y0@follow@ref`, Use `usep(slot)`); callFirstOk has no write. wpBad and wpLastBad write leaf after
     // the call, then read the first or the last holder: by SPEC 15.6.4, per argument, each holder can hold a borrow formed through `y`
-    // and carries leaf's Loans, so the write errs (dev: Anchor `leaf@uniq`, Use the holder), and so does the holder's read (its own
-    // `h@uniq` Loan, as G264's Setter rows read it); wpNoCall, the same lines without the call, is valid.
+    // and carries leaf's Loans, so the write errs (dev: Anchor `leaf@uniq`, Use the holder); its own `h@uniq` Loan does not conflict with the
+    // holder's read, a Copy value that stores a shared reference (SPEC 15.6.2), but where pair is used later (wpUsedBad); wpNoCall, the same lines without the call, is valid.
     [Theory]
     [InlineData("call", "")]
     [InlineData("callBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
@@ -89,8 +89,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("callFirstOk", "")]
     [InlineData("callFirstBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("writingPlaces", "")]
-    [InlineData("wpBad", "wpBad: leaf.value = 5; wpBad: h0")]
-    [InlineData("wpLastBad", "wpLastBad: leaf.value = 5; wpLastBad: h3")]
+    [InlineData("wpBad", "wpBad: leaf.value = 5")]
+    [InlineData("wpLastBad", "wpLastBad: leaf.value = 5")]
+    [InlineData("wpUsedBad", "wpUsedBad: h0")]
     [InlineData("wpNoCall", "")]
     [InlineData("callLocalQ", "")]
     public void AChainPastUnownedStorageKeepsItsVerdicts(string form, string expected)
@@ -172,6 +173,7 @@ public sealed partial class MirBorrowsTest
             "writingPlaces" => $"{Sneak}func {form}()\n{Called}",
             "wpBad" => $"{Sneak}func {form}()\n{Called}{Leaf}",
             "wpLastBad" => $"{Sneak}func {form}()\n{Called}    leaf.value = 5\n    let k = h{n - 1}\n",
+            "wpUsedBad" => $"{Sneak}func {form}()\n{Called}    let k = h0\n    let e = pair.0\n",
             "wpNoCall" => $"{Sneak}func {form}()\n{Holders}{Leaf}",
             _ => throw new ArgumentException(form, nameof(form)),
         };

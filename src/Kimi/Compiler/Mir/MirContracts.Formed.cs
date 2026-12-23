@@ -17,7 +17,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
 
-/// <summary>What the nested bodies of a program form, for one version of it.</summary>
+/// <summary>What the nested bodies of a program form, until an edit.</summary>
 /// <param name="types">The Type context.</param>
 /// <param name="cases">Case views of its own, since the analyses' are at the body they judge.</param>
 internal sealed class MirFormed(TyCtxt types, MirCases cases)
@@ -43,7 +43,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     internal static bool IsNested(TyCtxt types, BindingSymbol definition)
         => definition.Declaration is FunctionKoto { IsAnonymous: var closure } && (closure || types.EnclosingDeclaration(definition) is not null);
 
-    /// <summary>Forgets every graph: the program has another version.</summary>
+    /// <summary>Forgets every graph: it is another program, or an edit was made.</summary>
     internal void Clear()
     {
         this.walked.Clear();
@@ -184,8 +184,9 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             return;
         }
 
-        foreach (ref readonly var flow in flows)
+        for (var i = 0; i < flows.Length; i++)
         {
+            ref readonly var flow = ref flows[i];
             switch (flow)
             {
                 case { Kind: MirFlowKind.Drop, From: { } destroyed }:
@@ -203,7 +204,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                     break;
                 case { Kind: MirFlowKind.Borrow }: // Below an exclusive layer both ways: one node per Origin, though a pointer chosen of two joins them so.
                     this.Between(graph, flow.From, flow.To.Components[0], MirTypes.IsExclusive(flow.To) ? OriginVariance.Invariant : OriginVariance.Covariant);
-                    this.Lend(graph, flow);
+                    this.Lend(graph, flow, flow.Operand >= 0 ? flows[i + 1].To : null);
                     break;
                 case { Kind: MirFlowKind.Fit }:
                     this.Fit(graph, flow.From, flow.To);
@@ -244,10 +245,11 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     }
 
     // SPEC 15.6.2: a borrow lends what each layer lends that its Place passes, from its end outward, to the first shared one, past which nothing
-    // is lent again.
-    private void Lend(Graph graph, in MirFlow flow)
+    // is lent again. A pair's value taken by case is lent at the Origin at which it arrives, `arrives`' own, for its Type here names the parent's, which
+    // holds the child and gets nothing from it (SPEC 15.6.3); at the parent's where `arrives` shows none that is a node, else no one would have it.
+    private void Lend(Graph graph, in MirFlow flow, BoundType? arrives)
     {
-        if (types.Positions(flow.To) is not [{ Origin: { } lent, Hidden: null }, ..])
+        if ((this.Lent(arrives) ?? this.Lent(flow.To)) is not { } lent)
         {
             return;
         }
@@ -271,6 +273,10 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
     }
+
+    // The Origin of a Type's own outer layer; null where it shows none, or `static`, which is no node.
+    private BoundOrigin? Lent(BoundType? type)
+        => type is not null && types.Positions(type) is [{ Origin: { Kind: not OriginKind.Static } lent, Hidden: null }, ..] ? lent : null;
 
     // A callable taken as a Function Type is that callable called at the Function Type's inputs and result.
     private void Fit(Graph graph, BoundType callable, BoundType function)
