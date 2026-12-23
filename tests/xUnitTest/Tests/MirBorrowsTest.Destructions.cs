@@ -826,12 +826,10 @@ public sealed partial class MirBorrowsTest
     // - Scope end: scopeBad; endReachBad, y's storage end after x's drop; escapeBad adds a raw layer that comes from a parameter (SPEC
     //   15.6; escapeOk stores null); endParamOk is SPEC 15.6.4's valid shape (a parameter referent's Loan there, no later access).
     // - `_ = x@move`: discardBad.
-    // - A drop writing through a borrow Field (Setter, no raw layer): retention is per argument (SPEC 15.6.4), so the receiver's Content,
-    //   its own `t@uniq` Loan included, reaches t, and `t@ref` errs after it (setterScopeBad, setterScopeContentBad).
-    // The Setter rows read one rule, a destruction giving what its drop's body called as a `uniq/Self` method gives: PLAN G338's open
-    // reading of 5.7 Calls ("that storage retains as the borrow would", asked for `put`'s argument) is BU's; if it extends to a borrow
-    // held inside the receiver and excludes that borrow's own Loan, setterScopeContentBad becomes valid and its Bad twin keeps only
-    // `y = 5`, with the call forms (one rule).
+    // - A drop writing through a borrow Field (Setter, no raw layer): Setter's `a` makes t's Origin equal to that of `t@uniq` and of
+    //   `y@ref`, so t carries both Loans, and `y = 5` errs while t is used after it. The Loan on t itself does not: `t@ref` borrows the
+    //   shared reference that t alone is, and s, the one value that could hold an exclusive one, has ended (SPEC 15.6.2, "A holder that
+    //   lends to itself"; rule R, DECISIONS Q34; setterScopeBad, setterScopeContentBad).
     // - Parts: a Field (fieldBad); an outer drop and its Field's drop both composed (orderBad: the inner Writer reaches that storage
     //   whether or not OuterD's drop rewrites its slot first, so no verdict observes SPEC 16.3.2's order); a base (baseBad respelled
     //   `: base(q: q)`); Tuple and Option payloads; a generic Type's drop (holderBad); a Closure capture (closureBad respelled: the
@@ -869,8 +867,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("escapeBad", "")] // scope end, a parameter's raw layer; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("escapeOk", "")] // scope end, a parameter's raw layer
     [InlineData("discardBad", "")] // `_ = x@move`; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    [InlineData("setterScopeBad", "setterScopeBad: y = 5; setterScopeBad: t@ref")] // scope end, a borrow Field's drop
-    [InlineData("setterScopeContentBad", "setterScopeContentBad: t@ref")] // scope end, a borrow Field's drop
+    [InlineData("setterScopeBad", "setterScopeBad: y = 5")] // scope end, a borrow Field's drop
+    [InlineData("setterScopeContentBad", "")] // scope end, a borrow Field's drop
     [InlineData("fieldBad", "")] // Field part; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("orderBad", "")] // an outer drop and its Field's drop; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("baseBad", "")] // base part; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
@@ -901,7 +899,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("dictIndexOk", "")] // a Dictionary's indexed replacement (D-918)
     [InlineData("uniqElemOk", "")] // `=` through tryGetUniq's reference (D-918)
     [InlineData("derefInnerOk", "")] // `=` of a Field past an exclusive reference (D-918)
-    [InlineData("setDerefBad", "setDerefBad: y = 5; setDerefBad: t@ref")] // a Content-kind drop row through a reference: setterScopeBad's records (D-918)
+    [InlineData("setDerefBad", "setDerefBad: y = 5")] // a Content-kind drop row through a reference: setterScopeBad's records (D-918)
     [InlineData("rr2v", "")] // `=` through two exclusive Derefs (D-935)
     [InlineData("rr3v", "")] // `=` through three exclusive Derefs (D-935)
     [InlineData("rr2fv", "")] // `=` through two Derefs with a Field between (D-935)
