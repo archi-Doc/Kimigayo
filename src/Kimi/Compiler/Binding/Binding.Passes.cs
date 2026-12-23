@@ -439,13 +439,13 @@ public sealed partial class Binding
         // back to the free entries of the pass that formed it, so a pass reuses its own entries in its own order whichever pass runs
         // between (each list then settles at the largest view it meets in its pass), and no pass returns an entry to another pass's
         // part. A reader after the Bind (CheckStartup, Analyze) uses the program pass's, the running pass between Binds.
-        internal Dictionary<(EvidenceView View, BindingSymbol? Requirement), ViewIndex> EnumerateIndex { get; } = new();
+        internal Dictionary<EvidenceView, ViewIndex> EnumerateIndex { get; } = new();
 
         internal Stack<ViewIndex> EnumerateIndexPool { get; } = new();
 
         // e2-7 (i): each view's T(G) entry (Binding.ContractSolver.Rows.cs: GroundsEntry), a per-pass memo of EnumerateIndex's lifetime,
         // its entries lent by position from GroundsPool (the pass's k-th key takes the k-th), never from the free entries.
-        internal Dictionary<(EvidenceView View, BindingSymbol? Requirement), ViewIndex> GroundsIndex { get; } = new();
+        internal Dictionary<EvidenceView, ViewIndex> GroundsIndex { get; } = new();
 
         internal List<ViewIndex> GroundsPool { get; } = new();
 

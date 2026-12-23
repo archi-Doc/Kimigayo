@@ -82,6 +82,7 @@ public sealed partial class Binding
         this.obligations.Clear();
         this.itemRegions.Clear();
         this.ownAtomRows.Clear();
+        this.undecidedUses.Clear();
         this.completedDefaults = 0;
         this.ResetLocalRegions();
         this.obligationSet.Clear();

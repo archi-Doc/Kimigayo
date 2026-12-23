@@ -391,6 +391,39 @@ public class GenericCallFormationBindingTest
     public void AnOpenSlotIsNeverReadAsTheCallersType(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1569]", program + "public func main() => ()\n", records);
 
+    // SPEC 8.2.3, 8.15.1 (PLAN G2602; the rule at Binding.DeclaredImage): the direct forms of FunctionItemTest's
+    // AnItemsSignatureReadsTheCallersTypesInNoPremiseOfItsFunction. Selection reads the callee's Types in the caller's premises, and so
+    // does the selected instance (the callee's own `T is B` made it another Type: InternalInvariant_Kd): a call, under a container
+    // argument and the caller's own `U is B`, a default, a constructor, a nested struct's Field, a virtual slot; and a requirement's call,
+    // whose declared signature is proven by its declaration's premises, not under the Contract reference it is called through (br-dc:
+    // `P<T.Item>` there read the caller's T as B, whose Item is no Copy).
+    [Theory]
+    [InlineData("dc-own", "struct G<T>\n    T is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let r = G<B>.m<Option<T.Item>>(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("dc-cont", "struct G<T, U>\n    T is I\n    public func m(x: U) -> U\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let r = G<B, Option<T.Item>>.m(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("dc-swap", "struct G<T, U>\n    T is I\n    U is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        U is B\n        let r = G<U, T>.m<Option<T.Item>>(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("df-dc", "struct G<T>\n    T is I\n    public func m<W>(n: i32, x: Option<W> = .None) -> Option<W>\n        T is B\n        return x@move\n    public func go()\n        let r: Option<@@> = G<B>.m<T.Item>(3)\n", "T.Item", "i32", "NoApplicableOverload")]
+    [InlineData("cn-dc", "struct G<T, U>\n    T is I\n    public let u: Option<U>\n    public init(u: Option<U>)\n        T is B\n        self.u = u@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let n = G<B, T.Item>.init(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("ns-fld", "struct G<T>\n    T is I\n    public struct N<U>\n        T is B\n        public let v: U\n        public init(v: U) => self.v = v@move\n    public func go(x: Option<T.Item>)\n        let n = G<B>.N<Option<T.Item>>.init(x@move)\n        let w: Option<@@> = n.v@move\n", "T.Item", "i32", "TypeMismatch")]
+    [InlineData("vs-dc", "open struct G<T, U>\n    T is I\n    public virtual func f(self: objref/Self, x: U) -> i32\n        T is B\n        return 0\n    public func go(k: obj/G<B, Option<T.Item>>, x: Option<T.Item>, o: Option<i32>) -> i32 => k.f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("br-dc", "struct P<E>\n    E is Copy\n    public let e: E\nstruct G<T>\n    T is I\n    public contract K<U>\n        U is Copy\n        func r(self: ref/Self, x: P<U>)\n    public func go<X>(k: ref/X, x: P<T.Item>, o: P<i32>)\n        T.Item is Copy\n        X is G<A>.K<T.Item>\n        k.r(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    public void ACalleesInstanceReadsTheCallersTypesInNoPremiseOfItsOwn(string id, string program, string valid, string invalid, string record)
+        => FunctionItemTest.AssertTwins(id, program, valid, invalid, record);
+
+    // SPEC 8.2.3: what that rule keeps. A premise still reads the Types of its own scope: the caller's `T is B` an image over its T, of a
+    // member of another instance (ok-go) and of its own (ok-str), and m's own a declared `T.Item` (ok-decl); never the other instance's:
+    // `G<A>.p` takes a string under the caller's `T is B` (rv). By an Item and directly.
+    [Theory]
+    [InlineData("ok-go", "struct G<T>\n    T is I\n    public func m<W>(x: W.Item) -> W.Item\n        W is I\n        return x@move\n    public func go()\n        T is B\n", "G<A>.m<T>", "let r: i32 = {0}(4)")]
+    [InlineData("ok-str", "struct G<T>\n    T is I\n    T is B\n    public func m<W>(x: W.Item) -> W.Item\n        W is I\n        return x@move\n    public func go()\n", "G<T>.m<T>", "let r: i32 = {0}(4)")]
+    [InlineData("ok-decl", "struct G<T>\n    T is I\n    public func m(x: T.Item) -> Option<T.Item>\n        T is B\n        return .Some(x@move)\n    public func go()\n", "G<B>.m", "let r: Option<i32> = {0}(4)")]
+    [InlineData("rv", "struct G<T>\n    T is I\n    public func p(z: T.Item) -> Option<T.Item> => .Some(z@move)\n    public func go()\n        T is B\n", "G<A>.p", "let r: Option<string> = {0}(\"s\")")]
+    public void APremiseReadsTheTypesOfItsOwnScope(string id, string program, string callee, string use)
+    {
+        var direct = DiagnosticCorpus.RecordProfile(FunctionItemTest.TwoItems + program + $"        {string.Format(null, use, callee)}\n");
+        var item = DiagnosticCorpus.RecordProfile(FunctionItemTest.TwoItems + program + $"        let f = {callee}\n        {string.Format(null, use, "f")}\n");
+        Assert.Equal((id, "clean", "clean"), (id, direct, item));
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmGenericCallChecksAllocateNothing()

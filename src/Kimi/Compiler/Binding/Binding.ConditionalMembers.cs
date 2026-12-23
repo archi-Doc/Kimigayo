@@ -19,12 +19,12 @@ public sealed partial class Binding
         => declaringType is null ? type : this.StoredType(type, declaringType);
 
     // SPEC 9.7.1, 8.6.4: the occurrence of the Type declaring a call's candidate, whose components the candidate's container slots
-    // take (FixCallSlots): a requirement candidate's is the Type of the Contract reference it is tried under (ContractReferenceType, the
-    // owning inverse: a bound reference's Type, a declaration's SelfType); otherwise the callee's published declaring Type, an import's
-    // environment or the owner's own Type; null where none. It is an image of the call, so it is decided in normal form in the caller's
-    // scope (ContractType, selfcall SF-18): the frame's seeded container slots and every Declaring read meet one normal value.
+    // take (FixCallSlots): a requirement candidate's is the Type of the Contract reference it is tried under; otherwise the callee's
+    // published declaring Type, an import's environment or the owner's own Type; null where none. It is an image of the call, so it is
+    // decided in normal form in the caller's scope (ContractType, selfcall SF-18): the frame's seeded container slots and every Declaring
+    // read meet one normal value.
     private BoundType? CallDeclaringType(in CallEvaluation evaluation, BindingSymbol member, int index)
-        => (evaluation.RequirementContractOf(index) is { } requirementContract ? this.ContractReferenceType(requirementContract)
+        => (evaluation.RequirementContractOf(index) is { } requirementContract ? requirementContract.Type!
             : evaluation.Target.DeclaringType is { } pinnedType ? pinnedType
             : evaluation.Callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
             : evaluation.Callee is { } written && this.ImportedContainer(written).Environment is { } environment ? environment

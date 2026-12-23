@@ -175,10 +175,6 @@ public sealed partial class Binding
         Koto? originBinder = null)
         => this.Substitute(type, new CallSubstitution(originBinder ?? binder, arguments, lengths, origins) { SlotOwner = binder, Images = images });
 
-    // SubstituteType's binder slots and Origins alone, continuing the substitution query `query` (StoredType's part form).
-    private BoundType? SubstituteType(BoundType type, Koto binder, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundOrigin> origins, uint query)
-        => this.Substitute(type, new CallSubstitution(binder, arguments, default, origins) { SlotOwner = binder }, query);
-
     // An Origin of a declaration-terms Type under a substitution, each atom mapped once: its SlotImage under the Origin binder's images, else
     // a pair's `o` through its Type argument (PairOuterImage); a meet is rebuilt from its operands' images only when one of them changes.
     private BoundOrigin SubstituteSlotOrigin(BoundOrigin origin, in CallSubstitution substitution)

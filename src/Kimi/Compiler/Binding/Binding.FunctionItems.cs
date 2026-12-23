@@ -182,21 +182,19 @@ public sealed partial class Binding
 
     // Components hold Type slots followed by a generic member's declaring Type; LengthArguments retain declaration-slot
     // positions. Substitution uses the same aligned argument lists as an ordinary call; per-call Origins stay in place.
+    // A requirement Item's declaring Type is its Contract reference (RequirementItems), a conforming Self beside it. The image is what an
+    // ordinary selected call's signature reads (DeclaredImage), for the signature's consumers and the entry's ABI.
     private BoundType? ItemType(BoundType type, BoundType item, FunctionKoto function)
-        // Substitution can close an associated projection. Signature consumers and entry ABI
-        // preparation must see the same normalized Type as an ordinary selected call.
-        => this.SubstitutedItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(function)) : null;
-
-    private BoundType? SubstitutedItemType(BoundType type, BoundType item, FunctionKoto function)
     {
+        var reader = this.ModuleScope(function); // No use: DeclaredImage.
         if (function.IsRequirement && item.Components is [var self, var reference])
         {
-            return this.ContractType(this.SubstituteContractReference(type, this.BoundContractReference(reference), out _), this.ConstraintScope(function), self);
+            return this.DeclaredImage(type, OccurrenceOf(reference, [BoundOrigin.Static]), reader, self);
         }
 
         if (item.Components.Count == 0 && item.LengthArguments.Length == 0 && item.InstanceContext is null)
         {
-            return type;
+            return this.ContractType(type, this.ConstraintScope(function)); // No argument: as declared; a generic function's too, where a reference leaves a slot unbound (SPEC 10.5.3).
         }
 
         // PLAN G457 (b): the item's own arguments and its declaring occurrence's in one pass, as a call's (CallSubstitution), so an
@@ -205,7 +203,7 @@ public sealed partial class Binding
         try
         {
             CopyItemArguments(item, function, arguments);
-            return this.Substitute(type, SubstitutionOf(function, ItemDeclaringType(item, function), arguments.AsSpan(0, function.GenericArguments.Count), item.LengthArguments));
+            return this.DeclaredImage(type, SubstitutionOf(function, ItemDeclaringType(item, function), arguments.AsSpan(0, function.GenericArguments.Count), item.LengthArguments), reader);
         }
         finally
         {
@@ -332,7 +330,7 @@ public sealed partial class Binding
     {
         var (function, container) = ((FunctionKoto)symbol.Declaration, this.ReferenceContainer(use, symbol));
         this.failedCause = null;
-        var proof = this.CheckSignatureTypeConstraints(function, use, null);
+        var proof = this.CheckSignatureTypeConstraints(function, use);
         var signed = proof == ConstraintProof.Proven;
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
@@ -560,8 +558,7 @@ public sealed partial class Binding
             var scope = this.ConstraintScope(use);
             var substitution = this.SubstitutionOf(bound);
             this.RequireWhereTypes(use, function, substitution, scope, null);
-            this.OweEvidence(function.TypeConstraints, substitution, scope, use);
-            this.OweMemberEvidence(symbol, ItemDeclaringType(type, function), scope, use);
+            this.OweMemberEvidence(symbol, substitution, ItemDeclaringType(type, function), scope, use);
         }
 
         return type;

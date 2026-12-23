@@ -300,9 +300,14 @@ public sealed partial class Binding
             return this.FailTake(conversion, conversion.Left);
         }
 
-        if (this.ReceiverOfPart(conversion.Left) is not null && this.ProveCopy(type, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
+        if (this.ReceiverOfPart(conversion.Left) is not null)
         {
-            return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailTake(conversion, conversion.Left);
+            if (this.ProveCopy(type, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
+            {
+                return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailTake(conversion, conversion.Left);
+            }
+
+            this.OweCopy(type, conversion);
         }
 
         // SPEC 11.2: consuming var storage requires its accessible standard setter,
@@ -523,6 +528,11 @@ public sealed partial class Binding
             {
                 return this.ProofRestsOnLimit(conversion, copyProof) ? null
                     : this.Record(conversion, BindingFailure.NonCopyOperand, copyProof == ConstraintProof.Error && this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
+            }
+
+            if (!this.IsBarePlace(conversion.Left))
+            {
+                this.OweCopy(copied, conversion); // A Place's Copy owes where it is acquired (OweCopies).
             }
 
             HirTables.WriteConversion(conversion, this.IsNeverValue(conversion.Left, copied) ? ConversionBinding.Abrupt : ConversionBinding.Identity);

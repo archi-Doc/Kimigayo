@@ -23,9 +23,9 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, (int Height, int Open, BoundType? Refused)> storageMarks = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> storageStack = new();
 
-    // JoinOwnerBounds' relations, `Longer outlives Shorter` in the cases of Condition, with whether Longer is a Type argument's, a value of
+    // JoinOwnerBounds' relations, `Longer outlives Shorter` in Cases (OriginInference.WellFormed's), with whether Longer is a Type argument's, a value of
     // the caller's and no slot; collected once per construction, a nested construction's stack above them.
-    private readonly List<(BoundOrigin Longer, bool Value, BoundOrigin Shorter, BorrowPattern Condition)> ownerBounds = new();
+    private readonly List<(BoundOrigin Longer, bool Value, BoundOrigin Shorter, (BorrowPattern Condition, BorrowPattern FixedBinders) Cases)> ownerBounds = new();
     private BoundType? storageRefused; // The first instance whose HeightLimit refused the walk, which its refused marks keep (PLAN G651 U2b R3.5).
     private HelperCaptures? helperCaptures;
     private ulong storageVersion;
@@ -84,20 +84,11 @@ public sealed partial class Binding
         return height > StorageHeightLimit ? StorageOutcome.Limit : rejected ? StorageOutcome.Rejected : StorageOutcome.Prepared;
     }
 
-    // A declared Type in the instance a substitution makes: its binder's slots and stored Origins substituted in one pass (PLAN G457),
-    // normalized in the binder's Constraint scope (a Contract's Self the conforming Type), its closures closed in the substitution; null
+    // A declared Type in the instance a substitution makes: its image (DeclaredImage: its binder's slots and stored Origins in one pass, a
+    // Contract's Self the conforming Type), normalized in the binder's Constraint scope, its closures closed in the substitution; null
     // where one of these steps does not complete. Its storage is not prepared.
     internal BoundType? StorageInstance(BoundType type, Subst subst)
-    {
-        var binder = subst.Binder;
-        var result = this.Substitute(type, this.SubstitutionOf(subst));
-        if (result is not null)
-        {
-            result = this.ContractType(result, this.ConstraintScope(binder), subst.Self);
-        }
-
-        return result is null ? null : this.CloseNestedTypes(result, subst);
-    }
+        => this.DeclaredImage(type, this.SubstitutionOf(subst), this.ModuleScope(subst.Binder), subst.Self) is { } image ? this.CloseNestedTypes(image, subst) : null;
 
     // SPEC 6.3.4, 15.1.5, 16.3.1: what the receiver `self` of a constructor or destructor grants, the one decision the Place checks read
     // (DECISIONS BU-15); null for a node or symbol naming no such receiver. Every special receiver writes its own initialized Fields
@@ -693,25 +684,33 @@ public sealed partial class Binding
             // slot apart in its binder's borrow cases, the only cases that store it (OwnedImage, as NextClause states the row at a use; SPEC
             // 8.1.1); as a static clause and an equality, the meet (OwnedMeet). A row of some Semantics cases is no bound and fixes no slot
             // (bounds are optional; FormOwnClauses judges it).
+            // A conformance's condition bounds the slots as a well-formedness does, in the cases that the arguments select, and fixes none; one on a
+            // Type parameter's Origins bounds none (BoundingEvidence; SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
+            var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
+            for (var (i, rows) = (0, this.BoundingEvidence(self, owner.Declaration, occurrence, call, default)); i < rows?.Count; i++)
+            {
+                this.ownerBounds.Add((rows[i].Longer, false, rows[i].Shorter, (rows[i].Condition, rows[i].FixedBinders)));
+            }
+
             var cursor = ClausesOf(self);
-            while (this.NextClause(self, ref cursor, call, out var clause))
+            while (this.NextClause(self, ref cursor, call, default, out var clause))
             {
                 if (!clause.Condition.IsNone)
                 {
                     continue;
                 }
 
-                var (longer, shorter) = (this.OwnedMeet(clause.Longer, type, call), this.OwnedMeet(clause.Shorter, type, call));
+                var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call, default), this.OwnedMeet(clause.Shorter, occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, type, call, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.RowImage(clause, clause.Longer, occurrence, call, default, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }
 
                 for (var i = 0; i < (slots?.Count ?? 0); i++)
                 {
-                    this.ownerBounds.Add((slots![i].Slot, false, shorter, slots[i].Case));
+                    this.ownerBounds.Add((slots![i].Slot, false, shorter, (slots[i].Case, default)));
                 }
 
                 if (clause.Equality && !OwnerAtom(shorter, owner.Declaration))
@@ -725,7 +724,10 @@ public sealed partial class Binding
             {
                 foreach (var relation in declared.Relations)
                 {
-                    AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    if (relation.Rule != OriginPremiseRule.Evidence)
+                    {
+                        AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    }
                 }
             }
 
@@ -754,12 +756,12 @@ public sealed partial class Binding
 
                         if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(longer ?? premise.Value, owner.Declaration))
                         {
-                            this.ownerBounds.Add((longer ?? premise.Value, longer is null, outer, premise.Condition));
+                            this.ownerBounds.Add((longer ?? premise.Value, longer is null, outer, premise.Cases));
                         }
 
                         if (premise.Equality && premise.Outer is { } equal && premise.Longer is { } slot && !QuantifiedBy(equal, function) && !OwnerAtom(equal, owner.Declaration))
                         {
-                            this.ownerBounds.Add((equal, false, slot, premise.Condition));
+                            this.ownerBounds.Add((equal, false, slot, premise.Cases));
                         }
                     }
                 }
@@ -776,7 +778,7 @@ public sealed partial class Binding
             {
                 for (var r = start; r < this.ownerBounds.Count; r++)
                 {
-                    var (longer, value, shorter, condition) = this.ownerBounds[r];
+                    var (longer, value, shorter, (condition, fixedBinders)) = this.ownerBounds[r];
                     for (var i = 0; i < bounds.Length; i++)
                     {
                         // SPEC 15.3.6: a value without a candidate proves no bound, and the meet leaves it out where it takes no part (CandidateMeet)
@@ -785,7 +787,7 @@ public sealed partial class Binding
                         // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Candidateless(bounds[i], this.formingBody, null) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
+                            ((this.Candidateless(bounds[i], this.formingBody, null) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), condition, fixedBinders: fixedBinders)))
                         {
                             bounds[i] = this.CandidateMeet(bounds[i], bound, call);
                         }

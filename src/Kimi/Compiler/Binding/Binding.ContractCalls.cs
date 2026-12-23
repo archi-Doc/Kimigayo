@@ -11,10 +11,6 @@ public sealed partial class Binding
     private readonly List<RequirementGroup> requirementPool = new();
     private int requirementCursor; // The pool's next free group in this pass (ResetContracts rewinds it).
 
-    // SPEC 8.4.1, 8.6.4: the bound Contract reference whose requirement is the candidate under evaluation or the selected
-    // callee; its Type arguments substitute the requirement's signature (Key of Indexable<isize>) in ContractType.
-    private BindingSymbol? activeRequirementContract;
-
     // SPEC 8.6.4 (F's ruling N1-7 (1)): a requirement is reached through its subject Type: the requirement group a Constraint gave the
     // use's member lookup, or a pinned call's (CallTarget.Requirements), as the use's group carries it. A Name that selected one without
     // (an opened Contract's direct member at stage 5) names no Type to call it through, as `Empty.empty()` does not: read on the selected
@@ -214,8 +210,7 @@ public sealed partial class Binding
         // conforming Self, so a Type argument naming either's own slot or Origin (a call in its own body, a call from another member) keeps
         // the caller's, and so does Self's image (the caller's Type, never read through a slot of the callee); then normalized in the
         // caller's terms, never before (selfcall SF-18: a candidate's Types reach the caller's terms only as images of the one pass).
-        var result = this.Substitute(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs) with { Self = self });
-        return result is null ? null : this.ContractType(result, scope);
+        return this.DeclaredImage(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs) with { Self = self }, scope);
     }
 
     // Rents a group from the pass-local pool: the first lookup of a member access in a pass takes the next one, each later lookup of it

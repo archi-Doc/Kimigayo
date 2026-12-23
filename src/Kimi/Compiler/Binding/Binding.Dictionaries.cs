@@ -76,7 +76,14 @@ public sealed partial class Binding
             value = value is null ? null : this.StatedPlaceType(value, stated.Components[1]);
         }
 
-        return Complete(literal, complete ? this.types.Intern(BoundTypeKind.Dictionary, expected.Symbol, SemanticsKind.Owner, [key ?? expected.Components[0], value ?? expected.Components[1]]) : null);
+        if (!complete)
+        {
+            return Complete(literal, null);
+        }
+
+        var formed = this.types.Intern(BoundTypeKind.Dictionary, expected.Symbol, SemanticsKind.Owner, [key ?? expected.Components[0], value ?? expected.Components[1]]);
+        this.FormOwnClauses(formed, literal, stated: true); // SPEC 4.9.1, 15.6.1: the literal, which forms the Type, owes the conditions of `K is Equatable`, as a construction does.
+        return Complete(literal, formed);
     }
 
     private bool TryDictionaryLiteralKey(Koto syntax, BoundType type, BindingScope scope, out PatternLiteral literal)

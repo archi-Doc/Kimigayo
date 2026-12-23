@@ -70,6 +70,10 @@ public sealed partial class Binding
     private readonly HashSet<BoundOrigin> retentionInstantiated = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ExecutableBody, BoundOrigin> solvedLocals = new(); // Solve's atom for each body.
 
+    // EvidenceAt's answers, which a requirement's own record and each record that is handed the requirement ask (AddEvidence), at their
+    // state (RetentionState), kept as they are (ForgetRecords).
+    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, HashSet<BoundConstraint> Callables, List<BoundType> Selves)> retentionEvidence = new();
+
     // The walked signature as its declaration writes it (DeclareSignature): its inputs, then its result, each the declared counterpart
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
     // signature and where the declaration's parameters are not the contract's inputs (a `drop`'s receiver). Reused.
@@ -86,7 +90,6 @@ public sealed partial class Binding
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
     private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredLayers' visits, once per Type and position.
-    private readonly HashSet<(BoundType Self, BoundConformance Identity)> retentionEvidence = new(); // AssumeConformanceConditions' atoms read, per entry.
 
     // G408B-16, G408B-17: the subjects of the findings a walk of the computation left undecided, from the walks that list its handed
     // callables before it opens (TyCtxt.HandedSubjects: HandedSignatures' and TyCtxt.InstanceParts', each list beginning them empty) to
@@ -129,6 +132,10 @@ public sealed partial class Binding
 
     // The retention computations begun (BeginRetention), a test-visible work count (TyCtxt.Record's fixpoint: records computed per round).
     internal int RetentionWork { get; private set; }
+
+    // The closures that compared the paths of a conformance (ProvenByEach), for the records' evidence and for what a Type gives (Common), a
+    // test-visible work count.
+    internal int EvidenceCloseWork { get; private set; }
 
     // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
     // computation), whose Types are written over its definition's binders (DeclareSignature): [], since a call's cases speak of the caller's
@@ -187,6 +194,11 @@ public sealed partial class Binding
             this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, use, clauses);
             this.AddInstancePremises(environment, callee, types);
+            if (callee.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
+            {
+                this.AddEvidence(environment, types, OriginPremiseRule.Evidence);
+            }
+
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -393,8 +405,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.6.1, 8.3.2 (t-restart plan revision 1, R1.2; design-t 13.3, 14.4): whether a handed requirement is read at its
     // conformance (HandedRow.Conformance, TyCtxt.RecordOf's one test): a function requirement, not a Property's accessor, at a Self with no
-    // abstract part whose atom `Self is reference` (EvidenceAtom) has a declared or built-in evidence (HasEvidence); any other entry takes
-    // 15.6.4's erased reading (R4-M52): a known Self whose atom has none is a rejected program's, whose use has its record.
+    // abstract part whose atom `Self is reference` (EvidenceAtom) has a declared or built-in evidence (HasEvidence). That atom alone: it says
+    // which conformance the entry is read at, while a clause of the requirement (AddEvidence) may be about its own Type parameters, for which
+    // its own premise stands at every key, never evidence. Any other entry takes 15.6.4's erased reading (R4-M52): a known Self whose atom
+    // has none is a rejected program's, whose use has its record.
     internal bool HasHandedEvidence(in HandedCallable entry)
         => entry.Function is { Self.HasAbstractPart: false } requirement && this.HasEvidence(this.EvidenceAtom(requirement));
 
@@ -423,8 +437,12 @@ public sealed partial class Binding
         }
     }
 
-    // Drops Solve's atoms, at an edit, with the records that name them (TyCtxt.ResetRetentions).
-    internal void ForgetSolved() => this.solvedLocals.Clear();
+    // Drops Solve's atoms and the evidence at the records' keys, at an edit, with the records that name them (TyCtxt.ResetRetentions).
+    internal void ForgetRecords()
+    {
+        this.solvedLocals.Clear();
+        this.retentionEvidence.Clear();
+    }
 
     // SPEC 15.6.4 (step 3: the call fixes the callee's Origins), 15.6.5: which of the callee's own Origins a direct call fixes at a finite Origin of
     // the calling body, read once the call's Origins are solved and that body checked (RetentionComplete); null for none, and where the
@@ -507,6 +525,72 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
+    // the reference the Self's conformance states are one: `agreed` takes the Origins at each same place of the two, which are related both
+    // ways, with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not. The two images of a
+    // callee's Type identity are related by the same walk (AddConstraintPremises).
+    private static void ConformanceArguments(List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed, BoundType reference, BoundType conformance)
+    {
+        if (reference.IsAbstractType || conformance.IsAbstractType)
+        {
+            return; // An abstract Type has no places: identical projections identify neither subjects nor arguments (SPEC 8.2.3).
+        }
+
+        if (reference.Origin is { } a && conformance.Origin is { } b)
+        {
+            agreed.Add((a, b));
+        }
+
+        for (var i = 0; i < reference.OriginArguments.Count && i < conformance.OriginArguments.Count; i++)
+        {
+            agreed.Add((reference.OriginArguments[i], conformance.OriginArguments[i]));
+        }
+
+        for (var i = 0; i < reference.Components.Count && i < conformance.Components.Count; i++)
+        {
+            ConformanceArguments(agreed, reference.Components[i], conformance.Components[i]);
+        }
+    }
+
+    // A row that some use must prove: the relation of an Origin to itself or to `static` constrains none (O-829 (D) point 2).
+    private static void AddOwed(HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> rows, BoundOrigin longer, BoundOrigin shorter)
+    {
+        if (!HeldAlone(longer, shorter) && longer.Kind != OriginKind.Static)
+        {
+            rows.Add((longer, shorter));
+        }
+    }
+
+    // SPEC 15.6.4, 8.6.1 (PLAN G3147): the way of an atom that no conformance gives, resting on `needs`: what every use that proved it proved with it.
+    //   an identity                    the Origins at each same place are one (ConformanceArguments; SPEC 8.2.3)
+    //   Callable                       what a callable that is handed over with this signature may keep (AddEvidence)
+    //   Contract                       nothing: its proof is a leaf's or the Type structure's
+    //   Semantics, or, not             nothing: no Origin; no premise of a body (AddConstraintPremises)
+    // A kind gives nothing only where it is named here.
+    private static EvidenceWay OwnWay(BoundConstraint atom, List<EvidenceNode> needs)
+    {
+        EvidenceWay way = new([], needs, Kept: false);
+        switch (atom.Kind)
+        {
+            case ConstraintKind.TypeIdentity:
+                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
+                ConformanceArguments(agreed, atom.Subject!, atom.RequiredType!);
+                foreach (var (a, b) in agreed)
+                {
+                    AddOwed(way.Rows, a, b);
+                    AddOwed(way.Rows, b, a);
+                }
+
+                return way;
+            case ConstraintKind.Callable:
+                return way with { Callable = atom };
+            case ConstraintKind.Contract or ConstraintKind.Semantics or ConstraintKind.Or or ConstraintKind.Not or ConstraintKind.Error or ConstraintKind.Unresolved:
+                return way;
+            default:
+                throw new InvalidOperationException($"No rule says what a use of {atom.Kind} proved (InternalInvariant).");
+        }
+    }
+
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
     // whether each substitutes.
     private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
@@ -539,7 +623,7 @@ public sealed partial class Binding
         this.Reach(fact.RequiredType!);
     }
 
-    // The entry of the callable `subject` under a Callable condition's signature and mask: a premise's (Hand) and a kept atom's (Kept).
+    // The entry of the callable `subject` under a Callable condition's signature and mask: a premise's (Hand) and that of an atom of the evidence (AddEvidence).
     private HandedCallable HandedCallableOf(BoundType subject, BoundType callable, SemanticsMask mask)
     {
         var kind = CallableReceiver(mask);
@@ -655,7 +739,6 @@ public sealed partial class Binding
         this.retentionRegions.Clear();
         this.retentionEnvironments.Clear();
         this.retentionParts.Clear();
-        this.retentionEvidence.Clear();
         this.EndCompose();
     }
 
@@ -796,7 +879,8 @@ public sealed partial class Binding
     // declaring Type of `types`, the call's Subst, substituted, the callee's own Origins kept as the call's fresh regions, and the
     // well-formedness of the Types its where clause names, instantiated by `types` (AddWherePremises). The retention's key holds both, as
     // the Subst (RetentionKey). The clauses of a callable that a contract hands its body are not read (AddErasedSignature): the
-    // body's call of it proves them from the body's own premises, which the graph holds.
+    // body's call of it proves them from the body's own premises, which the graph holds; but the evidence for one is there no relation, so a
+    // requirement's record at a known Self reads it (AddEvidence).
     private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
         if (binder is null)
@@ -805,23 +889,23 @@ public sealed partial class Binding
         }
 
         this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
-        this.AddStatedPremises(environment, binder, types);
+        this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths));
     }
 
-    // The relations of `binder`'s contract, substituted as AddClausePremises states: its clauses, and the domains of the associated Types that
-    // its signature applies (StateDomains, PLAN G2498), each under PremiseRule, as an enclosing declaration's (AddDeclarationPremises).
-    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
+    // The relations of `binder`'s contract under `substitution`, as AddClausePremises states it, or at the bound reference of a conformance
+    // whose comparison assumes a requirement's (AddRequirementPremises): its clauses, the domains of the associated Types that its signature
+    // applies (StateDomains, PLAN G2498) and what it chose of its Types' evidence (StateEvidence), each under PremiseRule, as an enclosing
+    // declaration's (AddDeclarationPremises).
+    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto binder, in CallSubstitution substitution)
     {
-        if (binder is null || this.StatedClauses(binder) is not { Completed: true } declaration)
+        if (this.StatedClauses(binder) is not { Completed: true } declaration)
         {
             return;
         }
 
-        var substitution = SubstitutionOf(binder, types?.Declaring, default, default);
-        foreach (var relation in declaration.Relations)
+        foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use, environment.Comparison))
         {
-            var longer = this.Substitute(relation.Longer, substitution);
-            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, PremiseRule(relation.Domain, OriginPremiseRule.Declaration), BorrowPattern.None);
+            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition, row.FixedBinders);
         }
     }
 
@@ -899,7 +983,7 @@ public sealed partial class Binding
     // `entry`'s Binder's; `callee`: the Binder of the Origins of the callee that hands it; a bound's call receiver is its Signature's
     // parameter 0 (Hand). A requirement read at its conformance (HandedRow.Conformance, its record's row) relates its Contract
     // arguments to those of the conformance its reference selects (KnownConformance, ConformanceArguments) and assumes what that evidence
-    // owes (AssumeEvidence, reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's,
+    // owes (EvidenceAt, reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's,
     // AddErasedRelations and, as for a direct call, JoinLent where its implementation may relate its inputs, HandedCallable.Relates;
     // design-t 14.4, 15.1), which any other entry reads (15.6.4).
     private void AddErasedSignature(OriginPremiseEnvironment environment, in HandedCallable entry, OriginPremiseRule rule)
@@ -920,8 +1004,8 @@ public sealed partial class Binding
         this.LendRelations(environment, start, entry, rule);
         if (entry.Row == HandedRow.Conformance)
         {
-            this.retentionEvidence.Clear();
-            this.AssumeEvidence(environment, this.EvidenceAtom(entry.Member!), rule); // In place of R4-M52's relations: a known Self is no erased callee.
+            // In place of R4-M52's relations: a known Self is no erased callee. Nothing is discharged: a record has no premise of a use.
+            this.AddEvidence(environment, entry.Member!, rule);
         }
         else
         {
@@ -934,6 +1018,53 @@ public sealed partial class Binding
 
         atoms.RemoveRange(start, atoms.Count - start);
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
+    }
+
+    // SPEC 8.6.1, 15.6.4: what every use of a requirement at a known Self owes for its evidence (EvidenceAt): its atom's and that of its own
+    // clauses (MemberAtoms, which each call owes and the comparison of its implementation assumes; PLAN G2676), each read by itself, so that one
+    // that has none takes nothing from another. So the requirement's own contract may assume it there beside its inputs' well-formedness,
+    // which may complete a chain (`p` above B's Origin, B's above a per-call one), and the contract that is handed it may assume it of its
+    // Origins. A call that has no Contract reference, a tuple operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
+    private void AddEvidence(OriginPremiseEnvironment environment, Subst requirement, OriginPremiseRule rule)
+    {
+        var scope = this.ConstraintScope(requirement.Target.Declaration);
+        this.AddEvidence(environment, this.EvidenceAtom(requirement), scope, rule);
+        if (requirement.Target.Declaration is FunctionKoto { TypeConstraints.Count: > 0 })
+        {
+            foreach (var atom in this.MemberAtoms(requirement.Target, this.SubstitutionOf(requirement) with { Self = requirement.Self }, null, scope))
+            {
+                this.AddEvidence(environment, atom, scope, rule);
+            }
+        }
+    }
+
+    // What every use of the evidence for `atom` in `scope` owes (EvidenceAt), kept per state. First, the well-formedness of each Self read,
+    // which the signature may name below a projection alone (SPEC 15.6.1; T of `gw<T>(x: T.In) -> T.Out`): the callee's own premise, as its
+    // where clause's Types are (AddWherePremises), and under their rule, since a Type is entered once, whatever the rule.
+    private void AddEvidence(OriginPremiseEnvironment environment, BoundConstraint atom, BindingScope scope, OriginPremiseRule rule)
+    {
+        var key = (atom, scope, this.RetentionState);
+        if (!this.retentionEvidence.TryGetValue(key, out var evidence))
+        {
+            this.retentionEvidence.Add(key, evidence = this.EvidenceAt(atom, scope));
+        }
+
+        evidence.Selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
+        foreach (var (longer, shorter) in evidence.Owed)
+        {
+            this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
+        }
+
+        // SPEC 15.6.4 (PLAN G3147): what a callable that is handed over with the atom's signature may keep (DECISIONS R4-M52): its own premises, which
+        // the comparison does not name; and what each Function part of the signature may keep, which the body gets from it, as for a handed
+        // callable. A limit of the key, not the language's rule: Self fixes the callable, whose body may keep less (O-1082 (A)), but a
+        // computation is open here, so its own record cannot be asked for (PLAN G3171).
+        foreach (var callable in evidence.Callables)
+        {
+            List<HandedCallable> handed = [this.HandedCallableOf(callable.Subject!, callable.RequiredType!, callable.Mask)];
+            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated.Cases);
+            handed.ForEach(x => this.AddErasedSignature(environment, x, rule));
+        }
     }
 
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
@@ -1062,222 +1193,287 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
-    // the reference the Self's conformance states are one: the Origins at each same place of the two are related both ways, under `rule`
-    // with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not. The two images of a
-    // callee's Type identity are related by the same walk (AddConstraintPremises).
-    private void ConformanceArguments(OriginPremiseEnvironment environment, BoundType reference, BoundType conformance, OriginPremiseRule rule)
-    {
-        if (reference.IsAbstractType || conformance.IsAbstractType)
-        {
-            return; // An abstract Type has no places: identical projections identify neither subjects nor arguments (SPEC 8.2.3).
-        }
-
-        if (reference.Origin is { } a && conformance.Origin is { } b)
-        {
-            this.AddPremise(environment, a, b, equality: true, rule, BorrowPattern.None);
-        }
-
-        for (var i = 0; i < reference.OriginArguments.Count && i < conformance.OriginArguments.Count; i++)
-        {
-            this.AddPremise(environment, reference.OriginArguments[i], conformance.OriginArguments[i], equality: true, rule, BorrowPattern.None);
-        }
-
-        for (var i = 0; i < reference.Components.Count && i < conformance.Components.Count; i++)
-        {
-            this.ConformanceArguments(environment, reference.Components[i], conformance.Components[i], rule);
-        }
-    }
-
-    // SPEC 8.6.1, 8.8.2, 8.9.2 (design-t 15.1; G2389's design 6.1, O-860 (A)): what every use of `known`, the conformance of `self` that a
-    // handed requirement at a known Self selects, owes there (OweEvidence), assumed under `rule` and read by the record's key alone (the
-    // scope of `self`'s declaration; never a use, a body or a region value): its supplied premises and their evidence (SupplyPremises), what
-    // the clauses of `self` state, the `when` atoms of the paths (Kept), and each path's own conditions (PathConditions) with, where each of
-    // its `when` atoms has evidence (HasEvidence), that evidence's. Every path's own conditions, as r8 assumed: a use may prove a `when` atom
-    // by a premise of its own (M's G2389 r1 note, b-idp's shape). An extra premise only adds retention, and nothing is discharged: a record
-    // has no premise of a use. Each atom is read once (retentionEvidence); a Type past the height limit has no content (PathConditions and
-    // KnownConformance are null there).
-    // An ancestor (SPEC 8.8.3) is proven by the paths that `known`'s own clauses entail (RootPath), so their conditions alone are assumed,
-    // never those of a clause that names the ancestor itself; their `when` atoms and its supplied premises are `known`'s, read here once.
-    // Those paths are sought under every identity of the Type: a reference with a projection has one for each clause that spells it, and
-    // KnownConformance answers the first, which may be a sibling's.
-    private void AssumeConformanceConditions(OriginPremiseEnvironment environment, BoundType self, (BoundConformance Identity, BoundType Reference) known, OriginPremiseRule rule)
-    {
-        if (!this.retentionEvidence.Add((self, known.Identity)))
-        {
-            return;
-        }
-
-        var scope = this.ConstraintScope(self.Symbol!.Declaration);
-        var paths = this.impls.PathsOf(known.Identity);
-        foreach (var (premise, ancestor) in new SupplyPremises(this, this.BoundContractReference(known.Reference).Contract!, self, scope))
-        {
-            if (!ancestor)
-            {
-                this.Kept(premise)?.Invoke(environment, rule);
-                this.AssumeEvidence(environment, premise, rule);
-            }
-            else if (this.ContractReferenceType(premise.Contract!) is var reference && this.KnownConformance(self, reference) is { } entailed)
-            {
-                this.ConformanceArguments(environment, reference, entailed.Reference, rule);
-                foreach (var member in this.ConformancesOf(self.Symbol)!)
-                {
-                    foreach (var path in this.impls.PathsOf(member))
-                    {
-                        if (ReferenceEquals(path.Contract.Declaration, premise.Contract!.Declaration) && paths.Exists(own => ReferenceEquals(own.RootPath, path.RootPath)))
-                        {
-                            AssumeRows(path);
-                        }
-                    }
-                }
-            }
-        }
-
-        // SPEC 8.8.1: what the clauses of `self`, and of the containers around it, state holds wherever its conformance is used. Their Contract
-        // atoms are given by paths, of which only what each proves may count: PLAN G2923, whose reading of the clauses replaces this loop.
-        for (var stating = scope; stating is { Owner: DeclarationContainerKoto { IsRoot: false } }; stating = stating.Parent)
-        {
-            foreach (var clause in stating.Constraints?.DirectFacts ?? [])
-            {
-                this.Kept(this.ContractConstraint(this.StoredConstraint(clause, self), scope, self))?.Invoke(environment, rule);
-            }
-        }
-
-        // SPEC 8.9.2: one member serves every path, so it rests on no more than any one of them gives. Each path's own conditions, and the evidence
-        // known here, are assumed; where some path gives nothing besides, no `when` atom counts, else those of every path do.
-        var silent = false;
-        Action<OriginPremiseEnvironment, OriginPremiseRule>? kept = null;
-        foreach (var path in paths)
-        {
-            if (AssumeRows(path) is not { } premises)
-            {
-                continue;
-            }
-
-            var evident = premises.TrueForAll(this.HasEvidence);
-            Action<OriginPremiseEnvironment, OriginPremiseRule>? own = null;
-            foreach (var premise in premises)
-            {
-                own += this.Kept(premise);
-                if (evident)
-                {
-                    this.AssumeEvidence(environment, premise, rule);
-                }
-            }
-
-            silent |= own is null && (evident || premises.TrueForAll(premise => this.SuppliesNone(premise, scope)));
-            kept += own;
-        }
-
-        if (!silent)
-        {
-            kept?.Invoke(environment, rule);
-        }
-
-        // The path's own conditions, assumed; its `when` atoms.
-        List<BoundConstraint>? AssumeRows(BoundConformancePath path)
-        {
-            if (this.PathConditions(path, self, scope) is not (var rows, var premises))
-            {
-                return null;
-            }
-
-            foreach (var row in rows)
-            {
-                this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule, BorrowPattern.None);
-            }
-
-            return premises;
-        }
-    }
-
-    // Whether each atom of `premise` has evidence that a record reads (AssumeEvidence): a declared conformance's Origin-free match
+    // Whether each atom of `premise` has evidence that a record reads without PLAN G2677's fold (EvidenceWay.Kept; EvidenceAt's Temporary): a declared conformance's Origin-free match
     // (KnownConformance, exact by SPEC 8.9.1) or a built-in row (ImplTable.Builtin). A premise that is no Contract atom selects none.
     private bool HasEvidence(BoundConstraint premise) => premise switch
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.HasEvidence(left) && this.HasEvidence(right),
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } =>
-            this.KnownConformance(subject, this.ContractReferenceType(contract)) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
+            this.KnownConformance(subject, contract.Type!, out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
 
-    // A handed requirement's atom `Self is reference`: its Declaring, a bound reference, or its Contract's own reference as the key binds it.
+    // A requirement's atom `Self is reference`: its Declaring, a bound reference, or its Contract's own reference as the key binds it.
     private BoundConstraint EvidenceAtom(Subst requirement)
         => this.InternConstraint(new(ConstraintKind.Contract, requirement.Self, contract: this.BoundContractReference(requirement.Declaring!)));
 
-    // SPEC 15.6.4, 8.6.1 (PLAN G3147): what a record keeps of an atom that every use proved, to be assumed in its environment; null for nothing.
-    //   and                      that of both operands
-    //   an identity              the Origins at each same place are one, as each use proves them (OriginsAgree; SPEC 8.2.3)
-    //   Callable                 what a callable that is handed over with this signature may keep (HandedCallableOf, AddErasedSignature: DECISIONS
-    //                            R4-M52): the callable's own premises, which the comparison does not name; and what each Function part of the
-    //                            signature may keep, which the body gets from it, as for a handed callable (DeclaredPart). A limit of the key, not
-    //                            the language's rule: Self fixes the callable, whose body may keep less (O-1082 (A)), but a computation is open
-    //                            here, so its own record cannot be asked for (PLAN G3171)
-    //   Contract                 nothing itself: its evidence owes (AssumeEvidence)
-    //   Semantics, or, not       nothing: no Origin; no premise of a body (AddConstraintPremises)
-    // A kind keeps nothing only where it is named here.
-    private Action<OriginPremiseEnvironment, OriginPremiseRule>? Kept(BoundConstraint atom) => atom.Kind switch
+    // SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.4 (O-829 (D), O-860 (A); design-t 15.1; PLAN G2677): what a use of `atom` may owe at a record's key,
+    // which has no abstract part and no premise of a use, judged in `scope`, the declaration's: the published conditions of the conformances
+    // it rests on. A least fixpoint over those atoms and conformances (EvidenceNode), each read once: which are out and which are free, then
+    // the relations of all their ways; within these, the greatest one of what every path of a conformance proves (Share; PLAN G2923). So one
+    // that rests on itself (8.3.3) is neither out nor free, and no order of paths or conformances decides. One met again within its own supply owes
+    // nothing there (AtomWays), with which Share takes the relations of the circle away (g2677/rescope p/c2-i; open: PLAN G3021). They
+    // are read by need, a level at a time: nothing is formed past one that is out or free, but what is kept. A supply that grows without an
+    // end is read as the use's walk (EvidenceRows) reads one (EvidenceSupply); what is kept is read past it, as before. That walk is no
+    // reading of a key: it selects by complete Types, takes an Unknown atom for no path and discharges by the premises and body of its use.
+    // Callables: the Callable atoms that a use may have proved with it (EvidenceNode); Selves: the Types whose conformances are kept.
+    // Temporary, until PLAN G2677's second unit, which can remove them now that a Type publishes what its formation takes (PLAN G2242): the
+    // kept ways (EvidenceWay.Kept, HasEvidence), what the record read before the fold, which stay assumed beside a free one.
+    private (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, HashSet<BoundConstraint> Callables, List<BoundType> Selves) EvidenceAt(BoundConstraint atom, BindingScope scope)
     {
-        ConstraintKind.And => this.Kept(atom.Left!) + this.Kept(atom.Right!),
-        ConstraintKind.TypeIdentity => (environment, rule) => this.ConformanceArguments(environment, atom.Subject!, atom.RequiredType!, rule),
-        ConstraintKind.Callable => (environment, rule) =>
+        Dictionary<(object Of, object At), EvidenceNode> nodes = [];
+        var root = Node(atom, scope, null);
+        var kept = Reached(x => (x.Ways = Ways(x, null)).Where(static y => y.Kept).SelectMany(static y => y.Needs));
+        var needed = kept;
+        Settle(static x => x.Decide());
+        for (var read = true; read;)
         {
-            List<HandedCallable> handed = [this.HandedCallableOf(atom.Subject!, atom.RequiredType!, atom.Mask)];
-            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated.Cases);
-            handed.ForEach(entry => this.AddErasedSignature(environment, entry, rule));
-        },
-        ConstraintKind.Contract or ConstraintKind.Semantics or ConstraintKind.Or or ConstraintKind.Not or ConstraintKind.Error or ConstraintKind.Unresolved => null,
-        _ => throw new InvalidOperationException($"No rule says what a record keeps of {atom.Kind} (InternalInvariant)."),
-    };
+            var level = Needed().FindAll(static x => x.Ways is null);
+            level.ForEach(x => x.Ways = Ways(x, x.Supplies));
+            read = level.Count > 0;
+            needed = Needed(); // With a Type's clauses, which are read as they are made (TypeClauses) and decided here.
+            Settle(static x => x.Decide());
+        }
 
-    // Whether no Contract that `premise` names supplies a Constraint of its own, which a member could rest on without evidence known here.
-    private bool SuppliesNone(BoundConstraint premise, BindingScope scope)
+        Settle(x => x.Gather(this.ProvenByEach));
+        Settle(x => x.Share(this.ProvenByEach));
+        return ([.. root.Kept, .. root.Rows], root.Callables, [.. kept.Where(static x => x.Of is BoundConformance).Select(static x => (BoundType)x.At)]);
+
+        EvidenceNode Node(object of, object at, EvidenceSupply? supplies)
+        {
+            if (!nodes.TryGetValue((of, at), out var node))
+            {
+                nodes.Add((of, at), node = new(of, at, supplies));
+            }
+
+            return node;
+        }
+
+        List<EvidenceWay> Ways(EvidenceNode node, EvidenceSupply? supplies) => node is { Of: BoundConformance identity, At: BoundType self }
+            ? this.PathWays(node, identity, self, (of, at) => Node(of, at, supplies)) : this.AtomWays(node, (BoundConstraint)node.Of, (BindingScope)node.At, supplies, Node);
+
+        // What is kept, all read at once, and what the root rests on by the ways of what is not free.
+        List<EvidenceNode> Needed() => [.. kept.Union(Reached(static x => x.Free ? [] : (x.Ways ?? []).Where(static y => !y.Out).SelectMany(static y => y.Needs.Concat(y.Given))))];
+
+        List<EvidenceNode> Reached(Func<EvidenceNode, IEnumerable<EvidenceNode>> by)
+        {
+            HashSet<EvidenceNode> met = [root];
+            List<EvidenceNode> reached = [root];
+            for (var i = 0; i < reached.Count; i++)
+            {
+                reached.AddRange(by(reached[i]).Where(met.Add));
+            }
+
+            return reached;
+        }
+
+        // The last reached first: a node is mostly reached before what it rests on.
+        void Settle(Func<EvidenceNode, bool> grow)
+        {
+            for (var grew = true; grew;)
+            {
+                grew = false;
+                for (var i = needed.Count - 1; i >= 0; i--)
+                {
+                    grew |= grow(needed[i]);
+                }
+            }
+        }
+    }
+
+    // The ways that give an atom: its parts, a conjunction's or a composed built-in row's; else each declared conformance that its reference
+    // selects but for Origins (KnownConformance; those whose reference it is, where one's is: any other is another conformance, 8.6.1), with
+    // the two references related at each same place (ConformanceArguments; 8.2.3: every use that took it proved the atom), what the reference
+    // supplies (SupplyPremises; its ancestors by the child's paths, PathWays) and the conformance's paths, one met again within its own supply
+    // (EvidenceSupply) resting on itself; else its proof: none where it is Refuted, so no use has it. One that is neither Proven nor Refuted there is open,
+    // a way that rests on itself: a use may prove it (`D is Owned` at an Origin that is `static` there), so it is neither free nor out. A
+    // capability that the Type's structure decides (IntrinsicContract.Judged) holds by its proof whatever a clause declares (8.7.1): its
+    // conformances never take it out, and free it only where it is Proven.
+    private List<EvidenceWay> AtomWays(EvidenceNode node, BoundConstraint premise, BindingScope scope, EvidenceSupply? supplies, Func<object, object, EvidenceSupply?, EvidenceNode> at)
     {
         if (premise is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
         {
-            return this.SuppliesNone(left, scope) && this.SuppliesNone(right, scope);
+            return [new([], [at(left, scope, supplies), at(right, scope, supplies)], Kept: true)];
         }
 
-        if (premise is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract })
+        var (subject, contract) = premise.Kind == ConstraintKind.Contract ? (premise.Subject!, premise.Contract) : default;
+        List<(BoundConformance Identity, BoundType Reference)> known = [];
+        var asked = contract?.Type;
+        var one = asked is null ? null : this.KnownConformance(subject!, asked, out known);
+        var declared = known.Count > 0 && !IntrinsicContract.Of(contract!.Intrinsic).Judged;
+        var proof = declared ? ConstraintProof.Proven : this.ProveConstraint(premise, scope, QuerySite.AfterPass);
+        if (proof == ConstraintProof.Refuted)
         {
-            foreach (var (_, ancestor) in new SupplyPremises(this, contract.Contract!, subject, scope))
+            return [];
+        }
+
+        if (known.Count == 0 && contract is not null && ImplTable.Builtin(subject!, contract).Kind == ImplTable.BuiltinKind.Composed)
+        {
+            return [new([], [.. subject!.Components.Select(part => at(this.InternConstraint(new(ConstraintKind.Contract, part, contract: contract)), scope, supplies))], Kept: true)];
+        }
+
+        node.Open = proof != ConstraintProof.Proven;
+        List<EvidenceNode> open = node.Open ? [node] : [];
+        if (known.Count == 0)
+        {
+            // SPEC 3.5.2, 8.6.1: the Copy of a Tuple, a fixed array or a Closure rests on that of its parts, which each use owes (AddCopyRows).
+            // Temporary, until PLAN G3105, whose one walk of a structure's parts replaces this.
+            List<EvidenceNode> parts = [];
+            if (contract?.Intrinsic == IntrinsicKind.Copy && !JudgedByDeclaration(subject!) && !this.TryLeafCapability(subject!, IntrinsicKind.Copy, out _))
+            {
+                foreach (var (part, _, _) in new CapabilityParts(subject!, BoundType.Unit))
+                {
+                    if (part is { StoresOrigin: true })
+                    {
+                        parts.Add(at(this.Proposition(part, contract), scope, supplies));
+                    }
+                }
+            }
+
+            return [OwnWay(premise, [.. open, .. parts])];
+        }
+
+        List<EvidenceWay> ways = declared ? [] : [new([], [node], Kept: false)];
+        var owner = this.ConstraintScope(subject!.Symbol!.Declaration);
+        var matches = known.ConvertAll(x =>
+        {
+            List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
+            ConformanceArguments(agreed, asked!, x.Reference);
+            return (x.Identity, x.Reference, Apart: agreed.FindAll(static y => !ReferenceEquals(y.Reference, y.Conformance)));
+        });
+        var exact = matches.FindAll(static x => x.Apart.Count == 0);
+        node.One |= exact.Count > 1; // SPEC 8.6.1: of one bound reference here, so the paths of one conformance.
+        foreach (var (identity, reference, apart) in exact.Count > 0 ? exact : matches)
+        {
+            var met = supplies;
+            while (met is not null && !(ReferenceEquals(met.Identity, identity) && subject.Height >= met.Height))
+            {
+                met = met.Outer;
+            }
+
+            if (met is not null)
+            {
+                ways.Add(new([], [node], Kept: false));
+                continue;
+            }
+
+            EvidenceWay way = new([], [at(identity, subject, supplies), .. open], ReferenceEquals(identity, one?.Identity));
+            foreach (var (a, b) in apart)
+            {
+                AddOwed(way.Rows, a, b);
+                AddOwed(way.Rows, b, a);
+            }
+
+            foreach (var (supplied, ancestor, _) in new SupplyPremises(this, this.BoundContractReference(reference).Contract!, subject, owner))
             {
                 if (!ancestor)
                 {
-                    return false;
+                    way.Needs.Add(at(supplied, owner, new(identity, subject.Height, supplies)));
                 }
             }
+
+            ways.Add(way);
         }
 
-        return true;
+        return ways;
     }
 
-    // What the evidence for `premise` owes (AssumeConformanceConditions), with the atom's reference and the evidence's related at each
-    // same place (ConformanceArguments; SPEC 8.2.3: every use that took the path proved the atom); a composed built-in row's, its parts'
-    // (AddEvidenceRows).
-    private void AssumeEvidence(OriginPremiseEnvironment environment, BoundConstraint premise, OriginPremiseRule rule)
+    // The ways that give a conformance: its available paths (8.9.2; Unavailable), each with its own conditions (PathConditions, in the
+    // scope of the declaration of `self`), those of the ancestors that its clause entails (8.8.3) and its `when` atoms. An ancestor is proven by the child's own clause
+    // (RootPath), never by one that names the ancestor itself, so its paths are sought under every identity of the Type: a reference with a
+    // projection has one for each clause that spells it, and two may differ by Origins alone. Their atoms are the clause's, read once. A
+    // path past the height limit has no content there: it rests on itself. On each path the clauses of `self`, and of the base that declares
+    // an inherited one, hold (TypeClauses).
+    private List<EvidenceWay> PathWays(EvidenceNode node, BoundConformance identity, BoundType self, Func<object, object, EvidenceNode> at)
     {
-        if (premise is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        List<EvidenceWay> ways = [];
+        var scope = this.ConstraintScope(self.Symbol!.Declaration);
+        var ancestors = HirTables.Symbol(identity.Contract.Declaration)!.Contract!.Ancestors;
+        var entailed = this.ConformancesOf(self.Symbol)!.SelectMany(this.impls.PathsOf).Where(x => ancestors.Any(y => ReferenceEquals(y.Declaration, x.Contract.Declaration))).ToList();
+        foreach (var path in this.impls.PathsOf(identity))
         {
-            this.AssumeEvidence(environment, left, rule);
-            this.AssumeEvidence(environment, right, rule);
-        }
-        else if (premise is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract })
-        {
-            var reference = this.ContractReferenceType(contract);
-            if (this.KnownConformance(subject, reference) is { } known)
+            if (this.Unavailable(path, self, scope))
             {
-                this.ConformanceArguments(environment, reference, known.Reference, rule);
-                this.AssumeConformanceConditions(environment, subject, known, rule);
+                continue;
             }
-            else if (ImplTable.Builtin(subject, contract).Kind == ImplTable.BuiltinKind.Composed)
+
+            if (this.PathConditions(path, self, new(scope, self.Symbol.Declaration)) is not { } conditions || this.DeclaredPathAt(path, self) is not { Type: var declared })
             {
-                for (var i = 0; i < subject.Components.Count; i++)
+                ways.Add(new([], [node], Kept: false));
+                continue;
+            }
+
+            EvidenceWay way = new([], [.. conditions.Premises.Select(x => at(x, scope))], conditions.Premises.TrueForAll(this.HasEvidence)) { Given = [this.TypeClauses(self, at), this.TypeClauses(declared, at)] };
+            List<OriginRelation> rows = [.. conditions.Rows, .. entailed.Where(x => ReferenceEquals(x.RootPath, path.RootPath)).SelectMany(x => this.PathConditions(x, self, new(scope, self.Symbol.Declaration))?.Rows ?? [])];
+            rows.ForEach(x => AddOwed(way.Rows, x.Longer, x.Shorter));
+            ways.Add(way);
+        }
+
+        return ways;
+    }
+
+    // SPEC 8.8.1, 15.3.3 (PLAN G2923): what the clauses of `type`, and of the containers around it, state there, one node for a Type: its
+    // Origin relations, its published formation's among them (NextClause), and what the evidence for each of its Constraints owes. They
+    // hold at every use of the Type, so wherever one of its conformances is read, and decide none.
+    private EvidenceNode TypeClauses(BoundType type, Func<object, object, EvidenceNode> at)
+    {
+        var (declaration, scope) = (type.Symbol!.Declaration, this.ConstraintScope(type.Symbol.Declaration));
+        var node = at(type, scope);
+        if (node.Ways is not null)
+        {
+            return node;
+        }
+
+        EvidenceWay way = new([], [], Kept: false);
+        node.Ways = [way];
+        for (var cursor = this.GivenClauses(type, declaration, default); this.NextClause(type, ref cursor, declaration, default, out var clause);)
+        {
+            if (!this.AwaitsPublication(cursor))
+            {
+                AddOwed(way.Rows, clause.Longer, clause.Shorter);
+                AddOwed(way.Rows, clause.Equality ? clause.Shorter : clause.Longer, clause.Equality ? clause.Longer : clause.Shorter);
+            }
+        }
+
+        for (var stating = scope; stating is { Owner: DeclarationContainerKoto { IsRoot: false } }; stating = stating.Parent)
+        {
+            way.Given.AddRange((stating.Constraints?.DirectFacts ?? []).Select(x => at(this.ContractConstraint(this.StoredConstraint(x, type), scope, type), scope)));
+        }
+
+        return node;
+    }
+
+    // SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.4 (PLAN G2923): the relations that each of `ways`, what a path owes, proves by itself (15.3.6), over the
+    // Origins that any of them names: one member serves every path of a conformance and is checked under each, so its body has only these; and
+    // a Type that no declaration states was formed by a use that may have chosen any of them (Common), so its reader has only these too.
+    // No other premise of the record counts: that a Type argument is well formed is no premise of the member.
+    private HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> ProvenByEach(List<List<(BoundOrigin Longer, BoundOrigin Shorter)>> ways)
+    {
+        List<BoundOrigin> named = [.. ways.SelectMany(static x => x).SelectMany(static x => new[] { x.Longer, x.Shorter })];
+        HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>? each = null;
+        var cases = CaseSet(BorrowPattern.None, BorrowPattern.None);
+        foreach (var way in ways)
+        {
+            OriginPremiseEnvironment environment = new(shared: false);
+            named.ForEach(x => this.PremiseNode(environment, x));
+            way.ForEach(x => this.AddPremise(environment, x.Longer, x.Shorter, equality: false, OriginPremiseRule.Handed, BorrowPattern.None));
+            var graph = environment.Closure;
+            HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> proven = [];
+            for (var node = 0; node < graph.NodeCount; node++)
+            {
+                this.EvidenceCloseWork++;
+                graph.Close(node, -1, cases, OriginPremiseRules.Of(OriginPremiseRule.Anchor));
+                for (var i = 0; i < graph.LastWork.Insertions; i++)
                 {
-                    this.AssumeEvidence(environment, this.InternConstraint(new(ConstraintKind.Contract, subject.Components[i], contract: contract)), rule);
+                    AddOwed(proven, graph.Origin(graph.ReachedNode(i))!, graph.Origin(node)!);
                 }
             }
+
+            each ??= proven;
+            each.IntersectWith(proven);
         }
+
+        return each!;
     }
 
     // An erased callable's relations (owner decision 2026-10-17, DECISIONS R4-M52): its implementation was compared where it was
@@ -1844,5 +2040,111 @@ public sealed partial class Binding
         internal CalleeForms? Callee { get; }
 
         internal PairCase[] Cases => this.cases ?? throw new InvalidOperationException("A retention walk read the view's cases outside a computation (InternalInvariant).");
+    }
+
+    // One way that gives a node: the relations that it owes and the nodes that it needs; Kept: what needs it is read whatever is free; Given:
+    // what holds with it and never decides whether it is left (TypeClauses); Callable: the Callable atom that it is (OwnWay), null for none.
+    private readonly record struct EvidenceWay(HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Rows, List<EvidenceNode> Needs, bool Kept)
+    {
+        internal List<EvidenceNode> Given { get; init; } = [];
+
+        internal BoundConstraint? Callable { get; init; }
+
+        internal bool Out => this.Needs.Exists(static x => x.Out);
+
+        internal bool Open => this.Needs.Exists(static x => x.Open);
+    }
+
+    // SPEC 8.3.3: a declared conformance whose supply a node is read in, the height of its Type there and the supplies around it. As in the
+    // use's walk (evidenceSupplies), one met again within its supply at a Type that is no smaller was verified without itself, and a reading
+    // that followed it need not end.
+    private sealed record EvidenceSupply(BoundConformance Identity, int Height, EvidenceSupply? Outer);
+
+    // An atom (a BoundConstraint, judged in the BindingScope At), a conformance (a BoundConformance at the Type At) or a Type's clauses (the
+    // BoundType, TypeClauses) in the evidence at a record's key (EvidenceAt), its Ways null until it is read, in the Supplies in which it was
+    // first needed. SPEC 8.9.2: it is out where no way is left, free where one way owes nothing, open where the key neither proves nor refutes
+    // the atom or every way that is left rests on an open node; else its Rows are, of the ways that are left: what all owe for an atom, whose
+    // conformances a use takes any of, the open ones only where no other is, and what each proves for one conformance (One), whose paths one member
+    // serves and is checked under, the open ones too.
+    // Callables: the Callable atoms of the ways that are left, but none where the paths of one conformance have a free one: what the paths of one
+    // member bring counts only where each of them proves it, "whether or not the path is available there" (15.6.4, 8.9.2). A limit: a path that
+    // this Self does not meet is out and one that it leaves open is not free, so neither frees the others (PLAN G3171).
+    // Kept: what its kept ways and its paths' own conditions owe, free or not. Decide, Gather and Share say whether they changed it: the first
+    // two only ever add, and Share, after them, only takes away, so Gather joins what the paths of a conformance prove together.
+    private sealed class EvidenceNode(object of, object at, EvidenceSupply? supplies)
+    {
+        internal object Of { get; } = of;
+
+        internal object At { get; } = at;
+
+        internal EvidenceSupply? Supplies { get; } = supplies;
+
+        internal List<EvidenceWay>? Ways { get; set; }
+
+        internal HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Rows { get; } = [];
+
+        internal HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Kept { get; } = [];
+
+        internal HashSet<BoundConstraint> Callables { get; } = [];
+
+        internal bool Out { get; private set; }
+
+        internal bool Free { get; private set; }
+
+        internal bool Open { get; set; }
+
+        // Whether its ways are the paths of one conformance (8.9.2).
+        internal bool One { get; set; } = of is BoundConformance;
+
+        internal bool Decide()
+        {
+            var was = (this.Out, this.Free, this.Open);
+            this.Out = this.Ways?.TrueForAll(static x => x.Out) == true;
+            this.Free = this.Ways?.Exists(static x => x.Rows.Count == 0 && x.Callable is null && x.Needs.Concat(x.Given).All(static y => y.Free)) == true;
+            this.Open |= !this.Out && this.Ways?.TrueForAll(static x => x.Out || x.Open) == true;
+            return was != (this.Out, this.Free, this.Open);
+        }
+
+        internal bool Gather(Func<List<List<(BoundOrigin Longer, BoundOrigin Shorter)>>, HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> provenByEach)
+        {
+            var count = this.Rows.Count + this.Kept.Count + this.Callables.Count;
+            foreach (var way in this.Ways!.FindAll(static x => !x.Out))
+            {
+                if (way.Kept || this.Of is BoundConformance)
+                {
+                    this.Kept.UnionWith(way.Rows);
+                }
+
+                if (way.Kept)
+                {
+                    way.Needs.ForEach(x => this.Kept.UnionWith(x.Kept));
+                }
+
+                if (!this.One || !this.Free)
+                {
+                    this.Callables.UnionWith(way.Needs.Concat(way.Given).SelectMany(static x => x.Callables));
+                    this.Callables.UnionWith(way.Callable is { } callable ? [callable] : []);
+                }
+            }
+
+            var owed = this.Owed();
+            List<(BoundOrigin Longer, BoundOrigin Shorter)> all = [.. owed.SelectMany(static x => x)];
+            this.Rows.UnionWith(owed.Count > 1 && this.One ? provenByEach([all]) : all);
+            return this.Rows.Count + this.Kept.Count + this.Callables.Count > count;
+        }
+
+        internal bool Share(Func<List<List<(BoundOrigin Longer, BoundOrigin Shorter)>>, HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> provenByEach)
+        {
+            var (count, owed) = (this.Rows.Count, this.Owed());
+            this.Rows.IntersectWith(owed.Count > 1 && this.One ? provenByEach(owed) : owed.SelectMany(static x => x));
+            return this.Rows.Count < count;
+        }
+
+        // What each way that counts owes: none of a free node, else those left, an atom's open ones only where no other is.
+        private List<List<(BoundOrigin Longer, BoundOrigin Shorter)>> Owed()
+        {
+            var left = this.Free ? [] : this.Ways!.FindAll(static x => !x.Out);
+            return (!this.One && left.FindAll(static x => !x.Open) is { Count: > 0 } decided ? decided : left).ConvertAll(static x => x.Rows.Concat(x.Needs.Concat(x.Given).SelectMany(static y => y.Rows)).ToList());
+        }
     }
 }

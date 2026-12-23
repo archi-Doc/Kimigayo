@@ -312,7 +312,7 @@ public sealed partial class Binding
 
         foreach (var premise in inference.WellFormed)
         {
-            cased |= !premise.Condition.IsNone;
+            cased |= !premise.Cases.Condition.IsNone;
         }
 
         if (bound.Equality || !cased || FormingPart(inference.Use) is null)
@@ -343,7 +343,7 @@ public sealed partial class Binding
     // variable's own row"): whether the bounds of `start`, a variable of the solve, present in the case `borrows`, lead there to an Origin
     // of the body that has a candidate (not Candidateless: a fixed or finite Origin, `static`, a region fixed at its call), not passing
     // `other` or `start`: every bound of the start, each other variable met by its own row (its polarity's bits; none or both: both).
-    // The input premises (WellFormed) are upper limits of their shorter end alone. A variable the waiting set names (`waited`, J2's) reaches:
+    // The input premises (WellFormed) are upper limits of their shorter end alone, read by their borrows: a case taken is taken with every case above it. A variable the waiting set names (`waited`, J2's) reaches:
     // its bounds come after the opening, so none is known to reach nothing.
     private bool CallReaches(OriginInference inference, BoundOrigin start, BoundOrigin other, BorrowPattern borrows, WaitedNames? waited)
     {
@@ -382,7 +382,7 @@ public sealed partial class Binding
 
                 foreach (var premise in inference.WellFormed)
                 {
-                    if ((row & 1) != 0 && premise.Condition.PresentIn(borrows) && ReferenceEquals(premise.Shorter, at) && Reaches(premise.Longer, premise.LongerVariable))
+                    if ((row & 1) != 0 && premise.Cases.Condition.PresentIn(borrows) && ReferenceEquals(premise.Shorter, at) && Reaches(premise.Longer, premise.LongerVariable))
                     {
                         return true;
                     }
@@ -927,6 +927,7 @@ public sealed partial class Binding
     private void LeastCases<T>(BoundOrigin region, BorrowPattern from, T has, List<BorrowPattern> into)
         where T : struct, ICaseAnswer
     {
+        Debug.Assert(from.Less(this.PairMask(region)).IsNone, "A region's candidate is asked by the numbers of the pair binders in its scope (InternalInvariant; SPEC 8.15.2).");
         var (start, every, step, within) = (into.Count, default(BorrowPattern?), BorrowPattern.None, BorrowPattern.None);
         do
         {
@@ -936,7 +937,7 @@ public sealed partial class Binding
             }
 
             // A case that meets one binder more starts the cases again, each answer kept.
-            var met = this.reachExists.Binders.Less(from);
+            var met = from.Beside(this.reachExists.Binders);
             met = met.IsNone ? met : met & (every ??= this.VaryingBinders(Definition(region.Binder!)) ?? BorrowPattern.None);
             (step, within) = ((met == within ? step : BorrowPattern.None).Next(met), met);
         }
@@ -957,12 +958,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6: whether `region`, where it has an own bound, has a candidate by its ordinary ones in the case with every borrow: in a larger case the
+    // SPEC 15.3.6: whether `region`, where it has an own bound, has a candidate by its ordinary ones in the last case (BorrowPattern.Before), where each binder is a borrow if it can be: in a larger case the
     // exclusion may leave the bound out that gave the candidate, and the own bound would then stand alone. One that has none there takes no own bound, and
     // has none, in any case: a valid program lost at worst. It asks the top case alone: where the candidate ends in one case and another bound brings it back
     // in a larger one, the own bound still stands alone in the first (an invalid program accepted; the value per case, RS-7f c1b-2).
     private bool CandidateLasts(BoundOrigin region)
-        => !this.Region(region)!.Parents.Exists(static x => x.Own) || this.HasCandidateBy(region, false, this.EveryBorrow(region.Binder!));
+        => !this.Region(region)!.Parents.Exists(static x => x.Own) || this.HasCandidateBy(region, false, BorrowPattern.None.Before(this.ScopeNumbers(region.Binder!)));
 
     // SPEC 15.3.6: whether `atom`, a region that stands met as a bound of `region` in the case, is a bound there of the variable that `region` is by the ordinary
     // relations: the regions of its cycle (CycleOf), whose earliest declaration the exclusion asks for (TakesNoPart).
@@ -1157,7 +1158,7 @@ public sealed partial class Binding
             return false;
         }
 
-        borrows &= this.EveryBorrow(origin.Binder!);
+        borrows &= this.ScopeNumbers(origin.Binder!);
         this.KeepTable();
         if (this.TableHolds() && this.leftRows.TryGetValue((origin, borrows), out var known))
         {

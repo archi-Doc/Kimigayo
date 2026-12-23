@@ -38,10 +38,10 @@ public sealed partial class Binding
     private WrittenTypeWalk? writtenTypeWalk;
 
     // SPEC 15.4.4, 15.3.6: `bound`, formed at `use`, as a bound of `variable`, an Origin a local's initializer infers: recorded on its record,
-    // never met, with `condition` clipped to the case of its binders (EveryBorrow); HandOmittedBounds hands it to the Origin's region once both
+    // never met, with `condition` clipped to the case of its binders (ScopeNumbers); HandOmittedBounds hands it to the Origin's region once both
     // of the local's declarations are resolved, where the declaration's one solver reads it by its row.
     private void RecordInitializerBound(BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
-        => this.RecordBound(bound, variable, use, condition & this.EveryBorrow(variable.Binder!), variable.Body, false);
+        => this.RecordBound(bound, variable, use, condition & this.ScopeNumbers(variable.Binder!), variable.Body, false);
 
     // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): an Origin that a local's initializer
     // omits, named after the declaration, is what the declaration resolved it to.

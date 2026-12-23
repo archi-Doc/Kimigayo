@@ -84,9 +84,11 @@ public sealed partial class Binding
                 if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
                 {
                     this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
+                    this.OweCaptures((FunctionKoto)this.nodes[i], plan);
                 }
             }
 
+            this.OweCopies(); // Before the Owned obligations, whose reads take every region bound of the pass.
             this.JudgeObligations();
             this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;
@@ -148,6 +150,15 @@ public sealed partial class Binding
             }
         }
 
+        foreach (var undecided in this.undecidedUses)
+        {
+            // Whose conditions a use owes that has several paths by now is not worked out: a limit, unless the loop refused the use (PLAN G2794).
+            if (this.VerdictUse(undecided) is var use && !this.Refused(use))
+            {
+                this.Fail(use, BindingFailure.Unsupported, true);
+            }
+        }
+
         this.SettleSynthesizedCalls();
         if (mode == BindingMode.Final)
         {
@@ -201,6 +212,10 @@ public sealed partial class Binding
     private Koto VerdictUse(Koto node)
         => node.BindingFailure == BindingFailure.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
             ? consumer : node;
+
+    // Whether the Final check refused `use`, or a part of the written Type that it is.
+    private bool Refused(Koto use)
+        => this.RecordedState(use) is BindingState.Unresolved or BindingState.Invalid || (IsWrittenType(use) && this.FailedPart(use) is not null);
 
     // A synthesized call joins `nodes` with its consumer; an accessor call is bound by BindPropertyCall to the accessor's execution view
     // (SPEC 11.3: a read or write is a call of that function), the others by BindCall.

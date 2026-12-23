@@ -105,6 +105,9 @@ public partial class OriginProofScalingTest
             { "ca-two-v", "call", "0.1" },
             { "ca-pre-v", "call", string.Empty },
             { "ca-pub-v", "call", string.Empty },
+            // cnf-v with a third kind: lv is a source where s is ref, so the row's value over the up-set of `owner` is the region itself and over that
+            // of `raw`, above which s is no borrow, p: both numbers of s, `0o` the one of its other kinds.
+            { "cnf-raw-v", "call", "0.0o" },
         };
 
         // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
@@ -115,7 +118,7 @@ public partial class OriginProofScalingTest
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
-            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "la2-v", "ca-two-v", "ca-pre-v", "ca-pub-v",
+            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "cnf-raw-v", "la2-v", "ca-two-v", "ca-pre-v", "ca-pub-v",
         };
 
         [Theory]
@@ -139,7 +142,7 @@ public partial class OriginProofScalingTest
             var b = Read(program).Binding;
             foreach (var region in Regions(b))
             {
-                var (mask, binders, k) = (region.Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None, b.Table.Binders(region), BorrowPattern.None);
+                var (mask, binders, k) = (region.Binder is { } binder ? b.ScopeNumbers(binder) : BorrowPattern.None, b.Table.Binders(region), BorrowPattern.None);
                 Assert.True(binders.Less(mask).IsNone, $"{Text(region)}: {Bits(binders)} outside {Bits(mask)}");
                 do
                 {
@@ -325,6 +328,7 @@ public partial class OriginProofScalingTest
             "every" => EveryFloor(2),
             "ladder" => OwnedLadder(4, 2),
             "la-v" => AnchorTwin(),
+            "cnf-raw-v" => Source("cnf-v").Replace("owner or ref\n", "owner or ref or raw\n"),
             _ => Named(program),
         };
 
@@ -509,7 +513,7 @@ public partial class OriginProofScalingTest
                     continue;
                 }
 
-                var mask = regions[i].Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None;
+                var mask = regions[i].Binder is { } binder ? b.ScopeNumbers(binder) : BorrowPattern.None;
                 var k = BorrowPattern.None;
                 do
                 {
@@ -543,6 +547,7 @@ public partial class OriginProofScalingTest
 
         private static string Entries(IEnumerable<Binding.RegionEntry> entries) => string.Join(", ", entries.Select(static x => $"{Text(x.Origin)} {Bits(x.Condition)}"));
 
-        private static string Bits(BorrowPattern condition) => string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(condition)));
+        private static string Bits(BorrowPattern condition) => string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(condition)).Select(static j => $"{j}")
+            .Concat(Enumerable.Range(0, 64).Where(j => BorrowPattern.OtherOf(j).PresentIn(condition)).Select(static j => $"{j}o")));
     }
 }

@@ -88,7 +88,7 @@ public sealed partial class Binding
                 return target is MemberAccessKoto qualified ? this.WrittenProjection(qualified, applied, scope) : applied; // a bare target is bound as its identity
             case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when HirTables.Symbol(syntax) is { Kind: BindingSymbolKind.AssociatedType } associated &&
                 this.EnclosingContractSelf(scope) is { Symbol.SelfOf: { } contract } self:
-                return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, this.SelfType(contract)), null); // SPEC 8.6.1 (B3)
+                return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, contract.Type!, self)); // SPEC 8.6.1 (B3)
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
                 return this.Through(bound, operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:
@@ -131,24 +131,22 @@ public sealed partial class Binding
             : TypeSpelling(written) is not null ? projection.Components[0]
             : throw new InvalidOperationException($"The receiver of `{projection}` has no Type (InternalInvariant; SPEC 8.5.5).");
         var contract = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto selector } && WrittenReference(selector) is { } reference && HirTables.TypeOf(reference) is { } type &&
-            !ReferenceEquals(type, BoundType.Unit) ? this.ProjectionContract(projection.Symbol!, this.DeclaringReference(projection.Symbol!, this.Written(reference, scope))) : projection.Components[1];
+            !ReferenceEquals(type, BoundType.Unit) ? this.DeclaringReference(projection.Symbol!, this.Written(reference, scope), receiver).Type! : projection.Components[1];
         return ReferenceEquals(receiver, projection.Components[0]) && ReferenceEquals(contract, projection.Components[1]) ? projection
             : this.types.Rebuild(projection, [receiver, contract], projection.Origin, (BoundOrigin[])projection.OriginArguments);
     }
 
-    // SPEC 8.4.3, 8.5.3, 8.6.1: the declaring Contract reference of `associated` as the Contract reference `reference` sees it: the
-    // identity's declaring reference in the bound reference's associated identities (BoundContractReference, their one former: the
-    // reference itself where its own declaration declares `associated`, else the declared identity's reference with the arguments
-    // substituted), as SearchAssociated reads it; the projection's Contract component is ProjectionContract's of it, as
-    // BindAssociatedProjection makes it.
-    private BindingSymbol DeclaringReference(BindingSymbol associated, BoundType reference)
+    // SPEC 8.4.3, 8.5.3, 8.6.1: the declaring Contract reference of `associated` as the Contract reference `reference` sees it for
+    // `receiver`: the declared identity's, at the reference (the reference itself where its own declaration declares `associated`) and the
+    // receiver (ReferenceAt), as SearchAssociatedUse reads it: the projection's Contract component, as BindAssociatedProjection makes it.
+    private BindingSymbol DeclaringReference(BindingSymbol associated, BoundType reference, BoundType receiver)
     {
-        var identities = this.BoundContractReference(reference).Contract!.AssociatedTypes;
+        var identities = HirTables.Symbol(reference.Symbol!.Declaration)!.Contract!.AssociatedTypes;
         for (var i = 0; i < identities.Count; i++)
         {
             if (ReferenceEquals(identities[i].Symbol, associated))
             {
-                return identities[i].Contract;
+                return this.ReferenceAt(identities[i].Contract, reference, receiver) ?? identities[i].Contract;
             }
         }
 
