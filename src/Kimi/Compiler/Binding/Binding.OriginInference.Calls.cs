@@ -27,7 +27,7 @@ public sealed partial class Binding
     private readonly List<CallClass> callClasses = new(); // The case's classes, reused, a class after each that bounds it from above.
     private readonly List<BorrowPattern> callCases = new(); // The cases solved, in Next's order.
     private readonly List<CallValue> callValues = new(); // Their values, a range of the solved nodes for each case.
-    private readonly HashSet<int> callNamed = new(); // The nodes that a value names by their region, though they have one of their own.
+    private readonly HashSet<int> callNamed = new(); // The nodes that a value, or a part of the call bound already, names by their region, though they have a value of their own.
     private readonly List<int> callHeads = new(); // The graph of ConnectCall: each node's last edge, an index into callEdges, or -1.
     private readonly List<(int To, int Next)> callEdges = new();
     private readonly List<int> callSets = new(); // ConnectCall's answer: each node's set, in the order in which they close.
@@ -262,9 +262,18 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.CallName(inference, atom);
     }
 
-    // An end of a bound or a premise as the solve reads it: `variable`, the callee's or one that names a slot variable; else the caller's own.
+    // An end of a bound or a premise as the solve reads it: `variable`, the callee's or one that names a slot variable; else the caller's own. One of these that names a
+    // region of this call is of a part that waited and was bound at that region (J2), which therefore stays its variable's solution (callNamed).
     private CallEnd EndAtCall(OriginInference inference, BoundOrigin end, bool variable)
     {
+        for (var i = 0; !variable && i < AtomCount(end); i++)
+        {
+            if (this.callIndex.TryGetValue(AtomAt(end, i), out var node))
+            {
+                this.callNamed.Add(node);
+            }
+        }
+
         if (!variable || this.AtomNamesVariable(inference, end))
         {
             return variable ? new(end, true) : new(this.AtomsAtUse(end, inference.Use));
@@ -989,7 +998,7 @@ public sealed partial class Binding
 
     // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
     // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept. Any
-    // other, and one that another value names, is its region with an entry for each case that has a value: such a region "is in every case what that case solves", and a
+    // other, and one that another value or a part bound at it names (callNamed), is its region with an entry for each case that has a value: such a region "is in every case what that case solves", and a
     // case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
