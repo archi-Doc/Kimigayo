@@ -321,6 +321,22 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(row, $"{Edges(flow, flow.Leads)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
     }
 
+    // SPEC 15.6.4, 15.3.7: what a handed callable gives at an Origin that the asked signature chooses per call, the result's here, comes to each node that the
+    // body may choose there: one to which every Origin leads that the signature has above it. With one above it, to that one and on; with two, only
+    // to what both lead to. A callable that keeps none of the key gives nothing of it, whatever the result's Origin is.
+    [Theory]
+    [InlineData("(x: ref/(ref/i32 during s) during d, k: ref/i32 during s) -> ref/i32 during d => k", "ref/i32 during a", "#0>q | #0>q #1>q #1>#0")]
+    [InlineData("(x: ref/((ref/i32 during s, ref/i32 during t)) during d, k: ref/i32 during s) -> ref/i32 during d => k", "(ref/i32 during a, ref/i32 during c)", "#0>q #1>q | #0>q #1>q #2>q")]
+    [InlineData("(x: ref/(ref/i32 during s) during d, k: ref/i32) -> ref/i32 during d => x@follow", "ref/i32 during a", "#0>q | #0>q")]
+    public void WhatAHandedCallableGivesAtAChosenOriginComesToWhatTheBodyMayChoose(string key, string part, string row)
+    {
+        const string callee = "func g<F, T, U>(t: ref/T during q, u: U, f: ref/F) -> ref/i32 during q\n    F is Callable<(ref/T, U) -> ref/i32>\n    return f(t, u@move)\n";
+        var (c, body) = Built($"func key{key}\n{callee}func f(t: ref/({part}), u: ref/i32 during b)\n    origin b outlives a\n    _ = g(t, u, key)\n");
+        var flow = Called(c, body);
+        var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
+        Assert.Equal(row, $"{Edges(flow, flow.Leads)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+    }
+
     // SPEC 15.6: a Loan that enters at a meet at which a declared Type stores a part enters each slot that the part stands at: where the Type is in
     // an exit, in the result or in a callable that is handed over, at any depth, and where the instance alone makes the part such a borrow. What
     // stands at one slot enters no other one, and the meet of a signature has a place of its own. A place is

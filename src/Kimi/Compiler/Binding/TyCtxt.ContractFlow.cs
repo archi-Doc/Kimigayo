@@ -243,6 +243,7 @@ internal sealed partial class TyCtxt
         }
 
         var places = new List<HandedPlace>();
+        var chosen = new List<BoundOrigin>(); // By number after the contract's nodes.
         var inputs = Inputs(callable.Signature);
         for (var (i, first) = (0, inputs.Length - own.Inputs); i < own.Inputs; i++)
         {
@@ -253,9 +254,60 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
+        this.TakeChosen(flow, callable.Signature, chosen, places, view);
         return new(own, [.. places]);
 
-        short Stated(BoundOrigin origin) => Binding.NamesPerCall(origin, callable.Binder) ? (short)-1 : (short)flow.Node(origin);
+        short Stated(BoundOrigin origin)
+        {
+            if (!Binding.NamesPerCall(origin, callable.Binder))
+            {
+                return (short)flow.Node(origin);
+            }
+
+            chosen.Add(origin);
+            return (short)(flow.Origins.Length + chosen.Count - 1);
+        }
+    }
+
+    // SPEC 15.6.4, 15.3.7: the places at Origins that the asked signature chooses per call, numbered after the contract's nodes. The callable's contract was
+    // compared with the signature for each choice, so what comes to such an Origin comes to each node that the body may choose there: one to which every Origin
+    // leads that the signature has above it. The first ones of these stand for all, since the rows are closed. What is given there leads on by the
+    // signature's own premises alone, which the contract has.
+    private void TakeChosen(ContractFlow flow, BoundType signature, List<BoundOrigin> chosen, List<HandedPlace> places, Binding.RetentionView view)
+    {
+        var count = flow.Origins.Length;
+        if (chosen.Count == 0 || !places.Exists(x => x.Given && x.Node < count))
+        {
+            places.RemoveAll(x => x.Node >= count);
+            return;
+        }
+
+        var asked = this.ValueContract(signature, signature, view.Premises!, view.Cases);
+        for (var i = places.Count - 1; i >= 0; i--)
+        {
+            var place = places[i];
+            if (place.Node < count)
+            {
+                continue;
+            }
+
+            places.RemoveAt(i);
+            if (!place.Taken)
+            {
+                continue;
+            }
+
+            var at = asked.Node(chosen[place.Node - count]); // With none, nothing is known above it, and each node may be chosen.
+            var above = Enumerable.Range(0, asked.Origins.Length).Where(x => at >= 0 && asked.Proven(x, at)).Select(x => flow.Node(asked.Origins[x])).Where(x => x >= 0).ToArray();
+            var open = Enumerable.Range(0, count).Where(x => Array.TrueForAll(above, y => flow.Proven(y, x))).ToArray();
+            foreach (var node in open)
+            {
+                if (!Array.Exists(open, x => x != node && flow.Proven(x, node) && (x < node || !flow.Proven(node, x))))
+                {
+                    places.Add(new((short)node, place.Own, Given: false, Taken: true));
+                }
+            }
+        }
     }
 
     // The graph of a callable value under the premises its Types are read in (Premises, RecordOf's rule for one that is handed over).
