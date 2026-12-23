@@ -87,7 +87,7 @@ public partial class LocalRegionInferenceTest
     // variable without one (hop*, ustlh) or to a later `let` region that reaches nothing (ustl), an invariant one's (inu; inus: its lower
     // candidate, a `let` region), in one case only (hopb, ringb), or a `let` region that one case leaves out (bndz); one with a candidate gives
     // that (ust, usth, oringw), but its own ends too on x.s's reading cycle, in each case that gives it others (bndc2). The chain may lead back to x.s or v.s itself, whose bounds are being read: that gives nothing (oring*), and the
-    // reading ends. The same choices are the region's ceiling: k.s, above v.s in every case (folu; through v2.s, folu2) or in one (foluc), with two unordered
+    // reading ends, in a ring through a `let` region without a candidate as in any other, whichever region is asked first (oringl*; `region-solution/land1/front/crash/crash.md`). The same choices are the region's ceiling: k.s, above v.s in every case (folu; through v2.s, folu2) or in one (foluc), with two unordered
     // lower bounds, and the upper bounds of an open call's region without a source (cao; another one in one case, cav). A meet each operand of which is a
     // `let` region that takes no part takes none (all-ty), before x in declaration order it does (early2). Labels: `artifacts/units/rs-6a/c3-3/review-1219/labels_{a,b}.tsv`, `g2199/u1/chain/labels-ring.tsv`,
     // `g2199/u1/review-r7/c4/labels-c4.md`, `rs-6a/c3-3r/labels.md`.
@@ -127,6 +127,12 @@ public partial class LocalRegionInferenceTest
     [InlineData("folu2-i", "C x, D v, D v2, C k", "v2.s > v.s; k.s > v2.s; k.s > z; k.s > a1; x.s > (v.s and y)", "x.s", "z", false)]
     [InlineData("foluc-v", "C x, D v, C k", "s: k.s > v.s; k.s > z; k.s > a1; x.s > (v.s and y); x.s > y", "x.s", "y", true)]
     [InlineData("foluc-i", "C x, D v, C k", "s: k.s > v.s; k.s > z; k.s > a1; x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("oringl-i", "let D l, C x, C v", "x.s > (z and l.s); v.s > (z and x.s); l.s > (z and v.s)", "x.s", "z", false)]
+    [InlineData("oringls-i", "let D l, C v, C x", "l.s > (z and v.s); v.s > (z and x.s); x.s > (z and l.s)", "x.s", "z", false)]
+    [InlineData("oringlo-v", "let D l, C x, C v", "v.s > b1; x.s > (z and l.s); v.s > (z and x.s); l.s > (z and v.s)", "x.s", "z", true)]
+    [InlineData("oringlo-i", "let D l, C x, C v", "v.s > b1; x.s > (z and l.s); v.s > (z and x.s); l.s > (z and v.s)", "x.s", "y", false)]
+    [InlineData("oringlos-v", "let D l, C v, C x", "l.s > (z and v.s); v.s > (z and x.s); x.s > (z and l.s); v.s > b1", "x.s", "z", true)]
+    [InlineData("oringlos-i", "let D l, C v, C x", "l.s > (z and v.s); v.s > (z and x.s); x.s > (z and l.s); v.s > b1", "x.s", "y", false)]
     [InlineData("cao-v", "C x, G t", "z > lt; x.s > (lt and y)", "x.s", "z", true)]
     [InlineData("cao-i", "C x, G t", "z > lt; x.s > (lt and y)", "x.s", "a1", false)]
     [InlineData("cav-v", "C x, G t", "z > lt; s: a1 > lt; x.s > (lt and y)", "x.s", "z", true)]

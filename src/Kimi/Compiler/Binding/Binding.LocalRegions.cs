@@ -226,11 +226,12 @@ public sealed partial class Binding
     // its preorder complemented while its visit is open, its set's root preorder once closed. Its nodes at each completion time:
     // a close's open variables (OpenInPass), kept for the members of the set it closes (FixWaiting), as a
     // reader's case variables are kept for its range; at body time the variables of the body's regions with a candidate and an answer
-    // (CycleNode), kept with the table. Both are cleared with the table's rows (KeepTable; a close's set reads at a key of its own), and, where
-    // the table does not hold, the body-time ones are removed once read (cycleKeys: their keys). The visit's stack, and the Conditions of
-    // a close's edges followed (cycleConditions, below); reused.
+    // (CycleNode) and the regions that stand as operands between them (Stands), kept with the table. Both are cleared with the table's rows
+    // (KeepTable; a close's set reads at a key of its own), and, where the table does not hold, the body-time ones are removed once read
+    // (cycleKeys: their keys). The visit's stack, the regions of the nodes whose sets are open, and the Conditions of a close's edges followed
+    // (cycleConditions, below); reused.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), int> cycleWalk = new();
-    private readonly List<int> cycleStack = new();
+    private readonly List<BoundOrigin> cycleStack = new();
     private readonly List<(BoundOrigin, BorrowPattern)> cycleKeys = new();
 
     // The reading-cycle pass's scratch (FixWaiting, FixDeclaredRegions' pass, which is not reentrant): the visit's stack of the variables not
@@ -3640,40 +3641,45 @@ public sealed partial class Binding
     {
         if (!this.cycleWalk.TryGetValue((member, borrows), out var cycle))
         {
-            this.ReadingCycle(this.regionVariables[member], body, borrows);
+            this.ReadingCycle(member, this.regionVariables[member], body, borrows);
             cycle = this.cycleWalk[(member, borrows)];
         }
 
         return cycle;
     }
 
-    // CycleSet's walk: Tarjan's strongly connected sets from `variable` over the bounds read in turn at the borrows `borrows` (SPEC 15.3.6),
-    // between the nodes of its completion time: the variables waiting open in the pass (FixWaiting's visits; joined membership, as the
-    // reading-cycle sets) where `variable` is one, else the body's (CycleNode). Each member's edges by its case variable's direction there
+    // CycleSet's walk: Tarjan's strongly connected sets from the node of `region` over the bounds read in turn at the borrows `borrows`
+    // (SPEC 15.3.6), between the nodes of its completion time: the variables waiting open in the pass (FixWaiting's visits; joined membership,
+    // as the reading-cycle sets) where `variable`, the region's, is one, else the body's (CycleNode) and, without a variable, the regions that
+    // stand (Stands), each "an inner node of the chains through it" (SPEC 15.6.5): as an operand it gives its own ends (OwnEnds), so a ring
+    // closes through it as through any other. Each member's edges by its case variable's direction there
     // (CaseLowers, the one direction answer): its Parents where it reads its upper bounds; where it reads its lower bounds, a waiting
-    // member's Targets, a `var` member's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
+    // member's Targets, any other's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
     // turn), each present there read at `borrows` (ReadTarget); those too of a `var` member that reads its upper bounds and has no candidate by
-    // them (HasUpperCandidate, over the rows alone), as each is an operand's own end in its place (OwnEnds). Each member's set is its root's preorder in cycleWalk at
-    // `borrows`. Linear in the edges it reaches; each member read is counted (CandidateSteps). Returns the low link.
-    private int ReadingCycle(int variable, Koto? body, BorrowPattern borrows)
+    // them (HasUpperCandidate, over the rows alone), as each is an operand's own end in its place. At body time the edges are every operand that
+    // OwnEnds reads on (the two change together), so no value comes back to a region being read, whichever is asked first. Each member's set is
+    // its root's preorder in cycleWalk at `borrows`. Linear in the edges it reaches; each member read is counted (CandidateSteps). Returns the
+    // low link.
+    private int ReadingCycle(BoundOrigin region, int? variable, Koto? body, BorrowPattern borrows)
     {
-        var (stack, own, run, pass) = (this.cycleStack, this.cycleWalk.Count, this.outlivesVariables[variable], this.OpenInPass(variable));
+        var (stack, own, pass) = (this.cycleStack, this.cycleWalk.Count, variable is { } asked && this.OpenInPass(asked));
         var (low, at) = (own, stack.Count);
-        for (var m = run.Start; m < run.Start + run.Count; m++)
+        var run = variable is { } its ? this.outlivesVariables[its] : default;
+        stack.AddRange(variable is null ? [region] : CollectionsMarshal.AsSpan(this.outlivesMembers).Slice(run.Start, run.Count));
+        var end = stack.Count;
+        for (var m = at; m < end; m++)
         {
-            this.cycleWalk[(this.outlivesMembers[m], borrows)] = ~own;
+            this.cycleWalk[(stack[m], borrows)] = ~own;
             if (!pass)
             {
-                this.cycleKeys.Add((this.outlivesMembers[m], borrows));
+                this.cycleKeys.Add((stack[m], borrows));
             }
         }
 
-        stack.Add(variable);
-        for (var m = run.Start; m < run.Start + run.Count; m++)
+        for (var m = at; m < end; m++)
         {
             this.OriginProofMetrics?.CandidateStep();
-            var (member, record) = (this.outlivesMembers[m], this.Region(this.outlivesMembers[m])!);
-            var lowers = this.CaseLowers(this.CaseSet(member, variable, body, borrows), variable, body);
+            var (member, record, lowers) = (stack[m], this.Region(stack[m])!, Lowers(stack[m]));
             for (var i = 0; lowers && pass && i < record.Targets.Count; i++)
             {
                 Edge(member, record.Targets[i]);
@@ -3685,11 +3691,10 @@ public sealed partial class Binding
             }
         }
 
-        for (var m = run.Start; !pass && m < run.Start + run.Count; m++)
+        for (var m = at; !pass && m < end; m++)
         {
-            var member = this.outlivesMembers[m];
-            var lowers = this.CaseLowers(this.CaseSet(member, variable, body, borrows), variable, body);
-            if (lowers || !this.HasUpperCandidate(member, borrows))
+            var member = stack[m];
+            if (Lowers(member) || !this.HasUpperCandidate(member, borrows))
             {
                 var (atoms, start, mask) = (this.valueAtoms, this.valueAtoms.Count, this.PairMask(member));
                 var set = this.ChainsOf(member, member, body, borrows & mask);
@@ -3704,6 +3709,13 @@ public sealed partial class Binding
                 for (var a = start; a < atoms.Count; a++)
                 {
                     Edge(member, new(atoms[a].Origin, BorrowPattern.None));
+                    for (var i = 0; i < atoms[a].Origin.Operands.Count; i++)
+                    {
+                        if (this.Stands(atoms[a].Origin.Operands[i], member.Body, borrows))
+                        {
+                            Link(atoms[a].Origin.Operands[i], null);
+                        }
+                    }
                 }
 
                 atoms.RemoveRange(start, atoms.Count - start);
@@ -3714,17 +3726,23 @@ public sealed partial class Binding
         {
             for (var k = at; k < stack.Count; k++)
             {
-                var closed = this.outlivesVariables[stack[k]];
-                for (var m = closed.Start; m < closed.Start + closed.Count; m++)
-                {
-                    this.cycleWalk[(this.outlivesMembers[m], borrows)] = own;
-                }
+                this.cycleWalk[(stack[k], borrows)] = own;
             }
 
             stack.RemoveRange(at, stack.Count - at);
         }
 
         return low;
+
+        // Whether the lower bounds of `member` are read: by its case variable's direction; a region that stands gives nothing else.
+        bool Lowers(BoundOrigin member) => variable is not { } of || this.CaseLowers(this.CaseSet(member, of, body, borrows), of, body);
+
+        // The edge to the node of `atom`, whose variable is `next`: one whose set is open lowers the low link, one not reached yet is walked first.
+        void Link(BoundOrigin atom, int? next)
+        {
+            var entry = this.cycleWalk.GetValueOrDefault((atom, borrows), Unvisited);
+            low = entry >= 0 ? low : Math.Min(low, entry == Unvisited ? this.ReadingCycle(atom, next, body, borrows) : ~entry);
+        }
 
         // A member's edge to `bound`; in a pass a `var` member's only where the bound takes part in its candidate (R2: Gives, as
         // VisitWaiting reads it).
@@ -3742,8 +3760,7 @@ public sealed partial class Binding
                 if (pass ? this.regionVariables.TryGetValue(atom, out var next) && next >= 0 && this.OpenInPass(next)
                     : this.CycleNode(atom, body) is { } node && (next = node) >= 0)
                 {
-                    var entry = this.cycleWalk.GetValueOrDefault((atom, borrows), Unvisited);
-                    low = entry >= 0 ? low : Math.Min(low, entry == Unvisited ? this.ReadingCycle(next, body, borrows) : ~entry);
+                    Link(atom, next);
                 }
             }
         }
