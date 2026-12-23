@@ -1351,7 +1351,7 @@ public sealed partial class Binding
             (ConstrainsRegions(longer, shorter, body) || !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, body, at.Comparison, condition, OriginPremiseRules.Of(OriginPremiseRule.Evidence), row.FixedBinders));
     }
 
-    // SPEC 15.6.5: whether a row of cases where some binder is no borrow (OriginRelation.FixedBinders) holds at `use` by the premises there, the evidence of
+    // SPEC 15.6.5: whether a row of cases where some binder is `owner` (OriginRelation.FixedBinders) holds at `use` by the premises there, the evidence of
     // the definition's own Types among them: they prove it in those cases, so a use owes nothing of it in any. A relation of the body (ConstrainsRegions)
     // is never decided so: it is the body's row whatever the premises give (FormBodyRelation). Asked where a row is about to be owed; the choice of a path leaves that evidence out (Remains).
     private bool HoldsInItsCases(OriginRelation row, Koto use, CallableInstance comparison)

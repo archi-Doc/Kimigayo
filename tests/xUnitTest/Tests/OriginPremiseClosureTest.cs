@@ -220,6 +220,59 @@ public class OriginPremiseClosureTest
         Assert.Equal(closes, closure.LastWork.Closes);
     }
 
+    // SPEC 8.15.2, 23.1.1 (PLAN G2957): a binder's two numbers stand together in no case (Exclude), so a split of n binders with both and `links` with one has 3^n * 2^links
+    // patterns: that is what the case bound counts and what is closed (54 of 128 for three and one, within it; 162 for four and one, beyond it, at one closure), and a pattern that is no case
+    // refuses nothing, the first one asked included.
+    [Theory]
+    [InlineData(1, 1, true, 2, 7)] // Proven
+    [InlineData(1, 1, false, 0, 5)] // Unproven
+    [InlineData(3, 1, true, 2, 55)] // Proven
+    [InlineData(4, 1, true, 1, 1)] // Undecided
+    public void AnExcludedPairIsNoCaseOfARequest(int pairs, int links, bool borrowed, int answer, int closes)
+    {
+        var closure = new OriginPremiseClosure();
+        var (x, y) = (closure.Node(Atom("x"), out _), closure.Node(Atom("y"), out _));
+        for (var i = 0; i < pairs; i++)
+        {
+            var both = BorrowPattern.Of(links + i) | BorrowPattern.Of(63 - i);
+            closure.AddEdge(x, y, OriginPremiseRule.Associated, Binding.CaseSet(BorrowPattern.None, both));
+            closure.Exclude(both);
+        }
+
+        for (var i = 0; i < links; i++)
+        {
+            closure.AddEdge(x, y, OriginPremiseRule.Associated, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(i)));
+            if (borrowed)
+            {
+                closure.AddEdge(x, y, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.Of(i), BorrowPattern.None));
+            }
+        }
+
+        Assert.Equal(answer, (int)closure.Entails(x, y, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None)));
+        Assert.Equal(closes, closure.LastWork.Closes);
+    }
+
+    // SPEC 8.15.2, 23.1.1 (PLAN G2957): a premise of a binder without a number (PairBinder.Bit All) holds in no case that a request names, so a relation that it would prove is a
+    // limit, in a part of a split too; one that only another binder's borrow case proves stays unproven beside it.
+    [Theory]
+    [InlineData(true, false, 1)] // Undecided
+    [InlineData(true, true, 1)]
+    [InlineData(false, false, 0)] // Unproven
+    [InlineData(false, true, 0)]
+    public void APremiseOfABinderWithoutANumberLeavesItsRelationUndecided(bool proves, bool split, int answer)
+    {
+        var closure = new OriginPremiseClosure();
+        var (x, y, z) = (closure.Node(Atom("x"), out _), closure.Node(Atom("y"), out _), closure.Node(Atom("z"), out _));
+        closure.AddEdge(proves ? x : z, y, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.All, BorrowPattern.None));
+        closure.AddEdge(x, y, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.Of(0), BorrowPattern.None));
+        if (split)
+        {
+            closure.AddEdge(x, y, OriginPremiseRule.Associated, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(1)));
+        }
+
+        Assert.Equal(answer, (int)closure.Entails(x, y, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None)));
+    }
+
     // RS-6b (design §2 rule 4 (rv1) C1): a case set is over every bit a Condition can carry, so an edge whose Condition names a binder no
     // other edge or closure varies (binder 9) holds in the proof closure that borrows it (B = {9}, F none) and in no closure without it.
     [Theory]

@@ -183,7 +183,7 @@ public sealed partial class Binding
     // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
     // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
     // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), so the order of the Fields never decides a rule; one of
-    // cases where a binder is no borrow holds it in those alone (`fixedBinders`).
+    // cases where a binder is `owner` holds it in those alone (`fixedBinders`).
     private static bool HoldsEqual(
         List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default)
     {
@@ -604,7 +604,7 @@ public sealed partial class Binding
     }
 
     // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part. A published row of cases where a binder
-    // is no borrow is no clause: it is a premise in its cases alone (HoldsInItsCases).
+    // is `owner` is no clause: it is a premise in its cases alone (HoldsInItsCases).
     private void ValidateOriginRelations(OriginDeclaration declaration)
     {
         foreach (var relation in declaration.Relations)

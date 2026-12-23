@@ -865,6 +865,7 @@ public sealed partial class Binding
     private void LeastCases<T>(BoundOrigin region, BorrowPattern from, T has, List<BorrowPattern> into)
         where T : struct, ICaseAnswer
     {
+        Debug.Assert(from.Less(this.PairMask(region)).IsNone, "A region's candidate is asked by borrows alone, never by PairBinder.Other (InternalInvariant; SPEC 8.15.2).");
         var (start, every, step, within) = (into.Count, default(BorrowPattern?), BorrowPattern.None, BorrowPattern.None);
         do
         {

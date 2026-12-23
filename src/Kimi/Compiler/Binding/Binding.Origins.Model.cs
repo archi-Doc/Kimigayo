@@ -503,7 +503,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
 {
     internal ExecutableBody Body { get; init; }
 
-    // The pair binders that are no borrow in the cases that require the relation, beside Condition's borrows: a debt says where it is owed as the premise it
+    // The numbers absent in the cases that require the relation, where their binders are `owner`, beside Condition's borrows: a debt says where it is owed as the premise it
     // is owed for says where it holds (OriginRelation.FixedBinders), CaseSet(Condition, FixedBinders). The region graph reads Condition alone (RecordLocalRegionBound).
     internal BorrowPattern FixedBinders { get; init; }
 
@@ -875,7 +875,7 @@ public sealed partial class Binding
     // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
     // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence; a written projection's, with the
     // clauses) and fixes no slot.
-    // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' none (the owner case's, AddCopyRows;
+    // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' numbers absent, which is `owner` (AddCopyRows;
     // never All). One member beside Condition, not one of CaseSet's Type, since only the evidence's rows have it: every reader of a premise takes both
     // (AddPremise), and so does a use that owes the row (BindingObligation.FixedBinders), whose judge asks it in those cases alone.
     internal readonly record struct OriginRelation(

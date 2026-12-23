@@ -479,6 +479,25 @@ public sealed partial class RetentionTest
     public void AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + function + "\n"), "f"));
 
+    // SPEC 15.6.4, 15.6.5, 3.5.2 (PLAN G2957): a result may keep what a relation of any Semantics case lets it. `Wc` needs the Copy of `s/Q<..>`, which needs `q outlives x` where `s` is
+    // `owner`, so a result at `x` may keep the input at `q` (1), but only where the scope admits `owner`: a method that narrows its struct's binder past it has none of the
+    // struct's relation, though both numbers of the binder are in it.
+    [Theory]
+    [InlineData("owner or ref or raw", "1 Value, 2 Value")]
+    [InlineData("owner or raw", "1 Value, 2 Value")]
+    [InlineData("ref or raw", "2 Value")]
+    public void AnOwnerCasesRelationTiesAResultWhereTheScopeAdmitsOwner(string admitted, string kept)
+    {
+        const string Types = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n" +
+            "struct P<X> {z}\n    Self is K\n    public let v: Option<X>\n    public let y: ref/i32 during z\n    public func mk(self: ref/Self) -> Option<ref/X during z>\n        return .None\n" +
+            "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let n: i32\n";
+        const string Part = "Wc<s/Q<P<ref/i32 during q> during x> during m>";
+        const string Inputs = "d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n";
+        Assert.Equal($"result {{0 Content, {kept}}}", Declared(Bind(Types + $"func f<s/T>(y: {Part}, {Inputs}    s is {admitted}\n    return e\n"), "f"));
+        Assert.Equal($"result {{{kept}}}", Declared(
+            Bind(Types + $"struct S<s/T> {{q, x, m}}\n    s is owner or ref or raw\n    public let y: {Part}\n    public let h: Option<s/T>\n    public func f(n: i32, {Inputs}        s is {admitted}\n        return e\n"), "f"));
+    }
+
     // The same rule at a conjunction pair (DECISIONS R4-M154 Revision 10): every Origin of `f`'s positions a Subst one, `w`'s exclusive
     // layer past a counted handle fits no exclusive position (PLAN G2376), so the call relates no `p > a`; without the handle it does.
     [Theory]
