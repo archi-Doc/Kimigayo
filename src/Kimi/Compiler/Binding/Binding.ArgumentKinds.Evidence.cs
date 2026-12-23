@@ -608,7 +608,7 @@ public sealed partial class Binding
         // parts have no common Type (U1.6g (a): `typed`) where the pattern names a slot the candidate does not fix (NamesOpenSlot):
         // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable and parts
         // that meet by structure alone give OriginsAlone (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
-        // the fit fits each part. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
+        // the fit fits each part, so each bounds the pattern's Origins (SPEC 15.3.6) and none decides the candidate here. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
         // value's expected Type as an Aggregate position's (4.3.1 Places): a whole at a bare slot (WholeEvidence), else evidence at each
         // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.
         // In the late pass each literal beside a Typed one's typed parts is fitted to the complete Type they bound, which its own Type
@@ -633,6 +633,16 @@ public sealed partial class Binding
                 case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
                     return this.InferAdaptedParts(pattern, start, end) &&
                         (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
+                case PartKind.Call when typed && !late:
+                    for (var i = start; i < end; i++)
+                    {
+                        if (binding.TypedPositionPart(binding.positionParts[i].Node!) is { } actual && this.AdaptPart(pattern, actual, binding.positionParts[i]) is { } adapted)
+                        {
+                            _ = this.InferFrom(pattern, adapted, new(null, Relations: false));
+                        }
+                    }
+
+                    return binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
                 case PartKind.Typed when type is not null && this.FrameType(pattern) is not null:
                     for (var i = start; i < end; i++)
                     {
