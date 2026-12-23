@@ -1041,3 +1041,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G3096** (class 1 by acceptance, no native; mostly the joint's own, never on dev; Back): a conformance's verdict was read before its conditions were published. Closed by Q-1517 (W-641; DECISIONS R7-M624).
 - **G3121** (class 1, native, dev's own; Back): the Type that a call inferred for its Type slot owed nothing for the nested results in it, neither their layers nor their declared clauses. Closed by Q-1517 (W-641; DECISIONS R7-M628). Who lifts the located limit of branches, arrays and joined returns owes the nested result there.
 - **G2794** (class 1, native; Back): a use whose conformance path is decided at the end of the body owed nothing. Closed by Q-1517 (W-641; DECISIONS R7-M622).
+- **G3095** (class 3; Front, Back): a call's result in an inferred `let`, or handed on, was refused where a relation is owed in an `owner` case alone. Closed by Q-1517 (W-641; DECISIONS R7-M633).
