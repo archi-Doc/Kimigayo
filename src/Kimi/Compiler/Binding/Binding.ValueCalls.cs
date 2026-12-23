@@ -651,6 +651,7 @@ public sealed partial class Binding
             // where no input is per-call: a written input's well-formedness is its signature's premise, proven at each call (R4-M137).
             // The value call's solve (SolveValueCallOrigins) is its own inference, not its solution's, so these checks read no solved
             // Marked fact (G1128 R1.3 (i)'s residue, D-971): a check over a failed equality's variable does not rest here.
+            var stores = this.MayStore(signature, receiver);
             for (var i = 0; i < count; i++)
             {
                 this.ChildGroup(solution, i, out var childStart, out var childEnd);
@@ -661,6 +662,11 @@ public sealed partial class Binding
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
                     this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved: null);
+                }
+
+                if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
+                {
+                    this.SupplyInput(input, default, input, source, solved: null); // The whole input's, however its argument is judged.
                 }
             }
 

@@ -11,14 +11,16 @@ namespace Kimi.Compiler;
 //   (PublishConformanceConditions, the column BoundConformancePath.OriginConditions); a path's conditions at a
 //   Type (PathConditions) and the supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)):
 //   OweEvidence's walk and a record's closure read them; and whoever proves
-//   `T is C` in a body by a declared conformance owes them, substituted, at that use (OweEvidence), as rows of the body, which A5 judges.
+//   `T is C` in a body by a declared conformance owes them, substituted, at that use (OweEvidence), as rows of the body, which A5 judges; and a
+//   Callable condition that the evidence of the use rests on supplies there what its comparison relates (SupplyCallable; SPEC 15.8.2, PLAN G3093).
 // - Inputs: the pass's paths with their bindings; the use's atom as its proof read it (ConformanceInput) and the proof's own answers, the
 //   selected conformance and each path's conditions, which are asked again and never carried.
 // - Outputs: the column, and the rows (FormBodyRelation) with the conformance's clause related.
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
 //   supplies to the callee (ContractSupply: its ancestors, SPEC 8.8.3; `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an
-//   atom of its own. No pass that publishes no condition walks anything (publishesConditions).
+//   atom of its own. A pass that publishes no condition walks no conformance (publishesConditions), a callee's own Callable clause alone. A
+//   supply is no row: it owes nothing and is no premise.
 // - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes without a projection publishes nothing,
 //   its rows being judged there, as a Contract reference that the clause writes without one; a row over an abstract Type, a per-call Origin
 //   or a pair layer is not published, nor the container of a reference; and a Type's formation, a family's clause, a signature's
@@ -35,17 +37,25 @@ public sealed partial class Binding
     // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
     private readonly Dictionary<BoundConformance, (int Depth, int Height)> evidenceSupplies = new();
 
+    private readonly List<EvidenceRow> noEvidence = []; // What an atom that owes nothing gives; as every list of the walk, no reader writes it.
+
     // SPEC 8.3.3: the least depth of an atom being walked that the walk in progress met again (int.MaxValue: none).
     private int evidenceRests = int.MaxValue;
 
-    // Whether some path of the pass publishes a condition. The library's publish none (KimiLibraryShapeTest), so a pass that reads its
-    // frozen paths misses none.
+    // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies. The library's do neither
+    // (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool publishesConditions;
 
     private int evidencePaths;
 
     /// <summary>Gets the paths whose conditions were read at a Type (PathConditions) in the latest pass, read by the scaling tests.</summary>
     internal int EvidencePathWork => this.evidencePaths;
+
+    // Whether a Callable Constraint is one of `constraint`'s conjuncts; internal for KimiLibraryShapeTest.
+    internal static bool NamesCallable(BoundConstraint? constraint)
+        => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
+
+    private static List<EvidenceRow> Both(List<EvidenceRow> left, List<EvidenceRow> right) => right.Count == 0 ? left : left.Count == 0 ? right : [.. left, .. right];
 
     // Each row once: the parts that a Type shares give theirs at every level.
     private static void Join(List<EvidenceRow> rows, List<EvidenceRow> more)
@@ -70,6 +80,21 @@ public sealed partial class Binding
             if (path.InheritedFrom is not null || path.Invalid)
             {
                 continue;
+            }
+
+            for (var i = 0; !this.publishesConditions && i < path.Premises?.Operands.Length; i++)
+            {
+                this.publishesConditions = NamesCallable(HirTables.Constraint((IsKoto)path.Premises.Operands[i]));
+            }
+
+            for (var i = 0; !this.publishesConditions && path.Type.Declaration is DeclarationContainerKoto { ConstraintNodes: var clauses } && i < clauses.Count; i++)
+            {
+                this.publishesConditions = NamesCallable(HirTables.Constraint(clauses[i]));
+            }
+
+            for (var i = 0; !this.publishesConditions && i < path.Contract.Contract!.ClauseStorage.Count; i++)
+            {
+                this.publishesConditions = path.Contract.Contract.ClauseStorage[i] is { } clause && NamesCallable(HirTables.Constraint(clause));
             }
 
             foreach (var associated in path.Contract.Contract!.AssociatedStorage)
@@ -138,9 +163,9 @@ public sealed partial class Binding
     // The conditions of the conformances that prove `clauses`, a callee's own, at the use's substitution.
     private void OweEvidence(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, Koto use)
     {
-        for (var i = 0; this.publishesConditions && i < clauses.Count; i++)
+        for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
+            if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint && (this.publishesConditions || NamesCallable(constraint)))
             {
                 this.OweEvidence(this.ContractConstraint(this.SubstituteConstraint(constraint, substitution), scope, null), scope, use);
             }
@@ -181,13 +206,44 @@ public sealed partial class Binding
         }
     }
 
-    // A conjunction owes both operands' rows; a disjunction, a negation and an identity give nothing that a conformance's binding names.
+    // A conjunction owes both operands' rows; a disjunction, a negation and an identity give nothing that a conformance's binding names, nor does a
+    // conformance where no path of the pass publishes a condition.
     private List<EvidenceRow> EvidenceRows(BoundConstraint constraint, BindingScope scope, Koto use) => constraint switch
     {
-        { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.EvidenceRows(left, scope, use), .. this.EvidenceRows(right, scope, use)],
-        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, scope, use),
-        _ => [],
+        { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => Both(this.EvidenceRows(left, scope, use), this.EvidenceRows(right, scope, use)),
+        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } when this.publishesConditions => this.EvidenceRows(subject, contract, scope, use),
+        { Kind: ConstraintKind.Callable } => this.SupplyCallable(constraint, scope, use),
+        _ => this.noEvidence,
     };
+
+    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): whoever's condition the evidence of the use at `use` rests on,
+    // a callee's, a conformance's or a Contract's, may call its subject, so all that the subject's comparison with the required signature relates is supplied there. The proof
+    // judged that comparison without a row sink, once for every use; the evidence of this one asks it again with a sink, for its relations alone, each proven: it owes no row.
+    private List<EvidenceRow> SupplyCallable(BoundConstraint constraint, BindingScope scope, Koto use)
+    {
+        var (subject, required) = (this.MemberOf(constraint.Subject!, scope, out _, out _), constraint.RequiredType!);
+        if (this.formingBody.IsBody && subject.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure && this.Supplies(required, this.comparisonRows, subject))
+        {
+            var start = this.comparisonRows.Count;
+            if (subject.Kind == BoundTypeKind.Function)
+            {
+                new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows));
+            }
+            else
+            {
+                this.DefinitionContractFits(subject, required, use, this.comparisonRows);
+            }
+
+            for (var i = start; i < this.comparisonRows.Count; i++)
+            {
+                this.RecordContractSupply(this.Stamped(this.comparisonRows[i]));
+            }
+
+            this.DropComparisonRows(start);
+        }
+
+        return this.noEvidence;
+    }
 
     // The rows that the evidence of `type is contract` owes at `use` (AddEvidenceRows), each once. An atom met again while it is walked
     // gives none: what it owes is that walk's, and what rests on it is kept for that walk alone.
@@ -258,9 +314,17 @@ public sealed partial class Binding
             Join(rows, this.EvidenceRows(premise, scope, use));
         }
 
+        for (var i = 0; type.Symbol.Declaration is DeclarationContainerKoto { ConstraintNodes: var clauses } && i < clauses.Count; i++)
+        {
+            if (NamesCallable(HirTables.Constraint(clauses[i])) && this.SubstitutedPremise(clauses[i], type, scope) is { } own)
+            {
+                _ = this.EvidenceRows(own, scope, use); // The bodies of the Type assume its clauses: a Callable one supplies, and owes nothing.
+            }
+        }
+
         this.evidenceSupplies[identity] = enclosing;
 
-        var (met, resting, available) = (this.evidenceRests, int.MaxValue, false);
+        var (met, resting, available, free) = (this.evidenceRests, int.MaxValue, false, false); // free: a path that leaves nothing; each may still supply (SupplyCallable).
         List<EvidenceRow> owed = [], rested = []; // What the paths that stand alone leave, and those that rest on a walk in progress.
         foreach (var path in this.impls.PathsOf(identity))
         {
@@ -278,16 +342,11 @@ public sealed partial class Binding
                 continue;
             }
 
-            available = true;
+            (available, free) = (true, free || left.Count == 0);
             Join(owed, left);
-            if (left.Count == 0)
-            {
-                owed.Clear();
-                break;
-            }
         }
 
-        Join(rows, available ? owed : rested); // Where no path stands alone, what the walk in progress lacks is still owed.
+        Join(rows, !available ? rested : free ? [] : owed); // Where no path stands alone, what the walk in progress lacks is still owed.
         this.evidenceRests = available ? met : Math.Min(met, resting);
     }
 

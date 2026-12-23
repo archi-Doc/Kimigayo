@@ -81,27 +81,61 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a nested body calls may store z in y at t.s, a region of that body, by a clause of its own or by what
     // it assumes of an input's Type, so b is a source of t.s, unlike where a Type or a local's clause only states the relation (the rows stated-inner and
-    // stated-clause; BindingObligation.Stated). Taken as only stated, b came out during o alone, and safe code read a freed value (O0 and O2; PLAN G3045).
+    // stated-clause; BindingObligation.Stated), also where the argument's own Type proves the premise, so that the call forms no row of it (proven;
+    // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; SupplyCallable,
+    // FormComparisonRows), also by the condition of a conformance or a Type, and a Function value that another body converted has none (handed-on; SupplyHanded), "whether or not
+    // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*). Taken as only stated, or not at all, b came out
+    // during o alone, and safe code read a freed value (O0 and O2; PLAN G3045, G3093).
     [Theory]
     [InlineData("clause", "hand(z, y@uniq)")]
     [InlineData("method", "M.init(o).put(z, y@uniq)")]
     [InlineData("function-value", "h(z, y@uniq)")]
     [InlineData("assumed", "take(z, y@uniq, .None)")]
+    [InlineData("proven", "take(z, y@uniq, g)")]
+    [InlineData("proven-by-a-written-type", "take(z, y@uniq, Option<ref/(ref/i32 during b) during t.s>.None)")]
+    [InlineData("proven-function-value", "h3(z, y@uniq, g)")]
+    [InlineData("proven-callback", "via(take, z, y@uniq, g)")]
+    [InlineData("proven-method", "M.init(o).hold(z, y@uniq, g)")]
+    [InlineData("handed", "app(h3@ref, z, y@uniq, g)")]
+    [InlineData("handed-by-value", "apv(take, z, y@uniq, g)")]
+    [InlineData("handed-clause", "app0(h@ref, z, y@uniq)")]
+    [InlineData("handed-function-type", "let h4: (ref/i32 during b, uniq/(ref/i32 during t.s), Option<ref/(ref/i32 during b) during t.s>) -> () = take\n            app(h4@ref, z, y@uniq, g)")]
+    [InlineData("handed-to-a-conformance", "let h5 = Hg.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    [InlineData("handed-to-a-nested-conformance", "let h5 = Hn.init(Hg.init(take, z@ref, y@ref, g@ref), z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    [InlineData("handed-to-a-type", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    [InlineData("handed-struct", "let h5 = keep\n            _ = has(h5@ref, z, g@ref, Ho.init(y@uniq))")]
+    [InlineData("handed-pointer", "let h5 = kept\n            let e5 = Ce.init(y@raw)\n            _ = has(h5@ref, z, g@ref, e5@ref)")]
+    [InlineData("handed-result", "let h5 = give\n            y = app1(h5@ref, z, g@ref, y)")]
+    [InlineData("handed-on", "let h5 = made(z, y)\n            app(h5@ref, z, y@uniq, g)")]
+    [InlineData("handed-uncalled", "_ = len(made(z, y)@ref)")]
+    [InlineData("literal-tuple", "pair(z, g, (y@uniq, 1))")]
+    [InlineData("literal-tuple-function-value", "let h5: (ref/i32 during b, Option<ref/(ref/i32 during b) during t.s>, (uniq/(ref/i32 during t.s), i32)) -> () = pair\n            h5(z, g, (y@uniq, 1))")]
+    [InlineData("literal-array-function-value", "let h5: (ref/i32 during b, Option<ref/(ref/i32 during b) during t.s>, [1 of uniq/(ref/i32 during t.s)]) -> () = each\n            h5(z, g, [y@uniq])")]
     public void WhatACalleeMayStoreByItsContractIsSupplied(string form, string call)
     {
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
-
-        string Program(string premise)
-            => $"{SupplyTypes}func hand(x: ref/i32 during p, s: uniq/(ref/i32 during q))\n    origin p outlives q\n    s@follow = x\n" +
-                "func take(x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x\n" +
-                "struct M {m}\n    public let g: ref/i32 during m\n    public init(g: ref/i32 during m) => self.g = g\n" +
-                "    public func put(self: ref/Self, x: ref/i32 during p, s: uniq/(ref/i32 during q))\n        origin p outlives q\n        s@follow = x\n" +
-                $"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n        var cc: Option<C{{c}}> = .None\n" +
-                "        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
-                "        let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n            var tt: Option<C{t}> = .None\n            let h = hand\n            var y: ref/i32 during t.s = o\n" +
-                $"            {call}\n            return y\n        return w(b)\n    return f@move()\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", CalleeProgram(string.Empty, call), "UnprovenOriginRelation_Kd: return f@move()");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    origin b outlives o\n", call), string.Empty);
     }
+
+    // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t.s, whether it is called,
+    // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
+    // twins of a contract that does. A named nested function's signature alone names b and t.s as they are (15.3.4), so its call needs the same question (nested-function).
+    [Theory]
+    [InlineData("handed", "let h5 = none\n            _ = test(h5@ref, g@ref)")]
+    [InlineData("converted", "let h5: (ref/Option<ref/(ref/i32 during b) during t.s>) -> bool = none\n            _ = h5(g@ref)\n            _ = test(h5@ref, g@ref)")]
+    [InlineData("literal", "_ = test(func (x) => true, g@ref)")]
+    [InlineData("parts", "let h5 = [(g, 1), (g, 2)]\n            _ = test(func (x) => true, h5@ref)")]
+    [InlineData("called-tuple", "let h5: ((Option<ref/(ref/i32 during b) during t.s>, i32)) -> bool = none2\n            _ = h5((g, 1))")]
+    [InlineData("called-array", "let h5: ([2 of Option<ref/(ref/i32 during b) during t.s>]) -> bool = none3\n            _ = h5([g, g])")]
+    [InlineData("nested-function", "func inner(w: Option<ref/(ref/i32 during b) during t.s>) -> bool => true\n            _ = inner(g)")]
+    public void AContractThatStoresNothingSuppliesNothing(string form, string call)
+        => CompilationTestHelper.AssertRecordsAtLines(form, CalleeProgram(string.Empty, call), string.Empty);
+
+    // SPEC 23.1.2 (PLAN G3093): the call fails to make p one Origin, b and o, so what the callee may store by a premise over p rests on that failure: the result has no record of its own.
+    [Fact]
+    public void AFailedEqualityOfACallSuppliesNothing()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "equality", CalleeProgram(string.Empty, "var a1: ref/i32 during b = z\n            var a2: ref/i32 during o = o\n            two(a1@uniq, a2@uniq, y@uniq, .None)"), "UnprovenOriginRelation_Kd: two(a1@uniq, a2@uniq, y@uniq, .None)");
 
     // SPEC 15.8.2, 8.15.2, 23.1.1 (PLAN G3045): a nested body supplies b at m.s, a `let` slot that is, where s is a borrow, h.s, met with o where a t{i} is one
     // too, and has no value where s and every t{i} are none: read in each case (RecordSupply), so f's result requires `b outlives o` where s is a borrow and
@@ -229,4 +263,40 @@ public partial class ClosureResultOriginTest
             "public func main()\n    let b = 7\n    let o = 1\n    Console.writeLine(\"\\(k(b@ref, o@ref)@follow)\")\n";
         ScalarEmissionTest.EmitFixture("ClosureResultOriginSupplied", source, "7\n");
     }
+
+    // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t.s, and g, which relates the two, are in scope.
+    private static string CalleeProgram(string premise, string call)
+        => $"{SupplyTypes}func hand(x: ref/i32 during p, s: uniq/(ref/i32 during q))\n    origin p outlives q\n    s@follow = x\n" +
+            "func take(x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x\n" +
+            "struct M {m}\n    public let g: ref/i32 during m\n    public init(g: ref/i32 during m) => self.g = g\n" +
+            "    public func put(self: ref/Self, x: ref/i32 during p, s: uniq/(ref/i32 during q))\n        origin p outlives q\n        s@follow = x\n" +
+            "    public func hold(self: ref/Self, x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x\n" +
+            "func via(f: (ref/i32 during p, uniq/(ref/i32 during q), Option<ref/(ref/i32 during p) during q>) -> (), x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => f(x, s, w)\n" +
+            "func app<F, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n" +
+            "func apv<F, A, B, W>(f: F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n" +
+            "func made(a: ref/i32 during p, c: ref/i32 during q) -> ((ref/i32 during p, uniq/(ref/i32 during q), Option<ref/(ref/i32 during p) during q>) -> ()) => take\n" +
+            "func app0<F, A, B>(f: ref/F, x: A, s: B)\n    F is Callable<(A, B) -> ()>\n    f(x@move, s@move)\n" +
+            "contract Go<A, Q, W>\n    func go(self: ref/Self, x: A, s: uniq/Q, w: W)\n" +
+            "struct Hg<F, A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n    Self is Go<A, Q, W> when F is Callable<(A, uniq/Q, W) -> ()>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" +
+            "struct Hn<T, A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    Self is Go<A, Q, W> when T is Go<A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
+            "struct Ht<F, A, Q, W>\n    F is Callable<(A, uniq/Q, W) -> ()>\n    Self is Go<A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" +
+            "func run<T, A, Q, W>(t: ref/T, x: A, s: uniq/Q, w: W)\n    T is Go<A, Q, W>\n    t.go(x@move, s, w@move)\n" +
+            "struct Ho {r, q}\n    public let h: uniq/(ref/i32 during q) during r\n    public init(h: uniq/(ref/i32 during q) during r) => self.h = h\n" +
+            "func keep(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during l.q>, s: Ho{l}) -> bool\n    s.h@follow = x\n    return true\n" +
+            "struct Ce<T>\n    public let p: raw/T\n    public init(p: raw/T) => self.p = p\n    public func set(self: ref/Self, x: T)\n        unsafe => *self.p = x@move\n" +
+            "func kept(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during q>, s: ref/Ce<ref/i32 during q>) -> bool\n    s.set(x)\n    return true\n" +
+            "func has<F, A, W, S>(f: ref/F, x: A, w: ref/W, s: S) -> bool\n    F is Callable<(A, ref/W, S) -> bool>\n    return f(x@move, w, s@move)\n" +
+            "func give(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during q>) -> ref/i32 during q => x\n" +
+            "func app1<F, A, W, X>(f: ref/F, x: A, w: ref/W, d: X) -> X\n    F is Callable<(A, ref/W) -> X>\n    return f(x@move, w)\n" +
+            "func len<F>(f: ref/F) -> i32 => 0\n" +
+            "func pair(x: ref/i32 during p, w: Option<ref/(ref/i32 during p) during q>, s: (uniq/(ref/i32 during q) during r, i32)) => s.0@follow = x\n" +
+            "func each(x: ref/i32 during p, w: Option<ref/(ref/i32 during p) during q>, s: [1 of uniq/(ref/i32 during q) during r]) => s[0]@follow = x\n" +
+            "func two(x: uniq/(ref/i32 during p), x2: uniq/(ref/i32 during p), s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => s@follow = x@follow\n" +
+            "func none2(w: (Option<ref/(ref/i32 during u) during v>, i32)) -> bool => true\nfunc none3(w: [2 of Option<ref/(ref/i32 during u) during v>]) -> bool => true\n" +
+            "func none(x: ref/Option<ref/(ref/i32 during u) during v>) -> bool => true\nfunc test<F, A>(f: ref/F, x: ref/A) -> bool\n    F is Callable<(ref/A) -> bool>\n    return f(x)\n" +
+            $"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n        var cc: Option<C{{c}}> = .None\n" +
+            "        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
+            "        let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n            var tt: Option<C{t}> = .None\n            let h = hand\n            let h3 = take\n            var y: ref/i32 during t.s = o\n" +
+            "            let g: Option<ref/(ref/i32 during b) during t.s> = .None\n" +
+            $"            {call}\n            return y\n        return w(b)\n    return f@move()\npublic func main() => ()\n";
 }
