@@ -288,7 +288,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             types.Meet(function.Components[1], contract.Type(ContractFlow.Result), OriginVariance.Contravariant, contract, graph.Node, places);
         }
 
-        graph.Add(contract, places);
+        graph.Add(contract, places, []);
     }
 
     private void Call(Graph graph, MirBody body, in MirTerminator call, ReadOnlySpan<MirFlow> flows)
@@ -318,13 +318,14 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
+        (short From, short To)[] failed = [];
         if (graph.Refuses)
         {
             var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
-            graph.Leave(contract, types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View), places);
+            failed = graph.Leave(contract, types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View), places);
         }
 
-        graph.Add(contract, places);
+        graph.Add(contract, places, failed);
 
         // An operand that an intrinsic retains beside its declaration stands in its result (MirContracts.Retained).
         if (call.Callee is { Kind: MirCalleeKind.Intrinsic, Arg: var id } && MirDescriptors.Of((IntrinsicId)id).Retained is >= 0 and var retained &&
@@ -351,7 +352,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 types.Meet(type, contract.Type(0).Components[0], OriginVariance.Invariant, contract, graph.Node, places);
             }
 
-            graph.Add(contract, places);
+            graph.Add(contract, places, []);
             var visitor = new Destroyed(this, types, graph);
             return MirTypes.Parts(types, type, cases.View, ref visitor, depth);
         }
@@ -403,23 +404,58 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             (this.view, this.site) = (1UL << (int)view, failed is null || body.Inlining(source.Scope) >= 0 ? null : body.Subject(source));
         }
 
-        // The places of a call without those at which the relation between the caller's Origin and what the contract's stands for at the call fails.
-        internal void Leave(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places)
+        // The places of a call without those at which the relation between the caller's Origin and what the contract's stands for at the call fails, and
+        // the pairs of the contract's own Origins between which it does.
+        internal (short From, short To)[] Leave(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places)
         {
-            for (var i = 0; i < places.Count; i++)
+            var stands = new BoundOrigin?[contract.Origins.Length];
+            for (var own = 0; own < stands.Length; own++)
+            {
+                stands[own] = contract.Origins[own] is { Operands.Count: 0 } origin ? types.OriginBehind(origin, behind) : null;
+            }
+
+            for (var i = places.Count - 1; i >= 0; i--)
             {
                 var (node, own, given, taken) = places[i];
-                if (contract.Origins[own] is { Operands.Count: 0 } origin && types.OriginBehind(origin, behind) is { } there)
+                if (stands[own] is not { } there)
                 {
-                    var here = this.Origins[node];
-                    places[i] = new(node, own, given && !this.Fails(here, there), taken && !this.Fails(there, here));
+                    continue;
+                }
+
+                var here = this.Origins[node];
+                places[i] = new(node, own, given && this.Holds(here, there), taken && this.Holds(there, here));
+                for (var o = 0; given && !places[i].Given && o < here.Operands.Count; o++)
+                {
+                    if (!this.Fails(here.Operands[o], there))
+                    {
+                        places.Add(new(this.Node(here.Operands[o]), own, Given: true, Taken: false));
+                    }
+                }
+
+                if (taken && !places[i].Taken)
+                {
+                    this.Pass(there, here);
                 }
             }
+
+            var failed = new List<(short From, short To)>();
+            for (var from = 0; from < stands.Length; from++)
+            {
+                for (var to = 0; to < stands.Length; to++)
+                {
+                    if (from != to && stands[from] is { } longer && stands[to] is { } shorter && !this.Holds(longer, shorter))
+                    {
+                        failed.Add(((short)from, (short)to));
+                    }
+                }
+            }
+
+            return [.. failed];
         }
 
         // A call: the places where its contract meets the Types of this body, and each Origin that the contract names of this body or of one around
         // it, which no operand and no result has to name (a callable's signature, a nested function's).
-        internal void Add(ContractFlow contract, List<HandedPlace> places)
+        internal void Add(ContractFlow contract, List<HandedPlace> places, (short From, short To)[] failed)
         {
             for (var i = 0; i < contract.Origins.Length; i++)
             {
@@ -429,7 +465,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 }
             }
 
-            this.Calls.Add(new(contract, [.. places]));
+            this.Calls.Add(new(contract, [.. places], failed));
         }
 
         // An Origin of another definition's body, where it stands around this one.
@@ -477,14 +513,14 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 return;
             }
 
-            if (variance != OriginVariance.Contravariant && !this.Fails(left, right))
+            if (variance != OriginVariance.Contravariant)
             {
-                this.edges.Add((from, to));
+                this.Pass(left, right);
             }
 
-            if (variance != OriginVariance.Covariant && !this.Fails(right, left))
+            if (variance != OriginVariance.Covariant)
             {
-                this.edges.Add((to, from));
+                this.Pass(right, left);
             }
         }
 
@@ -539,6 +575,36 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             this.groups.ForEach(group => flow.AddUnseen(group, group));
             return flow;
+        }
+
+        // The edge of a relation; of one that fails for an operand of a meet, the edge of each other operand (SPEC 15.3.6).
+        private void Pass(BoundOrigin longer, BoundOrigin shorter)
+        {
+            if (this.Holds(longer, shorter))
+            {
+                this.edges.Add((this.Node(longer), this.Node(shorter)));
+                return;
+            }
+
+            for (var i = 0; i < longer.Operands.Count; i++)
+            {
+                if (!this.Fails(longer.Operands[i], shorter))
+                {
+                    this.edges.Add((this.Node(longer.Operands[i]), this.Node(shorter)));
+                }
+            }
+        }
+
+        // Whether nothing fails of the relation `longer outlives shorter`, for no operand of a meet either.
+        private bool Holds(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var holds = !this.Fails(longer, shorter);
+            for (var i = 0; holds && this.Refuses && i < longer.Operands.Count; i++)
+            {
+                holds = !this.Fails(longer.Operands[i], shorter);
+            }
+
+            return holds;
         }
 
         // Whether the body's own judgment refuses that `longer` outlives `shorter` (SPEC 15.6.5). A hidden part's Origin, or one that a signature chooses

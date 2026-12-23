@@ -241,7 +241,7 @@ internal sealed partial class TyCtxt
             ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
         if (own.Origins.IsEmpty)
         {
-            return new(own, []);
+            return new(own, [], []);
         }
 
         var places = new List<HandedPlace>();
@@ -257,7 +257,7 @@ internal sealed partial class TyCtxt
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
         this.TakeChosen(flow, callable.Signature, chosen, places, view);
-        return new(own, [.. places]);
+        return new(own, [.. places], []);
 
         short Stated(BoundOrigin origin)
         {

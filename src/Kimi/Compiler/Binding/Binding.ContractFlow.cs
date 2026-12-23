@@ -42,7 +42,9 @@ internal readonly record struct HandedPlace(short Node, short Own, bool Given, b
 /// <summary>A callable that a contract hands its body, one more call whose own contract is known (SPEC 15.6.4).</summary>
 /// <param name="Contract">What the declarations say of the callable's contract.</param>
 /// <param name="Places">Where the two meet.</param>
-internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places);
+/// <param name="Failed">The pairs of the callable's nodes whose relation fails at the call and passes no Loan there (SPEC 15.6.5); a relation that
+/// the callable's contract has through a third node is not among them.</param>
+internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places, (short From, short To)[] Failed);
 
 /// <summary>A meet at which a declared Type of a contract stores a part (SPEC 15.6): no position of the whole shows it, so a Loan that enters
 /// there enters each slot of the Type that the part stands at.</summary>
