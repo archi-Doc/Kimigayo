@@ -1,0 +1,55 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace XunitTest;
+
+public partial class LocalRegionInferenceTest
+{
+    private const string LentOnce = "struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+        "func tell(e: E during m, x: ref/i32 during m) -> i32 => 1\nfunc pick(a: E during m) -> E during m => a@move\nfunc out(a: E during m) -> Option<ref/i32 during m> => .None\n" +
+        "func pass(v: Option<ref/i32 during g0>) -> Option<ref/i32 during g0>\n    return v\n";
+
+    private const string InCases = "func k<s/T>(f0: ref/i32 during f, g0: ref/i32 during g, h0: ref/i32 during h, n: ref/i32, q0: ref/i32 during q, m0: s/i32 during h) -> i32\n    s is owner or ref\n";
+
+    private const string SlotInCases = "    let cf: Option<C during f> = .None\n    let ch: Option<(s/i32 during h) -> i32> = .None\n    let x1: (Option<C{x}>, Option<(s/i32 during x.s) -> i32>) = (cf@move, ch@move)\n";
+
+    private const string ReadAtQ = "    let e1: Option<ref/(ref/i32 during y.s) during q> = .None\n    return 0\n";
+
+    // SPEC 15.3.6 ("Contravariant: a lower bound proven to outlive every other lower bound"), 15.6.4 (PLAN G1421): a call's region at a contravariant input alone is the strongest of its
+    // lower bounds, where one of them is a `let` region without a candidate too, so its result, a `let` slot after it and a Closure that captures the slot read it as that one. In lat and
+    // pass m is p.s, so p.s must outlive w; in cap the Closure takes a value during p.s alone. Before, the region had no candidate: the -i of lat and pass were accepted, cap-v was refused.
+    [Theory]
+    [InlineData("lat-v", "    origin p.s outlives w\n", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref/i32 during r.s> = .None\n    let m0: Option<ref/i32 during w> = k0\n    return 0\n", "")]
+    [InlineData("lat-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref/i32 during r.s> = .None\n    let m0: Option<ref/i32 during w> = k0\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref/i32 during w> = k0")]
+    [InlineData("pass-v", "    origin p.s outlives q.s\n    origin p.s outlives w\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "")]
+    [InlineData("pass-i", "    origin p.s outlives q.s\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref/i32 during w> = r")]
+    [InlineData("cap-v", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let h = func [r@move] (z: ref/i32 during p.s) -> i32 => tell(r@move, z)\n    return h@move(v)\n", "")]
+    [InlineData("cap-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)\n    return h@move(w)\n", "UnprovenOriginRelation_Kd: let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)")]
+    public void ACallsRegionOfLowerBoundsAloneIsTheStrongest(string form, string premises, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, LentOnce + "func f(a: E{p}, b: E{q}, v: ref/i32 during p.s, w: ref/i32, c: bool) -> i32\n" + premises + body + "public func main() => ()\n", records);
+
+    // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2 (PLAN G3172): what a `let` slot's declaration fixes is formed in each Semantics case from that case
+    // alone, so a program at a pair layer is accepted exactly where it is at `owner` and at `ref`. x.s is f where s is owner; where s is ref f and h are its lower bounds, in no order, and it
+    // is a region without a candidate. lgc, lgd: y.s then is g there, so g must outlive q (before, the owner case's f answered for both). chain: the same in a later slot whose bound is x.s, with
+    // no premise: y.s has no candidate in either case. mint: with the relation in a clause. Labels: the author's, by the spelled forms.
+    [Theory]
+    [InlineData("lgc-v", "    origin f outlives g\n    origin f outlives q\n    origin g outlives q\n", "    let dx: Option<D during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<C{y}>, Option<D during y.s>) = (cg@move, dx)\n" + ReadAtQ, "", "")]
+    [InlineData("lgc-i", "    origin f outlives g\n    origin f outlives q\n", "    let dx: Option<D during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<C{y}>, Option<D during y.s>) = (cg@move, dx)\n" + ReadAtQ, "", "let e1")]
+    [InlineData("lgd-v", "    origin f outlives g\n    origin f outlives q\n    origin g outlives q\n", "    let dx: Option<D during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<D{y}>, Option<C during y.s>) = (dx, cg@move)\n" + ReadAtQ, "", "")]
+    [InlineData("lgd-i", "    origin f outlives g\n    origin f outlives q\n", "    let dx: Option<D during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<D{y}>, Option<C during y.s>) = (dx, cg@move)\n" + ReadAtQ, "", "let e1")]
+    [InlineData("chain-v", "", "    let cy: Option<C during x.s> = .None\n    let cg: Option<C during g> = .None\n    let y1: (Option<C{y}>, Option<C during y.s>) = (cy@move, cg@move)\n" + ReadAtQ, "", "")]
+    [InlineData("chain-i", "", "    let cy: Option<C during x.s> = .None\n    let y1: Option<C{y}> = cy@move\n" + ReadAtQ, "let e1", "")]
+    public void ALetSlotIsFixedInEachCaseFromThatCaseAlone(string form, string premises, string body, string owner, string reference)
+    {
+        var program = CopyD + ContraSlot + InCases + premises + SlotInCases + body + "public func main() => ()\n";
+        var bound = program.Replace("k<s/T>", "k").Replace("    s is owner or ref\n", string.Empty);
+        AssertAt($"{form} owner", Regex.Replace(bound, @"s/i32 during [\w.]+", "i32"), owner);
+        AssertAt($"{form} ref", bound.Replace("s/i32", "ref/i32"), reference);
+        AssertAt($"{form} pair", program, owner.Length != 0 ? owner : reference);
+
+        static void AssertAt(string form, string program, string at)
+            => CompilationTestHelper.AssertRecordsAtLines(form, program, at.Length == 0 ? string.Empty : "UnprovenOriginRelation_Kd: " + program.Split('\n').Single(x => x.Contains(at)).Trim());
+    }
+}
