@@ -246,7 +246,9 @@ internal sealed partial class TyCtxt
             types[i] = type is null ? null : binding.HeldCase(type, cases);
         }
 
-        return changed ? this.Intern(call.Target, types[count], types[count + 1], types[..count], call.Lengths, call.Origins, call.Inputs) : call;
+        var held = changed ? this.Intern(call.Target, types[count], types[count + 1], types[..count], call.Lengths, call.Origins, call.Inputs) : call;
+        types.Clear(); // No scratch holds a Type of another layer (KimiLibraryShapeTest).
+        return held;
     }
 
     // SPEC 8.6.4, 9.7.1 (selfcall F1, SF-14, SF-15): a call of a requirement on a Self that no call plan holds, its declaring Type the
