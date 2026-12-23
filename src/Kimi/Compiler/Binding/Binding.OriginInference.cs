@@ -814,12 +814,7 @@ public sealed partial class Binding
             if (relation.Rule == OriginPremiseRule.Domain)
             {
                 // SPEC 15.6.4 step 3, 8.5.4 (PLAN G2498): a written Type's own condition shortens the solution as an input's well-formedness does.
-                this.BoundOrigins(inference, (longer, false, shorter, false), result: false);
-                if (relation.Equality)
-                {
-                    this.BoundOrigins(inference, (shorter, false, longer, false), result: false);
-                }
-
+                this.BoundOrigins(inference, (longer, false, shorter, false), relation.Equality, result: false);
                 continue;
             }
 
@@ -839,7 +834,7 @@ public sealed partial class Binding
             if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use, inference.Comparison) is { } cases)
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
-                this.BoundOrigins(inference, (longer, false, shorter, false), result: false, cases);
+                this.BoundOrigins(inference, (longer, false, shorter, false), relation.Equality, result: false, cases);
             }
         }
 

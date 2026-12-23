@@ -267,7 +267,7 @@ public sealed partial class Binding
             return valued;
         }
 
-        if (bound is null || !(valued || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody)))
+        if (bound is null || !(valued || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound)))
         {
             return false;
         }
@@ -805,11 +805,13 @@ public sealed partial class Binding
 
         // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), a
         // longer end the view classes (the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
-        // SPEC 15.6.5: a raw Borrow's Origin is an inferred region of the body that formed it, so it chains as a local region does (PLAN G2005).
-        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || Anchored(end) || (!valued && Anchored(shorter));
-        bool Anchored(BoundOrigin end) => this.formingBody.IsBody && HasAnchor(end) && !FixedIn(end, this.formingBody);
+        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.Anchored(shorter));
         bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
     }
+
+    // SPEC 15.6.5: a raw Borrow's Origin is an inferred region of the body that formed it, so it chains as a local region does (PLAN G2005), and what a comparison
+    // cannot decide of a region it cannot decide of one (ComparedAtRegion).
+    private bool Anchored(BoundOrigin end) => this.formingBody.IsBody && HasAnchor(end) && !FixedIn(end, this.formingBody);
 
     // O-400 (b)'s gate on a comparison's row `operand outlives bound` (LeavesBodyRows, above): false where an end reads as a value of the
     // use's body and the values do not prove the row (or, at a `let` value read as its region, take part in region inference).

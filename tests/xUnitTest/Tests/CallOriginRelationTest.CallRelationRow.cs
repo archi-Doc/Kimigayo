@@ -143,6 +143,24 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // SPEC 15.6.4 step 3, 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): a result Type's own clause `origin a == b` bounds the call's Origins each way, so
+    // a0 and a3 are one, the meet of v's and y's. One way alone, a0 stayed v's own and the call owed `y outlives w0`, which nothing needs. pair: s/i32, whose Origin is only where s is a borrow;
+    // plain and whole (the Type as the result itself): no binder. -v holds `w0 outlives y`; -i does not, and has the one record at the value that is kept. Labels from SPEC.
+    [Theory]
+    [InlineData("pair", "func mk<s2/U>(p3: ref/i32 during a3, p0: s2/U during a0) -> (s2/U during a0, Option<Q2{z}>)\n    s2 is owner or ref\n", "func f<s/T>(v: s/i32 during w0, y: ref/i32) -> s/i32 during y\n    s is owner or ref\n", "let t = mk<s/i32>(y, v@move)", "let k = func [t@move] () -> s/i32 during y => t.0", "    return k()\n")]
+    [InlineData("plain", "func mk(p3: ref/i32 during a3, p0: ref/i32 during a0) -> (ref/i32 during a0, Option<Q2{z}>)\n", "func f(v: ref/i32 during w0, y: ref/i32) -> ref/i32 during y\n", "let t = mk(y, v)", "let k = func [t] () -> ref/i32 during y => t.0", "    return k()\n")]
+    [InlineData("whole", "func mk(p3: ref/i32 during a3, p0: ref/i32 during a0) -> Q2{z}\n", "func f(v: ref/i32 during w0, y: ref/i32) -> Option<ref/i32 during y>\n", "let t = mk(y, v)", "return t.p", "")]
+    public void AnEqualityOfAResultsTypeBoundsTheCallEachWay(string form, string callee, string caller, string call, string kept, string rest)
+    {
+        foreach (var premise in new[] { string.Empty, "    origin w0 outlives y\n" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                form + (premise.Length == 0 ? "-i" : "-v"),
+                $"{PairTypes}{callee}    origin z.a == a0\n    origin z.b == a3\n    return $abort(\"no\")\n{caller}{premise}    {call}\n    {kept}\n{rest}{Main}",
+                premise.Length == 0 ? "UnprovenOriginRelation_Kd: " + kept : string.Empty);
+        }
+    }
+
     // SPEC 15.3.6 ("in every admitted Semantics case"), 15.6.5: a1, given the region of an empty call, reaches nothing in any case, so it bounds a0 in none:
     // a0 is w0 in the case where s is a borrow and has no value in the other, as without the clause, and a nested body reads that value as the call's own
     // body does (Binding.ValueSources), however the call is spelled and also where the result names a1 itself. Labels: blind, V 0.87 to 0.91 and I 0.95 for one-i
