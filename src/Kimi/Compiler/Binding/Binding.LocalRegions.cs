@@ -1955,7 +1955,9 @@ public sealed partial class Binding
 
                     var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
                     var brought = this.ArgumentOrigin(entry.Origin, body); // asked first: its first question drops the readings made meanwhile
-                    var row = from.Origin.Kind == OriginKind.Anchor ? default : this.Table.Request(entry.Origin, cases);
+                    // Of a call's region the walk asks only whether it has a value there: that the value holds in each case above is a proof for its readers (OneValueAbove).
+                    var row = from.Origin.Kind == OriginKind.Anchor ? default
+                        : this.SourcesAreValue(entry.Origin) ? (this.SourcesValue(entry.Origin, cases.Fixed), null, false) : this.Table.Request(entry.Origin, cases);
                     fromRow = i == start ? (row.At, row.Lowers) : fromRow;
                     var whole = true;
                     if (row is ({ } value, _, true) && !this.StandsIn(value, cases.Fixed, body))
