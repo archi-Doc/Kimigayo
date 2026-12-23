@@ -246,7 +246,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // SPEC 15.6: "A relation holds from its operation on": the edges between two exclusive places of a call last, whether or not a body could leave
     // a pointer from the one to the other (`g` that gives back n alone). An equality is a pair each way; past an outermost shared layer nothing
     // is written, so a place there is the left side alone; what is given at a covariant position is a value of its own. A position that stands at two
-    // places is related with itself: what enters one of them later is at the other too.
+    // places is related with itself: what enters one of them later is at the other too. That the call itself stores nothing through a value (an
+    // Array's `append`, whose value moves in) ends no relation: a later write through the Array reaches what the value leads to.
     [Theory]
     [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g(v, w)", "0.1>1.1 1.1>0.1")]
     [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(uniq/(ref/i32 during a) during b), w: uniq/(uniq/(ref/i32 during a) during b))", "g(v, w)", "0.1>1.1 0.2>0.1 0.2>1.1 0.2>1.2 1.1>0.1 1.2>0.1 1.2>0.2 1.2>1.1")]
@@ -254,6 +255,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("struct W<T> {w}\n    public var t: uniq/Array<T> during w\n    public init(t: uniq/Array<T> during w) => self.t = t\nfunc g<T>(t: uniq/Array<T> during w) -> W<T> during w => W.init(t)\n", "(v: uniq/Array<ref/i32 during a> during c)", "_ = g(v)", "0.1>r.1 r.1>0.1")]
     [InlineData("struct W<T> {w}\n    public var t: uniq/Array<T> during w\n    public init(t: uniq/Array<T> during w) => self.t = t\n    public func g(self: uniq/Self) -> Option<uniq/T during self.w> => .None\n", "(v: uniq/(W<ref/i32 during a> during c))", "_ = v.g()", "0.2>0.1 0.2>r.1 r.1>0.1 r.1>0.2")]
     [InlineData("struct Q<T>\n    public var item: Array<T>\n    public init() => self.item = []\n    public func g(self: uniq/Self, x: T) => ()\n", "(q: uniq/Q<uniq/(ref/i32 during a) during b>, v: uniq/(ref/i32 during a) during b)", "q.g(v)", "0.2>0.1 0.2>1.1 1.1>0.1 1.1>0.2")]
+    [InlineData("", "(v: uniq/Array<uniq/(ref/i32 during a) during b>, w: uniq/(ref/i32 during a) during b)", "v.append(w@move)", "0.2>0.1 0.2>1.1 1.1>0.1 1.1>0.2")]
     [InlineData("", "(v: uniq/Array<ref/i32 during a> during b)", "_ = v.iterateUniq()", "0.1>r.1 r.1>0.1")]
     [InlineData("func g<T>(t: (uniq/T during p, uniq/T during q)) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g((v, w))", "0.1>0.1")]
     [InlineData("func g<T>(a: uniq/T during r) -> (uniq/T during r, uniq/T during r) => $abort(\"x\")\n", "(v: uniq/(ref/i32 during a) during c)", "_ = g(v)", "0.1>r.1 r.1>0.1 r.1>r.1")]
