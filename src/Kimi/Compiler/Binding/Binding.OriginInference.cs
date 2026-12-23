@@ -142,12 +142,6 @@ public sealed partial class Binding
     // a lower bound) are OriginVariance's values, both Invariant, neither Unused.
     private static OriginVariance SolveRow(int polarity) => (OriginVariance)polarity;
 
-    // SPEC 10.8, 15.6.4 step 3 (the owner's O-831 (B)): whether a conformance's Origin condition, `longer outlives shorter`, bounds none of a
-    // solve's Origins: one over a Type argument's Origins is checked against the solution that ordinary inference determines and never
-    // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, a struct's and an enum's construction:
-    // JoinOwnerBounds, Enums).
-    private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
-
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
     // the use (BoundOrigins, the solve's Conditional, CallBound).
     private static bool HoldsOwnedAtom(BoundOrigin origin)
