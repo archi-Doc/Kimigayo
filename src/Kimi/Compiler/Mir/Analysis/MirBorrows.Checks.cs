@@ -74,18 +74,18 @@ internal sealed partial class MirBorrows
     private static bool Deep(AccessKind kind) => kind is >= AccessKind.SharedBorrow and <= AccessKind.Activate;
 
     // The first Loan on an access's root in its check set (Takes) it conflicts with (Conflicts), None for none: one whose failure its template
-    // owns, by the operation's scope and reservation (-1: none), is skipped and the scan goes on (D11), so it hides no later one. In a run
+    // owns, by the location's scope and the reservation (-1: none), is skipped and the scan goes on (D11), so it hides no later one. In a run
     // with rule W's elements the scan goes on past the first: the access is derived exactly when every conflicting candidate is
     // (MirBorrows.Causes' Derived, R4-M96), its causes then left for its record, else none. The conflicting candidates' outcomes
     // (Candidate.Outcome) are joined: the first decided one is the answer, where the scan stops at the top, else the first Deep one, which
     // only the drop tier takes and so hides no real one (Report records it as the depth limit, R4-M153).
-    private int Conflict(int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking, int scope, int reservation, int carried)
+    private int Conflict(int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking, int reservation, int carried)
     {
         var (first, dropped, met) = (None, None, MirOutcome.None);
         this.causes.Clear();
         for (var c = this.First(root); c != None; c = this.candidates[c].Next)
         {
-            if (this.Conflicts(c, root, steps, kind, taking) && !this.CarrierRead(carried, this.candidates[c]) && !this.Covered(scope, this.candidates[c].Loan, reservation))
+            if (this.Conflicts(c, root, steps, kind, taking) && !this.CarrierRead(carried, this.candidates[c]) && !this.Covered(this.Source(this.planLocation).Scope, this.candidates[c].Loan, reservation))
             {
                 var outcome = this.candidates[c].Outcome(taking);
                 met = met.Join(outcome);

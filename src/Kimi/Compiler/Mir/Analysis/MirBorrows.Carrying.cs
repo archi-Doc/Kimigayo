@@ -121,7 +121,7 @@ internal sealed partial class MirBorrows
             ref readonly var flow = ref this.spotFlows[first + f];
             if (flow.Kind == SpotFlowKind.Value)
             {
-                var own = flow.To == this.spotFirst[this.spots[flow.To].Web < 0 ? 0 : this.spots[flow.To].Web] ? guard : 0; // E7: what a guard candidate borrows carries its γ_H.
+                var own = flow.To == this.spotFirst[Math.Max(this.spots[flow.To].Web, 0)] ? guard : 0; // E7: what a guard candidate borrows carries its γ_H.
                 this.Enter(state, flow.To, this.values[f], flow.From == IssuedHere ? this.sets.Add(own, this.loanBase + this.loanAt[location]) : own);
             }
         }
@@ -246,7 +246,7 @@ internal sealed partial class MirBorrows
         }
 
         var place = given;
-        for (var input = call is { } by ? by.Count - (by.Callee.Kind == MirCalleeKind.Value ? 0 : 1) : 0; input >= 0; input--)
+        for (var input = (call?.Count ?? 0) - (call is { Callee.Kind: not MirCalleeKind.Value } ? 1 : 0); input >= 0; input--)
         {
             var delivered = 0;
             var through = 0;
