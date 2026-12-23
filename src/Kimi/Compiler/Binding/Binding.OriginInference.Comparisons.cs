@@ -103,7 +103,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, RegionCases.Every, out var pair);
+                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, out var pair);
                 ComparisonFailure conflict = default;
                 for (var (i, k) = (0, 0); pair.Floor >= 0 && i < inference.Bounds.Count; i++)
                 {

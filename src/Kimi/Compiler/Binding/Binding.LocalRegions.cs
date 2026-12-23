@@ -3906,7 +3906,7 @@ public sealed partial class Binding
             var best = chosen < 0 ? 0 : Rank(chosen);
             for (var k = 0; best is 1 or 2 && k < ends; k++)
             {
-                if (Rank(k) > best && this.OrderedInBody(lowers[k]!, lowers[chosen]!, member, borrows))
+                if (Rank(k) > best && this.OrderedInBody(lowers[k]!, lowers[chosen]!, member, new(borrows)))
                 {
                     (chosen, best) = (k, Rank(k));
                 }
@@ -3945,12 +3945,12 @@ public sealed partial class Binding
         var held = ends.Length - 1;
         for (var i = held - 1; i >= 0; i--)
         {
-            held = this.OrderedInBody(ends[i], ends[held], member, borrows, variable) ? i : held;
+            held = this.OrderedInBody(ends[i], ends[held], member, new(borrows), variable) ? i : held;
         }
 
         for (var i = 0; held >= 0 && i < ends.Length; i++)
         {
-            held = i == held || this.OrderedInBody(ends[held], ends[i], member, borrows, variable) ? held : -1;
+            held = i == held || this.OrderedInBody(ends[held], ends[i], member, new(borrows), variable) ? held : -1;
         }
 
         return held;
