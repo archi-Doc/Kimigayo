@@ -2497,11 +2497,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 13.7.2, 15.6 (A3's writeback row; 109, 121): a compound assignment reserves its destination and activates it at the write, which
-    // conflicts with a live shared Loan of it, also one the holder's own state carries (E5).
+    // conflicts with a live shared Loan of it, also one the holder's own state carries (E5) where the holder is used after it (w109Used);
+    // where it is not, the write is its last use and no conflict (SPEC 15.6, "An operation is checked against each Loan that a value carries
+    // before it if the value is used after it"; rule R, DECISIONS Q34).
     [Fact]
     public void TheWritebackActivatesItsReservation()
         => Assert.Equal(
-            ["shared: x += 1 PlacementActivationConflict_Kd", "w109: s.n += 1 PlacementActivationConflict_Kd", "w121: r.n += 1 PlacementActivationConflict_Kd"],
+            ["shared: x += 1 PlacementActivationConflict_Kd", "w109Used: s.n += 1 PlacementActivationConflict_Kd"],
             Problems("""
                 func counter()
                     var x = 1
@@ -2520,6 +2522,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var s = S.init(r: z@ref)
                     s.r = s.n@ref
                     s.n += 1
+                func w109Used()
+                    var z = 0
+                    var s = S.init(r: z@ref)
+                    s.r = s.n@ref
+                    s.n += 1
+                    inspect(s)
                 func w121()
                     var z = 0
                     var s = S.init(r: z@ref)
