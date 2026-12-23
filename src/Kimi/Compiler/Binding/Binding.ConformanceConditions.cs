@@ -1306,9 +1306,12 @@ public sealed partial class Binding
         }
 
         this.evidenceSupplies[identity] = (depth, type.Height);
-        foreach (var (premise, _) in new SupplyPremises(this, shape, type, at.Scope))
+        foreach (var (premise, _, formed) in new SupplyPremises(this, shape, type, at.Scope))
         {
-            Join(rows, this.EvidenceRows(premise, at));
+            if (!formed)
+            {
+                Join(rows, this.EvidenceRows(premise, at));
+            }
         }
 
         this.evidenceSupplies[identity] = enclosing;
@@ -1512,13 +1515,14 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
     // supplies (ContractSupply), each an atom that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
-    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). It selects and
+    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: a clause that forming
+    // the reference proves (RolePart), whose evidence is in the column of each path to it (AddFormationAtoms), so no use follows it. It selects and
     // proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);
 
-        public (BoundConstraint Atom, bool Ancestor) Current { get; private set; }
+        public (BoundConstraint Atom, bool Ancestor, bool Formed) Current { get; private set; }
 
         public readonly SupplyPremises GetEnumerator() => this;
 
@@ -1530,7 +1534,8 @@ public sealed partial class Binding
                 if (premise is null ? ancestor >= 0 : clause is not null && AssociatedHead(clause) is not OriginApplicationKoto)
                 {
                     var atom = premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol));
-                    this.Current = (binding.ContractConstraint(atom, scope, self), premise is null);
+                    var formed = clause is not null && HirTables.Constraint(clause) is { } stated && ReferenceEquals(binding.RolePart(clause, stated, RoleColumn.Formed), stated);
+                    this.Current = (binding.ContractConstraint(atom, scope, self), premise is null, formed);
                     return true;
                 }
             }

@@ -1301,7 +1301,7 @@ public sealed partial class Binding
                 AddOwed(way.Rows, b, a);
             }
 
-            foreach (var (supplied, ancestor) in new SupplyPremises(this, this.BoundContractReference(reference).Contract!, subject, owner))
+            foreach (var (supplied, ancestor, _) in new SupplyPremises(this, this.BoundContractReference(reference).Contract!, subject, owner))
             {
                 if (!ancestor)
                 {

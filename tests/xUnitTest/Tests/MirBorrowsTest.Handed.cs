@@ -582,7 +582,17 @@ public sealed partial class MirBorrowsTest
             var (work, closes) = (c.Binding.EvidencePathWork - use, c.Binding.EvidenceCloseWork - compared);
             output.WriteLine($"{by}, n {n}: {use} paths read by the uses, {work} by the keys, {closes} closures");
             Assert.InRange(work, 1, 24 * n);
-            Assert.InRange(use, 1, 20 * (n + 1) * (n + 1)); // The publication walks the cycle once for each of its conformances, twice (PLAN G2676).
+            if (by == "Mw")
+            {
+                // Each of the 2 (n + 1) columns, five paths a reading, is read once to find the circle, and with each of them held in turn all are read once (PLAN G2676, G3021); two more
+                // are read outside it.
+                Assert.Equal((20 * (n + 1) * (n + 1)) + (10 * (n + 1)) + 2, use);
+            }
+            else
+            {
+                Assert.InRange(use, 1, 20 * (n + 1) * (n + 1));
+            }
+
             Assert.InRange(closes, 0, 48 * n);
             if (n == 6)
             {
