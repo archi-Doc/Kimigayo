@@ -161,6 +161,13 @@ internal sealed class MirContracts(TyCtxt types)
     /// <returns>The input, or <see cref="ContractFlow.Result"/>.</returns>
     internal static int Output(in MirTerminator call) => MirFlows.Template(call.Callee) is >= 0 and var slot ? slot : ContractFlow.Result;
 
+    /// <summary>Gets the sequence that the Slice of a range retains beside its declaration (MirDescriptors.Retained; SPEC 5.6). An Origin of the sequence's
+    /// elements stands at the same place of the Slice's, and the operand's own Origin at the Slice's own, never at an element's. Nothing is written below
+    /// either one's shared layer, so an exclusive place is given this one way too.</summary>
+    /// <param name="held">The operand's Type: a Slice, or a shared borrow of an array (MirTypes.SelectsByValue).</param>
+    /// <returns>The sequence, whose first component is its element Type.</returns>
+    internal static BoundType Retained(BoundType held) => held.Kind == BoundTypeKind.Slice ? held : held.Components[0];
+
     /// <summary>Gets what a call of a contract allows.</summary>
     /// <param name="program">The program whose calls ask.</param>
     /// <param name="premises">What the declarations say of the contract.</param>

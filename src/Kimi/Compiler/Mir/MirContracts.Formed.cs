@@ -318,11 +318,15 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         graph.Add(contract, places);
 
-        // An operand that an intrinsic retains beside its declaration (MirDescriptors.Retained) stands in its result.
+        // An operand that an intrinsic retains beside its declaration stands in its result (MirContracts.Retained).
         if (call.Callee is { Kind: MirCalleeKind.Intrinsic, Arg: var id } && MirDescriptors.Of((IntrinsicId)id).Retained is >= 0 and var retained &&
             cases.KnownTypeOf(body.Operands[call.Start + retained]) is { } held && cases.KnownTypeOf(call.Place) is { } result)
         {
-            this.Between(graph, held, result, OriginVariance.Covariant);
+            this.Between(graph, MirContracts.Retained(held).Components[0], result.Components[0], OriginVariance.Covariant);
+            if (types.PlaceOrigin(types.Positions(held)[0]) is { } own && types.PlaceOrigin(types.Positions(result)[0]) is { } slice)
+            {
+                graph.Join(own, slice, OriginVariance.Covariant);
+            }
         }
     }
 

@@ -98,16 +98,42 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(positions, $"{graph.Positions} | {graph.Ties}");
     }
 
-    // SPEC 5.6 (DECISIONS R4-M40): the third operand of a range's RawSlice, which its declaration does not name, stands in the Slice that it forms: a Loan at
-    // each of its positions comes to each one of the result.
+    // SPEC 5.6 (DECISIONS R4-M40): the third operand of a range's RawSlice, which its declaration does not name, stands in the Slice that it forms: a Loan
+    // at an element comes to the same place of the Slice's element, one at a layer above the elements to the Slice's own Origin alone, and each on from there.
     [Theory]
     [InlineData("i32", "; ; 1:0; 0:0+", "1>0")]
-    [InlineData("ref/i32 during a", "; ; 2:0 3:1; 0:0+ 1:1+", "1>0 2>0 2>1 3>0 3>1")]
+    [InlineData("ref/i32 during a", "; ; 2:0 3:1; 0:0+ 1:1+", "1>0 2>0 3>0 3>1")]
     public void WhatASliceRetainsStandsInIt(string element, string positions, string edges)
     {
         var graph = CallGraph($"func f(v: Slice<{element}> during k)\n    _ = v[0..1]\n", static x => x is { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.RawSlice });
         Assert.Equal((positions, edges), (graph.Positions, graph.Edges));
     }
+
+    // The same of a shared borrow of an array, whose own Origin is the borrow's.
+    [Theory]
+    [InlineData("ref/Array<ref/i32 during a> during k")]
+    [InlineData("ref/[2 of ref/i32 during a] during k")]
+    public void WhatASliceRetainsOfAnArrayStandsInIt(string sequence)
+    {
+        var graph = CallGraph($"func f(v: {sequence})\n    _ = v[0..1]\n", static x => x is { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.RawSlice });
+        Assert.Equal(("2:0 3:1", "1>0 2>0 3>0 3>1"), (graph.Positions.Split("; ")[2], graph.Edges));
+    }
+
+    // SPEC 5.6, 15.6: an element that is read through the Slice of a range lasts past a change of the sequence, and the Slice does not: of an Array, a fixed array,
+    // a Slice, and in a Closure that captures the borrow.
+    [Theory]
+    [InlineData("    let s = xs[1..]\n", "s[0]", "", "xs = [e, e]")]
+    [InlineData("    let t = xs[..]\n    let s = t[1..]\n", "s[0]", "", "xs = [e, e]")]
+    [InlineData("    var zs: [2 of ref/i32 during w] = [e, e]\n    let s = zs[1..]\n", "s[0]", "", "zs = [e, e]")]
+    [InlineData("    let r = xs@ref\n    let last = func [r] () -> ref/i32 during w => r[1..][0]\n", "last()", "", "xs = [e, e]")]
+    [InlineData("    let s = xs[1..]\n", "s[0]", "show(s[0])", "xs = [e, e]")]
+    [InlineData("    let t = xs[..]\n    let s = t[1..]\n", "s[0]", "show(s[0])", "xs = [e, e]")]
+    [InlineData("    var zs: [2 of ref/i32 during w] = [e, e]\n    let s = zs[1..]\n", "s[0]", "show(s[0])", "zs = [e, e]")]
+    [InlineData("    let r = xs@ref\n    let last = func [r] () => r[1..]\n    let s = last()\n", "s[0]", "show(s[0])", "xs = [e, e]")]
+    public void ASliceOfARangeKeepsItsSequenceAndItsElementsDoNot(string slice, string element, string later, string write)
+        => Assert.Equal(
+            later.Length > 0 ? $"ComparisonLoanConflict_Kd {write}" : string.Empty,
+            Records($"func show(x: ref/i32) => ()\nfunc f(e: ref/i32 during w)\n    var xs: Array<ref/i32 during w> = [e, e]\n{slice}    let v = {element}\n    {write}\n    show(v)\n{(later.Length > 0 ? $"    {later}\n" : string.Empty)}public func main() => ()\n"));
 
     // A graph is formed again in each view and in each version of the program, in the storage that the first ones took: a call that ties, one of a callable
     // that this body does not see, one with a stored meet, a `drop`.
