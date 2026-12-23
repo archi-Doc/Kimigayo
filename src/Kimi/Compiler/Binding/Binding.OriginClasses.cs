@@ -306,11 +306,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("No candidate"), 15.6.5: whether `origin`, or an operand of it, is a `let` region with a value in some other case and none
     // in the case whose borrows are `borrows`, where the lower bounds of its row that stand there are regions: they share a reading cycle with
-    // it (CaseStrongest), and what its row forms from them is not published (LetEntries), so it stands there as itself and a failing
+    // it (CaseStrongest), and what its row forms from two such ends is not published (one is: RecordedLower), so it stands there as itself and a failing
     // relation over it is not decided (A5's located limit). A fixed bound, a region of a body around its own among them (RegionIn), shares no cycle: with one
     // that gives nothing the row forms nothing.
-    // Temporary: goes when the reading of a region without a candidate is published per case (PLAN G834-b, ReadInCase); its rows are
-    // accepted then.
+    // Temporary: goes when what a row forms from more than one such end is published too (PLAN G834-b, ReadInCase).
     internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows)
     {
         for (var k = 0; k < origin.Operands.Count; k++)

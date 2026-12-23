@@ -6,6 +6,23 @@ namespace XunitTest;
 
 public partial class LocalRegionInferenceTest
 {
+    // k's x.s is m where s is ref; where s is owner its one lower bound is the region of `b` (PLAN G3071). Each use of RecordedSlot has its signature before it.
+    private const string RecordedSlot = "    var b = p\n    let kb: Option<C during b> = .None\n    let z1: Option<s/i32 during m> = .None\n    let x1: (Option<C{x}>, Option<s/i32 during x.s>) = (kb@move, z1@move)\n";
+
+    private const string RecordedAtM = "func k<s/T>(p: ref/i32, n: ref/i32, m0: s/i32 during m, q0: ref/i32 during q) -> i32\n    s is owner or ref\n    origin m outlives q\n";
+
+    private const string RecordedOverM = "func k<s/T>(p: ref/i32 during pp, n: ref/i32, m0: s/i32 during m, q0: ref/i32 during q, pw: Option<s/(ref/i32 during m) during pp>) -> i32\n    s is owner or ref\n    origin n outlives m\n    origin pp outlives q\n";
+
+    private const string AtQ = "    let e1: Option<ref/(ref/i32 during x.s) during q> = .None\n";
+
+    private const string YOverX = "    let dx: Option<D during x.s> = .None\n    let y1: Option<D{y}> = dx\n";
+
+    private const string LendsAtX = "func k<s/T>(p: ref/i32 during pp, n: ref/i32, m0: s/i32 during m, q0: ref/i32 during q, pw: Option<s/(ref/i32 during m) during q>, pm: Option<s/(ref/i32 during m) during pp>) -> i32\n    s is owner or ref\n    origin n outlives m\n    origin pp outlives q\n";
+
+    private const string LendsRaw = "func k<s/T>(r0: raw/i32, n: ref/i32, m0: s/i32 during m, e0: ref/i32 during e) -> i32\n    s is owner or ref\n    origin n outlives m\n";
+
+    private const string RawSlot = "    let f = func [r0, n] ()\n        unsafe\n            let u = (*r0)@ref\n            let z1: Option<s/i32 during m> = .None\n            let w1: (Option<D{v1}>, Option<s/i32 during v1.s>) = (.Some(D.init(u)), z1@move)\n            let h1: (ref/i32 during v1.s) -> i32 = use1\n            let r1 = h1(n)\n            return u\n    let g9: ref/i32 during e = f()\n    return 0\n";
+
     private const string CopyD = "struct D {s}\n    Self is Copy\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
 
     // E publishes `t outlives s` (PLAN G2799's rows).
@@ -158,4 +175,46 @@ public partial class LocalRegionInferenceTest
     [MemberData(nameof(OwnRelationRows))]
     public void ARegionHasACandidateByItsOrdinaryBoundsAlone(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + MainDeclaration, records);
+
+    // SPEC 15.3.6 ("No candidate": such a variable "is read as what its row forms from such lower bounds as recorded"), 15.6.5 ("a later use is a relation on the
+    // Origin so obtained"), 8.15.2 (PLAN G3071): a slot whose bounds all lie on its reading cycle in one case is read there as the region that they name, and as
+    // nothing else, whatever it is in another case. So where s is owner, b's region must outlive what x.s must (exlob: with `b = n` after it; exlobu: n reaches b
+    // through a slot of another binder; exlobf: a fit in place of a layer; exlobp: b's first value), and what outlives x.s outlives it, through y.s over x.s too
+    // (yd-zr, yc-hc, exuprec). What a slot is read as so is no value that it gives another.
+    // Labels: blind, `artifacts/units/m-blind-keys/labels-ra.tsv` and `labels-rh.tsv`; exlobf-v is the author's. With the relations on y.s left out, yd-zr-i read a
+    // freed value.
+    [Theory]
+    [InlineData("exlob", RecordedAtM + "    origin p outlives q\n", "    origin n outlives q\n", AtQ + "    b = n\n    return 0\n", "let e1: Option<ref/(ref/i32 during x.s) during q> = .None")]
+    [InlineData("exlobu", "func k<s/T, u/V>(p: ref/i32, n: ref/i32, m0: s/i32 during m, d0: u/V during m2, q0: ref/i32 during q) -> i32\n    s is owner or ref\n    u is owner or ref\n    origin p outlives q\n    origin m outlives q\n", "    origin n outlives q\n", AtQ + "    let a2: Option<u/i32 during b> = .None\n    let w2: (Option<D{v2}>, Option<u/i32 during v2.s>) = (.None, a2@move)\n    let h2: (ref/i32 during v2.s) -> i32 = use1\n    let r2 = h2(n)\n    return 0\n", "let e1: Option<ref/(ref/i32 during x.s) during q> = .None")]
+    [InlineData("exlobf", RecordedAtM + "    origin p outlives q\n", "    origin n outlives q\n", "    let a9: Option<ref/i32 during x.s> = .None\n    let c9: Option<ref/i32 during q> = a9\n    b = n\n    return 0\n", "let c9: Option<ref/i32 during q> = a9")]
+    [InlineData("exlobp", RecordedAtM, "    origin p outlives q\n", AtQ + "    return 0\n", "let e1: Option<ref/(ref/i32 during x.s) during q> = .None")]
+    [InlineData("yd-zr", RecordedOverM, "    origin n outlives q\n", YOverX + "    let z2: ref/i32 during y.s = n\n    let c9 = func [z2] () -> ref/i32 during q => z2\n    return c9()@follow\n", "let c9 = func [z2] () -> ref/i32 during q => z2")]
+    [InlineData("yc-hc", RecordedOverM, "    origin n outlives q\n", "    let dx: Option<C during x.s> = .None\n    let y1: Option<C{y}> = dx@move\n    let h1: (ref/i32 during y.s) -> i32 = use1\n    let r1 = h1(n)\n    let c9 = func [b] () -> ref/i32 during q => b\n    return 0\n", "let c9 = func [b] () -> ref/i32 during q => b")]
+    [InlineData("exuprec", RecordedOverM, "    origin n outlives q\n", YOverX + "    let h1: (ref/i32 during y.s) -> i32 = use1\n    let r1 = h1(n)\n    let c9 = func [b] () -> ref/i32 during q => b\n    return c9()@follow\n", "let c9 = func [b] () -> ref/i32 during q => b")]
+    public void ASlotReadAsRecordedInOneCaseIsThatRegionThere(string form, string head, string premise, string uses, string at)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {at}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program(premise), string.Empty);
+
+        string Program(string stated) => CopyD + ContraSlot + "func use1(y: ref/i32) -> i32 => 0\n" + head + stated + RecordedSlot + uses + "public func main() => ()\n";
+    }
+
+    // The same rule where a nested body reads the slot (PLAN G3071). The region that it is read as in one case is that region in the body too, m in the other
+    // (exlo3, exup3: n goes in at x.s and comes out at b's region, so n must outlive q), and a raw Borrow's (rawslot: n outlives v1.s, so the Closure's result has
+    // n for a source); and a meet that names such a region is what the row forms as recorded, too (k-cyc: `(m and x0.s)`, where x0.s is c, so `m outlives c`;
+    // z2725 with a longer cycle, z1731 in one case). Labels: blind, `labels-rh.tsv` (rawslot, kd-ret) and the lists named in `g2090/join/no2/w640/names.md`.
+    [Theory]
+    [InlineData("exlo3-v", LendsAtX + "    origin n outlives q\n", RecordedSlot + "    let xd: Option<D during x.s> = .None\n    let d1 = func [xd, b] (w: ref/i32 during x.s) -> ref/i32 during b => w\n    let g1: ref/i32 during x.s = n\n    let g2: ref/i32 during b = d1(g1)\n    let g3: ref/i32 during q = g2\n    return 0\n", "")]
+    [InlineData("exlo3-i", LendsAtX, RecordedSlot + "    let xd: Option<D during x.s> = .None\n    let d1 = func [xd, b] (w: ref/i32 during x.s) -> ref/i32 during b => w\n    let g1: ref/i32 during x.s = n\n    let g2: ref/i32 during b = d1(g1)\n    let g3: ref/i32 during q = g2\n    return 0\n", "UnprovenOriginRelation_Kd: let g3: ref/i32 during q = g2")]
+    [InlineData("exup3-v", LendsAtX + "    origin n outlives q\n", RecordedSlot + YOverX + "    let d1 = func [y1, b] (w: ref/i32 during y.s) -> ref/i32 during b => w\n    let g1: ref/i32 during y.s = n\n    let g2: ref/i32 during b = d1(g1)\n    let g3: ref/i32 during q = g2\n    return 0\n", "")]
+    [InlineData("exup3-i", LendsAtX, RecordedSlot + YOverX + "    let d1 = func [y1, b] (w: ref/i32 during y.s) -> ref/i32 during b => w\n    let g1: ref/i32 during y.s = n\n    let g2: ref/i32 during b = d1(g1)\n    let g3: ref/i32 during q = g2\n    return 0\n", "UnprovenOriginRelation_Kd: let g3: ref/i32 during q = g2")]
+    [InlineData("rawslot-v", LendsRaw + "    origin n outlives e\n", RawSlot, "")]
+    [InlineData("rawslot-i", LendsRaw, RawSlot, "UnprovenOriginRelation_Kd: let g9: ref/i32 during e = f()")]
+    [InlineData("k-cyc", "func k(nc: ref/i32 during c, nm: ref/i32 during m) -> i32\n    origin m outlives c\n", "    var t0: Option<D{x0}> = .None\n    let i1: Option<C during (m and x0.s)> = .None\n    let t1: Option<C{x1}> = i1@move\n    let e2: Option<ref/(ref/i32 during (x1.s and c)) during x0.s> = .None\n    let cc: Option<ref/i32 during x1.s> = .None\n    let d = func [cc] (w: ref/i32 during x1.s) -> ref/i32 during x0.s => w\n    return 1\n", "")]
+    [InlineData("kd-ret-v", "func k(nc: ref/i32 during c, nm: ref/i32 during m) -> ref/i32 during c\n    origin m outlives c\n", "    var t0: Option<D{x0}> = .None\n    let i1: Option<C during (m and x0.s)> = .None\n    let t1: Option<C{x1}> = i1@move\n    let e2: Option<ref/(ref/i32 during (x1.s and c)) during x0.s> = .None\n    let cc: Option<ref/i32 during x1.s> = .None\n    let d = func [cc] (w: ref/i32 during x1.s) -> ref/i32 during x0.s => w\n    return d(nm)\n", "")]
+    [InlineData("kd-ret-i", "func k(nc: ref/i32 during c, nm: ref/i32 during m) -> ref/i32 during c\n", "    var t0: Option<D{x0}> = .None\n    let i1: Option<C during (m and x0.s)> = .None\n    let t1: Option<C{x1}> = i1@move\n    let e2: Option<ref/(ref/i32 during (x1.s and c)) during x0.s> = .None\n    let cc: Option<ref/i32 during x1.s> = .None\n    let d = func [cc] (w: ref/i32 during x1.s) -> ref/i32 during x0.s => w\n    return d(nm)\n", "UnprovenOriginRelation_Kd: return d(nm)")]
+    [InlineData("z2725", "func k(na: ref/i32 during a, nb: ref/i32 during b, nc: ref/i32 during c, nm: ref/i32 during m) -> i32\n    origin a outlives m\n    origin m outlives c\n    origin c outlives b\n", "    var t0: Option<D{x0}> = .None\n    let i1: Option<C during (m and x0.s)> = .None\n    let t1: Option<C{x1}> = i1@move\n    let e0: Option<ref/(ref/i32 during x0.s) during x1.s> = .None\n    let e1: Option<ref/(ref/i32 during x1.s) during x0.s> = .None\n    let e2: Option<ref/(ref/i32 during (x1.s and c)) during x0.s> = .None\n    let cc: Option<ref/i32 during x1.s> = .None\n    let d = func [cc] (w: ref/i32 during x1.s) -> ref/i32 during x0.s => w\n    return 1\n", "")]
+    [InlineData("z1731", "func k<s/T>(m0: s/T, na: ref/i32 during a, nc: ref/i32 during c, nm: ref/i32 during m) -> i32\n    s is owner or ref\n    origin c outlives a\n", "    let i0: Option<D during m> = .None\n    let j0: Option<C during (m and c)> = .None\n    var t0: (Option<D{x0}>, Option<C during x0.s>) = (i0, j0@move)\n    let i1: Option<C during x0.s> = .None\n    let j1: Option<s/i32 during c> = .None\n    let t1: (Option<C{x1}>, Option<s/i32 during x1.s>) = (i1@move, j1@move)\n    let e0: Option<ref/(ref/i32 during x1.s) during x1.s> = .None\n    let cc: Option<ref/i32 during x0.s> = .None\n    let d = func [cc] (w: ref/i32 during x1.s) -> ref/i32 during x0.s => w\n    return 1\n", "")]
+    public void ANestedBodyReadsASlotAsRecordedInOneCaseAsThatRegion(string form, string head, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, CopyD + ContraSlot + "func use1(y: ref/i32) -> i32 => 0\n" + head + body + "public func main() => ()\n", records);
 }

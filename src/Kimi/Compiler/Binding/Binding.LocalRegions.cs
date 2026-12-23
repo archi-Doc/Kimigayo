@@ -4883,16 +4883,11 @@ public sealed partial class Binding
     {
         foreach (var entry in values)
         {
-            if (EntryRelations(values, entry).Shorter is not { } condition)
-            {
-                continue;
-            }
-
             var (value, meet) = (entry.Origin, entry.Origin.Kind == OriginKind.Intersection);
             if (meet || (FollowedIn(value, body) && !this.FixedAtCall(value) && !ReferenceEquals(value, bound.Origin)))
             {
                 var (cases, start) = (this.valueAtoms, this.valueAtoms.Count);
-                this.AloneCases(values, entry with { Condition = bound.Condition | condition, Absent = bound.Absent | entry.Absent }, this.Region(region)!.Body, cases);
+                this.AloneCases(values, entry with { Condition = bound.Condition | entry.Condition, Absent = bound.Absent | entry.Absent }, this.Region(region)!.Body, cases);
                 var end = cases.Count;
                 for (var i = start; i < end; i++)
                 {
@@ -5642,22 +5637,12 @@ public sealed partial class Binding
             into.RemoveRange(start, into.Count - start - 1);
             into[start] = new(into[start].Origin, BorrowPattern.None) { Recorded = into[start].Recorded };
         }
-        else
-        {
-            for (var i = into.Count - 1; i >= start; i--)
-            {
-                if (into[i].Recorded)
-                {
-                    into.RemoveAt(i); // what it is read as in some cases alone: no value there
-                }
-            }
-        }
     }
 
     // SPEC 15.3.6 ("No candidate": "Where its row has bounds and none gives anything, it is read as what the row forms from them as recorded, if it forms one, as if
-    // that were its candidate"): what a `let` region that reads its lower bounds in the case of `set`, and has no candidate there, is read as: the `var` region that
-    // it is told to outlive, where each bound present is on its reading cycle, so none is "a proven lower bound" (CaseStrongest), and that one alone is no `let`
-    // region, which is read as this one in turn. Null where another bound stands there, or two such regions.
+    // that were its candidate"): what a `let` region that reads its lower bounds in the case of `set`, and has no candidate there, is read as: the `var` region, or
+    // the meet that names such ones, that it is told to outlive, where each bound present is on its reading cycle, so none is "a proven lower bound"
+    // (CaseStrongest), and that one alone is no `let` region, which is read as this one in turn. Null where another bound stands there, or two such ends.
     private BoundOrigin? RecordedLower(int variable, Koto? body, int set)
     {
         var (borrows, bounds, start) = (this.caseSets[set].Borrows, this.valueAtoms, this.valueAtoms.Count);
@@ -5667,8 +5652,17 @@ public sealed partial class Binding
         {
             if (bounds[i].In(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read)
             {
-                alone = read.Kind != OriginKind.Intersection && this.Waiting(read) && !this.InVariable(read, variable) && (!VarRegion(read) || recorded is null || ReferenceEquals(recorded, read));
-                recorded = alone && VarRegion(read) ? read : recorded;
+                var meet = read.Kind == OriginKind.Intersection;
+                for (var k = 0; alone && k < Math.Max(read.Operands.Count, 1); k++)
+                {
+                    var atom = meet ? read.Operands[k] : read;
+                    alone = this.Waiting(atom) ? !this.InVariable(atom, variable) && (!meet || VarRegion(atom)) : meet;
+                }
+
+                if (alone && (meet || VarRegion(read)))
+                {
+                    (recorded, alone) = (read, recorded is null || ReferenceEquals(recorded, read));
+                }
             }
         }
 
