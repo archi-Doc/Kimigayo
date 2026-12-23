@@ -189,9 +189,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4 step 3, 15.6.1: the graph of a declaration's own contract, one row for each source of a relation: the layers of an input and
-    // of the result, a meet, a clause, a Type that a clause names, the premise that a part is Owned (its place, marked `=`, is at `static` and
-    // leads nowhere, `~`), a projection's Origin argument, which stays where the projection alone is Owned, and a Type that a clause names in
-    // a part's place, which is the part's form. What a Field's signature alone names is a place too.
+    // of the result, a meet, a clause, a Type that a clause names, the premise that a part is Owned (its place outlives
+    // `static`, which outlives all), a projection's Origin argument, which stays where the projection alone is Owned, and a Type that a clause names
+    // in a part's place, which is the part's form. What a Field's signature alone names is a place too.
     [Theory]
     [InlineData("(v: ref/(ref/i32 during a) during b)", "", "b a;  | a>b")]
     [InlineData("(v: ref/i32 during a, w: ref/i32 during b) -> ref/(ref/i32 during a) during b", "", "a; b; b a | a>b")]
@@ -201,12 +201,12 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("<T>(m: T, v: ref/i32 during a, w: ref/i32 during b)", "T is Mark<ref/(ref/bool during a) during b>", "T; a; b;  | a>b")]
     [InlineData("<T>(v: T, w: ref/i32 during b)", "", "T; b;  | ")]
     [InlineData("<T>(v: ref/T during a)", "", "a T;  | T>a")]
-    [InlineData("<T>(v: T, w: ref/i32 during b)", "T is Owned", "T; b;  | T~b =T")]
-    [InlineData("<K>(v: uniq/K during a, w: ref/i32 during b) -> K.Kept(a)", "K is Lens\n    K.Kept(a) is Owned", "a K; b; K.Kept(a) a | K>a K.Kept(a)~a K.Kept(a)~K K.Kept(a)~b =K.Kept(a)")]
-    [InlineData("<T>(v: T, w: ref/i32 during b, x: ref/i32 during d)", "T is Owned\n    origin b outlives static", "T; b; d;  | T~b T~d b~T b~d =T =b")]
+    [InlineData("<T>(v: T, w: ref/i32 during b)", "T is Owned", "T; b;  | T>b")]
+    [InlineData("<K>(v: uniq/K during a, w: ref/i32 during b) -> K.Kept(a)", "K is Lens\n    K.Kept(a) is Owned", "a K; b; K.Kept(a) a | K>a K.Kept(a)>a K.Kept(a)>K K.Kept(a)>b")]
+    [InlineData("<T>(v: T, w: ref/i32 during b, x: ref/i32 during d)", "T is Owned\n    origin b outlives static", "T; b; d;  | T>b T>d b>T b>d")]
     [InlineData("<K>(v: ref/i32 during a) -> K.Kept(a)", "K is Lens", "a; K.Kept(a) a | ")]
     [InlineData("<T>(m: Option<T>, w: ref/(ref/i32 during a) during b)", "T is ref/i32 during a", "a; b a;  | a>b")]
-    [InlineData("(v: ref/i32 during static, w: ref/(ref/i32 during a) during b)", "", "-; b a;  | a>b")]
+    [InlineData("(v: ref/i32 during static, w: ref/(ref/i32 during a) during b)", "", "static; b a;  | static>b static>a a>b")]
     [InlineData("(h: Handler<ref/i32 during k>, v: ref/i32 during a, w: ref/i32 during b)", "origin a outlives k\n    origin k outlives b", "k; a; b;  | k>b a>k a>b")]
     public void ADeclarationsContractRelatesItsOrigins(string signature, string clause, string graph)
     {
@@ -215,13 +215,13 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // The same as a call instantiates it: a node is a place of the call's Subst, so two arguments with one Origin have two, an argument that
-    // the signature names twice has one, a projection of an argument names the argument's place, and one at `static` has none, whatever
+    // the signature names twice has one, a projection of an argument names the argument's place, and one at `static` is `static`, whatever
     // another call of the callee has there. That a Constraint of the callee makes two places one (`K is Mark<ref/T during w>`, whose evidence is
     // of another place) is no edge here: what the callee calls through it states it.
     [Theory]
     [InlineData("func g<T>(x: T) -> T => x@move\n", "(v: Option<Zp<ref/i32 during a> during b>)", "g(v@move)", "#0 #1; #0 #1 | #1>#0")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during a)", "g(v, w)", "#0; #1;  | ")]
-    [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during static, w: ref/i32 during a)", "g(v, w)", "-; #1;  | ")]
+    [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during static, w: ref/i32 during a)", "g(v, w)", "static; #1;  | static>#1")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during b)", "g((v, v), w)", "#0; #1;  | ")]
     [InlineData("func g<T>(x: T, y: uniq/Array<T> during d) => ()\n", "(v: ref/i32 during a, w: uniq/Array<ref/i32 during a>)", "g(v, w)", "#0; d #0;  | #0>d")]
     [InlineData("func g<I>(x: I) -> I.Item\n    I is Src\n    $abort(\"x\")\n", "(v: Bag during a)", "g(v@move)", "#0; #0 | ")]
@@ -322,7 +322,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var (c, body) = Built($"{Marks}{callee}func f{signature}\n    {call}\n");
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
-        Assert.Equal(row, $"{Edges(flow, flow.Leads)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+        Assert.Equal(row, $"{Edges(flow, flow.Proven)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
     }
 
     // SPEC 15.6.4, 15.3.7: what a handed callable gives at an Origin that the asked signature chooses per call, the result's here, comes to each node that the
@@ -338,7 +338,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var (c, body) = Built($"func key{key}\n{callee}func f(t: ref/({part}), u: ref/i32 during b)\n    origin b outlives a\n    _ = g(t, u, key)\n");
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
-        Assert.Equal(row, $"{Edges(flow, flow.Leads)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+        Assert.Equal(row, $"{Edges(flow, flow.Proven)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
     }
 
     // SPEC 15.6.4, 8.8.2, 8.9.2: what runs for a requirement at a known Self may call what the premises of its conformance's scope state, which the
@@ -360,7 +360,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             $"func f(y: ref/i32 during b, n: Option<ref/i32 during a>)\n    origin b outlives a\n    let h = func [y] () -> ref/i32 during a => y\n    let w = {made}\n    _ = g(w@ref, n)\n");
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
-        Assert.Equal(edges, Edges(flow, (from, to) => stage.Edge(from, to) && !flow.Leads(from, to)) + Groups(flow, stage.Unseen));
+        Assert.Equal(edges, Edges(flow, (from, to) => stage.Edge(from, to) && !flow.Proven(from, to)) + Groups(flow, stage.Unseen));
     }
 
     // SPEC 15.6: a Loan that enters at a meet at which a declared Type stores a part enters each slot that the part stands at: where the Type is in
@@ -630,15 +630,14 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "g") is { } bound
             ? c.Types.Premises(bound.Target, c.Types.SubstOf(bound), body.Key.Decl, []) : throw new InvalidOperationException();
 
-    // A graph: the nodes of each input, then of the result, `-` for none; its relations but identity, `>` where a Loan may go so and `~` where
-    // none may; the nodes at `static`.
+    // A graph: the nodes of each input, then of the result, `-` for none; its relations but identity.
     private static string Graph(ContractFlow flow)
     {
         Assert.Equal(FlowState.Whole, flow.State);
         var lists = Enumerable.Range(0, flow.Inputs).Append(ContractFlow.Result).Select(input => string.Join(" ", flow.Nodes(input).ToArray().Select(x => Name(flow, x))));
         var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
-        var edges = nodes.SelectMany(from => nodes.Where(to => to != from && flow.Proven(from, to)).Select(to => $"{Name(flow, from)}{(flow.Leads(from, to) ? '>' : '~')}{Name(flow, to)}"));
-        return string.Join("; ", lists) + " | " + string.Join(" ", edges.Concat(nodes.Where(x => !flow.Leads(x, x)).Select(x => $"={Name(flow, x)}")));
+        var edges = nodes.SelectMany(from => nodes.Where(to => to != from && flow.Proven(from, to)).Select(to => $"{Name(flow, from)}>{Name(flow, to)}"));
+        return string.Join("; ", lists) + " | " + string.Join(" ", edges);
     }
 
     // The definition of a function nested in a body, `-` of its one Closure.
