@@ -53,8 +53,9 @@ public sealed partial class Binding
     // part's formation but that atom, which the path's verification proves (AddCopyParts, AddImplementationParts).
     private readonly List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> evidenceParts = new();
 
-    // The bindings that the Types of the path being published name, each once, so a circle through a subject ends (PublishConformanceConditions).
-    private readonly List<AssociatedBinding> namedBindings = new();
+    // The bindings that the Types of the path being published name, each once under the inputs that a request there assumes (WithInputs), so a circle
+    // through a subject or a nested result ends (PublishConformanceConditions).
+    private readonly List<(AssociatedBinding Binding, BoundType? Inputs)> namedBindings = new();
 
     // The uses whose open paths leave different conditions (AddEvidenceRows): which one a use owes is not known (ProduceFailures).
     private readonly List<Koto> undecidedUses = new();
@@ -155,6 +156,11 @@ public sealed partial class Binding
         return clause is IsKoto { Parent: FunctionKoto };
     }
 
+    // A request that assumes `inputs`, a Tuple's elements, well-formed with those that `around` assumes: a signature's own inputs and those of the
+    // signatures around it, each Type once, so that equal premises are one interned Type.
+    private CallableInstance WithInputs(BoundType inputs, in CallableInstance around)
+        => new(this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([.. (around.Expected?.Components[0].Components ?? []).Union(inputs.Components)]), BoundType.Unit]), null, null);
+
     // Whether every part of `type` has its Origin slots' images, each distinct part read once (a query of visitedParts). One with a slot left
     // open (an omitted Origin that a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing: its atoms are owed where it
     // is bound (StatesClauses' rule for its clauses). A call's written Type argument leaves none open: an Origin that it omits is an inference
@@ -208,8 +214,9 @@ public sealed partial class Binding
     // specification writes for a binding that the ancestor's names, and nothing else of the child's. It takes them in every Semantics case,
     // its own rows alone (FormationRow over the conforming declaration, as a formation's; a family's are its specification's, SPEC 8.5.4, and
     // one over a projection without evidence rests on that projection's record), less those its declaration's premises prove. Its declaration
-    // walk formed the same rows at their roots and left them (MoveFormationRows). An inherited path's is its declared path's, at the declared
-    // Self (EvidenceRows).
+    // walk formed the same rows at their roots and left them (MoveFormationRows). An inherited path's, at the heir's base clause (Use), is what its
+    // reference and its Contract's clauses need at `Self := D` (SPEC 8.6.2); its bindings are its base's, so a use owes its declared path's column, at
+    // the declared Self, beside it (PathConditions).
     private void PublishConformanceConditions()
     {
         if (this.publishesConditions is not null)
@@ -222,7 +229,7 @@ public sealed partial class Binding
         foreach (var path in this.impls.InPass.Paths)
         {
             path.OriginConditions.Clear();
-            if (path.InheritedFrom is not null || path.Invalid)
+            if (path.Invalid)
             {
                 continue;
             }
@@ -231,9 +238,9 @@ public sealed partial class Binding
             {
                 // The binding as written (NameBinding), whose applications of a family need its clauses (SPEC 8.5.4), and as formed, so that one fixed
                 // to a projection (`associate P.V is I`, a Contract's or a specification's) is the Type it stands for too.
-                if (path.AssociatedStorage.TryGetValue(associated, out var stored) && this.FormedBinding(path, associated) is { } type)
+                if (path.InheritedFrom is null && path.AssociatedStorage.TryGetValue(associated, out var stored) && this.FormedBinding(path, associated) is { } type)
                 {
-                    NameBinding(path, associated);
+                    NameBinding(path, associated, default);
                     PublishWellFormed(path, type);
                     this.AddBindingParts(path, associated, stored);
                     this.AddBindingParts(path, associated, type);
@@ -247,17 +254,18 @@ public sealed partial class Binding
                 PublishWellFormed(path, this.ContractType(reference, path.Scope));
                 for (var i = 0; i < reference.Components.Count; i++)
                 {
-                    this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, reference.Components[i]);
-                    this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, this.ContractType(reference.Components[i], path.Scope));
+                    this.AddEvidenceParts(path, path.Type.Declaration!, path.Use, reference.Components[i]);
+                    this.AddEvidenceParts(path, path.Type.Declaration!, path.Use, this.ContractType(reference.Components[i], path.Scope));
                 }
             }
 
             var root = path.RootPath;
             for (var i = 0; i < this.namedBindings.Count; i++)
             {
-                foreach (var candidate in this.namedBindings[i].Candidates)
+                var (binding, inputs) = this.namedBindings[i];
+                foreach (var candidate in binding.Candidates)
                 {
-                    PublishWellFormed(path, this.ContractType(candidate, root.Scope, this.ConformanceSelf(root), normalize: false));
+                    PublishWellFormed(path, this.ContractType(candidate, root.Scope, this.ConformanceSelf(root), normalize: false), new(inputs, null, null));
                 }
             }
 
@@ -299,7 +307,8 @@ public sealed partial class Binding
 
         this.earlyEvidence.Clear();
 
-        void PublishWellFormed(BoundConformancePath path, BoundType type)
+        // What `type` needs, a Type for which `path` publishes, which stands in the nested signatures whose inputs `signature` assumes (PublishResults).
+        void PublishWellFormed(BoundConformancePath path, BoundType type, in CallableInstance signature = default)
         {
             if (!type.StoresOrigin)
             {
@@ -310,58 +319,87 @@ public sealed partial class Binding
             this.domains.Clear();
             this.outsideProjections.Clear();
             var query = this.visitedParts.Begin(this.storageVersion);
-            this.AddDomains(type, Outside, path.Declaration, query);
+            this.AddDomains(type, Outside, path.Use, query);
             this.visitedParts.End(query);
 
             // SPEC 8.6.1 (PLAN G3020): a projection's subject is a written Type of the same place, which the resolved Type no longer names; one of
             // the conforming Type names a binding, which is written elsewhere.
-            PublishParts(path, type);
+            PublishParts(path, type, signature);
             foreach (var projection in this.outsideProjections)
             {
                 var (subject, formed) = (projection.Components[0], this.ContractType(projection.Components[0], path.Scope));
-                PublishParts(path, subject);
-                PublishParts(path, formed);
+                PublishParts(path, subject, signature);
+                PublishParts(path, formed, signature);
                 if (ReferenceEquals(formed, this.ConformanceSelf(path)) && this.OwnIdentityOf(path, projection) is { } named)
                 {
-                    NameBinding(path, named);
+                    NameBinding(path, named, signature);
                 }
             }
 
             foreach (var domain in this.domains)
             {
-                Publish(path, domain.Longer, domain.Shorter, domain.Condition);
+                Publish(path, domain.Longer, domain.Shorter, domain.Condition, signature);
                 if (domain.Equality)
                 {
-                    Publish(path, domain.Shorter, domain.Longer, domain.Condition);
+                    Publish(path, domain.Shorter, domain.Longer, domain.Condition, signature);
                 }
             }
+
+            query = this.visitedParts.Begin(this.storageVersion);
+            PublishResults(path, type, signature, query);
+            this.visitedParts.End(query);
         }
 
-        void NameBinding(BoundConformancePath path, BoundRequirement associated)
+        // SPEC 8.6.1, 15.3.4: the result of a nested signature in `type`, at any depth, counts like any other part, since no user of the conformance
+        // sees where it is written; but what the inputs of the signatures around it give is their own premise, so no condition of the conformance, and
+        // one on a per-call Origin of theirs, which no use names, is proven where it is written (Publish).
+        void PublishResults(BoundConformancePath path, BoundType type, in CallableInstance signature, uint query)
         {
-            if (this.AssociatedBindingOf(path.RootPath, associated) is { } binding && !this.namedBindings.Contains(binding))
+            if (!type.StoresOrigin || !this.FirstVisit(type, query))
             {
-                this.namedBindings.Add(binding);
+                return;
+            }
+
+            if (type.Kind != BoundTypeKind.Function)
+            {
+                for (var i = 0; i < type.Components.Count; i++)
+                {
+                    PublishResults(path, type.Components[i], signature, query);
+                }
+
+                return;
+            }
+
+            var inner = !type.Components[0].StoresOrigin ? signature : this.WithInputs(type.Components[0], signature);
+            PublishResults(path, type.Components[0], inner, query);
+            PublishWellFormed(path, type.Components[1], inner);
+        }
+
+        void NameBinding(BoundConformancePath path, BoundRequirement associated, in CallableInstance signature)
+        {
+            if (this.AssociatedBindingOf(path.RootPath, associated) is { } binding && !this.namedBindings.Contains((binding, signature.Expected)))
+            {
+                this.namedBindings.Add((binding, signature.Expected));
             }
         }
 
-        void PublishParts(BoundConformancePath path, BoundType type)
+        void PublishParts(BoundConformancePath path, BoundType type, in CallableInstance signature)
         {
-            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Use, default))
             {
-                Publish(path, premise.Value, premise.Substituted, premise.Condition);
+                Publish(path, premise.Value, premise.Substituted, premise.Condition, signature);
                 if (premise.Equality)
                 {
-                    Publish(path, premise.Substituted, premise.Value, premise.Condition);
+                    Publish(path, premise.Substituted, premise.Value, premise.Condition, signature);
                 }
             }
         }
 
-        void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+        void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in CallableInstance signature)
         {
-            var row = new OriginRelation(longer, shorter, false, path.Declaration, condition, OriginPremiseRule.Evidence);
-            if (FormationRow(longer, shorter, path.Type.Declaration!) is true && !path.OriginConditions.Contains(row) &&
-                !this.ProvesOriginOutlives(longer, shorter, path.Declaration, default, condition))
+            var row = new OriginRelation(longer, shorter, false, path.Use, condition, OriginPremiseRule.Evidence);
+            if (FormationRow(longer, shorter, path.Type.Declaration!) is true && !QuantifiedBy(longer, path.Use) && !QuantifiedBy(shorter, path.Use) && !path.OriginConditions.Contains(row) &&
+                !this.ProvesOriginOutlives(longer, shorter, path.Use, default, signature, condition))
             {
                 path.OriginConditions.Add(row);
                 publishes = true;
@@ -415,7 +453,7 @@ public sealed partial class Binding
         {
             if (path.OriginConditions.Count != 0)
             {
-                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Declaration) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition, fixedBinders: row.FixedBinders));
+                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Use) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition, fixedBinders: row.FixedBinders));
             }
         }
     }
@@ -1177,8 +1215,11 @@ public sealed partial class Binding
             return rows;
         }
 
-        var column = new EvidenceRest(path.InheritedFrom is null ? path : path.DeclaredPath!);
-        this.evidenceAwaits.UnionWith(this.evidenceForming.Contains(column) || column == at.Verified ? [column] : []);
+        foreach (var column in path.InheritedFrom is null ? [new(path)] : (ReadOnlySpan<EvidenceRest>)[new(path), new(path.DeclaredPath)])
+        {
+            this.evidenceAwaits.UnionWith(this.evidenceForming.Contains(column) || column == at.Verified ? [column] : []);
+        }
+
         Join(rows, own);
         foreach (var premise in premises)
         {
@@ -1221,7 +1262,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.1, "Conditions of a conformance path", one level: the path read at its declared path and Self (DeclaredPathAt), its own
     // conditions there as a Type's formation is read at its occurrence (RelationAt, its Semantics cases at `use`), each with its clause, and
-    // its `when` premises as atoms, which `scope` only forms; null where the declared Self does not form. It selects and proves nothing.
+    // its `when` premises as atoms, which `scope` only forms; null where the declared Self does not form. An inherited path's own conditions, at `type`,
+    // stand beside its declared path's. It selects and proves nothing.
     private (List<OriginRelation> Rows, List<BoundConstraint> Premises)? PathConditions(BoundConformancePath path, BoundType type, BindingScope scope, Koto use, in CallableInstance comparison)
     {
         if (this.DeclaredPathAt(path, type) is not (var declared, var at))
@@ -1239,7 +1281,13 @@ public sealed partial class Binding
             }
         }
 
-        return (this.RelationsAt(at, CollectionsMarshal.AsSpan(declared.OriginConditions), use, comparison), premises);
+        var rows = this.RelationsAt(at, CollectionsMarshal.AsSpan(declared.OriginConditions), use, comparison);
+        if (path.InheritedFrom is not null)
+        {
+            Join(rows, this.RelationsAt(type, CollectionsMarshal.AsSpan(path.OriginConditions), use, comparison));
+        }
+
+        return (rows, premises);
     }
 
     // The images of relations published over `type`'s declaration at its occurrence `use` (RelationAt, its Semantics cases there).

@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 //   specification proves for every value, since an implementation cannot add call conditions.
 //   What an implementation uses (AddImplementationParts) is read in the comparison with its requirement (PartUse), whose premises prove each row that
 //   does not name the Type's Origins alone (PartRows, Owe); the others are the conformance's.
-// - Inputs: each declared path's bindings and its own Contract's clauses (ContractSupply); an ancestor's are its own path's.
+// - Inputs: each declared path's bindings, and each path's own Contract's clauses (ContractSupply) and implementations; an ancestor's are its own
+//   path's. An inherited path's are read at the heir's base clause with `Self` the heir (SPEC 8.6.2): what fails there fails the path, with no record.
 // - Outputs: parts of the publication's one list (evidenceParts), and rows at the specification (FormEvidence), which the declaration judge
 //   proves from the family's domain and the conformance's own conditions (AddAssociatedRequirementPremises, AddConformancePremises).
 // - A row over the Origins of a family that the Contract fixes is proven where the Contract declares them, by the domain and the fixed Type's
@@ -39,9 +40,9 @@ public sealed partial class Binding
         return family;
     }
 
-    // The specification by which `path` binds the family `identity`; null for a family that its Contract fixes and for any other associated Type.
+    // The specification by which `path` binds the family `identity`; null for a family that its Contract or its base fixes and for any other associated Type.
     private IsKoto? SpecifiedFamily(BoundConformancePath path, BoundRequirement identity)
-        => this.AssociatedParameters(identity.Symbol.Declaration).Length is > 0 and var count && this.SpecificationPart(path, identity) is { } clause &&
+        => path.InheritedFrom is null && this.AssociatedParameters(identity.Symbol.Declaration).Length is > 0 and var count && this.SpecificationPart(path, identity) is { } clause &&
             this.AssociatedParameters(clause).Length == count ? clause : null;
 
     // Those of `type`, the binding of `identity`.
@@ -54,15 +55,15 @@ public sealed partial class Binding
             this.AddEvidenceParts(path, owner, family.Right!, type);
         }
 
-        this.AddEvidenceParts(path, owner, path.Declaration, type);
+        this.AddEvidenceParts(path, owner, path.Use, type);
     }
 
-    // Those of each declared path's clauses on a family, atoms that hold for every value of its Origins, so no use owes one (SupplyPremises).
+    // Those of each path's clauses on a family, atoms that hold for every value of its Origins, so no use owes one (SupplyPremises).
     private void AddFamilyParts()
     {
         foreach (var path in this.impls.InPass.Paths)
         {
-            if (path.InheritedFrom is not null || path.Invalid)
+            if (path.Invalid)
             {
                 continue;
             }
@@ -83,18 +84,18 @@ public sealed partial class Binding
                     this.evidenceParts.Add((path, owner, family.Right!, self, atom));
                 }
 
-                this.evidenceParts.Add((path, owner, path.Declaration, self, atom));
+                this.evidenceParts.Add((path, owner, path.Use, self, atom));
             }
         }
     }
 
-    // SPEC 8.6.1, 8.6.3, 8.8.3 (PLAN G3021): what the verification of each declared path proves of its implementations, a base's member included:
+    // SPEC 8.6.1, 8.6.3, 8.8.3 (PLAN G3021): what the verification of each path proves of its implementations, a base's member included:
     // MemberAtoms under the witness's correspondence, in the requirement's premises. An ancestor's requirement is its own path's.
     private void AddImplementationParts()
     {
         foreach (var path in this.impls.InPass.Paths)
         {
-            foreach (var witness in path.InheritedFrom is not null || path.Invalid ? [] : path.WitnessStorage.FindAll(x => path.Contract.Contract!.Declares(x.Identity)))
+            foreach (var witness in path.Invalid ? [] : path.WitnessStorage.FindAll(x => path.Contract.Contract!.Declares(x.Identity)))
             {
                 var (self, implementation, mapped, requirement) = (this.SelfType(path.Type), witness.Implementation, witness.Function, witness.Requirement.Declaration as FunctionKoto);
                 BoundType[] slots = [.. (requirement?.BoundSymbol!.Schema!.GenericSlots ?? []).Select(static x => x.Symbol.WholeType!)];
@@ -102,7 +103,7 @@ public sealed partial class Binding
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
                 foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
                 {
-                    this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Declaration, self, atom));
+                    this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom));
                 }
             }
         }
@@ -119,7 +120,7 @@ public sealed partial class Binding
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));
         BoundType[] parts = [.. Enumerable.Range(0, signature.InputCount + 1).Select(i => this.ContractType(this.WrittenSignaturePart(signature, i) ?? BoundType.Unit, premises, self))];
-        return new(premises, path.Declaration, this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path), Requirement: use);
+        return new(premises, path.Use, this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path), Requirement: use);
     }
 
     // What a conformance needs and does not publish (PlacedConditions) is proven where PartRows placed it, by what the pass publishes too: a row over a
@@ -136,8 +137,7 @@ public sealed partial class Binding
                 {
                     this.FormEvidence([row], at);
                 }
-                else if (at is not FunctionKoto && path.Use.BindingFailure == BindingFailure.None && !this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Condition, fixedBinders: row.FixedBinders) &&
-                    !this.ProvesOriginOutlives(row.Longer, row.Shorter, (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!, default, default, row.Condition, fixedBinders: row.FixedBinders))
+                else if (path.InheritedFrom is null && path.Use.BindingFailure == BindingFailure.None && !this.ProvesPlaced(path, at, row))
                 {
                     this.Fail(path.Use, BindingFailure.Unsupported);
                 }
@@ -145,5 +145,20 @@ public sealed partial class Binding
         }
 
         this.formingBody = saved;
+    }
+
+    // Whether what `path` placed at `at` holds: the conformance's clause proves it, or the family's Contract, by the domain that each application owes, its
+    // `Self` the conforming Type. What an implementation uses is the comparison's with its requirement (Owe).
+    private bool ProvesPlaced(BoundConformancePath path, Koto at, in OriginRelation row)
+    {
+        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Condition, fixedBinders: row.FixedBinders))
+        {
+            return true;
+        }
+
+        var family = (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!;
+        var domain = AssociatedFormationType(family) is { } formation && path.Contract.Contract!.AssociatedStorage.Find(x => x.Symbol.Declaration == family) is { } identity
+            ? this.WithInputs(this.types.Tuple([this.ContractType(this.SubstituteContractReference(formation, identity.Contract, out _), path.Scope, this.SelfType(path.Type))]), default) : default;
+        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, domain, row.Condition, fixedBinders: row.FixedBinders);
     }
 }

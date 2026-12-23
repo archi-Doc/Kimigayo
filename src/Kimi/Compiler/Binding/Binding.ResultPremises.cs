@@ -456,8 +456,8 @@ public sealed partial class Binding
             row.Pattern is { } pattern && this.HoldsSlot(pattern, owner, slot, query);
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3 (DECISIONS R7-M318, PLAN G2002): the clauses of `formed` that are relations of the forming body, as
-    // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case), an associated application or
-    // a Type that stands in a projection. A clause is a premise of its definition alone, so no callee states it.
+    // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case, a Dictionary literal), an associated
+    // application or a Type that stands in a projection. A clause is a premise of its definition alone, so no callee states it.
     private void FormOwnClauses(BoundType formed, Koto use)
     {
         var cursor = this.OwedClauses(formed, use);

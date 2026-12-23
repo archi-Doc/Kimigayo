@@ -1247,7 +1247,7 @@ public sealed partial class Binding
         var identity = this.AssociatedIdentity(HirTables.TypeOf(clause.Left));
         foreach (var path in this.impls.InPass.Paths)
         {
-            if (ReferenceEquals(path.Type.Declaration, conforming) &&
+            if (path.InheritedFrom is null && ReferenceEquals(path.Type.Declaration, conforming) &&
                 (ReferenceEquals(path.Declaration, clause) || (identity is { } specified && path.Contract.Contract!.Declares(specified) && path.AssociatedStorage.ContainsKey(specified))))
             {
                 this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(path.OriginConditions));
