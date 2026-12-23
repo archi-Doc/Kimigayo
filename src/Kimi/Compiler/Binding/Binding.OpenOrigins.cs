@@ -314,7 +314,7 @@ public sealed partial class Binding
     private bool CallRegionComplete(BoundOrigin region)
     {
         var row = this.Region(region);
-        if (row is { FixedBy: RegionFixing.Declaration } or { FixedBy: RegionFixing.Call, Published.IsEmpty: false })
+        if (row is { GivesNothing: true } or { FixedBy: RegionFixing.Declaration } or { FixedBy: RegionFixing.Call, Published.IsEmpty: false })
         {
             return true;
         }
