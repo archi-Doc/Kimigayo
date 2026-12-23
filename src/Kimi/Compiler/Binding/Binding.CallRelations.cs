@@ -239,7 +239,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M<m> amends it): a selected call's check `row` (its ends at the call) over the
+    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M617 amends it): a selected call's check `row` (its ends at the call) over the
     // callee's `longer` and `shorter` (null: an end no pattern names), where its solve `solved` may have marked a variable they read:
     // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is. Over a mark it reads no stand-in:
     // each end reads what stands in its place (OriginInference.Ends: the fixed partners of the marked variable's equality class, any of

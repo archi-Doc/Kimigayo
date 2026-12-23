@@ -5,7 +5,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// A selected call's checks over a variable its solve marked (DECISIONS BU-241 as R7-M<m> amends it; PLAN G2242).
+// A selected call's checks over a variable its solve marked (DECISIONS BU-241 as R7-M617 amends it; PLAN G2242).
 public partial class CallOriginRelationTest
 {
     private const string MarkedHead = "contract Src\n    associate It\n    associate Jt\nstruct Host<T> {h}\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref/T during h\n    public let z: ref/i32 during h\ncontract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\n";
@@ -92,7 +92,7 @@ public partial class CallOriginRelationTest
     public void AVariableTiedToAMarkedOneIsFixedOrShortenedByIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // DECISIONS Q13, R7-M<m> (PLAN's class-4 row, O-665 (2)): where the partners' equality really fails (`t.b == y` with `x outlives t.b`
+    // DECISIONS Q13, R7-M617 (PLAN's class-4 row, O-665 (2)): where the partners' equality really fails (`t.b == y` with `x outlives t.b`
     // and the argument p), the fits report it and each clause over the class reports it again, at its partners: three records where
     // 42b629733 has one. The count is pinned until the solve publishes which partners its fits tie.
     [Fact]

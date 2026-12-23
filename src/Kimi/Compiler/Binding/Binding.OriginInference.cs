@@ -17,7 +17,7 @@
 //   per-case read reads), the variables made `static` with the clause that fixed each (OriginInference.Statics, which
 //   RecordOpenings publishes as LocalRegion.StaticClause), and the failed equalities (OriginInference.Marked, BU-241), written before any
 //   value is read, with a call's value for each marked variable's class (OriginInference.Fixed) and what a check over one reads in its
-//   place (Ends: the fixed partners of its class), which the selected call's checks read (OweOverMarks; R7-M<m>).
+//   place (Ends: the fixed partners of its class), which the selected call's checks read (OweOverMarks; R7-M617).
 // - Invariants: a candidate depends neither on the order of the bounds nor on that of the variables, except through RowCandidate's
 //   departure (PLAN G1208), which a reading takes before a variable read later has a value, and so Folded's departure entries, whose
 //   readings G944's mark records (tw-g944-dep-order-i and -dep-order2-i, tw-g944-fold-order-v and -fold-order2-v); a selection
@@ -2358,7 +2358,7 @@ public sealed partial class Binding
             return -1;
         }
 
-        // BU-241 as R7-M<m> amends it: what a check over `end`, the callee's (`image` at the call), reads in `ends`, so that none reads a
+        // BU-241 as R7-M617 amends it: what a check over `end`, the callee's (`image` at the call), reads in `ends`, so that none reads a
         // stand-in: for a marked variable the fixed partners of its equality class (WalkClass), each of which a valid call's solution of every
         // variable of the class equals; else the image, which holds at each marked variable its class's value, one of those partners (Fixed),
         // or, where the class has none, what its bounds give (a variable marked through a bound that reads a marked one). So a meet, never

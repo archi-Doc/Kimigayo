@@ -56,7 +56,7 @@ public sealed partial class MirOriginsTest
     // layer's target is invariant where `uniq` is admitted (H3: the only A5 row for a generic pair layer's invariant target, the verdict's
     // layer since R7-M66), and a case's well-formedness premise serves the case that requires it (H4, SPEC 15.6.5). Each I row is one
     // record per failing position and nothing else (SPEC 23.1.2), but where a check over a marked variable repeats the failed equality
-    // at another input (DECISIONS R7-M<m>): G3's failing row (`b outlives a` at p too), a dependent record (Q13; PLAN's class-4 row).
+    // at another input (DECISIONS R7-M617): G3's failing row (`b outlives a` at p too), a dependent record (Q13; PLAN's class-4 row).
     // The Unknown part's R7Inv, Phantom,
     // h0@move, ClauseBound, r7-subst, c2, c22 and j-pick rows hold the other cells.
     [Theory]

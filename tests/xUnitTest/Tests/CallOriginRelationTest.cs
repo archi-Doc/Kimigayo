@@ -951,7 +951,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 15.6.1, 15.6.4 step 3, 23.1.2 (R7-O1 b1; G1128 R1.3 (i), G147 rulings 22 and 23 with the Middle's word of 2026-11-21): the
     // fresh Origin's `==` is the record, at the second input, relating the input that fixed it. That input's well-formedness reads `o` at
-    // its fixed partners (DECISIONS R7-M<m>, amending BU-241) and repeats nothing: o's value bounds the input's own Origin as any bound does
+    // its fixed partners (DECISIONS R7-M617, amending BU-241) and repeats nothing: o's value bounds the input's own Origin as any bound does
     // (15.3.6; PLAN G3104).
     [Fact]
     public void AFreshEqualityRelatesTheInputThatFixedIt()
@@ -966,7 +966,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal(("relation", "p"), (related.Role, Text(source, related.Span)));
     }
 
-    // SPEC 15.3.6, 15.6.1, 23.1.2 (G1128 R1.3 (i); G147 rulings 22, 23, 26; DECISIONS Q13, BU-241 as R7-M<m> amends it): an Origin
+    // SPEC 15.3.6, 15.6.1, 23.1.2 (G1128 R1.3 (i); G147 rulings 22, 23, 26; DECISIONS Q13, BU-241 as R7-M617 amends it): an Origin
     // invariant at two inputs whose fixed partners are not proven equal gives the partners' `==`. The solve holds its representative,
     // runs its fixed point again over the other variables and publishes the failure (OriginInference.Marked); each clause and input
     // premise of the call that reads it reads its fixed partners in its place, never the stand-in, in either argument order. An input's
@@ -1385,7 +1385,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n    origin e outlives a\n")).Diagnostics);
     }
 
-    // SPEC 15.3.6, 15.6.4, 23.1.2 (PLAN G2094; DECISIONS Q13, BU-241 as R7-M<m> amends it): a is fixed to c and to d at invariant
+    // SPEC 15.3.6, 15.6.4, 23.1.2 (PLAN G2094; DECISIONS Q13, BU-241 as R7-M617 amends it): a is fixed to c and to d at invariant
     // inputs, so `d == c` fails, and `a outlives b` at `null` reads a, the failed equality's variable, at its fixed partners: at a pair
     // layer as at a plain one, the call reports x's outlives and the equality at their places and, at `null`, `c outlives b` and
     // `d outlives b`, which fail whatever the equality (independent, SPEC 23.1.2), since the premise walk keeps the pattern's Origins at a pair application
@@ -1408,7 +1408,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin c == a\n    origin a outlives b\n")).Diagnostics);
     }
 
-    // SPEC 10.1 step 5, 15.6.4, 23.1.2 (PLAN G2106; DECISIONS Q13, BU-241 as R7-M<m> amends it): v.a is fixed to c and to d at
+    // SPEC 10.1 step 5, 15.6.4, 23.1.2 (PLAN G2106; DECISIONS Q13, BU-241 as R7-M617 amends it): v.a is fixed to c and to d at
     // invariant inputs, so `c == d` fails at m2, and P's clause `v.a outlives v.b` at q reads v.a, the failed equality's variable, at
     // its fixed partners, since a clause premise states its ends in the callee pattern's terms, as a layer's does (WellFormedPremise's
     // contract). v.a's value c bounds v.b, so v.b is `c and q.b` (15.3.6; PLAN G3104): the call reports the equality and, at q,
