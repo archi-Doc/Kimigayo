@@ -93,8 +93,8 @@ internal sealed partial class MirOrigins
 
             var row = rows[r];
             var judge = new ChainJudge(this, row.Site, r);
-            var longer = Read(row.Longer, row.Site, known.Borrows);
-            var shorter = Read(row.Shorter, row.Site, known.Borrows);
+            var longer = this.CaseRead(row.Longer, row.Site, known.Borrows);
+            var shorter = this.CaseRead(row.Shorter, row.Site, known.Borrows);
             if (longer == shorter)
             {
                 continue; // the case reads one Origin at both ends, as a value's row to its own region
@@ -111,14 +111,14 @@ internal sealed partial class MirOrigins
         {
             var judge = new ChainJudge(this, this.refs[edge.Ref].Site, -1);
             var site = this.refs[edge.Ref].Site;
-            this.chains.Relate(ref judge, Read(edge.Tail, site, known.Borrows), Read(edge.Head, site, known.Borrows));
+            this.chains.Relate(ref judge, this.CaseRead(edge.Tail, site, known.Borrows), this.CaseRead(edge.Head, site, known.Borrows));
         }
 
         return this.MeetLaw(known.Borrows);
-
-        // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class.
-        int Read(int end, SourceRef site, BorrowPattern borrows) => this.slice.Atoms[end].ByValue ? types.ReadCase(this.key, end, borrows, site) : end;
     }
+
+    // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class.
+    private int CaseRead(int end, SourceRef site, BorrowPattern borrows) => this.slice.Atoms[end].ByValue ? types.ReadCase(this.key, end, borrows, site) : end;
 
     private void Related(int tail, int head, SourceRef site, int row)
     {

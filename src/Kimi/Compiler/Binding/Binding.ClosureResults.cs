@@ -37,6 +37,9 @@ public sealed partial class Binding
     // reader, which keeps X.
     private static readonly List<string> SolvedResultOrigins = [CallResultName];
 
+    // Whether `origin` is the fixed Origin of a literal's result that each call of the Closure solves (SolvedResultOrigins).
+    private static bool SolvedAtCalls(BoundOrigin origin) => FixedByResult(origin) && ((FunctionKoto)origin.Binder!).Origins.Count != 0;
+
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin, at every position, a Function
     // Type part's too, whose own per-call inputs stay (no source and no region of the body). A part's result depends on the part alone, so
     // each distinct part is rewritten once per call (rewrittenParts; DECISIONS BU-19, PLAN G309).
@@ -245,15 +248,13 @@ public sealed partial class Binding
         for (var i = 0; i < Math.Max(bound.Operands.Count, 1); i++)
         {
             var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[i] : bound;
-            if (!ReferenceEquals(operand, omitted) && this.ClassedIn(operand, omitted.Body) && (RoleOf(operand) != ProjectionRole.ClosureValue || Receives(operand, omitted.Body)))
+            if (!ReferenceEquals(operand, omitted) && this.ClassedIn(operand, omitted.Body) && (RoleOf(operand) != ProjectionRole.ClosureValue || RunsIn(operand, omitted.Body)))
             {
                 named = named is null ? operand : this.Meet(named, operand);
             }
         }
 
         return named;
-
-        static bool Receives(BoundOrigin receiver, ExecutableBody at) => at.IsBody && (DeclaredBy(receiver, at) || Receives(receiver, EvaluatingBody(at)));
     }
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
