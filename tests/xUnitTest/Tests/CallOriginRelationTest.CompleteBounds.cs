@@ -27,6 +27,9 @@ public partial class CallOriginRelationTest
 
     internal const string SomeWy = "    let g: Option<ref/i32 during t> = .Some(wy)\n    return 0\n";
 
+    private const string BoxedAtB = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pickc<s2/U>(p: Option<D{h}>, w: s2/U during a0, q: ref/i32 during b) -> ref/i32 during b\n    s2 is owner or ref\n    origin h.s outlives b\n    origin a0 outlives b\n    return q\n" +
+        "func f<s/T>(x: ref/i32, v: s/i32 during a, z: ref/i32) -> i32\n    s is owner or ref\n";
+
     // y stands in the qualifier that the initializer of t writes.
     private const string PicksBoxed = "pickc<s/i32>(Option<D{y}>.Some(D.init(x)), v@move, z)\n";
 
@@ -547,13 +550,9 @@ public partial class CallOriginRelationTest
     public void AValueThatACallFixesInAnInitializerNamesTheLocalsRegion(string form, string body)
     {
         const string Record = "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t";
-        foreach (var (given, records) in ((string, string)[])[("    origin x outlives z\n    origin a outlives z\n", ""), ("    origin x outlives z\n", Record), ("    origin a outlives z\n", Record)])
+        foreach (var (given, records) in ((string, string)[])[("    origin x outlives z\n    origin a outlives z\n", string.Empty), ("    origin x outlives z\n", Record), ("    origin a outlives z\n", Record)])
         {
-            CompilationTestHelper.AssertRecordsAtLines(
-                form,
-                "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pickc<s2/U>(p: Option<D{h}>, w: s2/U during a0, q: ref/i32 during b) -> ref/i32 during b\n    s2 is owner or ref\n    origin h.s outlives b\n    origin a0 outlives b\n    return q\n" +
-                    "func f<s/T>(x: ref/i32, v: s/i32 during a, z: ref/i32) -> i32\n    s is owner or ref\n" + given + body + Main,
-                records);
+            CompilationTestHelper.AssertRecordsAtLines(form, BoxedAtB + given + body + Main, records);
         }
     }
 }
