@@ -4929,7 +4929,7 @@ public sealed partial class Binding
             if (FollowedIn(value, body) && !this.FixedAtCall(value) && !ReferenceEquals(value, bound.Origin))
             {
                 var (cases, start) = (this.valueAtoms, this.valueAtoms.Count);
-                this.AloneCases(values, entry with { Condition = bound.Condition | condition, Absent = bound.Absent | entry.Absent }, cases);
+                this.AloneCases(values, entry with { Condition = bound.Condition | condition, Absent = bound.Absent | entry.Absent }, this.Region(region)!.Body, cases);
                 var end = cases.Count;
                 for (var i = start; i < end; i++)
                 {
@@ -4941,9 +4941,31 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.5, 8.15.2: the cases of `entry`, of the published row `values`, where the row's slot is that entry's Origin alone, appended to `into` as entries
-    // of it: its own less those of each other entry whose Origin the meet would add.
-    private void AloneCases(ReadOnlySpan<RegionEntry> values, RegionEntry entry, List<RegionEntry> into)
+    // SPEC 15.6.5, 8.15.2: the cases of `entry`, of the published row `values`, composed for `body`, where the row's slot is that entry's Origin alone, appended to
+    // `into` as entries of it: those where it is there, less those where another entry is there whose Origin the meet would add.
+    private void AloneCases(ReadOnlySpan<RegionEntry> values, RegionEntry entry, Koto? body, List<RegionEntry> into)
+    {
+        var start = into.Count;
+        foreach (var other in values)
+        {
+            if (!ReferenceEquals(this.Meet(entry.Origin, other.Origin), entry.Origin))
+            {
+                this.PresentCases(other, body, into);
+            }
+        }
+
+        var own = into.Count;
+        this.PresentCases(entry, body, into);
+        for (var i = start; i < own; i++)
+        {
+            LeaveCases(into, own, into[i], BorrowPattern.None);
+        }
+
+        into.RemoveRange(start, own - start);
+    }
+
+    // The cases where `entry`, of a list composed for `body`, is there (EntryIn's question, asked for every case at once), appended to `into` as entries of it.
+    private void PresentCases(RegionEntry entry, Koto? body, List<RegionEntry> into)
     {
         var start = into.Count;
         if (entry.StandsFrom(BorrowPattern.None))
@@ -4951,12 +4973,9 @@ public sealed partial class Binding
             into.Add(entry);
         }
 
-        foreach (var other in values)
+        foreach (var value in this.ValueRow(entry.Origin, body) is { Value: null } row ? row.Published : [])
         {
-            if (!ReferenceEquals(this.Meet(entry.Origin, other.Origin), entry.Origin))
-            {
-                LeaveCases(into, start, other, BorrowPattern.None);
-            }
+            LeaveCases(into, start, value, BorrowPattern.None);
         }
     }
 
