@@ -287,7 +287,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.1, 9.4.1: a candidate set's rows, rented before the set is measured. Each candidate's accessibility is decided once, into
-    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a built-in operation's helper, named by no use,
+    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a target that a form's rule fixes and no use names,
     // SPEC 9.4) is accessible without a judgment. Each accessible candidate's header is bound here, so the set is measured once, after
     // every header fact MeasureCandidates reads is published, also for a call bound before BindDeclarations' header loop reaches a
     // candidate. The caller returns the rows; `count` is how many it wrote, one per function candidate.
@@ -591,6 +591,13 @@ public sealed partial class Binding
             return (CallSelection.Selected, deferred); // SPEC 10.5.1 (ArgFlow ruling 171 C2): unranked; SolveSelected defers the call.
         }
 
+        if (evaluation.Target.Requirements is not null)
+        {
+            // SPEC 4.7.1 step 1: an index's key fits exactly one conformance of its Self, and several are an ambiguity; 10.4 ranks the
+            // candidates of a Name. A pinned requirement's candidates are the references that supply it, each a conformance.
+            return (CallSelection.Ambiguous, -1);
+        }
+
         var comparable = true;
         foreach (ref readonly var candidate in candidates)
         {
@@ -840,5 +847,9 @@ public sealed partial class Binding
         // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract
         // (a pinned call's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
         internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index];
+
+        // SPEC 8.6.1: the conformance a call of candidate `index` rests on, as its plan publishes it (CallPlan.Rests).
+        internal readonly (BoundType Self, BindingSymbol Contract)? RestsOf(int index)
+            => this.RequirementContractOf(index) is { } contract && this.Self is { } self ? (self, contract) : this.Target.Rests;
     }
 }
