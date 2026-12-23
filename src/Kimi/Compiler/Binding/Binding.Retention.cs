@@ -1738,7 +1738,7 @@ public sealed partial class Binding
             var pattern = BorrowPattern.None;
             do
             {
-                if (this.Table.At(origin, new(pattern)) is { } value && !ReferenceEquals(value, origin))
+                if (this.Table.At(origin, RegionCases.Exact(pattern, BorrowPattern.All)) is { } value && !ReferenceEquals(value, origin))
                 {
                     this.finiteWork.Add(this.ResolveReceiver(this.CompletedOrigin(value)));
                 }

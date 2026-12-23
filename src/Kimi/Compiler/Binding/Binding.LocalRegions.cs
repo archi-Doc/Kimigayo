@@ -989,10 +989,11 @@ public sealed partial class Binding
     internal bool VariesByCase(BoundOrigin region) => this.VariableOf(region) is var run && (!run.Binders.IsNone || run.Leaves || (run.Uppers && run.Lowers));
 
     // DEBUG (S-presence S-p1, R-2): whether `at`, a request's value of `origin` over `cases`, is the entry standing in every case of the set
-    // restricted to the row's exact bits, read by rule B; true for any other row and for no value.
+    // restricted to the row's exact bits, read by rule B; true for any other row, for no value, and for a call's region, whose request proves its one value by
+    // premises, not by identity (OneValueAbove).
     internal bool ExactReadHolds(BoundOrigin origin, RegionCases cases, BoundOrigin? at)
     {
-        if (at is null || this.Region(origin) is not { Exact: { IsNone: false } exact } row)
+        if (at is null || this.SourcesAreValue(origin) || this.Region(origin) is not { Exact: { IsNone: false } exact } row)
         {
             return true;
         }
@@ -2838,6 +2839,14 @@ public sealed partial class Binding
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);
+        if (this.SourcesAreValue(origin))
+        {
+            // R7-M256 (amended): a row of the call-fixed column, asked first as RegionValue does, published or not: what its value is the meet of, each entry in its
+            // own cases, completed, and `Opposite` what it outlives in each case from `borrows` on (EveryValue).
+            this.PublishedEntries(this.ValueSources(origin), into);
+            return (OriginVariance.Covariant, this.EveryValue(origin, new(borrows)) is { } every ? this.ResolveReceiver(this.CompletedOrigin(every)) : null);
+        }
+
         if (region is { Published.IsEmpty: false })
         {
             if (!region.Exact.IsNone)
@@ -2855,14 +2864,6 @@ public sealed partial class Binding
 
             this.PublishedEntries(this.ValueSources(origin), into);
             return (OriginVariance.Covariant, this.PublishedValue(origin, region, borrows) is null ? null : this.EveryCaseValue(origin, region));
-        }
-
-        if (this.SourcesAreValue(origin))
-        {
-            // R7-M256 (amended): a row of the call-fixed column reads its upper bounds, its call's: its sources, each under its Condition, and
-            // `Opposite` what it outlives in each case from `borrows` on (EveryValue).
-            into.AddRange(this.ValueSources(origin));
-            return (OriginVariance.Covariant, this.EveryValue(origin, new(borrows)));
         }
 
         if (!this.ReadsVarPath(origin, region))

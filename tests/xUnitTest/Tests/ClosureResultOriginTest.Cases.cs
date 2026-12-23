@@ -689,6 +689,20 @@ public partial class ClosureResultOriginTest
             $"    let g = f1@move()\n{(call.Length == 0 ? string.Empty : $"    let r = {call}\n")}    return t\npublic func main() => ()\n"));
     }
 
+    // SPEC 15.6.5 ("read as the value the call fixed"), 15.3.6 ("whose own candidate is read in turn"), 8.15.2: e's region has the value that its call fixed, c where s is a
+    // borrow and b's region in each case, and b's is d where t is one: a binder that no entry of e names. The Closure's result needs o, c and d to outlive z. Label: the author's.
+    [Fact]
+    public void AnEntryThatNamesAVarsRegionIsReadInItsCases()
+    {
+        CompilationTestHelper.AssertRecordsAtLines("var-entry", Program(string.Empty), "UnprovenOriginRelation_Kd: let g = func [e] () -> Option<ref/i32 during z> => e");
+        CompilationTestHelper.AssertRecordsAtLines("var-entry-v", Program("    origin d outlives z\n"), string.Empty);
+
+        static string Program(string stated) => "func mk<s2/U>(v: s2/U during a, x: Option<ref/i32 during a>) -> Option<ref/i32 during a>\n    s2 is owner or ref\n    return .None\n" +
+            "func f<s/T, t/U>(v: s/i32 during c, u: t/i32 during d, x: ref/i32 during o, w: ref/i32 during z) -> Option<ref/i32 during z>\n    s is owner or ref\n    t is owner or ref\n" +
+            $"    origin o outlives z\n    origin c outlives z\n{stated}    var b = mk<t/i32>(u@move, .Some(x))\n    let e = mk<s/i32>(v@move, b)\n" +
+            "    let g = func [e] () -> Option<ref/i32 during z> => e\n    return g()\npublic func main() => ()\n";
+    }
+
     // As above, the `let` region u.s itself at the input: the same one rule.
     [Fact]
     public void APublishedInputOverALetRegionReadsTheSourcesThatEachOfItsCasesHas()
