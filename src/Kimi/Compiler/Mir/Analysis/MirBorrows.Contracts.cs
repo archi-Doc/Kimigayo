@@ -26,7 +26,7 @@ internal sealed partial class MirBorrows
     private readonly List<(short From, short To)> unseenPairs = []; // What this body lets the callables of one graph relate that no one sees.
     private readonly List<short> meeting = []; // The nodes of one group, or of one graph, each once.
     private readonly List<FlowTie> ties = [];
-    private readonly List<PositionPair> standPairs = []; // AddStands'.
+    private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
     private readonly List<(short Member, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body.
     private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
     private bool formedRead;
@@ -146,7 +146,7 @@ internal sealed partial class MirBorrows
             this.AddTies(row, call, rows, starts);
         }
 
-        this.AddRetained(call, contract.Origins.Length, first, starts);
+        this.AddRetained(contract, call, first, starts);
         return this.EndGraph(row.State);
     }
 
@@ -415,25 +415,69 @@ internal sealed partial class MirBorrows
     }
 
     // An operand that an intrinsic's result retains beside its declaration (MirDescriptors.Retained): each of its places is a node of its own, which
-    // leads to the whole result.
-    private void AddRetained(in MirTerminator call, int next, int first, int startsAt)
+    // leads where MirContracts.Retained puts it in the result, and on from there; to every place where the two elements are not one form (AddStands).
+    private void AddRetained(ContractFlow contract, in MirTerminator call, int first, int startsAt)
     {
         if (call.Callee.Kind != MirCalleeKind.Intrinsic || MirDescriptors.Of((IntrinsicId)call.Callee.Arg).Retained is not (>= 0 and var retained))
         {
             return;
         }
 
-        var nodes = CollectionsMarshal.AsSpan(this.graphNodes)[first..];
         var starts = CollectionsMarshal.AsSpan(this.graphStarts)[startsAt..];
-        for (var p = starts[retained]; p < starts[retained + 1]; p++)
+        var nodes = CollectionsMarshal.AsSpan(this.graphNodes)[first..];
+        var given = nodes[starts[retained]..starts[retained + 1]];
+        var taken = nodes[starts[^2]..];
+        if (given.IsEmpty || taken.IsEmpty || cases.KnownTypeOf(this.body.Operands[call.Start + retained]) is not { } held)
         {
-            nodes[p] = (short)next++;
-            foreach (var to in nodes[starts[^2]..])
+            return;
+        }
+
+        for (var p = 0; p < given.Length; p++)
+        {
+            given[p] = (short)(contract.Origins.Length + p);
+        }
+
+        var slice = contract.Type(ContractFlow.Result);
+        var sequence = MirContracts.Retained(held);
+        var closed = this.graphEdges.Count;
+        this.Lead(given[0], taken[0], closed);
+        this.standPairs.Clear();
+        if (types.PairPositions(sequence.Components[0], slice.Components[0], behind: false, this.standPairs))
+        {
+            var elements = types.ComponentPositions(sequence, 0);
+            var behind = ReferenceEquals(sequence, held) ? types.OwnPositions(held) : types.ComponentPositions(held, 0);
+            var slots = types.ComponentPositions(slice, 0);
+            foreach (var (one, other) in this.standPairs)
             {
-                if (to >= 0)
-                {
-                    this.graphEdges.Add((nodes[p], to));
-                }
+                this.Lead(given[behind.Of(elements.Of(one)[0])[0]], taken[slots.Of(other)[0]], closed);
+            }
+
+            return;
+        }
+
+        foreach (var one in given)
+        {
+            foreach (var other in taken)
+            {
+                this.Lead(one, other, closed);
+            }
+        }
+    }
+
+    // Adds an edge to a node, and to each one that the graph's edges below `closed` lead to from there, each once.
+    private void Lead(short from, short to, int closed)
+    {
+        if (to < 0 || this.graphEdges.IndexOf((from, to), closed) >= 0)
+        {
+            return;
+        }
+
+        this.graphEdges.Add((from, to));
+        for (var i = this.graphEnds[^1].Edges; i < closed; i++)
+        {
+            if (this.graphEdges[i].From == to)
+            {
+                this.Lead(from, this.graphEdges[i].To, closed);
             }
         }
     }
