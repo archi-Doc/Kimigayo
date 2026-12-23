@@ -959,6 +959,14 @@ public sealed partial class Binding
                 continue; // A case limit of an opened variable: the call's fit row there, which A5 judges per case (DECISIONS BU-104).
             }
 
+            // Outside a comparison only the attempt with the result's premises comes here (SolveCallOriginInference; SPEC 15.6.4 step 3, "where a solution does"), and it judges the relations
+            // whose two ends have a value that gives something. One with an end that has none (an Origin of the call left open, a region without a candidate; 15.3.6) is a chain, which A5
+            // alone judges by the call's row: it says nothing of the premises, so they are not dropped for it.
+            if (!InComparison(inference.Comparison) && (longer is null || shorter is null || this.Giving(longer, this.formingBody, null) is null || this.Giving(shorter, this.formingBody, null) is null))
+            {
+                continue;
+            }
+
             // In a comparison the solve judges no bound, only that it is solved: each bound is a member position, a clause or a
             // well-formedness premise that the comparison's owning check judges after the solve, once (ContractFits,
             // CompareCallableContracts). Outside a comparison (a call) the solve's check is the judge.
