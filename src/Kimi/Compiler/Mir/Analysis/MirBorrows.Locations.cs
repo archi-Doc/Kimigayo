@@ -49,7 +49,17 @@ internal sealed partial class MirBorrows
             }
 
             var count = this.placeSteps.Walk(access.Place, access.Reborrow, ref this.accessSteps);
-            if (this.Conflict(this.Key(access.Place.Root), this.accessSteps.AsSpan(0, count), access.Kind, access.Taking, -1, this.Carrier(state, access, count)) is var c and not None)
+            var key = this.Key(access.Place.Root);
+            var steps = this.accessSteps.AsSpan(0, count);
+
+            // What a shared reference carries only takes candidates out of the scan (CarrierRead), so it is asked where the scan without it names one.
+            var c = this.Conflict(key, steps, access.Kind, access.Taking, -1, 0);
+            if (c != None && this.Carrier(state, access, count) is not 0 and var carried)
+            {
+                c = this.Conflict(key, steps, access.Kind, access.Taking, -1, carried);
+            }
+
+            if (c != None)
             {
                 this.Report(this.Code(this.candidates[c], access.Kind, DiagnosticCode.ComparisonLoanConflict_Kd), c, access.Taking, at, -1, null);
             }
