@@ -1425,17 +1425,21 @@ public class ConformanceConditionTest
             records,
             null);
 
-    // SPEC 8.6.1 (`joint3/review-diff/p/chain-*`): what one conformance publishes for is read once for each set of inputs (PublishedTypes): the binding of each
-    // Type names the next one's in two signatures, so a walk for each signature would double at every level.
-    [Fact]
-    public void ANestedResultIsReadOnceForEachSetOfInputs()
+    // SPEC 8.6.1 (`joint3/review-diff/p/chain-*`, `joint3/review-diff/r2/p/c{d,e}-*`): what one conformance publishes for is read for the fewest inputs around it alone
+    // (PublishedTypes): the binding of each Type names the next one's in two signatures, so a walk for each signature, or for each set of the inputs above it, would
+    // double at every level.
+    [Theory]
+    [InlineData("()", "(i32)")]
+    [InlineData("()", "(Rn during a)")]
+    [InlineData("(Rn during a)", "()")]
+    public void ANestedResultIsReadForTheFewestInputs(string first, string second)
     {
         long[] work = [.. new[] { 4, 8, 16 }.Select(Work)];
         Assert.True(work[0] > 0 && work[1] <= 4 * work[0] && work[2] <= 4 * work[1], string.Join(' ', work));
 
-        static long Work(int n)
+        long Work(int n)
         {
-            var types = string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct R{i} {{a}}\n    Self is Kk\n    associate Kk.X is {(i == n ? "ref/i32 during a" : $"(() -> (R{i + 1} during a).(Kk).X, (i32) -> (R{i + 1} during a).(Kk).X)")}\n    public let r: ref/i32 during a\n"));
+            var types = string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct R{i} {{a}}\n    Self is Kk\n    associate Kk.X is {(i == n ? "ref/i32 during a" : $"({first} -> (R{i + 1} during a).(Kk).X, {second} -> (R{i + 1} during a).(Kk).X)".Replace("Rn", $"R{i}", System.StringComparison.Ordinal))}\n    public let r: ref/i32 during a\n"));
             var c = CompilationTestHelper.ParseSuccess($"contract Kk\n    associate X\n{types}");
             c.Binding.OriginProofMetrics = new();
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));

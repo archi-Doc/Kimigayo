@@ -55,9 +55,12 @@ public sealed partial class Binding
     // which the inputs may give by their evidence.
     private readonly List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> evidenceParts = new();
 
-    // What a conformance publishes for of the Type being read, and what the walk of it met (PublishedTypes).
+    // What a conformance publishes for of the Type being read, what the walk of it has yet to read, and what it read: for each part its last inputs, each with
+    // the place before it of those read earlier, counted from 1 (PublishedTypes).
     private readonly List<(BoundType Type, BoundType? Inputs)> publishedTypes = new();
-    private readonly HashSet<(BoundType Type, BoundType? Inputs, bool Result)> publishedParts = [];
+    private readonly Dictionary<(BoundType Type, bool Result), int> publishedParts = [];
+    private readonly List<(BoundType? Inputs, int Earlier)> publishedInputs = new();
+    private readonly PriorityQueue<(BoundType Type, BoundType? Inputs, bool Result), (int Inputs, int Order)> openParts = new();
 
     // The parts of the Type being read whose formation may use a conformance (EvidencedParts).
     private readonly List<BoundType> evidencedParts = new();
@@ -172,23 +175,49 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 15.3.4: what a conformance publishes for of `type`, which stands in the nested signatures whose inputs `around` holds: the Type and the
     // result of each nested signature in it, at any depth, which counts like any other part, since no user of the conformance sees where it is written.
-    // What the inputs of the signatures around a result give is their own premise, so no condition of the conformance; so each is read once for each set of
-    // those inputs, and no order of the parts decides. The one walk for a Type's relations (PublishConformanceConditions) and evidence (AddEvidenceParts).
+    // What the inputs of the signatures around a result give is their own premise, so no condition of the conformance; so each is read for those inputs, the
+    // fewest first, and not again for more, which only give more, and no order of the parts decides. The one walk for a Type's relations
+    // (PublishConformanceConditions) and evidence (AddEvidenceParts).
     private List<(BoundType Type, BoundType? Inputs)> PublishedTypes(BoundType type, BoundType? around)
     {
         this.publishedTypes.Clear();
         this.publishedParts.Clear();
-        this.publishedTypes.Add((type, around));
-        for (var i = 0; i < this.publishedTypes.Count; i++)
+        this.publishedInputs.Clear();
+        var order = 0;
+        Open(type, around, true);
+        while (this.openParts.TryDequeue(out var open, out _))
         {
-            Read(this.publishedTypes[i].Type, this.publishedTypes[i].Inputs);
+            if (open.Result && open.Type.StoresOrigin && First(open.Type, open.Inputs, true))
+            {
+                this.publishedTypes.Add((open.Type, open.Inputs));
+            }
+
+            Read(open.Type, open.Inputs);
         }
 
         return this.publishedTypes;
 
+        void Open(BoundType part, BoundType? inputs, bool result) => this.openParts.Enqueue((part, inputs, result), (inputs?.Components[0].Components.Count ?? 0, order++));
+
+        bool First(BoundType part, BoundType? inputs, bool result)
+        {
+            ref var last = ref CollectionsMarshal.GetValueRefOrAddDefault(this.publishedParts, (part, result), out _);
+            for (var i = last; i != 0; i = this.publishedInputs[i - 1].Earlier)
+            {
+                if (this.publishedInputs[i - 1].Inputs is not { } fewer || (inputs is not null && !fewer.Components[0].Components.Except(inputs.Components[0].Components).Any()))
+                {
+                    return false;
+                }
+            }
+
+            this.publishedInputs.Add((inputs, last));
+            last = this.publishedInputs.Count;
+            return true;
+        }
+
         void Read(BoundType part, BoundType? inputs)
         {
-            if (!part.StoresOrigin || !this.publishedParts.Add((part, inputs, false)))
+            if (!part.StoresOrigin || !First(part, inputs, false))
             {
                 return;
             }
@@ -205,11 +234,8 @@ public sealed partial class Binding
 
             var (parameters, result) = (part.Components[0], part.Components[1]);
             var inner = parameters.StoresOrigin ? this.WithInputs(parameters, inputs) : inputs;
-            Read(parameters, inner);
-            if (result.StoresOrigin && this.publishedParts.Add((result, inner, true)))
-            {
-                this.publishedTypes.Add((result, inner));
-            }
+            Open(parameters, inner, false);
+            Open(result, inner, true);
         }
     }
 
