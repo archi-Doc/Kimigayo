@@ -124,7 +124,7 @@ public sealed partial class MirBorrowsTest
 
     private const string OriginalOf = "(y: s/T, k: Option<ref/i32 during r>) -> Box => $abort(\"no\")";
 
-    // A named function's header over its own original `x: s/T` (SPEC 15.4.3 rules 1 and 3; the rows h, h_n).
+    // A named function's header over its own original `x: s/T` (SPEC 15.4.3 rules 2 and 4; the rows h, h_n).
     private const string NamedH = Main + "func h<s/T>(x: s/T) -> Box\n    s is owner or ref\n";
 
     // A view D over one Origin and use's Array n, whose element x borrows; a maker mk over x whose `let` region y.s has no candidate (the
@@ -1002,7 +1002,7 @@ public sealed partial class MirBorrowsTest
     public void ACarriedVarRegionsCandidateIsReadOnceItsBodyIsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 15.4.3 rule 3, 15.6.5, 7.7.2 (R7-O2 O2-H; the owner's O-443 (a), O-487 (a)): a Closure's header reads an enclosing body's region
+    // SPEC 15.4.3 rule 4, 15.6.5, 7.7.2 (R7-O2 O2-H; the owner's O-443 (a), O-487 (a)): a Closure's header reads an enclosing body's region
     // as its value exactly when the Closure carries it, as its body does. A written list's entries name their regions before any binding
     // of the header (Binding.ClosureHeaderScope): at the commitment (ann1l, lc6v with a later `let`; hx1v through `[r@ref]`), the header
     // probe (h6v) and the call-signature evidence (hxg1v); and while a body is bound a region is carried in turn through the enclosing
@@ -1039,7 +1039,7 @@ public sealed partial class MirBorrowsTest
     public void AClosuresHeaderOverARegionItDoesNotCarryIsAFixedOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): a header result's default needs its inputs provably Owned; where that proof reads
+    // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): a header result's default needs its inputs provably Owned; where that proof reads
     // a fact complete only once the body is bound, the default is judged under Finality, the slot naming its own atom until then. An
     // omitted list's own capture of r (h3v; with an erasure of c, f6v; over a `var` r, f4v), a `var` r's candidate `static` (ann1v; a body
     // returning r, f2v; forwarded by an enclosing omitted list, h5vv) and a body-local annotation's Function Type over a `var` r (fty1v)
@@ -1154,7 +1154,7 @@ public sealed partial class MirBorrowsTest
     // `x@move` gives r no bound (q's slot exists only when s is ref), so r = `static` and c's body returning q needs `q outlives static`,
     // Unknown; accepted before (the oracle read `RegionValue(r)`, the meet of every case's bounds, as r's value in the owner case). Its V
     // twins: c returning the captured r into `during q` (t4d_wr: r is `static` or q) and r bounded by q in every case (t4d_wv: R1's merge
-    // keeps q's Condition-0 entry). Guards, rule 3 of c's header (15.4.3) unchanged here: t4d (V) and t4d_b (V, the fit's `b outlives r`
+    // keeps q's Condition-0 entry). Guards, rule 4 of c's header (15.4.3) unchanged here: t4d (V) and t4d_b (V, the fit's `b outlives r`
     // in the ref case alone) keep MissingOriginBinding_Kd at c's `Box` until R3, and t4d_i (I: r = n's Loan in the owner case) keeps it.
     // s2_na_i (V; (s2) m-ruling item 44 (a)): P's `{r}` is a declared Origin slot in every case (15.3.2); in the owner case it is
     // Phantom, which keeps its dependency (8.1.2, 15.3.5), so h's declaration fit gives `h1.r outlives x.r` in every case (15.6.1): x.r's

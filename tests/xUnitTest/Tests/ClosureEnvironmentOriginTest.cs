@@ -877,7 +877,7 @@ public class ClosureEnvironmentOriginTest
     // that needs it `during r` (rv2_relay_inv) and one returning its own input as `during r` of a top-level `var` r (rv8_var_bound: no
     // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. Their
     // valid twins (rf_ok, acc_ok, pi_ok3, T2b_group, T3) read r at MIR sites, where a broken contract throws since Z9 c2; pi3 is
-    // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 1). A
+    // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 2). A
     // Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4) and an independent error beside it is its own
     // record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default template's edge (SPEC 7.2.3; F's O3-21
     // (4)): g, declared in a capture-free Closure literal that is f's default for `action`, has the Closure as its declaring body, whose

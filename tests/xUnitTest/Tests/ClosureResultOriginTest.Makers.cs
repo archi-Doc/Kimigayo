@@ -380,7 +380,7 @@ public partial class ClosureResultOriginTest
         static IReadOnlyList<BoundOrigin> Atoms(BoundOrigin origin) => origin.Operands.Count == 0 ? [origin] : origin.Operands;
     }
 
-    // The returned Closure at a Callable proof or an erasure (problem-draft §4.4; SPEC 8.10, 10.7, 15.4.3 rule 2, 7.7.4): its result keeps
+    // The returned Closure at a Callable proof or an erasure (problem-draft §4.4; SPEC 8.10, 10.7, 15.4.3 rule 3, 7.7.4): its result keeps
     // its own input or no Origin (valid); a result over the maker's ρ or input is Unknown (...AtACallableProof below). An erasure needs an Owned
     // environment, so a result borrowing the local maker's capture leaves the lone `apply` not applicable (q10; SPEC 10.1, 15.6.5).
     [Theory]
@@ -404,7 +404,7 @@ public partial class ClosureResultOriginTest
     public void AReturnedClosureKeepsItsImagesAtACallableProofOrAnErasure(string form, string source, string mir, string? published)
         => AssertSides(form, source, mir, published);
 
-    // SPEC 15.4.3 rule 2, 15.6.1, 10.7: `Callable<() -> ref/i32>` has no borrowed input, so its omitted result Origin is `static`, and a
+    // SPEC 15.4.3 rule 3, 15.6.1, 10.7: `Callable<() -> ref/i32>` has no borrowed input, so its omitted result Origin is `static`, and a
     // result over the maker's ρ (q2, q6) or input (q3, q9) would have to outlive it. The Origin part of that Callable compatibility is
     // judged from premises alone, so it is Proven or Unknown (SPEC 15.6.1), and Unknown is a Constraint failure inside a Callable
     // Constraint: UnprovenConstraint_Kd at the argument, dev's verdict. Counted rows since the owner's answer to PLAN G326 (2026-10-31,

@@ -258,7 +258,7 @@ public enum OriginDischarge : byte
     /// instantiated input's well-formedness (SPEC 8.1.2, 15.6.4 step 3).</summary>
     CallBorrows,
 
-    /// <summary>A result slot's default (SPEC 15.4.3 rule 3) whose inputs' Owned its last resolution deferred while a body was bound: an
+    /// <summary>A result slot's default (SPEC 15.4.3 rule 4) whose inputs' Owned its last resolution deferred while a body was bound: an
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
 

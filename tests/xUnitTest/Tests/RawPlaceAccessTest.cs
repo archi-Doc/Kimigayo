@@ -384,7 +384,7 @@ public class RawPlaceAccessTest
     // shared borrow, also read at `static`, and with an exclusive one where the binder admits borrows alone; a pair layer's borrow at a named
     // Origin; the Origin a pair layer stores, which outlives the layer's where the binder is a borrow while that one is `static` where it is
     // none, under one binder and two, also where the second admits borrows alone or stands beside a borrowed input of every case, whose Origin
-    // the omitted result then has (SPEC 15.4.3 rule 1); a call beside an Array of `static` references, which can
+    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of `static` references, which can
     // hold no such borrow and so keeps none (MirOrigins.Outlives; AnArrayThatCanHoldAnExclusiveRawBorrowKeepsIt is its twin). A value holding
     // the borrow is not `Owned`, so an overload that erases it is inapplicable and the other is taken, as for a local's borrow (SPEC 15.6.1's
     // Constraints over Origins take part in applicability, 7.7.4, 10.1).
