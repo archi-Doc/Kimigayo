@@ -14,18 +14,21 @@
 //   of a called Closure whose literal this body has, a captured binding's position at an Origin of this body, which is asked only with those the
 //   call's arguments and result have there (CalleeEnd.Held): the flow into the literal relates two captured bindings.
 //   One gap is known, until plan-r9 9.1b: the row that Binding leaves out in a local's initializer (TyCtxt.LacksCaseRow, asked in Require alone).
-//   A position that the view's case does not have (MirCases.Has) is none. Two ends with lists of different lengths are a broken contract too, of
-//   MirFlows or Positions. Never Outlives, which asks what could hold.
+//   A position that the view's case does not have (MirCases.Has) is none. Two ends that are not one form, and a position of either that is with none of
+//   the other, are a broken contract too, of MirFlows or Positions; a Type past the position limit is not asked. Never Outlives, which asks what could hold.
 
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler.Mir;
 
 internal sealed partial class MirOrigins
 {
     private readonly MirFlows flows = new(types, cases);
-    private readonly List<CalleeEnd> calleeEnds = []; // A call's positions at the callee's own Origins.
+    private readonly HashSet<CalleeEnd> calleeEnds = []; // A call's ends that others may join: at the callee's own Origins, and all of a value callee's.
+    private readonly List<PositionPair> pairs = []; // A flow's (MirFlows.Pairs).
+    private readonly HashSet<(bool Given, int Position)> paired = []; // The positions in one of them.
     private readonly List<int> descended = []; // Related's Fixed nodes at or below the longer end, and at or above the shorter one.
     private readonly List<int> ascended = [];
     private readonly List<int> met = []; // The meets that the last walk down met below its start.
@@ -73,13 +76,6 @@ internal sealed partial class MirOrigins
         return named;
     }
 
-    // The positions a borrow's reference has behind its own layer, each with its variance in the whole reference.
-    private static ReadOnlySpan<OriginPlace> Behind(TyCtxt types, BoundType reference)
-    {
-        var map = types.ComponentPositions(reference, 0);
-        return map.Count == 0 ? [] : types.Positions(reference).Slice(map.Of(0)[0], map.Count);
-    }
-
     // One view of class `c`, with its own positions and forms: a class joins the views that have the same edges, whatever a case of them lacks.
     private void Covered(int c, int view)
     {
@@ -116,35 +112,31 @@ internal sealed partial class MirOrigins
                 continue;
             }
 
-            var given = types.Positions(from);
-            var taken = flow.Kind == MirFlowKind.Borrow ? Behind(types, to) : types.Positions(to);
-
-            // An upcast's payload is read at the base its target names (MirFlow.Base).
-            var own = flow.Base == 0 ? given.Length : given.Length - types.Positions(from.Components[0]).Length;
-            var bases = flow.Base == 0 ? default : this.flows.PartPositions(from.Components[0], MirProjectionKind.Base, flow.Base, to.Components[0]);
-            if (own + bases.Count != taken.Length)
+            if (types.PastPositionLimit(from) || types.PastPositionLimit(to))
             {
-                throw this.Broken(at, $"`{from}` gives {own + bases.Count} positions and `{to}` takes {taken.Length}");
-            }
-
-            if (calls)
-            {
-                var held = !ran && flow.Operand < 0; // The callee itself, whose captured bindings its definition states.
-                for (var i = 0; i < taken.Length; i++)
-                {
-                    if (cases.Has(taken[i]) && given[i].Origin is { } value && taken[i].Origin is { } place)
-                    {
-                        this.AtCallee(at, callee, ran ? new(value, place, Reversed(taken[i].Variance), held) : new(place, value, taken[i].Variance, held));
-                    }
-                }
-
                 continue;
             }
 
-            for (var i = 0; i < taken.Length; i++)
+            var given = types.Positions(from);
+            var taken = types.Positions(to);
+            this.Paired(at, flow, given, taken);
+            var held = !ran && flow.Operand < 0; // The callee itself, whose captured bindings its definition states.
+            for (int i = 0, run = 1; i < this.pairs.Count; i += run, run = 1)
             {
-                var run = i < own ? new ReadOnlySpan<int>(in i) : bases.Of(i - own);
-                this.Flows(at, given[(i < own ? 0 : own)..], run, taken[i]);
+                var pair = this.pairs[i];
+                while (flow.Base != 0 && i + run < this.pairs.Count && this.pairs[i + run].Taken == pair.Taken)
+                {
+                    run++;
+                }
+
+                if (!calls)
+                {
+                    this.Flows(at, given, CollectionsMarshal.AsSpan(this.pairs).Slice(i, run), taken[pair.Taken]);
+                }
+                else if (cases.Has(taken[pair.Taken]) && given[pair.Given].Origin is { } value && taken[pair.Taken].Origin is { } place)
+                {
+                    this.AtCallee(at, callee, ran ? new(value, place, Reversed(taken[pair.Taken].Variance), held) : new(place, value, taken[pair.Taken].Variance, held));
+                }
             }
         }
 
@@ -166,20 +158,48 @@ internal sealed partial class MirOrigins
         => call.Callee.Symbol ?? (call.Callee.Kind == MirCalleeKind.Value &&
             Binding.CallableCore(cases.KnownTypeOf(call.Operand)) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item } ? item : null);
 
+    // A flow's pairs, in `pairs`: each position of either end is in one, but a reference's own layer's, which the borrow forms, and an upcast value's that
+    // its base does not have, which the target does not hold.
+    private void Paired(in FlowSite at, in MirFlow flow, ReadOnlySpan<OriginPlace> given, ReadOnlySpan<OriginPlace> taken)
+    {
+        this.paired.Clear();
+        var whole = this.flows.Pairs(flow, this.pairs);
+        foreach (var pair in this.pairs)
+        {
+            this.paired.Add((true, pair.Given));
+            this.paired.Add((false, pair.Taken));
+        }
+
+        for (var i = 0; whole && flow.Base == 0 && i < given.Length; i++)
+        {
+            whole = this.paired.Contains((true, i));
+        }
+
+        for (var i = flow.Kind == MirFlowKind.Borrow ? 1 : 0; whole && i < taken.Length; i++)
+        {
+            whole = this.paired.Contains((false, i));
+        }
+
+        if (!whole)
+        {
+            throw this.Broken(at, $"`{flow.From}` gives {given.Length} positions and `{flow.To}` takes {taken.Length}, not each at a place of both");
+        }
+    }
+
     // One position of a place, and the value's positions it stands for, the operands of a meet where they are several: as the longer end all of
     // them, as the shorter end one. A hidden operand is not asked: as the shorter end it may be the one.
-    private void Flows(in FlowSite at, ReadOnlySpan<OriginPlace> given, ReadOnlySpan<int> run, in OriginPlace taken)
+    private void Flows(in FlowSite at, ReadOnlySpan<OriginPlace> given, ReadOnlySpan<PositionPair> run, in OriginPlace taken)
     {
         if (taken.Origin is not { } place || !cases.Has(taken))
         {
             return;
         }
 
-        var held = run.IsEmpty;
+        var held = false;
         BoundOrigin? shown = null;
-        foreach (var i in run)
+        foreach (var pair in run)
         {
-            if (Given(given, i) is not { } value)
+            if ((pair.Given == PositionMap.Static ? BoundOrigin.Static : given[pair.Given].Origin) is not { } value)
             {
                 held = true;
                 continue;
@@ -198,8 +218,6 @@ internal sealed partial class MirOrigins
         {
             this.Require(at, place, shown!);
         }
-
-        static BoundOrigin? Given(ReadOnlySpan<OriginPlace> given, int i) => i == PositionMap.Static ? BoundOrigin.Static : given[i].Origin;
     }
 
     // A position at `node`, an Origin of a callee's signature: the Origin at the call gives the node a bound (an input's covariant position:
@@ -209,8 +227,12 @@ internal sealed partial class MirOrigins
     // captured binding has it. A meet that is taken from is every operand.
     private void AtCallee(in FlowSite at, BindingSymbol? callee, in CalleeEnd end)
     {
-        this.calleeEnds.Add(end);
         var own = types.IsCalleeOrigin(end.Node, callee, this.key);
+        if ((own || callee is null) && !this.calleeEnds.Add(end))
+        {
+            return;
+        }
+
         if (end.Gives && !end.Held && !own)
         {
             this.Require(at, end.Origin, end.Node);

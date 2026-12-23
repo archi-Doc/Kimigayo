@@ -4,11 +4,12 @@
 // MIR's closed forms, and the one producer of the Type an aggregate's component and a call's parameter and result have.
 // Input: a validated body (no HasFinding) in the view MirCases has selected; Positions and part maps (TyCtxt).
 // Output: At, the location's flows in evaluation order, in storage reused by the next call; Shape and Component, an aggregate's operands' Types;
-// Signature, a callee's; PartPositions, a projection step's map of positions.
+// Signature, a callee's; PartPositions, a projection step's map of positions; Pairs, which positions of a flow's two ends stand at one place.
 // Invariants: every form has its row, a form without one an InternalInvariant; both ends of a flow, as the body's premises make them
-// (MirTypes.Premised), have one Type modulo Origins, a borrow's the referent, so one list of positions, but where the value is Never, which
-// arrives nowhere. MirValidator proves that but for the inputs of a Closure's, a function item's and an intrinsic's call (their arity alone) and
-// an upcast's base (BaseDepth does); MirOrigins' Debug check asks it of every flow. A warm body allocates nothing.
+// (MirTypes.Premised), have one Type modulo Origins, a borrow's the referent, so each position of either is at a place with one of the other
+// (Binding.Positions.cs), but where the value is Never, which arrives nowhere. MirValidator proves that but for the inputs of a Closure's, a
+// function item's and an intrinsic's call (their arity alone) and an upcast's base (BaseDepth does); MirOrigins' Debug check asks it of every flow.
+// A warm body allocates nothing.
 // Must not: judge a relation, compare Origins as atoms (`let c = b` keeps two names in MIR's Types), read a Loan or liveness, or report.
 // Staged (PLAN G3008): the Loans' move by position, the Loan stratum's, is the reader of a flow's Target, of the kind Drop and of an exclusive
 // position (OriginPlace.Exclusive); it removes the second list of the values an rvalue has, MirBorrows.Values.cs' ValueOperands and Keeps.
@@ -162,6 +163,19 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
         };
         return map.Count == types.Positions(part).Length ? map
             : throw new InvalidOperationException($"The {step} step {arg} of `{type}` maps {map.Count} positions, and `{part}` has {types.Positions(part).Length} (InternalInvariant).");
+    }
+
+    /// <summary>Gets which positions of a value flow's or a Borrow's two ends stand at one place, of a Borrow those behind the reference's own layer; a
+    /// position of either may be with several of the other, and a Loan at one of the value's comes to each. An upcast's value keeps the positions
+    /// that its base does not have, and a position of the base that is a meet of the value's comes with each of them, one after the other.</summary>
+    /// <param name="flow">The flow, whose two Types are within the limit (<see cref="TyCtxt.PastPositionLimit"/>).</param>
+    /// <param name="pairs">Takes the pairs.</param>
+    /// <returns>Whether the two ends are one Type modulo Origins; if not, not every pair is there.</returns>
+    internal bool Pairs(in MirFlow flow, List<PositionPair> pairs)
+    {
+        pairs.Clear();
+        return flow.Base == 0 ? types.PairPositions(flow.From!, flow.To!, flow.Kind == MirFlowKind.Borrow, pairs)
+            : types.PairUpcast(flow.From!, flow.To!, this.PartPositions(flow.From!.Components[0], MirProjectionKind.Base, flow.Base, flow.To!.Components[0]), pairs);
     }
 
     /// <summary>Gets the flows of a location in evaluation order, empty for none; valid until the next call. The location is one that the view

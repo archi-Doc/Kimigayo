@@ -747,6 +747,49 @@ public partial class TypeDagScalingTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 15.6.4 (PLAN G3008): the positions of the DAGs above: each place holds the one Origin, or the one abstract part, so a list has one entry (a
+    // reference its layer's too), where one per path would be 2^26 or more; also the relation of a flow whose two ends list the parts apart.
+    [Theory]
+    [InlineData("use", 26)]
+    [InlineData("capture", 26)]
+    [InlineData("genericLets", 26)]
+    [InlineData("originLets", 28)]
+    public void ASharedPartsPlacesAreOnePosition(string shape, int size)
+    {
+        var c = MirBuildTest.Compile(shape is "use" or "capture" ? LetDagUse(shape, size) : Source(shape, size));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var lists = c.BuildMir().Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()).Select(x => c.Types.Positions(x.Type).Length).ToArray();
+        Assert.InRange(lists.Max(), 1, 2);
+        Assert.True(lists.Count(static x => x > 0) > size, $"{lists.Length}");
+    }
+
+    // Below an exclusive layer too, where the one position says that it stands at more than one place. Layers that state no Origin are the only ones
+    // apart at each place: past the limit there is no list, which is not an empty one.
+    [Fact]
+    public void ASharedPartBelowAnExclusiveLayerIsOnePosition()
+    {
+        var c = MirBuildTest.Compile("func f(p: ref/i32 during a) -> i32 => 0\npublic func main() => ()\n");
+        var given = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f").Locals[1].Type!;
+        var held = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [Dag(given, 26)], origin: given.Origin);
+        Assert.Equal([(false, false), (true, true)], c.Types.Positions(held).ToArray().Select(static x => (x.Exclusive, x.Many)));
+
+        var unstated = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [BoundType.I32]);
+        Assert.Equal(1 << 16, c.Types.Positions(Dag(unstated, 16)).Length);
+        Assert.False(c.Types.PastPositionLimit(Dag(unstated, 16)));
+        Assert.True(c.Types.PastPositionLimit(Dag(unstated, 17)));
+        Assert.Throws<InvalidOperationException>(() => _ = c.Types.Positions(Dag(unstated, 17)).Length);
+
+        BoundType Dag(BoundType leaf, int depth)
+        {
+            for (var i = 0; i < depth; i++)
+            {
+                leaf = c.Types.Tuple([leaf, leaf]);
+            }
+
+            return leaf;
+        }
+    }
+
     // R7-T3 R1 (DECISIONS BU-19): the relation's walks (RelationVisitWork, one step per pair past fittingParts and enteredParts) take the
     // same steps at each level the rows above add, on the shapes where they grow: BindingWalksAreLinearInDistinctParts' and
     // WalksAreLinearInDistinctParts' chains, structs and enums, AUsedLetDagIsLinearInDistinctParts' meet and

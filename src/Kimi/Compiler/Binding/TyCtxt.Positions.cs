@@ -7,7 +7,10 @@ namespace Kimi.Compiler;
 // The positions of a Type, published to the MIR analyses (SPEC 15.6.4; contract in Binding.Positions.cs).
 internal sealed partial class TyCtxt
 {
-    // A Type's positions in Type order, empty for none; valid for the pass.
+    // Whether a Type has too many positions to list, which is not to have none: a reader asks it first and records a located limit; the members below throw.
+    internal bool PastPositionLimit(BoundType? type) => binding.PastPositionLimit(type);
+
+    // A Type's positions in Type order, places that agree in what an entry says once, empty for none; valid for the pass.
     internal ReadOnlySpan<OriginPlace> Positions(BoundType? type) => binding.Positions(type);
 
     // The positions of `type` that those of its component `index` stand for (a layer's target, an element, a Tuple element, a capture).
@@ -15,6 +18,12 @@ internal sealed partial class TyCtxt
 
     // The positions of `type`, each standing for itself.
     internal PositionMap OwnPositions(BoundType type) => binding.OwnPositions(type);
+
+    // Which positions of two Types that agree modulo Origins stand at one place, those of what `taken` is a reference to where `behind`; false where they do not.
+    internal bool PairPositions(BoundType given, BoundType taken, bool behind, List<PositionPair> pairs) => binding.PairPositions(given, taken, behind, pairs);
+
+    // The same of an upcast, by the map of the base that its target's payload is.
+    internal bool PairUpcast(BoundType given, BoundType taken, in PositionMap bases, List<PositionPair> pairs) => binding.PairUpcast(given, taken, bases, pairs);
 
     // The positions of a declared Type that those of a stored part stand for; `stored`, the part's Type in the reader's scope and its `view`.
     internal PositionMap StoredPositions(BoundType type, Binding.OwnPart part, int index, BoundType stored, ReadOnlySpan<PairCase> view)

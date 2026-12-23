@@ -8,8 +8,8 @@ using Xunit;
 namespace XunitTest;
 
 /// <summary>Where a Type's Origins stand and how a body's values carry them (SPEC 15.6.4, 15.3.5; PLAN G3008): <see cref="TyCtxt.Positions"/>,
-/// the positions a part's stand for (<see cref="MirFlows.PartPositions"/>), each location's flows (<see cref="MirFlows.At"/>) and, in a Debug
-/// build, that each flow is related (<see cref="MirOrigins"/>' Covered).</summary>
+/// the positions a part's stand for (<see cref="MirFlows.PartPositions"/>), each location's flows (<see cref="MirFlows.At"/>), the positions of a
+/// flow's two ends that stand at one place (<see cref="MirFlows.Pairs"/>) and, in a Debug build, that each flow is related (<see cref="MirOrigins"/>' Covered).</summary>
 public sealed class MirFlowsTest
 {
     private const string Main = "public func main() => ()\n";
@@ -83,7 +83,9 @@ public sealed class MirFlowsTest
 
     private const string Keeps = "            let old = last\n            last = .Some(w)\n            return old\n";
 
-    // SPEC 15.6.4, 15.3.5: the positions of a parameter's Type, in order, an exclusive one marked `!` and a contravariant one `~`.
+    // SPEC 15.6.4, 15.3.5: the positions of a parameter's Type, in order, an exclusive one marked `!` and a contravariant one `~`. Two places of one Origin,
+    // or of one abstract part, at one variance and below as many exclusive layers (none, one, more) are one position, at any depth,
+    // marked `*` where it is exclusive (Many): also where the places joined before the exclusive layer.
     [Theory]
     [InlineData("v: i32", "")]
     [InlineData("v: raw/(ref/i32 during a)", "")]
@@ -103,6 +105,18 @@ public sealed class MirFlowsTest
     [InlineData("v: uniq/Taker{a} during b", "b Input!")]
     [InlineData("v: Flip<ref/i32 during a>", "a~")]
     [InlineData("v: Flip<Taker{a}>", "Input")]
+    [InlineData("v: (ref/i32 during a, Option<(ref/i32 during b, ref/i32 during a)>)", "a b")]
+    [InlineData("v: ref/(ref/i32 during a, ref/i32 during a) during a", "a")]
+    [InlineData("v: uniq/(ref/i32 during a, ref/i32 during a) during b", "b a!*")]
+    [InlineData("v: (ref/i32 during a, uniq/(ref/i32 during a) during b)", "a b a!")]
+    [InlineData("v: (ref/i32 during a, Flip<ref/i32 during a>)", "a a~")]
+    [InlineData("v: (T, ref/T during a)", "hidden!* a")]
+    [InlineData("v: (T, uniq/T during a)", "hidden! a hidden!")]
+    [InlineData("v: (uniq/T during a, uniq/(uniq/T during a) during b)", "a hidden! b a! hidden!")]
+    [InlineData("v: (obj/Cell<ref/i32 during a>, uniq/Cell<ref/i32 during a> during b)", "a! b a!")]
+    [InlineData("v: uniq/(uniq/T during a, uniq/(uniq/T during a) during a) during b", "b a!* hidden!* a!")]
+    [InlineData("v: (uniq/(ref/i32 during a) during b, uniq/(ref/i32 during a) during c)", "b a!* c")]
+    [InlineData("v: uniq/(T, T) during a", "a hidden!*")]
     public void ATypesPositionsAreItsOriginsInOrder(string parameter, string positions)
     {
         var (c, body) = Built(Declarations + $"func f<T, s/U>({parameter}) -> i32\n    s is ref or uniq\n    return 1\n", "f");
@@ -134,18 +148,22 @@ public sealed class MirFlowsTest
         }
     }
 
-    // What each position of a part stands for in the whole: an argument's own position though two arguments name one Origin, every operand of a
-    // meet, `static`, nothing behind a raw layer, and every position of an argument that a projection is normalized over.
+    // What each position of a part stands for in the whole: an argument's own position, the one of two arguments that name one Origin, every operand of
+    // a meet, `static`, nothing behind a raw layer, and every position of an argument that a projection is normalized over.
     [Theory]
-    [InlineData("v: Pair<ref/i32 during a, ref/i32 during a>", nameof(MirProjectionKind.Field), 1, "1")]
-    [InlineData("v: (i32, ref/i32 during a, ref/i32 during a)", nameof(MirProjectionKind.Field), 2, "1")]
-    [InlineData("v: ref/(ref/i32 during a, ref/i32 during a) during b", nameof(MirProjectionKind.Deref), 0, "1|2")]
+    [InlineData("v: Pair<ref/i32 during a, ref/i32 during b>", nameof(MirProjectionKind.Field), 1, "1")]
+    [InlineData("v: Pair<ref/i32 during a, ref/i32 during a>", nameof(MirProjectionKind.Field), 1, "0")]
+    [InlineData("v: Pair<uniq/(ref/i32 during a) during a, uniq/(ref/i32 during a) during b>", nameof(MirProjectionKind.Field), 1, "2|1")]
+    [InlineData("v: (i32, ref/i32 during a, ref/i32 during b)", nameof(MirProjectionKind.Field), 2, "1")]
+    [InlineData("v: (ref/i32 during a, (ref/i32 during b, ref/i32 during a))", nameof(MirProjectionKind.Field), 1, "1|0")]
+    [InlineData("v: ref/(ref/i32 during a, ref/i32 during c) during b", nameof(MirProjectionKind.Deref), 0, "1|2")]
     [InlineData("v: [2 of ref/i32 during a]", nameof(MirProjectionKind.ConstIndex), 0, "0")]
     [InlineData("v: Meet{x}", nameof(MirProjectionKind.Field), 0, "0 1")]
     [InlineData("v: Fixed", nameof(MirProjectionKind.Field), 0, "static")]
     [InlineData("v: raw/(ref/i32 during a)", nameof(MirProjectionKind.Deref), 0, "none")]
-    [InlineData("v: Two<ref/i32 during a, ref/i32 during a>", nameof(MirProjectionKind.Downcast), 1, "1|0")]
-    [InlineData("v: Leaf<ref/i32 during a, ref/i32 during a>", nameof(MirProjectionKind.Base), 1, "1")]
+    [InlineData("v: Two<ref/i32 during a, ref/i32 during b>", nameof(MirProjectionKind.Downcast), 1, "1|0")]
+    [InlineData("v: Two<ref/i32 during a, ref/i32 during a>", nameof(MirProjectionKind.Downcast), 1, "0")]
+    [InlineData("v: Leaf<ref/i32 during a, ref/i32 during b>", nameof(MirProjectionKind.Base), 1, "1")]
     [InlineData("v: Kept<View{x}>", nameof(MirProjectionKind.Field), 0, "0")]
     [InlineData("v: Pair<View{x}, Meet{y}>", nameof(MirProjectionKind.Field), 1, "1|2")]
     public void APartsPositionsStandForTheWholes(string parameter, string kind, int arg, string expected)
@@ -160,13 +178,14 @@ public sealed class MirFlowsTest
     }
 
     // Over every Place of every body of the golden programs and of Bodies, in every view: a part's position has the Origin of the one position it
-    // stands for, is a meet of the Origins of those it stands for, or stands for a hidden one (a premise's part); and each value flow has one
-    // list of positions on both sides, a borrow's behind its reference's own layer. The programs have every kind of statement, rvalue and
+    // stands for, is a meet of the Origins of those it stands for, or stands for a hidden one (a premise's part); and each position of either end of a
+    // value flow is at one place with one of the other, a borrow's behind its reference's own layer. The programs have every kind of statement, rvalue and
     // terminator that a body without a record has: an Opaque value's record rejects its program.
     [Fact]
     public void EveryPlaceAndFlowKeepsItsPositions()
     {
         var parts = 0;
+        var pairs = new List<PositionPair>();
         var kinds = new HashSet<MirFlowKind>();
         var (statements, rvalues, terminators) = (new HashSet<MirStatementKind>(), new HashSet<MirRvalueKind> { MirRvalueKind.Opaque }, new HashSet<MirTerminatorKind>());
         foreach (var c in MirDumpTest.Programs.Select(static x => MirDumpTest.Compile(x.Data)).Append(MirBuildTest.Compile(Bodies + Main)))
@@ -198,10 +217,14 @@ public sealed class MirFlowsTest
                             foreach (var flow in flows.At(b, i))
                             {
                                 kinds.Add(flow.Kind);
-                                Assert.True(
-                                    flow is { From: null } or { To: null } || flow.Base != 0 || ReferenceEquals(flow.From, BoundType.Never) || c.Types.Positions(flow.From).Length ==
-                                    (flow.Kind == MirFlowKind.Borrow ? c.Types.ComponentPositions(flow.To, 0).Count : c.Types.Positions(flow.To).Length),
-                                    $"{body.Key} {b}.{i}: {flow}");
+                                if (flow is { From: not null, To: not null } && !ReferenceEquals(flow.From, BoundType.Never))
+                                {
+                                    Assert.True(flows.Pairs(flow, pairs), $"{body.Key} {b}.{i}: {flow}");
+                                    var given = flow.Base == 0 ? Enumerable.Range(0, c.Types.Positions(flow.From).Length) : [];
+                                    var taken = flow.Kind == MirFlowKind.Borrow ? Component(c.Types, flow.To, 0) : Enumerable.Range(0, c.Types.Positions(flow.To).Length);
+                                    Assert.Empty(given.Except(pairs.Select(static x => x.Given)));
+                                    Assert.Equal(taken.Order(), pairs.Select(static x => x.Taken).Distinct().Order());
+                                }
                             }
                         }
                     }
@@ -214,6 +237,55 @@ public sealed class MirFlowsTest
         Assert.Equal(Enum.GetValues<MirStatementKind>(), statements.Order());
         Assert.Equal(Enum.GetValues<MirRvalueKind>(), rvalues.Order());
         Assert.Equal(Enum.GetValues<MirTerminatorKind>(), terminators.Order());
+    }
+
+    // An Origin that a Field names and Binding left unbound stands for no position: the declaration has its record.
+    [Fact]
+    public void AFieldsUnboundOriginStandsForNoPosition()
+    {
+        var c = MirBuildTest.Compile(RetentionTest.Fielded.Replace("MISSING", "C{x}\n        origin x.s == zz", StringComparison.Ordinal) + Main);
+        Assert.False(c.Binding.Result.IsComplete);
+        var type = c.Binding.SelfType(c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "D").SymbolOf()!);
+        var map = c.Types.StoredPositions(type, Binding.OwnPart.Field, 0, AdtDef.FieldType(c.Types, type, 0)!, []);
+        Assert.Equal(1, map.Count);
+        Assert.True(map.Of(0).IsEmpty);
+    }
+
+    // A `let` local opens a part that it holds twice once and a reassignable one at each place, so the flow between them gives one position to four, and
+    // the one into a parameter with one Origin four to one: each with each, in both directions, none left out, below an exclusive layer too.
+    [Theory]
+    [InlineData("var y = x1", "0>0 0>1 0>2 0>3")]
+    [InlineData("var y = x1\n    y = x1", "0>0 0>1 0>2 0>3")]
+    [InlineData("var y = x1\n    _ = four(y)", "0>0 1>0 2>0 3>0")]
+    [InlineData("var y = x1\n    _ = behind(y@uniq)", "0>0 1>1 2>1 3>1 4>1")]
+    public void AFlowGivesEachPositionToEachAtItsPlace(string statements, string expected)
+    {
+        var (c, body) = Built(
+            "func four(t: ((ref/i32 during a, ref/i32 during a), (ref/i32 during a, ref/i32 during a))) -> i32 => 0\n" +
+            "func behind(t: uniq/((ref/i32 during a, ref/i32 during a), (ref/i32 during a, ref/i32 during a))) -> i32 => 0\n" +
+            $"func f(s: ref/i32) -> i32\n    let x0 = (s, s)\n    let x1 = (x0, x0)\n    {statements}\n    return 0\n",
+            "f");
+        var cases = new MirCases(c.Types);
+        _ = cases.Select(body, 0);
+        var flows = new MirFlows(c.Types, cases);
+        var pairs = new List<PositionPair>();
+        var found = new List<string>();
+        for (var b = 0; b < body.Blocks.Length; b++)
+        {
+            for (var i = 0; i <= body.Blocks[b].Count; i++)
+            {
+                foreach (var flow in flows.At(b, i))
+                {
+                    if (flow is { Kind: MirFlowKind.Value, From: not null, To: not null })
+                    {
+                        Assert.True(flows.Pairs(flow, pairs));
+                        found.Add(string.Join(" ", pairs.Select(static x => $"{x.Given}>{x.Taken}")));
+                    }
+                }
+            }
+        }
+
+        Assert.Contains(found, x => x.EndsWith(expected, StringComparison.Ordinal));
     }
 
     // The flows of each form, as `From > To` positions; a call's parameters name the callee's own Origins: a function's, also in its own body, an
@@ -269,7 +341,7 @@ public sealed class MirFlowsTest
     // A body whose value `y` is replaced by `x`, one of an unrelated Origin, has a flow without a relation: into a local, into an argument whose
     // Origin the call's result has, into a Case whose Origin the annotation omits, also where that Origin has another bound in the same case, and,
     // where the clause gives the first direction, the second one of an invariant position and of an exclusive borrow's referent; into a pair layer,
-    // whose Origin only a later view of its class has; by one of another shape, also at an upcast's base (an object's Type has `static` alone),
+    // whose Origin only a later view of its class has; from one of two places whose taker has one Origin; by one of another shape, also at an upcast's base (an object's Type has `static` alone),
     // lists of two lengths. A Release build does not ask.
     [Theory]
     [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: ref/i32 during b = y", "`a` (Parameter) outlives `b` (Parameter)")]
@@ -277,6 +349,7 @@ public sealed class MirFlowsTest
     [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: (Option<View{q}>, Option<ref/i32 during q.v>) = (.None, .Some(y))", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("w: ref/i32 during p, x: s/i32 during c, y: s/i32 during a", "let t: (Option<View{q}>, ref/i32 during q.v, Option<s/i32 during q.v>) = (.None, w, .Some(y))", "`c` (Parameter) outlives `p` (Parameter)")]
     [InlineData("x: s/i32 during a, y: s/i32 during b", "let t: s/i32 during b = y", "`a` (Parameter) outlives `b` (Parameter)")]
+    [InlineData("x: (ref/i32 during b, ref/i32 during a), y: (ref/i32 during b, ref/i32 during b)", "let t: (ref/i32 during b, ref/i32 during b) = y", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("x: Own<ref/i32 during a>, y: Own<ref/i32 during b>", "origin a outlives b\n    let t: Own<ref/i32 during b> = y@move", "`b` (Parameter) outlives `a` (Parameter)")]
     [InlineData("p: ref/i32 during a, q: ref/i32 during b", "origin a outlives b\n    var x: ref/i32 during a = p\n    var y: ref/i32 during b = q\n    let t = y@uniq", "outlives `a` (Parameter)")]
     [InlineData("x: obj/Leaf<i32, i32>, y: obj/Leaf<i32, ref/i32 during static>", "let t = y@move@obj/Root<ref/i32 during static>", "positions")]
@@ -399,8 +472,15 @@ public sealed class MirFlowsTest
         return own.Length > 0 ? 1 : 0;
     }
 
+    // The positions of the whole that those of its component stand for.
+    private static IEnumerable<int> Component(TyCtxt types, BoundType whole, int index)
+    {
+        var map = types.ComponentPositions(whole, index);
+        return [.. Enumerable.Range(0, map.Count).Select(i => map.Of(i)[0])];
+    }
+
     private static string Positions(TyCtxt types, BoundType? type)
-        => string.Join(" ", types.Positions(type).ToArray().Select(static x => (x.Hidden is not null ? "hidden" : x.Origin?.Name ?? "-") + (x.Exclusive ? "!" : x.Variance == OriginVariance.Contravariant ? "~" : string.Empty)));
+        => string.Join(" ", types.Positions(type).ToArray().Select(static x => (x.Hidden is not null ? "hidden" : x.Origin?.Name ?? "-") + (x.Many ? "!*" : x.Exclusive ? "!" : x.Variance == OriginVariance.Contravariant ? "~" : string.Empty)));
 
     private static (Compilation C, MirBody Body) Built(string source, string name)
     {
