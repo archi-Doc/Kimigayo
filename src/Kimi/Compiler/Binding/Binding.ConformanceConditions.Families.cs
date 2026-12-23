@@ -81,10 +81,10 @@ public sealed partial class Binding
                 if (family is not null)
                 {
                     atom = this.SubstituteConstraint(atom, new CallSubstitution(identity.Symbol.Declaration, default, origins: this.AssociatedParameters(family)));
-                    this.evidenceParts.Add((path, owner, family.Right!, self, atom));
+                    this.evidenceParts.Add((path, owner, family.Right!, self, atom, null));
                 }
 
-                this.evidenceParts.Add((path, owner, path.Use, self, atom));
+                this.evidenceParts.Add((path, owner, path.Use, self, atom, null));
             }
         }
     }
@@ -103,20 +103,20 @@ public sealed partial class Binding
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
                 foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
                 {
-                    this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom));
+                    this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null));
                 }
             }
         }
     }
 
-    // Where a part is read: at `use`, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
+    // Where a part is read: at `use`, under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
     // comparison with that requirement, whose premises the path keeps. No call owes a specialization's own clauses: a call of the original owes that
     // one's, by the paths that it chose, so the body assumes what every choice gives (Given; SPEC 8.13.2, 8.9.2).
-    private EvidenceUse PartUse(BoundConformancePath? path, Koto use)
+    private EvidenceUse PartUse(BoundConformancePath? path, Koto use, BoundType? inputs)
     {
         if (path?.WitnessScopes?.Find(x => x.Requirement.Symbol.Declaration == use).Premises is not { } premises)
         {
-            return new(this.ConstraintScope(use), use, Given: use is FunctionKoto { IsSpecialization: true }, Verified: new(path));
+            return new(this.ConstraintScope(use), use, new(inputs, null, null), Given: use is FunctionKoto { IsSpecialization: true }, Verified: new(path));
         }
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));
@@ -159,7 +159,7 @@ public sealed partial class Binding
 
         var family = (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!;
         var domain = AssociatedFormationType(family) is { } formation && path.Contract.Contract!.AssociatedStorage.Find(x => x.Symbol.Declaration == family) is { } identity
-            ? this.WithInputs(this.types.Tuple([this.ContractType(this.SubstituteContractReference(formation, identity.Contract, out _), path.Scope, this.SelfType(path.Type))]), default) : default;
-        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, domain, row.Condition, fixedBinders: row.FixedBinders);
+            ? this.WithInputs(this.types.Tuple([this.ContractType(this.SubstituteContractReference(formation, identity.Contract, out _), path.Scope, this.SelfType(path.Type))]), null) : null;
+        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, new CallableInstance(domain, null, null), row.Condition, fixedBinders: row.FixedBinders);
     }
 }

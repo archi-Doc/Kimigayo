@@ -151,7 +151,7 @@ public sealed partial class Binding
         {
             if (copied is { StoresOrigin: true })
             {
-                this.evidenceParts.Add((path, path.Type.Declaration!, path.Declaration, copied, this.Proposition(copied, this.Library.Copy)));
+                this.evidenceParts.Add((path, path.Type.Declaration!, path.Declaration, copied, this.Proposition(copied, this.Library.Copy), null));
             }
         }
     }

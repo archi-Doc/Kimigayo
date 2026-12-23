@@ -94,6 +94,10 @@ public class ConformanceConditionTest
     private const string KzAtStatic = "contract Kz\n    associate W\n    func mk(self: ref/Self) -> ref/i32 during static\nstruct S {a}\n    Self is Copy\n    Self is Kz\n    associate Kz.W is Option<ref/(ref/i32 during a) during static>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func mk(self: ref/Self) -> ref/i32 during a => self.r\n";
     private const string Zx = "(Zn<ref/i32 during a> during b).(Kk).X";
 
+    // The formation of Ev and Eu uses `Cv is Kk`, whose condition is `s outlives static`; Pe is a Contract whose child fixes L over its Type argument E.
+    private const string Ev = "struct Cv {s}\n    Self is Kk\n    associate Kk.X is Option<ref/(ref/i32 during s) during static>\n    public let p: Option<ref/i32 during s>\nstruct Ev<T>\n    T is Kk\n    public let v: Option<T>\nstruct Eu<T>\n    T is Kk\n    public let v: Option<T>\n" +
+        "contract Pa\n    associate L\ncontract Ca<E>: Pa\n    E is Kk\n    associate Pa.L is ";
+
     // A Type whose binding needs `T outlives static`, and a Type whose subject names that binding.
     private const string Dd = "struct Dd<T>\n    Self is Hh\n    associate Hh.Ih is ref/T during static\n";
     private const string Dl = "Zh<Dd<ref/i32 during a>.(Hh).Ih>.(Kk).X\n";
@@ -1304,6 +1308,14 @@ public class ConformanceConditionTest
     [InlineData("a nested result beside its input", "contract Pa\n    associate L\ncontract Ca<E>: Pa\n    associate Pa.L is (E) -> () -> Option<E>\n", "Ca<ref/(ref/i32 during a) during b>", "Pa", "")]
     [InlineData("a nested result's binding beside its input", "contract Pa\n    associate L\ncontract Ca<E>: Pa\n    associate It\n    associate Pa.L is (E) -> It\n", "Ca<ref/(ref/i32 during a) during b>\n    associate Ca<ref/(ref/i32 during a) during b>.It is " + Zx, "Pa", "")]
     [InlineData("that binding beside it and alone", "contract Pa\n    associate L\ncontract Ca<E>: Pa\n    associate It\n    associate Pa.L is ((E) -> It, It)\n", "Ca<ref/(ref/i32 during a) during b>\n    associate Ca<ref/(ref/i32 during a) during b>.It is " + Zx, "Pa", "b")]
+    [InlineData("a nested result alone and within its excuse", "contract Pa\n    associate L\ncontract Ca<E>: Pa\n    associate Pa.L is (() -> Option<E>, Option<(() -> Option<E>, E) -> i32>)\n", "Ca<ref/(ref/i32 during a) during b>", "Pa", "b")]
+    [InlineData("a nested result within its excuse and alone", "contract Pa\n    associate L\ncontract Ca<E>: Pa\n    associate Pa.L is (Option<(() -> Option<E>, E) -> i32>, () -> Option<E>)\n", "Ca<ref/(ref/i32 during a) during b>", "Pa", "b")]
+    [InlineData("a nested result's evidence", Ev + "() -> Option<Ev<E>>\n", "Ca<Cv during a>", "Pa", "static")]
+    [InlineData("a nested result's evidence, of an input", Ev + "(() -> Option<Ev<E>>) -> i32\n", "Ca<Cv during a>", "Pa", "static")]
+    [InlineData("a nested result's evidence beside its input", Ev + "(Ev<E>) -> () -> Option<Ev<E>>\n", "Ca<Cv during a>", "Pa", "")]
+    [InlineData("a nested result's evidence beside another Type's", Ev + "(Eu<E>) -> Option<Ev<E>>\n", "Ca<Cv during a>", "Pa", "")]
+    [InlineData("a nested result's evidence alone and within its excuse", Ev + "(() -> Option<Ev<E>>, Option<(() -> Option<Ev<E>>, Ev<E>) -> i32>)\n", "Ca<Cv during a>", "Pa", "static")]
+    [InlineData("a nested result's evidence within its excuse and alone", Ev + "(Option<(() -> Option<Ev<E>>, Ev<E>) -> i32>, () -> Option<Ev<E>>)\n", "Ca<Cv during a>", "Pa", "static")]
     [InlineData("a Contract's clause", "contract Pa\n    associate In\n    associate L is (Zn<Self.In> during static).(Kk).X\n", "Pa\n    associate Pa.In is ref/i32 during a", "Pa", "static")]
     [InlineData("a Contract's clause beside the Type's", "contract Pa\n    associate In\n    associate L is (Zn<Self.In> during static).(Kk).X\n", "Pa\n    associate Pa.In is ref/i32 during a\n    associate Pa.L is i32", "Pa", "static")]
     public void ABindingOwesWhatEachClauseThatFixesItWrites(string form, string contracts, string conformance, string contract, string shorter)
@@ -1312,6 +1324,35 @@ public class ConformanceConditionTest
         {
             var source = $"{Zn}{contracts}struct H {{a, b}}\n    Self is {conformance}\n    public let p: Option<(ref/bool during a, ref/bool during b)>\nfunc use<T>(t: ref/T) -> i32\n    T is {contract}\n    return 0\nfunc u(h: ref/H{{t}}) -> i32\n{given}    return use(h)\n";
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, shorter.Length != 0 && given.Length == 0 ? "UnprovenOriginRelation_Kd use(h)" : string.Empty, null);
+        }
+    }
+
+    // SPEC 8.6.1, 8.6.2 (`joint3/late/n/ne-heir-*`): a use of the heir's evidence owes what its base's nested result needs.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd use(h)")]
+    [InlineData("    origin t.a outlives static\n", "")]
+    public void ANestedResultsEvidenceIsOwedAtTheHeir(string given, string records)
+    {
+        var source = $"{Zn}{Ev}() -> Option<Ev<E>>\nopen struct B {{a}}\n    Self is Ca<Cv during a>\n    public let p: Option<ref/bool during a>\n    public init() => self.p = .None\nstruct H {{a}} : B during a\n    public init() : base() => ()\n" +
+            $"func use<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc u(h: ref/H{{t}}) -> i32\n{given}    return use(h)\n";
+        OriginRelationDiagnosticTest.AssertRecords(given, source, records, null);
+    }
+
+    // SPEC 8.6.1 (`joint3/review-diff/p/chain-*`): what one conformance publishes for is read once for each set of inputs (PublishedTypes): the binding of each
+    // Type names the next one's in two signatures, so a walk for each signature would double at every level.
+    [Fact]
+    public void ANestedResultIsReadOnceForEachSetOfInputs()
+    {
+        long[] work = [.. new[] { 4, 8, 16 }.Select(Work)];
+        Assert.True(work[0] > 0 && work[1] <= 4 * work[0] && work[2] <= 4 * work[1], string.Join(' ', work));
+
+        static long Work(int n)
+        {
+            var types = string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct R{i} {{a}}\n    Self is Kk\n    associate Kk.X is {(i == n ? "ref/i32 during a" : $"(() -> (R{i + 1} during a).(Kk).X, (i32) -> (R{i + 1} during a).(Kk).X)")}\n    public let r: ref/i32 during a\n"));
+            var c = CompilationTestHelper.ParseSuccess($"contract Kk\n    associate X\n{types}");
+            c.Binding.OriginProofMetrics = new();
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.OriginProofMetrics.WellFormedParts;
         }
     }
 
