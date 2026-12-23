@@ -437,7 +437,7 @@ public sealed class MirFlowsTest
     private static void AssertBroken(Compilation c, MirBody body, string from, string to, string message)
     {
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
         origins.Covered();
         var (x, y) = (Named(to), Named(from));
         foreach (ref readonly var operand in body.Operands)
@@ -456,7 +456,7 @@ public sealed class MirFlowsTest
             }
         }
 
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
 #if DEBUG
         Assert.Contains(message, Assert.Throws<InvalidOperationException>(() => origins.Covered()).Message, StringComparison.Ordinal);
 #else

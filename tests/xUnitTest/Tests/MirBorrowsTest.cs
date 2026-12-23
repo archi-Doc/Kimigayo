@@ -4406,7 +4406,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             this.flow = new(new MirReach(), this.cases);
             this.effects = new(types, this.cases, this.flow);
             this.origins = new(types, this.cases);
-            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects, this.origins);
+            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects);
         }
 
         internal MirBorrows Borrows { get; }
@@ -4434,7 +4434,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             for (var view = 0L; view < MirCases.Count(body); view++)
             {
                 this.cases.Select(body, view);
-                this.Borrows.Run(program, body, view);
+                this.Borrows.Run(program, body, view, this.origins);
                 read();
             }
         }
@@ -4447,7 +4447,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             this.Summaries(program);
             this.flow.Begin(body);
             this.moves.Build(body, this.flow);
-            this.origins.Judge(body, MirCases.Count(body), program.Problems);
+            this.origins.Judge(body, MirCases.Count(body));
+            this.origins.Record(program.Problems);
         }
 
         // A4 over a program version it has not solved: each body's views' local facts, then the summaries and keys.

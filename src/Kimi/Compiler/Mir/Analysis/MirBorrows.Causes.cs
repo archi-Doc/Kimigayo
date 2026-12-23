@@ -44,7 +44,7 @@ internal sealed partial class MirBorrows
         var locals = this.body.Locals.Length;
         this.wCount = 0;
         this.wCauses.Clear();
-        if (!origins.Refutes(this.body))
+        if (!this.origins.Refutes(this.body))
         {
             return;
         }
@@ -64,7 +64,7 @@ internal sealed partial class MirBorrows
         {
             if (this.Binds(statements[s]) is var h and >= 0)
             {
-                this.guards[h] = this.guards[h] == 2 || !this.Covers(origins.Causes(s)) ? 2 : 1;
+                this.guards[h] = this.guards[h] == 2 || !this.Covers(this.origins.Causes(s)) ? 2 : 1;
                 this.guardStart[h + 1]++;
             }
         }
@@ -90,7 +90,7 @@ internal sealed partial class MirBorrows
                 var start = h == 0 ? 0 : this.guardStart[h - 1];
                 foreach (var s in this.guardRefs.AsSpan(start, this.guardStart[h] - start))
                 {
-                    this.Gather(origins.Causes(s));
+                    this.Gather(this.origins.Causes(s));
                 }
 
                 this.wOfLocal[h] = this.wCount;
@@ -101,7 +101,7 @@ internal sealed partial class MirBorrows
         for (var l = 0; l < this.loanCount; l++)
         {
             var location = this.loans[l].Location;
-            if (location < statements.Length && origins.Causes(location) is var found && this.Covers(found))
+            if (location < statements.Length && this.origins.Causes(location) is var found && this.Covers(found))
             {
                 this.Gather(found);
                 this.wOfLoan[l] = this.wCount;
@@ -171,7 +171,7 @@ internal sealed partial class MirBorrows
                     if (this.spots[this.Root(this.SpotOf(web, p))].Slot is > Escaped and var slot)
                     {
                         this.escape[slot] = asked == 0 || (this.escape[slot] && types.PlaceOrigin(positions[p]) is { } origin &&
-                            origins.IsFixed(origin, this.body.Subject(this.body.Locals[local].Source), this.views));
+                            this.origins.IsFixed(origin, this.body.Subject(this.body.Locals[local].Source), this.views));
                     }
                 }
             }

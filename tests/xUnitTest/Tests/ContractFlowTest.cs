@@ -715,7 +715,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     private static MirOrigins Judged(Compilation c, MirBody body, out SourceRef site)
     {
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
         site = body.Subject(body.Blocks.ToArray().First(static x => x.Terminator.Kind == MirTerminatorKind.Call).Terminator.Source);
         return origins;
     }

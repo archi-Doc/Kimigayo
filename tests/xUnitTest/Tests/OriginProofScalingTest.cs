@@ -1241,7 +1241,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             c.Binding.OriginProofMetrics = metrics;
             foreach (var body in program.Bodies.ToArray())
             {
-                origins.Judge(body, MirCases.Count(body), new MirReport());
+                origins.Judge(body, MirCases.Count(body));
                 work += origins.Work;
             }
 
@@ -2111,7 +2111,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var total = 0L;
         foreach (var body in c.BuildMir().Bodies.ToArray())
         {
-            origins.Judge(body, MirCases.Count(body), new MirReport());
+            origins.Judge(body, MirCases.Count(body));
             total += origins.Work;
         }
 
