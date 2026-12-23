@@ -98,7 +98,7 @@ internal sealed partial class MirOrigins
             var shorter = this.CaseRead(row.Shorter, row.Site, known.Borrows);
             if (longer == shorter)
             {
-                continue; // the case reads one Origin at both ends, as a value's row to its own region
+                continue; // the case reads one Origin at both ends
             }
 
             this.chains.Relate(ref judge, longer, shorter);
