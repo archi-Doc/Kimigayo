@@ -225,6 +225,29 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.6 ("To another variable's candidate it still gives nothing"): whether `origin`, or an operand of it, is a region that `body` reads in the case
+    // only as what its row forms without a candidate (Recorded; in every case, GivesNothing). It is asked of the region that stands in the bound: the reading
+    // put in its place may have a candidate of its own.
+    private bool OnlyRead(BoundOrigin origin, Koto? body, BorrowPattern borrows)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.OnlyRead(origin.Operands[i], body, borrows))
+            {
+                return true;
+            }
+        }
+
+        var row = this.ValueRow(origin, body);
+        var only = row is { GivesNothing: true };
+        foreach (var entry in only || row is null ? [] : row.Published)
+        {
+            only |= entry.Recorded && entry.In(borrows);
+        }
+
+        return only;
+    }
+
     // SPEC 15.3.6: the meet of a variable's upper bounds read so far, `candidate`, and one more whole bound `bound`, in a solve of the body being bound, as
     // what each gives (Giving); as recorded where neither gives anything ("No candidate"). The order of the bounds does not matter. A contract comparison
     // (15.3.7) has no `former`: it is solved over the regions as they are named (PLAN G2962).
@@ -237,22 +260,22 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("What a bound gives", "No candidate"): the bounds of a variable of `body`, `bounds` from `start` on, each under its Condition, become
     // what each gives the variable's candidate in the case whose borrows are `borrows` joined with its Condition: an upper one what Giving says, and an
-    // operand that gives nothing there from its least later cases on where it gives something; a lower one (`lower`), whole, itself or nothing. One that
-    // gives nothing stays as recorded in the cases where none that gives something stands (LeaveCases). The one former of every such list: a case
-    // variable's bounds (CaseTaking), the entries of a region's value (ValueSources). `Less`: whether a bound gives less than it is; `Gives`: whether an upper
-    // one gives something in some case from there on.
-    private (bool Less, bool Gives) KeepGiving(List<RegionEntry> bounds, int start, ExecutableBody body, bool lower, BorrowPattern borrows)
+    // operand that gives nothing there from its least later cases on where it gives something. One that gives nothing, or that a region without a candidate is
+    // only read as (Recorded), stays as recorded in the cases where none that gives something stands (LeaveCases); a lower bound that is a value (Lower) stays
+    // whole. The one former of every such list: a case variable's upper bounds (CaseTaking), the entries of a region's value (ValueSources). `Less`: whether
+    // a bound gives less than it is; `Gives`: whether one gives something in some case from there on.
+    private (bool Less, bool Gives) KeepGiving(List<RegionEntry> bounds, int start, ExecutableBody body, BorrowPattern borrows)
     {
         var (work, from, end, less, gives) = (this.givingWork, this.givingWork.Count, bounds.Count, false, false);
         for (var i = start; i < end; i++)
         {
             var at = borrows | bounds[i].Condition;
             var read = this.ReadTarget(bounds[i].Origin, this.BodyFunction(body), at);
-            var given = this.Giving(read, body, at);
-            given = lower && given is not null ? read : given;
+            var given = bounds[i].Recorded ? null : this.Giving(read, body, at);
+            given = bounds[i].Lower && !bounds[i].Recorded ? read : given;
             work.Add(ReferenceEquals(given, read) ? bounds[i].Origin : given);
             (less, gives) = (less || !ReferenceEquals(given, read), gives || given is not null);
-            for (var k = 0; !lower && !ReferenceEquals(given, read) && k < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); k++)
+            for (var k = 0; !ReferenceEquals(given, read) && k < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); k++)
             {
                 var (operand, cases, first) = (read.Kind == OriginKind.Intersection ? read.Operands[k] : read, this.leastCases, this.leastCases.Count);
                 if (!this.Gives(operand, body, at))
@@ -294,9 +317,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: the bounds that form the candidate of the case variable at `set` (its rows in one case, CaseRows), on the side asked, appended to
-    // `into`, as what each gives (KeepGiving), none that names the variable itself (SetNamed), so no member is asked whether its fellow gives: the upper ones that each member's candidate reads (TakenBounds), in order, as atoms (BoundEntries); the
-    // lower ones, whole, an own one only beside a candidate by the ordinary ones (HasCandidateBy; PLAN G2483). The candidates read it (CaseAtoms;
-    // CaseStrongest, a slot's lower side).
+    // `into`, none that names the variable itself (SetNamed), so no member is asked whether its fellow gives: the upper ones that each member's candidate reads
+    // (TakenBounds), in order, as atoms (BoundEntries), as what each gives (KeepGiving); the lower ones, whole, each an end that the candidate is proven to
+    // outlive, whether or not it gives something (CaseStrongest), an own one only beside a candidate by the ordinary ones (HasCandidateBy; PLAN G2483). The
+    // candidates read it (CaseAtoms; CaseStrongest, a slot's lower side), and what a slot without one is read as (RecordedLower).
     private void CaseTaking(int set, bool lowers, Koto? body, List<RegionEntry> into)
     {
         var members = this.CaseRows(set);
@@ -330,7 +354,10 @@ public sealed partial class Binding
         }
 
         into.RemoveRange(kept, into.Count - kept);
-        _ = this.KeepGiving(into, start, members[0].Member.Body, lowers, members[0].Borrows);
+        if (!lowers)
+        {
+            _ = this.KeepGiving(into, start, members[0].Member.Body, members[0].Borrows);
+        }
     }
 
     // SPEC 15.3.6 ("What is only checked"): whether one of the whole bounds recorded on `origin`, a region variable, present in the case whose borrows are
@@ -349,7 +376,7 @@ public sealed partial class Binding
         foreach (var bound in this.HasCandidateBy(origin, false, borrows) ? this.TakenBounds(origin) : [])
         {
             var read = bound.Entry.In(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
-            left = left || (read is not null && !ReferenceEquals(this.Giving(read, origin.Body, borrows), read));
+            left = left || (read is not null && (this.OnlyRead(bound.Origin, this.RegionBody(origin), borrows) || !ReferenceEquals(this.Giving(read, origin.Body, borrows), read)));
         }
 
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == at)
@@ -412,7 +439,7 @@ public sealed partial class Binding
 
         var (work, start) = (this.givenWork, this.givenWork.Count);
         work.AddRange(sources);
-        var given = this.KeepGiving(work, start, region.Body, false, BorrowPattern.None).Less ? work.GetRange(start, work.Count - start) : null;
+        var given = this.KeepGiving(work, start, region.Body, BorrowPattern.None).Less ? work.GetRange(start, work.Count - start) : null;
         work.RemoveRange(start, work.Count - start);
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
@@ -759,7 +786,11 @@ public sealed partial class Binding
             for (var k = 0; entry.In(borrows) && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
             {
                 var operand = entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin;
-                this.Meets(walk, node, operand, false, borrows, body);
+                if (below || !entry.Recorded)
+                {
+                    this.Meets(walk, node, operand, false, borrows, body);
+                }
+
                 if (below)
                 {
                     this.Meets(walk, node, operand, true, borrows, body);

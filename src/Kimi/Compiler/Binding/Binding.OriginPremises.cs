@@ -319,8 +319,9 @@ public sealed partial class Binding
     // never a relation. A meet at the longer end is asked operand by operand; an end that is not such a region asks only each such region
     // that the other is or names, never a whole meet, as `y > r > k` through a region of the body would prove "a relation
     // between fixed Origins" (15.6.1). Each is a row of the body, so what the region then holds is judged against all that it outlives (A5's
-    // chains).
-    private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows)
+    // chains). A region on the reading cycle of `variable`, `region`'s where it reads a bound as recorded (RecordedLower; -1: no such reader), stays that variable
+    // there, its candidate not read, so the body alone orders it too (NamesCycle).
+    private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows, int variable = -1)
     {
         var (use, body) = (region.Binder!, region.Body);
         if (this.ProvesOriginOutlives(longer, shorter, use, body, borrows))
@@ -329,14 +330,14 @@ public sealed partial class Binding
         }
 
         (longer, shorter) = (this.OriginAtUse(longer, use, borrows), this.OriginAtUse(shorter, use, borrows));
-        if (!this.OrderedByBody(longer, body, borrows) && !this.OrderedByBody(shorter, body, borrows))
+        if (!ByBody(longer) && !ByBody(shorter))
         {
             return false;
         }
 
         for (var i = 0; i < longer.Operands.Count; i++)
         {
-            if (!this.OrderedInBody(longer.Operands[i], shorter, region, borrows))
+            if (!this.OrderedInBody(longer.Operands[i], shorter, region, borrows, variable))
             {
                 return false;
             }
@@ -350,7 +351,7 @@ public sealed partial class Binding
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, default, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
-        var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, this.OrderedByBody(longer, body, borrows));
+        var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, ByBody(longer));
         try
         {
             this.AddBodyRelations(environment, body, [longer], [shorter]);
@@ -358,7 +359,7 @@ public sealed partial class Binding
             for (var i = 0; !entailed && i < (ordered || shorter.Operands.Count == 0 ? 1 : shorter.Operands.Count); i++)
             {
                 var asked = ordered || shorter.Operands.Count == 0 ? shorter : shorter.Operands[i];
-                entailed = (ordered || this.OrderedByBody(asked, body, borrows)) &&
+                entailed = (ordered || ByBody(asked)) &&
                     closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), CaseSet(borrows, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
             }
 
@@ -370,6 +371,8 @@ public sealed partial class Binding
             environment.Cut(mark);
             this.EndRequest(environment);
         }
+
+        bool ByBody(BoundOrigin end) => this.OrderedByBody(end, body, borrows) || (variable >= 0 && this.NamesCycle(end, variable, BodyFunction(body), borrows));
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
