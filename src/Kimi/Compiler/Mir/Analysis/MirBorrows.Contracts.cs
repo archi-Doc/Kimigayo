@@ -394,9 +394,9 @@ internal sealed partial class MirBorrows
 
     private void AddPairs(List<(short From, short To)> pairs)
     {
-        foreach (var from in this.meeting)
+        foreach (var to in this.meeting)
         {
-            foreach (var to in this.meeting)
+            foreach (var from in this.meeting)
             {
                 if (from != to)
                 {
@@ -406,13 +406,13 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The edges between the nodes that stand in the graph whose positions begin at `first`.
+    // The edges between the nodes that stand in the graph whose positions begin at `first`, those that lead to one node one after another.
     private void AddEdges(ContractFlow contract, ReadOnlySpan<ulong> rows, int first)
     {
         this.GatherNodes(first);
-        foreach (var from in this.meeting)
+        foreach (var to in this.meeting)
         {
-            foreach (var to in this.meeting)
+            foreach (var from in this.meeting)
             {
                 if (from != to && contract.Has(rows, from, to))
                 {

@@ -15,12 +15,15 @@ namespace Kimi.Compiler.Mir;
 //   exclusive one leads to is in the taker's list already, with its Loans.
 // - An exit takes what comes from ANOTHER place: a place's own Loans are in its storage, whichever of its slots that is.
 // - What enters a slot goes on to the slots that it leads to (MirBorrows.Relations), one step, each an entry of its own.
+// - What a node, an exit or a result takes of a graph is united in one step (Unite), so no set of a part of it is made.
 // Invariants: Enter alone adds to a slot, EndSlot alone empties one; an operand is read before anything is written, but a second `drop` of a location
 // reads what the one before it left. A warm view allocates nothing.
 // Must not: judge a relation, or end a Loan by its Place (MirBorrows.Solve's End, E8).
 internal sealed partial class MirBorrows
 {
     private readonly List<int> settling = []; // The slots that the location's entries change (Put).
+    private readonly List<int> uniting = []; // What one receiver of a graph takes, until Unite.
+    private readonly List<int> delivering = []; // The same of an input's storage: what its exits take.
     private Entry[] entries = []; // What the location puts into slots, in order.
     private int entryCount;
     private int planLocation; // The location that is planned.
@@ -34,10 +37,10 @@ internal sealed partial class MirBorrows
     private ulong[] now = []; // By slot: its word after the entries so far, where changed says so (Word).
     private bool[] changed = [];
     private int[] values = []; // By spot flow of the location, or by place of a graph: what is read there.
-    private int[] before = []; // By place of a graph: what the places before it at its node have.
-    private int[] got = []; // By node: what the operands bring there; empty between two graphs, as led and after are.
+    private int[] got = []; // By node: what the operands bring there; empty between two graphs, as led and placeAt are.
     private int[] led = []; // By node: what comes there along the edges.
-    private int[] after = []; // By node: what the places after the one that is read have.
+    private int[] placeAt = []; // By node: the first of its places, plus one; the next one is nextAt's.
+    private int[] nextAt = []; // By place of a graph: the next one at its node, plus one.
     private int[] results = []; // By position of a call's result: its value.
 
     // A slot's word in the state: its Loans in the lower half, where it leads to in the upper one (Onward).
@@ -215,71 +218,80 @@ internal sealed partial class MirBorrows
         var first = this.graphEnds[graph].Nodes;
         var nodes = CollectionsMarshal.AsSpan(this.graphNodes)[first..this.graphEnds[graph + 1].Nodes];
         MirDataflow.Grow(ref this.values, nodes.Length);
-        MirDataflow.Grow(ref this.before, nodes.Length);
+        MirDataflow.Grow(ref this.nextAt, nodes.Length);
         foreach (var node in nodes)
         {
             MirDataflow.Grow(ref this.got, node + 1);
             MirDataflow.Grow(ref this.led, node + 1);
-            MirDataflow.Grow(ref this.after, node + 1);
+            MirDataflow.Grow(ref this.placeAt, node + 1);
         }
 
         var outputs = flow.Nodes(ContractFlow.Result);
         var given = nodes.Length - outputs.Length;
-        for (var at = 0; at < given; at++)
+        for (var at = given - 1; at >= 0; at--)
         {
             if (nodes[at] is >= 0 and var node)
             {
-                this.values[at] = 0;
                 foreach (var spot in this.SpotsAt(first + at))
                 {
-                    this.values[at] = this.sets.Union(this.values[at], this.Held(state, spot));
+                    this.uniting.Add(this.Held(state, spot));
                 }
 
-                this.before[at] = this.got[node];
-                this.got[node] = this.sets.Union(this.got[node], this.values[at]);
+                this.values[at] = this.Unite(this.uniting);
+                (this.nextAt[at], this.placeAt[node]) = (this.placeAt[node], at + 1);
             }
         }
 
-        foreach (var (from, to) in flow.Edges)
+        for (var at = 0; at < given; at++)
         {
-            this.led[to] = this.sets.Union(this.led[to], this.got[from]);
+            if (nodes[at] is >= 0 and var node && this.placeAt[node] == at + 1)
+            {
+                this.GatherPlaces(node, -1);
+                this.got[node] = this.Unite(this.uniting);
+            }
+        }
+
+        for (var e = 0; e < flow.Edges.Length;)
+        {
+            var to = flow.Edges[e].To;
+            this.uniting.Add(this.led[to]);
+            for (; e < flow.Edges.Length && flow.Edges[e].To == to; e++)
+            {
+                this.uniting.Add(this.got[flow.Edges[e].From]);
+            }
+
+            this.led[to] = this.Unite(this.uniting);
         }
 
         var place = given;
         for (var input = (call?.Count ?? 0) - (call is { Callee.Kind: not MirCalleeKind.Value } ? 1 : 0); input >= 0; input--)
         {
-            var delivered = 0;
-            var through = 0;
             this.written = 0;
             for (var at = place - flow.Nodes(input).Length; this.carried > 0 && at < place; at++)
             {
-                through = nodes[at] >= 0 ? this.sets.Union(through, this.values[at]) : through;
+                this.uniting.Add(nodes[at] >= 0 ? this.values[at] : 0);
             }
+
+            var through = this.Unite(this.uniting);
 
             for (var p = flow.Nodes(input).Length - 1; p >= 0; p--)
             {
-                if (nodes[--place] is not (>= 0 and var node))
+                if (nodes[--place] is >= 0 and var node && flow.Exit(input, p))
                 {
-                    continue;
-                }
-
-                if (flow.Exit(input, p))
-                {
-                    var arriving = this.sets.Union(this.led[node], this.sets.Union(this.before[place], this.after[node]));
-                    arriving = flow.Many(input, p) ? this.sets.Union(arriving, this.values[place]) : arriving; // It is another place to itself.
-                    arriving = this.Handed(call, flow, input, arriving);
+                    this.uniting.Add(this.led[node]);
+                    this.GatherPlaces(node, flow.Many(input, p) ? -1 : place); // One that is many is another place to itself.
+                    this.Work += this.uniting.Count;
+                    var arriving = this.Handed(call, flow, input, this.Unite(this.uniting));
                     this.Reached(state, this.SpotsAt(first + place), through);
-                    delivered = this.sets.Union(delivered, arriving);
+                    this.delivering.Add(arriving);
                     foreach (var spot in this.SpotsAt(first + place))
                     {
                         this.Enter(state, spot, arriving, 0);
                     }
                 }
-
-                this.after[node] = this.sets.Union(this.after[node], this.values[place]);
             }
 
-            this.Delivered(call, input, delivered);
+            this.Delivered(call, input, this.Unite(this.delivering));
         }
 
         MirDataflow.Grow(ref this.results, outputs.Length);
@@ -292,7 +304,7 @@ internal sealed partial class MirBorrows
         {
             if (node >= 0)
             {
-                (this.got[node], this.led[node], this.after[node]) = (0, 0, 0);
+                (this.got[node], this.led[node], this.placeAt[node]) = (0, 0, 0);
             }
         }
 
@@ -300,6 +312,26 @@ internal sealed partial class MirBorrows
         if (this.Ties(graph))
         {
             this.Related(state, graph, results: 0);
+        }
+    }
+
+    // What was gathered for one receiver, as one set.
+    private int Unite(List<int> parts)
+    {
+        var set = this.sets.Union(CollectionsMarshal.AsSpan(parts));
+        parts.Clear();
+        return set;
+    }
+
+    // Gathers what the places at a node have, without that of one of them (-1: of each).
+    private void GatherPlaces(int node, int without)
+    {
+        for (var at = this.placeAt[node] - 1; at >= 0; at = this.nextAt[at] - 1)
+        {
+            if (at != without)
+            {
+                this.uniting.Add(this.values[at]);
+            }
         }
     }
 
