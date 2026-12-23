@@ -99,13 +99,31 @@ public sealed partial class MirBorrowsTest
     [InlineData("func g<T>(x: uniq/Array<T>, v: T) => ()\n", "<U>(x: uniq/Array<U>, v: U)\n    U is Owned", "g(x, v@move)", "0:0 -1:1; -1:0;  | ")]
     public void ACallsPositionsAreItsContracts(string callee, string signature, string call, string positions)
     {
-        var c = MirBuildTest.Compile($"{callee}func f{signature}\n    {call}\npublic func main() => ()\n");
+        var graph = CallGraph($"{callee}func f{signature}\n    {call}\n", static x => x.Symbol?.Name == "g");
+        Assert.Equal(positions, $"{graph.Positions} | {graph.Ties}");
+    }
+
+    // SPEC 5.6 (DECISIONS R4-M40): the third operand of a range's RawSlice, which its declaration does not name, stands in the Slice that it forms: a Loan at
+    // each of its positions comes to each one of the result.
+    [Theory]
+    [InlineData("i32", "; ; 1:0; 0:0+", "1>0")]
+    [InlineData("ref/i32 during a", "; ; 2:0 3:1; 0:0+ 1:1+", "1>0 2>0 2>1 3>0 3>1")]
+    public void WhatASliceRetainsStandsInIt(string element, string positions, string edges)
+    {
+        var graph = CallGraph($"func f(v: Slice<{element}> during k)\n    _ = v[0..1]\n", static x => x is { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.RawSlice });
+        Assert.Equal((positions, edges), (graph.Positions, graph.Edges));
+    }
+
+    // The graph of f's first call of a callee: per input, then of the result, its positions; its edges; what it ties.
+    private static (string Positions, string Edges, string Ties) CallGraph(string source, Func<MirCallee, bool> callee)
+    {
+        var c = MirBuildTest.Compile($"{source}public func main() => ()\n");
         var program = c.BuildMir();
         Assert.Empty(c.Binding.Issues);
-        var (body, stratum, found, ties) = (Body(program, "f"), new Stratum(c.Types), new List<string>(), string.Empty);
+        var (body, stratum, found, edges, ties) = (Body(program, "f"), new Stratum(c.Types), new List<string>(), string.Empty, string.Empty);
         stratum.Run(program, body, () =>
         {
-            var at = body.Blocks.ToArray().First(static x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee.Symbol.Name: "g" }).Terminator;
+            var at = body.Blocks.ToArray().First(x => x.Terminator.Kind == MirTerminatorKind.Call && callee(x.Terminator.Callee)).Terminator;
             var flow = stratum.Borrows.Flow(stratum.Borrows.FormFlow(at, body.Subject(at.Source)));
             for (var input = 0; input <= at.Count; input++)
             {
@@ -118,9 +136,10 @@ public sealed partial class MirBorrowsTest
                 found.Add(string.Join(' ', places));
             }
 
+            edges = string.Join(' ', flow.Edges.ToArray().Order().Select(static x => $"{x.From}>{x.To}"));
             ties = string.Join(' ', flow.Tied.ToArray().Select(static x => $"{x.LeftInput}.{x.LeftPosition}>{x.RightInput}.{x.RightPosition}"));
         });
-        Assert.Equal(positions, $"{string.Join("; ", found)} | {ties}");
+        return (string.Join("; ", found), edges, ties);
     }
 
     private static string Standing(string type, Func<Compilation, BoundType, BoundType, List<BoundType>> parts)

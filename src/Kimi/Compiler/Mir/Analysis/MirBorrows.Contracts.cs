@@ -193,20 +193,23 @@ internal sealed partial class MirBorrows
     }
 
     // One end of a call: at each position of the contract's input or result its node, -1 where no Loan can stand, and what of the caller's Type stands
-    // there. A default copy borrows what its contract is given (`lent`), and writes nothing through that.
+    // there. A default copy borrows what its contract is given (`lent`), and writes nothing through that. An operand that the contract does not name has the
+    // positions of its own Type, for AddRetained.
     private void AddEnd(ContractFlow contract, int? input, BoundType? type, bool lent)
     {
-        if (type is not null && input is { } at && at < contract.Inputs && !contract.Origins.IsEmpty)
+        if (type is not null && input is { } at && !contract.Origins.IsEmpty)
         {
-            var places = types.Positions(contract.Type(at));
-            var nodes = contract.Nodes(at);
+            var named = at < contract.Inputs;
+            var own = named ? contract.Type(at) : type;
+            var places = types.Positions(own);
             for (var p = 0; p < places.Length; p++)
             {
-                this.graphNodes.Add(nodes[p] >= 0 && this.Stays(contract.Origins[nodes[p]]) ? nodes[p] : (short)-1);
-                this.graphBits.Add((!lent && contract.Exit(at, p), places[p].Many));
+                var node = named ? contract.Nodes(at)[p] : (short)-1;
+                this.graphNodes.Add(node >= 0 && this.Stays(contract.Origins[node]) ? node : (short)-1);
+                this.graphBits.Add((named && !lent && contract.Exit(at, p), places[p].Many));
             }
 
-            this.AddStands(contract.Type(at), type, lent);
+            this.AddStands(own, type, lent);
         }
 
         this.graphStarts.Add(this.graphNodes.Count - this.graphEnds[^1].Nodes);
