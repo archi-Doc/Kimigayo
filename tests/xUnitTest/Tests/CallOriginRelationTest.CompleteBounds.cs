@@ -425,6 +425,8 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("ref-slot", WaitsCaseSlot, "z", "let g: Option<ref/i32 during h.s> = .Some(wy)")]
     [InlineData("ref-call", WaitsCaseCall, "z", "let g: Option<ref/i32 during h.s> = .Some(wy)")]
+    [InlineData("owner-slot", WaitsCaseSlot, "a", "return d()")]
+    [InlineData("owner-call", WaitsCaseCall, "a", "return d()")]
     public void ACallsRegionBoundedByARegionWithAValueInSomeCasesIsReadInEach(string form, string slot, string given, string refused)
     {
         var tail = slot + WaitsCaseUse + WaitsCapture + Main;
