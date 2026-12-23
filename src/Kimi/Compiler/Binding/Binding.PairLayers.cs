@@ -112,6 +112,9 @@ public sealed partial class Binding
         _ => this.ObjectCases(stored, this.ConstraintScope(at), out _) != SemanticsMask.None ? SemanticsKind.ObjRef : null,
     };
 
+    // The pair, as PairBinder.Target names it, that `type` is an occurrence of over its own target (`t/X`, annotated or not); else null.
+    private static BindingSymbol? OwnLayer(BoundType? type) => type is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } ? target : null;
+
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object
     /// form of its direct target; None for any other Type. Selection and receivers read an object layer by it alone.</summary>

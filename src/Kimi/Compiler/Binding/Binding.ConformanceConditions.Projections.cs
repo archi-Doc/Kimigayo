@@ -140,7 +140,7 @@ public sealed partial class Binding
 
             var scope = this.ConstraintScope(projection.Use);
             this.AddProjectionParts(projection, null, projection.Use, projection.Use);
-            foreach (var (_, _, use, part, proven, _) in this.evidenceParts)
+            foreach (var (_, _, use, part, proven, _) in this.evidenceParts.ToArray()) // An owe may state another signature, whose parts take the list (StateEvidence).
             {
                 if (this.publishesConditions is null)
                 {

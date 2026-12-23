@@ -978,9 +978,9 @@ public sealed partial class Binding
     // declared clause, a formation row, a conformance's condition) at an occurrence of it: a Type (OccurrenceOf), or a use of a callable,
     // whose clauses and published conditions (StateEvidence) its call, its comparison and a reading of its contract take under its
     // substitution. A pair's `o` is substituted through the occurrence's arguments, an owned atom by the meet of the stored Origins of its
-    // parameter's Type argument (OwnedMeet), in the Semantics cases those arguments select in the relation scope of `use` and `comparison` (FormationCase): a row
-    // whose case they never select is none (false, `next` 0). SPEC 15.6.1, 8.1.1, 8.1.2 (DECISIONS R7-M422 S6): the longer end's image is per
-    // case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at any depth, is stated after the row as its own row
+    // parameter's Type argument (OwnedMeet), in the Semantics cases those arguments select in the relation scope of `use` and `comparison` (FormationCase, which
+    // splits `s/V`): a row whose case they never select is none (false, `next` 0). SPEC 15.6.1, 8.1.1, 8.1.2 (DECISIONS R7-M422 S6): the longer end's image is per
+    // case (RowImage), so each pair slot that only its binder's borrow cases hold, at any depth, is stated after the row as its own row
     // under its own binder's Bit: `slot` 0 reads the row, k > 0 its k-th slot, and `next` is the slot to read after it (0: none), as the
     // premises give it; an equality's ends and the shorter end are read in every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never
     // split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an empty owned image (OwnedOrigins of the argument is empty, as for `u8`)
@@ -992,14 +992,15 @@ public sealed partial class Binding
     {
         image = default;
         next = 0;
-        if (this.FormationCase(occurrence, relation, use, comparison) is not var (condition, fixedBinders))
+        var read = occurrence;
+        if (this.FormationCase(ref read, relation, use, comparison) is not var (condition, fixedBinders))
         {
             return false;
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var longer = this.Substitute(relation.Longer, occurrence);
-        var owned = relation.Equality ? this.OwnedMeet(longer, occurrence, use, comparison) : this.OwnedImage(longer, occurrence, use, comparison, ref slots);
+        var longer = this.Substitute(relation.Longer, read);
+        var owned = relation.Equality ? this.OwnedMeet(longer, read, use, comparison) : this.RowImage(relation, longer, read, use, comparison, ref slots);
         next = slot < (slots?.Count ?? 0) ? slot + 1 : 0;
         if (slot == 0 && owned is null)
         {
@@ -1009,9 +1010,10 @@ public sealed partial class Binding
         image = relation with
         {
             Longer = slot == 0 ? owned! : slots![slot - 1].Slot,
-            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, occurrence), occurrence, use, comparison),
+            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, read), read, use, comparison),
             Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
             FixedBinders = fixedBinders,
+            Layer = OwnLayer(LayerArgument(relation, read)),
         };
         return image.Condition == BorrowPattern.All || (image.Condition & fixedBinders).IsNone; // A slot of the borrow cases has no row in the others.
     }
@@ -1082,7 +1084,7 @@ public sealed partial class Binding
             }
 
             var (a, b) = (clause.Longer, clause.Shorter);
-            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: RequiredCondition(clause.Condition), Domain: at == NestedInput);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: RequiredCondition(clause.Condition), Domain: at == NestedInput) { Layer = clause.Layer };
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {

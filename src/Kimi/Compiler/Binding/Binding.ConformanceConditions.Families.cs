@@ -110,14 +110,14 @@ public sealed partial class Binding
         }
     }
 
-    // Where a part is read: at `use`, under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
+    // Where a part is read: at `use`, a path's by the premises of the path (the base's `when` for an heir too; SPEC 8.6.1, 8.8.2), under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
     // comparison with that requirement, whose premises the path keeps. No call owes a specialization's own clauses: a call of the original owes that
     // one's, by the paths that it chose, so the body assumes what every choice gives (Given; SPEC 8.13.2, 8.9.2).
     private EvidenceUse PartUse(BoundConformancePath? path, Koto use, BoundType? inputs)
     {
         if (path?.WitnessScopes?.Find(x => x.Requirement.Symbol.Declaration == use).Premises is not { } premises)
         {
-            return new(this.ConstraintScope(use), use, new(inputs, null, null), Given: use is FunctionKoto { IsSpecialization: true }, Verified: new(path));
+            return new(path?.Scope ?? this.ConstraintScope(use), use, new(inputs, null, null), Given: use is FunctionKoto { IsSpecialization: true }, Verified: new(path));
         }
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));

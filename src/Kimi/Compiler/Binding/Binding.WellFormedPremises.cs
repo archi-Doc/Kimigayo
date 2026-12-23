@@ -114,6 +114,8 @@ public sealed partial class Binding
 
         internal (BorrowPattern Condition, BorrowPattern FixedBinders) Cases => (this.Condition, this.FixedBinders);
 
+        internal BindingSymbol? Layer { get; init; } // The clause's own, or the pair whose own layer stores the relation (OriginRelation.Layer).
+
         // The stored end in the callee's terms, or null: an end read without a pattern end is the callee's where the bound projection names it
         // (Names). Only a call's solve asks (CallBound), whose binding still holds the callee's Origin; the walk itself names none,
         // since its rows after the solve would skip a pattern end that the definition proves, though it is the caller's in a recursive call.
@@ -176,8 +178,8 @@ public sealed partial class Binding
         private WellFormedFrame[] frames;
         private int depth;
 
-        // The borrow layer whose stored walk runs: its Origin in the pattern and at the use, the cases it exists in, its query.
-        private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, uint Query) layer;
+        // The borrow layer whose stored walk runs: its Origin in the pattern and at the use, the cases it exists in, the pair it is the own layer of, its query.
+        private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, BindingSymbol? Pair, uint Query) layer;
 
         internal WellFormedPremises(
             Binding binding, BoundType pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
@@ -438,8 +440,8 @@ public sealed partial class Binding
                 {
                     // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
                     this.Current = this.subject == WellFormedSubject.Bounds
-                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders }
-                        : new(null, null, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders, OnOpenPath = clause.OnOpenPath };
+                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders, Layer = clause.Layer }
+                        : new(null, null, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders, OnOpenPath = clause.OnOpenPath, Layer = clause.Layer };
                     return true;
                 }
 
@@ -466,7 +468,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality);
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Layer = clause.Layer };
                 return true;
             }
 
@@ -483,7 +485,7 @@ public sealed partial class Binding
                     }
 
                     var outer = pattern is null ? null : this.binding.OuterOrigin(pattern);
-                    this.layer = (outer, formed.Outer, this.Case(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
+                    this.layer = (outer, formed.Outer, this.Case(formed.Condition), OwnLayer(frame.Type), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
                     var evidence = frame.Argument;
                     if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own &&
                         (this.binding.EndsAtAnchor(own, this.use) || (frame.Variance == OriginVariance.Contravariant && !this.SameAtUse(own, formed.Outer, this.layer.Condition))))
@@ -616,7 +618,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, frame.Type, null, Equality: false) { Projection = frame.Projection };
+            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, frame.Type, null, Equality: false) { Projection = frame.Projection, Layer = this.layer.Pair };
             return true;
         }
 

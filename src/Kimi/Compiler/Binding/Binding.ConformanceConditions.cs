@@ -436,10 +436,10 @@ public sealed partial class Binding
         {
             foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Use, default))
             {
-                Publish(path, premise.Value, premise.Substituted, premise.Condition, inputs);
+                Publish(path, premise.Value, premise.Substituted, premise.Condition, inputs, premise.Layer);
                 if (premise.Equality)
                 {
-                    Publish(path, premise.Substituted, premise.Value, premise.Condition, inputs);
+                    Publish(path, premise.Substituted, premise.Value, premise.Condition, inputs, premise.Layer);
                 }
             }
 
@@ -447,10 +447,10 @@ public sealed partial class Binding
         }
 
         // A condition on a per-call Origin of a nested signature, which no use names, is proven where it is written.
-        void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, BoundType? inputs)
+        void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, BoundType? inputs, BindingSymbol? layer = null)
         {
             related = true;
-            var row = new OriginRelation(longer, shorter, false, path.Use, condition, OriginPremiseRule.Evidence);
+            var row = new OriginRelation(longer, shorter, false, path.Use, condition, OriginPremiseRule.Evidence, Layer: layer);
             if (FormationRow(longer, shorter, path.Type.Declaration!) is true && !QuantifiedBy(longer, path.Use) && !QuantifiedBy(shorter, path.Use) && !path.OriginConditions.Contains(row) &&
                 !this.ProvesOriginOutlives(longer, shorter, path.Use, default, new CallableInstance(inputs, null, null), condition))
             {
@@ -506,7 +506,7 @@ public sealed partial class Binding
         {
             if (path.OriginConditions.Count != 0)
             {
-                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Use) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition, fixedBinders: row.FixedBinders));
+                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Use) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition, fixedBinders: row.FixedBinders, layer: row.Layer));
             }
         }
     }
@@ -636,8 +636,8 @@ public sealed partial class Binding
 
     // Whether `rows`, a formation's or what a Type gives, hold `row` at `use`.
     private bool Implied(List<OriginRelation> rows, in OriginRelation row, Koto use)
-        => HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Condition, domain: false, row.FixedBinders) ||
-            this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition));
+        => HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Condition, domain: false, row.FixedBinders, row.Layer) ||
+            this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition), row.Layer);
 
     // What the formation of each of `parts`, all of one use (evidenceParts), owes at `at`, or else the evidence for what it is Proven by, by one walk
     // (EvidenceOf), each end as it is read there: the rows of their owner, and into `placed`, each with the place that proves it, a container's that are not its own (FormationRow), each operand of a longer meet by itself where
@@ -660,10 +660,12 @@ public sealed partial class Binding
         }
 
         List<BoundConstraint> atoms = [];
+        List<BoundType> formed = []; // Of `parts` nothing is read once the walk has begun: a proof may state another signature, whose parts take the list (StateEvidence).
         foreach (var (_, _, _, part, proven, _) in parts)
         {
             if (proven is null)
             {
+                formed.Add(part);
                 this.AddFormationAtoms(atoms, part);
             }
             else
@@ -673,12 +675,9 @@ public sealed partial class Binding
         }
 
         var evidence = this.EvidenceOf(atoms, at);
-        foreach (var (_, _, _, part, proven, _) in parts)
+        foreach (var part in formed)
         {
-            if (proven is null)
-            {
-                this.AddStatedEvidence(evidence, part, at);
-            }
+            this.AddStatedEvidence(evidence, part, at);
         }
 
         List<OriginRelation> rows = [];
@@ -980,8 +979,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2: the Semantics cases, in the binders of `use`, in which a condition that a callee states over its own binders bounds
     // the solve of a call under its binding `pairs`: those in which the call then owes it (RelationAt); null where the binding selects none.
     // Without a binding (a comparison's inputs) the condition is read at its own signature.
-    private (BorrowPattern Condition, BorrowPattern FixedBinders)? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
-        => pairs.Binder is null ? (row.Condition, row.FixedBinders) : this.FormationCase(pairs, row, use, comparison);
+    private (BorrowPattern Condition, BorrowPattern FixedBinders)? BoundingCase(in OriginRelation row, CallSubstitution pairs, Koto use, in CallableInstance comparison)
+        => pairs.Binder is null ? (row.Condition, row.FixedBinders) : this.FormationCase(ref pairs, row, use, comparison);
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
