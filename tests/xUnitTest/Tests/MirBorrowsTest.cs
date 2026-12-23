@@ -3834,20 +3834,20 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    p@follow = .Some(short@ref)\n    short = 3\n" +
         "    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    let short = 2\n    p@follow = .Some(short@ref)\n    return 0\n",
-        "let short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "let short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func put7(slot: uniq/(ref/i32 during a), v: ref/i32 during b, w: (ref/i32 during b, Option<ref/(ref/i32 during b) during a>))\n" +
         "    slot@follow = v\nfunc bad(s: uniq/(ref/i32 during q)) -> i32\n    var short = 2\n" +
         "    put7(s, short@ref, (short@ref, .None))\n    short = 3\n    return 0\n",
-        "short = 3: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None))")]
+        "short = 3: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None)), Cause (short@ref, .None), Cause (short@ref, .None)")]
     [InlineData(
         "func put7(slot: uniq/(ref/i32 during a), v: ref/i32 during b, w: (ref/i32 during b, Option<ref/(ref/i32 during b) during a>))\n" +
         "    slot@follow = v\nfunc use(p: uniq/(ref/i32 during q)) -> i32\n    let f = func [] (s: uniq/(ref/i32 during q)) -> ()\n" +
         "        let short = 2\n        put7(s, short@ref, (short@ref, .None))\n    f(p)\n    return 0\n",
-        "let short = 2: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None))")]
+        "let short = 2: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None)), Cause (short@ref, .None), Cause (short@ref, .None)")]
     [InlineData(
         "func put(slot: uniq/(Option<ref/i32 during a>), v: ref/i32 during a) => slot@follow = .Some(v)\n" +
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    put(p, short@ref)\n    short = 3\n    return 0\n",
@@ -3855,7 +3855,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    while c\n        short = 3\n" +
         "        p@follow = .Some(short@ref)\n    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref) | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "struct Data\n    public var value: i32 = 0\n    public init() => ()\nenum Packet\n    Data(Data)\n    Empty\n" +
         "func save(slot: uniq/(ref/Data during s), value: ref/Data during s) -> bool => true\n" +
@@ -3867,12 +3867,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         "func save(slot: uniq/(ref/Data during s), value: ref/Data during s) -> bool => true\n" +
         "func escE(slot: uniq/(ref/Data during s))\n    let packet: Packet = .Data(Data.init())\n    match packet\n" +
         "        .Data(let d) if save(slot, d) and save(slot, d) => ()\n        _ => ()\n",
-        "let d: Anchor let d, Store save(slot, d) | let packet: Packet = .Data(Data.init()): Anchor packet, Store save(slot, d)")]
+        "let d: Anchor let d, Store save(slot, d), Cause d, Cause d | let packet: Packet = .Data(Data.init()): Anchor packet, Store save(slot, d), Cause d, Cause d")]
     [InlineData(
         "struct Meter\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n" +
         "func bad(p: uniq/(Option<ref/Meter during q>)) -> i32\n    var m = Meter.init()\n    p@follow = .Some(m@ref)\n    m.bump()\n" +
         "    return 0\n",
-        "m.bump(): Anchor m@ref, Store p@follow = .Some(m@ref), Reservation m | var m = Meter.init(): Anchor m@ref, Store p@follow = .Some(m@ref)")]
+        "m.bump(): Anchor m@ref, Store p@follow = .Some(m@ref), Reservation m, Cause m@ref | var m = Meter.init(): Anchor m@ref, Store p@follow = .Some(m@ref), Cause m@ref")]
     [InlineData(
         "func bad(p: raw/(raw/i32)) -> i32\n    var short = 2\n    let r: ref/i32 = short@ref\n    unsafe => *p = r@follow@raw\n" +
         "    short = 3\n    return 0\n",
@@ -3887,11 +3887,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    p@follow = .Some(short@ref)\n    return 0\n" +
         "    short = 3\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref) | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    return 0\n    p@follow = .Some(short@ref)\n" +
         "    short = 3\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    if c\n        return 0\n" +
         "        p@follow = .Some(short@ref)\n    short = 3\n    return 1\n",
@@ -3899,11 +3899,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    p@follow = .Some(short@ref)\n    p@follow = .None\n" +
         "    short = 3\n    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool, d: bool) -> i32\n    var short = 2\n    while c\n        short = 3\n" +
         "        while d\n            p@follow = .Some(short@ref)\n    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref) | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     public void ALoanFoundInEIsWitnessedByItsStore(string source, string problems)
         => Assert.Equal(problems.Length == 0 ? [] : problems.Split(" | ").Order(StringComparer.Ordinal), Witnessed(source).Order(StringComparer.Ordinal));
 
@@ -3915,19 +3915,19 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    let r = short@ref\n    if c\n" +
         "        p@follow = .Some(r)\n        return 1\n    p@follow = .Some(r)\n    short = 3\n    return 0\n",
-        "8: Anchor short@ref, Store 7 | 2: Anchor short@ref, Store 5")]
+        "8: Anchor short@ref, Store 7, Cause r, Cause r | 2: Anchor short@ref, Store 5, Cause r, Cause r")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    let r = short@ref\n    if c\n" +
         "        p@follow = .Some(r)\n        short = 3\n        return 1\n    p@follow = .Some(r)\n    return 0\n",
-        "6: Anchor short@ref, Store 5 | 2: Anchor short@ref, Store 8")]
+        "6: Anchor short@ref, Store 5, Cause r, Cause r | 2: Anchor short@ref, Store 8, Cause r, Cause r")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    let r = short@ref\n    if c\n" +
         "        p@follow = .Some(r)\n        short = 4\n    else\n        p@follow = .Some(r)\n    short = 3\n    return 0\n",
-        "6: Anchor short@ref, Store 5 | 9: Anchor short@ref, Store 8")]
+        "6: Anchor short@ref, Store 5, Cause r, Cause r | 9: Anchor short@ref, Store 8, Cause r, Cause r")]
     [InlineData(
         "func bad(p: uniq/(Option<uniq/i32 during q>), c: bool) -> i32\n    var short = 2\n    p@follow = .Some(short@uniq)\n" +
         "    while c\n        let a = short\n        p@follow = .Some(short@uniq)\n        short = 4\n    return 0\n",
-        "5: Anchor short@uniq, Store 3 | 6: Anchor short@uniq, Store 3 | 7: Anchor short@uniq, Store 3 | 2: Anchor short@uniq, Store 3")]
+        "5: Anchor short@uniq, Store 3, Cause short@uniq | 6: Anchor short@uniq, Store 3, Cause short@uniq | 7: Anchor short@uniq, Store 3, Cause short@uniq, Cause short@uniq | 2: Anchor short@uniq, Store 3, Cause short@uniq")]
     public void ALoanFoundInEIsWitnessedByTheStoreOnItsPath(string source, string problems)
     {
         var c = MirBuildTest.Compile(source);

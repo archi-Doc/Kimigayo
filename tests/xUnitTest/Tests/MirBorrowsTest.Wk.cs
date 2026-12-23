@@ -454,7 +454,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("viewHolds", "iterClearBad: d.clear() CallActivationConflict_Kd 1|iterUniqLengthBad: d.length 1|utf8MoveBad: text 1")]
     [InlineData("D4", "optEBad: v@follow = x 1")]
     [InlineData("E1", "concretePutBad: v@follow = x 1")] // Fails on dev by design: concretePutOk `v@follow = x` 1.
-    [InlineData("E3", "recurNodeBad: v.value = 5 1")]
+    [InlineData("E3", "")] // V by rule R (15.6): slot, a local, carries child's Loan in an Origin of its own and is not used after `_ = slot.value`.
     public void EachPartHoldsTheArgumentByItsType(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
@@ -495,15 +495,15 @@ public sealed partial class MirBorrowsTest
 
     // (iii), R5: a borrow formed through the argument (of its referent or of a part reached through its exclusive layers, before a shared
     // dereference) counts as its own value where it fits, Origins fitted: `Leaf during o`'s peer (E2) and `R during o`'s (putR) hold one,
-    // `Leaf during a`'s cannot (E2a: nothing proves `o` outlives `a`); x's referent `ref/i32 during q` holds no borrow formed through
-    // `.Some(x@uniq)` (use1, use2; BU-49's own-Origin row superseded), a Tuple's `ref/i32 during q` beside an `i32` does (use3Bad).
+    // `Leaf during a`'s cannot (E2a: nothing proves `o` outlives `a`). `.Some(x@uniq)` puts the Loan on x into x's own Origin (use1 to
+    // use3Bad); reading x is its last use, and nothing that it makes is used after, so nothing conflicts (15.6, rule R).
     [Theory]
-    [InlineData("E2", "recurLeafBad: v.value = 5 1|recurLeafOk: v.value = 5 1")]
+    [InlineData("E2", "recurLeafBad: v.value = 5 1")] // recurLeafOk: slot is not used after `_ = slot.value` (E3).
     [InlineData("E2a", "recurLeafDistinctBad: v.value = 5 1")] // Fails on dev by design: recurLeafDistinctOk `v.value = 5` 1.
-    [InlineData("putR", "putRUse: v.value = 5 1")]
+    [InlineData("putR", "")] // V as E3.
     // Fails on fd4f56ae3: opBad valid (the second exclusive layer over `Box2 during a` formed no source; poBad, the Tuple swapped, erred).
     [InlineData("twoLayers", "opBad: a2@follow.inner@follow = 5 1|poBad: a2@follow.inner@follow = 5 1")]
-    [InlineData("use", "use3Bad: x.1 1")] // Fails on dev by design: use2 `x@follow` 1 (BU-49's pin).
+    [InlineData("use", "")]
     public void TheBorrowsFormedThroughTheArgumentCountAsItsOwnValue(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
