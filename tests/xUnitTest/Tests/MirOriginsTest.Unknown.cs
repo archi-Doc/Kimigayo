@@ -377,7 +377,7 @@ public sealed partial class MirOriginsTest
     [InlineData(G1577Head + "    let c = func [r] (y: s/T during r) -> ref/i32 during q => r\n" + G1577Tail)]
     [InlineData(G1577Head + "    let c = func [r, q] (y: s/T during r) -> ref/i32 during r => q\n" + G1577Tail, "q: in2 > Inference")]
     [InlineData(PairMk + "func k<s/T>(w: ref/Option<s/T> during a, p: ref/i32 during static, x: s/T) -> i32\n" + S2Never)]
-    [InlineData(PairMk + "func k<s/T>(w: ref/i32 during a, p: ref/i32 during static, x: s/T) -> i32\n" + S2Never, "mk<s/T>(.Some(y@move), r): s > a", "mk<s/T>(.Some(y@move), r): OwnedOrigins(T) > a")] // the atom's relation (SPEC 15.2.3, 15.6.1 Well-formedness), an independent obligation (DECISIONS Q13, added, counted)
+    [InlineData(PairMk + "func k<s/T>(w: ref/i32 during a, p: ref/i32 during static, x: s/T) -> i32\n" + S2Never, "mk<s/T>(.Some(y@move), r): s > a")] // SPEC 15.6.4 step 2: "the conditional slot of `s/U` binds the argument's outer-Origin slot", so q is x's own Origin where s is a borrow and T's owned Origins owe `a` nothing: one failure (blind .86, 1225ec)
     [InlineData(Callback + "func f(b: ref/i32, h1: C, p: ref/i32 during static) -> i32\n    var h: C{x} = h1@move\n    let n = h.call(p)\n" + ContraParam, "y: in1 > in0")]
     [InlineData(Callback + "func f(a: ref/i32, b: ref/i32, g: (ref/i32 during a) -> i32) -> i32\n    let h0 = C.init(g@move)\n" + ContraLow, "y: in0 > in1")]
     [InlineData(R5Head + "    origin b outlives h1.r\n    origin t outlives h1.r\n" + R5Fit + R5Shorter, "y: in0 > Inference")]

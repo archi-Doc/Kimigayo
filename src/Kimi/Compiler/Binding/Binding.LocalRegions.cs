@@ -5795,6 +5795,7 @@ public sealed partial class Binding
         this.caseSets.Clear();
         this.caseBounds.Clear();
         this.endStack.Clear();
+        this.omittedValues.Clear();
         this.pendingCloses.Clear(); // a pass that threw (CheckPendingCloses is the bound pass's test)
         this.pendingIndex.Clear();
     }
@@ -6159,7 +6160,7 @@ public sealed partial class Binding
         }
 
         var slot = this.Region(target);
-        if (PublishedValueIn(target, slot, BodyOwner(row.Use)) && (!row.Compared || slot.Equality) && this.BoundableIn(bound.Origin, target, row.Body))
+        if (PublishedValueIn(target, slot, BodyOwner(row.Use)) && (!row.Compared || slot.EqualsValue) && this.BoundableIn(bound.Origin, target, row.Body))
         {
             this.HandBound(target, slot.Published, bound, row.Body);
         }
@@ -6760,6 +6761,10 @@ public sealed partial class Binding
         // every case; and a call's region, which is its candidate, 15.6.4 step 3). Written with the value (PublishRegionValue; FixedKind and FixCallRegions for theirs). Read by ReadsLetValue (O-400
         // (b)'s limit, FixedKind's reading of an equality's end) and EqualValue (what a Callable comparison reads).
         internal bool Equality { get; set; }
+
+        // SPEC 15.3.6 ("No candidate": "after `let t = e`, where `e` is `.None`, t's region is e's"): whether the region is its value: by the value's kind, or as
+        // it has no candidate and is only read as what its row forms. No equality fixes it for that (FixedByEquality). Read by a Callable comparison's ends.
+        internal bool EqualsValue => this.Equality || this.GivesNothing;
 
         // SPEC 15.3.6 ("Unless fixed by equality"): whether an equality fixes the region. None fixes a slot that equals its strongest lower bound (RegionEntry.Lower):
         // that is its candidate, so what bounds it stays an own relation of the local. Read by OwnEnd, HandOmittedBounds and LocalSlot.
