@@ -32,6 +32,7 @@ public partial class LocalRegionInferenceTest
     // does not outlive. The takers: a Closure, also one made before the store (15.6.5: "Statements after the nested body count"), and a
     // Constraint proof. not-chosen: the proof is another overload's, which the call does not choose; chosen: it is the call's own.
     // cycle, equal: the proof reads q, one variable with t (15.3.6), whose bound is the one left out (a native leak: 91 for 7 at O0).
+    // let-*: a call's region whose one lower end is t's region is that region by its name while the body's relations go on, so what takes u's value takes t's.
     // Labels: blind .79 to .93, set 1225-m-yy (free-*, leaves).
     [Theory]
     [InlineData("free-put", "i32", "", TakenPut + "    return t@follow\n", "")]
@@ -44,6 +45,8 @@ public partial class LocalRegionInferenceTest
     [InlineData("equal", "i32", "    origin x outlives static\n", TakenEnd + "    var q = t\n    same(t@uniq, q@uniq)\n    t = z\n    return owned(q)\n", "UnprovenOriginRelation_Kd: t = z")]
     [InlineData("chosen", "i32", "    origin x outlives static\n", TakenPut + "    return pick(t, true)\n", "UnprovenOriginRelation_Kd: put(t@uniq, y)")]
     [InlineData("not-chosen", "i32", "    origin x outlives static\n", TakenPut + "    return pick(t, 1)\n", "")]
+    [InlineData("let-closure", "ref/i32 during x", "", TakenPut + "    let u = t\n    let d = func [u] () -> ref/i32 during x => u\n    return d()\n", "UnprovenOriginRelation_Kd: let d = func [u] () -> ref/i32 during x => u")]
+    [InlineData("let-proof", "i32", "    origin x outlives static\n", TakenPut + "    let u = t\n    return owned(u)\n", "UnprovenConstraint_Kd: return owned(u)")]
     public void ARegionOutlivesItsCandidateWhereItIsTaken(string form, string result, string premise, string body, string records)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), records);
@@ -68,6 +71,22 @@ public partial class LocalRegionInferenceTest
             => $"{ToldTypes}func mkh<{layer}U>(wa: {spelled}U during a0, {parameter}) -> Hook{{k}}\n{clause}    origin {end} outlives a0\n    origin k.input outlives a0\n    return Hook.init()\n" +
                 $"func f<{layer}T>(p: ref/i32, wm: Option<{spelled}(ref/i32 during p) during a>, wa: {spelled}i32 during a) -> ref/i32 during a\n{clause}{locals}" +
                 $"    var h: Hook{{y}} = mkh(wa@move, {argument})\n{use}public func main() => ()\n";
+    }
+
+    // SPEC 15.3.6, 15.6.5: a0 is a where t is an owner, so y.input is as well, and what c is given there has to outlive a, not (a and b) alone. The region that the maker's
+    // result leaves, a0's other bound, decides nothing of it, whether the result stands in a local or in the call itself.
+    [Theory]
+    [InlineData("maker", "    let e = idc()\n", "e@move")]
+    [InlineData("inline", "", "idc()")]
+    public void AMakersRegionInTheCallHidesNoCaseOfItsOtherBounds(string form, string locals, string argument)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: var h: Hook{{y}} = mk2(wa@move, wc@move, {argument})");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin p outlives a\n"), string.Empty);
+
+        string Program(string stated)
+            => $"{ToldTypes}func mk2<U, t2/W>(wa: ref/U during a0, wc: t2/W during a0, wb: Conv{{h}}) -> Hook{{k}}\n    t2 is owner or ref\n    origin h.o outlives a0\n    origin k.input outlives a0\n    return Hook.init()\n" +
+                $"func f<T, t/X>(p: ref/i32, wa: ref/i32 during a, wc: t/i32 during b) -> ref/i32 during (a and b)\n    t is owner or ref\n    origin p outlives (a and b)\n{stated}{locals}" +
+                $"    var h: Hook{{y}} = mk2(wa@move, wc@move, {argument})\n    let c = func [h@move] (w: ref/i32 during y.input) -> ref/i32 during y.input => w\n    return c(p)\npublic func main() => ()\n";
     }
 
     // h.o is a0, whose value is the maker's own region where s is an owner and a beside it where s is a borrow: the limit of the one case leaves the bound of every
