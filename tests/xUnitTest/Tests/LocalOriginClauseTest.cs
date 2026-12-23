@@ -479,24 +479,17 @@ public partial class LocalOriginClauseTest
     // operand of a meet at the longer end is its own record (DIAGNOSTICS; A5's MeetNode): the Refuted Borrow and the Unknown `a`, each at
     // `at` (SPEC 15.3.6, 15.6.1, 15.6.5), for a fit and for a local clause through the slot's region alike (R7-O1 H: the clause is A5's
     // row, recorded at the initializer that supplies `x.s`, D5; b1's whole-meet record was Binding's, its code kept by the Borrow's;
-    // the Middle's Phase 5 ruling). `twins` lists the records at other sites, primary, code, label and related roles (none since R7-O1 H
-    // but the returned row's conflict at a's storage end, G1549; an added record, counted by DECISIONS Q13). The owner's O-835 (A): the
+    // the Middle's Phase 5 ruling). No other site has a record: the relation that fails passes no Loan (15.6.5; DECISIONS Q34). The owner's O-835 (A): the
     // local clause `x.s outlives static` fixes x.s to `static`, so the first row's record is the initializer's fit to it; an annotation's
     // fit relates no clause yet (class 4, PLAN row pending).
     [Theory]
-    [InlineData("func f(a: uniq/i32) -> i32\n    let h0 = H.init(a@ref)\n    let h: H{x} = h0@move\n        origin x.s outlives static\n    return 0\n", "h0@move", "a@ref", "", "outlives|a|static|fit|H")]
-    [InlineData(
-        "func f(a: uniq/i32) -> ref/i32 during static\n    let h0 = H.init(a@ref)\n    return h0.item\n",
-        "h0.item",
-        "a@ref",
-        "uniq/i32: ComparisonLoanConflict_Kd ; borrow a@ref, loan f(a: uniq/i32) -> ref/i32 during static\n    let h0 = H.init(a@ref)\n    return h0.item",
-        "outlives|a|static|fit|ref/i32 during static")]
-    public void AMeetShowsTheBorrowOfItsBodyLocalOperand(string body, string at, string longer, string twins, string unknownReason)
+    [InlineData("func f(a: uniq/i32) -> i32\n    let h0 = H.init(a@ref)\n    let h: H{x} = h0@move\n        origin x.s outlives static\n    return 0\n", "h0@move", "a@ref", "outlives|a|static|fit|H")]
+    [InlineData("func f(a: uniq/i32) -> ref/i32 during static\n    let h0 = H.init(a@ref)\n    return h0.item\n", "h0.item", "a@ref", "outlives|a|static|fit|ref/i32 during static")]
+    public void AMeetShowsTheBorrowOfItsBodyLocalOperand(string body, string at, string longer, string unknownReason)
     {
         var source = Holder + body + Main;
-        var all = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Equal(twins, string.Join(" | ", all.Where(x => Text(source, x.Span) != at).Select(x => Shown(source, x))));
-        var errors = all.Where(x => Text(source, x.Span) == at).ToArray();
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.All(errors, x => Assert.Equal(at, Text(source, x.Span)));
         var error = Assert.Single(errors, static x => x.Code == nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd));
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), DiagnosticCategory.Language), (error.Code, error.Category));
         var shown = longer.StartsWith('(') ? longer : "the borrow " + longer;
@@ -724,9 +717,4 @@ public partial class LocalOriginClauseTest
     }
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
-
-    // A record as `primary: code label; role text, ...`, without the related part when it has none.
-    private static string Shown(string source, CheckDiagnostic error)
-        => $"{Text(source, error.Span)}: {error.Code} {error.Label}" +
-            (error.Related is { Length: > 0 } related ? "; " + string.Join(", ", related.Select(x => $"{x.Role} {Text(source, x.Span)}")) : string.Empty);
 }

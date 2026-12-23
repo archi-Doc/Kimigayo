@@ -9,11 +9,7 @@ namespace XunitTest;
 
 public class ObjectCallableOriginTest
 {
-    // Program's `apply(identity, n@mode)` borrows the Function Item temporary `identity` for `f: ref/F`, and SPEC 15.4.3 (2) binds the
-    // result to `f` as well; but the result can hold neither `f`'s value nor a borrow formed through it (F's handed signature builds it
-    // from `value`, and `identity`'s item has no parts), so it keeps only `f`'s Content (SPEC 15.6.4 as the owner's 「SPEC 15.6.4 の読み
-    // (iii) と (β)」 reads it, DECISIONS R4-M154) and the later use of `direct` keeps no Loan on the temporary SPEC 3.6 ends: valid, as
-    // the MIR decides (R6-check H5, DECISIONS R5-M185; dev's A5 rejected it, a class (a) row of R4-M136).
+    // SPEC 15.6.4, 15.8.2: `apply`'s result is `during value`, so it carries the Loan of `n` alone.
     [Theory]
     [InlineData("ref")]
     [InlineData("uniq")]
@@ -21,10 +17,25 @@ public class ObjectCallableOriginTest
     [InlineData("objuniq")]
     public void BorrowSignaturesSharePerCallOriginInstantiation(string mode)
     {
-        var source = Program(mode);
+        var source = Program(mode, " during value");
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         ScalarEmissionTest.EmitFixture("ObjectCallableOrigin" + mode, source, string.Empty);
+    }
+
+    // SPEC 15.4.3 (2), 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): with its result's Origin omitted, `apply` gives a result at the meet of `f`
+    // and `value`, which has the Loans of both, so `direct` keeps the Loan on the Function Item temporary `identity`, which ends with its
+    // statement. `erased` is a local of the whole body and adds no record.
+    [Theory]
+    [InlineData("ref")]
+    [InlineData("uniq")]
+    [InlineData("objref")]
+    [InlineData("objuniq")]
+    public void AnOmittedResultOriginKeepsTheBorrowedCalleesTemporary(string mode)
+    {
+        var c = MinimalEmissionTest.Analyze(Program(mode, string.Empty));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("apply(identity, n@", "identity")));
     }
 
     // SPEC 7.3, 7.7.3, 13.5.5: a direct call through an object handle or view, or of its written payload follow, acquires the
@@ -67,18 +78,18 @@ public class ObjectCallableOriginTest
         Assert.Equal((true, true, true), (verified, written, bound));
     }
 
-    // Program is valid (see BorrowSignaturesSharePerCallOriginInstantiation; DECISIONS R4-M154).
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("objref")]
     [InlineData("objuniq")]
     public void WarmContractAndCallChecksReuseStorage(string mode)
     {
-        var c = MinimalEmissionTest.Analyze(Program(mode));
+        var c = MinimalEmissionTest.Analyze(Program(mode, " during value"));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }
 
-    private static string Program(string mode)
-        => "func identity(value: " + mode + "/i32) -> " + mode + "/i32 => value\nfunc apply<F>(f: ref/F, value: " + mode + "/i32) -> " + mode + "/i32\n    F is Callable<(" + mode + "/i32) -> " + mode + "/i32>\n    return f(value)\nvar n = 3" + (mode.StartsWith("obj", StringComparison.Ordinal) ? "@obj" : string.Empty) + "\nlet direct = apply(identity, n@" + mode + ")\nrequire direct@follow == 3 else => $abort(\"item\")\nlet erased: (" + mode + "/i32) -> " + mode + "/i32 = identity\nlet indirect = erased(n@" + mode + ")\nrequire indirect@follow == 3 else => $abort(\"erased\")";
+    // `result` states the Origin of apply's result, or nothing where it is omitted.
+    private static string Program(string mode, string result)
+        => "func identity(value: " + mode + "/i32) -> " + mode + "/i32 => value\nfunc apply<F>(f: ref/F, value: " + mode + "/i32) -> " + mode + "/i32" + result + "\n    F is Callable<(" + mode + "/i32) -> " + mode + "/i32>\n    return f(value)\nvar n = 3" + (mode.StartsWith("obj", StringComparison.Ordinal) ? "@obj" : string.Empty) + "\nlet direct = apply(identity, n@" + mode + ")\nrequire direct@follow == 3 else => $abort(\"item\")\nlet erased: (" + mode + "/i32) -> " + mode + "/i32 = identity\nlet indirect = erased(n@" + mode + ")\nrequire indirect@follow == 3 else => $abort(\"erased\")";
 }
