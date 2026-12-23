@@ -142,7 +142,7 @@ public sealed partial class Binding
             this.targetNode = closure.Node(target, out _);
             this.Equate(from);
             this.CloseUnder(this.condition);
-            Debug.Assert(numbers.IsNone || RegionCases.Exact(borrows, numbers).Beside(closure.OwnerCases).IsNone, "An A5 class's graph fixes as no borrow a binder the class leaves free (InternalInvariant; RS-7f c2, S-presence S-F).");
+            Debug.Assert(numbers.IsNone || closure.OwnerCases.Less(borrows | numbers).IsNone, "An A5 class's graph fixes as no borrow a binder the class leaves free (InternalInvariant; RS-7f c2, S-presence S-F).");
         }
 
         internal UniversalRelations Open(Koto root, ExecutableBody body)
