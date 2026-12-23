@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // MirOrigins' check of its own view in a Debug build (SPEC 15.3.7, 15.6.5; PLAN G3008): every value flow of a judged body is related.
-// - Responsibility (Covered, which MirAnalysis asks after Judge): for each class of views, at each location its first view reaches, for each
+// - Responsibility (Covered, which MirAnalysis asks after Judge): for each view, over its class's edges, at each location it reaches, for each
 //   value or borrow flow (MirFlows.At) and each position the two Types share: the Origin the value has outlives the Origin of what takes it (a
 //   covariant position), is outlived by it (a contravariant one), or both (an invariant one); of a call, whose signature names the callee's own
 //   Origins, the Origins its arguments give one of them outlive those that its result and its written parameters take from it.
@@ -10,7 +10,9 @@
 // - Invariants: a relation is an identity, a chain of the class's edges, or the premises' proof between two Fixed Origins the chains reach. No
 //   accepted program rests on the answer (a Loan is moved by position, not by row), so a Release build does not ask. Work is Judge's alone.
 // - Prohibitions: no record, no row and no exemption but these: a compilation or a body with a failure of its own, a Dependent end, a hidden
-//   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, and a Never value, which arrives nowhere.
+//   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, a Never value, which arrives nowhere, and,
+//   of a called Closure whose literal this body has, a captured binding's position at an Origin of this body, which is asked only with those the
+//   call's arguments and result have there (CalleeEnd.Held): the flow into the literal relates two captured bindings.
 //   One gap is known, until plan-r9 9.1b: the row that Binding leaves out in a local's initializer (TyCtxt.LacksCaseRow, asked in Require alone).
 //   A position that the view's case does not have (MirCases.Has) is none. Two ends with lists of different lengths are a broken contract too, of
 //   MirFlows or Positions. Never Outlives, which asks what could hold.
@@ -26,7 +28,8 @@ internal sealed partial class MirOrigins
     private readonly List<CalleeEnd> calleeEnds = []; // A call's positions at the callee's own Origins.
     private readonly List<int> descended = []; // Related's Fixed nodes at or below the longer end, and at or above the shorter one.
     private readonly List<int> ascended = [];
-    private readonly HashSet<(int Longer, int Shorter)> asked = []; // The pairs one relation has asked (Joined).
+    private readonly List<int> met = []; // The meets that the last walk down met below its start.
+    private readonly Dictionary<(int Longer, int Shorter), bool> asked = []; // The pairs one relation has asked, each with whether it holds (Joined).
 
     /// <summary>Checks, in a Debug build, that the body <see cref="Judge"/> last judged has a relation for each of its value flows; the driver of a
     /// compiled body asks, whose rows and MIR are one Binding's.</summary>
@@ -40,23 +43,11 @@ internal sealed partial class MirOrigins
 
         var judged = this.work;
         var chained = this.chains.Work;
-        var blocks = this.body.Blocks;
         for (var c = 0; c < this.classCount && this.IndexClass(c); c++)
         {
-            var view = BitOperations.TrailingZeroCount(this.classes[c].Views);
-            _ = cases.Select(this.body, view);
-            this.reach.Clear(blocks.Length);
-            this.reach.Walk(this.body, 0, checks: true, cases);
-            for (var b = 0; b < blocks.Length; b++)
+            for (var views = this.classes[c].Views; views != 0; views &= views - 1)
             {
-                for (var i = 0; this.reach[b] && i <= blocks[b].Count; i++)
-                {
-                    var source = i < blocks[b].Count ? this.body.Statements[blocks[b].Start + i].Source : blocks[b].Terminator.Source;
-                    if (this.body.Inlining(source.Scope) < 0)
-                    {
-                        this.Covered(new(c, view, this.body.Subject(source), b, i));
-                    }
-                }
+                this.Covered(c, BitOperations.TrailingZeroCount(views));
             }
         }
 
@@ -70,11 +61,43 @@ internal sealed partial class MirOrigins
         _ => variance,
     };
 
+    // Whether `origin` is `atom`, or a meet of it.
+    private static bool Names(BoundOrigin origin, BoundOrigin atom)
+    {
+        var named = ReferenceEquals(origin, atom);
+        for (var i = 0; !named && i < origin.Operands.Count; i++)
+        {
+            named = ReferenceEquals(origin.Operands[i], atom);
+        }
+
+        return named;
+    }
+
     // The positions a borrow's reference has behind its own layer, each with its variance in the whole reference.
     private static ReadOnlySpan<OriginPlace> Behind(TyCtxt types, BoundType reference)
     {
         var map = types.ComponentPositions(reference, 0);
         return map.Count == 0 ? [] : types.Positions(reference).Slice(map.Of(0)[0], map.Count);
+    }
+
+    // One view of class `c`, with its own positions and forms: a class joins the views that have the same edges, whatever a case of them lacks.
+    private void Covered(int c, int view)
+    {
+        var blocks = this.body.Blocks;
+        _ = cases.Select(this.body, view);
+        this.reach.Clear(blocks.Length);
+        this.reach.Walk(this.body, 0, checks: true, cases);
+        for (var b = 0; b < blocks.Length; b++)
+        {
+            for (var i = 0; this.reach[b] && i <= blocks[b].Count; i++)
+            {
+                var source = i < blocks[b].Count ? this.body.Statements[blocks[b].Start + i].Source : blocks[b].Terminator.Source;
+                if (this.body.Inlining(source.Scope) < 0)
+                {
+                    this.Covered(new(c, view, this.body.Subject(source), b, i));
+                }
+            }
+        }
     }
 
     private void Covered(in FlowSite at)
@@ -106,13 +129,12 @@ internal sealed partial class MirOrigins
 
             if (calls)
             {
-                // The callee itself: where its definition's Origin is one of this body, the environment it states is the value's own.
-                var itself = !ran && flow.Operand < 0;
+                var held = !ran && flow.Operand < 0; // The callee itself, whose captured bindings its definition states.
                 for (var i = 0; i < taken.Length; i++)
                 {
-                    if (cases.Has(taken[i]) && given[i].Origin is { } value && taken[i].Origin is { } place && !(itself && !types.IsCalleeOrigin(place, callee, this.key)))
+                    if (cases.Has(taken[i]) && given[i].Origin is { } value && taken[i].Origin is { } place)
                     {
-                        this.AtCallee(at, callee, ran ? new(value, place, Reversed(taken[i].Variance)) : new(place, value, taken[i].Variance));
+                        this.AtCallee(at, callee, ran ? new(value, place, Reversed(taken[i].Variance), held) : new(place, value, taken[i].Variance, held));
                     }
                 }
 
@@ -130,7 +152,7 @@ internal sealed partial class MirOrigins
         {
             foreach (var taker in this.calleeEnds)
             {
-                if (giver.Gives && taker.Takes && ReferenceEquals(giver.Node, taker.Node))
+                if (giver.Gives && taker.Takes && Names(taker.Node, giver.Node) && (giver.Held != taker.Held || types.IsCalleeOrigin(giver.Node, callee, this.key)))
                 {
                     this.Require(at, giver.Origin, taker.Origin);
                 }
@@ -183,36 +205,31 @@ internal sealed partial class MirOrigins
     // A position at `node`, an Origin of a callee's signature: the Origin at the call gives the node a bound (an input's covariant position:
     // it outlives the node), takes one (the result's: the node outlives it), or both (an invariant position). So an input outlives an
     // invariant position at its node, an invariant one outlives the result there, only two invariant ones outlive each other, and two
-    // covariant inputs are not related. The callee's own Origin joins the call's other positions at it; one of this body is related here. A
-    // meet that is taken from is every operand.
+    // covariant inputs are not related. The call's other positions at the node join it (Covered); one of this body is related here too, unless a
+    // captured binding has it. A meet that is taken from is every operand.
     private void AtCallee(in FlowSite at, BindingSymbol? callee, in CalleeEnd end)
     {
-        if (types.IsCalleeOrigin(end.Node, callee, this.key))
-        {
-            this.calleeEnds.Add(end);
-            for (var i = 0; end.Takes && i < end.Node.Operands.Count; i++)
-            {
-                this.AtCallee(at, callee, new(end.Node.Operands[i], end.Origin, OriginVariance.Contravariant));
-            }
-
-            return;
-        }
-
-        if (end.Gives)
+        this.calleeEnds.Add(end);
+        var own = types.IsCalleeOrigin(end.Node, callee, this.key);
+        if (end.Gives && !end.Held && !own)
         {
             this.Require(at, end.Origin, end.Node);
         }
 
-        if (end.Takes)
+        for (var i = 0; end.Takes && !end.Held && i < (own ? end.Node.Operands.Count : 1); i++)
         {
-            this.Require(at, end.Node, end.Origin);
+            var node = own ? end.Node.Operands[i] : end.Node;
+            if (!own || !types.IsCalleeOrigin(node, callee, this.key))
+            {
+                this.Require(at, node, end.Origin);
+            }
         }
     }
 
     private void Require(in FlowSite at, BoundOrigin longer, BoundOrigin shorter)
     {
         // The one known gap, removed with plan-r9 9.1b: a case's bound of an Origin that an annotation omits has no row in the initializer.
-        if (!this.Related(at, longer, shorter) && !types.LacksCaseRow(longer, shorter, at.Site, this.viewBorrows[at.View]))
+        if (!this.Related(at, longer, shorter) && !types.LacksCaseRow(this.key, longer, shorter, at.Site, this.viewBorrows[at.View]))
         {
             throw this.Broken(at, $"the C1-F4 view has no relation `{longer.Name}` ({longer.Kind}) outlives `{shorter.Name}` ({shorter.Kind})");
         }
@@ -249,17 +266,20 @@ internal sealed partial class MirOrigins
             return true;
         }
 
-        if (!this.asked.Add((longer, shorter)))
+        if (!this.asked.TryAdd((longer, shorter), value: false))
         {
-            return false; // Asked above: a value that names itself proves nothing of itself.
+            return this.asked[(longer, shorter)]; // Still being asked, a value that names itself proves nothing of itself.
         }
 
-        if (this.Chained(at, longer, shorter))
-        {
-            return true;
-        }
+        return this.asked[(longer, shorter)] = this.Chained(at, longer, shorter) || this.Split(at, longer, shorter, from.Value, to.Value);
+    }
 
-        if (this.HeldBy(longer, from.Value) is { } values)
+    // A meet or a value at either end by its operands (Joined), then each meet that the walk down from the longer end (Chained's) met, as a longer
+    // end of its own: the class has no edge from a meet to what each of its operands outlives.
+    private bool Split(in FlowSite at, int longer, int shorter, BoundOrigin? from, BoundOrigin? to)
+    {
+        var below = this.met.ToArray();
+        if (this.HeldBy(longer, from) is { } values)
         {
             var every = true;
             for (var i = 0; every && i < TyCtxt.HeldOperands(values); i++)
@@ -273,7 +293,7 @@ internal sealed partial class MirOrigins
             }
         }
 
-        if (this.HeldBy(shorter, to.Value) is { } bounds)
+        if (this.HeldBy(shorter, to) is { } bounds)
         {
             for (var i = 0; i < TyCtxt.HeldOperands(bounds); i++)
             {
@@ -281,6 +301,14 @@ internal sealed partial class MirOrigins
                 {
                     return true;
                 }
+            }
+        }
+
+        for (var i = 0; i < below.Length; i++)
+        {
+            if (this.Joined(at, below[i], shorter))
+            {
+                return true;
             }
         }
 
@@ -321,7 +349,7 @@ internal sealed partial class MirOrigins
     }
 
     // Whether a walk over the class's edges from `start`, down to shorter Origins or up, past Fixed nodes too, meets `end`; the Fixed nodes it
-    // met, `start` included, in `descended` or `ascended`.
+    // met, `start` included, in `descended` or `ascended`, and down, the meets below it in `met`.
     private bool Follow(int start, int end, int c, bool down)
     {
         var found = down ? this.descended : this.ascended;
@@ -329,6 +357,11 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.reachQueue, this.slice.Atoms.Count);
         (this.reachStamps[start], this.reachQueue[0]) = (++this.reachStamp, start);
         found.Clear();
+        if (down)
+        {
+            this.met.Clear();
+        }
+
         var tail = 1;
         for (var head = 0; head < tail; head++)
         {
@@ -343,18 +376,23 @@ internal sealed partial class MirOrigins
                 found.Add(node);
             }
 
+            if (down && node != start && this.slice.Atoms[node].Atom.Kind == OriginKind.Intersection)
+            {
+                this.met.Add(node);
+            }
+
             tail = down ? this.Expand(node, tail, this.queryOutStart, this.queryOut, this.queryHeads) : this.Expand(node, tail, this.queryInStart, this.queryIn, this.queryTails);
         }
 
         return false;
     }
 
-    // Where Covered asks: a class, its first view, and a location with its site.
+    // Where Covered asks: a class, one of its views, and a location with its site.
     private readonly record struct FlowSite(int Class, int View, SourceRef Site, int Block, int Index);
 
     // A position of a call at an Origin of its callee's signature: the Origin at the call, and the position's variance as an input's, a
-    // result's reversed; it gives the node a bound unless it is contravariant, and takes one unless it is covariant.
-    private readonly record struct CalleeEnd(BoundOrigin Node, BoundOrigin Origin, OriginVariance Variance)
+    // result's reversed; it gives the node a bound unless it is contravariant, and takes one unless it is covariant. Held: of the callee itself.
+    private readonly record struct CalleeEnd(BoundOrigin Node, BoundOrigin Origin, OriginVariance Variance, bool Held)
     {
         internal bool Gives => this.Variance != OriginVariance.Contravariant;
 

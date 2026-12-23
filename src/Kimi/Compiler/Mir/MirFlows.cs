@@ -10,6 +10,8 @@
 // arrives nowhere. MirValidator proves that but for the inputs of a Closure's, a function item's and an intrinsic's call (their arity alone) and
 // an upcast's base (BaseDepth does); MirOrigins' Debug check asks it of every flow. A warm body allocates nothing.
 // Must not: judge a relation, compare Origins as atoms (`let c = b` keeps two names in MIR's Types), read a Loan or liveness, or report.
+// Staged (PLAN G3008): the Loans' move by position, the Loan stratum's, is the reader of a flow's Target, of the kind Drop and of an exclusive
+// position (OriginPlace.Exclusive); it removes the second list of the values an rvalue has, MirBorrows.Values.cs' ValueOperands and Keeps.
 
 namespace Kimi.Compiler.Mir;
 

@@ -40,15 +40,19 @@ public sealed partial class Binding
     // as casedOrigins; reused, so a warm rebind allocates nothing.
     private readonly List<(BoundOrigin Variable, int Reach)> initializerCycles = new();
 
-    // Whether `longer outlives shorter` at `site` is the row that ResolveInitializerOrigins leaves out: `shorter` is what the initializer's Types
-    // name for an Origin that the annotation omits, its bound of every case, and `longer` is a bound of it in some cases alone, in the case
-    // `borrows` one of them, which only the region that the local's own Type names has. MirOrigins' Debug check asks it, no judgment.
+    // Whether `longer outlives shorter` at `site`, in the initializer of a local of `body`, is the row that ResolveInitializerOrigins leaves out:
+    // `shorter` is what the initializer's Types name for an Origin that the annotation omits, its bound of every case, and `longer` is a bound of
+    // it in some cases alone, in the case `borrows` one of them, which only the region that the local's own Type names has. MirOrigins' Debug
+    // check asks it, no judgment. The initializer names one Origin at both, so the same pair at another place of it, one that itself writes
+    // `shorter`, is answered so too.
     [Transitional("plan-r9 9.1b", Reason = "Every Origin that a local's initializer or annotation infers becomes a region slot, solved per case: the row exists then.")]
-    internal bool LacksCaseRow(BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows)
+    internal bool LacksCaseRow(ExecutableBody body, BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows)
     {
-        for (var node = this.compilation.SyntaxOf(site); node is not null; node = node.Parent)
+        var use = this.compilation.SyntaxOf(site);
+        for (var node = use; node is not null; node = node.Parent)
         {
-            if (node is not VariableKoto { TypeKoto: { } annotation } || !this.initializerOrigins.TryGetValue(node, out var declaration) || !declaration.Resolves)
+            if (node is not VariableKoto { TypeKoto: { } annotation, InitializerKoto: { } initializer } || !IsWithin(use, initializer) ||
+                HirTables.Symbol(node)?.DeclaringBody != body || !this.initializerOrigins.TryGetValue(node, out var declaration) || !declaration.Resolves)
             {
                 continue;
             }
