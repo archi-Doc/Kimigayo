@@ -174,6 +174,7 @@ public sealed partial class Binding
     // suppliedBodies: the bodies with a region that a nested body supplies (RecordSupply); the regions of any other have no supplied ends.
     private readonly HashSet<(RegionEntry Supply, BoundOrigin Value)> unnamedSupplies = new();
     private readonly HashSet<ExecutableBody> suppliedBodies = new();
+    private readonly Dictionary<BoundOrigin, BoundOrigin> supplyReads = new(); // RecordSupply's slots of one target read in turn, each once.
     private readonly List<RegionEntry> sourceReadings = new();
 
     // PositionValue's Read: the weakest cases, each with its value once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
@@ -954,7 +955,7 @@ public sealed partial class Binding
     // PublishedResult's per-call table
     // reads them for the regions its fixed Origin stands for.
     internal RegionBounds BoundsOf(BoundOrigin region)
-        => this.Region(region) is { } graph ? new(graph.Parents.Count != 0, this.LocalRegionSources(region).Length != 0 || this.SuppliedEnds(region, null, region.Body) is not null, graph.BelowCount != 0) : default;
+        => this.Region(region) is { } graph ? new(graph.Parents.Count != 0, this.LocalRegionSources(region).Length != 0 || this.IsSupplied(region, region.Body), graph.BelowCount != 0) : default;
 
     // A region's bounds for the per-call table (BoundsOf); With joins several regions', Meets reads whether one of `any` is a bound of a row.
     internal readonly record struct RegionBounds(bool Upper, bool Source, bool Lower)
@@ -2124,28 +2125,51 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2: of the sources of `origin`, a region or a raw anchor of `body` or a meet of such, those that nested bodies supply (RecordSupply), in
-    // whatever case each stands (RegionEntry.Absent), by a walk asked for `asked` where it is one (ReadAbove); none that is itself a region of the body without a source, which brings no value; null
-    // with none.
-    private List<RegionEntry>? SuppliedEnds(BoundOrigin origin, BoundOrigin? asked, ExecutableBody body)
+    // whatever case each stands (RegionEntry.Absent), appended to `into` by a walk asked for `asked` where it is one (ReadAbove); none that is itself a region
+    // of the body without a source, which brings no value.
+    private void SuppliedEnds(BoundOrigin origin, BoundOrigin? asked, ExecutableBody body, List<RegionEntry> into)
     {
         if (!this.suppliedBodies.Contains(body))
         {
-            return null;
+            return;
         }
 
-        var ends = new List<RegionEntry>();
+        var start = into.Count;
         for (var i = 0; i < Math.Max(origin.Operands.Count, 1); i++)
         {
             var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
             if (FollowedIn(operand, body))
             {
-                this.ReadAbove(new(operand, BorrowPattern.None), BorrowPattern.All, asked, body, ends);
-                this.ReadAbove(new(operand, BorrowPattern.None), BorrowPattern.None, asked, body, ends); // keeps each entry that stands in some case (JoinUnder)
+                this.ReadAbove(new(operand, BorrowPattern.None), BorrowPattern.All, asked, body, into);
+                this.ReadAbove(new(operand, BorrowPattern.None), BorrowPattern.None, asked, body, into); // keeps each entry that stands in some case (JoinUnder)
             }
         }
 
-        ends.RemoveAll(static entry => !entry.Supplied || entry.Brought || FollowedKind(entry.Origin));
-        return ends.Count == 0 ? null : ends;
+        var kept = start;
+        for (var i = start; i < into.Count; i++)
+        {
+            if (into[i] is { Supplied: true, Brought: false } entry && !FollowedKind(entry.Origin))
+            {
+                into[kept++] = entry;
+            }
+        }
+
+        into.RemoveRange(kept, into.Count - kept);
+    }
+
+    // Whether a nested body supplies a source of `region` (SuppliedEnds).
+    private bool IsSupplied(BoundOrigin region, ExecutableBody body)
+    {
+        var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
+        try
+        {
+            this.SuppliedEnds(region, null, body, entries);
+            return entries.Count > start;
+        }
+        finally
+        {
+            entries.RemoveRange(start, entries.Count - start);
+        }
     }
 
     // `value`, what a published position that names `named` reads, noted where a nested body supplies a source of a region there. "Every source of the region must outlive it, one supplied at a meet that meet" (15.8.2), which no relation of the body asks of
@@ -2153,31 +2177,36 @@ public sealed partial class Binding
     // walk more for each supply that is not proven to outlive the value itself (Reached).
     private void NoteSupplies(BoundOrigin named, BoundOrigin value, ExecutableBody body)
     {
-        if (this.SuppliedEnds(named, null, body) is not { } supplies)
+        var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
+        try
         {
-            return;
-        }
-
-        foreach (var supply in supplies)
-        {
-            if (!ReferenceEquals(value, supply.Origin) && !value.Operands.Contains(supply.Origin) &&
-                (this.ProvesOriginOutlives(supply.Origin, value, this.BodyFunction(body)!, this.formingBody, supply.Condition) || Reached(supply.Origin)))
+            this.SuppliedEnds(named, null, body, entries);
+            for (var (i, end) = (start, entries.Count); i < end; i++)
             {
-                this.unnamedSupplies.Add((supply, value));
+                var supply = entries[i]; // by index: Reached and the proofs append to the list and remove what they appended
+                if (!ReferenceEquals(value, supply.Origin) && !value.Operands.Contains(supply.Origin) &&
+                    (this.ProvesOriginOutlives(supply.Origin, value, this.BodyFunction(body)!, this.formingBody, supply.Condition) || Reached(supply.Origin)))
+                {
+                    this.unnamedSupplies.Add((supply, value));
+                }
             }
+        }
+        finally
+        {
+            entries.RemoveRange(start, entries.Count - start);
         }
 
         bool Reached(BoundOrigin supply)
         {
-            foreach (var entry in this.SuppliedEnds(named, supply, body) ?? [])
+            var (own, reached) = (entries.Count, false);
+            this.SuppliedEnds(named, supply, body, entries);
+            for (var i = own; !reached && i < entries.Count; i++)
             {
-                if (ReferenceEquals(entry.Origin, supply))
-                {
-                    return true;
-                }
+                reached = ReferenceEquals(entries[i].Origin, supply);
             }
 
-            return false;
+            entries.RemoveRange(own, entries.Count - own);
+            return reached;
         }
     }
 
@@ -2209,7 +2238,7 @@ public sealed partial class Binding
     // located limit, as a position that names it alone is (LowerWithoutCandidate).
     private BoundOrigin? HeldValue(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
-        if (this.SuppliedEnds(region, null, body) is null || this.SourcesInCase(region, borrows, body) is not { } held || !this.ReachesAny(held, body, borrows))
+        if (!this.IsSupplied(region, body) || this.SourcesInCase(region, borrows, body) is not { } held || !this.ReachesAny(held, body, borrows))
         {
             return null;
         }
@@ -6120,13 +6149,15 @@ public sealed partial class Binding
     // region of it; a Type or a clause that only states the relation (`stated`) "is no source" (15.8.2). A slot whose value differs by case is read in each (8.15.2).
     private void RecordSupply(BoundOrigin source, BoundOrigin target, BorrowPattern condition, ExecutableBody body, bool stated)
     {
-        Dictionary<BoundOrigin, BoundOrigin>? read = null; // null where the target names no slot with a value
+        var read = this.supplyReads;
+        read.Clear();
         var bits = Bits(target);
+        var valued = read.Count != 0; // whether the target names a slot with a value
         var (varying, inCase) = (bits.WithinCaseBound ? bits : BorrowPattern.None, BorrowPattern.None); // beyond it the definition failed CheckCaseBound
         do
         {
-            read?.Clear();
-            var value = read is null ? target : Read(target);
+            read.Clear();
+            var value = valued ? Read(target) : target;
             for (var i = 0; i < Math.Max(value.Operands.Count, 1); i++)
             {
                 var end = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
@@ -6145,7 +6176,7 @@ public sealed partial class Binding
             for (var i = 0; i < Math.Max(origin.Operands.Count, 1); i++)
             {
                 var end = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-                if (this.Region(end) is { Published.IsEmpty: false } row && (read ??= new()).TryAdd(end, end))
+                if (this.Region(end) is { Published.IsEmpty: false } row && read.TryAdd(end, end))
                 {
                     foreach (var entry in row.Published)
                     {
@@ -6162,13 +6193,15 @@ public sealed partial class Binding
         {
             if (origin.Kind == OriginKind.Intersection)
             {
-                var operands = new BoundOrigin[origin.Operands.Count];
-                for (var i = 0; i < operands.Length; i++)
+                var (operands, count) = (this.originScratch.Rent(origin.Operands.Count), origin.Operands.Count);
+                for (var i = 0; i < count; i++)
                 {
                     operands[i] = Read(origin.Operands[i]);
                 }
 
-                return this.MeetOf(operands);
+                var meet = this.MeetOf(operands.AsSpan(0, count));
+                this.originScratch.Return(operands, clearArray: true);
+                return meet;
             }
 
             if (this.Region(origin) is not { Published.IsEmpty: false } row)
@@ -6176,7 +6209,7 @@ public sealed partial class Binding
                 return origin;
             }
 
-            if (!read!.TryGetValue(origin, out var value))
+            if (!read.TryGetValue(origin, out var value))
             {
                 read[origin] = value = this.PresentMeet(row.Published, inCase) is { } present ? Read(this.ResolveReceiver(this.CompletedOrigin(present))) : origin;
             }
