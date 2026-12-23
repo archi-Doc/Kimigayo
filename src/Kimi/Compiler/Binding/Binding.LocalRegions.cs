@@ -290,7 +290,11 @@ public sealed partial class Binding
 
         BoundOrigin? Through { get; }
 
-        TEntry WithCondition(BorrowPattern condition, bool own, BoundOrigin? through);
+        BorrowPattern Absent { get; }
+
+        BoundOrigin? Beside { get; }
+
+        TEntry Placed(in TEntry entry); // this one with the cases of `entry`, its Own and its Through
     }
 
     // The region graph's version: every recorded bound moves it, so a body's last one is the whole-body graph.
@@ -405,7 +409,17 @@ public sealed partial class Binding
                     var bounds = !ReferenceEquals(current, origin) && this.SourcesAreValue(origin) ? this.TakenBounds(current) : CollectionsMarshal.AsSpan(parents.Parents);
                     for (var i = bounds.Length - 1; i >= 0; i--)
                     {
-                        this.sourceWork.Add(new(this.ResolveReceiver(this.CompletedOrigin(bounds[i].Origin)), condition | bounds[i].Condition));
+                        var (bound, at) = (this.ResolveReceiver(this.CompletedOrigin(bounds[i].Origin)), condition | bounds[i].Condition);
+                        for (var k = 0; !bounds[i].Absent.IsNone && k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
+                        {
+                            // One that leaves in a larger case is a source as it is, its region not followed: the walk's items stand from a Condition up.
+                            MergeEntry(region, region.Sources, new RegionEntry(bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound, at) { Absent = bounds[i].Absent });
+                        }
+
+                        if (bounds[i].Absent.IsNone)
+                        {
+                            this.sourceWork.Add(new(bound, at));
+                        }
                     }
                 }
 
@@ -1232,23 +1246,23 @@ public sealed partial class Binding
         var at = -1;
         for (var i = 0; i < entries.Count; i++)
         {
-            if (!ReferenceEquals(entries[i].Origin, entry.Origin))
+            if (!ReferenceEquals(entries[i].Origin, entry.Origin) || !ReferenceEquals(entries[i].Beside, entry.Beside))
             {
                 continue;
             }
 
-            if (entries[i].Condition.PresentIn(entry.Condition) && (entry.Own || !entries[i].Own) && (entries[i].Through is null || ReferenceEquals(entries[i].Through, entry.Through)))
+            if (entries[i].Condition.PresentIn(entry.Condition) && entries[i].Absent.PresentIn(entry.Absent) && (entry.Own || !entries[i].Own) && (entries[i].Through is null || ReferenceEquals(entries[i].Through, entry.Through)))
             {
                 return false; // Present wherever the new one is; stored entries are incomparable, so none before it was replaced.
             }
 
-            if (entry.Condition.PresentIn(entries[i].Condition) && (entries[i].Own || !entry.Own) && (entry.Through is null || ReferenceEquals(entries[i].Through, entry.Through)))
+            if (entry.Condition.PresentIn(entries[i].Condition) && entry.Absent.PresentIn(entries[i].Absent) && (entries[i].Own || !entry.Own) && (entry.Through is null || ReferenceEquals(entries[i].Through, entry.Through)))
             {
                 EnsureWritable(region);
                 if (at < 0)
                 {
                     at = i;
-                    entries[i] = entries[i].WithCondition(entry.Condition, entry.Own, entry.Through);
+                    entries[i] = entries[i].Placed(entry);
                 }
                 else
                 {
@@ -3295,7 +3309,7 @@ public sealed partial class Binding
 
                 foreach (var bound in run.Uppers ? this.TakenBounds(this.outlivesMembers[m]) : [])
                 {
-                    conditions |= every || Waits(bound.Origin, bound.Condition) ? bound.Condition | this.EntryConditions(bound.Origin, body) | this.EntryConditions(bound.Through, body) : BorrowPattern.None;
+                    conditions |= every || Waits(bound.Origin, bound.Condition) ? bound.Condition | bound.Absent | this.EntryConditions(bound.Origin, body) | this.EntryConditions(bound.Through, body) : BorrowPattern.None;
                 }
             }
         }
@@ -3341,7 +3355,7 @@ public sealed partial class Binding
         {
             foreach (var bound in this.TakenBounds(this.outlivesMembers[m]))
             {
-                bits |= bound.Condition | this.EntryConditions(bound.Origin, this.RegionBody(this.outlivesMembers[m])) | this.EntryConditions(bound.Through, this.RegionBody(this.outlivesMembers[m]));
+                bits |= bound.Condition | bound.Absent | this.EntryConditions(bound.Origin, this.RegionBody(this.outlivesMembers[m])) | this.EntryConditions(bound.Through, this.RegionBody(this.outlivesMembers[m]));
             }
         }
 
@@ -3400,7 +3414,10 @@ public sealed partial class Binding
 
             foreach (var bound in lowers ? [] : this.TakenBounds(member))
             {
-                Edge(member, bound.Origin, bound.Condition);
+                if ((borrows & bound.Absent).IsNone)
+                {
+                    Edge(member, bound.Origin, bound.Condition);
+                }
             }
         }
 
@@ -4609,6 +4626,11 @@ public sealed partial class Binding
             }
 
             var (value, at) = (entry.Origin, bound.Condition | condition);
+            if (value.Kind == OriginKind.Intersection && ReferenceEquals(this.PresentMeet(values, at), value))
+            {
+                this.RecordOperands(bound with { Condition = at, Through = this.BothSlots(bound.Through, ReferenceEquals(this.EveryEntry(values), value) ? null : region) }, value, body);
+            }
+
             if (FollowedIn(value, body) && !this.FixedAtCall(value) && !ReferenceEquals(value, bound.Origin) && ReferenceEquals(this.PresentMeet(values, at), value))
             {
                 var through = this.BothSlots(bound.Through, ReferenceEquals(this.EveryEntry(values), value) ? null : region);
@@ -4645,19 +4667,19 @@ public sealed partial class Binding
 
             var (condition, own) = (this.InBody(row.Condition, row.Use, row.Body), this.OwnRelation(row));
             var (source, target) = (this.SuppliedAtUse(longer, row), this.SuppliedAtUse(shorter, row));
-            End(source, target, atLonger, atShorter);
+            End(source, target, shorter, atLonger, atShorter);
             if (row.Equality)
             {
-                End(target, source, atShorter, atLonger);
+                End(target, source, longer, atShorter, atLonger);
             }
 
-            void End(BoundOrigin from, BoundOrigin to, bool atFrom, bool atTo)
+            void End(BoundOrigin from, BoundOrigin to, BoundOrigin named, bool atFrom, bool atTo)
             {
                 if (!ReferenceEquals(from, to))
                 {
                     if (atTo)
                     {
-                        this.RecordRowParent(row, from, to, condition, own);
+                        this.RecordRowParent(row, from, to, named, condition, own);
                     }
 
                     if (atFrom)
@@ -5505,6 +5527,7 @@ public sealed partial class Binding
             region.Parents.Clear();
             region.Targets.Clear();
             region.MeetTargets?.Clear();
+            region.MeetParents?.Clear();
             region.Waited?.Clear();
             region.Sources.Clear();
             region.Row = default;
@@ -5823,19 +5846,19 @@ public sealed partial class Binding
         var own = this.OwnRelation(obligation);
         longer = this.SuppliedAtUse(longer, obligation);
         shorter = this.SuppliedAtUse(shorter, obligation);
-        Add(longer, shorter);
+        Add(longer, shorter, obligation.Shorter!);
         if (obligation.Equality)
         {
-            Add(shorter, longer);
+            Add(shorter, longer, obligation.Longer!);
         }
 
-        void Add(BoundOrigin source, BoundOrigin target)
+        void Add(BoundOrigin source, BoundOrigin target, BoundOrigin named)
         {
             if (!ReferenceEquals(source, target))
             {
                 if (!Omitted(source))
                 {
-                    this.RecordRowParent(row, source, target, condition, own);
+                    this.RecordRowParent(row, source, target, named, condition, own);
                 }
 
                 if (!Omitted(target))
@@ -5873,9 +5896,15 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2: the target's side of `row`'s relation `source outlives target` (RecordRegionParent). A slot
     // whose value differs by case stays the target as the row reads it, and hands the bound on (HandBound); one that a comparison keeps as the slot does not.
-    private void RecordRowParent(in BindingObligation row, BoundOrigin source, BoundOrigin target, BorrowPattern condition, bool own)
+    // One whose value is a meet in every case gives the row that meet, and the bound its operands (RecordOperands); a meet that the relation names itself (`named`, the end as formed) does not.
+    private void RecordRowParent(in BindingObligation row, BoundOrigin source, BoundOrigin target, BoundOrigin named, BorrowPattern condition, bool own)
     {
         this.RecordRegionParent(source, target, row.Use, condition, row.Body, own);
+        if (target.Kind == OriginKind.Intersection && named.Kind != OriginKind.Intersection && this.BoundableIn(source, target, row.Body))
+        {
+            this.RecordOperands(new(source, row.Use, condition) { Own = own }, target, row.Body);
+        }
+
         if (this.Region(target) is { Published.IsEmpty: false } slot && !ReferenceEquals(this.SuppliedAtUse(target, row with { Condition = BorrowPattern.All }), target) &&
             this.BoundableIn(source, target, row.Body))
         {
@@ -6256,9 +6285,16 @@ public sealed partial class Binding
         // row's region alone (SlotsAlone), which need not be every case from its Condition on. Null: in all of them.
         public BoundOrigin? Through { get; init; }
 
-        internal RegionEntry Entry => new(this.Origin, this.Condition) { Own = this.Own, Through = this.Through };
+        // SPEC 15.3.6, 15.6.5: of a bound recorded on a meet (LocalRegion.MeetParents), that meet as its operands are read in the bound's cases, so whether the bound is
+        // the row's region's is `Giving`'s answer (TakenBounds); null where the region is the whole end there, and in every other bound.
+        public BoundOrigin? Beside { get; init; }
 
-        RegionBound IRegionEntry<RegionBound>.WithCondition(BorrowPattern condition, bool own, BoundOrigin? through) => this with { Condition = condition, Own = own, Through = through };
+        // The pair binders that are no borrow wherever the bound stands, as RegionEntry's: none but in MeetParents and in what TakenBounds takes from it.
+        public BorrowPattern Absent { get; init; }
+
+        internal RegionEntry Entry => new(this.Origin, this.Condition) { Own = this.Own, Through = this.Through, Absent = this.Absent };
+
+        RegionBound IRegionEntry<RegionBound>.Placed(in RegionBound entry) => this with { Condition = entry.Condition, Absent = entry.Absent, Own = entry.Own, Through = entry.Through };
     }
 
     // An Origin a slot region is recorded to outlive (LocalRegion.Targets) with its Condition, as RegionBound's.
@@ -6284,7 +6320,9 @@ public sealed partial class Binding
         // candidate nothing (LocalRegion.GivesNothing).
         public bool Recorded { get; init; }
 
-        RegionEntry IRegionEntry<RegionEntry>.WithCondition(BorrowPattern condition, bool own, BoundOrigin? through) => this with { Condition = condition, Own = own, Through = through };
+        BoundOrigin? IRegionEntry<RegionEntry>.Beside => null;
+
+        RegionEntry IRegionEntry<RegionEntry>.Placed(in RegionEntry entry) => this with { Condition = entry.Condition, Absent = entry.Absent, Own = entry.Own, Through = entry.Through };
 
         // SPEC 15.3.6, 8.15.2 (R-6 (a)): the one test of an entry's presence: whether it stands in the case whose borrows are `borrows`.
         internal bool In(BorrowPattern borrows) => this.Condition.PresentIn(borrows) && (borrows & this.Absent).IsNone;
@@ -6375,6 +6413,10 @@ public sealed partial class Binding
         internal bool OneValueInEveryCase { get; private set; }
 
         internal List<RegionBound> Parents { get; } = new();
+
+        // The bounds recorded on a meet that names this region in some case (RecordOperands), null before the first. Apart from Parents, which the existence walk and
+        // the outlives cycles read: such a bound counts only for a region that has a candidate without it, and is read by TakenBounds alone.
+        internal List<RegionBound>? MeetParents { get; set; }
 
         internal List<RegionEntry> Targets { get; } = new();
 
