@@ -6629,10 +6629,11 @@ public sealed partial class Binding
             if (this.Region(regions[i])!.Published.IsEmpty && this.CompleteMeet(regions[i]) is (true, { } value, var gives))
             {
                 var (row, entries, start) = (this.WrittenRegion(regions[i]), this.valueAtoms, this.valueAtoms.Count);
-                (row.Body, row.Equality, row.GivesNothing) = (BodyOwner(call), true, !gives);
+                (row.Body, row.Equality) = (BodyOwner(call), true);
                 this.ValueEntries(new(value) { Recorded = !gives }, row.Body, entries, start);
                 ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
                 row.Publish(published, this.MovingCases(regions[i], row, this.EveryEntry(published)!));
+                row.GivesNothing = !gives;
                 entries.RemoveRange(start, entries.Count - start);
                 this.valuesByCase |= CasedValue(row);
                 this.regionValues++;
