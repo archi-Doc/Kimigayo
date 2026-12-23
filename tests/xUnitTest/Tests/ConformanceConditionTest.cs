@@ -1436,6 +1436,21 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(given, source, records, null);
     }
 
+    // SPEC 15.3.4, 15.6.5 (`joint3/o1128-read/p6/con66-*`): a condition of a pair binder past the numbered ones (PairBinder.Bit) is needed in every case, so what the
+    // input gives where another binder borrows does not prove it, and the use owes it.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd need(h)")]
+    [InlineData("    origin c outlives static\n", "")]
+    public void AnUnnumberedPairsConditionIsNotProvenInAnotherPairsCase(string given, string records)
+    {
+        var pairs = Enumerable.Range(0, 66);
+        var source = "contract Kz\n    associate W\nstruct P<s/T> {r}\n    s is owner or ref\n    Self is Kz\n    associate Kz.W is Option<s/T during r>\n    public let y: Option<ref/i32 during r>\n    public let z: Option<s/T>\n" +
+            "struct Shelf<M>\n    M is Kz\n    public let item: Option<M>\ncontract Pa\n    associate L\ncontract Ca<q/A, B>: Pa\n    q is owner or ref\n    associate Pa.L is (B) -> Option<Shelf<P<q/A> during static>>\n" +
+            $"struct H<{string.Concat(pairs.Select(static i => $"s{i}/Y{i}, "))}u/X>\n{string.Concat(pairs.Select(static i => $"    s{i} is owner or ref\n"))}    u is owner or ref\n    Self is Ca<u/X, Option<s0/X during static>>\n    public let w: Option<X>\n" +
+            $"func need<Z>(z: ref/Z) -> i32\n    Z is Pa\n    return 1\nfunc go(h: ref/H<{string.Concat(pairs.Select(static _ => "i32, "))}ref/(ref/i32 during c) during d>) -> i32\n{given}    return need(h)\n";
+        OriginRelationDiagnosticTest.AssertRecords(given, source, records, null);
+    }
+
     // SPEC 8.8.2, 8.6.1 (PLAN G2677; `g2677/second/review/p/{hw,hwr}-*`): an inherited path's binding and reference are read by the base's `when` (PartUse), so what its
     // evidence needs is owed at the use alone, by the path that proves the premise there: Wq<J0, ..> is Mark by MB, which needs nothing, and Wq<i32, ..> by MA alone.
     [Theory]
@@ -1445,12 +1460,11 @@ public class ConformanceConditionTest
     [InlineData("contract Dz<T>\n    T is Mark\n", "Dz<T> when T is Mark", "i32", "UnprovenOriginRelation_Kd need(s, k)")]
     public void AnInheritedPathIsReadByTheBasesPremises(string contract, string conformance, string argument, string records)
     {
-        var program =
-            $"contract Mark\ncontract MA: Mark\ncontract MB: Mark\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Ok\nstruct J0\n    Self is Ok\n{contract}struct Wq<X, Y, A, B>\n    Self is MA when Y is Mix<A, B>\n    Self is MB when X is Ok\n    public let x: Option<X>\n    public let y: Option<Y>\n" +
+        var source = $"contract Mark\ncontract MA: Mark\ncontract MB: Mark\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Ok\nstruct J0\n    Self is Ok\n{contract}struct Wq<X, Y, A, B>\n    Self is MA when Y is Mix<A, B>\n    Self is MB when X is Ok\n    public let x: Option<X>\n    public let y: Option<Y>\n" +
             "struct Sg<X> {b}\n    Self is Mix<X, ref/i32 during b>\n    public let x: Option<X>\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/X during b> => .None\n" +
             $"open struct Bc<T>\n    Self is {conformance}\n    public let t: Option<T>\n    public init() => self.t = .None\nstruct Hr<X> {{a, b}}: Bc<Wq<X, Sg<ref/i32 during a> during b, ref/i32 during a, ref/i32 during b>>\n    public let v: Option<(ref/i32 during a, ref/i32 during b)>\n    public init(): base() => self.v = .None\n" +
             $"func need<D, T>(d: ref/D, t: ref/Option<T>) -> i32\n    D is Dz<T>\n    return 0\nfunc use(s: ref/Hr<{argument}>{{t}}, k: ref/Option<Wq<{argument}, Sg<ref/i32 during p> during q, ref/i32 during p, ref/i32 during q>>) -> i32\n    origin t.a == p\n    origin t.b == q\n    return need(s, k)\n";
-        OriginRelationDiagnosticTest.AssertRecords(conformance + argument, program, records, null);
+        OriginRelationDiagnosticTest.AssertRecords(conformance + argument, source, records, null);
     }
 
     // SPEC 8.6.1 (`joint3/review-diff/p/chain-*`, `joint3/review-diff/r2/p/c{d,e}-*`): what one conformance publishes for is read for the fewest inputs around it alone

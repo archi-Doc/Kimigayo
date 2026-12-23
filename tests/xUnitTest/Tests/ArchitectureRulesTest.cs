@@ -452,6 +452,7 @@ public class ArchitectureRulesTest
         "Binding.RecursiveContracts.cs:IsRecursive=2 declared",
         "Binding.RecursiveContracts.cs:OfSearchSelf=1 declared",
         "Binding.ResultPremises.cs:DefinitionContractFits=1 kind",
+        "Binding.ResultPremises.cs:RequireSlotSolutions=1 unchanged", // PLAN G3121: the solution is its one contributor's Type, whose nested results are owed where it was formed
         "Binding.ResultPropagation.Parts.cs:AddResultPart=1 kind",
         "Binding.ResultPropagation.Parts.cs:DeliveredSource=1 kind", // A join's Never source delivers no value (AddResults, RestValue)
         "Binding.ResultPropagation.cs:BindWaitedSources=1 kind",

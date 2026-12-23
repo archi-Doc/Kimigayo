@@ -311,8 +311,12 @@ public sealed partial class MirBorrowsTest
     // one (8.2.3); G2 at the asked one frees the call. A supply that grows at each level (Gr<Bo<..>> by Dq) is read as far as the free path
     // beside it (8.3.3). Beside `X is Mix<A, B>, D is Copy` the path by `D is Owned` counts also where the record's key, which knows no premise of
     // g, leaves it open: one put serves both paths and is checked under each. KA and KB give one conformance to Kz<i32> (Two), so its paths are
-    // read together too.
+    // read together too. The Copy of a Tuple, of an array and of an Option of one rests on that of its parts (SPEC 3.5.2, PLAN G3105; the first three were accepted before).
     [Theory]
+    [InlineData("D is Copy", "(Cy<S{u}, ref/i32 during p, ref/i32 during q>, i32)", true)]
+    [InlineData("D is Copy", "[2 of Cy<S{u}, ref/i32 during p, ref/i32 during q>]", true)]
+    [InlineData("D is Copy", "Option<(i32, Cy<S{u}, ref/i32 during p, ref/i32 during q>)>", true)]
+    [InlineData("D is Copy|X is Mark", "(Cy<S{u}, ref/i32 during p, ref/i32 during q>, i32)", false)]
     [InlineData("X is Mix<A, B>, D is Copy|D is Owned", "ref/i32 during w", false)] // refused before
     [InlineData("X is Mix<A, B>, D is Copy|D is Owned, X is Mix<A, B>", "ref/i32 during w", true)]
     [InlineData("D is Kz<i32>", "Two<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", false)] // refused before
@@ -360,6 +364,7 @@ public sealed partial class MirBorrowsTest
                 "struct In4<T, A, B, C>\n    Self is G1<A> when T is Mix<A, B>\n    Self is G2<C> when T is Mark\n    public let t: T\nstruct In5<T, A, B, C>\n    Self is G2<C> when T is Mark\n    Self is G1<A> when T is Mix<A, B>\n    public let t: T\n" +
                 "struct In1<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    public let t: T\nstruct In2<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    Self is N2 when T is Mark\n    public let t: T\n" +
                 "struct In6<T, A, B>\n    T is Mix<A, B>\n    Self is Tg<A, B>\n    public let t: T\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                "struct Cy<T, A, B>\n    Self is Copy when T is Mix<A, B>\n    public let n: i32\n" +
                 "contract Kz<Z>\ncontract KA<Z>: Kz<Z>\ncontract KB<Z>: Kz<Z>\n" + string.Concat(new[] { ("Two", string.Empty), ("Tw2", ", Y is Mix<A, B>") }.Select(static x =>
                     $"struct {x.Item1}<L, Y, A, B, U, R>\n    Self is KA<U> when L is Owned{x.Item2}\n    Self is KB<R> when Y is Mix<A, B>\n    public let d: Option<L>\n    public let y: Option<Y>\n")) +
                 "struct Wr<X, A, B, D>\n" + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) +
@@ -374,6 +379,26 @@ public sealed partial class MirBorrowsTest
             Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n")));
             Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
         }
+    }
+
+    // SPEC 3.5.2, 8.6.1, 15.6.4 (PLAN G3105; `g3105/p/nr-{tup,arr,opt}-i`, 91 for 7 before): so does the record of a requirement whose own clause asks the Copy of a Type that
+    // no declaration judges: Cs<S2<@A>{b}> is Copy owes `a outlives b`, by which put writes x to o.
+    [Theory]
+    [InlineData("(#, i32)")]
+    [InlineData("[2 of #]")]
+    [InlineData("Option<(#, i32)>")]
+    public void AHandedRequirementOwesWhatTheCopyOfItsArgumentsPartsRestsOn(string argument)
+    {
+        string At(string a, string b) => argument.Replace("#", $"Cs<S2<ref/i32 during {a}> during {b}>", StringComparison.Ordinal);
+        var source = "contract K\n    associate Out\n    func mk(self: ref/Self) -> Self.Out\nstruct S2<A> {b}\n    Self is K\n    public let x: Option<A>\n    public let y: Option<ref/i32 during b>\n    public func mk(self: ref/Self) -> Option<ref/A during b> => .None\n" +
+            "struct Cs<X>\n    Self is Copy when X is K\n    public let n: i32\ncontract Tg<A, B, D>\n    func put(self: ref/Self, o: uniq/B, x: A)\n        D is Copy\n" +
+            $"struct Wd {{a, b}}\n    Self is Tg<ref/i32 during a, ref/i32 during b, {At("a", "b")}>\n    public let v: Option<ref/i32 during a>\n    public let w: Option<ref/i32 during b>\n" +
+            "    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a)\n        origin a outlives b\n        o@follow = x\n" +
+            "func give<V, P, Q, D>(h: ref/V, o: uniq/Q, x: P, d: Option<D>)\n    V is Tg<P, Q, D>\n    D is Copy\n    h.put(o@move, x@move)\n" +
+            "func g(s: ref/Wd{t}, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n    var r: ref/i32 during q = m\n" +
+            $"    let d: Option<{At("p", "q")}> = .None\n    give(s, r@uniq, c@follow@ref, d@move)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd c@follow = 5", Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n"));
     }
 
     // SPEC 8.6.1, 15.6.4 (PLAN G2987; `g2677/c/review2/p/r2-conv-{own,one,two}-i`, 91 for 7 before): the record of a requirement at a known

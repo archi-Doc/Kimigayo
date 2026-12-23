@@ -12,11 +12,9 @@ namespace Kimi.Compiler;
 // Files: this one; .Records.cs (the Origin records).
 public sealed partial class Binding
 {
-    // OweOverMarks' scratch: the ends a check over a marked variable reads at each side (OriginInference.Ends) and one equality class's
-    // variables.
+    // OweOverMarks' scratch: the ends a check over a marked variable reads at each side (OriginInference.Ends, LongerEnds).
     private readonly List<BoundOrigin> markedLongers = new();
     private readonly List<BoundOrigin> markedShorters = new();
-    private readonly List<BoundOrigin> markedClass = new();
 
     // Whether `longer outlives shorter` (and its reverse, with `equality`) holds whatever the regions: one Origin, or a meet holding it.
     private static bool Implies(BoundOrigin longer, BoundOrigin shorter, bool equality) => HeldAlone(longer, shorter) && (!equality || HeldAlone(shorter, longer));
@@ -241,14 +239,15 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M<m> amends it): a selected call's check `row` (its ends at the call) over the
+    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M617 amends it): a selected call's check `row` (its ends at the call) over the
     // callee's `longer` and `shorter` (null: an end no pattern names), where its solve `solved` may have marked a variable they read:
     // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is. Over a mark it reads no stand-in:
     // each end reads what stands in its place (OriginInference.Ends: the fixed partners of the marked variable's equality class, any of
     // which a valid call's solution equals), and the check is owed at the strongest of them (DropImplied), each pair but one that holds
     // whatever the regions (Implies). No mark covers it: what ties a partner to the rest is itself such a check or the fits' `==`, so a
     // check resting on the mark is owed nowhere where A5 satisfies that `==` through a free region (a condition that bounds no solve,
-    // O-831 (B); a premise or clause that Bounding read past). A marked meet is a located limit.
+    // O-831 (B)). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
+    // 15.3.6), or in an equality, whole at its image (Ends).
     private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
@@ -258,14 +257,14 @@ public sealed partial class Binding
         }
 
         var (longers, shorters) = (this.markedLongers, this.markedShorters);
-        if (!solved.Ends(longer, row.Longer!, longers, this.markedClass) || !solved.Ends(shorter, row.Shorter!, shorters, this.markedClass))
+        solved.Ends(shorter, row.Shorter!, shorters);
+        if (row.Equality)
         {
-            this.Fail(row.Use, BindingFailure.Unsupported);
-            return;
+            solved.Ends(longer, row.Longer!, longers);
         }
-
-        if (!row.Equality)
+        else
         {
+            solved.LongerEnds(longer, row.Longer!, longers);
             DropImplied(longers, static (kept, dropped) => HeldAlone(dropped, kept)); // `kept outlives s` gives it for any longer end.
             DropImplied(shorters, static (kept, dropped) => HeldAlone(kept, dropped)); // `l outlives kept` gives it for any shorter one.
         }

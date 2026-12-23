@@ -1008,7 +1008,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// component that stores one (<see cref="StoresOrigin"/>, an abstract Type's owned atom included; SPEC 15.2.3). The formation of a Type
     /// without Origin arguments (<c>Z&lt;T&gt;</c>; O-757 (A)) alone gives none: the forming expression proves it.</summary>
     /// <remarks>Gates the walk of the Types a body infers: a binding's, one that a Closure carries, and the solution of a call's own Type slot
-    /// (Binding.OwesSolution). <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
+    /// (Binding.RequireSlotSolutions). <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
     internal bool FormsRelation => this.formsRelation;
 
     /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores a written one or a pair's
