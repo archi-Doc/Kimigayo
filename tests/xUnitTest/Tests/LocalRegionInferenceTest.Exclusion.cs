@@ -251,6 +251,27 @@ public partial class LocalRegionInferenceTest
     public void AClosureReadsACallsRegionAsTheValueThatTheCallFixed(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, CarriedCall + body + "public func main() => ()\n", records);
 
+    // SPEC 15.6.5 ("A region fixed by a call is read as the value the call fixed"), 15.3.6 ("What a bound gives", "What is only checked"; PLAN G2973): the
+    // body of the call reads its regions so too. Tie's `i == e` at the `.None` relates two regions that sink's call fixes at one value: `own`'s, which
+    // `part` bounds where s is ref, and the one that the `.None` alone names. `conv`'s Origin o has no candidate, so it is no part of that value and is not
+    // asked of a reader (tie-v; turned-v, the clauses the other way round); it is still checked, a use after the call included (tie-flow-i), as is what must
+    // outlive the value itself (turned-i). Labels: blind (units/m-blind-keys/labels-qy.tsv, j-t-nf, j-q5-tie2); the flow's are the author's.
+    [Theory]
+    [InlineData("tie-v", "    origin t.i == a\n    origin r.i == t.e\n", "    origin y outlives z\n    origin w outlives z\n", "")]
+    [InlineData("tie-flow-i", "    origin t.i == a\n    origin r.i == t.e\n", "    origin y outlives z\n", "UnprovenOriginRelation_Kd: let k = sink(z0, x@move, gc@ref,")]
+    [InlineData("turned-v", "    origin t.e == a\n    origin r.i == t.i\n", "    origin y outlives z\n    origin w outlives z\n", "")]
+    [InlineData("turned-i", "    origin t.e == a\n    origin r.i == t.i\n", "    origin w outlives z\n", "UnprovenOriginRelation_Kd: return g@follow(y)@follow")]
+    public void ABodyReadsItsOwnCallsRegionAsTheValueThatTheCallFixed(string form, string clauses, string relations, string records)
+    {
+        var program = "struct Conv {i, o}\n    public let call: (ref/i32 during i) -> ref/i32 during o\n    public init(call: (ref/i32 during i) -> ref/i32 during o) => self.call = call@move\n" +
+            "struct Tie<T> {i, e}\n    T is Copy\n    origin i == e\n    public let t: Option<T>\n    public let f: Option<(ref/i32 during i) -> ref/i32 during i>\n    public let g: Option<(ref/i32 during e) -> i32>\n" +
+            "func idc() -> Conv{k}\n    origin k.i outlives k.o\n    return Conv.init(func [] (y: ref/i32) -> ref/i32 during y => y)\n" +
+            "func sink<s/T>(own: ref/i32 during a, part: s/T during a, conv: ref/Conv{h}, tie: Option<Tie<ref/i32 during a>{t}>) -> Conv{r}\n    s is owner or ref\n    origin h.o == a\n" + clauses +
+            "    origin r.o == a\n    return idc()\nfunc f<s/T>(w: ref/i32, y: ref/i32, z0: ref/i32 during z, x: s/i32 during m) -> i32\n    s is owner or ref\n" + relations +
+            "    let gc = idc()\n    let k = sink(z0, x@move, gc@ref,\n        .None)\n    let p = gc.call@ref\n    let q = p@follow(w)\n    let g = k.call@ref\n    return g@follow(y)@follow\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // SPEC 15.3.6 ("Whether a variable has a candidate ... is determined without own relations"; R7-M507), 15.6.5 (PLAN G2090): the `var` region that a
     // call's region reads in turn has, beside the empty `let` that takes no part, only the own bound `w`: it has no candidate, so the value keeps the
     // `let`, which stands for it, and the Closure has no premise for it (own-v). Beside an ordinary fixed bound it has one, and the `let` is left out

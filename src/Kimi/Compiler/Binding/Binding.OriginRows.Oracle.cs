@@ -12,8 +12,8 @@
 // region of an enclosing body, an enclosing body's local input included, is a node no premise names (PLAN G1756). A region is carried in
 // some Semantics cases (CarriedIn): one the relation names is read so under B where every case of the Close's case set under B carries it,
 // one reached in turn through such a region's candidate where some case does (Carried, the one test over a case set). A carried region the closure did not reach reads as its candidate's
-// entries (Table.Floor, behind Value), a region of the body itself as its sources and an enclosing body's call region (IsOpenStandIn) as its
-// value's (ValueSources; SPEC 15.6.5, PLAN G2090) (BU-127's
+// entries (Table.Floor, behind Value), a call's region, the body's own or an enclosing body's, as its value's (SourcesAreValue, ValueSources;
+// SPEC 15.6.5, PLAN G2090) and any other region of the body itself as its sources (BU-127's
 // each-bound reading; at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some
 // entry present in the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2));
 // each condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region that reads its
@@ -220,8 +220,8 @@ public sealed partial class Binding
                 return OriginPremiseClosure.TopOutlives(source, this.AtStatic()); // SPEC 15.6.5, I3: an anchor of the body no premise names.
             }
 
-            // A carried region the closure did not reach is its candidate's entries; a region of the body itself is its sources, an enclosing
-            // body's call region (IsOpenStandIn) its value's; a `let` region with no candidate has no answer in any body (SPEC 15.3.6, 15.2.3), nor has a
+            // A carried region the closure did not reach is its candidate's entries; a call's region is its value's, any other region of the
+            // body itself its sources; a `let` region with no candidate has no answer in any body (SPEC 15.3.6, 15.2.3), nor has a
             // region of an enclosing body the body does not carry, an enclosing body's
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
             // per Close and condition. A region is read so where every case of the Close's case set under `k` carries it (Carried).
@@ -236,9 +236,9 @@ public sealed partial class Binding
                 var (start, lowers) = (this.entries.Count, false);
                 if (!isCarried)
                 {
-                    // SPEC 15.6.5: "A region fixed by a call is read as the value the call fixed". Its own body reads every source: what the
-                    // value leaves out is checked there.
-                    this.entries.AddRange(EnclosingAtom(source, this.body) ? binding.ValueSources(source) : binding.LocalRegionSources(source));
+                    // SPEC 15.6.5: "A region fixed by a call is read as the value the call fixed", in any body: what the value leaves out is
+                    // checked against it in its own (15.3.6 "What is only checked"; ReadsShorter, the call's rows), not asked of its readers.
+                    this.entries.AddRange(binding.SourcesAreValue(source) ? binding.ValueSources(source) : binding.LocalRegionSources(source));
                 }
                 else
                 {
