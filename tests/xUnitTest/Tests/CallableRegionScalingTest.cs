@@ -316,6 +316,16 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         }
     }
 
+    // A borrow of a reference slot is a reference to it (SPEC 10.2), so a_k of N chained borrows is ref^k/i32: a chain up to height 64 is accepted
+    // (the owner's answer to O-1152; what it costs is PLAN G3207).
+    [Fact]
+    public void AChainOf64BorrowsIsAccepted()
+    {
+        var c = MinimalEmissionTest.Analyze("func f() -> i32\n    let a0: i32 = 1\n" + string.Concat(Enumerable.Range(1, 64).Select(static k => $"    let a{k} = a{k - 1}@ref\n")) +
+            "    return 0\npublic func main() => ()\n");
+        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
     // A5's work and Loan-set bytes on three sizes of a workload, each double the one before, without a Loan problem
     // (MirBorrowsTest.Measured): the work grows within the factor, the bytes linearly (MirBorrowsTest.Grows).
     internal static void WorkScales(ITestOutputHelper output, string[] sources, double factor)
@@ -326,16 +336,6 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         output.WriteLine($"work {string.Join(", ", work)}; bytes {string.Join(", ", bytes)}");
         Assert.True(MirBorrowsTest.Grows(work, factor), $"work {string.Join(", ", work)}");
         Assert.True(MirBorrowsTest.Grows(bytes, 2), $"bytes {string.Join(", ", bytes)}");
-    }
-
-    // A borrow of a reference slot is a reference to it (SPEC 10.2), so a_k of N chained borrows is ref^k/i32: a chain up to height 64 is accepted
-    // (the owner's answer to O-1152; what it costs is PLAN G3207).
-    [Fact]
-    public void AChainOf64BorrowsIsAccepted()
-    {
-        var c = MinimalEmissionTest.Analyze("func f() -> i32\n    let a0: i32 = 1\n" + string.Concat(Enumerable.Range(1, 64).Select(static k => $"    let a{k} = a{k - 1}@ref\n")) +
-            "    return 0\npublic func main() => ()\n");
-        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
     // The cold Analyze of three sizes of a workload, each double the one before, bound with its startup checked outside the window:
