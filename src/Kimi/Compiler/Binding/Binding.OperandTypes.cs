@@ -164,11 +164,6 @@ public sealed partial class Binding
             return !this.DeferNestedCall(operation, null, ComparisonReferent(this.AloneType(waiting, other, scope)));
         }
 
-        if (this.AwaitsCall(operation))
-        {
-            this.EndAwait(operation); // An operand that fails below is then what the operation rests on (PartFailed).
-        }
-
         var common = comparison ? null : this.NumericExpectation(expected, scope, operation);
         common ??= together ? this.OperandsType(operation, waiting, other) : null;
         if (leftWaits)
@@ -181,6 +176,11 @@ public sealed partial class Binding
         {
             right = this.ReadReferent(second!, this.BindNode(second!, scope, this.OriginsAside(second!, decision.Counterpart ?? common)));
             decision = this.CompleteDecision(operation, left, right, scope, decision);
+        }
+
+        if ((left is null || (second is not null && right is null)) && this.AwaitsCall(operation))
+        {
+            this.EndAwait(operation); // It gets no Type, so it rests on the operand that failed (PartFailed).
         }
 
         return true;

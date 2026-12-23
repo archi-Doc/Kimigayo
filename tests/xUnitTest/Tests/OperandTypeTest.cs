@@ -149,21 +149,21 @@ public class OperandTypeTest
     // SPEC 10.3, 10.2.2 item 2: a call whose literals give its result a reference over their Type is read as a value where one is expected;
     // the expected Type gives its literals none.
     [Theory]
-    [InlineData("first([5])", "1", "i32")]
-    [InlineData("first([5])", "small", "i32")]
-    [InlineData("first([5])", "make(4)", "i32")]
-    [InlineData("first([5])", "first([6])", "i32")]
-    [InlineData("(-first([5]))", "make(4)", "i32")]
-    [InlineData("(if c => first([5]) else => 4)", "1", "i32")]
-    [InlineData("first([wrap(5)])", "1", "Wrapping<i32>")]
-    public void AReferenceItsLiteralsTypeIsReadAsAValue(string call, string other, string type)
+    [InlineData("first([5])", "1", "i32", "NoApplicableOverload_Kd")]
+    [InlineData("first([5])", "small", "i32", "TypeMismatch_Kd")]
+    [InlineData("first([5])", "make(4)", "i32", "NoApplicableOverload_Kd")]
+    [InlineData("first([5])", "first([6])", "i32", "NoApplicableOverload_Kd")]
+    [InlineData("(-first([5]))", "make(4)", "i32", "NoApplicableOverload_Kd")]
+    [InlineData("(if c => first([5]) else => 4)", "1", "i32", "NoApplicableOverload_Kd")]
+    [InlineData("first([wrap(5)])", "1", "Wrapping<i32>", "NoApplicableOverload_Kd")]
+    public void AReferenceItsLiteralsTypeIsReadAsAValue(string call, string other, string type, string misfit)
     {
         foreach (var (first, second) in new[] { (call, other), (other, call) })
         {
             Assert.Empty(Records($"let k: {type} = {first} + {second}"));
             Assert.Empty(Records($"let k = ({first} + {second}) * 2 + 1\n    let t: {type} = k"));
             Assert.Empty(Records($"let k: bool = {first} == {second}"));
-            Assert.NotEmpty(Records($"let k: i64 = {first} + {second}"));
+            Assert.Equal([misfit], Codes($"let k: i64 = {first} + {second}"));
         }
     }
 
@@ -196,14 +196,27 @@ public class OperandTypeTest
         Assert.Empty(Records($"let k = 1 + {operand} + 1\n    let t: Wrapping<i32> = k"));
         Assert.Empty(Records($"let k = 2 * ({operand} + 1)\n    let t: Wrapping<i32> = k"));
         Assert.Empty(Records($"let k: bool = 1 + {operand} == 3"));
-        Assert.NotEmpty(Records($"let k = 2.0 + ({operand} + 1)"));
-        Assert.NotEmpty(Records($"let k = n + (1 + {operand})"));
+        Assert.Equal(["NoApplicableOverload_Kd", "TypeMismatch_Kd"], Codes($"let k = 2.0 + ({operand} + 1)"));
+        Assert.Equal(["NoApplicableOverload_Kd"], Codes($"let k = n + (1 + {operand})"));
     }
 
     // An operation that waited and is then bound over a failed operand rests on it: no record of its own, nor one of the binding it gives.
     [Theory]
     [InlineData("1 + (2.0 * wrap(5))", "TypeMismatch_Kd 2.0", "NoApplicableOverload_Kd wrap(5)")]
     [InlineData("2.0 + -wrap(5)", "NoApplicableOverload_Kd wrap(5)")]
+    [InlineData("1 + (if c => nope(5) else => 6) + 1", "UnresolvedBinding_Kd nope")]
+    [InlineData("1 + (if c => wrap(\"a\") else => 6) + 1", "NoApplicableOverload_Kd wrap(\"a\")")]
+    [InlineData("1 + (if c => 6 else => nope(5)) + 1", "UnresolvedBinding_Kd nope")]
+    [InlineData("1 + (if c => (do => nope(5)) else => 6) + 1", "UnresolvedBinding_Kd nope")]
+    [InlineData("1 + (loop => exit if c => nope(5) else => 6) + 1", "UnresolvedBinding_Kd nope")]
+    [InlineData("1 + -(if c => nope(5) else => 6)", "UnresolvedBinding_Kd nope")]
+    [InlineData("n + (1 + (if c => nope(5) else => 6))", "UnresolvedBinding_Kd nope")]
+    [InlineData("2.0 * (nope(5) + make(6)) + 1", "UnresolvedBinding_Kd nope")]
+    [InlineData("[1 + (if c => nope(5) else => 6), 7]", "UnresolvedBinding_Kd nope")]
+    [InlineData("make(1 + (if c => nope(5) else => 6))", "UnresolvedBinding_Kd nope")]
+    [InlineData("take(1 + (if c => nope(5) else => 6) + 1)", "UnresolvedBinding_Kd nope")]
+    [InlineData("(if c => 1 + (if c => nope(5) else => 6) else => 7) + 1", "UnresolvedBinding_Kd nope")]
+    [InlineData("1 + (if c => nope(5) else => 6) == 7", "UnresolvedBinding_Kd nope")]
     public void AWaitingOperationOverAFailedOperandHasNoRecord(string operation, params string[] records)
         => Assert.Equal(records.Order(StringComparer.Ordinal), Records($"let k = {operation}"));
 
@@ -321,11 +334,13 @@ public class OperandTypeTest
         ScalarEmissionTest.EmitFixture("OperandTypedFromTheRight", Source, "1\n2\n3\n4\n5\n6\n7\n8\n9\n5000000001 15000000000 5999999999 8\n");
     }
 
-    // The Errors of one statement of `f`, each by its code and source text.
+    // The codes of a statement's Errors, each once.
+    private static IEnumerable<string> Codes(string statement) => Records(statement).Select(static x => x.Split(' ')[0]).Distinct();
+
+    // The Errors that a check publishes for one statement of `f`, each by its code and source text.
     private static string[] Records(string statement, string header = "")
     {
-        var compilation = CompilationTestHelper.Parse(Declarations + (header.Length == 0 ? header : "    ()\n" + header) + "    " + statement + "\npublic func main() => ()\n");
-        compilation.Bind();
-        return [.. CompilationTestHelper.BindingErrors(compilation).Select(static x => $"{x.Code} {x.Text}").Order(StringComparer.Ordinal)];
+        var compilation = MinimalEmissionTest.Analyze(Declarations + (header.Length == 0 ? header : "    ()\n" + header) + "    " + statement + "\npublic func main() => ()\n");
+        return [.. CompilationTestHelper.PublishedErrors(compilation).Select(static x => $"{x.Code} {x.Text}").Order(StringComparer.Ordinal)];
     }
 }
