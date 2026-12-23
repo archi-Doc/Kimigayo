@@ -308,20 +308,17 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 
     // SPEC 15.6.5 (DECISIONS R4-M112, BU-28): PLAN G65's h2, a `let` local's region captured `[var o@move]` and assigned a call-local
     // borrow, is Refuted at the store whether or not a later call reads it (h2b), since the Closure body fixes its captures' Origins
-    // (G227); it was accepted, then pinned as a recorded difference, before G227. Since H5 A5 also publishes the Loan conflict at
-    // `local`'s declaration, since the captured `o` receives the Loan through the aggregate `.Some(inner@move)` (SPEC 15.6.5 rule W;
-    // H3b T51, R4's F-b ruling: class 4). It is pinned by code and location only: its `loan` related names the conflict's own site (R4's
-    // open issue E1).
+    // (G227); it was accepted, then pinned as a recorded difference, before G227. It is the one record: the failed relation passes no Loan,
+    // so `o` does not carry `local`'s (SPEC 15.6.5; rule R, PLAN G3008).
     [Theory]
     [InlineData("")]
     [InlineData(H2bRead)]
     public void ACallLocalBorrowStoredIntoACapturedRegionIsRefutedAtTheStore(string read)
     {
         var source = H2.Replace("READ", read, StringComparison.Ordinal);
-        var errors = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Equal([nameof(DiagnosticCode.ComparisonLoanConflict_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)], errors.Select(static x => x.Code));
-        Assert.Equal("let local: i32 = n", source.Substring(errors[0].Span!.Value.Start, errors[0].Span!.Value.Length));
-        Assert.StartsWith("inner@move", source[errors[1].Span!.Value.Start..], StringComparison.Ordinal);
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), error.Code);
+        Assert.StartsWith("inner@move", source[error.Span!.Value.Start..], StringComparison.Ordinal);
     }
 
     // SPEC 15.3.6: the principal lower bound is chosen after every bound is seen, whatever the clause order, so both orders keep the one
@@ -453,8 +450,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("func f<s/T>(value: s/T) -> s/T\n    s is ref or uniq\n    var local = value\n    return local\n", "clean")] // k10-pru-var-return
     [InlineData("func f(value: uniq/i32 during b) -> uniq/i32 during b\n    var local = value\n    return local\n", "clean")] // k10c-concrete-var-return
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref or uniq\n    var local = value\n    local = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // k11-pru-reassign-return
-    [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref\n    var local = value\n    var g = func [local@uniq] (y: s/T during a) => local@follow = y\n    g(other)\n    return local\n", "2*ComparisonLoanConflict_Kd 1*UnprovenOriginRelation_Kd")] // e1-closure-store-escape
-    [InlineData("func f(value: ref/i32 during b, other: ref/i32 during a) -> ref/i32 during b\n    var local = value\n    var g = func [local@uniq] (y: ref/i32 during a) => local@follow = y\n    g(other)\n    return local\n", "2*ComparisonLoanConflict_Kd 1*UnprovenOriginRelation_Kd")] // e1c-concrete
+    [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref\n    var local = value\n    var g = func [local@uniq] (y: s/T during a) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1-closure-store-escape
+    [InlineData("func f(value: ref/i32 during b, other: ref/i32 during a) -> ref/i32 during b\n    var local = value\n    var g = func [local@uniq] (y: ref/i32 during a) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1c-concrete
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2-alias-write-escape
     [InlineData("func f(value: ref/i32 during b, other: ref/i32 during a) -> ref/i32 during b\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2c-concrete
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> i32\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    _ = local\n    return 0\n", "clean")] // e2v-alias-write-local

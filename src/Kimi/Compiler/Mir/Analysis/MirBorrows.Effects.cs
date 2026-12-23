@@ -133,11 +133,10 @@ internal sealed partial class MirBorrows
         row = this.Row(at, taking, field, row, ref classes);
         var decided = Decided(row, classes, field);
         this.Work += 2;
-        var scope = this.Source(at).Scope;
-        if (decided is not null && this.Conflict(root, [], EffectRow(decided), taking, scope, -1, 0) != None)
+        if (decided is not null && this.Conflict(root, [], EffectRow(decided), taking, -1, 0) != None)
         {
             var fact = this.Unproved(field, row, classes);
-            var c = fact is { } unproved ? this.Conflict(root, [], EffectRow(unproved), taking, scope, -1, 0) : None;
+            var c = fact is { } unproved ? this.Conflict(root, [], EffectRow(unproved), taking, -1, 0) : None;
             if (fact is not { } kind || c == None)
             {
                 this.Limit(this.Subject(at), MirOutcome.Limit); // The conflict rests on Q (a key, P42).

@@ -154,8 +154,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("byVNestedOk", "")]
     [InlineData("byVDirectBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("byVDirectRefOk", "")]
-    [InlineData("anyByValueBad", "ComparisonLoanConflict_Kd v@follow = 5")]
-    [InlineData("anyUniqBad", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("anyByValueBad", "")] // V by rule R (15.6): nothing that carries child's Loan is used after the call
+    [InlineData("anyUniqBad", "")] // V by rule R (15.6): h, which carries child's Loan, is not used after the call
     [InlineData("gStatedReadOk", "")]
     [InlineData("gStatedWrittenBad", "")] // V from B1a's text (S2-h2, S1-h16; the stated layer holds nothing), kept by the stated layer's lent position until A3a; FIRST raw C A3a; I by C1b's formation record (S1-h33)
     [InlineData("bStatedUniqReadOk", "")]

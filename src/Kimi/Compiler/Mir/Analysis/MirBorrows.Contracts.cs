@@ -297,7 +297,8 @@ internal sealed partial class MirBorrows
             origins.BeginReaches(this.body, this.view, CollectionsMarshal.AsSpan(this.formedPairs), site);
         }
 
-        var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null);
+        var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
+        var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
         var nodes = row.Premises.Origins;
         for (var start = 0; start < row.Unseen.Length; start += row.Premises.GroupWords)
         {

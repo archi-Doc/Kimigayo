@@ -1180,18 +1180,18 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal((nameof(DiagnosticCode.OwnershipDepthLimit_Kd), "pick(v@move)"), (record.Code, record.Text));
     }
 
-    // R7-T1 (the Front's twins, c3de\labels.tsv; IMPL A.4, 21.3.2; SPEC 23.1.2): where a twin's body holds a Loan past Binding's bound, A5's
-    // own OwnershipDepthLimit_Kd stays (on dev too), and a Type past IMPL A.4's height is one TypeHeightLimit_Kd at its forming site beside
-    // it, never InternalInvariant_Kd: a called Closure's parameter (clo150, t2-clo-over: the argument `.None` forms 8,252; cloEarly500,
-    // t-clo-under: f18's Box^500 written, within the height, A5's record alone) and a generic struct's method holding a Closure (cap92,
+    // R7-T1 (the Front's twins, c3de\labels.tsv; IMPL A.4, 21.3.2; SPEC 15.6.4, 23.1.2): a Type past IMPL A.4's height is one TypeHeightLimit_Kd
+    // at its forming site, never InternalInvariant_Kd, beside A5's own OwnershipDepthLimit_Kd where a twin's body meets it: a called Closure's
+    // parameter (clo150, t2-clo-over: the argument `.None` forms 8,252; cloEarly500, t-clo-under: f18's Box^500 written, within the height;
+    // g's Types name no Origin, so its call passes nothing and has no limit) and a generic struct's method holding a Closure (cap92,
     // t2-cap-over: the local h's H<Box^8192<i32>> forms 8,193; cap91, t2-cap-under: the receiver h's ref/H<Box^8191<i32>> forms 8,193).
     // Each record as its code and its text up to the first '<'.
     [Theory]
-    [InlineData("clo150", "OwnershipDepthLimit_Kd g(.None)|TypeHeightLimit_Kd .None")]
-    [InlineData("cloEarly500", "OwnershipDepthLimit_Kd g(.None)")]
+    [InlineData("clo150", "TypeHeightLimit_Kd .None")]
+    [InlineData("cloEarly500", "")]
     [InlineData("cap92", "TypeHeightLimit_Kd let h = H|OwnershipDepthLimit_Kd H|OwnershipDepthLimit_Kd h.run()")]
     [InlineData("cap91", "OwnershipDepthLimit_Kd H|TypeHeightLimit_Kd h|OwnershipDepthLimit_Kd h.run()")]
-    public void ATwinMeetingA5sOwnLimitKeepsItsRecord(string shape, string records)
+    public void ATwinPastTheHeightHasOneRecordAtItsFormingSite(string shape, string records)
         => Assert.Equal(records, ErrorsUpToTheType(shape));
 
     // R7-T1 c4 (IMPL A.4, 21.3.2; SPEC 8.6.1, 8.8.2, 8.9.1; c4\labels.tsv, c4-fix\labels.tsv; the Front's design review C1a, C2 and its

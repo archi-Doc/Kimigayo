@@ -102,7 +102,7 @@ internal sealed partial class MirBorrows
             var loan = this.loans[reservation];
             var taking = Activation(slot);
             var kind = loan.Destroying ? AccessKind.ActivateInPlace : AccessKind.Activate;
-            if (this.Activated(Placed(state[slot]), slot, reservation, kind, taking, this.Source(at).Scope) is var c and not None)
+            if (this.Activated(Placed(state[slot]), slot, reservation, kind, taking) is var c and not None)
             {
                 this.Report(this.Code(this.candidates[c], kind, code), c, taking, at, reservation, null);
             }
@@ -120,10 +120,10 @@ internal sealed partial class MirBorrows
     // at the Places of the Loans its holder carries unique, its parent Loans (ActivateThrough; the holder's reservations are shared there,
     // each its own activation; a shared Loan conflicts with none the activation meets), each parent root's candidates scanned once against
     // the parents' trie (Parents, Through), in the order of the roots' first parents.
-    private int Activated(int held, int slot, int reservation, AccessKind kind, int taking, int scope)
+    private int Activated(int held, int slot, int reservation, AccessKind kind, int taking)
     {
         var loan = this.loans[reservation];
-        var c = this.Conflict(loan.Root, this.loanSteps.AsSpan(loan.Start, loan.Count), kind, taking, scope, reservation, 0);
+        var c = this.Conflict(loan.Root, this.loanSteps.AsSpan(loan.Start, loan.Count), kind, taking, reservation, 0);
         if (c != None || !this.Parents(held, slot))
         {
             return c;
@@ -135,7 +135,7 @@ internal sealed partial class MirBorrows
             var index = element - this.loanBase;
             if (index >= 0 && UniqueIn(this.loans[index], slot) && this.throughRoots.ContainsKey(this.loans[index].Root))
             {
-                c = this.Conflict(this.loans[index].Root, [], AccessKind.ActivateThrough, taking, scope, reservation, 0);
+                c = this.Conflict(this.loans[index].Root, [], AccessKind.ActivateThrough, taking, reservation, 0);
                 this.throughRoots.Remove(this.loans[index].Root);
                 if (c != None)
                 {
@@ -276,9 +276,8 @@ internal sealed partial class MirBorrows
         }
 
         var loan = this.loans[reservation];
-        var scope = this.Source(at).Scope;
         var steps = this.loanSteps.AsSpan(loan.Start, loan.Count);
-        if (kind == AccessKind.Observe && this.Conflict(loan.Root, steps, AccessKind.ObservePast, taking, scope, reservation, 0) is var c and not None)
+        if (kind == AccessKind.Observe && this.Conflict(loan.Root, steps, AccessKind.ObservePast, taking, reservation, 0) is var c and not None)
         {
             this.Report(this.Code(this.candidates[c], AccessKind.ObservePast, DiagnosticCode.ComparisonLoanConflict_Kd), c, taking, at, reservation, null);
         }

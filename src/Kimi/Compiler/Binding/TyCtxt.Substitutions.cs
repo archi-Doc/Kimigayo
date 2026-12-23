@@ -50,6 +50,7 @@ internal sealed partial class TyCtxt
 
     // A function item's Type arguments and lengths before interning, its own and its context's chain, reused.
     private BoundType?[] itemTypes = [];
+    private BoundType?[] viewTypes = []; // HeldCase's values.
     private BoundLength?[] itemLengths = [];
 
     // The lengths of a substitution whose binder has no length slot; never written, so every entry is null.
@@ -231,6 +232,24 @@ internal sealed partial class TyCtxt
     // Origins, which A4 never reads, so the calls of one requirement on one Self share one item and one witness answer (R4-M197).
     internal Subst InView(Subst call, BoundType self, BoundType? reference)
         => this.Intern(call.Target, self, reference, call.Types, call.Lengths, [], []);
+
+    // A call's substitution in a Semantics view (SPEC 8.15.2), as formed (DECISIONS R4-M246) but for a value with an adaptation family, which
+    // has a position and a witness in its case alone (Binding.HeldCase). The same substitution where no value has one; no allocation warm.
+    internal Subst HeldCase(Subst call, ReadOnlySpan<PairCase> cases)
+    {
+        var (count, changed) = (call.Types.Length, false);
+        var types = Fit(ref this.viewTypes, count + 2);
+        for (var i = 0; i < types.Length; i++)
+        {
+            var type = (i - count) switch { < 0 => call.Types[i], 0 => call.Self, _ => call.Declaring };
+            changed |= type is { ContainsFamily: true };
+            types[i] = type is null ? null : binding.HeldCase(type, cases);
+        }
+
+        var held = changed ? this.Intern(call.Target, types[count], types[count + 1], types[..count], call.Lengths, call.Origins, call.Inputs) : call;
+        types.Clear(); // No scratch holds a Type of another layer (KimiLibraryShapeTest).
+        return held;
+    }
 
     // SPEC 8.6.4, 9.7.1 (selfcall F1, SF-14, SF-15): a call of a requirement on a Self that no call plan holds, its declaring Type the
     // Contract reference its caller has, as a call plan's is, else null; its Origins are the analyses' to relate.

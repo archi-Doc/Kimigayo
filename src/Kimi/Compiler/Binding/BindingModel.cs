@@ -194,6 +194,9 @@ public readonly record struct BorrowPattern
     /// <returns>The binders of this one only.</returns>
     internal BorrowPattern Less(BorrowPattern other) => new(this.borrows & ~other.borrows, this.others & ~other.others);
 
+    /// <summary>Gets its binders' numbers, both of each: which cases stand above a case turns on the one that it has as on the other.</summary>
+    internal BorrowPattern Whole => new(this.borrows | this.others, this.borrows | this.others);
+
     /// <summary>Gets the numbers of its binders that have both in it, one or the other in each case.</summary>
     internal BorrowPattern Pairs => new(this.borrows & this.others, this.borrows & this.others);
 
@@ -201,7 +204,7 @@ public readonly record struct BorrowPattern
     /// that it fixes.</summary>
     /// <param name="numbers">The numbers that vary.</param>
     /// <returns>The numbers left, which a walk (<see cref="Next"/>) joins with this pattern to cases alone.</returns>
-    internal BorrowPattern Beside(BorrowPattern numbers) => numbers.Less(this | new BorrowPattern(this.others, this.borrows));
+    internal BorrowPattern Beside(BorrowPattern numbers) => numbers.Less(this.Whole);
 
     /// <summary>Gets the next Semantics case (<see cref="IsCase"/>) within <paramref name="within"/> in the one ascending order, from <see cref="None"/> to the
     /// last one, whose successor is <see cref="None"/> again; this pattern is one of them. The one place where cases are formed: every walk over them is by it
@@ -758,6 +761,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
     private readonly BindingSymbol[] pairLayerBinders = [];
+    private readonly bool containsFamily;
     private readonly bool containsNested;
     private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
@@ -809,6 +813,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var root = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ? this : null;
         var instance = lengthExpression is { IsConstant: false };
+        var family = kind == BoundTypeKind.SemanticsAdaptation;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
@@ -824,6 +829,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
             pair = MergeBinders(pair, components[i].pairLayerBinders);
+            family |= components[i].containsFamily;
             nested |= components[i].containsNested;
             open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
@@ -847,6 +853,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             slot |= held.carriesOriginOrSlot;
             parameter |= held.containsParameter;
             pair = MergeBinders(pair, held.pairLayerBinders);
+            family |= held.containsFamily;
             abstractPart |= held.hasAbstractPart;
             instance |= held.variesByInstance;
         }
@@ -894,6 +901,7 @@ public sealed class BoundType : IEquatable<BoundType?>
 
         this.containsParameter = parameter;
         this.pairLayerBinders = this.IsPairLayer && !Mentions(pair, symbol!) ? [symbol!, .. pair] : pair;
+        this.containsFamily = family;
         this.containsNested = nested;
         this.containsOpen = open;
         this.containsOpenSlot = openSlot;
@@ -1069,6 +1077,10 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// annotated occurrence of it, an application <c>s/U</c> or an adaptation family (<see cref="IsPairLayer"/>); a Semantics case
     /// substitutes only such Types (SPEC 8.15).</summary>
     internal bool ContainsPairLayer => this.pairLayerBinders.Length != 0;
+
+    /// <summary>Gets a value indicating whether the Type is an adaptation family (<c>p@s</c>, SemanticsAdaptation) or has one as a part, at
+    /// any depth: a Type of which only a case has positions (<c>Binding.HeldCase</c>).</summary>
+    internal bool ContainsFamily => this.containsFamily;
 
     /// <summary>Gets the pair binders this Type mentions (SPEC 8.15.2), each once by the symbol <see cref="PairCase.Target"/> names (a
     /// pair layer's binder: a SemanticsTarget Parameter's symbol, a SemanticsAdaptation's or SemanticsApplication's target, as

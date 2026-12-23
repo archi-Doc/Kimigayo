@@ -913,19 +913,19 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.5 (:911, :921), 15.6.6, 16.2.1, 16.3.1-16.3.2, 7.7.3 (PLAN G1549): the storage of every Arg but a PreparedInput ends with
-    // the body's parameters scope, so a body-local Loan of it that reaches storage the body does not own (slot's, 15.6) conflicts at that
-    // end, whether or not its Type may need drop: a parameter (f3, twoI: y's alone), a method's self (selfOwn), a destructor's receiver
-    // after its layer's parts (drop, 16.3.2) and a Consuming call's environment (envOwn); each failed before G1549, having no end where
-    // no Drop stood in for one. Valid twins: a Copy of a reference (e), a Loan dead before the end (moved, twoV, localFirst, selfDrop:
-    // passed to a helper, 16.3.1; envOwnV), and one through a borrow, whose end destroys the reference, not its referent (reborrow,
-    // selfRef; 3.4, 15.6.2). f4p's and retParam's conflict at the end is caused only by their Refuted relation at x@ref, so rule W derives
-    // it, with no record of its own (15.6.5:923, 23.1.2). An environment's record is at its Closure, which no name declares.
+    // the body's parameters scope, whether or not its Type may need drop, and conflicts there with a Loan that is live: one in a fixed Origin
+    // (retParam: static). Its conflict is caused only by the Refuted relation at x@ref, so rule W derives it, with no record of its own
+    // (15.6.5, 23.1.2). Valid: a value that slot() gives has Origins of its own (15.6, rule R), so c, which carries the Loan and is not
+    // used after the store, keeps nothing alive: a parameter (f3, twoI), a method's self (selfOwn), a destructor's receiver (drop, 16.3.2),
+    // a Consuming call's environment (envOwn), and f4p, whose `q` only bounds c's own Origin and whose relation is refused at x@ref; a Copy
+    // of a reference (e); a Loan dead before the end (moved, twoV, localFirst, selfDrop: passed to a helper, 16.3.1; envOwnV); and one
+    // through a borrow, whose end destroys the reference, not its referent (reborrow, selfRef; 3.4, 15.6.2).
     [Theory]
-    [InlineData("f3", Slot + "func f3(x: i32) -> i32\n    let c = slot()\n    c@follow = x@ref\n    return 0\n", "f3: i32")]
-    [InlineData("twoI", Slot + "func twoI(x: i32, y: i32) -> i32\n    let c = slot()\n    c@follow = y@ref\n    return x\n", "twoI: i32")]
-    [InlineData("selfOwn", "struct K\n" + Fielded + "    public func selfOwn(self: Self) -> i32\n        let c = slot()\n        c@follow = self.v@ref\n        return 0\n", "selfOwn: Self")]
-    [InlineData("drop", "struct E\n" + Fielded + "    drop\n        let c = slot()\n        c@follow = self.v@ref\n", "drop: drop")]
-    [InlineData("envOwn", Slot + "func envOwn()\n" + Captured + "    let take = func [n, u@move] ()\n        let w = u@move\n        let c = slot()\n        c@follow = n@ref\n    take@move()\n", ": func [n, u@move]()")]
+    [InlineData("f3", Slot + "func f3(x: i32) -> i32\n    let c = slot()\n    c@follow = x@ref\n    return 0\n", "")]
+    [InlineData("twoI", Slot + "func twoI(x: i32, y: i32) -> i32\n    let c = slot()\n    c@follow = y@ref\n    return x\n", "")]
+    [InlineData("selfOwn", "struct K\n" + Fielded + "    public func selfOwn(self: Self) -> i32\n        let c = slot()\n        c@follow = self.v@ref\n        return 0\n", "")]
+    [InlineData("drop", "struct E\n" + Fielded + "    drop\n        let c = slot()\n        c@follow = self.v@ref\n", "")]
+    [InlineData("envOwn", Slot + "func envOwn()\n" + Captured + "    let take = func [n, u@move] ()\n        let w = u@move\n        let c = slot()\n        c@follow = n@ref\n    take@move()\n", "")]
     [InlineData("e", Slot + "func e(p: ref/i32) -> i32\n    let c = slot()\n    c@follow = p\n    return 0\n", "")]
     [InlineData("moved", "struct D\n" + Fielded + "    drop => ()\nfunc consume(d: D) => ()\nfunc moved(x: D) -> i32\n    let r = x.v@ref\n    let n = r@follow\n    consume(x@move)\n    return n\n", "")]
     [InlineData("twoV", "func twoV(x: i32, y: i32) -> i32\n    let r = y@ref\n    return x + r@follow\n", "")]
@@ -934,7 +934,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("selfRef", "struct K\n" + Fielded + "    public func selfRef(self: ref/Self) -> i32\n        let c = slot()\n        c@follow = self.v@ref\n        return 0\n", "")]
     [InlineData("selfDrop", "struct E\n" + Fielded + "    func see(n: i32) => ()\n    drop\n        let r = self.v@ref\n        see(r@follow)\n", "")]
     [InlineData("envOwnV", "func envOwnV() -> i32\n" + Captured + "    let take = func [n, u@move] () -> i32\n        let w = u@move\n        let r = n@ref\n        return r@follow\n    return take@move()\n", "")]
-    [InlineData("f4p", Slot + "func f4p(q: ref/i32, x: i32) -> i32\n    let c: uniq/(ref/i32 during q) during q = slot()\n    c@follow = x@ref\n    return 0\n", "f4p: i32 <- x@ref")]
+    [InlineData("f4p", Slot + "func f4p(q: ref/i32, x: i32) -> i32\n    let c: uniq/(ref/i32 during q) during q = slot()\n    c@follow = x@ref\n    return 0\n", "")]
     [InlineData("retParam", "func retParam(x: i32) -> ref/i32 during static\n    return x@ref\n", "retParam: i32 <- x@ref")]
     public void AnArgumentsStorageEndsWithItsBody(string form, string source, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Caused(source))}]");
@@ -1021,19 +1021,14 @@ public sealed partial class MirBorrowsTest
             $"{form}: [{string.Join("; ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.OwnershipDepthLimit_Kd]))}]");
     }
 
-    // SPEC 15.6.4, 23.1.1, IMPL A.4 (DECISIONS R4-M153, R4-M150; G264 U1's review B1, the planning session's record decision): a declared
-    // drop whose Binding retention passes the walk's depth bound (DQ40's Field, a Writer 40 levels down a Tuple, so the retention is
-    // Limit) is the located resource limit where the destruction is composed, as its method twin `x.flush()` is on dev: at x's
-    // reassignment and at its storage end, in dq40Ok and in dq40Bad, whose wr holds w's address. V from B1a (S2-h3: a destruction whose
-    // drop stores through a raw layer retains nothing): wr's slot keeps nothing of w, so dq40Bad's `y@follow = 5` is valid.
-    // Each DQ40.init call's own contract is Deep, recorded at the call (G408B-17; the Middle's G408-B A5 ruling C4): its input d stores a
-    // Writer past the bound, whose raw p can carry an address, so the finding left there may retain (a Q13 class 4 move from dev's two
-    // records).
+    // SPEC 15.6, 15.6.4, 15.6.6 (G264 U1's review B1): a declared drop whose receiver holds a Writer 40 levels down a Tuple records nothing,
+    // at x's reassignment, at its storage end and at each DQ40.init call. The Types name no Origin: q is a raw pointer, which carries no Loan,
+    // though it is w's address in dq40Bad, and the drops observe none, so `y@follow = 5` is valid in both.
     // The initializer moves its non-Copy `d` with `d@move` (SPEC 3.5 row 3; R6-check H1-tests (t), da41db914's form).
     [Theory]
     [InlineData("dq40Ok")]
-    [InlineData("dq40Bad")] // V from B1a (S2-h3)
-    public void ADeclaredDropPastTheDepthBoundIsTheDepthLimit(string form)
+    [InlineData("dq40Bad")]
+    public void ADeclaredDropPastTheDepthBoundRecordsNothing(string form)
     {
         var type = new string('(', 40) + "Writer" + string.Concat(Enumerable.Repeat(", i32)", 40));
         var (made, remade) = ($"DQ40.init(d: {Nested("wr@move", 40)})", $"DQ40.init(d: {Nested("Writer.init(q: null)", 40)})");
@@ -1042,8 +1037,7 @@ public sealed partial class MirBorrowsTest
         var c = MirBuildTest.Compile(DropShapes + $"struct DQ40\n    public var d: {type}\n    public init(d: {type})\n        self.d = d@move\n" +
             $"    drop\n        return\nfunc {form}(y: uniq/i32)\n    let w = y@follow@ref\n    var slot: raw/u8 = null\n" +
             $"    var wr = Writer.init(q: {q})\n    wr.p = slot@raw\n    {first}\n    {second}\n    y@follow = 5\n    usep(slot)\n");
-        var expected = $"{first} {DepthLimit}|{second} {DepthLimit}|{made} {DepthLimit}|{remade} {DepthLimit}";
-        Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), form).Select(static x => $"{x.Line} {x.Code}"));
+        Assert.Empty(DepthRecords(c, Analyze(c), form).Select(static x => $"{x.Line} {x.Code}"));
     }
 
     // Site 5, an erased destruction of an abstract part (SPEC 16.3.3, T not proven Copy). By rule R (SPEC 15.6.4, "A destruction asks for no

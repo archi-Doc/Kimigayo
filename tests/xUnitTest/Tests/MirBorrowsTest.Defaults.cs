@@ -1181,8 +1181,8 @@ public sealed partial class MirBorrowsTest
     // entry carries no earlier Loan). "own" (dc20-loop-own): B issues k = &x, writes x and reads k, its template's own failure; the caller
     // keeps k in prev but overwrites prev before its next use, so prev, dead at B's entry, carries nothing in (the gather reads the holders
     // live into the entry) and the failure stays B's. The gather's two other routes: "viaE", B stores k through a raw pointer argument, so
-    // the earlier Loan reaches the entry in E; "closure", the caller keeps k in cell and only prev = &cell is live, so it reaches the entry
-    // through the closure of prev's direct Loan (the group review's N3). R4-M69 dropped all five as their copies' (fail-before: "loop",
+    // the earlier Loan reaches the entry in E; "closure", the caller keeps k in cell and only prev = &cell is live, whose Type has cell's
+    // Origin as its inner one, so prev itself carries the Loan and its read (13) is the next use (15.6; rule R, PLAN G3008). R4-M69 dropped all five as their copies' (fail-before: "loop",
     // "viaE", "closure"; under R20Own alone those three would be omitted). viaE's Store was E's store, the copy's raw-pointer store
     // `*p = k` (14) on the loop's back edge (Z18b; it was the access, 11), until raw C A3a: a write through a raw pointer makes no storage
     // retain anything and a raw pointer reaches no storage the body does not own (SPEC 5, S1-h18; S2-h31), so the program viaE models is
@@ -1194,7 +1194,7 @@ public sealed partial class MirBorrowsTest
         Assert.Empty(HandBuilt("nested"));
         Assert.Empty(HandBuilt("own"));
         Assert.Empty(HandBuilt("viaE"));
-        Assert.Equal(["ComparisonLoanConflict_Kd 900 [Anchor 12; Use 20; Evaluated 11]"], HandBuilt("closure"));
+        Assert.Equal(["ComparisonLoanConflict_Kd 900 [Anchor 12; Use 13; Evaluated 11]"], HandBuilt("closure"));
     }
 
     // D11's selection at the MIR layer (dc20-first, -first-rev): a covered candidate is skipped and the scan goes on, so the caller's Loan h
