@@ -1696,28 +1696,25 @@ public sealed partial class Binding
             return this.RowCandidate(OriginVariance.Covariant, upper, lower, use, inference.Comparison);
         }
 
-        // An invariant variable's equality partner: an Origin that bounds it from both sides. SPEC 15.3.6, 15.6.1: of several, one that is
-        // fixed is the value, whichever input states it, and a region of the body, equal to it, is checked against it; the bounds check
-        // that several fixed ones are equal.
+        // An invariant variable's equality partner: an Origin that bounds it from both sides. SPEC 15.3.6, 15.6.1: several are equal, so which of them is the
+        // value never depends on which input states it first. A fixed one is the value and a region of the body alone is checked against it, and that
+        // region is the value before a meet that holds one, whose other operands' relations to it are rows of their own. Where no region stands alone, such a
+        // meet is the value before a fixed one: it alone says what its region is equal to. The bounds check that several fixed ones are equal.
         BoundOrigin? Partner((BoundOrigin Origin, int Polarity) variable)
         {
-            BoundOrigin? region = null;
+            var (exact, region, meet) = ((BoundOrigin?)null, (BoundOrigin?)null, (BoundOrigin?)null);
             for (var i = 0; variable.Polarity == 3 && i < inference.Bounds.Count; i++)
             {
                 var bound = inference.Bounds[i];
                 if (bound.LongerVariable && !bound.ShorterVariable && ReferenceEquals(OriginInference.LowerBounded(bound), variable.Origin) &&
                     inference.IndexOf((Longer: bound.Shorter, Shorter: variable.Origin, LongerVariable: false, ShorterVariable: true)) >= 0)
                 {
-                    if (!RegionIn(bound.Shorter, this.formingBody))
-                    {
-                        return bound.Shorter;
-                    }
-
-                    region ??= bound.Shorter;
+                    ref var first = ref RegionIn(bound.Shorter, this.formingBody) ? ref region : ref NamesBodyRegion(bound.Shorter, this.formingBody) ? ref meet : ref exact;
+                    first ??= bound.Shorter;
                 }
             }
 
-            return region;
+            return region is null ? meet ?? exact : exact ?? region;
         }
 
         // The variables that variable `v` reaches through every-case bounds between two variables: its shorter ends (`offset` 0) or its

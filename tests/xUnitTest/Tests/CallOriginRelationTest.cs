@@ -1048,6 +1048,22 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     public void AFixedOriginAmongAnInvariantVariablesEqualsIsItsValue(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 15.3.6's invariant row, 15.3.7: where f's Function Type is compared with swap, q is equal to r's region (s) and to t, the meet of b and that
+    // region (k, and p with the result). The region alone is q's value whatever the order of the inputs, and that b outlives it is the row by which
+    // the write through s is judged (i). With the meet as the value, r@uniq's Type would owe that b outlives its borrow. Refused before: ksp.
+    [Theory]
+    [InlineData("ksp-v", "k: (ref/i32 during q) -> ref/i32 during q, s: uniq/(ref/i32 during q), p: ref/i32 during q", "(ref/i32 during t) -> ref/i32 during t, uniq/S, ref/i32 during t", "id, s@move, x", "", "")]
+    [InlineData("skp-v", "s: uniq/(ref/i32 during q), k: (ref/i32 during q) -> ref/i32 during q, p: ref/i32 during q", "uniq/S, (ref/i32 during t) -> ref/i32 during t, ref/i32 during t", "s@move, id, x", "", "")]
+    [InlineData("ksp-i", "k: (ref/i32 during q) -> ref/i32 during q, s: uniq/(ref/i32 during q), p: ref/i32 during q", "(ref/i32 during t) -> ref/i32 during t, uniq/S, ref/i32 during t", "id, s@move, x", "    b@follow = 5\n", "ComparisonLoanConflict_Kd: b@follow = 5")]
+    public void ARegionAmongAnInvariantVariablesEqualsIsItsValueBeforeAMeetThatHoldsIt(string form, string inputs, string required, string arguments, string later, string records)
+    {
+        var program = "func see<T>(t: ref/T) => ()\nfunc id(y: ref/i32) -> ref/i32 during y => y\n" +
+            $"func swap({inputs}) -> ref/i32 during q\n    let old = s@follow\n    s@follow = p\n    return k(old)\n" +
+            $"func f<S>(x: ref/i32 during t, s: uniq/S, put: ({required}) -> ref/i32 during t)\n    _ = put({arguments})\n" +
+            $"func g(b: uniq/i32, o: ref/i32)\n    var r = o\n    f(b@follow@ref, r@uniq, swap)\n{later}    see(r@ref)\npublic func main() => ()";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // SPEC 10.8 (as revised), 15.3.5, 15.3.6 (G1128's review twins and guards, labelled before any run): a slot bound covariantly
     // through two Function layers beside a contravariant binding is invariant with the covariant candidate `a` (r-f2b), two
     // contravariant payloads of a construction take the lower bound that outlives the other (r-con2), and a slot bound to a Function
