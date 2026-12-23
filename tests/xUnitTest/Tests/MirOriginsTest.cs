@@ -647,6 +647,29 @@ public sealed partial class MirOriginsTest
         return [.. Found(program).Select(x => $"{x.Problem.Code} {Line(c, x.Problem.Subject)}")];
     }
 
+    // Origins, each problem with the Semantics cases that have it: `x @ref`, a binder's Semantics after the other in the body's order, a problem of several cases with `+`.
+    private static List<string> OriginsByCase(Compilation c)
+    {
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var cases = new MirCases(c.Types);
+        return [.. Found(program).Select(x => $"{x.Problem.Code} {Line(c, x.Problem.Subject)} @{string.Join('+', Names(x.Problem))}")];
+
+        List<string> Names(MirProblem problem)
+        {
+            var (body, names) = (program.Bodies.ToArray().First(x => x.Ordinal == problem.Body), new List<string>());
+            for (var view = 0; view < MirCases.Count(body); view++)
+            {
+                if ((problem.Views >> view & 1) != 0)
+                {
+                    names.Add(string.Join(',', cases.Select(body, view).ToArray().Select(static x => x.Semantics.ToString().ToLowerInvariant())));
+                }
+            }
+
+            return names;
+        }
+    }
+
     // The Origin stratum's problems of a program's own bodies with their facts: the subject, then each fact's kind, site and value.
     private static List<string> Facts(Compilation c)
     {
