@@ -506,6 +506,9 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).
     internal bool Compared { get; init; }
+
+    // A clause's OriginRelation.Layer, which a holder's formation keeps.
+    internal BindingSymbol? Layer { get; init; }
 }
 
 internal enum TypePosition : byte
@@ -899,6 +902,8 @@ public sealed partial class Binding
     // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' none (the owner case's, AddCopyRows;
     // never All). One member beside Condition, not one of CaseSet's Type, since only the evidence's rows have it: every reader of a premise takes both
     // (AddPremise); a body's row names borrows alone, so a use that owes a row with it proves it in its cases (HoldsInItsCases) or owes it in every one.
+    // `Layer`: for the row of a pair's own layer `t/X during r` (OwnLayer), t: its longer end at a use is TargetImage's.
     internal readonly record struct OriginRelation(
-        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default);
+        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default,
+        BindingSymbol? Layer = null);
 }

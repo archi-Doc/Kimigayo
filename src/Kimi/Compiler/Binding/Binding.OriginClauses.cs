@@ -175,15 +175,17 @@ public sealed partial class Binding
 
     // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
     // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
-    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), so the order of the Fields never decides a rule; one of
-    // cases where a binder is no borrow holds it in those alone (`fixedBinders`).
+    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), and the row of a pair's own layer only that layer's
+    // (`layer`; OriginRelation.Layer: a use may owe less of it), so the order of the Fields never decides a rule; one of cases where a binder is
+    // no borrow holds it in those alone (`fixedBinders`).
     private static bool HoldsEqual(
-        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default)
+        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default, BindingSymbol? layer = null)
     {
         foreach (var held in rows)
         {
             if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
-                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (held.FixedBinders == fixedBinders || held.FixedBinders.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain))
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (held.FixedBinders == fixedBinders || held.FixedBinders.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain) &&
+                (held.Layer is null || ReferenceEquals(held.Layer, layer)))
             {
                 return true;
             }
@@ -197,8 +199,8 @@ public sealed partial class Binding
     // that the formation's leaf implies (SPEC 15.2.3's forward implication through held projection rows, PartsOutlive), so the
     // publication's repetition ends once a pass adds no new relation: a projection that grows through an occurrence of the Type in its own
     // storage (`S<T.(N).Next>`, `S<T.(N).Next(a)>`) adds no row its subject's row implies.
-    private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
-        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain) || (!row.Equality &&
+    private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row, BindingSymbol? layer)
+        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain, layer: layer) || (!row.Equality &&
             (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Condition));
 
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
@@ -401,13 +403,14 @@ public sealed partial class Binding
                 return false;
             }
 
+            var layer = row.WellFormed ? OwnLayer(HirTables.TypeOf(row.Use)) : row.Layer;
             var rows = this.FormationDeclaration(owner).Forming.FormationRows;
-            if (this.Holds(rows, longer, shorter, row))
+            if (this.Holds(rows, longer, shorter, row, layer))
             {
                 return false;
             }
 
-            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain ? OriginPremiseRule.Domain : null));
+            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain ? OriginPremiseRule.Domain : null, Layer: layer));
             this.originStateVersion++; // A premise environment is versioned by the declarations' state.
             return true;
         }

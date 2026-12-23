@@ -1186,6 +1186,29 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
     }
 
+    // SPEC 8.1.1, 8.6.1, 8.15.2 (PLAN G2904): a condition of a conformance is read at `s/V` as a formation's row is (SplitCase): at `owner/(ref/X)` the pair
+    // is a `ref` whose target is X, so its own layer `t/X during static` asks nothing of the Borrow's own Origin, and what the pair's owner case needs
+    // (OriginRelation.FixedBinders) is neither given nor owed. A body is given what each use owes.
+    [Theory]
+    [InlineData("a layer, given at s owner", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during o, d: ref/W<H<s/(ref/i32 during o)>>) -> i32\n    s is owner\n    return keep(v)\n", "UnprovenOriginRelation_Kd v")]
+    [InlineData("a layer, given at s ref", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during o, d: ref/W<H<s/(ref/i32 during o) during o>>) -> i32\n    s is ref\n    return keep(v)\n", "")]
+    [InlineData("a layer, owed at s owner", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32) -> i32\n    s is owner\n    let w: Option<W<H<s/(ref/i32 during o)>>> = .None\n    return 0\n", "")]
+    [InlineData("a layer, owed at s ref", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32) -> i32\n    s is ref\n    let w: Option<W<H<s/(ref/i32 during o) during o>>> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<W<H<s/(ref/i32 during o) during o>>>")]
+    [InlineData("the owner case, given where r is a Borrow", false, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during e, d: ref/W<P<s/(ref/i32 during o)>{t}>) -> i32\n    s is owner\n    origin t.a == e\n    return keep(v)\n", "UnprovenOriginRelation_Kd v")]
+    [InlineData("the owner case, given where r is owner", false, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during e, d: ref/W<P<s/i32>{t}>) -> i32\n    s is owner\n    origin t.a == e\n    return keep(v)\n", "")]
+    [InlineData("the owner case, owed where r is a Borrow", false, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32) -> i32\n    s is owner\n    let w: Option<W<P<s/(ref/i32 during o)>{t}>> = .None\n        origin t.a == v\n    return 0\n", "")]
+    [InlineData("the owner case, owed where r is owner", false, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32) -> i32\n    s is owner\n    let w: Option<W<P<s/i32>{t}>> = .None\n        origin t.a == v\n    return 0\n", "UnprovenOriginRelation_Kd Option<W<P<s/i32>{t}>>")]
+    [InlineData("a function value that leaves its maker", true, "func mk<s/T>(z: s/T, w: ref/i32 during o) -> (Option<W<H<s/(ref/i32 during o)>>>, ref/i32 during o) -> ref/i32 during static\n    s is owner\n    T is Owned\n    return func [] (d, v) => v\n", "UnprovenOriginRelation_Kd v")] // printed 91 for 7
+    [InlineData("a function value that keeps the Borrow", true, "func mk<s/T>(z: s/T, w: ref/i32 during o) -> (Option<W<H<s/(ref/i32 during o)>>>, ref/i32 during o) -> ref/i32 during o\n    s is owner\n    T is Owned\n    return func [] (d, v) => v\n", "")]
+    public void AConditionIsReadWhereItsArgumentSplits(string form, bool layer, string body, string records)
+    {
+        var declarations = layer
+            ? "contract Peek\n    associate Item\nstruct H<t/X>\n    t is ref or uniq\n    Self is Peek\n    associate Peek.Item is Option<t/X during static>\n    public var y: Option<t/X>\nstruct W<M>\n    M is Peek\n"
+            : "contract Peek\n    associate Item\nstruct S {a}\n    Self is Peek\n    associate Peek.Item is Option<ref/(ref/i32 during a) during static>\n    public let x: ref/i32 during a\nstruct Cp<T>\n    Self is Copy when T is Peek\n    public let v: raw/T\n" +
+                "struct P<r/U> {a}\n    r is owner or ref\n    Self is Copy\n    public let y: r/Cp<S{v}> during a\n        origin v.a == a\nstruct W<M>\n    M is Copy\n";
+        OriginRelationDiagnosticTest.AssertRecords(form, declarations + "    public var m: Option<M>\nfunc keep(v: ref/i32 during static) -> i32 => 0\n" + body, records, null);
+    }
+
     // SPEC 8.4.3, 8.6.1, 8.8.3 (the owner's O-833 (A); PLAN G2242 (7), G2716): the conditions of the reference that a refinement entails,
     // read at the conforming Type, are the conformance's and owed at each use of the child's evidence, by whatever the reference names: a
     // parameter, `Self`, an associated Type, through a parent's parent, below a structure, behind a `when` and as a `when` premise's or an

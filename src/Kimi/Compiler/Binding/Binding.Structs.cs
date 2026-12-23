@@ -703,7 +703,7 @@ public sealed partial class Binding
                 var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call, default), this.OwnedMeet(clause.Shorter, occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, occurrence, call, default, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.RowImage(clause, clause.Longer, occurrence, call, default, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }

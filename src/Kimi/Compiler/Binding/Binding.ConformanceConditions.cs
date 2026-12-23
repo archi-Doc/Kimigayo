@@ -269,19 +269,19 @@ public sealed partial class Binding
         {
             foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
             {
-                Publish(path, premise.Value, premise.Substituted, premise.Condition);
+                Publish(path, premise.Value, premise.Substituted, premise.Condition, premise.Layer);
                 if (premise.Equality)
                 {
-                    Publish(path, premise.Substituted, premise.Value, premise.Condition);
+                    Publish(path, premise.Substituted, premise.Value, premise.Condition, premise.Layer);
                 }
             }
 
             this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, type);
         }
 
-        void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+        void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, BindingSymbol? layer = null)
         {
-            var row = new OriginRelation(longer, shorter, false, path.Declaration, condition, OriginPremiseRule.Evidence);
+            var row = new OriginRelation(longer, shorter, false, path.Declaration, condition, OriginPremiseRule.Evidence, Layer: layer);
             if (FormationRow(longer, shorter, path.Type.Declaration!) is true && !path.OriginConditions.Contains(row) &&
                 !this.ProvesOriginOutlives(longer, shorter, path.Declaration, default, condition))
             {
@@ -351,7 +351,7 @@ public sealed partial class Binding
         {
             if (path.OriginConditions.Count != 0)
             {
-                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Declaration) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition, fixedBinders: row.FixedBinders));
+                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Declaration) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition, fixedBinders: row.FixedBinders, layer: row.Layer));
             }
         }
     }
@@ -372,7 +372,7 @@ public sealed partial class Binding
                     this.familyRows.Add((path, use, row));
                 }
             }
-            else if (!HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Condition, domain: false, row.FixedBinders) && !this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition)))
+            else if (!HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Condition, domain: false, row.FixedBinders, row.Layer) && !this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition), row.Layer))
             {
                 rows.Add(row);
             }
@@ -649,8 +649,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2: the Semantics cases, in the binders of `use`, in which a condition that a callee states over its own binders bounds
     // the solve of a call under its binding `pairs`: those in which the call then owes it (RelationAt); null where the binding selects none.
     // Without a binding (a comparison's inputs) the condition is read at its own signature.
-    private BorrowPattern? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
-        => pairs.Binder is null ? row.Condition : this.FormationCase(pairs, row, use, comparison)?.Condition;
+    private BorrowPattern? BoundingCase(in OriginRelation row, CallSubstitution pairs, Koto use, in CallableInstance comparison)
+        => pairs.Binder is null ? row.Condition : this.FormationCase(ref pairs, row, use, comparison)?.Condition;
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
