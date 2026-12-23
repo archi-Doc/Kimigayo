@@ -102,7 +102,7 @@ pending = [1, 2]
 
 ### 4.3.3. Fill construction
 
-`[Length of value]` constructs a fixed array; an `Array<T>` expectation is a mismatch. `Length` follows [§4.2](#42-length-expressions), and the element Type must be Copy. Where an expected element Type exists, `value` is checked against it ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)), an expected `ref/U` giving the element Type of `U`; otherwise the element Type comes from the place rule of [§4.3.1](#431-array-literals-and-annotation-holes). `value` is evaluated and acquired exactly once, even for length zero, and copied into every element. The array carries `value`'s Loans ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)) at every length, so `[0 of v]` keeps them too.
+`[Length of value]` constructs a fixed array; an `Array<T>` expectation is a mismatch. `Length` follows [§4.2](#42-length-expressions), and the element Type must be Copy. Where an expected element Type exists, `value` is checked against it ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)), an expected `ref/U` giving the element Type of `U`; otherwise the element Type comes from the place rule of [§4.3.1](#431-array-literals-and-annotation-holes). `value` is evaluated and acquired exactly once, even for length zero, and copied into every element. The array's Type has `value`'s Origins at every length, so `[0 of v]` carries its Loans too ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)).
 
 ```kimi
 let zeros: [64 of u8] = [64 of 0]
@@ -188,9 +188,9 @@ func f<length N>(a: [(N + 1) of u8])
 
 ## 4.5. Array ownership
 
-A fixed array is Copy exactly when its element Type is Copy ([§3.5.2](03-types-and-values.md#352-copy-capability)); Owned is derived, and element Origins and Loans are retained. Partial Move follows [§15.1.3](15-ownership-and-lifetime-analysis.md#1513-move-paths-and-partial-move). Cleanup destroys the remaining initialized elements in decreasing index order ([§16.3.2](16-scope-exit-and-destruction.md#1632-component-destruction)); interrupted construction follows [§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order).
+A fixed array is Copy exactly when its element Type is Copy ([§3.5.2](03-types-and-values.md#352-copy-capability)); Owned is derived, and its Type has the element Type's Origins, and so their Loans ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). Partial Move follows [§15.1.3](15-ownership-and-lifetime-analysis.md#1513-move-paths-and-partial-move). Cleanup destroys the remaining initialized elements in decreasing index order ([§16.3.2](16-scope-exit-and-destruction.md#1632-component-destruction)); interrupted construction follows [§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order).
 
-`Array<T>` is Non-Copy and accepts any complete element Type with a representable layout. It keeps `T`'s Origin dependencies and the acquired elements' Loans ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)), also after removal and clear ([§4.9.6](#496-loans-dependencies-and-call-effects)). The element position preserves Origin variance; `uniq/Array<T>` is invariant.
+`Array<T>` is Non-Copy and accepts any complete element Type with a representable layout. It keeps the Loans that enter at `T`'s Origins ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), also after removal and clear ([§4.9.6](#496-loans-dependencies-and-call-effects)). The element position preserves Origin variance; `uniq/Array<T>` is invariant.
 
 A shared view of an owning array is formed only explicitly: by range indexing, `slice()` / `slice(range)` ([§4.8.4](#484-views-and-uniqslice)) or the read operations of [§4.8.2](#482-slice-operations). Fixed arrays cannot resize, and Array mutations ([§4.9](#49-dynamic-collections)) need exclusive access to the whole Array. Slices grant no element mutation; use the array, an exclusive element Place, exclusive enumeration ([§14.6.2](14-control-flow.md#1462-iteration-protocol)) or a UniqSlice.
 
@@ -333,7 +333,7 @@ Both requirements return a reference to the same element for the same key; `inde
 
 Through a conformance, the index expression designates the referent of the reference that the selected call returns, the Place `@follow` would select ([§13.5.5](13-operators-and-assignment.md#1355-follow)): its stored Type is `Element`, and its capability and dependencies are those of that reference; it never offers Take. The index uses the conformance ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)): the conformance's Origin conditions must hold for the `Self` that the call instantiates, and the key must fit `ref/Key` there, even where the selected member's own parameter accepts more. A written call such as `names.index(1)` is an ordinary call whose value is that reference; only the index operator follows it, never a function Name or result Type.
 
-Selecting `indexUniq` acquires the receiver exclusively without `@uniq`, but only with the capability its path already has; a `let`-owned or shared path cannot supply it ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)). A failure never reselects a mode or candidate. Receiver and key stay Loaned during the call. The element depends on what the returned reference depends on, never on the key, and not on the temporary holding the reference ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation), [§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow), [§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)); the Origins inside `Element` and their actual Loans are kept as usual.
+Selecting `indexUniq` acquires the receiver exclusively without `@uniq`, but only with the capability its path already has; a `let`-owned or shared path cannot supply it ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)). A failure never reselects a mode or candidate. Receiver and key stay Loaned during the call. The element depends on what the returned reference depends on, never on the borrow of the key (a Loan that the key's own Type carries enters the receiver's Type arguments as in any call, [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)), and not on the temporary holding the reference ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation), [§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow), [§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)); the Origins inside `Element` and their actual Loans are kept as usual.
 
 **Position normalization.** On a concrete sequence Type, `x[k]` resolves `k` to an element position `q` and performs `x[q]` through `Indexable<isize>`, with one bounds check. The key is read and resolved first and keeps no borrow, so `indexes[indexes[0]] = x` is valid. A generic `S is Indexable<Key>` and every other Type select a conformance by step 1, so `s[^1]` is unavailable through `S is Indexable<isize>`.
 
@@ -418,7 +418,7 @@ inspect(escaped)            // Error: the temporary has expired.
 
 ### 4.8.2. Slice operations
 
-Slice members take the handle by value; a result that states `during source` retains `s.source`.
+Slice members take the handle by value; a result that states `during source` is during `s.source`.
 
 | Operation | Contract |
 | --- | --- |
@@ -594,7 +594,7 @@ Both collections expose read-only `capacity: isize`, the elements or entries sto
 
 ### 4.9.6. Loans, dependencies and call effects
 
-The exclusive receiver is reserved before later arguments and activated at entry ([§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations)); element and Slice Loans live at activation conflict. Added and replacing inputs' dependencies join the collection's set, also when `tryInsert` returns `Err`; removed values carry the stored Types' full dependencies; no operation subtracts dependencies; `tryGet` results add the storage Loan. A removed `uniq/T` is not independent of the remaining `Array<uniq/T>` until Loan liveness permits.
+The exclusive receiver is reserved before later arguments and activated at entry ([§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations)); element and Slice Loans live at activation conflict. Loans follow the signatures ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)): an added or replacing input's Loans join the element Types' Origins, also when `tryInsert` returns `Err`, a removed value carries all that these have, and no operation ends one. A removed `uniq/T` is not independent of the remaining `Array<uniq/T>` until Loan liveness permits.
 
 | Operation | User-code effects inside the operation |
 | --- | --- |
