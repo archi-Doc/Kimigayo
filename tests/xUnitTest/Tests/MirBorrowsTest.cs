@@ -1496,14 +1496,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 15.6, 15.6.4 (A3's transit, 25a, 25b, 29c): a value a location stores into a holder live after it is checked with its access,
     // so storing what borrows the destination into it is an error, unless the destination is dead; a write through a reference stores
-    // into the holders its Loans name (P10). `pin`'s result is `ref/i32 during slot`, which can hold neither its argument's own value nor
-    // a borrow formed through it (`**slot` lies past a second shared layer, SPEC 15.6.3), so it keeps only what a read through the
-    // argument carries, never the argument's Loan, and selfStore and partStore store nothing borrowing their destination (the owner's
-    // 「SPEC 15.6.4 の読み (iii) と (β)」, DECISIONS R4-M154; dev kept the Loan by the result's Origin).
+    // into the holders its Loans name (P10). `pin`'s result is `ref/i32 during slot`, so by rule R (SPEC 15.6.4, the signature alone;
+    // DECISIONS Q34, which replaces R4-M154's reading of what such a result can hold) it carries the argument's Loan, and selfStore and
+    // partStore store a borrow of their destination into it.
     [Fact]
     public void AStoredValueIsCheckedInTransit()
         => Assert.Equal(
-            ["throughStore: x = 3"],
+            ["selfStore: x = pin(x@ref)", "partStore: s.r = pin(s.r@ref)", "throughStore: x = 3"],
             Problems("""
                 func selfStore(y: ref/i32)
                     var x = y
@@ -3750,8 +3749,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // A3 6.4, R4-M3a: a problem's facts are its Loan's or guard candidate's anchor and its witness: the holder's next use in its chain (for
     // an activation from its call on; past it the holder's declaration as a Store, as `saved` after the match), or the store that carries
-    // the Loan (TheWarningCarriesItsFacts's `Store b`); and an activation's reservation. selfStore is valid (AStoredValueIsCheckedInTransit;
-    // DECISIONS R4-M154).
+    // the Loan (selfStore, by rule R, AStoredValueIsCheckedInTransit; TheWarningCarriesItsFacts's `Store b`); and an activation's
+    // reservation.
     [Fact]
     public void AProblemNamesItsLoanAndWitness()
     {
@@ -3781,7 +3780,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         var problems = program.Problems.All.ToArray();
         Assert.Equal(
             [
-                "x = 2: Anchor x@ref, Use inspect(r)", "two(a@uniq, a@ref): Anchor a@ref, Use two(a@uniq, a@ref), Reservation a@uniq",
+                "x = 2: Anchor x@ref, Use inspect(r)", "x = pin(x@ref): Anchor x@ref, Store x = pin(x@ref)",
+                "two(a@uniq, a@ref): Anchor a@ref, Use two(a@uniq, a@ref), Reservation a@uniq",
                 "let d: Anchor let d, Store var saved = fallback@ref",
             ],
             problems.Select((x, i) => (x, i)).Where(static x => LoanCodes.Contains(x.x.Code)).Select(x =>
