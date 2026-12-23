@@ -779,7 +779,7 @@ public sealed partial class Binding
         var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
         for (var (i, rows) = (0, this.BoundingEvidence(self, inference.Binder, pairs, call, default)); i < rows?.Count; i++)
         {
-            this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), result: false, rows[i].Cases);
+            this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), rows[i].Equality, result: false, rows[i].Cases);
         }
 
         var cursor = ClausesOf(self);
@@ -787,7 +787,7 @@ public sealed partial class Binding
         {
             if (this.FormationOf(cursor) is not null && !BoundsNone(clause.Longer, clause.Shorter))
             {
-                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Cases);
+                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), clause.Equality, result: false, clause.Cases);
             }
         }
     }
