@@ -97,9 +97,11 @@ public sealed partial class Binding
     // equal M_k share one stamp: E is the bits of those numbers on which M_k differs, and for each case k of E, M_k is written both ways under
     // Exact(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
     // reads, never facts. None where M_k is the region itself (no candidate in k: a fixed Origin with no premise from it). In the region's own
-    // body, none where the body's own bounds relate them both ways at k (StatedByRow: the body's chains read those bounds and R5 turns them into the
-    // request's edges). A region with one value in every case shares its value's node instead (EqualRaw), so it never reaches here in a
-    // nested body. Each pair touches the new node alone; the values' range of regionPairValues is its own, as nested internings append after it.
+    // body, none of a region published as an inclusion where the body's own bounds relate them at k (StatedByRow: the body's chains read those bounds and R5
+    // turns them into the request's edges). An equality (LocalRegion.Equality: a call's region is the value that the call fixed, SPEC 15.6.4) has its pair there
+    // too: a comparison reads it as that value (EqualValue), and its publication records no bound that says so. A region with one value in every case
+    // shares its value's node instead (EqualRaw), so it never reaches here in a nested body. Each pair touches the new node alone; the values' range of
+    // regionPairValues is its own, as nested internings append after it.
     internal void AddRegionPairs(OriginPremiseClosure closure, BoundOrigin origin, int node)
     {
         if (!closure.Body.IsBody || !this.PairedRegion(origin) || this.Region(origin) is not { } row)
@@ -135,7 +137,7 @@ public sealed partial class Binding
         do
         {
             var value = values[start + CaseIndex(k, numbers)];
-            if (!ReferenceEquals(value, origin) && !(own && StatedByRow(row.Published, k)))
+            if (!ReferenceEquals(value, origin) && !(own && !row.Equality && StatedByRow(row.Published, k)))
             {
                 var (other, cases) = (closure.Node(value, out _), RegionCases.Exact(k, every));
                 AddPremiseEdge(closure, node, other, OriginPremiseRule.Declaration, cases);
@@ -322,7 +324,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (the owner's O-788 (A); PLAN G2477): whether `longer` outlives `shorter` where `region`'s candidate orders its ends, each end as
-    // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises of the region's own body prove it or, where an end names a
+    // it is read in the least case of `cases` (EndOutlives and the cases' readers): the premises of the region's own body prove it or, where an end names a
     // region that the body alone orders (OrderedByBody), "the body's Proven relations, with the premises, also prove the one they lead from to outlive the other",
     // read on the ways down from the longer and up into the shorter (AddBodyRelations; PLAN G2199 U3). This
     // request alone asks them: "they are no premise" (15.6.1), so the graph is cut back once it is answered, and no other request of a shared
@@ -332,15 +334,15 @@ public sealed partial class Binding
     // between fixed Origins" (15.6.1). Each is a row of the body, so what the region then holds is judged against all that it outlives (A5's
     // chains). A region on the reading cycle of `variable`, `region`'s where it reads a bound as recorded (RecordedLower; -1: no such reader), stays that variable
     // there, its candidate not read, so the body alone orders it too (NamesCycle).
-    private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows, int variable = -1)
+    private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, RegionCases cases, int variable = -1)
     {
         var (use, body) = (region.Binder!, region.Body);
-        if (this.ProvesOriginOutlives(longer, shorter, use, body, new(borrows)))
+        if (this.ProvesOriginOutlives(longer, shorter, use, body, cases))
         {
             return true;
         }
 
-        (longer, shorter) = (this.OriginAtUse(longer, use, new(borrows)), this.OriginAtUse(shorter, use, new(borrows)));
+        (longer, shorter) = (this.OriginAtUse(longer, use, cases), this.OriginAtUse(shorter, use, cases));
         if (!ByBody(longer) && !ByBody(shorter))
         {
             return false;
@@ -348,7 +350,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < longer.Operands.Count; i++)
         {
-            if (!this.OrderedInBody(longer.Operands[i], shorter, region, borrows, variable))
+            if (!this.OrderedInBody(longer.Operands[i], shorter, region, cases, variable))
             {
                 return false;
             }
@@ -371,7 +373,7 @@ public sealed partial class Binding
             {
                 var asked = ordered || shorter.Operands.Count == 0 ? shorter : shorter.Operands[i];
                 entailed = (ordered || ByBody(asked)) &&
-                    closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), new(borrows), OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
+                    closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), cases, OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
             }
 
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
@@ -383,7 +385,7 @@ public sealed partial class Binding
             this.EndRequest(environment);
         }
 
-        bool ByBody(BoundOrigin end) => this.OrderedByBody(end, body, borrows) || (variable >= 0 && this.NamesCycle(end, variable, this.BodyFunction(body), borrows));
+        bool ByBody(BoundOrigin end) => this.OrderedByBody(end, body, cases.Fixed) || (variable >= 0 && this.NamesCycle(end, variable, this.BodyFunction(body), cases.Fixed));
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
