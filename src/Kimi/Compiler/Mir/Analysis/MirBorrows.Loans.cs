@@ -63,9 +63,13 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.loanAt, locations);
         MirDataflow.Grow(ref this.borrowed, keys);
         MirDataflow.Grow(ref this.referFirst, locals);
+        MirDataflow.Grow(ref this.apart, locals);
+        MirDataflow.Grow(ref this.giverFirst, locals);
         Array.Fill(this.loanAt, -1, 0, locations);
         Array.Clear(this.borrowed, 0, keys);
         Array.Fill(this.referFirst, -1, 0, locals);
+        Array.Clear(this.apart, 0, locals);
+        Array.Fill(this.giverFirst, -1, 0, locals);
         MirDataflow.Grow(ref this.fields, this.body.Statics.Length);
         MirDataflow.Grow(ref this.passBit, this.body.Statics.Length);
         MirDataflow.Grow(ref this.passStarts, this.body.Blocks.Length + 1);
@@ -76,6 +80,8 @@ internal sealed partial class MirBorrows
 
         this.producing = false;
         this.effectRoots.Clear();
+        this.divided.Clear();
+        this.givers.Clear();
         for (var i = 0; i < locals; i++)
         {
             this.producing |= this.MarkerOf(i) != Marker.None; // A role-table marker: γ_H (E7) or a marked input's (MirBorrows.Inputs).
@@ -107,12 +113,21 @@ internal sealed partial class MirBorrows
                 }
 
                 this.Refer(statement.Place, data.Start + i);
+                this.Ask(statement.Place, statement.Place.Root);
+                this.Ask(this.body.Operands.Slice(rvalue.Start, rvalue.Count), statement.Place.Root);
+                if (MirDescriptors.Of(rvalue.Kind).HasPlace)
+                {
+                    this.Ask(rvalue.Place, statement.Place.Root);
+                }
             }
 
             var terminator = data.Terminator;
             if (terminator.Kind == MirTerminatorKind.Call)
             {
                 this.Refer(terminator.Place, this.Location(block, data.Count));
+                this.Ask(terminator.Place, terminator.Place.Root);
+                this.Ask(this.body.Operands.Slice(terminator.Start, terminator.Count), -1);
+                this.Ask(terminator.Callee.Kind == MirCalleeKind.Value ? [terminator.Operand] : [], -1);
             }
 
             this.dropsStatic |= this.DroppedStatic(terminator) >= 0;

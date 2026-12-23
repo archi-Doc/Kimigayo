@@ -6,14 +6,15 @@ namespace Kimi.Compiler.Mir;
 // the storage that the caller sees (E); a local that several webs share (MirBorrows.Webs) has its spots once per web.
 // Input: the flows of each location that the view reaches (MirFlows.At) and the part maps (MirFlows.PartPositions), of a body that has a Loan
 // or another input of a producer (Run); the positions of a Type and whether a Loan can stand at a hidden one (TyCtxt.Positions, Carries); the
-// Loan of a location (Loans) and the whole stores (Refer).
+// Loan of a location (Loans) and the whole stores (Refer); what the early walk noted of a local's parts (Loans, Ask).
 // Output: Reaching, the slots of a position, the one reader of the lists; by location, which spots a value goes from and to (SpotFlow); leaders,
 // the webs that lead to a group's own slot where two or more do.
 // Slots: E is slot 0. A position that is not exclusive has a slot of its own: what is there leaves with the holder. An exclusive one leads to a
 // storage that others can write, so it has none: it has a list, of each storage that a value which came there leads to (MirBorrows.Lists).
-// Positions are told apart for a write through one of them to reach its own content alone, and for a read past a reference to leave the reference's
-// own Loan behind (`let c = h@follow`). A holder that needs neither (Divides) has ONE spot and slot for all its positions (SpotOf): N copies of one
-// that carries K Loans cost N + K. Whoever asks a position of such a holder asks all of them.
+// Positions are told apart where someone can ask one alone (SPEC 15.6: "A part of a value carries by the part's own Type"): a write through one of
+// them and a read past a reference (`let c = h@follow`), by the declarations (Divides); a Place that names a part and a call's graph, by the body; and a
+// holder whose whole value goes into one that is told apart, so one more `let` changes no verdict (Ask). Any other holder has ONE spot and slot for
+// all its positions (SpotOf), which only whole values ask: N copies of one that carries K Loans cost N + K.
 // Invariants: no slot comes from a name: an Origin is never read here (the owner's O-1120 (B)). A warm view allocates nothing.
 // Must not: hold, add or end a Loan, read a premise, a Constraint or a callee's declaration, or judge an Origin.
 internal sealed partial class MirBorrows
@@ -28,6 +29,8 @@ internal sealed partial class MirBorrows
     private readonly List<PositionPair> pairs = []; // Pass: a flow's, by the position that takes (PairUp).
     private readonly List<PositionPair> landing = []; // Pass: a formed value's and its target's, by the value's position (Land).
     private readonly List<MirPlace> layers = []; // The references that a borrow of a Place goes through (Layers).
+    private readonly List<int> divided = []; // The locals of apart, as they came (TellApart).
+    private readonly List<(int Giver, int Next)> givers = []; // The locals whose whole values go into a local, a list for each taker (Ask).
     private int[] landed = []; // By position of the formed value: its first pair in landing.
     private Standing[] shown = []; // By position of a value's Type (Show).
     private int shownCount;
@@ -40,7 +43,8 @@ internal sealed partial class MirBorrows
     private int[] mapItems = [];
     private int mapItemCount;
     private bool[] holding = []; // By local: whether a Loan can stand at one of its positions.
-    private bool[] apart = []; // By local: whether each position has a spot of its own (Divides).
+    private bool[] apart = []; // By local: whether each position has a spot of its own (Divides, Ask).
+    private int[] giverFirst = []; // By local: its last entry in givers, -1 for none.
     private int[] spotFirst = []; // By web: its first spot; web L is local L's first.
     private int[] webLocal = []; // By web.
     private int webCount;
@@ -156,7 +160,6 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.spotFirst, locals.Length);
         MirDataflow.Grow(ref this.webLocal, locals.Length);
         MirDataflow.Grow(ref this.grouped, locals.Length);
-        MirDataflow.Grow(ref this.apart, locals.Length);
         MirDataflow.Grow(ref this.holding, locals.Length);
         MirDataflow.Grow(ref this.current, locals.Length);
         MirDataflow.Grow(ref this.spotFlowsAt, this.body.Statements.Length + this.body.Blocks.Length);
@@ -168,15 +171,41 @@ internal sealed partial class MirBorrows
         this.placeEnds.Clear();
         Array.Fill(this.mapFirst, -1, 0, this.body.Projections.Length);
         (this.mapCount, this.mapStartCount, this.mapItemCount, this.spotFlowCount, this.webEventCount, this.spotCount) = (0, 0, 0, 0, 0, 0);
-        Array.Clear(this.apart, 0, locals.Length);
         foreach (ref readonly var loan in this.loans.AsSpan(0, this.loanCount))
         {
             if (loan is { Named: >= 0, Mode: not MirRefKind.Shared })
             {
-                this.apart[loan.Named] = true;
+                this.TellApart(loan.Named);
             }
         }
 
+        for (var i = 0; i < locals.Length; i++)
+        {
+            (this.holding[i], this.grouped[i]) = (false, false);
+            var divides = this.MarkerOf(i) == Marker.Guard; // A guard's own Origin is its first position's alone (E7).
+            foreach (ref readonly var at in types.Positions(cases.KnownType(locals[i].Type)))
+            {
+                var stands = this.Stands(at);
+                this.holding[i] |= stands;
+                this.grouped[i] |= stands && this.IsExclusive(at);
+                divides |= stands && Divides(at);
+            }
+
+            if (divides)
+            {
+                this.TellApart(i);
+            }
+        }
+
+        for (var next = 0; next < this.divided.Count; next++)
+        {
+            for (var entry = this.giverFirst[this.divided[next]]; entry >= 0; entry = this.givers[entry].Next)
+            {
+                this.TellApart(this.givers[entry].Giver);
+            }
+        }
+
+        this.Work += this.givers.Count;
         for (var own = Escaped; own <= this.carried; own++)
         {
             this.AddSpot(-1, SpotKind.Slot | SpotKind.Flow); // E, then what each marked input had behind its exclusive positions (MirBorrows.Inputs).
@@ -185,20 +214,9 @@ internal sealed partial class MirBorrows
         this.webCount = locals.Length;
         for (var i = 0; i < locals.Length; i++)
         {
-            (this.spotFirst[i], this.webLocal[i], this.current[i], this.grouped[i]) = (this.spotCount, i, i, false);
+            (this.spotFirst[i], this.webLocal[i], this.current[i]) = (this.spotCount, i, i);
             var positions = types.Positions(cases.KnownType(locals[i].Type));
             var flowing = positions.Length > 0 && moves.Find(new(i), out _) < moves.FlowCount ? SpotKind.Flow : SpotKind.None;
-            var holds = false;
-            foreach (ref readonly var at in positions)
-            {
-                var stands = this.Stands(at);
-                holds |= stands;
-                this.grouped[i] |= stands && this.IsExclusive(at);
-                this.apart[i] |= stands && Divides(at);
-            }
-
-            this.holding[i] = holds;
-            this.apart[i] |= this.MarkerOf(i) == Marker.Guard; // A guard's own Origin is its first position's alone (E7).
             if (this.apart[i])
             {
                 foreach (ref readonly var at in positions)
@@ -209,7 +227,7 @@ internal sealed partial class MirBorrows
             }
             else if (positions.Length > 0)
             {
-                this.AddSpot(i, holds ? flowing | SpotKind.Slot : SpotKind.None); // One for all (SpotOf).
+                this.AddSpot(i, this.holding[i] ? flowing | SpotKind.Slot : SpotKind.None); // One for all (SpotOf).
             }
 
             var known = this.ordinals.Length;
@@ -224,6 +242,46 @@ internal sealed partial class MirBorrows
         if (this.body.CaseSwitches > 0)
         {
             this.viewed.Walk(this.body, 0, checks: true, cases);
+        }
+    }
+
+    // What a location of the early walk (Loans) does with a Place: names a part of its holder, or gives its whole value to a taker, a local or (-1) a
+    // call or a `static`, which ask each position. A use that is not noted leaves the holder one spot, so all its Loans.
+    private void Ask(MirPlace place, int taker)
+    {
+        if (place.IsStatic || place == new MirPlace(taker) || types.Positions(cases.KnownType(this.body.Locals[place.Root].Type)).Length < 2)
+        {
+            return;
+        }
+
+        if (place.Projection != 0 || taker < 0)
+        {
+            this.TellApart(place.Root);
+        }
+        else
+        {
+            this.givers.Add((place.Root, this.giverFirst[taker]));
+            this.giverFirst[taker] = this.givers.Count - 1;
+        }
+    }
+
+    private void Ask(ReadOnlySpan<MirOperand> values, int taker)
+    {
+        foreach (ref readonly var value in values)
+        {
+            if (value.Kind != MirOperandKind.Const)
+            {
+                this.Ask(value.Place, taker);
+            }
+        }
+    }
+
+    private void TellApart(int local)
+    {
+        if (!this.apart[local])
+        {
+            this.apart[local] = true;
+            this.divided.Add(local);
         }
     }
 
