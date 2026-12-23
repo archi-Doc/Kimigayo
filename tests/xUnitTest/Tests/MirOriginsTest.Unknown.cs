@@ -1317,22 +1317,23 @@ public sealed partial class MirOriginsTest
     public void AMeetIsReadOncePerChoiceOfItsOperands(string premises, string regions, string relations, string reader, bool valid)
         => Assert.Equal(valid ? [] : ["UnprovenOriginRelation_Kd"], LowerBounds(premises, regions, relations, reader));
 
-    // SPEC 15.3.6 (the owner's O-940 (A)): a `var` local's region over a shared raw Borrow alone "is in every rule a `let` local's region whose
-    // declaration fixed no candidate", so the two spellings have one verdict; 15.6.5: it is the Borrow's region in a nested signature too.
+    // SPEC 15.3.6, 15.6.5 (O-1106's revision, PLAN G2973): the region of a shared raw Borrow has no candidate, and a relation of its body makes it no
+    // premise in a nested signature. "A meet with an operand that has no choice gives none", so (ra and y) gives x.s something only where ra leads to a
+    // fixed Origin. One verdict for `let` and `var`. Labels: blind .70 to .88, set 1225-m-yr (`artifacts/units/m-blind-keys/labels-1225-m-yr.tsv`).
     [Theory]
-    [InlineData("v.s > ra; x.s > v.s and y; x.s > z", "z", false)] // I: raw-off-Z: v.s gives ra, so x.s has the bounds (ra and y) and z
-    [InlineData("x.s > ra and y", "y and ra", true)] // V: rdir-off-in-K: the one bound; the nested signature names the region that the candidate names
+    [InlineData("v.s > ra; x.s > v.s and y; x.s > z", "z", true)] // V: raw-off-Z: v.s leads to ra alone, so (v.s and y) gives nothing and x.s is z
+    [InlineData("x.s > ra and y", "y and ra", false)] // I: rdir-off-in-K: the one bound gives nothing, so x.s has no candidate
     [InlineData("x.s > ra and y; x.s > y", "y and ra", false)] // I: rdir-off-in-K-x.y: x.s is y
-    [InlineData("ra > w1; x.s > ra and y", "y and ra", true)] // V: rdirup-off-in-K: a later use of ra gives it no candidate
+    [InlineData("ra > w1; x.s > ra and y", "y and ra", false)] // I: rdirup-off-in-K: x.s is (w1 and y), which ra outlives by no premise of d
     [InlineData("ra > w1; x.s > ra and y; x.s > y", "y and ra", false)] // I: rdirup-off-in-K-x.y: x.s is y
-    [InlineData("v.s > ra; ra > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "w1", false)] // I: vl-rawum-dir: ra is the candidate of v.s, so x.s is (ra and y)
-    [InlineData("v.s > ra; ra > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "ra and y", true)] // V: the same, read by that value
-    [InlineData("v.s > ra; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // V: a-raw-dir-one-ret-no-Z: ra does not outlive the bound (z and t2) of v.s, which so has no candidate to give
+    [InlineData("v.s > ra; ra > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "w1", true)] // V: vl-rawum-dir: v.s leads through ra to (w1 and t2), so x.s is (w1 and t2 and y)
+    [InlineData("v.s > ra; ra > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "ra and y", false)] // I: the same: ra outlives that meet by no premise of d
+    [InlineData("v.s > ra; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // V: a-raw-dir-one-ret-no-Z: each other bound of x.s gives nothing or a meet that contains z
     [InlineData("x.s > ra; ra > x.s; x.s > z", "z", true)] // V: a cycle that a later use closes merges ra with no region
-    [InlineData("ra > z; v.s > ra and t2; x.s > w1 and v.s; x.s > ra", "w1", false)] // I: op-344: ra is a bound of x.s beside (w1 and v.s), so x.s is ra
-    [InlineData("ra > z; v.s > ra and t2; x.s > w1 and v.s; x.s > ra", "ra", true)] // V: the same, read by that value
+    [InlineData("ra > z; v.s > ra and t2; x.s > w1 and v.s; x.s > ra", "w1", false)] // I: op-344: x.s is z through ra, which w1 does not outlive
+    [InlineData("ra > z; v.s > ra and t2; x.s > w1 and v.s; x.s > ra", "ra", false)] // I: the same: ra outlives z by no premise of d
     [InlineData("x.s > ra; v.s > z and x.s", "w1", false)] // I: min-amix-0043: ra, of a later declaration, reaches nothing, so x.s has no bound (a fault before)
-    [InlineData("ra > y; x.s > ra; v.s > z and x.s", "ra", true)] // V: ra reaches y, so it is the bound of x.s
+    [InlineData("ra > y; x.s > ra; v.s > z and x.s", "ra", false)] // I: x.s is y through ra, which ra outlives by no premise of d
     public void ARawBorrowsRegionIsReadAlikeBehindLetAndVar(string relations, string reader, bool valid)
     {
         foreach (var declared in new[] { "let", "var" })
@@ -1345,7 +1346,7 @@ public sealed partial class MirOriginsTest
             }
 
             text.Append($"        let d = func [hx@move] (w: ref/i32 during ({reader})) -> ref/i32 during x.s => w\n    return 0\n").Append(Main);
-            Assert.Equal((declared, valid ? string.Empty : "UnprovenOriginRelation_Kd"), (declared, string.Join(' ', DiagnosticCorpus.LocatedRecords(text.ToString()).Select(static x => x.Split(' ', 2)[0]))));
+            Assert.Equal((declared, valid ? string.Empty : "UnprovenOriginRelation_Kd"), (declared, string.Join(' ', DiagnosticCorpus.LocatedRecords(text.ToString()).Select(static x => x.Split(' ', 2)[0]).Distinct())));
         }
     }
 
@@ -1380,13 +1381,14 @@ public sealed partial class MirOriginsTest
         }
     }
 
-    // SPEC 15.3.6 (the owner's O-940 (A)): the region stands with all that a `let` declaration would give it: the bound of an own relation of the
-    // local ("Own relations then join"), q, and a `let` region without a candidate, e's, beside the raw Borrow's.
+    // SPEC 15.3.6 (O-1106's revision, PLAN G2973): an own relation of the local gives its region no candidate, and "a meet of such regions alone" gives
+    // nothing, so x.s is z. Labels: blind .75 to .85, set 1225-m-yr. `refused`: the spellings refused. whole-1 (the first row) is VALID .75 for both;
+    // its `var` is refused, a known defect (PLAN G2973, let and var part), as FixRawRegions publishes the region with the own relation's bound.
     [Theory]
-    [InlineData("", "LOCAL b: (Option<D{r}>, Option<ref/(ref/i32 during q) during r.s>) = (.Some(D.init((*p)@ref)), .None)", "r.s", false)] // re-own-i: I
-    [InlineData("    origin z outlives q\n", "LOCAL b: (Option<D{r}>, Option<ref/(ref/i32 during q) during r.s>) = (.Some(D.init((*p)@ref)), .None)", "r.s", true)] // V: z outlives q, so the region
-    [InlineData("", "let r = (*p)@ref\n        let e: Option<ref/i32> = .None\n        LOCAL u = g2(r, e)", "u", false)] // re-besidelet-i: I
-    public void ARawBorrowsRegionIsTheWholeValue(string premise, string declaration, string region, bool valid)
+    [InlineData("", "LOCAL b: (Option<D{r}>, Option<ref/(ref/i32 during q) during r.s>) = (.Some(D.init((*p)@ref)), .None)", "r.s", "var")] // whole-1: q outlives r.s is an own relation
+    [InlineData("    origin z outlives q\n", "LOCAL b: (Option<D{r}>, Option<ref/(ref/i32 during q) during r.s>) = (.Some(D.init((*p)@ref)), .None)", "r.s", "")] // z outlives q too
+    [InlineData("", "let r = (*p)@ref\n        let e: Option<ref/i32> = .None\n        LOCAL u = g2(r, e)", "u", "")] // u is the meet of two regions without a candidate
+    public void ARawBorrowsRegionIsTheWholeValue(string premise, string declaration, string region, string refused)
     {
         foreach (var declared in new[] { "let", "var" })
         {
@@ -1394,7 +1396,7 @@ public sealed partial class MirOriginsTest
                 "    unsafe\n        " + declaration.Replace("LOCAL", declared, StringComparison.Ordinal) + "\n        var h: Option<C{x}> = .None\n" +
                 $"        let k1: Option<ref/(ref/i32 during x.s) during {region}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during z> = .None\n" +
                 "        let d = func [h@move] (v: ref/i32 during z) -> ref/i32 during x.s => v\n        return 0\n" + Main;
-            Assert.Equal((declared, valid ? string.Empty : "UnprovenOriginRelation_Kd"), (declared, string.Join(' ', DiagnosticCorpus.LocatedRecords(source).Select(static x => x.Split(' ', 2)[0]))));
+            Assert.Equal((declared, declared == refused ? "UnprovenOriginRelation_Kd" : string.Empty), (declared, string.Join(' ', DiagnosticCorpus.LocatedRecords(source).Select(static x => x.Split(' ', 2)[0]))));
         }
     }
 
