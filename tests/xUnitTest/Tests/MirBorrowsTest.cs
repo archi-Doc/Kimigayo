@@ -262,9 +262,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     };
 
     /// <summary>Gets the variants of the SPEC examples these rules decide: family F3's, SPEC 14.8.3's, 15.6.6's and 15.6.7's, and
-    /// 15.6.4's destruction retention (PLAN G264 U1).</summary>
+    /// 15.6.4's calls (family F1; rule R).</summary>
     public static TheoryData<string> SpecVariants => [.. DiagnosticCorpus.SpecCases
-        .Where(static x => x.Family == "F3" || x.Section is "14.8.3" or "15.6.6" or "15.6.7" || x.Name == "15.6.4-drop-retention")
+        .Where(static x => x.Family == "F3" || x.Section is "14.8.3" or "15.6.6" or "15.6.7" || x is { Section: "15.6.4", Family: "F1" })
         .SelectMany(static x => x.Variants.Select((_, i) => $"{x.Name}/{i}"))];
 
     // The codes of A5's Loan stratum (A3 5's A6 table, the rows its rules decide).
@@ -3734,7 +3734,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // The SPEC examples of the guard, reservation and destruction sections (tests/diagnostics/spec-cases.json: family F3, SPEC 14.8.3,
-    // 15.6.6, 15.6.7 and 15.6.4's drop retention) get exactly the Loan problems their records give, from A5 run on the MIR here;
+    // 15.6.6, 15.6.7 and 15.6.4's calls) get exactly the Loan problems their records give, from A5 run on the MIR here;
     // VerifiedSpecExampleTest checks the driver's records of the landed families (F1 and F3, unit 1b-5b-1).
     [Theory]
     [MemberData(nameof(SpecVariants))]
