@@ -384,8 +384,8 @@ public class RawPlaceAccessTest
     // shared borrow, also read at `static`, and with an exclusive one where the binder admits borrows alone; a pair layer's borrow at a named
     // Origin; the Origin a pair layer stores, which outlives the layer's where the binder is a borrow while that one is `static` where it is
     // none, under one binder and two, also where the second admits borrows alone or stands beside a borrowed input of every case, whose Origin
-    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of `static` references, which can
-    // hold no such borrow and so keeps none (MirOrigins.Outlives; AnArrayThatCanHoldAnExclusiveRawBorrowKeepsIt is its twin). A value holding
+    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or during a named Origin, whose signature
+    // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34). A value holding
     // the borrow is not `Owned`, so an overload that erases it is inapplicable and the other is taken, as for a local's borrow (SPEC 15.6.1's
     // Constraints over Origins take part in applicability, 7.7.4, 10.1).
     [Theory]
@@ -409,6 +409,7 @@ public class RawPlaceAccessTest
     [InlineData(Two + "-> (ref/i32 during n, Option<ref/Box<s/T during n>>)\n    s is owner or ref\n    t is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)")]
     [InlineData(Two + "-> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    $abort(\"no\")\nfunc h<s/T, t/V>(x: t/V, p: raw/i32, o: uniq/(ref/i32 during n)) -> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        o@follow = e@follow@ref\n    $abort(\"no\")")]
     [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref/i32 during static>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
+    [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref/i32 during b>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
     public void ASharedRawBorrowOrAReadJoinFitsStatic(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(declarations));
 
@@ -442,13 +443,6 @@ public class RawPlaceAccessTest
     [InlineData(Hold + "func f<s/T>(p: raw/(s/[4 of i32] during static), q: s/T)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "UnprovenConstraint_Kd: hold(u)")]
     public void ABorrowPastAStoredBorrowIsWithinIt(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
-
-    // SPEC 15.8.2, 15.6.5 (MirOrigins.Outlives): an Array of references during `b` can hold an exclusive raw borrow, so a call that takes both
-    // keeps its Loan while the Array is used.
-    [Fact]
-    public void AnArrayThatCanHoldAnExclusiveRawBorrowKeepsIt()
-        => Assert.Equal("ComparisonLoanConflict_Kd: e@follow = 5", string.Join(" | ", RawPointerSyntaxTest.Records(Look +
-            "func g(p: raw/i32, a: uniq/Array<ref/i32 during b>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")));
 
     // A returned borrow of a raw Place, explicit or implicit (SPEC 10.2), is the anchor fitted to the declared result, in concrete
     // and generic functions; its emission secures the return like any other borrow's.

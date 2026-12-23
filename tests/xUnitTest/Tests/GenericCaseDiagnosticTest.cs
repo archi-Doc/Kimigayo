@@ -32,7 +32,7 @@ public sealed class GenericCaseDiagnosticTest
 
     private const string Retained = "later use of the value retaining the conflicting loan";
 
-    // A direct generic call's callees (ADirectCallReadsItsInstanceInTheCase): `q: t/U` writable where t is uniq; `e` by value or borrowed.
+    // A direct generic call's callees (ADirectCallPassesNoLoanWithoutARelationInAnyCase): `q: t/U` writable where t is uniq; `e` by value or borrowed.
     private const string Put = "func put<t/U>(e: (U, ref/i32 during w), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
 
     private const string PutBorrowed = "func put<t/U>(e: ref/(U, ref/i32 during w), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
@@ -141,24 +141,15 @@ public sealed class GenericCaseDiagnosticTest
         Assert.Equal(("declaration", "s/T"), (related.Role, Text(source, related.Span)));
     }
 
-    // SPEC 8.14, 8.15.2, 15.6.4, 23.1.2 (DECISIONS R4-M246, Z4-M; the direct-path twins D1, D1c, D2): a direct generic call's contract
-    // reads its instance's Types in the view's case after the call's substitution (TyCtxt.Retains, keyed by TyCtxt.CasesOf). `put`'s
-    // `q: t/U` fed `y: s/T` is `uniq/T` under s = uniq, writable storage the body does not own, which carries the Loans of what `e`
-    // reaches (`k`'s), so `k`'s storage ends under its Loan; under s = owner `q` is a `T` by value and the call writes nothing the body
-    // reads through it. One record, under s = uniq alone, also after a by-case Closure call (Exclusive only where s = uniq) and with `e`
-    // borrowed.
+    // SPEC 8.14, 8.15.2, 15.6.4 (DECISIONS Q34, superseding R4-M246's record; the direct-path twins D1, D1c, D2): the signature and the Type
+    // arguments of a call alone say where Loans go. `put` relates `w` to no Origin of `q: t/U`, so its `y: s/T` carries nothing of `k` in either
+    // case, also after a by-case Closure call (Exclusive only where s = uniq) and with `e` borrowed.
     [Theory]
     [InlineData(Put, "func d<s/T>(y: s/T, z: T)\n", "    let k: i32 = 0\n    put((z, k@ref), y)\n")]
     [InlineData(Put, "func d<s/T>(x: s/T, y: s/T, z: T)\n", "    var h = func [x] () -> ()\n        let local = x\n        _ = local\n    h()\n    let k: i32 = 0\n    put((z, k@ref), y)\n")]
     [InlineData(PutBorrowed, "func d<s/T>(y: s/T, z: T)\n", "    let k: i32 = 0\n    let pair = (z, k@ref)\n    put(pair@ref, y)\n")]
-    public void ADirectCallReadsItsInstanceInTheCase(string put, string header, string body)
-    {
-        var source = put + header + "    s is owner or uniq\n    T is Copy\n" + body + "public func main() => ()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), error.Code);
-        Assert.Equal(source.IndexOf("let k", StringComparison.Ordinal), error.Span!.Value.Start);
-        Assert.Equal(("case", "s = uniq"), (Assert.Single(error.Reason!).Name, error.Reason![0].Value));
-    }
+    public void ADirectCallPassesNoLoanWithoutARelationInAnyCase(string put, string header, string body)
+        => Assert.Empty(DiagnosticCorpus.Check(put + header + "    s is owner or uniq\n    T is Copy\n" + body + "public func main() => ()\n").Diagnostics);
 
     // SPEC 8.14, 8.15.2, 16.3.1 (DECISIONS R4-M246, Z4-M; the twins 2e-A, H1, H2): a call's substitution is never read in a case, so a
     // pair slot keeps its binder's whole Type and its instance forms as Binding formed it; only the instance's Types are read in the case.

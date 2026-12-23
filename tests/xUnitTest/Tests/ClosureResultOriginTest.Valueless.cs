@@ -305,11 +305,15 @@ public partial class ClosureResultOriginTest
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
     // SPEC 15.6.4, 15.8.2 (M's g1982 ruling 27): no Loan is held at the fixed Origin, so what a callee gives back over a callback's empty result
-    // keeps none of the callback's input (opt, tup); a callback that gives its input back does (src).
+    // keeps none of the callback's input (opt, tup), nor over one of a raw Place (raw); a callback that gives its input back does (src), in one
+    // branch too (mix), and one of two that share R (two), which then is a meet that names the fixed Origin beside the input's.
     [Theory]
     [InlineData("opt-v", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return o\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "")]
     [InlineData("tup-v", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return (1, o)\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "")]
     [InlineData("src-i", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .Some(x)\n        return o\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("mix-i", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g(b: bool)\n    var n: i32 = 1\n    let f = func [b] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return if b => .Some(x) else => o\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("raw-v", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g(p: raw/i32)\n    var n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y)\n", "")]
+    [InlineData("two-i", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R, h: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return o\n    let h = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .Some(x)\n        return o\n    let y = app(n@ref, f, h)\n    n = 2\n    _ = peek(y@ref)\n", "ComparisonLoanConflict_Kd: n = 2")]
     public void NoLoanIsHeldAtTheFixedOriginOfAResult(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 

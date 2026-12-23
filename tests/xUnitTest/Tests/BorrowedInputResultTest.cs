@@ -53,13 +53,13 @@ public class BorrowedInputResultTest
         ScalarEmissionTest.EmitFixture("BorrowedInputResult" + name, source, string.Empty);
     }
 
-    // SPEC 15.6's holders (A5 P1): a value read or borrowed from a part carries every Loan the holder carries, so `n = 9` conflicts
-    // while x is used.
+    // SPEC 15.6 (DECISIONS Q34, superseding A5 P1's holders): a Tuple's component is used alone and carries by its own Type, so `x`, a borrow of
+    // the i32 beside the reference, does not keep `n`'s Loan live.
     [Fact]
     public void APartBorrowBesideAStoredReferenceStaysPrecise()
     {
         var c = MinimalEmissionTest.Analyze("var n = 7\nlet item = (n@ref, 5)\nlet x = item.1@ref\nn = 9\nrequire x == 5 else => $abort(\"part\")");
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, new("n = 9")));
+        Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
     [Trait("Purpose", "Allocation")]

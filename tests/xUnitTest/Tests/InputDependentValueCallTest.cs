@@ -55,21 +55,27 @@ public class InputDependentValueCallTest
 
     private const string IsNone = "\nmatch r\n    .Some(let item) => $abort(\"some\")\n    .None => ()";
 
-    // SPEC 15.4.3, 15.6.4: a result whose Origins are all static substitutes nothing, whatever the per-call inputs. In the Callable row
-    // `apply(none)` borrows the Function Item temporary `none` for `f: ref/F` and SPEC 15.4.3 (2) binds the result to `f`, but the result
-    // can hold neither `f`'s value nor a borrow formed through it (`none`'s item has no parts), so it keeps only `f`'s Content (the
-    // owner's 「SPEC 15.6.4 の読み (iii) と (β)」, DECISIONS R4-M154) and `match r` keeps no Loan on the temporary SPEC 3.6 ends: valid,
-    // as the MIR decides (R6-check H5, DECISIONS R5-M185; dev's A5 rejected it, a class (a) row of R4-M136).
+    // SPEC 15.4.3, 15.6.4: a result whose Origins are all static substitutes nothing, whatever the per-call inputs.
     [Theory]
     [InlineData("Item", None + "let e = none\nlet r = e()" + IsNone)]
     [InlineData("Erased", None + "let e: () -> Option<ref/i32> = none\nlet r = e()" + IsNone)]
     [InlineData("ErasedInput", None + "let e: (i32) -> Option<ref/i32> = noneOf\nlet r = e(1)" + IsNone)]
-    [InlineData("Callable", None + "func apply<F>(f: ref/F) -> Option<ref/i32>\n    F is Callable<() -> Option<ref/i32>>\n    return f()\nlet r = apply(none)" + IsNone)]
+    [InlineData("Callable", None + "func apply<F>(f: ref/F) -> Option<ref/i32 during static>\n    F is Callable<() -> Option<ref/i32>>\n    return f()\nlet r = apply(none)" + IsNone)]
     public void StaticResultsNeedNoSubstitution(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete && c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
         ScalarEmissionTest.EmitFixture("InputDependentCallStatic" + name, source, string.Empty);
+    }
+
+    // SPEC 15.4.3 (2), 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): the Callable row with its result's Origin omitted: the result is `during f`, so
+    // `match r` meets the end of the temporary `none` that `f` borrows.
+    [Fact]
+    public void AnOmittedResultOriginIsTheBorrowedCallees()
+    {
+        var c = MinimalEmissionTest.Analyze(None + "func apply<F>(f: ref/F) -> Option<ref/i32>\n    F is Callable<() -> Option<ref/i32>>\n    return f()\nlet r = apply(none)" + IsNone);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("apply(none)", "none")));
     }
 
     [Theory]
@@ -143,8 +149,10 @@ public class InputDependentValueCallTest
     }
 
     // G65: the original fixed-input reproductions now use ordinary retention and conflict diagnostics; an invalid row's conflict is at
-    // the statement or initializer that accesses `z` (`conflict`, the MIR's span, H5).
+    // the statement or initializer that accesses `z` (`conflict`, the MIR's span, H5). A store through a Closure's capture `holder@uniq`: the
+    // capture's Loan stands in `c`'s own Origins and lives as long as `c` (SPEC 15.6, 15.6.5; DECISIONS Q34; PLAN G148 (2)).
     [Theory]
+    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    var holder: ref/i32 during x = x\n    var c = func [holder@uniq] (b: ref/i32 during x) -> i32\n        holder@follow = b\n        return 0\n    c(z@follow@ref)\n    return holder@follow\n", true)]
     [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    origin z outlives x\n    let c = func (b: uniq/i32 during x) -> uniq/i32 during x => b\n    let r = c(z)\n    r@follow = 1\n    return z@follow\n", true)]
     [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    origin z outlives x\n    func helper(b: uniq/i32 during x) -> uniq/i32 during x => b\n    let r = helper(z)\n    let view = z@follow@ref\n    r@follow = view@follow + 40\n    return view@follow\n", false, "z@follow@ref")]
     [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    func helper(h: uniq/(ref/i32 during x), b: ref/i32 during x) -> i32\n        h@follow = b\n        return 0\n    var holder: ref/i32 during x = x\n    helper(holder@uniq, z@follow@ref)\n    z@follow = 41\n    return holder@follow\n", false, "z@follow = 41")]
@@ -162,22 +170,6 @@ public class InputDependentValueCallTest
             Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), error.Code);
             Assert.Equal(conflict, source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         }
-    }
-
-    // SPEC 15.6.4 (H3b T30): G65's reproduction whose store through the Closure's capture `holder@uniq` keeps the direct Loan naming its
-    // own target past layer 1. It is valid, but the MIR rejects it by the SPEC's letter with one record at `return holder@follow`'s
-    // operand, not at the store. H5's (e) list (the owner, 2026-11-03, 「推奨どおり」, board O-1): PLAN G148 (2), GXS adopted with its
-    // extension, restores the acceptance and moves the row back to FixedInputsPreserveTheirActualLoans as valid. Since the A5 landing the
-    // storage end of holder also conflicts, a record added on a program rejected anyway (DECISIONS Q13), as in FixedOriginRetentionTest's
-    // ClosureStoresOfTheActualArgumentAreRefusedPendingGxs.
-    [Fact]
-    public void AFixedInputStoredThroughACaptureIsRefusedPendingGxs()
-    {
-        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    var holder: ref/i32 during x = x\n    var c = func [holder@uniq] (b: ref/i32 during x) -> i32\n        holder@follow = b\n        return 0\n    c(z@follow@ref)\n    return holder@follow\n" + "\npublic func main() => ()";
-        var (end, at) = (MirTargetSide.At("var holder: ref/i32 during x = x").Resolve(source), MirTargetSide.At("return holder@follow", "holder@follow").Resolve(source));
-        Assert.Equal(
-            [(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), end.Start, end.Length), (nameof(DiagnosticCode.ComparisonLoanConflict_Kd), at.Start, at.Length)],
-            DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)));
     }
 
     // SPEC 15.6.4: a value call through a Function Type whose result is written over an input of the enclosing function binds as an

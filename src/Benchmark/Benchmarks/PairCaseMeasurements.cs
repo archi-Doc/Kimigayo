@@ -9,15 +9,14 @@ using Verification;
 namespace Benchmark;
 
 // Fixed workload and warm-up for the Semantics-case runs of generic definitions (SPEC 8.15; PLAN G75); the zero-allocation
-// assertion lives in GenericCaseAllocationTest, the family outcomes in GenericOwnershipCaseTest. Each workload names the check's
-// expected verdict and fails on the other: the MIR rejects pair-case-families until PLAN G147 (8), as GenericCaseAllocationTest
-// asserts (R6-check H9 OQ-2 (i)).
+// assertion lives in GenericCaseAllocationTest, the family outcomes in GenericOwnershipCaseTest. Each workload is valid, and a check that
+// does not verify it fails (R6-check H9 OQ-2 (i)).
 internal static class PairCaseMeasurements
 {
     internal static void Run()
     {
         var results = new List<object>();
-        foreach (var (name, source, verified) in new[] { ("pair-case-families", VerificationWorkloads.PairCaseFamilies, false), ("borrow-dependency-reference", VerificationWorkloads.InspectionLoans(32, true), true) })
+        foreach (var (name, source) in new[] { ("pair-case-families", VerificationWorkloads.PairCaseFamilies), ("borrow-dependency-reference", VerificationWorkloads.InspectionLoans(32, true)) })
         {
             var c = Compilation.CreateForTest();
             if (!c.Prepare("x86_64-pc-windows-msvc"))
@@ -93,7 +92,7 @@ internal static class PairCaseMeasurements
                 c.Binding.CheckStartup(OutputKind.Application);
             }
 
-            results.Add(new { workload = name, verified, mirBodies, views, firstAnalyzeBytes = allocated, warmCheckBytes = warmAllocated, warmCheckMilliseconds = samples, warmBindMilliseconds = bindSamples });
+            results.Add(new { workload = name, mirBodies, views, firstAnalyzeBytes = allocated, warmCheckBytes = warmAllocated, warmCheckMilliseconds = samples, warmBindMilliseconds = bindSamples });
 
             void Check()
             {
@@ -105,11 +104,11 @@ internal static class PairCaseMeasurements
                 Verdict(c.Analyze().IsVerified);
             }
 
-            void Verdict(bool actual)
+            void Verdict(bool verified)
             {
-                if (actual != verified)
+                if (!verified)
                 {
-                    throw new InvalidOperationException($"{name}: the check's verdict is {actual}, not the expected {verified}.");
+                    throw new InvalidOperationException($"{name}: the check must verify the workload.");
                 }
             }
         }
