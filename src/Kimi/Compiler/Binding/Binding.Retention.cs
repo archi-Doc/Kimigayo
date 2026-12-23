@@ -1267,7 +1267,21 @@ public sealed partial class Binding
         List<EvidenceNode> open = node.Open ? [node] : [];
         if (known.Count == 0)
         {
-            return [new([], open, Kept: false)];
+            // SPEC 3.5.2, 8.6.1: the Copy of a Tuple, a fixed array or a Closure rests on that of its parts, which each use owes (AddCopyRows).
+            // Temporary, until PLAN G3105, whose one walk of a structure's parts replaces this.
+            List<EvidenceNode> parts = [];
+            if (contract?.Intrinsic == IntrinsicKind.Copy && !JudgedByDeclaration(subject!) && !this.TryLeafCapability(subject!, IntrinsicKind.Copy, out _))
+            {
+                foreach (var (part, _, _) in new CapabilityParts(subject!, BoundType.Unit))
+                {
+                    if (part is { StoresOrigin: true })
+                    {
+                        parts.Add(at(this.Proposition(part, contract), scope, supplies));
+                    }
+                }
+            }
+
+            return [new([], [.. open, .. parts], Kept: false)];
         }
 
         List<EvidenceWay> ways = declared ? [] : [new([], [node], Kept: false)];
