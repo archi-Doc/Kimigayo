@@ -277,8 +277,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // Where a call may leave a Loan: every position of the result, and of an input an exclusive one that the contract stores through (5.2's
-    // Placement writes its place, never its value), below an outermost shared layer only an open one: a shared borrow that stands below an
-    // exclusive one is stored whole, with what stands past it. What a stored callable's signature names is one whatever stands above. An abstract
+    // Placement writes its place, never its value), below an outermost shared layer none, also where no Field shows what stands there (Bare): a shared
+    // borrow that stands below an exclusive one is stored whole, with what stands past it. What a stored callable's signature names is one whatever stands above. An abstract
     // part below a shared layer is none, also of a requirement's receiver: whatever it is, nothing is written past that layer.
     [Theory]
     [InlineData("func g<T>(to: uniq/(ref/T during r), from: ref/T during r) => to@follow = from\n", "(v: uniq/(ref/(ref/i32 during a) during b), w: ref/(ref/i32 during a) during b)", "g(v, w)", "-++; --; ")]
@@ -288,7 +288,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("contract Look<K>\n    func g(self: ref/Self, key: K) -> bool\n", "<S>(s: ref/S, x: ref/i32 during a)\n    S is Look<ref/i32 during a>", "_ = s.g(x)", "--; -; ")]
     [InlineData("contract Keep<K>\n    func g(self: uniq/Self, key: K) -> ()\n", "<S>(s: uniq/S, x: ref/i32 during a)\n    S is Keep<ref/i32 during a>", "s.g(x)", "-+; -; ")]
     [InlineData("struct Handler<X>\n    let show: (uniq/X) -> ()\nfunc g<X>(h: ref/Handler<X>, v: X) -> Handler<X> => $abort(\"x\")\n", "(h: ref/Handler<ref/i32 during a> during b, v: ref/i32 during a)", "_ = g(h, v)", "-+; -; +")]
-    [InlineData("struct Bare<T>\n    let p: raw/T\nfunc g<T>(b: ref/Bare<T>, v: ref/T) => ()\n", "(k: ref/Bare<ref/i32 during a> during b, v: ref/(ref/i32 during a) during b)", "g(k, v)", "-+; --; ")]
+    [InlineData("struct Bare<T>\n    let p: raw/T\nfunc g<T>(b: ref/Bare<T>, v: ref/T) => ()\n", "(k: ref/Bare<ref/i32 during a> during b, v: ref/(ref/i32 during a) during b)", "g(k, v)", "--; --; ")]
     [InlineData("", "(p: raw/(uniq/(ref/i32 during a) during b), v: uniq/(ref/i32 during a) during b)", "unsafe => Raw.initialize(p, v@move)", "; -+; ")]
     public void ACallLeavesALoanAtAnExit(string callee, string signature, string call, string exits)
     {
@@ -343,7 +343,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     // SPEC 15.6.4, 8.8.2, 8.9.2: what runs for a requirement at a known Self may call what the premises of its conformance's scope state, which the
     // requirement does not: here to give what a Closure captured, #0, in its result, #2 (#1 is the same argument in the Type). The premises are a condition of the path, of a base's path or of
-    // the evidence that a condition rests on. One member serves every path, so where one of two states no callable it calls none.
+    // the evidence that a condition rests on. One member serves every path, so it calls what each of them states, also by another Contract that has the
+    // requirement (Left), and nothing where one of two states no callable.
     [Theory]
     [InlineData("struct W<F, R>\n    Self is Src<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
     [InlineData(
@@ -353,6 +354,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "#0>#1 #0>#2 #1>#2")]
     [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #1>#2")]
     [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Left<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Left<R> when F is Src<R>\n    Self is Right<R> when F is Left<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #1>#2")]
     [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R>\n" + Holder, "W.init(h@move, n)", "#1>#2")]
     public void WhatRunsMayCallWhatItsConformanceStates(string declarations, string made, string edges)
     {

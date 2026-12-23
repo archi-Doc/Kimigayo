@@ -44,19 +44,16 @@ namespace Kimi.Compiler;
 internal readonly record struct OriginPlace(
     BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, PositionLayers Layers, BindingSymbol? Pair = null, int ExclusiveLayers = 0, bool Repeated = false)
 {
-    /// <summary>Gets a value indicating whether the declarations do not show how what stands there is stored.</summary>
-    internal bool Open => (this.Layers & PositionLayers.Open) != 0;
-
-    /// <summary>Gets a value indicating whether only shared layers stand there, and it is not open.</summary>
-    internal bool Shared => (this.Layers & (PositionLayers.Exclusive | PositionLayers.Open)) == 0;
+    /// <summary>Gets a value indicating whether only shared layers stand there, by what the declarations show.</summary>
+    internal bool Shared => (this.Layers & PositionLayers.Exclusive) == 0;
 
     /// <summary>Gets a value indicating whether a value has a Loan that stands there: not at what the declarations name in the signature of a stored
     /// callable alone, which no storage has. A call still passes Loans on at it.</summary>
     internal bool Held => this.Layers != PositionLayers.Signature;
 
     /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer
-    /// only one that a stored callable's signature names or that no declaration shows to be stored. That a part is abstract makes it none there:
-    /// whatever it is, safe code writes nothing past a shared layer (SPEC 15.6.2).</summary>
+    /// only one that a stored callable's signature names. That a part is abstract, or that no declaration shows how it is stored, makes it none there:
+    /// a call puts nothing at what stands in the target of a shared layer alone (SPEC 15.6).</summary>
     internal bool Written => this.Exclusive && !this.PastShared;
 
     /// <summary>Gets a value indicating whether it stands past a shared layer alone, where no call keeps anything (SPEC 15.6).</summary>
@@ -243,14 +240,13 @@ public sealed partial class Binding
         return index;
     }
 
-    // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays. What an Open place is
-    // below is not asked, and what stands in an argument that only a signature names, only that signature names.
+    // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays. What stands in an
+    // argument that only a signature names, only that signature names.
     private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
     {
         const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
-        var layers = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
         return outer == PositionLayers.Signature || inner == PositionLayers.Signature ? PositionLayers.Signature
-            : (layers & PositionLayers.Open) != 0 ? PositionLayers.Open : layers;
+            : outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
     }
 
     // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
@@ -260,8 +256,7 @@ public sealed partial class Binding
     {
         var kept = slot & PositionLayers.Exclusive;
         kept |= (slot & PositionLayers.Signature) != 0 ? PositionLayers.Signature | PositionLayers.Named : PositionLayers.None;
-        return (slot & PositionLayers.Open) != 0 ? PositionLayers.Open
-            : (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
+        return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
             : (slot & PositionLayers.Inline) != 0 ? kept
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
@@ -397,7 +392,7 @@ public sealed partial class Binding
         var layers = this.LayersOf(type);
         if (HasOwnPosition(type))
         {
-            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, layers & (PositionLayers.Exclusive | PositionLayers.Open), TyCtxt.PairBinder(type)));
+            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, layers & PositionLayers.Exclusive, TyCtxt.PairBinder(type)));
         }
 
         if (TryPairLayer(type, out _, out var target))
