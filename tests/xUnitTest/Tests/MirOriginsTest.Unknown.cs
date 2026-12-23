@@ -639,6 +639,29 @@ public sealed partial class MirOriginsTest
         }
     }
 
+    // PLAN G3087 (SPEC 15.3.6, 8.15.2): x.s and u.s are one variable in every case, and its last upper bound leaves where s is ref: neither has a value there, so
+    // neither outlives q. A row that stands for both regions held the first one itself as its own entry (the table's assertion stopped a Debug compiler).
+    [Fact]
+    public void ARegionWithoutAValueInOneCaseHasARowOfItsOwn()
+    {
+        const string Line = "let g = func [x0, u0] (k: ref/i32 during x.s, h: ref/i32 during u.s) -> (ref/i32 during q, ref/i32 during q) => (k, h)";
+        CompilationTestHelper.AssertRecordsAtLines("mates", $$"""
+            {{SlotTypes}}func k<s/T>(o: Option<s/i32 during nn>, p: ref/i32 during q) -> i32
+                s is owner or ref
+                origin q outlives nn
+                var x0: Option<S{x}> = .None
+                var u0: Option<S{u}> = .None
+                let v: Option<s/i32 during nn> = .None
+                let t0: (Option<S{m}>, Option<s/i32 during m.s>) = (x0, v@move)
+                let e1: Option<ref/(ref/i32 during q) during m.s> = .None
+                let e2: Option<ref/(ref/i32 during x.s) during u.s> = .None
+                let e3: Option<ref/(ref/i32 during u.s) during x.s> = .None
+                {{Line}}
+                return 1
+            {{Main}}
+            """, $"UnprovenOriginRelation_Kd: {Line}");
+    }
+
     // SPEC 15.3.6, 15.4.4 (c2a review's change 1; M's ruling 22.1): a bound that an initializer records on an omitted slot through its expected
     // Type (an `if` arm, an enum Case's payload, a nested Case, a tuple, a ring of sinks) is a bound of the slot's region (InferLocalOrigins'
     // HandBounds), so a ring that joins the region reads it: the eleven I and the four `let` forms (patt, iflet, some1, someone; accepted on

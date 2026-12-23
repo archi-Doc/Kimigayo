@@ -2829,7 +2829,7 @@ public sealed partial class Binding
     // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
     // oracle and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so. A value that names a call's region without a source is
     // an entry as recorded (FormingCallRegion; PLAN G2678). For a row reading its upper
-    // bounds whose case variable at `borrows` is the whole joined variable, as in every larger case (its Split present, no Absent: CaseSet), `mates` gets each other member whose
+    // bounds whose case variable at `borrows` is the whole joined variable, as in every larger case (its Split present), with no bound that leaves in one (Leaves; an own entry may name its region: OwnCases), `mates` gets each other member whose
     // own fill at `borrows` is this one (ReadsSetAt; SPEC 15.3.6: one variable, one candidate): that set stands in the run's order whichever
     // member asks, so the row, its entries' order too, is each mate's own. A set that is a part of a split variable stands in the order of
     // the read that formed it (CaseMembers), and PositionValue reads that order (AboveCases: the first case wins), so each of its members
@@ -2877,7 +2877,7 @@ public sealed partial class Binding
             var (variable, sets, least) = (this.regionVariables[origin], this.caseSets.Count, borrows);
             borrows &= this.EveryBorrow(origin.Binder!);
             var set = this.CaseSet(origin, variable, body, borrows);
-            var (lowers, whole) = (this.CaseLowers(set, variable, body), this.outlivesVariables[variable] is { Absent.IsNone: true } run && run.Whole(borrows)); // the members of every larger case too
+            var (lowers, whole) = (this.CaseLowers(set, variable, body), this.outlivesVariables[variable] is { Leaves: false } run && run.Whole(borrows)); // the members of every larger case too, no own entry (OwnCases)
             for (var m = set; !lowers && whole && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
             {
                 if (this.caseSets[m].Member is var mate && !ReferenceEquals(mate, origin) && this.ReadsSetAt(mate, least, borrows))
@@ -3002,7 +3002,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 8.15.2 ("each case keeps its own bounds"; PLAN G3087): the row of `region`, of `variable`, is read for every case from the one whose borrows are
     // `borrows` on, where it reads its upper bounds, `into` from `start`. A bound that leaves (Absent) can part the region from the variable that reads them, or
     // be the last one: in each such larger case the value is not their meet. This adds what it is there, one entry a case at most, standing in the cases with
-    // that choice of the binders that leave alone: the value it outlives in each of them (ChainCandidate), or, where it has none, the region itself, which a
+    // that choice of the binders that leave alone (what it is there, where StandInEach asks a call's region only whether it is something in each): the value it outlives in each of them (ChainCandidate), or, where it has none, the region itself, which a
     // reader reads in turn at that case. False where it has no value in some case, the least one included: no Origin is then one that it outlives in all.
     private bool OwnCases(BoundOrigin region, int variable, Koto? body, BorrowPattern borrows, List<RegionEntry> into, int start)
     {
