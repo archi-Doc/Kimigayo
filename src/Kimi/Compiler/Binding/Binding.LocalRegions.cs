@@ -6575,27 +6575,18 @@ public sealed partial class Binding
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
     private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
     {
+        this.FixCallRegions(call, result);
+        this.FixCallRegions(call, declaringType);
         foreach (var input in inputs)
         {
-            this.FixCallRegions(call, input.ParameterType, OriginVariance.Invariant);
+            this.FixCallRegions(call, input.ParameterType);
         }
 
         foreach (var input in defaults)
         {
-            this.FixCallRegions(call, input.ParameterType, OriginVariance.Invariant);
+            this.FixCallRegions(call, input.ParameterType);
         }
 
-        this.FixCallRegions(call, declaringType, OriginVariance.Invariant);
-        this.PublishCallRegions(call);
-        this.FixCallRegions(call, result, OriginVariance.Contravariant);
-        this.PublishCallRegions(call);
-    }
-
-    // SPEC 15.3.6 ("whose own candidate is read in turn"): the value of each region that `call` has fixed and not yet published, where its bounds
-    // are complete (CompleteMeet). Asked for the regions of the call's inputs first, so that a region which its result alone names, bounded from
-    // below by one of them, reads that one's value (TakeLowerBounds).
-    private void PublishCallRegions(Koto call)
-    {
         var regions = this.CallRegionsFixedIn(this.formingBody);
         for (var i = regions.Length - 1; i >= 0 && ReferenceEquals(regions[i].Binder, call); i--)
         {
@@ -6762,17 +6753,16 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): an
     // open `region` of `call` that no relation of the call bounds from above, and that `type`, the call's result or an input, names at contravariant
-    // positions alone, or at one of variance `lower` where a relation bounds it from below (an input's invariant position; in a result a lower bound
-    // counts at contravariant positions alone), has the contravariant row: ValueReaches and the existence walk read its lower bounds, and with none
-    // it gives nothing (CallRegionComplete). Its call fixes it at that row's candidate (15.6.4 step 3), "a lower bound proven to outlive every other
-    // lower bound" (StrongestEnd), once each is complete in every case: fixed or finite in the body, or giving nothing for good (Giving). That
-    // Origin then bounds it from above too, so FixCallRegions fixes and publishes it as a region bounded from above. A region that the result alone
-    // names has no candidate of its own there; what is read through it stands above it and reaches the same Origin, so its call fixes it at that.
-    private void TakeLowerBounds(BoundOrigin region, BoundType type, Koto call, OriginVariance lower)
+    // positions alone, or at an invariant one where a relation bounds it from below, has the contravariant row: ValueReaches and the existence walk
+    // read its lower bounds, and with none it gives nothing (CallRegionComplete). Its call fixes it at that row's candidate (15.6.4 step 3), "a lower
+    // bound proven to outlive every other lower bound" (StrongestEnd), once each is complete in every case: fixed or finite in the body, or giving
+    // nothing for good (Giving). That Origin then bounds it from above too, so FixCallRegions fixes and publishes it as a region bounded from above.
+    // A region that the result alone names has no candidate of its own there; what is read through it stands above it and reaches the same Origin.
+    private void TakeLowerBounds(BoundOrigin region, BoundType type, Koto call)
     {
         var row = this.Region(region);
         if (row is { Parents.Count: not 0 } || (this.OccurrenceVariance(type, region, null, this) is var at &&
-            at != OriginVariance.Contravariant && (at != lower || row is not { BelowCount: not 0 })))
+            at != OriginVariance.Contravariant && (at != OriginVariance.Invariant || row is not { BelowCount: not 0 })))
         {
             return;
         }
@@ -6794,7 +6784,7 @@ public sealed partial class Binding
         }
     }
 
-    private void FixCallRegions(Koto call, BoundType? type, OriginVariance lower)
+    private void FixCallRegions(Koto call, BoundType? type)
     {
         // A meet and its operands, each once (Binding.OriginSummaries).
         foreach (var node in type is null ? [] : this.SummaryOf(type).Nodes)
@@ -6804,7 +6794,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.TakeLowerBounds(node, type!, call, lower);
+            this.TakeLowerBounds(node, type!, call);
             if (this.Region(node) is { } row && (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && row.Parents.Count != 0 &&
                 (!row.Unevidenced || row.Parents.TrueForAll(bound => this.FixedLimit(bound.Origin))))))
             {
