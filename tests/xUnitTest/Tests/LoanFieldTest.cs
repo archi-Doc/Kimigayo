@@ -217,28 +217,25 @@ public class LoanFieldTest
         Assert.Empty(DiagnosticCorpus.Check(source + "inspect(r)\n    " + later + "\n").Diagnostics);
     }
 
-    // SPEC 15.6.4 (DECISIONS R7-M453, PLAN G2411, G2649): an abstract Type's own Origins are fixed outside the body that sees it abstract, so what a
-    // Closure's call gives of that Type carries no Loan on the local that the Closure captured by borrow, by either name of its value, the carrier or
-    // the owned atom. A result that states an Origin still does (SPEC's ownedCapture, the last row). Fail-first: the first four rows.
+    // SPEC 15.6.4, 15.8.2 (DECISIONS Q34, R7-M453; PLAN G2411, G2649): an abstract Type's own Origins are fixed outside the body that sees it
+    // abstract, and a Closure's call relates its receiver to no Origin of its result, so what the call gives, of that Type or at a stated Origin
+    // (the last row), carries no Loan on the local that the Closure captured by borrow. Fail-first: the first four rows.
     [Theory]
-    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n", false)]
-    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    K is Owned\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n", false)]
-    [InlineData("func g<K, F>(xs: ref/Array<i32>, f: F, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    var t = 0\n    for x in xs => t += q(c(x))\n    return t\n", false)]
-    [InlineData("func ho<K, F>(h: ref/(ref/F during a), e: ref/i32) -> K\n    F is Gv<K>\n    return h@follow.give(e)\nfunc g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let r = f@ref\n    return q(ho(r@ref, z))\n", false)]
-    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", true)]
-    public void AnAbstractTypesOwnValueBringsNoChain(string function, bool conflicts)
-    {
-        var diagnostics = DiagnosticCorpus.Check("contract Gv<K>\n    func give(self: ref/Self, e: ref/i32) -> K\n" + function + "public func main() => ()\n").Diagnostics;
-        Assert.Equal(conflicts ? [nameof(DiagnosticCode.ComparisonLoanConflict_Kd)] : [], diagnostics.Select(x => x.Code));
-    }
+    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n")]
+    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    K is Owned\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n")]
+    [InlineData("func g<K, F>(xs: ref/Array<i32>, f: F, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    var t = 0\n    for x in xs => t += q(c(x))\n    return t\n")]
+    [InlineData("func ho<K, F>(h: ref/(ref/F during a), e: ref/i32) -> K\n    F is Gv<K>\n    return h@follow.give(e)\nfunc g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let r = f@ref\n    return q(ho(r@ref, z))\n")]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n")]
+    public void AnAbstractTypesOwnValueBringsNoChain(string function)
+        => Assert.Empty(DiagnosticCorpus.Check("contract Gv<K>\n    func give(self: ref/Self, e: ref/i32) -> K\n" + function + "public func main() => ()\n").Diagnostics);
 
-    // The price of that rule (PLAN G2649): a valid program. `b` holds what the requirement reads three layers down and never the borrow of the local between,
-    // but a record has one kind for a chain of reads, and it includes the first; so pointing that local elsewhere is refused while b lives.
+    // SPEC 15.6.1, 15.6.4 (PLAN G2649; DECISIONS Q34): `b` takes what the requirement reads three layers down. The layers above it outlive nothing
+    // of it, so no relation leads from the borrow of the local between to `b`, and that local may point elsewhere while `b` lives.
     [Fact]
-    public void AChainOfReadsKeepsTheLayersBetweenToo()
+    public void AChainOfReadsLeavesTheLayersBetweenFree()
     {
         var source = "contract Gv<K>\n    func give(self: ref/Self, e: ref/i32) -> K\nstruct Kr {a}\n    Self is Gv<ref/i32 during a>\n    Self is Copy\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func give(self: ref/Self, e: ref/i32) -> ref/i32 during a => self.r\nfunc g<C, F>(h: ref/(ref/(ref/F during q1) during q2), e: ref/i32, out: uniq/(C)) -> ()\n    F is Gv<C>\n    out@follow = h@follow@follow.give(e)\nfunc k(x: ref/i32 during w, y: uniq/Array<i32> during w) -> i32\n    let z: i32 = 1\n    let kr: Kr during w = Kr.init(y@follow[0]@ref)\n    let kq: Kr during w = Kr.init(x)\n    var r0 = kr@ref\n    let r1 = r0@ref\n    var b: ref/i32 during w = x\n    g<ref/i32 during w, Kr during w>(r1@ref, z@ref, b@uniq)\n    r0 = kq@ref\n    return b@follow\n";
-        Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics).Code);
+        Assert.Empty(DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics);
     }
 
     // SPEC 15.6.4 (PLAN G2636): what a callable gives is kept by an argument's own borrow only where every layer on its path lasts the result's Origin,
@@ -299,11 +296,12 @@ public class LoanFieldTest
         Assert.Equal(copy, !DiagnosticCorpus.Check(source).Diagnostics.Any());
     }
 
-    // A shared Loan Field allows reads and Copies, and rejects writes while the holder is live; a Phantom Origin keeps none.
+    // A shared Loan Field allows reads and Copies, and rejects writes while the holder is live; a Phantom Origin keeps its dependency, Loans
+    // included (SPEC 15.3.5, 15.6; DECISIONS Q34).
     [Theory]
     [InlineData(Shared, "    let read = number\n    let again = view\n", null)]
     [InlineData(Shared, "    number = 2\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
-    [InlineData(Phantom, "    number = 2\n", null)]
+    [InlineData(Phantom, "    number = 2\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     public void ASharedLoanFieldKeepsASharedLoan(string declaration, string use, string? code)
     {
         var source = declaration + "public func main()\n    var number: i32 = 1\n    let view = View.init(number@ref)\n" + use + "    let kept = view\n";
@@ -318,19 +316,18 @@ public class LoanFieldTest
         }
     }
 
-    // SPEC 15.3.5, 15.6 (DECISIONS BU-44): a holder keeps the Loan of a slot only a conditional pair slot uses as its instance's case
-    // requires it: none in an owner case, also of `s is owner` and of a nested `Inner<i32>`, so `y` is written while `h` is live; shared
-    // in a `ref` case, which a write conflicts with, and exclusive in a `uniq` case, which a read conflicts with, `s is uniq`'s included.
-    // With `k: ref/i32` the `uniq` case keeps no Loan of `y`: no exclusive borrow is formed through a shared one, and naming its Origin keeps
-    // none (SPEC 15.6.4; owner O-843 (A)), so `y` is read and written while `h` is live.
+    // SPEC 15.3.5, 15.6 (DECISIONS Q34, superseding BU-44's owner case and O-843 (A)): a value carries the Loans in the Origins of its Type, its
+    // slots included, whatever its declaration does with a slot in this case: `y` is not written while `h` is live in an owner case, of
+    // `s is owner` and of a nested `Inner<i32>` too, as in a `ref` or a `uniq` case. The mode is the Loan's own: a read conflicts with an
+    // exclusive one and not with the shared one of `k: ref/i32`.
     [Theory]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "func make(r: ref/i32) -> Holder<i32> during r => $abort(\"x\")\nfunc use(h: ref/Holder<i32>) => ()\n", "y@ref", "y = 3", null)]
-    [InlineData("struct V<s/T> {a}\n    s is owner\n    public let item: s/T during a\nfunc make(k: ref/i32) -> V<i32> during k => $abort(\"x\")\nfunc use(h: ref/V<i32>) => ()\n", "y@ref", "y = 3", null)]
+    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "func make(r: ref/i32) -> Holder<i32> during r => $abort(\"x\")\nfunc use(h: ref/Holder<i32>) => ()\n", "y@ref", "y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("struct V<s/T> {a}\n    s is owner\n    public let item: s/T during a\nfunc make(k: ref/i32) -> V<i32> during k => $abort(\"x\")\nfunc use(h: ref/V<i32>) => ()\n", "y@ref", "y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(
         PairAnnotationBindingTest.InnerOwnerUniq + "struct Outer {a}\n    public let j: Inner<i32> during a\nfunc make(k: ref/i32) -> Outer during k => $abort(\"x\")\nfunc use(h: ref/Outer) => ()\n",
         "y@ref",
         "y = 3",
-        null)]
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(
         PairAnnotationBindingTest.HolderRefUniq + "func make(r: ref/i32, k: ref/i32) -> Holder<ref/i32 during r> during k => $abort(\"x\")\nfunc use(h: ref/Holder<ref/i32 during q>) => ()\n",
         "x@ref, y@ref",
@@ -352,18 +349,18 @@ public class LoanFieldTest
         "let z = y",
         nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(UniqSlotSharedK, "x@uniq, y@ref", "let z = y", null)]
-    [InlineData(UniqSlotSharedK, "x@uniq, y@ref", "y = 3", null)]
-    public void AConditionalSlotKeepsTheLoanOfItsCase(string declarations, string arguments, string access, string? code)
+    [InlineData(UniqSlotSharedK, "x@uniq, y@ref", "y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    public void AConditionalSlotKeepsItsLoanInEveryCase(string declarations, string arguments, string access, string? code)
         => AssertLoans(declarations, arguments, access, code);
 
-    // SPEC 15.3.5, 15.6.4: a concrete `uniq/i32` Field keeps the Loan of an argument that can lend it, as the conditional slot's `uniq` case
-    // does: none of `k: ref/i32`, whose Origin alone the holder names (owner O-843 (A)), and the exclusive one of `k: uniq/i32`.
+    // SPEC 15.6, 15.6.4 (DECISIONS Q34): that a `uniq/i32` Field cannot hold a `ref/i32` is not asked: the holder keeps the Loan of the argument
+    // whose Origin its slot names, the shared one of `k: ref/i32`, which a write meets, and the exclusive one of `k: uniq/i32`.
     [Theory]
     [InlineData("ref", "let z = y", null)]
-    [InlineData("ref", "y = 3", null)]
+    [InlineData("ref", "y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData("uniq", "let z = y", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData("uniq", "y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
-    public void AUniqFieldKeepsOnlyItsOwnArgumentsLoan(string lender, string access, string? code)
+    public void AUniqFieldKeepsTheLoanOfTheOriginItNames(string lender, string access, string? code)
         => AssertLoans(
             "struct Holder {a}\n    public let item: uniq/i32 during a\nfunc make(r: uniq/i32, k: " + lender + "/i32) -> Holder during k => $abort(\"x\")\nfunc use(h: ref/Holder) => ()\n",
             "x@uniq, y@" + lender,

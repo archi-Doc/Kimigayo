@@ -402,6 +402,10 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.copies"] = Rule.Memo, // A definition's Copy facts, each a function of the definition and the Type proven.
             ["Binding.types.topLevelCopies"] = Rule.Memo, // The top-level statements' Copy facts (no definition), each a function of the Type proven.
             ["Binding.types.retentions"] = Rule.Memo, // A callee's retention by callee, Subst, premise scope, region version and Closure receiver.
+            ["Binding.types.contracts"] = Rule.Memo, // What the declarations say of a callee's contract, by the retentions' key and with their lifetime (Premises, PLAN G3008).
+            ["Binding.types.numberedInstances"] = Rule.Memo, // A callee's Subst with a placeholder at each position: a function of the Subst, with the same lifetime.
+            ["Binding.types.numbered"] = Rule.Memo, // A Type with the placeholder of its number at each position: a function of the Type and the first number, with the same lifetime.
+            ["Binding.types.statedCallables"] = Rule.Memo, // The callables that a declared Type's scope, or a conformance path's, states: a function of the scope's premises, with the same lifetime.
             ["Binding.retentionEvidence"] = Rule.Memo, // What the evidence for a requirement's atom owes, by atom, scope and retention state (AddEvidence, PLAN G2987); the retentions' lifetime.
             ["Binding.types.handedCallables"] = Rule.Memo, // HandedCallables' answer per interned Type.
             ["Binding.types.handing"] = Rule.Memo, // Whether a callee's contract hands its body a callable (Solved): a function of the callee, its scope chain's facts and its signature.

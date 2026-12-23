@@ -216,13 +216,9 @@ public class Utf8TryWriteTest
         Assert.False(c.Binding.Result.IsComplete);
     }
 
-    // SPEC 15.6.4 (H3b T30, F15): the acquired writer keeps the direct Loans naming its own target past layer 1, so the MIR rejects this
-    // valid program by the SPEC's letter (at the ends of `bytes` and `buffer` and at `buffer.text()`) and generation refuses it; the old
-    // analysis accepted it, and the fixture's native audit ran it with no allocation ("acquire\n42true\n"). A refused program has no run
-    // to audit, so the audit and the Allocation purpose wait with it. H5's (e) list (the owner, 2026-11-03, 「推奨どおり」, board O-1):
-    // PLAN G148 (2), GXS adopted with its extension, restores the acceptance and re-points this test back to its zero-allocation audit.
-    // Raw C plan B1b (SPEC 15.6, S2-h4): Utf8Writer's raw Fields (`destination`, `dispatch`) no longer untie, so the
-    // records at the ends of `bytes` and `buffer` go; the program stays rejected at `buffer.text()` (a counted record difference, Q13).
+    // SPEC 15.6, 15.6.4 (DECISIONS Q34; PLAN G148 (2)): the acquired writer ends with its statement, and `r.target` is the writer's own target, so
+    // `buffer` is free after it.
+    [Trait("Purpose", "Allocation")]
     [Fact]
     public void BorrowedWriterExpressionEvaluatesOnce()
     {
@@ -235,9 +231,8 @@ public class Utf8TryWriteTest
         var source = Prefix + "\n" + Setup + "_ = $tryWrite(acquire(writer@uniq), \"\\(42)\\(true)\")\n" + Print;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
-        Assert.False(c.Accepts);
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("match buffer.text()", "buffer")));
-        Assert.False(c.Generate(TextWriter.Null));
+        Assert.True(c.Accepts, MinimalEmissionTest.Describe(c));
+        NativeAllocationAudit.WriteFixture("Utf8TryWriteAcquire", source, 0, 0, 0, "acquire\n42true\n");
     }
 
     [Trait("Purpose", "Allocation")]

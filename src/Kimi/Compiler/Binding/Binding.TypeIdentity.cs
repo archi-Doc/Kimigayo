@@ -136,7 +136,7 @@ public sealed partial class Binding
     private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit);
 
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
-    private static bool HasTypeIdentity(BindingScope scope)
+    internal static bool HasTypeIdentity(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {

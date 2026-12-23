@@ -258,7 +258,7 @@ public enum OriginDischarge : byte
     /// instantiated input's well-formedness (SPEC 8.1.2, 15.6.4 step 3).</summary>
     CallBorrows,
 
-    /// <summary>A result slot's default (SPEC 15.4.3 rule 3) whose inputs' Owned its last resolution deferred while a body was bound: an
+    /// <summary>A result slot's default (SPEC 15.4.3 rule 4) whose inputs' Owned its last resolution deferred while a body was bound: an
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
 
@@ -291,6 +291,41 @@ public enum StoragePosition : byte
     Stored,
 }
 
+/// <summary>What else than shared layers stands at a position (SPEC 15.6.3, 15.6.4; PLAN G3008), of a Type or of a slot of a declaration: joined over
+/// every occurrence, so one only adds.</summary>
+[Flags]
+public enum PositionLayers : byte
+{
+    /// <summary>Shared layers alone, or none.</summary>
+    None = 0,
+
+    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
+    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw/T during self`),
+    /// what an instance puts in a projection, or what a stored Closure holds.</summary>
+    Exclusive = 1,
+
+    /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past
+    /// it. Of a slot: such a way leads to it through the storage that the declaration shows.</summary>
+    BelowShared = 2,
+
+    /// <summary>The same with an exclusive one: what stands past a shared layer below it is replaced with that layer's whole value.</summary>
+    BelowExclusive = 4,
+
+    /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
+    Signature = 8,
+
+    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it, or, beside Signature, anywhere else.</summary>
+    Named = 16,
+
+    /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
+    /// value stands (SPEC 15.6).</summary>
+    Inline = 32,
+
+    /// <summary>Beside Signature: such a signature gives a value at an Origin that each call of it chooses, so a call that is given the callable may put a
+    /// Loan at what it names, whatever stands above (SPEC 15.6).</summary>
+    Gives = 64,
+}
+
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
 public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, BindingSymbol? semantics)
 {
@@ -314,6 +349,10 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
     // The fixed point's, reset with Position.
     public StoragePosition OuterPosition { get; internal set; } = StoragePosition.Unstored;
+
+    // SPEC 15.6.4 (PLAN G3008): what else than shared layers stands above the parameter's occurrences in stored content (Binding.AccumulateLayers).
+    // The fixed point's, reset with OriginVariance.
+    public PositionLayers Layers { get; internal set; }
 
     // SPEC 15.3.5, Phantom Origins: no chain of the declaration reaches the slot at a stored or signature position, so it is invariant
     // (the fixed point's phase 1).
@@ -348,6 +387,9 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // so a slot Phantom in every admitted case keeps its variance from storage (StoragePosition.Signature); the fixed point's, reset with
     // Variance.
     public bool InStoredSignature { get; internal set; }
+
+    // SPEC 15.6.4 (PLAN G3008): as GenericSlot.Layers, the layer whose own Origin the slot is included. The fixed point's, reset with Variance.
+    public PositionLayers Layers { get; internal set; }
 
     // SPEC 15.3.5, Phantom Origins: Phantom in every admitted case, with no chain in a stored signature, so a Type's slot is invariant
     // (the fixed point's phase 1).

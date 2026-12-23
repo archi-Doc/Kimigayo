@@ -1241,7 +1241,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             c.Binding.OriginProofMetrics = metrics;
             foreach (var body in program.Bodies.ToArray())
             {
-                origins.Judge(body, MirCases.Count(body), new MirReport());
+                origins.Judge(body, MirCases.Count(body));
                 work += origins.Work;
             }
 
@@ -1483,7 +1483,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(binders.Zip(binders.Skip(1)).All(static x => x.Second <= 2 * x.First), string.Join(' ', binders));
     }
 
-    // SPEC 15.6.5, 15.4.3 rule 3 (R7-O2 O2-H): n nested Closures, each capturing the `let` binding r of the outer body, the innermost a
+    // SPEC 15.6.5, 15.4.3 rule 4 (R7-O2 O2-H): n nested Closures, each capturing the `let` binding r of the outer body, the innermost a
     // literal whose header names r's region: while its body is bound the header reads that region as its value through the admission
     // (AdmittedEntry), one step per enclosing Closure's own entry, and at Final each walk admits its entries once: the admissions grow
     // linearly with n (asserted; the time is printed). Each is valid (MissingOriginBinding_Kd at the header before O2-H). n is 15, 30, 60.
@@ -2111,7 +2111,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var total = 0L;
         foreach (var body in c.BuildMir().Bodies.ToArray())
         {
-            origins.Judge(body, MirCases.Count(body), new MirReport());
+            origins.Judge(body, MirCases.Count(body));
             total += origins.Work;
         }
 

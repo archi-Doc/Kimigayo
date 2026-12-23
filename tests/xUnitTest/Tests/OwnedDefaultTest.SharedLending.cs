@@ -18,7 +18,7 @@ public partial class OwnedDefaultTest
         "struct Cells {a}\n    internal let cellar: raw/u8 during self\n    internal let first: ref/i32 during a\n" +
         "    public init(first: ref/i32 during a)\n        unsafe => self.cellar = Native.make()\n        self.first = first\n";
 
-    // A Type nested 33 Tuple levels, past Binding's bound (RetentionTest.TheBoundCountsEntries): its contract is the Limit.
+    // A Type nested 33 Tuple levels, past Binding's bound (RetentionTest.ANestIsDecidedAtEveryDepth): its contract is the Limit.
     private const string Nest33 = "(i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, ref/i32 during a)))))))))))))))))))))))))))))))))";
 
     // The slot of a cellar as `Cells.slot` lends it (SPEC 15.5's example), and a function that writes through it.

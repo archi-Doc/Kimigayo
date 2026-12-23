@@ -72,6 +72,11 @@ public sealed partial class Binding
                 "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (BoundClosure.Of).")
             : type.InstanceContext is { } context ? this.types.ReadableInstance(signature, context) : signature;
 
+    // A Closure Type with another context (DECISIONS BU-60: the Type instance a held context holds, which substitution rewrites), every
+    // other part kept.
+    internal BoundType WithContext(BoundType type, Subst? context)
+        => ReferenceEquals(context, type.InstanceContext) ? type : this.WithContext(type, (BoundType[])type.Components, context);
+
     // An Origin of a Closure definition's signature, or a meet, in its Type's Origin arguments (ClosureArgumentOccurrence, TyCtxt.SignatureOrigin):
     // ClosureSignature's one substitution (SubstituteStoredOrigin, each definition argument imaged to the Type's, PerCallImages; R4-M159) applied to it.
     // Cost: O(k*A + k^2) per (argument, walk) for k operands and A arguments, paid by every reader of OriginArgumentOccurrence, the variance
@@ -338,11 +343,6 @@ public sealed partial class Binding
     // identity substituted by the environment's arguments (StoredType), which the producer (TyCtxt.HeldContext) makes a context or none.
     private BoundType? EnvironmentInstance(BindingSymbol declaration, BoundType? environment)
         => environment is { Symbol: not null } ? this.StoredType(this.SelfType(declaration), environment) : null;
-
-    // A Closure Type with another context (DECISIONS BU-60: the Type instance a held context holds, which substitution rewrites), every
-    // other part kept.
-    private BoundType WithContext(BoundType type, Subst? context)
-        => ReferenceEquals(context, type.InstanceContext) ? type : this.WithContext(type, (BoundType[])type.Components, context);
 
     // The Type with these components and this closure context, every other part kept.
     private BoundType WithContext(BoundType type, ReadOnlySpan<BoundType> components, Subst? context)

@@ -413,9 +413,9 @@ public sealed partial class MirBorrowsTest
     // states stays, also one whose value reaches its holder only through rows that hold whatever the failed part is (Selection: `result`
     // receives choose's result, which the contract's relation ties to pair and so to first's Loan, and the value-flow rule H makes it a
     // holder whatever its failed payload's Type; the check reads holder states, never which input failed: AGENTS Diagnostics, a record
-    // kept under DECISIONS Q13). An independent conflict stays (m1: y written while r lives, also in its repair). A genuine limit stays its record at the call, the depth limit (the
-    // owner's 「G272: (1)」, R4-M153), beside the failed part (a Field of height 66, a growing Field) and in its repair, and so do X and T,
-    // which reach T's Box^64 Field.
+    // kept under DECISIONS Q13). An independent conflict stays (m1: y written while r lives, also in its repair). A part past the
+    // bound gives no record at the call, beside the failed part (a Field of height 66, a growing Field; X and T, which reach T's Box^64
+    // Field) and in its repair: the Types name no Origin, so nothing is passed (SPEC 15.6.4).
     [Theory]
     [InlineData(RetentionTest.Keep2, "Missing", "i32", "g: v = 2")]
     [InlineData(RetentionTest.Stash, "Missing", "i32", "g: x = 3")]
@@ -425,9 +425,9 @@ public sealed partial class MirBorrowsTest
     [InlineData(Kept, "Missing", "i32", "g: y = 3")]
     [InlineData(RetentionTest.Fielded, "C{x}\n        origin x.s == zz", "C{x}\n        origin x.s == s", "")]
     [InlineData(RetentionTest.Fielded, "Missing", "C{x}\n        origin x.s == s", "")]
-    [InlineData(RetentionTest.Tall, "Missing", "i32", "g: f(b, null) OwnershipDepthLimit_Kd")]
-    [InlineData(RetentionTest.Growing, "Missing", "i32", "h: f(g, null) OwnershipDepthLimit_Kd")]
-    [InlineData(RetentionTest.Beyond + "func g(t: uniq/T, x: uniq/X)\n    fx(x, null)\n    ft(t, null)\n", "Missing", "i32", "g: fx(x, null) OwnershipDepthLimit_Kd | g: ft(t, null) OwnershipDepthLimit_Kd")]
+    [InlineData(RetentionTest.Tall, "Missing", "i32", "")]
+    [InlineData(RetentionTest.Growing, "Missing", "i32", "")]
+    [InlineData(RetentionTest.Beyond + "func g(t: uniq/T, x: uniq/X)\n    fx(x, null)\n    ft(t, null)\n", "Missing", "i32", "")]
     public void ACallOverRejectedStorageKeepsItsRows(string source, string failed, string repaired, string expected)
     {
         Assert.Equal(expected, CallRecords(source.Replace("MISSING", failed, StringComparison.Ordinal), complete: false));
@@ -438,8 +438,8 @@ public sealed partial class MirBorrowsTest
     // MIR built over them (a payload-free and a payload construction, a borrowed and a moved payload, inside an Option, as a default and as
     // a Field initializer, a generic instance's, a move out of a payload, a call's result, matches over B) has no validator finding and no
     // record of construction, and A5 and A1 report the valid twin's records (fail-before: an Arity or Projection finding, InternalInvariant_Kd,
-    // nothing analyzed). A conflict that rests on the failed Case is its dependent and goes (Sel's Loan of v is
-    // held only through the failed Found, its repair's conflict).
+    // nothing analyzed). Sel's conflict does not rest on the failed Found: s carries v's Loan at the slot of its Type, and what the
+    // declaration does with a slot is not asked (15.6; rule R, PLAN G3008).
     [Theory]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .B\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g()\n" + Lent + "    let e: E = .B(1)\n" + Written, "Missing", "i32", "g: v = 2")]
@@ -450,15 +450,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("enum E<T>\n    A(MISSING)\n    B(T)\nfunc g()\n" + Lent + "    let e: E<i32> = .B(1)\n    match e\n        .B(let y) => ()\n        _ => ()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32, string)\nfunc take(s: string) => ()\nfunc g()\n" + Lent + "    let e: E = .B(1, \"a\")\n    match e@move\n        .B(_, let s) => take(s@move)\n        _ => ()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData(Moved + "enum E\n    A(MISSING)\n    B(S)\nfunc g()\n    let s = S.init(1)\n    let e: E = .B(s@move)\n    let t = s@move\n", "Missing", "i32", "g: s MovedPlace_Kd")]
-    [InlineData("enum Sel {s}\n    Found(ref/i32 during MISSING)\n    None\nfunc pick(x: ref/i32) -> Sel during x => .None\nfunc g()\n    var v = 1\n    let s = pick(v@ref)\n    v = 2\n    inspect(s@ref)\n", "missing", "s", "", "g: v = 2")]
+    [InlineData("enum Sel {s}\n    Found(ref/i32 during MISSING)\n    None\nfunc pick(x: ref/i32) -> Sel during x => .None\nfunc g()\n    var v = 1\n    let s = pick(v@ref)\n    v = 2\n    inspect(s@ref)\n", "missing", "s", "g: v = 2")]
     [InlineData("enum Pick {s}\n    First(ref/i32 during MISSING)\n    Second(ref/i32 during s)\n    public func choose(self: ref/Self, useFirst: bool) -> i32 => 0\nfunc g(useFirst: bool) -> i32\n    var x = 1\n    let pair: Pick = .Second(x@ref)\n    return pair.choose(useFirst)\n", "missing", "s", "")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .B(let y) => y\n    _ => 0\n", "Missing", "i32", "")]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g(e: E) -> i32 => match e\n    .B => 1\n    _ => 0\n", "Missing", "i32", "")]
     [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .B(let y) => y\n    _ => 0\n", "missing", "s", "")]
-    public void AnEnumsOtherCasesBuildBesideItsFailedCase(string source, string failed, string repaired, string expected, string? twin = null)
+    public void AnEnumsOtherCasesBuildBesideItsFailedCase(string source, string failed, string repaired, string expected)
     {
         Assert.Equal(expected, CallRecords(source.Replace("MISSING", failed, StringComparison.Ordinal), complete: false));
-        Assert.Equal(twin ?? expected, CallRecords(source.Replace("MISSING", repaired, StringComparison.Ordinal), complete: true));
+        Assert.Equal(expected, CallRecords(source.Replace("MISSING", repaired, StringComparison.Ordinal), complete: true));
     }
 
     // SPEC 6.5.2, 14.8.1 (G242; DECISIONS BU-37): a form over the Case whose payload Binding did not bind stays Binding's record, a

@@ -603,6 +603,14 @@ public sealed partial class MirBorrowsTest
     public void ALendingErasedCallableKeepsNoOpaqueOrFiniteInput(string function)
         => Assert.Equal(string.Empty, Records(function + "public func main() => ()\n"));
 
+    // SPEC 15.6.4: a requirement quantifies its own Type parameters itself, so what a call gives for one reaches Self only by what the
+    // requirement's own Constraints state of it.
+    [Theory]
+    [InlineData("contract Into<E>\n    func into(self: ref/Self) -> E\nstruct Key {p}\n    Self is Into<ref/i32 during p>\n    public let r: ref/i32 during p\n    public init(r: ref/i32 during p) => self.r = r\n    public func into(self: ref/Self) -> ref/i32 during p => self.r\ncontract Sto<E>\n    func keep<Q>(self: uniq/Self, q: Q) -> ()\n        Q is Into<E>\nfunc g<V>(h: uniq/V, y: uniq/i32 during v)\n    V is Sto<ref/i32 during v>\n    h.keep(Key.init(y@follow@ref))\n    y@follow = 5\n")] // a Contract's requirement gives an E
+    [InlineData("contract Sto<E>\n    func keep<Q>(self: uniq/Self, q: Q) -> ()\n        Q is Callable<() -> E>\nfunc g<V>(h: uniq/V, y: uniq/i32 during v)\n    V is Sto<ref/i32 during v>\n    let k: ref/i32 during v = y@follow@ref\n    let c = func [k] () -> ref/i32 during v => k\n    h.keep(c)\n    y@follow = 5\n")] // a Callable bound does, whose Closure's own graph the call does not read
+    public void ARequirementsOwnConstraintBringsAnArgumentToSelf(string function)
+        => Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records(function + "public func main() => ()\n"));
+
     // The kinds of key of such a lookup (SPEC 15.6.5): a Borrow rooted in a local, a parameter or a temporary of the calling body, or in an
     // environment binding in a Consuming call, ends with the body and is not kept; what a binding holds is, where the handed callable's
     // own signature keeps the key (O-840 (A): `Fn.idOf` keeps none, so the rows through it keep nothing; `keyOf` keeps it), and so is

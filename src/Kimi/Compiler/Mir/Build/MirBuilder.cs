@@ -58,6 +58,18 @@ internal sealed partial class MirBuilder(Compilation compilation)
     private int slotCount;
     private int templates; // The library's templates, built before its walk: the ordinals before the slots.
 
+    // Whether the HIR publishes a definition its walk reached and evaluates its value (HirTables.Evaluates): exactly a Body's or a Closure's,
+    // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct, its own value, where its Field initializers are the
+    // layer body Binding published (Binding.LayerOp; DECISIONS R7-M364).
+    internal static bool Published(Koto node) => node switch
+    {
+        FunctionKoto function => HirTables.Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),
+        PropertyAccessorKoto accessor => HirTables.Evaluates(node, accessor.Body),
+        PropertyKoto property => HirTables.Evaluates(node, property.InitializerKoto),
+        StructKoto => HirTables.Evaluates(node, node),
+        _ => false,
+    };
+
     /// <summary>Builds and validates the MIR of the latest Binding pass, once per pass (PLAN G951): every module's default templates, the
     /// bodies of the modules below the root range, then each body's program pass, the library segment's before the program segment's,
     /// once per library segment: a version keeps its segment while the library version holds and the version before it keeps it
@@ -172,18 +184,6 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // Place's published Type (PlanRow.DiscardedType: a stored exclusive reference's Reborrow by Binding's name, BU-27), else, a value
     // statement's, its Meaning; none (unknown) for a statement whose value Binding failed, a failed declaration's or an Error's (PLAN G1073).
     private static BoundType? Held(Koto node) => HirTables.PlanOf(node).DiscardedType ?? KnownType(node);
-
-    // Whether the HIR publishes a definition its walk reached and evaluates its value (HirTables.Evaluates): exactly a Body's or a Closure's,
-    // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct, its own value, where its Field initializers are the
-    // layer body Binding published (Binding.LayerOp; DECISIONS R7-M364).
-    private static bool Published(Koto node) => node switch
-    {
-        FunctionKoto function => HirTables.Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),
-        PropertyAccessorKoto accessor => HirTables.Evaluates(node, accessor.Body),
-        PropertyKoto property => HirTables.Evaluates(node, property.InitializerKoto),
-        StructKoto => HirTables.Evaluates(node, node),
-        _ => false,
-    };
 
     // The one map from a published definition's node to its body's key and Body's arguments, the module walk's and Demand's (G951 N6): a
     // function's Fn body, a #Test function's Test body, a Closure's keyed by its own symbol, a module's top-level statements by the module's

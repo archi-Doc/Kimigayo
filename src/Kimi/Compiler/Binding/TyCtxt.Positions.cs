@@ -13,6 +13,9 @@ internal sealed partial class TyCtxt
     // A Type's positions in Type order, places that agree in what an entry says once, empty for none; valid for the pass.
     internal ReadOnlySpan<OriginPlace> Positions(BoundType? type) => binding.Positions(type);
 
+    // The position at one of a Type's own places, those of no component, in Type order.
+    internal int OwnPosition(BoundType type, int place) => binding.OwnPosition(type, place);
+
     // The positions of `type` that those of its component `index` stand for (a layer's target, an element, a Tuple element, a capture).
     internal PositionMap ComponentPositions(BoundType type, int index) => binding.ComponentPositions(type, index);
 

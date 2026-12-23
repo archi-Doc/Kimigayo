@@ -57,6 +57,7 @@ public sealed class MirFlowsTest
         "    for t in [none()]\n        let r = t\n    return 0\n" +
         "func made(p: ref/i32 during x) -> ref/i32 during x\n    let make = func (a: ref/i32)\n        var r = a\n        return func [r] () => r\n" +
         "    let g = make(p)\n    return g()\n" +
+        "func fits(v: ref/i32 during a, w: ref/i32 during static) -> i32\n    let h: (ref/i32 during a) -> i32 = func [w] (x: ref/i32 during a) -> i32 => w@follow + x@follow\n    return h(v)\n" +
         "func shown<s/T>(v: s/T) -> i32\n    s is owner or ref\n    T is Sized\n    return v.size()\n" +
         "func second<C>(k: Kept<C>, x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during b\n    C is Holds\n" +
         "    C.Item is (ref/i32 during a, ref/i32 during b)\n    return k.item.1\n" +
@@ -106,11 +107,11 @@ public sealed class MirFlowsTest
     [InlineData("v: Flip<ref/i32 during a>", "a~")]
     [InlineData("v: Flip<Taker{a}>", "Input")]
     [InlineData("v: (ref/i32 during a, Option<(ref/i32 during b, ref/i32 during a)>)", "a b")]
-    [InlineData("v: ref/(ref/i32 during a, ref/i32 during a) during a", "a")]
+    [InlineData("v: ref/(ref/i32 during a, ref/i32 during a) during a", "a a")]
     [InlineData("v: uniq/(ref/i32 during a, ref/i32 during a) during b", "b a!*")]
     [InlineData("v: (ref/i32 during a, uniq/(ref/i32 during a) during b)", "a b a!")]
     [InlineData("v: (ref/i32 during a, Flip<ref/i32 during a>)", "a a~")]
-    [InlineData("v: (T, ref/T during a)", "hidden!* a")]
+    [InlineData("v: (T, ref/T during a)", "hidden! a hidden!")]
     [InlineData("v: (T, uniq/T during a)", "hidden! a hidden!")]
     [InlineData("v: (uniq/T during a, uniq/(uniq/T during a) during b)", "a hidden! b a! hidden!")]
     [InlineData("v: (obj/Cell<ref/i32 during a>, uniq/Cell<ref/i32 during a> during b)", "a! b a!")]
@@ -217,7 +218,7 @@ public sealed class MirFlowsTest
                             foreach (var flow in flows.At(b, i))
                             {
                                 kinds.Add(flow.Kind);
-                                if (flow is { From: not null, To: not null } && !ReferenceEquals(flow.From, BoundType.Never))
+                                if (flow is { Kind: not MirFlowKind.Fit, From: not null, To: not null } && !ReferenceEquals(flow.From, BoundType.Never))
                                 {
                                     Assert.True(flows.Pairs(flow, pairs), $"{body.Key} {b}.{i}: {flow}");
                                     var given = flow.Base == 0 ? Enumerable.Range(0, c.Types.Positions(flow.From).Length) : [];
@@ -290,7 +291,8 @@ public sealed class MirFlowsTest
 
     // The flows of each form, as `From > To` positions; a call's parameters name the callee's own Origins: a function's, also in its own body, an
     // item's and a Closure's. A pair binder's Reborrow (the last view) borrows the reference's referent and then moves its value, as a written
-    // Borrow does.
+    // Borrow does. A Closure taken as a Function Type leaves its capture's position behind; the call
+    // borrows that value, keeps the reference while its arguments are evaluated and gives it to the callee.
     [Theory]
     [InlineData("up", "Value a > a, Value b > b, Value a > b")]
     [InlineData("widen", "Value static! > static! base 1")]
@@ -299,6 +301,7 @@ public sealed class MirFlowsTest
     [InlineData("itself", "Value - > -, Value j > k, Value j > j, Call, Value k > j")]
     [InlineData("made", "Borrow Inference > - Inference, Value - Inference > - Inference, Value - Inference > Projection Inference, Call, Value Inference > Inference")]
     [InlineData("same", "Borrow hidden! > s hidden!, Value s hidden! > s hidden!")]
+    [InlineData("fits", "Value static > static, Value static > static, Fit static > , Borrow  > -, Value - > -, Value - > -, Value a > a, Call")]
     public void AFormsFlowsKeepTheirOrder(string name, string flows)
     {
         var (c, body) = Built(Bodies, name);
@@ -434,7 +437,7 @@ public sealed class MirFlowsTest
     private static void AssertBroken(Compilation c, MirBody body, string from, string to, string message)
     {
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
         origins.Covered();
         var (x, y) = (Named(to), Named(from));
         foreach (ref readonly var operand in body.Operands)
@@ -453,7 +456,7 @@ public sealed class MirFlowsTest
             }
         }
 
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
 #if DEBUG
         Assert.Contains(message, Assert.Throws<InvalidOperationException>(() => origins.Covered()).Message, StringComparison.Ordinal);
 #else

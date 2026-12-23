@@ -378,8 +378,8 @@ public sealed partial class MirBorrowsTest
         new Stratum(c.Types).Run(program);
         Assert.Equal(
             [
-                "e: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0)",
-                "eEnded: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0)",
+                "e: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0), Cause v",
+                "eEnded: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0), Cause v",
                 "eHeld: State.writeOlog(): Anchor State.olog, Use v@follow, EffectWrite public var olog: Option<i32> = .Some(0)",
             ],
             program.Problems.All.ToArray().Select((x, i) => (x, i)).Where(static x => !x.x.IsRecord && x.x.Subject.Module == 0 && LoanCodes.Contains(x.x.Code))
@@ -712,12 +712,12 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6, 15.1.3, 15.6.3 (G136, DECISIONS R4-M92, OQ-F5-1 (a); AStaticsLoanNamesEAndAWholeWriteEndsItRooted): a whole write of a
     // static ends its Field's Loans, and a direct Loan on a static names E. R4-M90 PQ-1: the Loans on counter here are receivers', Binding's
-    // Unsupported_Kd until P42, so no write meets one; refs' reserved receiver is one too, but append's call still receives a value derived
-    // from refs, storage the body does not own (R4-M109), so y's Loan stored through it is met by y's write (stored).
+    // Unsupported_Kd until P42, so no write meets one. y's borrow cannot outlive the `static` of refs' elements: that relation fails at append's
+    // argument and passes no Loan on (SPEC 15.6.5, DECISIONS Q34), so y's write meets none (stored).
     [Fact]
     public void AStaticsLoanNamesEAndAWholeWriteEndsIt()
         => Assert.Equal(
-            ["stored: y = 2"],
+            ["stored: y@ref UnsatisfiedOriginRelation_Kd"],
             Effects(
                 """
                     public func e16a()
@@ -739,7 +739,8 @@ public sealed partial class MirBorrowsTest
                         y = 2
 
                 """,
-                ["counter", "counter", "counter", "refs"]));
+                ["counter", "counter", "counter", "refs"],
+                codes: DiagnosticCode.UnsatisfiedOriginRelation_Kd));
 
     // SPEC 15.6.4's widened effects (tests/diagnostics/spec-cases.json 15.6.4-widened-effects, its Borrow implicit; R4-M87;
     // AWidenedEffectMeetsTheLiveStaticLoansRooted): a summary that would keep an effect on a projection with a recursive base has unknown
@@ -931,9 +932,9 @@ public sealed partial class MirBorrowsTest
 
     // The Loan problems and limit records (a located Unsupported_Kd, the depth limit) of a program: the prelude, the effect Types and group
     // State with the given members, then the given declarations, whose static Borrows are Binding's Unsupported_Kd (AnalyzeUnsupported).
-    private static string[] Effects(string members, string[] borrows, string declarations = "")
+    private static string[] Effects(string members, string[] borrows, string declarations = "", params DiagnosticCode[] codes)
     {
         var c = MirBuildTest.Compile(Prelude + EffectTypes + members + declarations);
-        return Problems(c, AnalyzeUnsupported(c, borrows), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]);
+        return Problems(c, AnalyzeUnsupported(c, borrows), [.. LoanCodes, .. codes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]);
     }
 }
