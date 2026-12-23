@@ -8,7 +8,8 @@
 // that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None) rests on the environment too
 // (RestOnEmptiedSet).
 // It also owns the located limit of a binder in the definition's scope that no Condition can name (PairBinder.Bit All: the 65th or later to
-// mix in its declaring chain): Unsupported at the binder, whatever the count and however many definitions read it.
+// mix in its declaring chain): Unsupported at the binder, whatever the count and however many definitions read it; in a signature without
+// parts, at the relation that such a binder's premise alone would prove (LimitRelation).
 // Decided once per definition and pass, before its parts (defaults, base initializer, bodies, initializer, accessor bodies) are bound, or
 // at its first demand (NoCaseCause); beyond the bound the definition records CaseLimit, which takes its slot only as its first failure
 // (R7-E5 b2-case). Its parts are still
@@ -32,8 +33,8 @@ public sealed partial class Binding
 
     // RS-6b (design §2 rule 4 (rv1); M's rulings 2.1, 9.2): a set of Semantics cases in CL's form over every bit a Condition can carry,
     // built from its least borrows `borrows` and the binders `fixedBinders` its cases take from them: Fixed the borrows each case has, Free
-    // the bits a case may have or not, every other bit fixed as no borrow (owner-fixed). (B, none) is ↑B, (B, all) the case B alone, (∅, {j})
-    // the cases where j is no borrow. The one form of a premise-closure edge's cases and of a closure's (OriginPremiseClosure).
+    // the bits a case may have or not, every other bit fixed as absent (owner-fixed). (B, none) is ↑B, (B, all) the case B alone, (∅, {j})
+    // the cases where j is absent, a binder's `owner` where j is all its numbers (PairBinder.NotOwner). The one form of a premise-closure edge's cases and of a closure's (OriginPremiseClosure).
     internal static (BorrowPattern Fixed, BorrowPattern Free) CaseSet(BorrowPattern borrows, BorrowPattern fixedBinders) => (borrows, BorrowPattern.All.Less(borrows | fixedBinders));
 
     // A definition's parts: a function's defaults, base initializer and bodies; a Property's initializer and accessor bodies.
@@ -77,7 +78,7 @@ public sealed partial class Binding
     private static ulong PatternsAbove(BorrowPattern varying, BorrowPattern borrows) => PatternsIn(varying, CaseSet(borrows, BorrowPattern.None));
 
     // The borrow patterns of `varying` that some case of the case set `cases` has (PatternsAbove's form): those containing its Fixed bits
-    // and no bit it fixes as no borrow, never empty; its lowest bit is the pattern of Fixed. The up-set's are PatternsAbove's, a set whose
+    // and no bit it fixes as absent, never empty; its lowest bit is the pattern of Fixed. The up-set's are PatternsAbove's, a set whose
     // Free holds no bit of `varying` has the one pattern of Fixed (PatternAt) (RS-6b c2a, M's rs-6b ruling 23.3).
     private static ulong PatternsIn(BorrowPattern varying, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
@@ -141,7 +142,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.15.2, 23.1.1, 23.1.2 (M's o757 ruling 48, B's on req7): the limit of a relation at `at` that the case bound leaves undecided
+    // SPEC 8.15.2, 23.1.1, 23.1.2 (M's o757 ruling 48, B's on req7): the limit of a relation at `at` that the case bound, or a binder without a number, leaves undecided
     // (OriginEntailment.Undecided). It rests on the CaseLimit record of the definition around it; a signature without parts has none, so the
     // relation is the located limit itself.
     private void LimitRelation(Koto at)

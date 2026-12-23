@@ -1053,6 +1053,21 @@ public class ConditionalConformanceBindingTest
             $"struct Cx<u/V>\n    u is owner or raw\n    Self is Sh<{string.Concat(Enumerable.Repeat("i32, ", others))}u/V>\n    public let n: Option<u/V>\n    public {Signature('u', written)}        return {value}\n"));
     }
 
+    // A signature judges its own layers from its own inputs. Where `t` has no number, a layer of its borrow case is owed in every case and given in none: a limit, located at the
+    // relation in a signature without parts and at the binder in a definition with them, never UnprovenOriginRelation_Kd; a signature that needs no such number has none.
+    [Theory]
+    [InlineData(63, "owner or ref", "t/(ref/i32 during q) during x", false, "clean")]
+    [InlineData(64, "owner or ref", "t/(ref/i32 during q) during x", false, "1*Unsupported_Kd")]
+    [InlineData(64, "owner or ref", "t/W", false, "clean")]
+    [InlineData(31, "owner or ref or raw", "t/(ref/i32 during q) during x", false, "clean")]
+    [InlineData(32, "owner or ref or raw", "t/(ref/i32 during q) during x", false, "1*Unsupported_Kd")]
+    [InlineData(32, "owner or ref or raw", "t/W", false, "clean")]
+    [InlineData(32, "owner or ref or raw", "t/(ref/i32 during q) during x", true, "1*OwnershipCaseLimit_Kd 1*Unsupported_Kd")]
+    public void ASignaturesLayerOfABinderWithoutANumberIsALimit(int others, string mixing, string layer, bool body, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            $"{(body ? "struct" : "contract")} Sh\n    func sh<{string.Concat(Enumerable.Range(0, others).Select(static i => $"x{i}/X{i}, "))}t/W>(self: ref/Self, b: Option<{layer}>)\n" +
+            string.Concat(Enumerable.Range(0, others).Select(i => $"        x{i} is {mixing}\n")) + "        t is owner or ref\n" + (body ? "        return\n" : string.Empty)));
+
     [Fact]
     public void StandardGetterCanUseTheConformanceCondition()
     {

@@ -252,6 +252,27 @@ public class OriginPremiseClosureTest
         Assert.Equal(closes, closure.LastWork.Closes);
     }
 
+    // SPEC 8.15.2, 23.1.1 (PLAN G2957): a premise of a binder without a number (PairBinder.Bit All) holds in no case that a request names, so a relation that it would prove is a
+    // limit, in a part of a split too; one that only another binder's borrow case proves stays unproven beside it.
+    [Theory]
+    [InlineData(true, false, 1)] // Undecided
+    [InlineData(true, true, 1)]
+    [InlineData(false, false, 0)] // Unproven
+    [InlineData(false, true, 0)]
+    public void APremiseOfABinderWithoutANumberLeavesItsRelationUndecided(bool proves, bool split, int answer)
+    {
+        var closure = new OriginPremiseClosure();
+        var (x, y, z) = (closure.Node(Atom("x"), out _), closure.Node(Atom("y"), out _), closure.Node(Atom("z"), out _));
+        closure.AddEdge(proves ? x : z, y, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.All, BorrowPattern.None));
+        closure.AddEdge(x, y, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.Of(0), BorrowPattern.None));
+        if (split)
+        {
+            closure.AddEdge(x, y, OriginPremiseRule.Associated, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(1)));
+        }
+
+        Assert.Equal(answer, (int)closure.Entails(x, y, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None)));
+    }
+
     // RS-6b (design §2 rule 4 (rv1) C1): a case set is over every bit a Condition can carry, so an edge whose Condition names a binder no
     // other edge or closure varies (binder 9) holds in the proof closure that borrows it (B = {9}, F none) and in no closure without it.
     [Theory]
