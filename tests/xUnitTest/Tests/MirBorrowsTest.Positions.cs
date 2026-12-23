@@ -346,7 +346,7 @@ public sealed partial class MirBorrowsTest
         stratum.Run(program, Body(program, "f"), () => Assert.Equal(relating, stratum.Borrows.Relating));
     }
 
-    // What relations cost, in the steps of the carrying at N and 2N: separate pairs are linear; a chain of N locals is N relations of up to N each.
+    // What relations cost, in the steps of the body's run at N and 2N: separate pairs are linear; a chain of N locals is N relations of up to N each.
     [Theory]
     [InlineData("pairs", 2.2, "«N:    var p{0} = one@ref\n    var q{0} = one@ref\n»«N:    Kimi.Intrinsics.swap(p{0}@uniq, q{0}@uniq)\n    let s{0} = p{0}@uniq\n    s{0}@follow = k@ref\n»")]
     [InlineData("chain", 4.4, "«N:    var p{0} = one@ref\n»    var p@N = one@ref\n«N:    Kimi.Intrinsics.swap(p{0}@uniq, p{1}@uniq)\n»")]
@@ -363,15 +363,8 @@ public sealed partial class MirBorrowsTest
             Assert.Empty(program.Findings);
             Assert.Empty(c.Binding.Issues);
             var stratum = new Stratum(c.Types);
-            var work = 0L;
-            stratum.Run(program, Body(program, "f"), () =>
-            {
-                Assert.True(stratum.Borrows.Relating);
-                work -= stratum.Borrows.Work;
-                stratum.Borrows.CarrySlots(static _ => { });
-                work += stratum.Borrows.Work;
-            });
-            return work;
+            stratum.Run(program, Body(program, "f"), () => Assert.True(stratum.Borrows.Relating));
+            return stratum.Borrows.Work;
         }
     }
 

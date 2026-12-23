@@ -4,7 +4,7 @@ namespace Kimi.Compiler.Mir;
 
 // The lists of A5's exclusive positions (SPEC 15.6 rule R; PLAN G3008): the slots of each storage that a position leads to.
 // Input: the view's spots and what each location's values do with them, in their webs (MirBorrows.Reaching's SpotFlow, MirBorrows.Webs).
-// Output: by spot its slots (runs, read by SlotsOf); others; the slots' numbers, those that cross heads first; behind these the entries of the
+// Output: by spot its slots (runs, read by SlotsOf); leaders; the slots' numbers, those that cross heads first; behind these the entries of the
 // classes (MirBorrows.Relations), which have numbers as slots do and are none.
 // A list has the slot of each position that a value brings, E where the storage may be the caller's, and a slot of its own where no local's
 // position stands for the storage (Owns; a flow into a part, or one that no spot gives). A value below one exclusive layer brings its giver's
@@ -27,7 +27,8 @@ internal sealed partial class MirBorrows
     private int[] slotStamps = []; // By slot: the last list that took it.
     private int[] slotWebs = []; // By slot: the web that leads to it, NoWeb or ManyWebs.
     private int[] groupWebs = []; // By spot: at a group's root, the web that has the group, or ManyWebs.
-    private bool[] others = []; // By slot: a group's own, and two or more holders lead to it.
+    private int[] leaders = []; // By slot: its first entry where two or more webs have it in a list, -1 for any other.
+    private int[] leaderEntries = []; // Two entries each: such a web, and the entry after it.
     private int slotCount; // With the classes' entries.
     private int flowSlotCount; // What a head stores: the slots that cross heads, then the classes' entries.
 
@@ -321,7 +322,6 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.groupWebs, this.spotCount);
         MirDataflow.Grow(ref this.slotStamps, this.slotCount);
         MirDataflow.Grow(ref this.slotWebs, this.slotCount);
-        MirDataflow.Grow(ref this.others, this.slotCount);
         Array.Fill(this.groupWebs, NoWeb, 0, this.spotCount);
         Array.Fill(this.slotStamps, -1, 0, this.slotCount);
         Array.Fill(this.slotWebs, NoWeb, 0, this.slotCount);
@@ -363,18 +363,41 @@ internal sealed partial class MirBorrows
             }
         }
 
-        Array.Clear(this.others, 0, this.slotCount);
-        foreach (var group in this.order)
-        {
-            if (this.spots[group].Slot is >= 0 and var own)
-            {
-                this.others[own] = this.slotWebs[own] == ManyWebs;
-            }
-        }
-
         for (var spot = 0; spot < this.spotCount; spot++)
         {
             this.runs[spot] = this.runs[this.Root(spot)];
+        }
+
+        this.Leaders();
+    }
+
+    // The webs of each slot that two or more have in a list, for a group's own ends with the last of them (Lasts).
+    private void Leaders()
+    {
+        MirDataflow.Grow(ref this.leaders, this.slotCount);
+        Array.Fill(this.leaders, -1, 0, this.slotCount);
+        Array.Fill(this.groupWebs, NoWeb, 0, this.spotCount);
+        var count = 0;
+        for (var spot = 0; spot < this.spotCount; spot++)
+        {
+            var web = this.spots[spot].Web;
+            if ((this.spots[spot].Kind & SpotKind.Group) == 0 || this.groupWebs[this.Root(spot)] == web)
+            {
+                continue;
+            }
+
+            this.groupWebs[this.Root(spot)] = web;
+            foreach (var slot in this.SlotsOf(spot))
+            {
+                if (slot != Escaped && this.slotWebs[slot] == ManyWebs)
+                {
+                    MirDataflow.Grow(ref this.leaderEntries, 2 * (count + 1));
+                    (this.leaderEntries[2 * count], this.leaderEntries[(2 * count) + 1]) = (web, this.leaders[slot]);
+                    this.leaders[slot] = count++;
+                }
+            }
+
+            this.Work += this.runs[spot].Count;
         }
     }
 

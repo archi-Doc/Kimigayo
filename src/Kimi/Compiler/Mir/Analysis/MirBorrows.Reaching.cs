@@ -7,14 +7,13 @@ namespace Kimi.Compiler.Mir;
 // Input: the flows of each location that the view reaches (MirFlows.At) and the part maps (MirFlows.PartPositions), of a body that has a Loan
 // or another input of a producer (Run); the positions of a Type and whether a Loan can stand at a hidden one (TyCtxt.Positions, Carries); the
 // Loan of a location (Loans) and the whole stores (Refer).
-// Output: Reaching, the slots of a position, the one reader of the lists; by location, which spots a value goes from and to (SpotFlow); others,
-// the slots of a group's own that more than one holder has.
+// Output: Reaching, the slots of a position, the one reader of the lists; by location, which spots a value goes from and to (SpotFlow); leaders,
+// the webs that lead to a group's own slot where two or more do.
 // Slots: E is slot 0. A position that is not exclusive has a slot of its own: what is there leaves with the holder. An exclusive one leads to a
 // storage that others can write, so it has none: it has a list, of each storage that a value which came there leads to (MirBorrows.Lists).
 // Positions are told apart for a write through one of them to reach its own content alone, and for a read past a reference to leave the reference's
-// own Loan behind (`let c = h@follow`). A holder without an exclusive position, and with none behind a shared layer, that the view lends exclusively
-// neither whole nor in part, has ONE spot and slot for all its positions (SpotOf): N copies of one that carries K Loans cost N + K. Whoever asks a
-// position of such a holder asks all of them.
+// own Loan behind (`let c = h@follow`). A holder that needs neither (Divides) has ONE spot and slot for all its positions (SpotOf): N copies of one
+// that carries K Loans cost N + K. Whoever asks a position of such a holder asks all of them.
 // Invariants: no slot comes from a name: an Origin is never read here (the owner's O-1120 (B)). A warm view allocates nothing.
 // Must not: hold, add or end a Loan, read a premise, a Constraint or a callee's declaration, or judge an Origin.
 internal sealed partial class MirBorrows
@@ -41,8 +40,7 @@ internal sealed partial class MirBorrows
     private int mapItemCount;
     private readonly List<MirPlace> layers = []; // The references that a borrow of a Place goes through (Layers).
     private bool[] holding = []; // By local: whether a Loan can stand at one of its positions.
-    private bool[] apart = []; // By local: whether each position has a spot of its own: one is exclusive or behind a shared layer, or an
-    // exclusive borrow lends a part.
+    private bool[] apart = []; // By local: whether each position has a spot of its own (Divides).
     private int[] spotFirst = []; // By web: its first spot; web L is local L's first.
     private int[] webLocal = []; // By web.
     private int webCount;
@@ -116,10 +114,10 @@ internal sealed partial class MirBorrows
     /// <returns>The slots, none where no Loan stands.</returns>
     internal ReadOnlySpan<int> Reaching(int root, int position) => this.SlotsOf(root < 0 ? Escaped : this.SpotOf(this.current[root], position));
 
-    /// <summary>Gets whether a slot is a group's own and two or more holders lead to it.</summary>
+    /// <summary>Gets whether a slot is a group's own and two or more webs lead to it.</summary>
     /// <param name="slot">The slot.</param>
     /// <returns>Whether another holder can have it.</returns>
-    internal bool HasOthers(int slot) => this.others[slot];
+    internal bool HasOthers(int slot) => this.leaders[slot] >= 0;
 
     private ReadOnlySpan<int> SlotsOf(int spot) => this.slotLists.AsSpan(this.runs[spot].Start, this.runs[spot].Count);
 
@@ -186,11 +184,11 @@ internal sealed partial class MirBorrows
                 var stands = this.Stands(at);
                 holds |= stands;
                 this.grouped[i] |= stands && at.Exclusive;
-                this.apart[i] |= stands && (at.Layers & PositionLayers.BelowShared) != 0;
+                this.apart[i] |= stands && Divides(at);
             }
 
             this.holding[i] = holds;
-            this.apart[i] |= this.grouped[i] || this.MarkerOf(i) == Marker.Guard; // A guard's own Origin is its first position's alone (E7).
+            this.apart[i] |= this.MarkerOf(i) == Marker.Guard; // A guard's own Origin is its first position's alone (E7).
             if (this.apart[i])
             {
                 foreach (ref readonly var at in positions)
@@ -218,6 +216,11 @@ internal sealed partial class MirBorrows
             this.viewed.Walk(this.body, 0, checks: true, cases);
         }
     }
+
+    // Whether a holder's one slot could not tell a position apart: a write through it or a Loan of what it leads to reaches it alone (an exclusive
+    // one, as in a local that the view lends exclusively), and a read past a reference takes what lies behind its shared layer alone (a position that
+    // only a callable's signature names does not say what it lies behind).
+    private static bool Divides(in OriginPlace at) => at.Exclusive || (at.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != 0;
 
     // Whether a Loan can stand at a position in the view.
     private bool Stands(in OriginPlace at) => cases.Has(at) && (at.Hidden is not { } hidden || types.Carries(hidden, this.body.Key.Decl));
@@ -580,17 +583,26 @@ internal sealed partial class MirBorrows
         this.taking.Clear();
     }
 
+    // A flow whose two ends are not one form would lose a Loan without a word; a Never value arrives nowhere.
+    private void Agree(in MirFlow flow, bool agree)
+    {
+        if (!agree && !ReferenceEquals(flow.From, BoundType.Never))
+        {
+            throw new InvalidOperationException($"A flow of {this.body.Key} from `{flow.From}` to `{flow.To}` is no flow of one form (InternalInvariant).");
+        }
+    }
+
     // The pairs of a flow (MirFlows.Pairs) in the order of the positions that take: those that one position is given stand together.
     private void PairUp(in MirFlow flow)
     {
-        this.flows.Pairs(flow, this.pairs);
+        this.Agree(flow, this.flows.Pairs(flow, this.pairs));
         this.pairs.Sort(static (x, y) => x.Taken.CompareTo(y.Taken));
     }
 
     // Where each position of a formed value stands in the Place that it goes to, for TakeLanded: the two Types can have other positions.
     private void Land(in MirFlow last)
     {
-        this.flows.Pairs(last, this.landing);
+        this.Agree(last, this.flows.Pairs(last, this.landing));
         this.landing.Sort(static (x, y) => x.Given.CompareTo(y.Given));
         var count = types.Positions(last.From!).Length;
         MirDataflow.Grow(ref this.landed, count + 1);

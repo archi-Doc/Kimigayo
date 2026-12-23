@@ -17,9 +17,10 @@ namespace Kimi.Compiler.Mir;
 // none; the only reset is Initial.
 internal sealed partial class MirBorrows
 {
-    private int chainHead = -1; // The checks replay's chain: its head and first block.
+    private int chainHead = -1; // The chain that is carried: its head and first block.
     private int chainFirst;
     private bool replaying; // Whether Carry runs the checks replay.
+    private Action<int>? read; // What LentAt's reader asks at each location; null in a compile.
     private int[] held = []; // The held-slot index's slots, heldCount of them (Hold, End).
     private bool[] inHeld = []; // By slot: whether it is in the index.
     private int heldCount;
@@ -71,6 +72,7 @@ internal sealed partial class MirBorrows
             return;
         }
 
+        this.walked = state;
         MirDataflow.Grow(ref this.eStores, body.Statements.Length + body.Blocks.Length);
         MirDataflow.Grow(ref this.now, this.slotCount);
         MirDataflow.Grow(ref this.changed, this.slotCount);
@@ -82,7 +84,7 @@ internal sealed partial class MirBorrows
         flow.ReplayBackward(ref liveness);
         var carrying = new Carrying(this, state);
         flow.Forward(ref carrying);
-        (carrying.Checks, this.chainHead) = (true, -1);
+        carrying.Checks = true;
         this.Restamp();
         flow.Replay(ref carrying);
         this.DefaultAccesses();
@@ -95,7 +97,7 @@ internal sealed partial class MirBorrows
     {
         state.AsSpan(0, this.slotCount).Clear();
         this.inHeld.AsSpan(0, this.slotCount).Clear();
-        this.heldCount = 0;
+        (this.heldCount, this.chainHead) = (0, -1);
     }
 
     // A block's locations: each planned on the state before it, checked there in the replay with the holders live after it, then settled. The
@@ -104,7 +106,7 @@ internal sealed partial class MirBorrows
     {
         this.replaying = checks;
         this.EnterWebs(block);
-        if (checks && flow.Head(block) != this.chainHead)
+        if (flow.Head(block) != this.chainHead || block == this.chainFirst)
         {
             (this.chainHead, this.chainFirst) = (flow.Head(block), block);
             this.Enter(this.chainHead);
@@ -116,6 +118,7 @@ internal sealed partial class MirBorrows
             var location = this.Location(block, i);
             var site = this.OpenAt(location);
             this.Work++;
+            this.read?.Invoke(location);
             if (checks && this.copying && this.entering[location])
             {
                 this.Entering(state, location);
@@ -126,10 +129,10 @@ internal sealed partial class MirBorrows
                 this.End(state, this.inspected[block]);
             }
 
+            this.Advance(location);
             this.Transfer(state, block, i, location);
             if (checks)
             {
-                this.Advance(location);
                 this.Check(state, block, i, location);
             }
 

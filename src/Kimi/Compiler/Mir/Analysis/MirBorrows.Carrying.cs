@@ -294,7 +294,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A whole local's web ends: its own slots, and its groups' own that no other holder leads to.
+    // A whole local's web ends: its own slots, and its groups' own that do not last without it.
     private void EndHolder(ulong[] state, MirPlace place)
     {
         if (place is not { Root: >= 0 and var local, Projection: 0 })
@@ -305,11 +305,39 @@ internal sealed partial class MirBorrows
         var web = this.current[local];
         for (var spot = this.spotFirst[web]; spot < this.spotCount && this.spots[spot].Web == web; spot++)
         {
-            if (this.spots[this.Root(spot)].Slot is > Escaped and var slot && !this.others[slot])
+            if (this.spots[this.Root(spot)].Slot is > Escaped and var slot && ((this.spots[spot].Kind & SpotKind.Group) == 0 || !this.Lasts(slot, web)))
             {
                 this.EndSlot(state, slot);
             }
         }
+    }
+
+    // Whether a group's own slot lasts past a web that ends: another web has it in a list and its holder is live after the location, if only for its
+    // `drop` past the bound; or the location's own value takes the list that has it along.
+    private bool Lasts(int slot, int ended)
+    {
+        for (var entry = this.leaders[slot]; entry >= 0; entry = this.leaderEntries[(2 * entry) + 1])
+        {
+            var web = this.leaderEntries[2 * entry];
+            var local = this.webLocal[web];
+            this.Work++;
+            if (web != ended && (this.IsLive(this.holders[local]) || (this.drops.Count > 0 && this.dropHolders[local] is >= 0 and var drop && this.IsLive(drop))) &&
+                this.WebAfter(local) == web)
+            {
+                return true;
+            }
+        }
+
+        var (first, count) = this.spotFlowsAt[this.planLocation];
+        for (var f = first; f < first + count; f++)
+        {
+            if (this.spotFlows[f].Kind is SpotFlowKind.Bring or SpotFlowKind.Group && this.SlotsOf(this.spotFlows[f].From).Contains(slot))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // What stands at a spot: the Loans of each slot that it leads to.

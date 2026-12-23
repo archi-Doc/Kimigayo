@@ -18,7 +18,7 @@ internal sealed partial class MirBorrows
     private (int Start, int Count)[] touched = []; // By location: its touches.
     private Touch[] touches = [];
     private bool[] liveAfter = []; // By touch: whether its holder is live after its location.
-    private ulong[] live = []; // The checks replay's live holders.
+    private ulong[] live = []; // The live holders of the location that is carried.
     private int touchCount;
 
     // Each location's touches of holders (A3 5): a use of a holder its Places read, Move, borrow, write through a reference or destroy
@@ -83,7 +83,7 @@ internal sealed partial class MirBorrows
         this.touches[this.touchCount++] = new(holder, flags);
     }
 
-    // The checks replay: the live holders before a chain's head, then after each location.
+    // The live holders before a chain's head, then after each location that is carried.
     private void Enter(int head)
     {
         var stored = flow.Before(head);
