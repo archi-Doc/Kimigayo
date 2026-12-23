@@ -144,7 +144,8 @@ public sealed class MirLoanSetsTest
         var sets = new MirLoanSets();
         var (a, b, high) = (Of(sets, 1, 4, 70), Of(sets, 4, 130), Of(sets, 0, 100_000));
         Assert.Equal([0, 0, a, a], new[] { sets.Union([]), sets.Union([0, 0]), sets.Union([a]), sets.Union([0, a, a, 0]) });
-        Assert.Equal(sets.Union(a, b), sets.Union([a, b, a, b]));
+        var (union, scanned) = (sets.Union(a, b), sets.Scanned);
+        Assert.Equal((union, scanned), (sets.Union([a, b, a, b]), sets.Scanned)); // Of two distinct sets: the memoized union.
         Assert.Equal([0, 1, 4, 70, 130, 100_000], Ids(sets, sets.Union([a, high, b])));
         Assert.Equal([0, 7], Ids(sets, sets.Union([Of(sets, 7), Of(sets, 0)])));
         var random = new Random(264);
@@ -164,18 +165,18 @@ public sealed class MirLoanSetsTest
     }
 
     // V16 (R4-M138, the N2 landing review 2's B1): the union of any number of sets scans the elements it reads, the marker words it sets
-    // (sorted) and the set it makes, never the range between its least and its greatest element: element 0 beside 64 costs what it costs
-    // beside 2^20.
+    // (sorted) and the set it makes, never the range between its least and its greatest element: elements 0 and 1 beside 64 cost what they
+    // cost beside 2^20. Three sets, since of two it is the memoized union.
     [Fact]
     public void TheUnionOfAnyNumberScansNoRange()
     {
         var sets = new MirLoanSets();
-        var (zero, near, far) = (Of(sets, 0), Of(sets, 64), Of(sets, 1 << 20));
+        var (zero, one, near, far) = (Of(sets, 0), Of(sets, 1), Of(sets, 64), Of(sets, 1 << 20));
         var scanned = sets.Scanned;
-        _ = sets.Union([zero, near]);
+        _ = sets.Union([zero, one, near]);
         var nearly = sets.Scanned - scanned;
         scanned = sets.Scanned;
-        _ = sets.Union([zero, far]);
+        _ = sets.Union([zero, one, far]);
         Assert.Equal(nearly, sets.Scanned - scanned);
     }
 
