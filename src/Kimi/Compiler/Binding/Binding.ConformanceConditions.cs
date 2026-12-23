@@ -361,7 +361,7 @@ public sealed partial class Binding
             Add(row);
         }
 
-        foreach (var (_, premise) in premises)
+        foreach (var premise in premises)
         {
             foreach (var row in this.EvidenceRows(premise, scope, use))
             {
@@ -386,9 +386,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1, "Conditions of a conformance path", one level: the path read at its declared path and Self (DeclaredPathAt), its own
-    // conditions substituted there, each with its clause, and its `when` premises as atoms, as declared and at `type`, which `scope` only
-    // forms; null where the declared Self does not form. It selects and proves nothing.
-    private (List<EvidenceRow> Rows, List<(BoundConstraint Declared, BoundConstraint Atom)> Premises)? PathConditions(BoundConformancePath path, BoundType type, BindingScope scope)
+    // conditions substituted there, each with its clause, and its `when` premises as atoms, which `scope` only forms; null where the declared
+    // Self does not form. It selects and proves nothing.
+    private (List<EvidenceRow> Rows, List<BoundConstraint> Premises)? PathConditions(BoundConformancePath path, BoundType type, BindingScope scope)
     {
         if (this.DeclaredPathAt(path, type) is not (var declared, var at))
         {
@@ -396,7 +396,7 @@ public sealed partial class Binding
         }
 
         this.evidencePaths++;
-        (List<EvidenceRow> Rows, List<(BoundConstraint Declared, BoundConstraint Atom)> Premises) conditions = ([], []);
+        (List<EvidenceRow> Rows, List<BoundConstraint> Premises) conditions = ([], []);
         Span<BoundOrigin> single = [BoundOrigin.Static];
         var arguments = OccurrenceOrigins(at, single);
         foreach (var (longer, shorter) in declared.OriginConditions)
@@ -406,10 +406,9 @@ public sealed partial class Binding
 
         for (var i = 0; i < declared.Premises?.Operands.Length; i++)
         {
-            var clause = (IsKoto)declared.Premises.Operands[i];
-            if (this.SubstitutedPremise(clause, at, scope) is { } premise)
+            if (this.SubstitutedPremise((IsKoto)declared.Premises.Operands[i], at, scope) is { } premise)
             {
-                conditions.Premises.Add((HirTables.Constraint(clause)!, premise));
+                conditions.Premises.Add(premise);
             }
         }
 
