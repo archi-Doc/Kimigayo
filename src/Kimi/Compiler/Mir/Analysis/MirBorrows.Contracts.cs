@@ -294,7 +294,7 @@ internal sealed partial class MirBorrows
         {
             this.formedRead = true;
             this.contracts.AddFormed(this.program, this.body, this.view, this.formedPairs);
-            origins.BeginReaches(this.body, this.view, CollectionsMarshal.AsSpan(this.formedPairs), site);
+            this.origins.BeginReaches(this.body, this.view, CollectionsMarshal.AsSpan(this.formedPairs), site);
         }
 
         var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
@@ -310,7 +310,7 @@ internal sealed partial class MirBorrows
                 this.AddGroupEnds(node, nodes[node], behind);
             }
 
-            origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.unseenPairs);
+            this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.unseenPairs);
             this.KeepTaken(pairs, row.Unseen.Slice(start + row.Premises.Words, row.Premises.Words));
         }
     }
