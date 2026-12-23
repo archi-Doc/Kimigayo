@@ -107,9 +107,9 @@ internal sealed partial class MirBorrows
         return met.IsDecided ? first : dropped;
     }
 
-    // What the shared reference that a read goes through carries (SPEC 15.6.3), 0 where it goes through none: a read of a Place whose first layer
-    // is a shared one, reached by own steps alone, or of such a reference itself; each position of the root at which the reference's own stands lies
-    // behind shared layers alone, or no part that the other ones stand in is used after the access.
+    // What the shared reference that a read goes through carries (SPEC 15.6.2, a holder that lends to itself), 0 where it goes through none: the first
+    // shared layer on the Place's way, or such a reference itself, whichever value stores it, a local or one that exclusive layers lead to; none past
+    // a raw layer. Who else has the Loan and may write is asked of each candidate (CarrierRead).
     private int Carrier(ulong[] state, in Access access, int count)
     {
         var place = access.Place;
@@ -120,7 +120,7 @@ internal sealed partial class MirBorrows
 
         for (var i = 0; i < count; i++)
         {
-            if (this.accessSteps[i].Class is MirStepClass.Uniq or MirStepClass.Raw)
+            if (this.accessSteps[i].Class == MirStepClass.Raw)
             {
                 return 0;
             }
@@ -138,14 +138,8 @@ internal sealed partial class MirBorrows
         }
 
         var carried = 0;
-        var positions = types.Positions(cases.KnownType(this.body.Locals[place.Root].Type));
         foreach (var root in this.Roots(this.Map(place), 0))
         {
-            if (!positions[root].Shared && !this.LivesAlone(place.Root))
-            {
-                return 0;
-            }
-
             foreach (var slot in this.SlotsOf(this.SpotOf(this.current[place.Root], root)))
             {
                 carried = this.sets.Union(carried, Placed(state[slot]));
@@ -158,8 +152,8 @@ internal sealed partial class MirBorrows
     // Whether a local has a part holder and none of the parts that it asks for is used after the location.
     private bool LivesAlone(int local) => this.partHolders[local] is >= 0 and var part && !this.IsLive(part);
 
-    // Whether the access reads through the shared reference that carries the Loan (SPEC 15.6.3): the Loan is on the reference's own root, and no
-    // holder has it where the root could be written through it.
+    // Whether the access reads through the shared reference that carries the Loan (SPEC 15.6.2): the Loan is on the reference's own root, and it was
+    // found behind shared layers alone. One that a value used later has where it may write, or a fixed Origin has, is another candidate.
     private bool CarrierRead(int carried, in Candidate candidate) => carried != 0 && candidate.Shared && this.sets.Contains(carried, this.loanBase + candidate.Loan);
 
     // Whether a candidate of an access's check set conflicts with it (A3 5's conflicts and hits): a write, Move, exclusive borrow,

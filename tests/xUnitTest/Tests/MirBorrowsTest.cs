@@ -3298,18 +3298,46 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // SPEC 15.6, 15.6.3, 15.6.7 (A3 E13 (1b), (1c), (1d); prototype a1-a2, rf1-rf2, b1-b2, 41o, d1-d3): an activation takes the other
     // operands' values, not the holders live into its call, so a reference read before the call and not used after it does not conflict;
     // a borrow takes its R2 parents within E3's bound, whatever its destination's liveness, and E5's seed; a borrow past w.p's exclusive layer
-    // carries, at W5's one Origin, the exclusive Loan on w.p@follow.r and conflicts with it, whether the holder of that Loan (b2) or the
-    // borrow alone is used after (b1; rule R, PLAN G3008): r is stored in s, no shared reference stored in w (15.6.2); an observing destruction takes
-    // the value it destroys, so a holder that carries a Loan on its own part errs where it is destroyed.
+    // carries, at W5's one Origin, the exclusive Loan on w.p@follow.r. The value that stores r lends to itself, whatever leads to it (15.6.2; rule R,
+    // PLAN G3008): b1 and b5 are valid, for the borrow alone is used after and may write nothing; b8 too, whose c may hold an exclusive reference, but at
+    // no Origin that has the Loan; b2 and b6 use a holder that may write there, b3's borrow is exclusive, b4's w.p is a shared borrow of the s that
+    // is lent, and in b7 a fixed Origin has the Loan. An observing destruction takes the value it destroys, so a holder that carries a Loan on its
+    // own part errs where it is destroyed.
     [Fact]
     public void AnActivationABorrowAndADestructionTakeTheirValues()
         => Assert.Equal(
             [
-                "a2: give(y@uniq, r@follow) CallActivationConflict_Kd", "rf1: s.r@follow@uniq", "rf2: s.r@follow@uniq", "b1: w.p@follow.r@follow@ref",
-                "b2: w.p@follow.r@follow@ref",
+                "a2: give(y@uniq, r@follow) CallActivationConflict_Kd", "rf1: s.r@follow@uniq", "rf2: s.r@follow@uniq",
+                "b2: w.p@follow.r@follow@ref", "b3: w.p@follow.r@uniq", "b4: s.r@uniq", "b6: p@follow.r@follow@ref", "b7: v.p@follow.r@follow@ref",
                 "o41o: s@uniq", "d1: var q = Q2.init(r: z@uniq)", "d3: q = Q2.init(r: z2@uniq)",
             ],
             Problems(Order + """
+                struct W6 {a}
+                    public var p: ref/S5{b} during a
+                        origin b.a == a
+                    public var q: uniq/(ref/i32 during a) during a
+                    public init(p: ref/S5{b} during a, q: uniq/(ref/i32 during a) during a)
+                        origin b.a == a
+                        self.p = p
+                        self.q = q
+                struct S9 {a}
+                    public var r: ref/i32 during a
+                    public var q: uniq/(ref/i32 during a) during a
+                    public init(r: ref/i32 during a, q: uniq/(ref/i32 during a) during a)
+                        self.r = r
+                        self.q = q
+                struct WT<T> {a}
+                    public var k: ref/T during a
+                    public var q: uniq/(ref/T during a) during a
+                    public init(k: ref/T during a, q: uniq/(ref/T during a) during a)
+                        self.k = k
+                        self.q = q
+                struct C<T> {a}
+                    public var r: ref/T during a
+                    public var v: T
+                    public init(r: ref/T during a, v: T)
+                        self.r = r
+                        self.v = v@move
                 func a1()
                     var y = 1
                     let r = y@ref
@@ -3349,6 +3377,52 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let t = w.p@follow.r@follow@ref
                     inspect(t)
                     inspect(w.q)
+                func b3()
+                    var y = 0
+                    var o = y@ref
+                    var s = S5.init(r: y@ref)
+                    var w = W5.init(p: s@uniq, q: o@uniq)
+                    w.q = w.p@follow.r@uniq
+                    let t = w.p@follow.r@uniq
+                    inspect(t)
+                func b4()
+                    var y = 0
+                    var o = y@ref
+                    var s = S5.init(r: y@ref)
+                    var w = W6.init(p: s@ref, q: o@uniq)
+                    w.q = s.r@uniq
+                    let t = w.p@follow.r@follow@ref
+                    inspect(t)
+                func b5()
+                    var y = 0
+                    var o = y@ref
+                    var s = S9.init(r: y@ref, q: o@uniq)
+                    let p = s@uniq
+                    p@follow.q = p@follow.r@uniq
+                    let t = p@follow.r@follow@ref
+                    inspect(t)
+                func b6()
+                    var y = 0
+                    var o = y@ref
+                    var s = S9.init(r: y@ref, q: o@uniq)
+                    let p = s@uniq
+                    p@follow.q = p@follow.r@uniq
+                    let t = p@follow.r@follow@ref
+                    inspect(t)
+                    inspect(p@follow.q)
+                func b7(w: W5{o})
+                    var v = w@move
+                    v.q = v.p@follow.r@uniq
+                    let t = v.p@follow.r@follow@ref
+                    inspect(t)
+                func b8<T>(x: T, y: T)
+                    var o = x@ref
+                    var w = WT<T>.init(k: x@ref, q: o@uniq)
+                    w.q = w.k@uniq
+                    let c = C<T>.init(r: w.k@follow@ref, v: y@move)
+                    let t = w.k@follow@ref
+                    inspect(c)
+                    inspect(t)
                 func o41o()
                     var z = 0
                     var s = S.init(r: z@ref)
