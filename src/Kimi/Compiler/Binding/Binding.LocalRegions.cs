@@ -5477,7 +5477,8 @@ public sealed partial class Binding
     // region that value names is, at any depth, so that its value reads theirs through (PublishRegionValue) and names no region with a value.
     // A region named is of another variable of the set, or of one closed already, a candidate's waiting atoms being bounds the visit
     // followed, or a fellow off the member's cycle in the case its value was read at (CaseValue). Two fellows whose values name each other,
-    // each read in a case where the other's bound is absent, have no one value: the located limit (RegionLimit). With no value the member
+    // each read in a case where the other's bound is absent, have no one value: the located limit (RegionLimit). A `var`
+    // region named has none to wait for: a `let` member of its variable may name this one in another case (PLAN G3180). With no value the member
     // is fixed with none. A local input joined with a `let` slot (DeclaredInput) stays inferred. Every set's values are read
     // before any of its members is published, so this order changes none.
     private void PublishWaiting(int variable)
@@ -5496,7 +5497,8 @@ public sealed partial class Binding
                 var candidate = this.waitingEntries[e].Origin;
                 for (var k = 0; k < (candidate.Kind == OriginKind.Intersection ? candidate.Operands.Count : 1); k++)
                 {
-                    if (this.regionVariables.TryGetValue(candidate.Kind == OriginKind.Intersection ? candidate.Operands[k] : candidate, out var named) && named >= 0)
+                    var atom = candidate.Kind == OriginKind.Intersection ? candidate.Operands[k] : candidate;
+                    if (!VarRegion(atom) && this.regionVariables.TryGetValue(atom, out var named) && named >= 0)
                     {
                         this.PublishWaiting(named);
                     }
