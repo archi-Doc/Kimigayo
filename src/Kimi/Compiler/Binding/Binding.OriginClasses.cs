@@ -304,7 +304,8 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("No candidate"), 15.6.5: whether `origin`, or an operand of it, is a `let` region with a value in some other case and none
     // in the case whose borrows are `borrows`, where the lower bounds of its row that stand there are regions: they share a reading cycle with
     // it (CaseStrongest), and what its row forms from them is not published (LetEntries), so it stands there as itself and a failing
-    // relation over it is not decided (A5's located limit). A fixed bound shares no cycle: with one that gives nothing the row forms nothing.
+    // relation over it is not decided (A5's located limit). A fixed bound, a region of a body around its own among them (RegionIn), shares no cycle: with one
+    // that gives nothing the row forms nothing.
     // Temporary: goes when the reading of a region without a candidate is published per case (PLAN G834-b, ReadInCase); its rows are
     // accepted then.
     internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows)
@@ -324,7 +325,7 @@ public sealed partial class Binding
 
         foreach (var entry in region.Published)
         {
-            if (this.EntryIn(entry, borrows))
+            if (this.EntryIn(entry, region.Body, borrows))
             {
                 return false;
             }
@@ -333,12 +334,12 @@ public sealed partial class Binding
         var stands = false;
         foreach (var bound in region.Targets)
         {
-            if (this.EntryIn(bound, borrows))
+            if (this.EntryIn(bound, region.Body, borrows))
             {
-                stands = SlotRegion(bound.Origin);
+                stands = InCycle(bound.Origin);
                 for (var k = 0; k < bound.Origin.Operands.Count; k++)
                 {
-                    stands |= SlotRegion(bound.Origin.Operands[k]);
+                    stands |= InCycle(bound.Origin.Operands[k]);
                 }
 
                 if (!stands)
@@ -349,6 +350,8 @@ public sealed partial class Binding
         }
 
         return stands;
+
+        bool InCycle(BoundOrigin lower) => SlotRegion(lower) && RegionIn(lower, origin.Body);
     }
 
     // SPEC 15.6.5 (its Closure sentence and last clause; DECISIONS R7-O2 A1), 7.7.2, 8.15.2, 15.3.6 (O-466 (b); D-993's bullet: a region
