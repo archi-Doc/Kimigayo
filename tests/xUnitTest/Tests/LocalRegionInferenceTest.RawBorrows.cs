@@ -131,19 +131,21 @@ public partial class LocalRegionInferenceTest
     public void AComparisonReadsTheBodysRelationsAlongTheirWay(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G2199 U3]", program, records);
 
-    // SPEC 15.6.4 ("the callable's instantiated signature: its public contract"), 15.6 Holders (PLAN G2477): what the body states of ra is no
-    // relation of a contract, also where the callee is the calling body itself: f's signature relates T to V nowhere, so r reaches storage that
-    // the body does not own and m stays lent (RetentionTest.ALocalsStoredOriginsTieNoRecursiveResult). The twin stores the parameter c.
+    // SPEC 15.6.4 ("the signature and the Type arguments of the call alone say where Loans go"; PLAN G2477): what the body states of ra is no
+    // relation of a contract, also where the callee is the calling body itself. m's Loan is in r's inner Origin and in the call's T alone, no
+    // fixed Origin, and r is not used after the store, so `m = 6` is valid: "nothing else passes a Loan on, neither what a Type can hold nor
+    // what a body does" (15.6; rule R, PLAN G3008). That f reads r from storage it does not own is the duty of its `unsafe` (5.2.1). The
+    // twin stores the parameter c.
     [Theory]
-    [InlineData("rec-let-i", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
-    [InlineData("rec-let-v", "c", "")]
-    public void WhatABodyStatesOfARawBorrowsRegionTiesNoRecursiveResult(string form, string stored, string records)
+    [InlineData("rec-let-local-v", "m@ref")]
+    [InlineData("rec-let-v", "c")]
+    public void WhatABodyStatesOfARawBorrowsRegionTiesNoRecursiveResult(string form, string stored)
     {
         var program = "func f<T, V>(n: i32, b: V, c: ref/i32, p: raw/i32, q: raw/u8) -> T\n    if n == 0\n        unsafe => return (*(q@raw/T))@move\n    var l: i32 = 3\n    var m: i32 = 5\n    unsafe\n" +
             "        let ra = (*p)@ref\n        let rb = (*p)@uniq\n        let lb = l@ref\n        let u: ref/i32 during ra = lb\n" +
             "        let r: uniq/(ref/i32 during ra) during rb = f<uniq/(ref/i32 during ra) during rb, ref/i32 during lb>(0, lb, c, p, q)\n" +
             $"        r@follow = {stored}\n        m = 6\n        return (*(q@raw/T))@move\n{MainDeclaration}";
-        CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, records);
+        CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, string.Empty);
     }
 
     // SPEC 15.3.6, 15.6.5 (the owner's O-1010 (A)): the region of `(*p)@uniq` is a finite Origin whose bound excludes only `static`, so it is an end

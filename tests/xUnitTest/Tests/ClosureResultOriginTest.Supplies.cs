@@ -106,7 +106,8 @@ public partial class ClosureResultOriginTest
     // it assumes of an input's Type, so b is a source of t.s, unlike where a Type or a local's clause only states the relation (the rows stated-inner and
     // stated-clause; BindingObligation.Stated), also where the argument's own Type proves the premise, so that the call forms no row of it (proven;
     // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; SupplyCallable,
-    // FormComparisonRows), also by the condition of a conformance or a Type, and a Function value that another body converted has none (handed-on; SupplyHanded), "whether or not
+    // FormComparisonRows), also by the condition of a conformance or a Type, or by what the evidence for such a condition rests on (type-clause, contract-clause, and
+    // written-argument, where no declaration states it; PLAN G3151), and a Function value that another body converted has none (handed-on; SupplyHanded), "whether or not
     // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*); nor does a second place
     // of the same Origin, whose equality the regions take (two-places; PLAN G3122). Taken as only stated, or not at all, b came out
     // during o alone, and safe code read a freed value (O0 and O2; PLAN G3045, G3093).
@@ -127,6 +128,9 @@ public partial class ClosureResultOriginTest
     [InlineData("handed-to-a-conformance", "let h5 = Hg.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
     [InlineData("handed-to-a-nested-conformance", "let h5 = Hn.init(Hg.init(take, z@ref, y@ref, g@ref), z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
     [InlineData("handed-to-a-type", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    [InlineData("type-clause", "let h5 = Hu.init(Hg.init(take, z@ref, y@ref, g@ref), z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    [InlineData("contract-clause", "let h4 = Hg.init(take, z@ref, y@ref, g@ref)\n            let h5 = Hw.init(Hv.init(Hg.init(take, z@ref, y@ref, g@ref), z@ref, y@ref, g@ref), h4@ref, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    [InlineData("written-argument", "let h5 = Hq.init(Hk.init(z@ref, y@ref, g@ref), z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
     [InlineData("handed-struct", "let h5 = keep\n            _ = has(h5@ref, z, g@ref, Ho.init(y@uniq))")]
     [InlineData("handed-pointer", "let h5 = kept\n            let e5 = Ce.init(y@raw)\n            _ = has(h5@ref, z, g@ref, e5@ref)")]
     [InlineData("handed-result", "let h5 = give\n            y = app1(h5@ref, z, g@ref, y)")]
@@ -142,6 +146,24 @@ public partial class ClosureResultOriginTest
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", CalleeProgram(string.Empty, call), "UnprovenOriginRelation_Kd: return f@move()");
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    origin b outlives o\n", call), string.Empty);
+    }
+
+    // The same by the clause of a Container that encloses the Type, also where no other path of the program names a Callable (Binding.publishesConditions).
+    [Fact]
+    public void WhatAContainersClauseMayCallIsSupplied()
+    {
+        const string Call = "let h5 = Ou.init(take, z@ref, y@ref, g@ref).mk()\n            run(h5@ref, z, y@uniq, g)";
+        CompilationTestHelper.AssertRecordsAtLines("i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
+        CompilationTestHelper.AssertRecordsAtLines("v", Program("    origin b outlives o\n"), string.Empty);
+
+        static string Program(string premise)
+        {
+            var program = CalleeProgram(premise, Call);
+            var others = program.IndexOf("struct Hg<", StringComparison.Ordinal);
+            return program[..others] + "struct Ou<F, A, Q, W>\n    F is Callable<(A, uniq/Q, W) -> ()>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n" +
+                "    public func mk(self: Self) -> Ou<F, A, Q, W>.In => Ou<F, A, Q, W>.In.init(self.f@move)\n    public struct In\n        Self is Go<A, Q, W>\n        public let f: F\n        public init(f: F) => self.f = f@move\n" +
+                "        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" + program[program.IndexOf("func run<", StringComparison.Ordinal)..];
+        }
     }
 
     // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t.s, whether it is called,
@@ -311,6 +333,12 @@ public partial class ClosureResultOriginTest
             "struct Hg<F, A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n    Self is Go<A, Q, W> when F is Callable<(A, uniq/Q, W) -> ()>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" +
             "struct Hn<T, A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    Self is Go<A, Q, W> when T is Go<A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
             "struct Ht<F, A, Q, W>\n    F is Callable<(A, uniq/Q, W) -> ()>\n    Self is Go<A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" +
+            "struct Hu<T, A, Q, W>\n    T is Go<A, Q, W>\n    Self is Go<A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
+            "contract Gd<T, A, Q, W>\n    T is Go<A, Q, W>\n    func by(self: ref/Self, x: A, s: uniq/Q, w: W)\n" +
+            "struct Hv<T, A, Q, W>\n    T is Go<A, Q, W>\n    Self is Gd<T, A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    public func by(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
+            "struct Hw<U, T, A, Q, W>\n    T is Go<A, Q, W>\n    public let u: U\n    public init(u: U, t: ref/T, x: ref/A, q: ref/Q, w: ref/W) => self.u = u@move\n    Self is Go<A, Q, W> when U is Gd<T, A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.u.by(x@move, s, w@move)\n" +
+            "struct Hk<A, Q, W>\n    Self is Gd<Hg<(A, uniq/Q, W) -> (), A, Q, W>, A, Q, W>\n    public init(x: ref/A, q: ref/Q, w: ref/W) => ()\n    public func by(self: ref/Self, x: A, s: uniq/Q, w: W) => ()\n" +
+            "struct Hq<U, A, Q, W>\n    public let u: U\n    public init(u: U, x: ref/A, q: ref/Q, w: ref/W) => self.u = u@move\n    Self is Go<A, Q, W> when U is Gd<Hg<(A, uniq/Q, W) -> (), A, Q, W>, A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.u.by(x@move, s, w@move)\n" +
             "func run<T, A, Q, W>(t: ref/T, x: A, s: uniq/Q, w: W)\n    T is Go<A, Q, W>\n    t.go(x@move, s, w@move)\n" +
             "struct Ho {r, q}\n    public let h: uniq/(ref/i32 during q) during r\n    public init(h: uniq/(ref/i32 during q) during r) => self.h = h\n" +
             "func keep(x: ref/i32 during p, w: ref/Option<ref/(ref/i32 during p) during l.q>, s: Ho{l}) -> bool\n    s.h@follow = x\n    return true\n" +

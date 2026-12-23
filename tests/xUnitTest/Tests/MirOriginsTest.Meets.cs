@@ -327,7 +327,8 @@ public sealed partial class MirOriginsTest
             report.Clear();
             foreach (var body in bodies)
             {
-                origins.Judge(body, MirCases.Count(body), report);
+                origins.Judge(body, MirCases.Count(body));
+                origins.Record(report);
             }
         }
 

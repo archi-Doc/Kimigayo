@@ -60,14 +60,16 @@ public sealed partial class Binding
                 (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0 && this.LeavesOut(origin, borrows);
 
     // SPEC 8.15.2: each entry of `entries` from `first` on, from the case whose borrows are `borrows` on, loses the cases where `giving` stands, and
-    // becomes one entry for each part that is left: without one of the binders that `giving` needs, or with one that it excludes (Absent).
+    // becomes one entry for each part that is left: without one of the numbers that `giving` needs, or with one that it excludes (Absent). One that meets
+    // `giving` in no case stays whole. With every number in `borrows` (EveryCase) the bounds of every case stand together.
     private static void LeaveCases(List<RegionEntry> entries, int first, RegionEntry giving, BorrowPattern borrows)
     {
         var count = entries.Count;
         for (var i = first; i < count; i++)
         {
             var part = entries[i];
-            if (!((giving.Condition | part.Condition | borrows) & (giving.Absent | part.Absent)).IsNone)
+            var both = giving.Condition | part.Condition | borrows;
+            if (!(both & (giving.Absent | part.Absent)).IsNone || (borrows.IsCase && !both.IsCase))
             {
                 entries.Add(part);
                 continue;
@@ -79,7 +81,7 @@ public sealed partial class Binding
                 part = part with { Condition = part.Condition | needed.Lowest };
             }
 
-            for (var excluded = giving.Absent.Less(part.Absent); !excluded.IsNone; excluded = excluded.Less(excluded.Lowest))
+            for (var excluded = (part.Condition | borrows).Beside(giving.Absent.Less(part.Absent)); !excluded.IsNone; excluded = excluded.Less(excluded.Lowest))
             {
                 entries.Add(part with { Condition = part.Condition | excluded.Lowest });
                 part = part with { Absent = part.Absent | excluded.Lowest };
@@ -270,6 +272,12 @@ public sealed partial class Binding
         for (var i = start; i < end; i++)
         {
             var at = borrows | bounds[i].Condition;
+            if (borrows.IsCase && !at.IsCase)
+            {
+                work.Add(bounds[i].Origin); // It stands in no case from there on, so it gives nothing.
+                continue;
+            }
+
             var read = this.ReadTarget(bounds[i].Origin, this.BodyFunction(body), at);
             var given = bounds[i].Recorded ? null : this.Giving(read, body, at);
             given = bounds[i].Lower && !bounds[i].Recorded ? read : given;
@@ -535,7 +543,7 @@ public sealed partial class Binding
         {
             if (rows.GetValueOrDefault(premise.Shorter) is { } shorter)
             {
-                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, premise.Condition));
+                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, premise.Cases.Condition) { Absent = premise.Cases.FixedBinders });
             }
         }
 
@@ -945,6 +953,7 @@ public sealed partial class Binding
     private void LeastCases<T>(BoundOrigin region, BorrowPattern from, T has, List<BorrowPattern> into)
         where T : struct, ICaseAnswer
     {
+        Debug.Assert(from.Less(this.PairMask(region)).IsNone, "A region's candidate is asked by the numbers of the pair binders in its scope (InternalInvariant; SPEC 8.15.2).");
         var (start, every, step, within) = (into.Count, default(BorrowPattern?), BorrowPattern.None, BorrowPattern.None);
         this.casesOpen++;
         do
@@ -955,7 +964,7 @@ public sealed partial class Binding
             }
 
             // A case that meets one binder more starts the cases again, each answer kept.
-            var met = this.reachExists.Binders.Less(from);
+            var met = from.Beside(this.reachExists.Binders);
             met = met.IsNone ? met : met & (every ??= this.VaryingBinders(Definition(region.Binder!)) ?? BorrowPattern.None);
             (step, within) = ((met == within ? step : BorrowPattern.None).Next(met), met);
         }
@@ -978,12 +987,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6: whether `region`, where it has an own bound, has a candidate by its ordinary ones in the case with every borrow: in a larger case the
+    // SPEC 15.3.6: whether `region`, where it has an own bound, has a candidate by its ordinary ones in the last case (BorrowPattern.Before), where each binder is a borrow if it can be: in a larger case the
     // exclusion may leave the bound out that gave the candidate, and the own bound would then stand alone. One that has none there takes no own bound, and
     // has none, in any case: a valid program lost at worst. It asks the top case alone: where the candidate ends in one case and another bound brings it back
     // in a larger one, the own bound still stands alone in the first (an invalid program accepted; the value per case, RS-7f c1b-2).
     private bool CandidateLasts(BoundOrigin region)
-        => !this.Region(region)!.Parents.Exists(static x => x.Own) || this.HasCandidateBy(region, false, this.PairMask(region));
+        => !this.Region(region)!.Parents.Exists(static x => x.Own) || this.HasCandidateBy(region, false, BorrowPattern.None.Before(this.PairMask(region)));
 
     // SPEC 15.3.6 ("A variable has a candidate in a Semantics case where its row gives one from bounds that lead, each variable met followed by the bounds of
     // its own row in turn, to a fixed or finite Origin or to `static`; this does not depend on the variable that it bounds"): whether the ordinary bounds of

@@ -101,6 +101,15 @@ public class AssociatedFormationTest
     public void AHeadersFormationAsksWhatItsTypeStores(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
+    // SPEC 15.2.3, 9.7.1 (PLAN G2646): the arguments that a Contract's reference inherits are arguments of its premise, in its own reference
+    // (`G<T>.L` by its name in G<T>) as in another's: OwnedOrigins(X) outlives o, so OwnedOrigins(T) does; a reference at another Type says nothing of it.
+    [Theory]
+    [InlineData("X is L", "")]
+    [InlineData("X is G<T>.L", "")]
+    [InlineData("X is G<i32>.L", "UnprovenOriginRelation_Kd: let v: Option<ref/T during o> = .None")]
+    public void AnOwnReferencesInheritedArgumentsAreItsPremises(string premise, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(premise, "struct G<T>\n    public contract L\n        associate View(a) is ref/T during a\n    public func lent<X>(t: ref/X during o) -> i32\n        " + premise + "\n        let v: Option<ref/T during o> = .None\n        return 0\npublic func main() => ()\n", records);
+
     [Theory]
     [InlineData("origin a outlives b", true)]
     [InlineData("", false)]

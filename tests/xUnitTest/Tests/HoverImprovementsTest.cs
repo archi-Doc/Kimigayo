@@ -396,7 +396,7 @@ public sealed class HoverImprovementsTest
         Assert.False(new HoverAgreement().Equal(new(default, info), new(default, changed)));
     }
 
-    // SPEC 15.4.3 rule 3, 15.4.4 (R7-O2 O2-F, design §10.7's C1): a Closure header's result default judged under Finality is `static`;
+    // SPEC 15.4.3 rule 4, 15.4.4 (R7-O2 O2-F, design §10.7's C1): a Closure header's result default judged under Finality is `static`;
     // Hover prints the complete Type, so a local holding the literal (h3v over a `let` r, f4v over a `var` r) names `static` in its
     // signature's result, never the slot's provisional atom; a local bound from its call (f7v's b) names its own region.
     [Theory]

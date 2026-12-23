@@ -454,8 +454,10 @@ public sealed partial class Binding
     // of an enclosing body is an atom, EnclosingAtom, never walked; a `let` one with a published row adds its own row, Visit). A row read at
     // this key (binderRows) is returned; otherwise one walk from
     // `origin` (Tarjan's strongly connected sets, iterative) runs RowBinders once per region it visits, reads a region with a row at this
-    // key instead of walking it, and gives each completed set's members their own bits | the set's and its successors' rows & their pair
+    // key instead of walking it, and gives each completed set's members the set's own bits and its successors' rows & their pair
     // binders, written only where the table holds at the key the fill began at, so a set is written whole and no read sees a partial one.
+    // A binder that one number of it names is there with both (BorrowPattern.Whole): from the case where it is `raw` up it is no borrow, so a
+    // bound of its borrow case stands in some case above `owner` and in none above `raw`, and At over the two up-sets may differ (SPEC 8.15.2).
     // Invariant, checked in every build where a successor is admitted: it has the walk's body and pair binders, so a row is a function of
     // its region alone (a nested body's region is never reached from an outer start: BU-28, SPEC 15.3.4); were it to fail, the walk would
     // stop there and read that region's own row (ruling 19.3 (b)). A RowBinders step may reach a request and so another fill: each fill's
@@ -507,10 +509,10 @@ public sealed partial class Binding
                         all |= nodes[open[i]].Own | nodes[open[i]].Rest;
                     }
                     while (open[i] != v);
+                    var bits = all.IsNone ? all : all.Whole & Mask();
                     for (var j = i; j < open.Count; j++)
                     {
                         var m = nodes[open[j]];
-                        var bits = all.Less(m.Own).IsNone ? m.Own : m.Own | (all & Mask());
                         nodes[open[j]] = m with { Rest = bits, Open = false };
                         if (holds && this.TableHolds() && this.tableAt == at)
                         {
@@ -573,11 +575,11 @@ public sealed partial class Binding
         BorrowPattern Mask() => mask ??= this.PairMask(origin);
     }
 
-    // The one answer to which pair binders a reading of `origin` can depend on, total over the keys of the region rows: its binder's (EveryBorrow), a
+    // The one answer to which numbers of pair binders a reading of `origin` can depend on, total over the keys of the region rows: its binder's (ScopeNumbers), a
     // meet's, which has no binder, its operands', and none for any other Origin without one.
     private BorrowPattern PairMask(BoundOrigin origin)
     {
-        var mask = origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None;
+        var mask = origin.Binder is { } binder ? this.ScopeNumbers(binder) : BorrowPattern.None;
         for (var i = 0; i < origin.Operands.Count; i++)
         {
             mask |= this.PairMask(origin.Operands[i]);
@@ -710,6 +712,7 @@ public sealed partial class Binding
         {
             var binders = binding.RegionBinders(region);
             Debug.Assert(binding.Unseen((region, binders), static (b, s) => b.BindersCover(s.region, s.binders)), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
+            Debug.Assert(binders.Less(binding.PairMask(region)).IsNone, "A region's value depends on the numbers of the pair binders in its scope alone (InternalInvariant; SPEC 8.15.2).");
             return binders;
         }
 

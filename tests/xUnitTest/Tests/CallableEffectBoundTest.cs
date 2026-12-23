@@ -343,6 +343,14 @@ public class CallableEffectBoundTest
         Assert.Equal(records, string.Join(" | ", actual.DefaultIfEmpty("clean")));
     }
 
+    // SPEC 8.11.4, 8.6.4 (PLAN G2607): the reference is applied once, in the call's substitution: under `X is G<B>.K<T>`, U is the caller's T,
+    // which K's T, a B, does not make a B. The records are those of a Contract that no Type encloses.
+    [Theory]
+    [InlineData("T", "clean")]
+    [InlineData("B", "1*UnprovenConstraint_Kd 1*UnsatisfiedEffectBound_Kd")]
+    public void ARequirementsCallableClauseTakesItsReferenceOnce(string input, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct B\nstruct G<T>\n    public contract K<U>\n        func r<F>(self: ref/Self, f: ref/F, x: ref/T) -> i32\n            F is Callable<ref, (U) -> i32>\n                effect confined\n    public func go<X, F>(k: ref/X, f: ref/F, b: ref/B) -> i32\n        X is G<B>.K<T>\n        F is Callable<ref, (" + input + ") -> i32>\n            effect confined\n        return k.r(f, b)\n"));
+
     [Theory]
     [InlineData("contract C<F>\n    F is Callable<() -> i32>\n        effect confined\n")]
     [InlineData("contract C\n    associate F is Callable<() -> i32>\n        effect confined\n")]

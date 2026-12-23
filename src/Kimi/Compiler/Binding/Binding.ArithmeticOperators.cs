@@ -21,7 +21,7 @@ public sealed partial class Binding
     }
 
     private bool HasArithmeticPremise(BoundType type, KimiDeclarationId id, BindingScope scope)
-        => this.Library.GetSymbol(id) is { } contract && this.PremiseRefines(type, contract, scope);
+        => this.Library.GetSymbol(id) is { } contract && this.PremiseRefinesDeclaration(type, contract.Declaration, scope);
 
     private bool ArithmeticNumericDomain(BoundType type, KotoKind operation, BindingScope scope, QuerySite site)
     {
@@ -292,15 +292,15 @@ public sealed partial class Binding
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
 
-        // SPEC 8.6, 8.4.3: the provider's declared conformances, each identity at the provider (ConformanceInstance); a refined Contract's
+        // SPEC 8.6, 8.4.3: the provider's declared conformances, each identity at the provider (ReferenceAt); a refined Contract's
         // ancestor is an identity of its own (registered with its refinement), so it is read here as every other.
         if (self.Symbol is { } owner && this.ConformancesOf(owner) is { } identities)
         {
             for (var i = 0; i < identities.Count; i++)
             {
-                if (identities[i].Contract.Type is { } reference && this.ConformanceInstance(reference, self) is { } bound)
+                if (this.ReferenceAt(identities[i].Contract, self, self) is { } bound)
                 {
-                    Candidate(this.BoundContractReference(bound), identities[i].DirectClause ?? (Koto)this.impls.PathsOf(identities[i])[0].Declaration);
+                    Candidate(bound, identities[i].DirectClause ?? (Koto)this.impls.PathsOf(identities[i])[0].Declaration);
                 }
             }
         }

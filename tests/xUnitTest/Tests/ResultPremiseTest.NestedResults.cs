@@ -162,7 +162,7 @@ public partial class ResultPremiseTest
     // per-call end is the nested signature's declaration row, judged by Binding where it is written, not a row of the evaluating body (A5's
     // located Unsupported_Kd before, valid or not). A Closure's and a local Function Type's result during the input's per-call Origin
     // (u1, u2), over a body local's Origin (u1loc), by the enclosing clause's chain (u4), the result's meet of two inputs (umeet, SPEC
-    // 15.4.3 rule 1 and 15.3.6), a result over a body local's region (usl: no bound of the region), a Closure in a Closure body chaining
+    // 15.4.3 rule 2 and 15.3.6), a result over a body local's region (usl: no bound of the region), a Closure in a Closure body chaining
     // both inputs (uin_chain), its own input (uin_okin) or neither (uin_bad), and a Function value input (ufn): each valid one accepted.
     [InlineData("u1", "func k(q: ref/i32) -> i32\n    let h = func [q] (p: ref/(ref/i32 during q)) -> Option<ref/(ref/i32 during q)> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n", "")]
     [InlineData("u1_n", "func k(q: ref/i32) -> i32\n    let n = 1\n    let h = func [q] (p: ref/i32) -> Option<ref/(ref/i32 during q)> => Option.None\n    let o = h(n@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during q)")]
@@ -197,39 +197,42 @@ public partial class ResultPremiseTest
     // nested input counts as one outside every nested signature, in an expression too, so no input proves its condition, a clause's, a layer's,
     // its evidence's or a family application's (input_n, input_other_n, evidence_input_n, premise_*_n); in a nested result an input does
     // (premise_result), and a declared Type's own condition in an input is the signature's premise (input_whole).
+    // What Zc's `associate` needs stands at the projection, as Zo's (evidence_n), and what Zn's Field needs at the subject (drop_n): SPEC
+    // 8.6.1 "These conditions belong to the conformance and do not become well-formedness conditions of the conforming Type" (the owner's
+    // O-820 (B'), PLAN G2242); G2995 wrote the rows when a specification still counted as its Type's formation.
     [Theory]
     [InlineData("let", "let z: Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X> = .None\n        origin k.b == q\n", "")]
-    [InlineData("let_n", "let z: Option<(Zc<ref/i32 during s>{k}).(Kk).X> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}); UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
+    [InlineData("let_n", "let z: Option<(Zc<ref/i32 during s>{k}).(Kk).X> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
     [InlineData("var", "var z: Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X> = .None\n        origin k.b == q\n", "")]
-    [InlineData("var_n", "var z: Option<(Zc<ref/i32 during s>{k}).(Kk).X> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}); UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
+    [InlineData("var_n", "var z: Option<(Zc<ref/i32 during s>{k}).(Kk).X> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
     [InlineData("late", "var z: Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X>\n        origin k.b == q\n", "")]
-    [InlineData("late_n", "var z: Option<(Zc<ref/i32 during s>{k}).(Kk).X>\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}); UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
+    [InlineData("late_n", "var z: Option<(Zc<ref/i32 during s>{k}).(Kk).X>\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
     [InlineData("drop", "let z: Option<(Zn<(ref/i32) -> ref/i32>{k}).(Kk).X> = .None\n        origin k.b == q\n", "")]
     [InlineData("drop_n", "let z: Option<(Zn<ref/i32 during s>{k}).(Kk).X> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zn<ref/i32 during s>{k})")]
     [InlineData("tuple", "let z: (i32, Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X>) = (1, .None)\n        origin k.b == q\n", "")]
-    [InlineData("tuple_n", "let z: (i32, Option<(Zc<ref/i32 during s>{k}).(Kk).X>) = (1, .None)\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}); UnprovenOriginRelation_Kd (i32, Option<(Zc<ref/i32 during s>{k}).(Kk).X>)")]
+    [InlineData("tuple_n", "let z: (i32, Option<(Zc<ref/i32 during s>{k}).(Kk).X>) = (1, .None)\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X; UnprovenOriginRelation_Kd (i32, Option<(Zc<ref/i32 during s>{k}).(Kk).X>)")]
     [InlineData("result", "let z: Option<() -> Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X>> = .None\n        origin k.b == q\n", "")]
-    [InlineData("result_n", "let z: Option<() -> Option<(Zc<ref/i32 during s>{k}).(Kk).X>> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}); UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
+    [InlineData("result_n", "let z: Option<() -> Option<(Zc<ref/i32 during s>{k}).(Kk).X>> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
     [InlineData("result_late", "var z: Option<() -> Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X>>\n        origin k.b == q\n", "")]
-    [InlineData("result_late_n", "var z: Option<() -> Option<(Zc<ref/i32 during s>{k}).(Kk).X>>\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}); UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
+    [InlineData("result_late_n", "var z: Option<() -> Option<(Zc<ref/i32 during s>{k}).(Kk).X>>\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<ref/i32 during s>{k}).(Kk).X>")]
     [InlineData("result_whole", "let z: Option<() -> Option<Zn<(ref/i32) -> ref/i32>{k}>> = .None\n        origin k.b == q\n", "")]
     [InlineData("result_whole_n", "let z: Option<() -> Option<Zn<ref/i32 during s>{k}>> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd Option<Zn<ref/i32 during s>{k}>")]
     [InlineData("result_result", "let z: Option<() -> () -> Option<Zn<(ref/i32) -> ref/i32>{k}>> = .None\n        origin k.b == q\n", "")]
     [InlineData("result_result_n", "let z: Option<() -> () -> Option<Zn<ref/i32 during s>{k}>> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd Option<Zn<ref/i32 during s>{k}>")]
     [InlineData("input", "let z: Option<(Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n", "")]
-    [InlineData("input_n", "let z: Option<(Option<(Zc<ref/i32 during s>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k})")]
+    [InlineData("input_n", "let z: Option<(Option<(Zc<ref/i32 during s>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X")]
     [InlineData("input_input", "let z: Option<((Option<(Zc<(ref/i32) -> ref/i32>{k}).(Kk).X>) -> i32) -> i32> = .None\n        origin k.b == q\n", "")]
-    [InlineData("input_input_n", "let z: Option<((Option<(Zc<ref/i32 during s>{k}).(Kk).X>) -> i32) -> i32> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k})")]
+    [InlineData("input_input_n", "let z: Option<((Option<(Zc<ref/i32 during s>{k}).(Kk).X>) -> i32) -> i32> = .None\n        origin k.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X")]
     [InlineData("input_whole", "let z: Option<(Option<Zn<ref/i32 during s>{k}>) -> i32> = .None\n        origin k.b == q\n", "")]
-    [InlineData("input_other_n", "let z: Option<(Option<Zn<ref/i32 during s>{j}>, Option<(Zc<ref/i32 during s>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n        origin j.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k})")]
+    [InlineData("input_other_n", "let z: Option<(Option<Zn<ref/i32 during s>{j}>, Option<(Zc<ref/i32 during s>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n        origin j.b == q\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s>{k}).(Kk).X")]
     [InlineData("set", "let z: Option<(Zc<W{j}>{k}).(Kk).X> = .None\n        origin k.b == q\n        origin j.w == q\n", "")]
-    [InlineData("set_n", "let z: Option<(Zc<W{j}>{k}).(Kk).X> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<W{j}>{k}); UnprovenOriginRelation_Kd Option<(Zc<W{j}>{k}).(Kk).X>")]
+    [InlineData("set_n", "let z: Option<(Zc<W{j}>{k}).(Kk).X> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<W{j}>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<W{j}>{k}).(Kk).X>")]
     [InlineData("result_set", "let z: Option<() -> Option<(Zc<W{j}>{k}).(Kk).X>> = .None\n        origin k.b == q\n        origin j.w == q\n", "")]
-    [InlineData("result_set_n", "let z: Option<() -> Option<(Zc<W{j}>{k}).(Kk).X>> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<W{j}>{k}); UnprovenOriginRelation_Kd Option<(Zc<W{j}>{k}).(Kk).X>")]
+    [InlineData("result_set_n", "let z: Option<() -> Option<(Zc<W{j}>{k}).(Kk).X>> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<W{j}>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<W{j}>{k}).(Kk).X>")]
     [InlineData("input_set", "let z: Option<(Option<(Zc<W{j}>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n        origin j.w == q\n", "")]
-    [InlineData("input_set_n", "let z: Option<(Option<(Zc<W{j}>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<W{j}>{k})")]
+    [InlineData("input_set_n", "let z: Option<(Option<(Zc<W{j}>{k}).(Kk).X>) -> i32> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<W{j}>{k}).(Kk).X")]
     [InlineData("aggregate", "let z: Option<(Zc<(ref/i32) -> W{j}>{k}).(Kk).X> = .None\n        origin k.b == q\n", "")]
-    [InlineData("aggregate_n", "let z: Option<(Zc<(ref/i32) -> W{j}>{k}).(Kk).X> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<(ref/i32) -> W{j}>{k}); UnprovenOriginRelation_Kd Option<(Zc<(ref/i32) -> W{j}>{k}).(Kk).X>")]
+    [InlineData("aggregate_n", "let z: Option<(Zc<(ref/i32) -> W{j}>{k}).(Kk).X> = .None\n        origin k.b == q\n        origin j.w == s\n", "UnprovenOriginRelation_Kd (Zc<(ref/i32) -> W{j}>{k}).(Kk).X; UnprovenOriginRelation_Kd Option<(Zc<(ref/i32) -> W{j}>{k}).(Kk).X>")]
     [InlineData("layer", "let z: Option<((ref/Option<ref/i32 during s>) -> ref/Option<ref/i32 during s>, W{k})> = .None\n        origin k.w == q\n", "")]
     [InlineData("layer_n", "let z: Option<((ref/i32) -> ref/Option<ref/i32 during s>, W{k})> = .None\n        origin k.w == q\n", "UnprovenOriginRelation_Kd ref/Option<ref/i32 during s>")]
     [InlineData("clause", "let z: Option<((ref/Option<ref/i32 during s>) -> Option<Zn<ref/i32 during s>>, W{k})> = .None\n        origin k.w == q\n", "")]

@@ -227,9 +227,9 @@ public partial class ResultPremiseTest
     }
 
     // SPEC 15.3.7: a method's premise may name its container's slot; the call relates the receiver Type's argument instead. viaSlot's
-    // result `ref/(ref/i32 during a) during q` can hold neither q's own value nor a borrow formed through q at its own layer, and the
-    // storage behind its own shared layer is lent, not filled by the call, so it keeps q's Content and `other = 4` is valid (the owner's
-    // 「SPEC 15.6.4 の読み (iii) と (β)」; DECISIONS R4-M154, design-r2 §9c).
+    // result `ref/(ref/i32 during a) during q` names q, so z carries `other`'s Loan and `other = 4` conflicts: "the signature and the
+    // Type arguments of the call alone say where Loans go" (15.6.4; rule R, PLAN G3008, which replaces the reading (iii) of DECISIONS
+    // R4-M154); what z's referent can hold is not asked.
     [Fact]
     public void AMethodPremiseUsesTheReceiverTypesSlots()
     {
@@ -241,7 +241,7 @@ public partial class ResultPremiseTest
         ScalarEmissionTest.EmitFixture("ResultPremiseMethod", source, "7\n");
         var written = MinimalEmissionTest.Analyze(source.Replace("        Console.writeLine(\"\\(z@follow@follow)\")", "        other = 4\n        Console.writeLine(\"\\(z@follow@follow)\")", StringComparison.Ordinal));
         Assert.True(written.Binding.Result.IsComplete, MinimalEmissionTest.Describe(written));
-        MirTargetSide.Check(written);
+        MirTargetSide.Check(written, (DiagnosticCode.ComparisonLoanConflict_Kd, new("other = 4")));
     }
 
     // SPEC 15.3.7, 15.6.1: a fixed caller whose arguments leave the outer Origin free is valid, since the call's Origins satisfy the
@@ -315,23 +315,11 @@ public partial class ResultPremiseTest
             Assert.Equal([("borrow", "local@ref"), ("origin", "local@ref")], error.Related!.Select(x => (x.Role, Text(source, x.Span))));
         }
 
-        // A premise over static is refuted at the call that pins it with a local borrow, as at a direct call. H3b F-b (R4's ruling: class 4,
-        // counted by code under Q13): A5 also records the ComparisonLoanConflict_Kd at `local`, whose end the returned `pair.1` still
-        // borrows (SPEC 15.6.5 rule W's letter; r4-notes h3b-round2.md).
+        // A premise over static is refuted at the call that pins it with a local borrow, as at a direct call: the one record, since that
+        // relation passes no Loan (SPEC 15.6.5) and `pair.1` carries none of `local`.
         var pinned = "func f(q: ref/i32) -> (Option<ref/(ref/i32 during q) during static>, ref/i32 during static)\n    return (.None, q)\n\n" +
             "func g() -> ref/i32 during static\n    let local: i32 = 5\n    let fr = f\n    let pair = fr(local@ref)\n    return pair.1\n" + Main;
-        var records = DiagnosticCorpus.Check(pinned).Diagnostics;
-        Assert.Equal([nameof(DiagnosticCode.ComparisonLoanConflict_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)], records.Select(static x => x.Code));
-        var loan = Assert.Single(records, static x => x.Code == nameof(DiagnosticCode.ComparisonLoanConflict_Kd));
-        Assert.Equal("let local: i32 = 5", Text(pinned, loan.Span));
-        // Its `loan` is A6's `Use`, the next use of g's result in transit: the delivery to the caller, which U-T1 sites at g's declaration
-        // (DECISIONS R5-M50's amendment; R4's verdict on U-T2's witness, 2026-11-04; T-28 pinned `return pair.1` before U-T1). The
-        // whole-declaration span is PLAN G311's open issue; this row moves when G311 narrows it.
-        var declaration = pinned[pinned.IndexOf("g() ->", StringComparison.Ordinal)..(pinned.LastIndexOf("return pair.1", StringComparison.Ordinal) + "return pair.1".Length)];
-        Assert.Equal(
-            [("borrow", "local@ref", "borrow that created the loan"), ("loan", declaration, "later use of the value retaining the conflicting loan")],
-            loan.Related!.Select(x => (x.Role, Text(pinned, x.Span), x.Label)));
-        var call = Assert.Single(records, static x => x.Code == nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd));
+        var call = Assert.Single(DiagnosticCorpus.Check(pinned).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "fr(local@ref)"), (call.Code, Text(pinned, call.Span)));
         Assert.Equal("requires the borrow local@ref outlives static, which is false", call.Label);
         Assert.Equal("wellFormed", call.Reason![3].Value);
@@ -644,23 +632,21 @@ public partial class ResultPremiseTest
         Assert.Equal(["outlives", "local@ref", "x", "fit", "ref/i32 during x"], error.Reason!.Select(static x => x.Value));
         Assert.Equal([("borrow", borrow), ("origin", borrow)], error.Related!.Select(static x => (x.Role, x.Span!.Value.Start)));
 
-        // R7-O1 H: no twin at the return statement (H5's, R4-M108): A5's record at the value is the one. The Tuple `t` keeps `local`'s
-        // Loan past its end: A5's ComparisonLoanConflict_Kd at its declaration (F-H1-1's aggregate class, SPEC 15.6.5 rule W).
+        // R7-O1 H: no twin at the return statement (H5's, R4-M108): A5's record at the value is the one. No conflict at `local`'s end
+        // stands beside it: the failed relation passes no Loan, and `t` is not used after the return (SPEC 15.6.5, 15.6).
         Assert.DoesNotContain(errors, x => x.Span!.Value.Start == statement);
-        var conflict = Assert.Single(errors, static x => x.Code == nameof(DiagnosticCode.ComparisonLoanConflict_Kd));
-        Assert.Equal("let local: i32 = 3", Text(source, conflict.Span));
 
         // SPEC 15.6.1: every failed chain is reported, so an Unknown `b` that no premise proves is its own record at that value (U3-B).
         if (body.Contains("origin b", StringComparison.Ordinal))
         {
-            Assert.Equal([conflict, error], errors);
+            Assert.Equal([error], errors);
         }
         else
         {
             Assert.Equal(
                 [(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), error.Span, "requires b outlives x, which is not proven")],
-                errors.Where(static x => x.Code is not (nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) or nameof(DiagnosticCode.ComparisonLoanConflict_Kd))).Select(static x => (x.Code, x.Span, x.Label)));
-            Assert.Equal(3, errors.Length);
+                errors.Where(static x => x.Code != nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)).Select(static x => (x.Code, x.Span, x.Label)));
+            Assert.Equal(2, errors.Length);
         }
 
         var valid = source.Replace("local@ref", "x", StringComparison.Ordinal);
@@ -789,8 +775,8 @@ public partial class ResultPremiseTest
     [InlineData(HeldLeak + LeakUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x, arr@uniq)|requires the borrow local@ref outlives x, which is false")] // leak_use: and leak_use_ctl's
     [InlineData(StoredLeak + StoredLeakUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x, arr@uniq)|requires the borrow local@ref outlives x, which is false")] // leak_use_ctl
     [InlineData(HeldPair)] // ret_mk: the premise decides the return
-    [InlineData(HeldPair + PairUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use: and ret_use_ctl's
-    [InlineData(StoredPair + PairUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use_ctl
+    [InlineData(HeldPair + PairUse, nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use: and ret_use_ctl's
+    [InlineData(StoredPair + PairUse, nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use_ctl
     [InlineData("func mk(v: ref/i32 during b, q: ref/i32) -> (Option<ref/((ref/i32 during b) -> i32) during q>, ref/i32 during q) => (.None, v)\n\nfunc k(o: ref/i32, e: ref/i32, g: ref/i32) -> i32\n    origin g outlives o\n    origin g outlives e\n    let f: (ref/i32 during o, ref/i32 during e) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e) = mk\n    return 0\n\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd) + "|mk|the result requires (o and e and g) outlives e, which is not proven")] // rp_conv: the conversion's record
     [InlineData("contract M\n    func mk(self: ref/Self, v: ref/i32 during b, q: ref/i32 during e, y: ref/i32 during g) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e)\n        origin g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref/i32 during c, q: ref/i32 during d, y: ref/i32) -> (Option<ref/((ref/i32 during c) -> i32) during d>, ref/i32 during d) => (.None, v)\n\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|Self is M|")] // rp_con: the conformance's record
     public void AHeldFunctionTypeInADefinitionsResultIsAPremiseEachUseProves(string program, params string[] records)
@@ -925,11 +911,11 @@ public partial class ResultPremiseTest
     }
 
     // R7-O1 H: A5's one record at `pair.1`, showing the Borrow that supplied its end (it was Binding's fit record there beside A5's twin
-    // at the return statement, H5, H3b T50, R4-M108), and the Loan conflict at `local`'s end that the Tuple `pair` keeps (F-H1-1's
-    // aggregate class, SPEC 15.6.5 rule W).
+    // at the return statement, H5, H3b T50, R4-M108). The failed relation passes no Loan, so nothing conflicts at `local`'s end (SPEC
+    // 15.6.5; rule R, PLAN G3008).
     private static void AssertOneRecordAtTheValue(string escape)
         => Assert.Equal(
-            [(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "let local: i32 = 99", null), (nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "pair.1", "requires the borrow local@ref outlives x, which is false")],
+            [(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "pair.1", "requires the borrow local@ref outlives x, which is false")],
             DiagnosticCorpus.Check(escape).Diagnostics.Select(x => (x.Code, Text(escape, x.Span), x.Label)));
 
     private static string Reference(string clause)

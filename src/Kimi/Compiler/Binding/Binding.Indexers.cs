@@ -92,7 +92,7 @@ public sealed partial class Binding
         BoundType? key = null;
         if (core.Symbol is { Declaration: StructKoto or EnumKoto })
         {
-            conformance = this.SelectConformance(core, indexable, scope, source, out var candidates);
+            conformance = this.OnlyConformanceTo(core, indexable.Declaration, out var candidates);
             if (conformance is null)
             {
                 if (candidates == 0)
@@ -106,7 +106,7 @@ public sealed partial class Binding
                 QuerySite site = source.Right;
                 var reference = this.KeyReference(indexable, source.Right, scope);
                 var byKey = 0;
-                conformance = reference is null ? null : this.SelectConformance(core, indexable, reference, scope, site, out byKey);
+                conformance = reference is null ? null : this.SelectConformance(core, reference, scope, site, out byKey);
                 if (conformance is null)
                 {
                     // Several by the key are the members its record names. None, and a key without a reference, keep the fact-less
@@ -119,16 +119,16 @@ public sealed partial class Binding
 
                 if (exclusive is not null && this.KeyReference(exclusive, source.Right, scope) is { } uniqReference)
                 {
-                    uniq = this.SelectConformance(core, exclusive, uniqReference, scope, site, out var uniqMembers);
+                    uniq = this.SelectConformance(core, uniqReference, scope, site, out var uniqMembers);
                     key = uniqMembers == 0 ? uniqReference : null;
                 }
             }
             else
             {
-                uniq = exclusive is null ? null : this.SelectConformance(core, exclusive, scope, source, out _);
+                uniq = exclusive is null ? null : this.OnlyConformanceTo(core, exclusive.Declaration, out _);
             }
         }
-        else if (!core.IsAbstractType || !this.PremiseRefines(core, indexable, scope))
+        else if (!core.IsAbstractType || !this.PremiseRefinesDeclaration(core, indexable.Declaration, scope))
         {
             // SPEC 4.7.1, 8.4, 8.3.2: an abstract Type (SPEC 8.2.3: a Type parameter, a pair target, a Contract's Self or an unresolved
             // projection) indexes through its Indexable premise; the synthesized call resolves to the requirement, and the instance
@@ -139,14 +139,14 @@ public sealed partial class Binding
         var shared = this.BindIndexerCall(source, scope, core, indexable, conformance, false);
         if (conformance is not null)
         {
-            exclusive = uniq?.Contract;
+            exclusive = uniq is null ? null : this.ReferenceAt(uniq.Contract, core, core);
         }
         else if (exclusive is not null)
         {
             // SPEC 4.7.1 step 3: indexUniq is "of the same conformance", the one that the key fits among the references that the premises
             // supply. No other one lends the element that index is typed by (PLAN G3032).
             exclusive = shared is not null && this.CallOf(shared)?.Rests is (_, { Type.Components: [var selected] })
-                ? this.BoundContractReference(this.types.Rebuild(this.SelfType(exclusive), [selected], null, [])) : null;
+                ? this.BoundContractReference(this.types.Rebuild(exclusive.Type!, [selected], null, [])) : null;
         }
 
         var exclusiveAvailable = this.ConformsHere(core, exclusive, scope, source);
@@ -206,16 +206,21 @@ public sealed partial class Binding
     // key's Type below its safe value-reference layers as its argument (LayersTerminal; the key parameter is ref/Key), or null for `null`
     // or an unfitted literal (KeyType).
     private BoundType? KeyReference(BindingSymbol contract, Koto keyNode, BindingScope scope)
-        => KeyType(keyNode) is { } written ? this.types.Rebuild(this.SelfType(contract), [this.LayersTerminal(written, scope)], null, []) : null;
+        => KeyType(keyNode) is { } written ? this.types.Rebuild(contract.Type!, [this.LayersTerminal(written, scope)], null, []) : null;
 
     // SPEC 4.7.1, 8.9.1 (R7-C3 C3b-3): a typed key whose selection is ambiguous records AmbiguousBinding_Kd at the index expression with
-    // the members that selection weighed, SelectionMembers with the fold's own receiver, reference, scope and site: per member its first
+    // the members that selection weighed, by the fold's own test (SelectConformance): per member its first
     // path's clause related as "conformance" (role 8) with the instance it stands for (Instance), through the candidate scratch. An
     // ambiguous fold has two members or more, each with a path in this pass; anything else is a broken contract.
     private BoundType? RecordKeyAmbiguity(IndexKoto source, BoundType core, BindingSymbol contract, BoundType reference, BindingScope scope, QuerySite site)
     {
-        foreach (var member in new SelectionMembers(this, core, contract, reference, scope, site))
+        foreach (var member in new ConformancesTo(this, core, contract.Declaration))
         {
+            if (!this.NamesReference(member.Contract.Type!, core, reference, scope, site))
+            {
+                continue;
+            }
+
             var clause = this.impls.PathsOf(member) is [var path, ..] ? this.FactSite(path.Declaration) :
                 throw new InvalidOperationException("A selection's member has a path in this pass (InternalInvariant; R7-C3 C3b-3).");
             this.candidateFacts.Add(new(ProblemFactKind.Related, clause, 8));
@@ -271,7 +276,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            var reference = this.BoundContractReference(this.ConformanceInstance(conformance.Contract.Type!, core)!);
+            var reference = this.ReferenceAt(conformance.Contract, core, core)!;
             plan.Pin = new(member, declaringType, source.Left, Unrestricted: true, [], null) { BasePath = basePath, Rests = (core, reference) };
         }
 
@@ -310,10 +315,10 @@ public sealed partial class Binding
             this.FailMismatch(argument, argument, supplied, parameter, failure);
         }
 
-        this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null);
+        this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null, solved: null);
         if (element is not null)
         {
-            this.RequireInputPremises(call, element, default, element, null, Contribution.Signature, null);
+            this.RequireInputPremises(call, element, default, element, null, Contribution.Signature, null, solved: null);
         }
     }
 

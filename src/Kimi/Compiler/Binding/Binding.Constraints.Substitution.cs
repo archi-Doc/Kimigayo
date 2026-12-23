@@ -39,11 +39,11 @@ public sealed partial class Binding
         var subject = this.Substitute(constraint.Subject, substitution) ?? (constraint.Kind == ConstraintKind.Semantics ? substitution.Selector(constraint.Subject) : null);
         var required = constraint.RequiredType is null ? null : this.Substitute(constraint.RequiredType, substitution);
         var contract = constraint.Contract;
-        if (contract?.Type is not null)
+        if (contract?.Type is { } written)
         {
             // SPEC 10.8: a Contract argument that holds a slot no evidence binds leaves the clause unresolved, never the callee's own. The
-            // declaration's own reference (`R<A>` written in R) is substituted as any reference is (ContractReferenceType, SPEC 8.4.1).
-            var substituted = this.Substitute(this.ContractReferenceType(contract), substitution);
+            // declaration's own reference (`R<A>` written in R) is substituted as any reference is (SPEC 8.4.1).
+            var substituted = this.Substitute(written, substitution);
             subject = substituted is null && incomplete ? null : subject;
             contract = substituted is null ? contract : this.BoundContractReference(substituted);
         }

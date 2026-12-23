@@ -124,7 +124,7 @@ public sealed partial class MirBorrowsTest
 
     private const string OriginalOf = "(y: s/T, k: Option<ref/i32 during r>) -> Box => $abort(\"no\")";
 
-    // A named function's header over its own original `x: s/T` (SPEC 15.4.3 rules 1 and 3; the rows h, h_n).
+    // A named function's header over its own original `x: s/T` (SPEC 15.4.3 rules 2 and 4; the rows h, h_n).
     private const string NamedH = Main + "func h<s/T>(x: s/T) -> Box\n    s is owner or ref\n";
 
     // A view D over one Origin and use's Array n, whose element x borrows; a maker mk over x whose `let` region y.s has no candidate (the
@@ -170,8 +170,10 @@ public sealed partial class MirBorrowsTest
     // live: with and without a capture list, in a block whose Closure is dead, in a struct, in a Closure's environment. An owned Array
     // replaced under r is the use after destruction. A Consuming call "transfers its Origin and capability": a struct holding the shared
     // reference, an exclusive reference, and that one from a `let` binding. An Exclusive call whose body writes its `var` capture may
-    // exchange it for the parameter it returns, so its exclusive result over the capture's Origin keeps a read through the receiver (15.6.4,
-    // 15.8.2's Reborrow row; the Shared call's twins are valid, below: O-843 (A), PLAN G2347). A Closure
+    // exchange it for the parameter it returns, and its result keeps the capture's Loan (15.6.4), as the Shared call's does whose body
+    // returns the parameter: a signature's Origins alone say what a result keeps (the owner's O-1113 (A), PLAN G3008, superseding O-843
+    // (A)). In h, v's region is one with its candidate q (15.6.5), and each call passes Loans along that equality, so the result at q
+    // carries the Loan on `*v` that the capture carries. A Closure
     // read through another keeps all this: called in its environment, through a borrow of it, defined in its body, held in a Field of it.
     // An annotation `during r` names the region itself, and a call adds to it: stored in a `var` binding, and the argument the result may
     // hold though the body returns the capture. A result over a `var` region one of whose sources is a captured `let` local's value may
@@ -223,19 +225,16 @@ public sealed partial class MirBorrowsTest
     [InlineData("func id(p: ref/i32) -> ref/i32 during p => p\n" + See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    let x = id(sa)\n    var r = sa\n    r = b@ref\n    let c = func [x] (q: ref/i32 during r) -> ref/i32 during r => q\n    let v = c(r)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
     [InlineData(See + "func f(q: ref/i32, k: bool)\n    var a: i32 = 1\n    let sa = a@ref\n    var r = q\n    if k => r = sa\n    let c = func [sa] (z: ref/i32 during r) -> ref/i32 during r => z\n    let v = c(q)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
     [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    r = b@ref\n    let inner = func [sa] (z: ref/i32 during r) -> ref/i32 during r => z\n    let outer = func [inner] (z: ref/i32 during r) -> ref/i32 during r => inner(z)\n    let v = outer(r)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
+    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    var v = value@move\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
+    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    let v = value\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
     public void AResultOverACapturedRegionKeepsTheReceiverAndTheCapture(string source, string context, string? subject)
         => MirTargetSide.Check(source, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At(context, subject)));
 
     // The valid twins: one call, a first result dead at the second call (also the second alone used, and a later source), a shared capture's
     // two results, also over a Move of the Closure, a Copy result, a Shared call's two Reborrows, `v` after the last use of the Closure's
     // results, a result that is the parameter with its capture unused, a Consuming call's result dead before the write; each result over a
-    // region a captured `let` local's value is a source of, dead before the write. A Shared call (7.7.3: the body touches no capture) lends no
-    // exclusive borrow of its captured exclusive reference past its `ref/Self` receiver (15.6.2), so its exclusive result over the capture's
-    // Origin keeps nothing a read through the receiver carries, over a `var` as over a `let` (15.6.4: "A result's Origin alone makes it retain
-    // neither an argument's Loan nor a Loan that a read through the argument carries"; O-843 (A), PLAN G2347; ComparisonLoanConflict_Kd before).
+    // region a captured `let` local's value is a source of, dead before the write.
     [Theory]
-    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    var v = value@move\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main)]
-    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    let v = value\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main)]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    r@follow = 1\n" + Main)]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    r@follow = 1\n    let r2 = h()\n    r2@follow = 2\n" + Main)]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    let r2 = h()\n    r2@follow = 2\n" + Main)]
@@ -723,8 +722,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("pg-call-ref", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    match Option.Some(mc())@ref\n        .Some(let t) if p@follow > 0\n            let z: ref/i32 during t.s = p\n            func g(y: ref/i32 during (t.s and w)) -> ref/i32 during w => y\n            return g(m)\n        _ => return w\n", "UnprovenOriginRelation_Kd: func g(y: ref/i32 during (t.s and w)) -> ref/i32 during w => y")]
     [InlineData("pf-clo-own", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    for t in [mc()]\n        let z: ref/i32 during t.s = p\n        let d = func [t@move] (y: ref/i32 during (t.s and w)) -> ref/i32 during w => y\n        return d(m)\n    return w\n", "UnprovenOriginRelation_Kd: let d = func [t@move] (y: ref/i32 during (t.s and w)) -> ref/i32 during w => y")]
     [InlineData("pf-call-own", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    for t in [mc()]\n        let z: ref/i32 during t.s = p\n        func g(y: ref/i32 during (t.s and w)) -> ref/i32 during w => y\n        return g(m)\n    return w\n", "UnprovenOriginRelation_Kd: func g(y: ref/i32 during (t.s and w)) -> ref/i32 during w => y")]
-    [InlineData("pm-clo-ref", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    match Option.Some(mc())@ref\n        .Some(let t)\n            let u = t\n            let z: ref/i32 during t.s = p\n            let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y\n            return d(m)\n        .None => return w\n", "ComparisonLoanConflict_Kd: match Option.Some(mc())@ref | UnprovenOriginRelation_Kd: let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y")]
-    [InlineData("pf-clo-ref", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    for t in [mc()]@ref\n        let u = t\n        let z: ref/i32 during t.s = p\n        let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y\n        return d(m)\n    return w\n", "ComparisonLoanConflict_Kd: for t in [mc()]@ref | UnprovenOriginRelation_Kd: let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y")]
+    [InlineData("pm-clo-ref", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    match Option.Some(mc())@ref\n        .Some(let t)\n            let u = t\n            let z: ref/i32 during t.s = p\n            let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y\n            return d(m)\n        .None => return w\n", "UnprovenOriginRelation_Kd: let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y")]
+    [InlineData("pf-clo-ref", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    for t in [mc()]@ref\n        let u = t\n        let z: ref/i32 during t.s = p\n        let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y\n        return d(m)\n    return w\n", "UnprovenOriginRelation_Kd: let d = func [u] (y: ref/i32 during (u.s and w)) -> ref/i32 during w => y")]
     [InlineData("pl-e01-i", HeldC + "func k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    match Option.Some(nn())\n        .Some(let t0)\n            let t = t0\n            let z: ref/i32 during t0 = p\n            let d = func [t] (y: ref/i32 during (t and w)) -> ref/i32 during w => y\n            return d(m)\n        .None => return w\n", "UnprovenOriginRelation_Kd: let d = func [t] (y: ref/i32 during (t and w)) -> ref/i32 during w => y")]
     [InlineData("pl-pat-xo", HeldC + "func f(x: ref/i32, y: ref/i32) -> ref/i32 during y\n    origin x outlives y\n    match mo()\n        .Some(let t)\n            let r = t\n            let z: ref/i32 during t = x\n            let k = func [r] () -> ref/i32 during y => r\n            return k()\n        .None => return y\n", "UnprovenOriginRelation_Kd: let k = func [r] () -> ref/i32 during y => r")]
     [InlineData("pl-pat-y", HeldC + "func f(x: ref/i32, y: ref/i32) -> ref/i32 during y\n    match mo()\n        .Some(let t)\n            let r = t\n            let z: ref/i32 during t = y\n            let k = func [r] () -> ref/i32 during y => r\n            return k()\n        .None => return y\n", "UnprovenOriginRelation_Kd: let k = func [r] () -> ref/i32 during y => r")]
@@ -833,23 +832,25 @@ public sealed partial class MirBorrowsTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.6.4, 8.15.2 (DECISIONS R7-M351; PLAN G1801 (8)): retention reads a captured region at each borrow pattern of the call's view,
-    // never at its case-free value. `var r = z1` is `o1` where s is owner and `o1 and o` where it is ref, so in the owner case h's result
-    // `during o1` may retain the receiver and carries m's Loan (rvf-par-i; with two binders, rvf-par2-i); without the write nothing
-    // conflicts (rvf-par-v).
+    // never at its case-free value. `var r = z1` is `o1` where s is owner and `o1 and o` where it is ref, but m's Loan is in the Origin of
+    // h's capture m alone (SPEC 15.6: "Of a Closure the Origins of its captures count", a named one "passes no Loan"), so h's result `during o1` has it in
+    // no case (rvf-par-w-v; with two binders, rvf-par2-w-v) and one `during m` has it (rvf-par-i); without the write nothing conflicts (rvf-par-v).
     [Theory]
-    [InlineData("rvf-par-i", "func k<s/T>(z1: ref/i32 during o1, x2: s/T during o) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    loc = 2\n    return a@follow + e\n", "ComparisonLoanConflict_Kd: loc = 2")]
-    [InlineData("rvf-par2-i", "func k<s/T, t/U>(z1: ref/i32 during o1, x2: s/T during o, x3: t/U during o2) -> i32\n    s is owner or ref\n    t is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    let c2 = func [r] (y: t/U during r) -> i32 => 0\n    let e2 = c2(x3@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    loc = 2\n    return a@follow + e + e2\n", "ComparisonLoanConflict_Kd: loc = 2")]
+    [InlineData("rvf-par-w-v", "func k<s/T>(z1: ref/i32 during o1, x2: s/T during o) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    loc = 2\n    return a@follow + e\n", "")]
+    [InlineData("rvf-par-i", "func k<s/T>(z1: ref/i32 during o1, x2: s/T during o) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during m => m\n    let a = h(z1)\n    loc = 2\n    return a@follow + e\n", "ComparisonLoanConflict_Kd: loc = 2")]
+    [InlineData("rvf-par2-w-v", "func k<s/T, t/U>(z1: ref/i32 during o1, x2: s/T during o, x3: t/U during o2) -> i32\n    s is owner or ref\n    t is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    let c2 = func [r] (y: t/U during r) -> i32 => 0\n    let e2 = c2(x3@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    loc = 2\n    return a@follow + e + e2\n", "")]
     [InlineData("rvf-par-v", "func k<s/T>(z1: ref/i32 during o1, x2: s/T during o) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    return a@follow + e\n", "")]
     public void AClosureResultRetainsItsCapturedRegionAtEachCase(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.6.5 (a region solved from its lower bounds with no candidate outlives only its fixed or finite ends), 15.3.6 (DECISIONS
     // R7-M351): where x.s reads its lower bounds and has no strongest end (s ref, v owner: q and w), it outlives only q and w there, never its
-    // upper bound `static`, so g's result `during t` retains nothing of the receiver (rvl-e3-v), while `during w`, an end of every case, does
-    // (rvl-e3-i).
+    // upper bound `static`, so g's result `during t` retains nothing of the receiver (rvl-e3-v). One `during w`, an end of every case, has what is in
+    // z's Origin, never the Loan in mm's (SPEC 15.6; rvl-e3-w-v), which one `during mm` has (rvl-e3-i).
     [Theory]
     [InlineData("rvl-e3-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref/i32 during static, q: ref/i32, m: ref/i32, w: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let k3: Option<v/(ref/i32 during x.s) during m> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref/i32 during t) -> ref/i32 during t => y\n    let a = g(t)\n    loc = 2\n    return a@follow\n", "")]
-    [InlineData("rvl-e3-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref/i32 during static, q: ref/i32, m: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let k3: Option<v/(ref/i32 during x.s) during m> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref/i32 during w) -> ref/i32 during w => y\n    let a = g(w)\n    loc = 2\n    return a@follow\n", "ComparisonLoanConflict_Kd: loc = 2")]
+    [InlineData("rvl-e3-w-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref/i32 during static, q: ref/i32, m: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let k3: Option<v/(ref/i32 during x.s) during m> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref/i32 during w) -> ref/i32 during w => y\n    let a = g(w)\n    loc = 2\n    return a@follow\n", "")]
+    [InlineData("rvl-e3-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref/i32 during static, q: ref/i32, m: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let k3: Option<v/(ref/i32 during x.s) during m> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref/i32 during w) -> ref/i32 during mm => mm\n    let a = g(w)\n    loc = 2\n    return a@follow\n", "ComparisonLoanConflict_Kd: loc = 2")]
     public void ALowerRegionWithNoStrongestEndRetainsOnlyThroughItsEnds(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
@@ -1020,7 +1021,7 @@ public sealed partial class MirBorrowsTest
     public void ACarriedVarRegionsCandidateIsReadOnceItsBodyIsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 15.4.3 rule 3, 15.6.5, 7.7.2 (R7-O2 O2-H; the owner's O-443 (a), O-487 (a)): a Closure's header reads an enclosing body's region
+    // SPEC 15.4.3 rule 4, 15.6.5, 7.7.2 (R7-O2 O2-H; the owner's O-443 (a), O-487 (a)): a Closure's header reads an enclosing body's region
     // as its value exactly when the Closure carries it, as its body does. A written list's entries name their regions before any binding
     // of the header (Binding.ClosureHeaderScope): at the commitment (ann1l, lc6v with a later `let`; hx1v through `[r@ref]`), the header
     // probe (h6v) and the call-signature evidence (hxg1v); and while a body is bound a region is carried in turn through the enclosing
@@ -1057,7 +1058,7 @@ public sealed partial class MirBorrowsTest
     public void AClosuresHeaderOverARegionItDoesNotCarryIsAFixedOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): a header result's default needs its inputs provably Owned; where that proof reads
+    // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): a header result's default needs its inputs provably Owned; where that proof reads
     // a fact complete only once the body is bound, the default is judged under Finality, the slot naming its own atom until then. An
     // omitted list's own capture of r (h3v; with an erasure of c, f6v; over a `var` r, f4v), a `var` r's candidate `static` (ann1v; a body
     // returning r, f2v; forwarded by an enclosing omitted list, h5vv) and a body-local annotation's Function Type over a `var` r (fty1v)
@@ -1172,7 +1173,7 @@ public sealed partial class MirBorrowsTest
     // `x@move` gives r no bound (q's slot exists only when s is ref), so r = `static` and c's body returning q needs `q outlives static`,
     // Unknown; accepted before (the oracle read `RegionValue(r)`, the meet of every case's bounds, as r's value in the owner case). Its V
     // twins: c returning the captured r into `during q` (t4d_wr: r is `static` or q) and r bounded by q in every case (t4d_wv: R1's merge
-    // keeps q's Condition-0 entry). Guards, rule 3 of c's header (15.4.3) unchanged here: t4d (V) and t4d_b (V, the fit's `b outlives r`
+    // keeps q's Condition-0 entry). Guards, rule 4 of c's header (15.4.3) unchanged here: t4d (V) and t4d_b (V, the fit's `b outlives r`
     // in the ref case alone) keep MissingOriginBinding_Kd at c's `Box` until R3, and t4d_i (I: r = n's Loan in the owner case) keeps it.
     // s2_na_i (V; (s2) m-ruling item 44 (a)): P's `{r}` is a declared Origin slot in every case (15.3.2); in the owner case it is
     // Phantom, which keeps its dependency (8.1.2, 15.3.5), so h's declaration fit gives `h1.r outlives x.r` in every case (15.6.1): x.r's

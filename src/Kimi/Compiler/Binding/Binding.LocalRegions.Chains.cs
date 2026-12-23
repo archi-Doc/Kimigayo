@@ -88,8 +88,8 @@ public sealed partial class Binding
         try
         {
             this.OutlivesCycles(region, body);
-            var variable = this.regionVariables[region];
-            var set = this.CaseSet(region, variable, body, borrows);
+            var (variable, k) = (this.regionVariables[region], borrows & this.PairMask(region));
+            var set = this.CaseSet(region, variable, body, k);
             var fellows = this.CaseRows(set);
             foreach (var fellow in fellows)
             {
@@ -249,7 +249,7 @@ public sealed partial class Binding
     {
         var (mask, borrows) = (this.PairMask(member), cases.Fixed);
         var k = borrows & mask;
-        var u = this.RequestBinders(member, cases.Free);
+        var u = borrows.Beside(this.RequestBinders(member, cases.Free));
         var least = this.StrongestEnd(member, body, k);
         if (least.End is null)
         {
@@ -470,8 +470,8 @@ public sealed partial class Binding
     {
         var (start, mask) = (into.Count, this.PairMask(region));
         this.StrongestEnd(region, body, borrows & mask, into);
-        var turns = this.outlivesVariables[variable].Uppers ? this.RegionBinders(region).Less(borrows) : BorrowPattern.None;
-        for (var step = BorrowPattern.None; turns.Less(step) is { IsNone: false } s && into.Count != start; step = step.Next(turns))
+        var turns = this.outlivesVariables[variable].Uppers ? borrows.Beside(this.RegionBinders(region)) : BorrowPattern.None;
+        for (var s = BorrowPattern.None.Before(turns); !s.IsNone && into.Count != start; s = s.Before(turns))
         {
             var (at, set) = ((borrows | s) & mask, this.CaseSet(region, variable, body, borrows | s));
             if (!this.CaseLowers(set, variable, body))
@@ -1178,7 +1178,7 @@ public sealed partial class Binding
         for (var i = 0; row is not null && i < row.BelowCount; i++)
         {
             var target = row.Below(i);
-            if (target.Condition.PresentIn(borrows) && this.ReadTarget(target.Origin, body, borrows) is { Kind: not OriginKind.Intersection } read &&
+            if (target.In(borrows) && this.ReadTarget(target.Origin, body, borrows) is { Kind: not OriginKind.Intersection } read &&
                 InnerNodeIn(read, asked.Body) && this.endIndex.GetValueOrDefault((read, borrows), Unvisited) is < 0 and var entry)
             {
                 low = Math.Min(low, entry == Unvisited ? this.VisitChains(read, asked, body, borrows) : ~entry);
@@ -1213,8 +1213,8 @@ public sealed partial class Binding
             for (var i = 0; row is not null && i < row.BelowCount; i++)
             {
                 var target = row.Below(i);
-                conditions |= target.Condition | this.EntryConditions(target.Origin, body);
-                if (!target.Condition.PresentIn(borrows))
+                conditions |= target.Condition | target.Absent | this.EntryConditions(target.Origin, body);
+                if (!target.In(borrows))
                 {
                     continue;
                 }

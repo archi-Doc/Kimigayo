@@ -123,7 +123,7 @@ public sealed partial class Binding
             // R4 (DECISIONS BU-104): an argument whose root has child rows is judged by them, whether or not its operation adapted it.
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
-                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, solved);
+                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
@@ -140,17 +140,18 @@ public sealed partial class Binding
 
             if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
             {
-                this.SupplyInput(pattern!, solution.Pairs, input, source, solved); // The whole input's, however its argument is judged.
+                this.SupplyInput(pattern!, solution.Pairs, input, source, selected, solved); // The whole input's, however its argument is judged.
             }
         }
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, solved);
+            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved);
         }
 
         this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solved);
-        this.FormCallClauses(call, selected, solution.Signature, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
+        var pairs = solution.Pairs;
+        this.FormCallClauses(call, selected, solution.Signature, operations, SubstitutionOf(OriginBinder(selected), solution.DeclaringType, pairs.Types, pairs.Lengths, solution.Origins, solution.Inputs) with { Self = pairs.Self }, solved);
         this.CollectFitBounds(operations, argumentCount);
     }
 
@@ -224,40 +225,32 @@ public sealed partial class Binding
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
     // as rows of the body (FormBodyRelation), which A5 judges: each substituted clause of the callee's at the first input whose parameter
     // names its longer Origin and a constructor's owner Type's clauses (FormOwnClauses).
-    // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
-    // a marked variable reads (OweOverMarks).
-    private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
+    // `operations` holds the arguments' and, last, the receiver's; `substitution`, the call's, of the callee's Origin binder (OriginBinder);
+    // `solved` is the call's solve, whose published Marked fact a clause over a marked variable reads (OweOverMarks).
+    private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, in CallSubstitution substitution, OriginInference? solved)
     {
         var argumentCount = operations.Length - 1;
-        if (this.OwedClauses(OriginBinder(selected), call) is { } declaration)
+        if (this.OwedClauses(substitution.Binder, call) is { } declaration)
         {
-            foreach (var relation in declaration.Relations)
+            for (var i = 0; i < declaration.Relations.Length; i++)
             {
                 // SPEC 15.6.1: a substituted clause is located at the first input whose parameter names its longer Origin.
+                var relation = declaration.Relations[i];
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
-                var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
-                var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
-                this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
+                foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
+                {
+                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders });
+                }
             }
         }
 
         // SPEC 15.3.3, 15.6.4 step 3 (J2, PLAN G936): a constructor proves nothing of its owner Type's clauses, which are premises
         // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises).
-        if (selected.IsConstructor && declaringType is not null)
+        if (selected.IsConstructor && substitution.Declaring is { } declaringType)
         {
             this.FormOwnClauses(declaringType, call, stated: false); // its body assumes them
         }
     }
-
-    // SPEC 15.6.4 step 3: an Origin of a callee's declared relation (an accessor's, its binder's) as a call substitutes it: the callee's
-    // own Origins and inputs, as many as the call gives, and the declaring Type's stored slots, in one pass (Binding.CallSubstitution).
-    private BoundOrigin SubstituteClauseOrigin(
-        BoundOrigin origin,
-        FunctionKoto selected,
-        ReadOnlySpan<BoundOrigin> origins,
-        ReadOnlySpan<BoundOrigin> inputs,
-        BoundType? declaringType)
-        => this.Substitute(origin, SubstitutionOf(OriginBinder(selected), declaringType, default, default, origins, inputs));
 
     // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M617 amends it): a selected call's check `row` (its ends at the call) over the
     // callee's `longer` and `shorter` (null: an end no pattern names), where its solve `solved` may have marked a variable they read:
@@ -268,12 +261,17 @@ public sealed partial class Binding
     // (SPEC 23.1.2). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
     // 15.3.6), or in an equality, whole at its image (Ends).
     // What a callee may store by such a relation rests on the equality that failed, so none is a source: the check is only stated
-    // (BindingObligation.Stated), and the input's own supply (SupplyInput) is left out (RestsOnMarked).
+    // (BindingObligation.Stated), and a supply (SupplyOnly), no check, is left out.
     private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
         {
             this.FormBodyRelation(row);
+            return;
+        }
+
+        if (row.SupplyOnly)
+        {
             return;
         }
 

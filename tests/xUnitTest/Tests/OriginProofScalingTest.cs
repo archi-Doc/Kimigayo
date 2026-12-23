@@ -24,6 +24,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private const string InferredTypes = "struct V {a}\n    Self is Copy\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) => self.p = p\n" +
         ClauseType + "func f(y: ref/i32, v: ref/V, d: D, u: V) -> ()\n    var h = v\n    var g = u\n";
 
+    // `t/OwnerCasePart` is Copy where `t` is `owner` only while `q outlives x`, and in every other case that a Copy allows whatever they are (SPEC 3.5.2).
+    private const string OwnerCasePart = "Q<P<ref/i32 during q> during x> during m";
+    private const string OwnerCaseTypes = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n" +
+        "struct P<X> {z}\n    Self is K\n    public let v: Option<X>\n    public let y: ref/i32 during z\n    public func mk(self: ref/Self) -> Option<ref/X during z>\n        return .None\n" +
+        "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\n";
+
     private const string SinkView = "struct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\n";
 
     public static TheoryData<string, string?> Families
@@ -1094,6 +1100,34 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.6.5, 8.15.2, 3.5.2 (PLAN G2957): a struct with n binders that admit `owner` and `raw`, each below a Type that its owner case alone needs a relation for, and a
+    // method that narrows them all to `owner`: requests and closures are linear. Each of the n parts is judged among the n rows, each of its own case, so edges and steps are
+    // quadratic, as they are for binders of `owner` and `ref`, which have one number too.
+    // A relation that an implementation owes in every case of its requirement is asked in 2 * 3^n of them, n binders of three kinds beside one of two: at most three times
+    // per binder, though each has two numbers (four patterns, one of which is no case and is skipped), and beyond the case bound (n = 4) in none.
+    [Fact]
+    public void AnOwnerCasesRelationIsAskedInTheCasesOfItsBinder()
+    {
+        int[] sizes = [4, 8, 16, 32];
+        foreach (var admitted in new[] { "owner or raw", "owner or ref" })
+        {
+            var rows = sizes.Select(n => CarriedMetrics(OwnerCaseColumn(n, admitted))).ToArray();
+            output.WriteLine($"{admitted} {string.Join(", ", sizes)}: {string.Join(' ', rows.Select(static x => (x.Requests, x.Closures, x.WrittenEdges, x.Insertions)))}");
+            foreach (var (counter, factor) in new (Func<OriginProofMetrics, long>, double)[] { (static x => x.Requests, 2.5), (static x => x.Closures, 2.5), (static x => x.WrittenEdges, 4.5), (static x => x.Insertions, 4.5) })
+            {
+                var work = rows.Select(counter).ToArray();
+                Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], factor) && MirBorrowsTest.Grows(work[1..], factor), $"{admitted}: {string.Join(' ', work)}");
+            }
+        }
+
+        long[] split = [.. new[] { 1, 2, 3 }.Select(static n => CarriedMetrics(OwnerCaseComparison(n)).Closures)];
+        var (beyond, c) = (new OriginProofMetrics(), Carried(OwnerCaseComparison(4)));
+        c.Binding.OriginProofMetrics = beyond;
+        c.Bind();
+        output.WriteLine($"every case of 1, 2, 3 and one more: {string.Join(' ', split)}; of 4, beyond the case bound: {beyond.Closures}");
+        Assert.True(split[1] > split[0] && split[2] > split[1] && split[1] <= 3 * split[0] && split[2] <= 3 * split[1] && beyond.Closures < split[2], $"{string.Join(' ', split)}; {beyond.Closures}");
+    }
+
     // SPEC 15.3.6, 8.15.2 (O-1048 (D′)): one call whose callee declares a chain of n relations between its own regions (`a_i outlives
     // a_(i+1)`, then `a_n outlives q`), each a_i at its own pair slot of one binder: each relation is asked per case and, as a case limit
     // naming the region before it, is an edge of step five's trial (K1n), whose steps (CaseValueSteps) are quadratic. Each relation is
@@ -1234,7 +1268,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             c.Binding.OriginProofMetrics = metrics;
             foreach (var body in program.Bodies.ToArray())
             {
-                origins.Judge(body, MirCases.Count(body), new MirReport());
+                origins.Judge(body, MirCases.Count(body));
                 work += origins.Work;
             }
 
@@ -1476,7 +1510,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(binders.Zip(binders.Skip(1)).All(static x => x.Second <= 2 * x.First), string.Join(' ', binders));
     }
 
-    // SPEC 15.6.5, 15.4.3 rule 3 (R7-O2 O2-H): n nested Closures, each capturing the `let` binding r of the outer body, the innermost a
+    // SPEC 15.6.5, 15.4.3 rule 4 (R7-O2 O2-H): n nested Closures, each capturing the `let` binding r of the outer body, the innermost a
     // literal whose header names r's region: while its body is bound the header reads that region as its value through the admission
     // (AdmittedEntry), one step per enclosing Closure's own entry, and at Final each walk admits its entries once: the admissions grow
     // linearly with n (asserted; the time is printed). Each is valid (MissingOriginBinding_Kd at the header before O2-H). n is 15, 30, 60.
@@ -2105,7 +2139,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var total = 0L;
         foreach (var body in c.BuildMir().Bodies.ToArray())
         {
-            origins.Judge(body, MirCases.Count(body), new MirReport());
+            origins.Judge(body, MirCases.Count(body));
             total += origins.Work;
         }
 
@@ -2554,6 +2588,25 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append("    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // A struct whose n pair binders admit `admitted`, each below a Type whose Copy needs `q outlives x` in its owner case (OwnerCaseTypes), and a method that reads the
+    // relation where each is `owner`.
+    private static string OwnerCaseColumn(int n, string admitted)
+        => OwnerCaseTypes + $"struct S<{string.Join(", ", Enumerable.Range(0, n).Select(static i => $"t{i}/T{i}"))}> {{q, x, m}}\n" +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"    t{i} is {admitted}\n    public let p{i}: Option<Wc<t{i}/{OwnerCasePart}>>\n")) +
+            "    public let r: ref/i32 during q\n    public func mt(self: ref/Self) -> ref/i32 during x\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"        t{i} is owner\n")) + "        return self.r\npublic func main() => ()\n";
+
+    // A requirement with n binders of three kinds, each below such a Type, and one of `owner or ref` that gives the relation in both its cases, by such a Type and by a layer;
+    // its implementation owes the relation in every case, for its longer result.
+    private static string OwnerCaseComparison(int n)
+    {
+        var inputs = string.Concat(Enumerable.Range(0, n).Select(static i => $"p{i}: Option<Wc<t{i}/{OwnerCasePart}>>, "));
+        var clauses = string.Concat(Enumerable.Range(0, n).Select(static i => $"        t{i} is owner or ref or raw\n"));
+        string Signature(string result) => $"func sh<{string.Concat(Enumerable.Range(0, n).Select(static i => $"t{i}/T{i}, "))}w/W>(self: ref/Self, {inputs}y: Option<Wc<w/{OwnerCasePart}>>, " +
+            $"b: Option<w/(ref/i32 during q) during x>, d: ref/i32 during q, e: ref/i32 during x, j: ref/i32 during m) -> ref/i32 during {result}\n{clauses}        w is owner or ref\n";
+        return OwnerCaseTypes + $"contract Sh\n    {Signature("x")}struct Cx\n    Self is Sh\n    public let n: i32\n    public {Signature("q")}        return d\npublic func main() => ()\n";
     }
 
     private static OriginProofMetrics CarriedMetrics(string source) => CarriedMetrics(Carried(source));

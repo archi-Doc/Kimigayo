@@ -139,16 +139,12 @@ public sealed partial class MirBorrowsTest
     public void APartPastTheBoundGivesNoLanguageRecord(string form)
         => Assert.Empty(DepthRows(form).Where(static x => IsLanguage(x.Code)).Select(static x => $"{x.Line} {x.Code}"));
 
-    // Problem r2 §3 a5-w: rule W's verdict at the store rests on the guard past the bound, so one limit record; where it lies is left to
-    // the design (TheLimitRecordsLocationLeftToTheDesign).
+    // SPEC 15.6.4 (problem r2 §3 a5-w): store's `a` is d.0's Origin alone, so value's Loan does not reach r, whatever lies past the bound in
+    // z: no record of any kind.
     [Theory]
     [InlineData("a5-w-40")]
-    public void ACheckRestingOnAPartPastTheBoundGivesOneLimitRecord(string form)
-    {
-        var rows = DepthRows(form);
-        Assert.True(rows.Count(static x => x.Code.ToString() == DepthLimit) == 1, string.Join("\n", rows.Select(static x => $"{x.Line} {x.Code}")));
-        AssertTheDepthLimitIsAResourceError();
-    }
+    public void APartPastTheBoundThatNoLoanEntersGivesNoRecord(string form)
+        => Assert.Empty(DepthRows(form).Select(static x => $"{x.Line} {x.Code}"));
 
     // Problem r2 §3 (design review 1, B3 and N3): no record where no check rests on a part past the bound: a5-w's twin at depth 10; p5,
     // whose deep-Typed d no Loan flows into; p6, a deep Tuple of i32 beside a borrow; a by-value store's destruction at return, shallow
@@ -206,52 +202,27 @@ public sealed partial class MirBorrowsTest
             DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
     }
 
-    // Problem r2 §3, a row a design may decide (scored apart): a5-w's limit record at the call whose rule W reads the guard past the bound
-    // (IMPL 21.3.2: the affected call).
+    // SPEC 15.6.4 (problem r2 §3): the signature and the Type arguments of a call alone say where Loans go, so the call beside a part past the
+    // bound has no limit record of its own.
     [Theory]
-    [InlineData("a5-w-40", "store(d@uniq, value@ref) OwnershipDepthLimit_Kd")]
-    public void TheLimitRecordsLocationLeftToTheDesign(string form, string expected)
+    [InlineData("a5-w-40", "")]
+    public void ACallBesideAPartPastTheBoundHasNoLimitRecord(string form, string expected)
         => Assert.Equal(Rows(expected), DepthRows(form).Where(static x => x.Code.ToString() == DepthLimit).Select(static x => $"{x.Line} {x.Code}"));
 
-    // IMPL 21.3.2, SPEC 23.1.1 (R4-M153's rule W read through R4-M154's ways, `MirBorrows.Changes`): W leaves out the step past a holder
-    // whose guard is Deep, and the call records the depth limit exactly where that step would change what W writes. It would where it
-    // reaches a holder W reaches only at its first step (first: the argument names g and the deep h, and h holds g.1@uniq), one W reaches
-    // past a holder by another Place's Type (otherPlace: t holds r.0@uniq and the deep d, and d holds r.1@uniq, of Type i32), or E where W
-    // does not reach it (escapedUniq: d holds an exclusive parameter, which reaches E writable). A step that changes nothing decides
-    // nothing: each holder it reaches is reached past at the same Place Type (samePlace: r.1 of Type ref/i32 as r.0), E is reached by
-    // either way, past t (escapedReached: t holds a parameter too) or at the first step (escapedFirst: the argument holds it), or the
-    // step would read E for reads only (escaped: d holds a `ref/` parameter, which reaches E through a shared layer only, SPEC 15.6.4
-    // item 1 and 5.2.1 condition 3; DECISIONS R4-M249, G415-N3 P1). otherPlace's and samePlace's d holds r.1's Loan innermost,
-    // past the bound at 40, so d's guard is Deep for both Types (an exclusive reference to ref/i32 beside the nested part would give the
-    // write fact) and the two differ only in the Place Type. A shared Loan names no holder the step writes (SPEC 15.6.4 item 1, DECISIONS
-    // R4-M177): first, otherPlace and samePlace holding g.1@ref and r.1@ref (Ref) record no limit. The write after the call conflicts
-    // where a holder the store reached is read after it (Bad), with the record beside it; at depth 10 no guard is Deep. The rows read the
-    // call's and the write's records (the holders' own drop-tier and borrow records are other rules'). In the Raw forms t holds r.0@raw
-    // and d holds r.1@raw. Their write conflicts with nothing: t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in
-    // storage st writes, which retains nothing st stores through it (S2-h2/h3; V, FIRST B1a). From B1b raw forms record no limit, because
-    // nothing is retained past the stop: W's step past t.0 and the left-out step past d's innermost raw layer, which states no Origin
-    // either, read the same Address stop and give r no record, whatever the Places' Types (M's raw-c rulings 63 item 1 and 65;
-    // otherPlaceRaw's limit, recorded from G667a until B1b because its two Places differ in Type, goes as a class 4 move). From A3b the
-    // raw forms at 40 record the limit again, by another step: t.0, a raw layer, carries no Loan (SPEC 15.6, S2-h13), so it no longer
-    // decides t's guard, which is Deep by t.1's referent past the bound, and the step W leaves out from t would reach d, which W reaches
-    // only at its first step (the first rows' rule). The raw-free twin (t.0 an i32) records the same limit on A3b's base; V programs at
-    // an implementation limit (raw-c ruling 83 item 2; IMPL 21.3.2). From B1b a
-    // form whose deep keys have no writable past layer records no limit either, since past such a layer nothing is retained (SPEC 15.6
-    // Holders; M's raw-c ruling 66 item 2, a class 4 move; the existing non-raw rows keep their cells): layerless's deep h holds r.1@uniq,
-    // but st holds only a uniq borrow of h.0, whose `ref/i32` holds nothing writable, so h's left-out step gives r no record (until B1b
-    // it recorded the limit, the step giving r.1's Place Type i32 where W, past k's uniq layer, gives ref/i32). A key mixing the stop
-    // with a writable layer keeps the step's Place Type: mixedKey's d holds, innermost, a raw layer stating no Origin beside mm.1@uniq,
-    // so the limit stays, and it alone rejects mixedKeyBad (st may store v into mm.1, read after the write), whose write conflicts with
-    // nothing because W reaches mm only past t.0's stop.
+    // SPEC 15.6, 15.6.4: what st may leave where is what its Types say, at depth 40 as at 10, so no call records the depth limit. value's Loan
+    // enters `a`, the Origin of each slot that a `uniq` layer of t's Type reaches it at. The write after the call conflicts where a holder with
+    // that Origin is read after it (Bad): g by g.0 (first), r by r.0 (otherPlace, samePlace), mm by the innermost `uniq` layer of d (mixedKey);
+    // read before the write (the twins, layerless), it is dead there. A `ref/` layer beside it takes nothing away (Ref). Below a `raw/` layer
+    // no Origin counts, so nothing enters r (Raw). The escaped forms pass no value: nothing leads from an Origin of f's body to one of p or q.
     [Theory]
-    [InlineData("first", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd")]
-    [InlineData("firstBad", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]
+    [InlineData("first", 40, "")]
+    [InlineData("firstBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("first", 10, "")]
     [InlineData("firstRef", 40, "")]
     [InlineData("firstRefBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
-    [InlineData("layerless", 40, "")] // V by SPEC 15.6 Holders (st holds only a uniq borrow of h.0, so it cannot reach r.1 through h; r is read before the write): the call's limit goes with B1b (M's raw-c ruling 66 item 2, class 4).
-    [InlineData("otherPlace", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")]
-    [InlineData("otherPlaceBad", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]
+    [InlineData("layerless", 40, "")]
+    [InlineData("otherPlace", 40, "")]
+    [InlineData("otherPlaceBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("otherPlace", 10, "")]
     [InlineData("otherPlaceRef", 40, "")]
     [InlineData("otherPlaceRefBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
@@ -259,17 +230,17 @@ public sealed partial class MirBorrowsTest
     [InlineData("samePlaceBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("samePlace", 10, "")]
     [InlineData("samePlaceRef", 40, "")]
-    [InlineData("otherPlaceRaw", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // V by S2-h2/h3: `value = 99` went at B1a, and B1b's A5 reader fix took d's step's limit (ruling 63 item 1). A named move at A3b (raw-c ruling 83 item 2): t's own guard is Deep, the limit the raw-free twin (t.0 an i32) records on A3b's base.
-    [InlineData("otherPlaceRaw", 10, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
-    [InlineData("samePlaceRaw", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // V from B1a (S2-h3). A named move at A3b (raw-c ruling 83 item 2), as otherPlaceRaw at 40.
-    [InlineData("mixedKeyBad", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // I by SPEC 15.6 Holders (st may store v through d's innermost uniq layer into mm.1, and mm is read after the write): the limit alone rejects it, the guard of M's raw-c ruling 66 item 2 against a step reading the stop at a key mixing it with a borrow.
+    [InlineData("otherPlaceRaw", 40, "")]
+    [InlineData("otherPlaceRaw", 10, "")]
+    [InlineData("samePlaceRaw", 40, "")]
+    [InlineData("mixedKeyBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("escaped", 40, "")]
     [InlineData("escaped", 10, "")]
-    [InlineData("escapedUniq", 40, "st(t@uniq) OwnershipDepthLimit_Kd")]
+    [InlineData("escapedUniq", 40, "")]
     [InlineData("escapedUniq", 10, "")]
     [InlineData("escapedReached", 40, "")]
     [InlineData("escapedFirst", 40, "")]
-    public void ADeepHoldersStepRecordsTheLimitWhereItWouldChangeWhatWWrites(string form, int depth, string expected)
+    public void AStoreBesideADeepHolderIsDecidedByTheDeclaredOrigins(string form, int depth, string expected)
     {
         var bad = form.EndsWith("Bad", StringComparison.Ordinal);
         var name = bad ? form[..^3] : form;
@@ -322,13 +293,11 @@ public sealed partial class MirBorrowsTest
         }
     }
 
-    // SPEC 15.6.4 (the Middle's G408-B A5 ruling C5, twin (d)): st's input d holds an i64 34 entries down, past StorageBound, and t's
-    // written storage and d can each carry a Loan or an address, so st's own contract is Deep (G408B-17); each call's Deep contract is
-    // the depth limit at the call, its record. V from B1a (S2-h3: a raw argument retains nothing): st's raw layer states no Origin, so
-    // its write retains no argument and x's Loan does not live in t's referent past x; `var x = 1` and `var y = 2` are valid. st's own
-    // store records nothing (raw-c A1, M1: SPEC 5.2.1 has no storing rule).
+    // SPEC 15.6, 15.6.4 (PLAN G408): st's input d holds an i64 34 entries down, past StorageBound, so the retention record of its declaration
+    // is Deep; its calls record nothing. No relation leads from `q`, d's Origin, to one of t's, and a raw layer carries no Loan: x's and y's
+    // Loans end with the argument.
     [Fact]
-    public void ACallOfABodyWhoseByValueInputPassesTheBoundRecordsAtEachCaller()
+    public void ACallOfABodyWhoseByValueInputPassesTheBoundRecordsNothing()
     {
         var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
         var source = $"func make(x: ref/i32 during q) -> (ref/i32 during q, {nest}) => $abort(\"x\")\n" +
@@ -337,9 +306,23 @@ public sealed partial class MirBorrowsTest
             "func h(u: uniq/(uniq/(raw/u8) during b))\n    var y = 2\n    st(u, make(y@ref))\n" +
             "public func main() => ()\n";
         Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, Records(source));
+    }
+
+    // SPEC 15.6.4, IMPL 21.3.2: a callable that a call hands its body may keep what it is given in storage that the call's argument reaches, here
+    // the slot that c's Closure captures: such a call leaves a Loan, so what lies past the bound still is its limit, beside the conflict that is
+    // decided. A call that leaves none anywhere has no limit of its own (AConflictOnlyDropLivenessGivesIsTheDepthLimit's guardless).
+    [Fact]
+    public void ACallWhoseHandedCallableMayKeepAPartPastTheBoundIsTheDepthLimit()
+    {
+        var (type, value) = (NestedType("ref/Data during w", 32), Nested("v@follow@ref", 32));
+        var c = CompileDepthForm("struct Data\n    public var value: i32 = 0\n    public init() => ()\n" +
+            "func app<F, A>(f: uniq/F, a: A) -> ()\n    F is Callable<uniq, (A) -> ()>\n    f@follow(a@move)\n" +
+            $"func k(v: uniq/Data during w, s: uniq/({type})) -> ()\n    var c = func [s@move] (x: {type}) => s@follow = x\n    app(c@uniq, {value})\n" +
+            "    v@follow.value = 5\npublic func main() => ()\n");
         Assert.Equal(
-            "OwnershipDepthLimit_Kd st(t, make(x@ref)); OwnershipDepthLimit_Kd st(u, make(y@ref))",
-            Records(source));
+            [$"app(c@uniq, {value}) {DepthLimit}", "v@follow.value = 5 ComparisonLoanConflict_Kd"],
+            DepthRecords(c, Analyze(c), "k").Select(static x => $"{x.Line} {x.Code}"));
     }
 
     // The escaped rows' store through t, which holds r.0's exclusive Loan beside d.

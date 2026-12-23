@@ -99,7 +99,8 @@ internal sealed record MutationCase(string Name, int Program, string Before, str
 /// example without runtime items (SPEC 22.4).</param>
 /// <param name="Variants">The block as written, and with one commented line uncommented.</param>
 /// <param name="Indent">The spaces before each line of the block, for a body fragment whose enclosing header ends the prelude.</param>
-/// <param name="Omitted">The commented error lines without a variant, by their text after <c>// </c>, each with the reason.</param>
+/// <param name="Omitted">The commented error lines without a variant, and the verdicts whose record stands at another line, by their text after
+/// <c>// </c>, each with the reason.</param>
 internal sealed record SpecCase(string Name, string Section, string Anchor, string Family, string Prelude, SpecVariant[] Variants, int Indent = 0, Dictionary<string, string>? Omitted = null);
 
 /// <summary>One variant of a SPEC example and the Error records the SPEC gives it, written from SPEC and DIAGNOSTICS independently of the

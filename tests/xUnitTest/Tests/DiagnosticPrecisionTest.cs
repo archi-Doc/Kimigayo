@@ -250,6 +250,7 @@ public class DiagnosticPrecisionTest
     [InlineData("struct S\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func get(self: ref/Self) -> i32\nlet s = S.init(x: 1)\nlet y = s.get()", "MissingSyntax_Kd")]
     [InlineData("func f<T>(value: T) -> T\nlet y = f(1)", "MissingSyntax_Kd")]
     [InlineData("func f() -> i32\nlet g = f", "MissingSyntax_Kd")]
+    [InlineData("func g()\n    func f() -> i32\n    let h = f\nlet y = 1", "MissingSyntax_Kd")]
     [InlineData("struct S\n    public let x: i32\n    public init(x: i32)\nlet s = S.init(x: 1)\nlet y = s.x", "MissingSyntax_Kd")]
     [InlineData("func f() -> i32\nfunc g() -> i32 => f()\nlet y = g()", "MissingSyntax_Kd")]
     [InlineData("func f() -> i32\nfunc g(a: i32 = f()) -> i32\nlet y = g()", "MissingSyntax_Kd,MissingSyntax_Kd")]

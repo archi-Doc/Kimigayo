@@ -2318,22 +2318,22 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // Their invalid twins (SPEC 15.6.4, 15.6.1): the call's region holds `short`'s Loan and the result is returned at `during r`, so each keeps
-    // its records, on the base as with the region (the Loan conflict at `short` and the unsatisfied relation). Since PLAN G441 `s` is the
+    // the unsatisfied relation's record, alone: the failed relation passes no Loan (15.6.5; rule R, PLAN G3008). Since PLAN G441 `s` is the
     // call's region although only a waiting part names it, so the payload fits and the relation's record stands at the result's use, the
     // call, where the payload had it before (counted, DECISIONS Q13).
     [Theory]
     // t_ret_escape: a join whose `s` holds `short`'s Loan, returned at `during r`
-    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
+    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
     // i_join_escape_none: the same, f returning `.None`
-    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
+    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
     // i_tuple_escape: the same through a Tuple literal
-    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: (Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f((.Some(short@ref),")]
+    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: (Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "UnsatisfiedOriginRelation_Kd@f((.Some(short@ref),")]
     // x_join3_escape: the same through an else-if chain
-    [InlineData("func k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else if d => .Some(r) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
+    [InlineData("func k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else if d => .Some(r) else => .None)\n", "UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
     // x_reftuple_escape: the same through a borrowed owner temporary at `ref/U`
-    [InlineData("func k(r: ref/i32, c: bool) -> ref/i32 during r\n    func f(w: ref/(ref/i32 during s, i32)) -> ref/i32 during s => w.0\n    let short = 2\n    return f((short@ref, 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f((short@ref, 1))")]
+    [InlineData("func k(r: ref/i32, c: bool) -> ref/i32 during r\n    func f(w: ref/(ref/i32 during s, i32)) -> ref/i32 during s => w.0\n    let short = 2\n    return f((short@ref, 1))\n", "UnsatisfiedOriginRelation_Kd@f((short@ref, 1))")]
     // x_reftuple_waitescape: the same with a waiting `.Some(short@ref)` in the temporary
-    [InlineData("func k(r: ref/i32, c: bool) -> Option<ref/i32 during r>\n    func f(w: ref/(Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => w.0\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f((.Some(short@ref),")]
+    [InlineData("func k(r: ref/i32, c: bool) -> Option<ref/i32 during r>\n    func f(w: ref/(Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => w.0\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "UnsatisfiedOriginRelation_Kd@f((.Some(short@ref),")]
     public void ACallsRegionHoldingALocalLoanKeepsItsRecords(string body, string records)
     {
         var source = body + Main;
@@ -2499,12 +2499,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // lv-v
     [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{x}> = .None\n    var m: Option<D{v}> = .None\n    let b: Option<D{u}> = .None\n    var w0: Option<D{v0}> = .None\n    let g00: Option<ref/(ref/i32 during u.s) during v0.s> = .None\n    let b2: Option<D{u2}> = w0@move\n    let g1: Option<ref/(ref/i32 during a1) during u2.s> = .None\n    let g0: Option<ref/(ref/i32 during u2.s) during v.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (v.s and y)> = .None\n    let d = func [h@move] (w: ref/i32 during y) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "")]
     // clw-i
-    [InlineData("func f(x: ref/i32) -> Option<ref/i32 during static>\n    let g = func [x] ()\n        var o: Option<ref/i32> = .None\n        var w = func [o@uniq, x] () => o@follow = .Some(x)\n        w()\n        return o\n    return g()\n\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@var o: Option<ref/i3|UnprovenOriginRelation_Kd@x)|ComparisonLoanConflict_Kd@o|UnprovenOriginRelation_Kd@g()")]
+    [InlineData("func f(x: ref/i32) -> Option<ref/i32 during static>\n    let g = func [x] ()\n        var o: Option<ref/i32> = .None\n        var w = func [o@uniq, x] () => o@follow = .Some(x)\n        w()\n        return o\n    return g()\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@x)|UnprovenOriginRelation_Kd@g()")]
     // clw-v
-    [InlineData("func f(x: ref/i32) -> Option<ref/i32 during x>\n    let g = func [x] ()\n        var o: Option<ref/i32> = .None\n        var w = func [o@uniq, x] () => o@follow = .Some(x)\n        w()\n        return o\n    return g()\n\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@var o: Option<ref/i3|UnprovenOriginRelation_Kd@x)|ComparisonLoanConflict_Kd@o")]
-    // call-rest-i: clw-i without its three other failures
+    [InlineData("func f(x: ref/i32) -> Option<ref/i32 during x>\n    let g = func [x] ()\n        var o: Option<ref/i32> = .None\n        var w = func [o@uniq, x] () => o@follow = .Some(x)\n        w()\n        return o\n    return g()\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@x)")]
+    // call-rest-i: clw-i without its other failure
     [InlineData("func f(x: ref/i32) -> Option<ref/i32 during static>\n    let g = func [x] ()\n        var o: Option<ref/i32> = .None\n        o = .Some(x)\n        return o\n    return g()\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@g()")]
-    // call-rest-v: clw-v without its three other failures
+    // call-rest-v: clw-v without its failure
     [InlineData("func f(x: ref/i32) -> Option<ref/i32 during x>\n    let g = func [x] ()\n        var o: Option<ref/i32> = .None\n        o = .Some(x)\n        return o\n    return g()\n\npublic func main() => ()\n", "")]
     // rv-rc-v
     [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    origin a1 outlives q\n    var h: Option<C{x}> = .None\n    let b: (Option<D{u}>, Option<s/(ref/i32 during q) during u.s>) = (.None, .None)\n    let e1: Option<ref/(ref/i32 during x.s) during (u.s and y)> = .None\n    let d = func [h@move] (w: s/i32 during a1) -> s/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]

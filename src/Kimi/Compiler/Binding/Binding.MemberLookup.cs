@@ -553,7 +553,7 @@ public sealed partial class Binding
             this.unreadIdentityWork++;
             if (HirTables.Constraint(bounds[i]) is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
                 ReferenceEquals(boundSubject, subject) && HirTables.Symbol(refined.Declaration) is { } child && !ReferenceEquals(child, qualifier) &&
-                IsRefinement(child, qualifier) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
+                RefinesDeclaration(child, qualifier.Declaration) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
             {
                 restsOn = null;
                 return true;

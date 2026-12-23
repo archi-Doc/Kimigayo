@@ -48,6 +48,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     private const string DependencyLib = "public group Api\n    public let counter: i32 = seed()\n    func seed() -> i32 => 7\n" +
         "    public func useCounter() -> i32 => counter\n    public func take(x: i32, extra: i32 = 1) -> i32 => x + extra\n" +
         "    public func twice(x: i32) -> i32\n        let f = func (y: i32) => y * 2\n        return f(x)\n" +
+        "    public func pick() -> (i32) -> i32\n        func same(y: i32) -> i32 => y\n        return same\n" +
         "public struct Gauge\n    public var level: i32 = 0\n        get() -> i32\n            return storage\n" +
         "        set(value: i32) -> ()\n            storage = if value > 100 => 100 else => value\n";
 
@@ -432,7 +433,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     }
 
     // PLAN G951 U0 (M1, the design's R1.2): every definition of a module outside the root range is demanded as the module walk builds it,
-    // with the bodies its program pass demands, a Closure's and a Setter's included; the program pass runs on each body once, so after a
+    // with the bodies its program pass demands, a Closure's, a nested function's that is only a value (SPEC 7.7.4) and a Setter's included; the program pass runs on each body once, so after a
     // nested drain (twice's pass demands its Closure) the next demand's pass runs (useCounter's demands counter's initializer).
     [Fact]
     public void ADependencyModuleIsDemandedAsBuilt()
@@ -458,7 +459,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
 
         Assert.Equal(
             [
-                "StaticInit counter", "Fn seed", "Fn useCounter, StaticInit counter", "Fn take", "Fn twice, Closure", "Closure", "Getter level.Get",
+                "StaticInit counter", "Fn seed", "Fn useCounter, StaticInit counter", "Fn take", "Fn twice, Closure", "Closure", "Fn pick, Fn same", "Fn same", "Getter level.Get",
                 "Setter level.Set", "Fn init",
             ],
             demands);

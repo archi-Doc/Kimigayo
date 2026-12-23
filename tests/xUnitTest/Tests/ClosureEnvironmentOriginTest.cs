@@ -421,7 +421,7 @@ public class ClosureEnvironmentOriginTest
         "n@ref")]
     [InlineData(
         Main + "    let s = \"x\"\n    let n = 7\n    let take = func [s@move, n] () => (s@move, n@ref)\n",
-        nameof(DiagnosticCode.ComparisonLoanConflict_Kd) + " func [s@move, n] () => (s@move, n@ref); " + Unsatisfied + " (s@move, n@ref)", // F-H1-1: the Tuple keeps n's Loan.
+        Unsatisfied + " (s@move, n@ref)", // Alone, as each other row: the Tuple with n's Loan is moved out, and the failed relation passes none (SPEC 15.6.5).
         "(s@move, n@ref)",
         "n@ref")]
     [InlineData(Main + "    let f = func (x: i32) => x@ref\n    let r = f(1)\n", Unsatisfied + " x@ref", "x@ref", "x@ref")]
@@ -513,10 +513,9 @@ public class ClosureEnvironmentOriginTest
     // of another Origin. A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
     // parameter's (the final review's B1; ClauseOverCaptureFromInput); where the initializer's capture is a `let` local, its Origin is
     // that local's region, an enclosing region of the Closure, so the relation is A5's row and its one record is at the clause (PLAN
-    // G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture, at the initializer before). The body is bound, so its own errors stay (BodyError, BU's N15). Since the MIR decides (R6-check
-    // H5), CopyStore and MovedStore, whose borrow reaches the environment through the aggregate `.Some(...)`, also have A5's
-    // ComparisonLoanConflict_Kd at the local's declaration (`conflict`): H3b family F-b, class 4, an independent record by SPEC 15.6.5
-    // rule W's letter (R4's F-b verdict, h3b-round2.md; both programs were rejected on the base).
+    // G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture, at the initializer before). The body is
+    // bound, so its own errors stay (BodyError, BU's N15). CopyStore and MovedStore, whose borrow reaches the environment through the
+    // aggregate `.Some(...)`, have no conflict at the local's end: the failed relation passed no Loan (SPEC 15.6.5's `store`).
     [Theory]
     [InlineData(VarStore, Unproven, "x)")]
     [InlineData(StoreHead + "let arr: Array<ref/i32> = []" + StoreTail, Unproven, "x)")]
@@ -527,8 +526,8 @@ public class ClosureEnvironmentOriginTest
     [InlineData(Nested, Unproven, "y)")]
 
     [InlineData(LocalStore, Unsatisfied, "local@ref")]
-    [InlineData(CopyStore, Unsatisfied, "local@ref", "let local: i32 = n")]
-    [InlineData(MovedStore, Unsatisfied, "inner@move", "let local: i32 = 1")]
+    [InlineData(CopyStore, Unsatisfied, "local@ref")]
+    [InlineData(MovedStore, Unsatisfied, "inner@move")]
     [InlineData(TwoRegions, Unproven, "a1[0]")]
     [InlineData(CapturedParameter, Unproven, "p)")]
     [InlineData("func g(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\npublic func main() => ()\n", Unproven, "x)")]
@@ -546,16 +545,9 @@ public class ClosureEnvironmentOriginTest
     [InlineData(ClauseOverCapture, Unproven, "H.init(r)")]
     [InlineData(ClauseOverCaptureFromInput, Unproven, "H.init(y)")]
     [InlineData(BodyError, nameof(DiagnosticCode.TypeMismatch_Kd), "5\n")]
-    public void AStoreIntoTheEnvironmentIsJudgedAgainstItsFixedOrigins(string source, string code, string at, string? conflict = null)
+    public void AStoreIntoTheEnvironmentIsJudgedAgainstItsFixedOrigins(string source, string code, string at)
     {
-        var records = ContextualCaptureTest.PublishedRecords(source);
-        var conflictSpan = conflict is null ? (SourceSpan?)null : MirTargetSide.At(conflict).Resolve(source);
-        if (conflictSpan is not null)
-        {
-            Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(records, x => x.Span == conflictSpan).Code);
-        }
-
-        var error = Assert.Single(records, x => x.Span != conflictSpan);
+        var error = Assert.Single(ContextualCaptureTest.PublishedRecords(source));
         Assert.Equal(code, error.Code);
         Assert.StartsWith(at, source[error.Span.Start..], StringComparison.Ordinal);
     }
@@ -761,7 +753,7 @@ public class ClosureEnvironmentOriginTest
     // body-local. Unsatisfied where such a Borrow reaches the returned value, directly, through a projection's result (rc3, rc4, rc3s;
     // a Tuple temporary alike, rc3t), from a named Closure (rcl), in a nested body (rcn, rcns, nt), through one shared Origin (ar1) or
     // into `during static` (st2, where the environment holds no Origin; st1 beside its `p`'s Unproven record, ruling G922-42's N2); a
-    // Loan conflict where it outlives the statement (rck, and rcse and nt beside their Unsatisfied records; G922-42 as amended). Valid
+    // Loan conflict where it outlives the statement (rck, and rcse beside its Unsatisfied record; G922-42 as amended). Valid
     // when the result does not depend on it (rcc) or it ends within the statement (rcsw, rcsi, sh1, cs1).
     [Theory]
     [InlineData("rc3", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    return proj((func [s@move] () => s@move)@ref, p)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return proj((func [s@move] () => s@move)@ref, p)")]
@@ -779,7 +771,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData("ar1", "func same<T>(x: ref/T during a, y: ref/i64 during a) -> ref/i64 during a\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    return same(func [s@move] () => s@move, p)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return same(func [s@move] () => s@move, p)")]
     [InlineData("st1", "func keep<T>(x: ref/T during static) -> i32\n    return 0\n\nfunc outer(p: ref/i64) -> i32\n    let s = (p, p)\n    return keep(func [s@move] () => s@move)\n\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: return keep(func [s@move] () => s@move) | UnsatisfiedOriginRelation_Kd: return keep(func [s@move] () => s@move)")]
     [InlineData("st2", "func keep<T>(x: ref/T during static) -> i32\n    return 0\n\nfunc outer() -> i32\n    let s = (1, 2)\n    return keep(func [s@move] () => s@move)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return keep(func [s@move] () => s@move)")]
-    [InlineData("nt", "func outer(p: ref/i64) -> i32\n    let s = (p, p)\n    let h = func [s@move] () => (func [s@move] () => s@move)@ref\n    return 0\n\nConsole.writeLine(\"ok\")\n", "ComparisonLoanConflict_Kd: let h = func [s@move] () => (func [s@move] () => s@move)@ref | UnsatisfiedOriginRelation_Kd: let h = func [s@move] () => (func [s@move] () => s@move)@ref")]
+    [InlineData("nt", "func outer(p: ref/i64) -> i32\n    let s = (p, p)\n    let h = func [s@move] () => (func [s@move] () => s@move)@ref\n    return 0\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: let h = func [s@move] () => (func [s@move] () => s@move)@ref")]
     [InlineData("sh1", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> i64\n    let s = (p, p)\n    return proj((func [s@ref] () => 0)@ref, p)@follow\n\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("cs1", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> i64\n    let s = (p, p)\n    return proj((func [s@move] () => s@move)@ref, p)@follow\n\nConsole.writeLine(\"ok\")\n", "")]
     public void AClosureLiteralsTemporaryIsAPlaceOfItsEvaluatingBody(string form, string program, string records)
@@ -896,7 +888,7 @@ public class ClosureEnvironmentOriginTest
     // that needs it `during r` (rv2_relay_inv) and one returning its own input as `during r` of a top-level `var` r (rv8_var_bound: no
     // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. Their
     // valid twins (rf_ok, acc_ok, pi_ok3, T2b_group, T3) read r at MIR sites, where a broken contract throws since Z9 c2; pi3 is
-    // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 1). A
+    // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 2). A
     // Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4) and an independent error beside it is its own
     // record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default template's edge (SPEC 7.2.3; F's O3-21
     // (4)): g, declared in a capture-free Closure literal that is f's default for `action`, has the Closure as its declaring body, whose
@@ -1001,7 +993,7 @@ public class ClosureEnvironmentOriginTest
     // later assignment must fit the equality: valid (t4_clause_var, refused before), in a Closure literal's signature (q-var-clo), after
     // such an assignment (q-var-run) and where the slot must outlive `static`, which makes it equal to `static` (q-var-static-v). It stays
     // an error without the equality (q-var-noeq), with an equality to a `var` local's region, which remains that region (q-var-eqvar), and
-    // where an assignment does not fit the equality, Refuted beside the borrowed local's Loan conflict (q-var-asgn); labels in
+    // where an assignment does not fit the equality, Refuted alone, for a failed relation passes no Loan (q-var-asgn); labels in
     // artifacts/units/g2514/d41/owner-q/labels.md and land/labels.md. A clause equating the slot with a `let` local of the body
     // (t4_q) is valid: lift's header demands c, whose clause demands q (PLAN G230-H's rule D), so k.at's value is q's, p, in f's body.
     [InlineData(
@@ -1030,7 +1022,6 @@ public class ClosureEnvironmentOriginTest
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n" +
             "    let one: i32 = 1\n    c = Cursor.init(one@ref)\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
             "public func main() => ()\n",
-        "ComparisonLoanConflict_Kd let one: i32 = 1",
         "UnsatisfiedOriginRelation_Kd Cursor.init(one@ref)")] // q-var-asgn
     // The equality may follow from the declaration's relations and its declared Types' published conditions taken together (SPEC
     // 15.3.6, 15.2.2; O-1042 (A)), each refused before: Tie's `at == h` with `k.h == p` (q-var-pub-v), Tie nested in the written Type
@@ -1079,7 +1070,6 @@ public class ClosureEnvironmentOriginTest
         TieType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Tie{k} = Tie.init(p, p)\n        origin k.h == p\n" +
             "    let one: i32 = 1\n    c = Tie.init(one@ref, one@ref)\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
             "public func main() => ()\n",
-        "ComparisonLoanConflict_Kd let one: i32 = 1",
         "UnsatisfiedOriginRelation_Kd Tie.init(one@ref, one@ref)",
         "UnsatisfiedOriginRelation_Kd Tie.init(one@ref, one@ref)")] // pb-var-asgn-i
     // SPEC 15.3.3 (clauses are conjunctive, so their order changes nothing), 15.6.5 ("a region that the declaration makes equal to another
@@ -1153,9 +1143,9 @@ public class ClosureEnvironmentOriginTest
     // environment is asked (7.7.4; G230H-12 C-c). The literal's own header never selects an environment binding, in either order
     // (SPEC 15.8.2; G230H-12 C-a): a result Type naming the entry's source is the enclosing p's, so returning the binding is the
     // relation's record whether or not a body header formed the entries first (hdr_res_early, hdr_res_late), and a parameter Type
-    // naming it is p's too (hdr_par_early; its control hdr_par_late); with p's storage end, each result carries the capture's Loan by
-    // SPEC 15.6.4's per-argument retention (the receiver's referent names p's Origin), one record at p's end, as a local capture's is
-    // at the local's end (loc_ret; G1549, DECISIONS Q13). That is a visibility row, not a scope (F's G230H-13): the
+    // naming it is p's too (hdr_par_early; its control hdr_par_late), so each result has p's Origin, to which no relation leads from the
+    // capture's: p's storage end meets no Loan, nor does a local's (loc_ret; SPEC 15.6.4: "Without a relation, nothing is passed").
+    // hdr_par_early is a visibility row, not a scope (F's G230H-13): the
     // parameters share the body's one space, so a body local repeating one is a duplicate (hdr_dup_par, SPEC 9.3), and an inner
     // literal in the body captures the environment binding (env_inner, SPEC 7.7.2), and an inner literal's own header names it
     // (hdr_outer_env, SPEC 7.7.2, 15.8.2; F's G230H-14 (ii)): returning the inner parameter's own Origin against it is Unknown
@@ -1209,16 +1199,13 @@ public class ClosureEnvironmentOriginTest
         "UnprovenOriginRelation_Kd p\n    return c()")] // hdr_res_late
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n",
-        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_early
+            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_early
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        return v\n    return c(p)\npublic func main() => ()\n",
-        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_late
+            "        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_late
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let y = p\n    let c = func [y@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        return v\n    return c(p)\npublic func main() => ()\n",
-        "ComparisonLoanConflict_Kd let y = p")] // loc_ret
+            "        return v\n    return c(p)\npublic func main() => ()\n")] // loc_ret
     [InlineData(
         "func f() -> i32\n    let c = func (v: i32) -> i32\n        let v = 2\n        return v\n    return c(1)\npublic func main() => ()\n",
         "DuplicateBinding_Kd v = 2")] // hdr_dup_par
@@ -1341,8 +1328,8 @@ public class ClosureEnvironmentOriginTest
     [InlineData(G6a, "p[0]@uniq")]
     [InlineData(G6Single + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p\n        return 0\n    _ = c()\n    _ = c()\n    return 0\n", "p\n")]
     [InlineData(G6Single + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p\n        return 0\n    return 0\n", "p\n")]
-    // The array form also shows g6a's use-after-free at `p.append(7)`, which the opaque node hid (R7-O1 H; Q13 rule 3: independent of
-    // the relation, an independent record added to a rejected program).
+    // The array form also has a conflict at `p.append(7)`: the text would have the relation alone, as only the store's relation leads p[0]'s Loan to
+    // q, and it fails (SPEC 15.6.5); an Unknown relation still passes its Loan in the body's own analysis (PLAN G3200).
     [InlineData(G6Array + "    var c = func [p@move, q@move] () -> i32\n        q@follow = p[0]@uniq\n        p.append(7)\n        q@follow@follow = 5\n        return 1\n    return c()\n", "p[0]@uniq", "p")]
     [InlineData("func use(p: uniq/i32) -> i32\n    var c = func [p@move] () -> uniq/i32 during p => p\n    return 0\n", "p\n")]
     [InlineData("func use(p: uniq/i32) -> i32\n    let c = func [p@move] () -> ref/i32 during p => p@follow@ref\n    return 0\n", "p@follow@ref")]

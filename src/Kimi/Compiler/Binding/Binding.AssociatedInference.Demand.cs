@@ -835,7 +835,7 @@ public sealed partial class Binding
                         var demanded = new FnSig(requirement);
                         for (var i = 0; i < requirement.Parameters.Count; i++)
                         {
-                            if (this.WrittenSignaturePart(demanded, i) is not { } parameter || HoldsUndecided(this.ContractType(parameter, path.Scope, self)))
+                            if (this.WrittenSignaturePart(demanded, i) is not { } parameter || HoldsUndecided(this.RequirementPart(parameter, path, path.Scope, self)))
                             {
                                 input = requirement.Parameters[i].Type;
                                 break;
@@ -843,7 +843,7 @@ public sealed partial class Binding
                         }
                     }
 
-                    this.RecordInferenceProblem(path, this.ContractType(waitingResult, path.Scope, self), match.State == RequirementMatchState.Pending ? InferenceProblem.Input : match.State == RequirementMatchState.Ambiguous ? InferenceProblem.Ambiguous : InferenceProblem.Missing, requirement, input);
+                    this.RecordInferenceProblem(path, this.RequirementPart(waitingResult, path, path.Scope, self), match.State == RequirementMatchState.Pending ? InferenceProblem.Input : match.State == RequirementMatchState.Ambiguous ? InferenceProblem.Ambiguous : InferenceProblem.Missing, requirement, input);
                 }
 
                 if (match.State != RequirementMatchState.Unique || match.Member!.Declaration is not FunctionKoto implementation ||
@@ -857,7 +857,7 @@ public sealed partial class Binding
                 // key is read there); the result in the head the run's binding reads (RunHead; SPEC 8.5.5 (10b)).
                 var head = this.RunHead(run, path);
                 (this.collectingAssociated, this.inferenceOpen.Hold) = (run.Frozen, run.Frozen!.Hold);
-                required = this.ContractType(required, path.Scope, self);
+                required = this.RequirementPart(required, path, path.Scope, self);
                 (this.collectingAssociated, this.inferenceOpen.Hold) = (run, run.Hold);
                 var written = this.MemberType(this.AsWritten(implementation.ReturnType, this.scopes[implementation], actual), match.Selection.DeclaringType)!;
                 actual = this.ContractType(written, head); // the result as written, formed in the head (not the header's Type formed in path.Scope)
