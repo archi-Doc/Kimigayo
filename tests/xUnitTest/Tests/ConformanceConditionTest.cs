@@ -1444,14 +1444,13 @@ public class ConformanceConditionTest
     [InlineData("contract Dz<T>\n    T is Mark\n", "Dz<T> when T is Mark", "J0", "")]
     [InlineData("contract Dz<T>\n    T is Mark\n", "Dz<T> when T is Mark", "i32", "UnprovenOriginRelation_Kd need(s, k)")]
     public void AnInheritedPathIsReadByTheBasesPremises(string contract, string conformance, string argument, string records)
-        => OriginRelationDiagnosticTest.AssertRecords(
-            conformance + argument,
-            $"contract Mark\ncontract MA: Mark\ncontract MB: Mark\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Ok\nstruct J0\n    Self is Ok\n{contract}struct Wq<X, Y, A, B>\n    Self is MA when Y is Mix<A, B>\n    Self is MB when X is Ok\n    public let x: Option<X>\n    public let y: Option<Y>\n" +
+    {
+        var source = $"contract Mark\ncontract MA: Mark\ncontract MB: Mark\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Ok\nstruct J0\n    Self is Ok\n{contract}struct Wq<X, Y, A, B>\n    Self is MA when Y is Mix<A, B>\n    Self is MB when X is Ok\n    public let x: Option<X>\n    public let y: Option<Y>\n" +
             "struct Sg<X> {b}\n    Self is Mix<X, ref/i32 during b>\n    public let x: Option<X>\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/X during b> => .None\n" +
             $"open struct Bc<T>\n    Self is {conformance}\n    public let t: Option<T>\n    public init() => self.t = .None\nstruct Hr<X> {{a, b}}: Bc<Wq<X, Sg<ref/i32 during a> during b, ref/i32 during a, ref/i32 during b>>\n    public let v: Option<(ref/i32 during a, ref/i32 during b)>\n    public init(): base() => self.v = .None\n" +
-            $"func need<D, T>(d: ref/D, t: ref/Option<T>) -> i32\n    D is Dz<T>\n    return 0\nfunc use(s: ref/Hr<{argument}>{{t}}, k: ref/Option<Wq<{argument}, Sg<ref/i32 during p> during q, ref/i32 during p, ref/i32 during q>>) -> i32\n    origin t.a == p\n    origin t.b == q\n    return need(s, k)\n",
-            records,
-            null);
+            $"func need<D, T>(d: ref/D, t: ref/Option<T>) -> i32\n    D is Dz<T>\n    return 0\nfunc use(s: ref/Hr<{argument}>{{t}}, k: ref/Option<Wq<{argument}, Sg<ref/i32 during p> during q, ref/i32 during p, ref/i32 during q>>) -> i32\n    origin t.a == p\n    origin t.b == q\n    return need(s, k)\n";
+        OriginRelationDiagnosticTest.AssertRecords(conformance + argument, source, records, null);
+    }
 
     // SPEC 8.6.1 (`joint3/review-diff/p/chain-*`, `joint3/review-diff/r2/p/c{d,e}-*`): what one conformance publishes for is read for the fewest inputs around it alone
     // (PublishedTypes): the binding of each Type names the next one's in two signatures, so a walk for each signature, or for each set of the inputs above it, would

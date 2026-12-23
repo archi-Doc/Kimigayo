@@ -178,7 +178,7 @@ public sealed partial class Binding
     // result of each nested signature in it, at any depth, which counts like any other part, since no user of the conformance sees where it is written.
     // What the inputs of the signatures around a result give is their own premise, so no condition of the conformance; so each is read for those inputs, the
     // fewest first, and not again for more, which only give more, and no order of the parts decides. The one walk for a Type's relations
-    // (PublishConformanceConditions) and evidence (AddEvidenceParts).
+    // (PublishConformanceConditions) and evidence (AddEvidenceParts), and for what a call inferred (RequireSlotSolutions). Its list is the pass's.
     private List<(BoundType Type, BoundType? Inputs)> PublishedTypes(BoundType type, BoundType? around)
     {
         this.publishedTypes.Clear();
