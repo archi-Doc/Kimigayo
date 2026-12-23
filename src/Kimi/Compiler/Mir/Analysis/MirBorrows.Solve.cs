@@ -39,8 +39,8 @@ internal sealed partial class MirBorrows
         var all = MirCases.Every(body);
         (this.program, this.body, this.view, this.views) = (program, body, view, moves.ViewDependent ? 1UL << (int)view : all);
         this.sets.Clear();
-        this.Inputs(); // The θ block's size (MirBorrows.Inputs).
-        this.loanBase = Markers + body.Locals.Length + this.carried;
+        this.Inputs();
+        this.loanBase = this.Loose + (this.carried > 0 ? 1 : 0);
         this.BeginGraphs();
         this.Loans();
         this.Droppings();
@@ -92,10 +92,11 @@ internal sealed partial class MirBorrows
         this.Work += this.sets.Bytes + this.sets.Scanned;
     }
 
-    // The slots at the entry: none has a Loan of the body.
+    // The slots at the entry: none has a Loan of the body, a marked input's have its marker.
     private void Initial(ulong[] state)
     {
         state.AsSpan(0, this.slotCount).Clear();
+        this.Mark(state);
         this.inHeld.AsSpan(0, this.slotCount).Clear();
         (this.heldCount, this.chainHead) = (0, -1);
     }
