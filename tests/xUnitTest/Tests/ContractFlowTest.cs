@@ -285,7 +285,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("contract Keep<K>\n    func g(self: uniq/Self, key: K) -> ()\n", "<S>(s: uniq/S, x: ref/i32 during a)\n    S is Keep<ref/i32 during a>", "s.g(x)", "-+; -; ")]
     [InlineData("struct Handler<X>\n    let show: (uniq/X) -> ()\nfunc g<X>(h: ref/Handler<X>, v: X) -> Handler<X> => $abort(\"x\")\n", "(h: ref/Handler<ref/i32 during a> during b, v: ref/i32 during a)", "_ = g(h, v)", "-+; -; +")]
     [InlineData("struct Bare<T>\n    let p: raw/T\nfunc g<T>(b: ref/Bare<T>, v: ref/T) => ()\n", "(k: ref/Bare<ref/i32 during a> during b, v: ref/(ref/i32 during a) during b)", "g(k, v)", "-+; --; ")]
-    [InlineData("", "(p: raw/(uniq/(ref/i32 during a) during b), v: uniq/(ref/i32 during a) during b)", "unsafe => Raw.initialize(p, v@move)", "; --; ")]
+    [InlineData("", "(p: raw/(uniq/(ref/i32 during a) during b), v: uniq/(ref/i32 during a) during b)", "unsafe => Raw.initialize(p, v@move)", "; -+; ")]
     public void ACallLeavesALoanAtAnExit(string callee, string signature, string call, string exits)
     {
         var (c, body) = Built($"{callee}func f{signature}\n    {call}\n");

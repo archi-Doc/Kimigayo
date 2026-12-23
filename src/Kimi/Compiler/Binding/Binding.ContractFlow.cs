@@ -72,20 +72,19 @@ public sealed partial class Binding
         FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, ReadOnlySpan<HandedCallable> handed, RetentionView view)
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
-        var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many, bool Written)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
+        var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
         var meets = new List<StoredMeet>();
         for (var i = 0; i <= inputs.Length; i++)
         {
             var type = i < inputs.Length ? inputs[i] : result;
             foreach (ref readonly var place in this.Positions(type))
             {
-                var written = i == inputs.Length || place.Written;
                 if (place.Exclusive)
                 {
-                    exclusive.Add(((short)(i < inputs.Length ? i : ContractFlow.Result), (short)(nodes.Count - starts[i]), place.Many, written));
+                    exclusive.Add(((short)(i < inputs.Length ? i : ContractFlow.Result), (short)(nodes.Count - starts[i]), place.Many));
                 }
 
-                exits.Add(written && (i == inputs.Length || !NoStore(symbol, i)));
+                exits.Add(i == inputs.Length || place.Written);
                 nodes.Add(this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin ? Node(origin, adds: true) : (short)-1);
             }
 
@@ -593,7 +592,7 @@ internal sealed class ContractFlow
     private readonly int words;
     private readonly ulong[] outlives;
     private readonly ulong[] leads;
-    private readonly (short Input, short Position, bool Many, bool Written)[] exclusive;
+    private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // Per group, its nodes.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
@@ -603,10 +602,9 @@ internal sealed class ContractFlow
     /// <param name="nodes">The node at each position of the inputs, then of the result; -1 for none.</param>
     /// <param name="exits">Whether the call may leave a Loan there, for each of them.</param>
     /// <param name="starts">Where each input's positions begin, the result's last, and their number.</param>
-    /// <param name="exclusive">The exclusive positions, the inputs' first, in order, whether each stands more than once (<see cref="OriginPlace.Many"/>), and whether
-    /// a write through its input or the result reaches it (<see cref="OriginPlace.Written"/>).</param>
+    /// <param name="exclusive">The exclusive positions, the inputs' first, in order, and whether each stands more than once (<see cref="OriginPlace.Many"/>).</param>
     internal ContractFlow(
-        BoundType[] types, BoundOrigin[] origins, Dictionary<BoundOrigin, short> index, short[] nodes, bool[] exits, int[] starts, (short Input, short Position, bool Many, bool Written)[] exclusive)
+        BoundType[] types, BoundOrigin[] origins, Dictionary<BoundOrigin, short> index, short[] nodes, bool[] exits, int[] starts, (short Input, short Position, bool Many)[] exclusive)
     {
         (this.types, this.origins, this.index, this.nodes, this.exits, this.starts, this.exclusive) = (types, origins, index, nodes, exits, starts, exclusive);
         this.words = (origins.Length + 63) >> 6;
@@ -704,8 +702,9 @@ internal sealed class ContractFlow
         return this.nodes.AsSpan(this.starts[run]..this.starts[run + 1]);
     }
 
-    /// <summary>Gets whether a call may leave a Loan at a position (SPEC 15.6.4): each one of the result, and of an input an exclusive one that the
-    /// contract stores through, below a shared layer only an open one (<see cref="OriginPlace.Written"/>).</summary>
+    /// <summary>Gets whether a call may leave a Loan at a position (SPEC 15.6.4): each one of the result, and of an input an exclusive one that a
+    /// write through the input reaches (<see cref="OriginPlace.Written"/>). What the callee's operation or body stores is not asked: an Array's `append`
+    /// makes its value's Origins the elements', so the value has their Loans too.</summary>
     /// <param name="input">The input, or <see cref="Result"/>.</param>
     /// <param name="position">The position in its Type.</param>
     /// <returns>Whether it may.</returns>
@@ -771,19 +770,19 @@ internal sealed class ContractFlow
     }
 
     /// <summary>Finds the relations of a call that last (SPEC 15.6): each edge of its graph from one exclusive position of an input or of the result
-    /// to another one that a later write reaches, whatever the call writes itself: an Array's `append` stores nothing through its value, and a write
-    /// through the Array does so later. Two places that it makes equal are a pair each way, and a position that stands at two places
+    /// to another one that is an exit (<see cref="Exit"/>): what stands at the first goes there at the call, and what enters it later goes there too.
+    /// Two places that it makes equal are a pair each way, and a position that stands at two places
     /// (<see cref="OriginPlace.Many"/>) is a pair with itself. At a covariant position the call has a value or a Borrow of its own, so nothing
     /// lasts there.</summary>
     /// <param name="rows">Where a Loan may go by the whole graph, closed, in the form of <see cref="Rows"/>.</param>
     /// <param name="ties">What receives the pairs, each once.</param>
     internal void Tie(ReadOnlySpan<ulong> rows, List<FlowTie> ties)
     {
-        foreach (var (input, position, many, _) in this.exclusive)
+        foreach (var (input, position, many) in this.exclusive)
         {
-            foreach (var (other, at, _, written) in this.exclusive)
+            foreach (var (other, at, _) in this.exclusive)
             {
-                if (written && (many || (input, position) != (other, at)) && this.Nodes(input)[position] is >= 0 and var from && this.Nodes(other)[at] is >= 0 and var to && this.Has(rows, from, to))
+                if (this.Exit(other, at) && (many || (input, position) != (other, at)) && this.Nodes(input)[position] is >= 0 and var from && this.Nodes(other)[at] is >= 0 and var to && this.Has(rows, from, to))
                 {
                     ties.Add(new(input, position, other, at));
                 }

@@ -605,20 +605,20 @@ public sealed partial class MirBorrowsTest
                     y = 5
                 """));
 
-    // SPEC 4.9.6 (a row is the operation's complete published effect; added inputs' dependencies join the collection's set), 15.6.4
-    // (DECISIONS R7-M165, Binding.NoStore): `append` and `insert` store nothing through their added `uniq/(ref/i32)`, so `r` keeps only
-    // y's Loan: premiseStoreOk and premiseInsertOk (`x = 5` while `r` is live, `a` dead) and premiseStoreOk2 (`inspect(s)` while `r` is
-    // live) are valid (fail-before: each erred at `x = 5` or `inspect(s)`, the added input's premise rows keeping x's Loan in `r`).
-    // premiseStoreBad and premiseInsertBad, which use `a` after `x = 5`, err: a's set keeps s's Loan of x. userStoreBad, a user `put2`
-    // with the shape of `append`, is no 4.9 operation (the key is declaring identity): its signature lets `v`'s referent retain what a
-    // read through `a` gives, so `r` may hold x's Loan and `inspect(r)` after `x = 5` errs.
+    // SPEC 15.6 ("with `a == b`, each has the Loans of both"), 15.6.4 (the signature alone says where Loans go, whatever the body does), 4.9.6 ("Loans
+    // follow the signatures"); PLAN G3008, rule R: `append` and `insert` make the Origins of their added `uniq/(ref/i32)` the elements', so `r`
+    // has x's Loan from then on (storeThenRead, insertThenRead: err at `x = 5`, accepted while an exit left a 4.9 operation's inputs out, DECISIONS
+    // R7-M165), as it has by the user's `put2`, which has the signature of `append`. storeUnwritten and storeAsOne, where x is not written while `r` is
+    // used, are valid. In copied, `copy` brings x's Loan from the first element into `r`'s referent; it stood in `a` before `r` came, and that
+    // program was accepted (x, freed, was read through `r`).
     [Fact]
-    public void AFourNineOperationStoresNothingThroughAnAddedInput()
+    public void AnInputAddedToAHolderHasTheLoansThatStoodInIt()
         => Assert.Equal(
-            ["premiseStoreBad: x = 5", "premiseInsertBad: x = 5", "userStoreBad: x = 5"],
+            ["storeThenRead: x = 5", "storeThenHolder: x = 5", "insertThenRead: x = 5", "insertThenHolder: x = 5", "userStore: x = 5", "copied: x = 5"],
             Problems("""
                 func put2(a: uniq/Array<uniq/(ref/i32 during o) during p>, v: uniq/(ref/i32 during o)) => ()
-                func premiseStoreOk()
+                func copy(a: uniq/Array<uniq/(ref/i32 during o) during p>) => a@follow[1]@follow = a@follow[0]@follow
+                func storeThenRead()
                     var x: i32 = 1
                     var y: i32 = 2
                     var s: ref/i32 = x@ref
@@ -629,7 +629,7 @@ public sealed partial class MirBorrowsTest
                     inspect(a)
                     x = 5
                     inspect(r)
-                func premiseStoreOk2()
+                func storeAsOne()
                     var x: i32 = 1
                     var y: i32 = 2
                     var s: ref/i32 = x@ref
@@ -640,7 +640,17 @@ public sealed partial class MirBorrowsTest
                     inspect(a)
                     inspect(s)
                     inspect(r)
-                func premiseStoreBad()
+                func storeUnwritten()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    inspect(a)
+                    y = 5
+                func storeThenHolder()
                     var x: i32 = 1
                     var y: i32 = 2
                     var s: ref/i32 = x@ref
@@ -650,7 +660,7 @@ public sealed partial class MirBorrowsTest
                     a.append(r@uniq)
                     x = 5
                     inspect(a)
-                func premiseInsertOk()
+                func insertThenRead()
                     var x: i32 = 1
                     var y: i32 = 2
                     var s: ref/i32 = x@ref
@@ -661,7 +671,7 @@ public sealed partial class MirBorrowsTest
                     inspect(a)
                     x = 5
                     inspect(r)
-                func premiseInsertBad()
+                func insertThenHolder()
                     var x: i32 = 1
                     var y: i32 = 2
                     var s: ref/i32 = x@ref
@@ -671,7 +681,7 @@ public sealed partial class MirBorrowsTest
                     a.insert(0, r@uniq)
                     x = 5
                     inspect(a)
-                func userStoreBad()
+                func userStore()
                     var x: i32 = 1
                     var y: i32 = 2
                     var s: ref/i32 = x@ref
@@ -680,6 +690,17 @@ public sealed partial class MirBorrowsTest
                     a.append(s@uniq)
                     put2(a@uniq, r@uniq)
                     inspect(a)
+                    x = 5
+                    inspect(r)
+                func copied()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    copy(a@uniq)
                     x = 5
                     inspect(r)
                 """));
