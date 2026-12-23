@@ -546,7 +546,7 @@ public partial class CallOriginRelationTest
     [InlineData("annotated", "    let t: ref/i32 = " + PicksBoxed + ReadsAtZ)]
     [InlineData("var", "    var t = " + PicksBoxed + ReadsAtZ)]
     [InlineData("nested", "    let t = pickc<s/i32>(Option<D{y}>.Some(D.init(pickc<s/i32>(Option<D{w}>.Some(D.init(x)), v, z))), v@move, z)\n" + ReadsAtZ)]
-    [InlineData("read-in-turn", "    let t0 = " + PicksBoxed + "    let t = pickc<s/i32>(Option<D{w}>.Some(D.init(t0)), v@move, z)\n" + ReadsAtZ)]
+    [InlineData("read-in-turn", "    let t0 = pickc<ref/i32>(Option<D{y}>.Some(D.init(x)), z, z)\n    let t = pickc<s/i32>(Option<D{w}>.Some(D.init(t0)), v@move, z)\n" + ReadsAtZ)]
     public void AValueThatACallFixesInAnInitializerNamesTheLocalsRegion(string form, string body)
     {
         const string Record = "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t";
