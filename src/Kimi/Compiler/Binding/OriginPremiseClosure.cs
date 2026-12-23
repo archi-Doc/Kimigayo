@@ -69,14 +69,20 @@ internal enum OriginPremiseRule : byte
     /// relations, its joined fixed Origins and its edges to a carrier's reached storage), which an erased callee's own relations, R2's
     /// `Input`, are not: a retention computation's Own closure leaves them out, its Whole closure follows them.</summary>
     Handed,
+
+    /// <summary>SPEC 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the Types a definition assumes use as evidence: a
+    /// function signature's, its own struct's or enum's formation's, a conformance's where it is verified (Binding.GivenEvidence). It ties
+    /// and lends nothing, as Domain, and it discharges no remaining condition of a conformance path, since the declaration that assumes it
+    /// publishes it for conformance evidence (15.6.1, "Conditions of a conformance path"; Binding.Remains).</summary>
+    Evidence,
 }
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
 /// DECISIONS R7-M413). The empty set excludes none; a body's request excludes Anchor, Type identity's Origin attribute Identity too, a definition's
 /// set-aside Result (WellFormedPremises.DefinitionProves), retention's untie test Associated, under which a reading of a contract also
 /// enters the Types its where clause names, the Origins that a Type identity makes equal and what the scope that wrote an instance's abstract
-/// parts states of them (Binding.TieLeavesOut, AddWherePremises, AddFormPremises, AddInstancePremises), and Domain, which SPEC 15.5's fact
-/// leaves out too (Binding.LendingLeavesOut).</summary>
+/// parts states of them (Binding.TieLeavesOut, AddWherePremises, AddFormPremises, AddInstancePremises), Domain and Evidence, which
+/// SPEC 15.5's fact leaves out too (Binding.LendingLeavesOut); Binding.Remains Evidence.</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
 internal readonly record struct OriginPremiseRules(ushort Bits)
 {
@@ -103,8 +109,8 @@ internal enum OriginEntailment : byte
     /// <summary>Some required case's edges do not prove the relation.</summary>
     Unproven,
 
-    /// <summary>The closure over every case does not prove it, and its cases are more than PairBinder.CaseBound (SPEC 8.15.2, 23.1.1): a limit,
-    /// never a failure of the relation (Binding.LimitRelation).</summary>
+    /// <summary>The closure over every case does not prove it, and its cases are more than PairBinder.CaseBound, or a premise of a binder without a
+    /// number (PairBinder.Bit All) would (SPEC 8.15.2, 23.1.1): a limit, never a failure of the relation (Binding.LimitRelation).</summary>
     Undecided,
 
     /// <summary>Each required case's edges prove it.</summary>
@@ -161,7 +167,8 @@ internal sealed class OriginPremiseClosure
     private int stamp;
     private BorrowPattern borrowCases; // The binders an edge's cases borrow (AddEdge); after Truncate possibly more, which only asks more.
     private uint edgeRules; // The rules an edge was added under (AddEdge, a bit per rule); after Truncate possibly more, which only keys more closures.
-    private BorrowPattern ownerCases; // Those an edge's cases fix as no borrow.
+    private BorrowPattern ownerCases; // The numbers an edge's cases fix as absent.
+    private bool unnumbered; // Whether an edge is of a binder without a number (AddEdge); after Truncate possibly without one, which only asks more.
     private OriginAtomKind[] kinds = []; // By node, to kindCount (Bar).
     private int kindCount;
 
@@ -171,8 +178,8 @@ internal sealed class OriginPremiseClosure
     /// <summary>Gets the binders the graph's edges hold in some Semantics cases only: those a proof's answer may vary by (AddEdge).</summary>
     internal BorrowPattern Cases => this.borrowCases | this.ownerCases;
 
-    /// <summary>Gets the binders an edge fixes as no borrow: those a proof in every case is split over (Entails), and the premise half of
-    /// A5's class key and F (Binding.ValueBinders). An edge that needs a binder to be no borrow holds in no case set that leaves it free,
+    /// <summary>Gets the numbers an edge fixes as absent (a binder that is no borrow lacks one, one that is `owner` both): those a proof in every case is split over (Entails), and the premise half of
+    /// A5's class key and F (Binding.ValueBinders). An edge that needs a number absent holds in no case set that leaves it free,
     /// though the owner case proves by it; one that needs a borrow loses nothing there, as the case without the borrow proves the relation
     /// too.</summary>
     internal BorrowPattern OwnerCases => this.ownerCases;
@@ -242,6 +249,7 @@ internal sealed class OriginPremiseClosure
         this.operandNodeCount = 0;
         this.topCount = 0;
         (this.borrowCases, this.ownerCases) = (BorrowPattern.None, BorrowPattern.None);
+        this.unnumbered = false;
         this.edgeRules = 0;
         this.Body = default;
         this.kindCount = 0;
@@ -471,6 +479,7 @@ internal sealed class OriginPremiseClosure
         this.firstIncoming[shorter] = this.edgeCount++;
         this.borrowCases |= cases.Fixed;
         this.ownerCases |= OwnerFixed(cases);
+        this.unnumbered |= cases.Fixed == BorrowPattern.All;
         this.edgeRules |= 1u << (int)rule;
     }
 
@@ -546,10 +555,11 @@ internal sealed class OriginPremiseClosure
     }
 
     /// <summary>Whether `longer >= shorter` is entailed in every case of <paramref name="cases"/>: whether the closure from <paramref
-    /// name="shorter"/> over all of them reaches it, else whether, for each pattern of the binders an edge fixes as no borrow (OwnerCases) that
-    /// the cases leave free, the one over the pattern's cases does. No edge fixes any other binder so, so each part's least case follows the
-    /// fewest edges and decides the rest: the answer is each case's own. Beyond PairBinder.CaseBound patterns no part is asked, and the answer
-    /// is Undecided. (Merging, in one closure, an edge that fixes a binder as no borrow with one that needs its borrow would lift that limit.)
+    /// name="shorter"/> over all of them reaches it, else whether, for each pattern of the numbers an edge fixes as absent (OwnerCases) that
+    /// the cases leave free, the one over the pattern's cases does. No edge fixes any other number so, so each part's least case follows the
+    /// fewest edges and decides the rest: the answer is each case's own. Beyond PairBinder.CaseBound cases no part is asked, and the answer
+    /// is Undecided. (Merging, in one closure, an edge that fixes a number as absent with one that needs its borrow would lift that limit.) It is
+    /// Undecided too where a case's edges prove it with those of the binders without a number, whose cases no request names.
     /// </summary>
     /// <param name="longer">The longer node.</param>
     /// <param name="shorter">The target node.</param>
@@ -560,9 +570,10 @@ internal sealed class OriginPremiseClosure
     {
         var entailed = this.Close(shorter, longer, cases, excluded);
         var split = this.ownerCases & cases.Free;
-        if (entailed || split.IsNone || !split.WithinCaseBound)
+        var varying = cases.Fixed.Beside(split);
+        if (entailed || split.IsNone || !varying.WithinCaseBound)
         {
-            return entailed ? OriginEntailment.Proven : split.IsNone ? OriginEntailment.Unproven : OriginEntailment.Undecided;
+            return entailed ? OriginEntailment.Proven : split.IsNone ? Unproven(cases) : OriginEntailment.Undecided;
         }
 
         var (pattern, work) = (BorrowPattern.None, this.LastWork);
@@ -572,9 +583,12 @@ internal sealed class OriginPremiseClosure
             var part = this.LastWork;
             work = (work.Closes + 1, work.Insertions + part.Insertions, work.Activations + part.Activations, work.Decrements + part.Decrements);
         }
-        while (entailed && !(pattern = pattern.Next(split)).IsNone);
+        while (entailed && !(pattern = pattern.Next(varying)).IsNone);
         this.LastWork = work;
-        return entailed ? OriginEntailment.Proven : OriginEntailment.Unproven;
+        return entailed ? OriginEntailment.Proven : Unproven((cases.Fixed | pattern, cases.Free.Less(split)));
+
+        OriginEntailment Unproven((BorrowPattern Fixed, BorrowPattern Free) part)
+            => this.unnumbered && this.Close(shorter, longer, part, excluded, unnumbered: true) ? OriginEntailment.Undecided : OriginEntailment.Unproven;
     }
 
     /// <summary>The closure from <paramref name="shorter"/>, stopped once it reaches <paramref name="longer"/> (-1: never): each node
@@ -585,8 +599,9 @@ internal sealed class OriginPremiseClosure
     /// <param name="cases">The Semantics cases the closure stands for (Binding.CaseSet).</param>
     /// <param name="excluded">The rules by which the closure reaches no node, as an edge or as a top seed (the empty set excludes
     /// none).</param>
+    /// <param name="unnumbered">Whether it also follows the edges of the binders without a number, which hold in no case set.</param>
     /// <returns>Whether <paramref name="longer"/> was reached.</returns>
-    internal bool Close(int shorter, int longer, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginPremiseRules excluded = default)
+    internal bool Close(int shorter, int longer, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginPremiseRules excluded = default, bool unnumbered = false)
     {
         var exclusive = false;
         for (var i = 0; i < this.topCount; i++)
@@ -633,7 +648,7 @@ internal sealed class OriginPremiseClosure
             var past = this.beyond[node] || this.Kind(node) == OriginAtomKind.Fixed;
             for (var edge = this.firstIncoming[node]; edge >= 0; edge = this.edgeNext[edge])
             {
-                if (!Within(cases, this.edgeCases[edge]) || excluded.Contains(this.edgeRule[edge]))
+                if (!(Within(cases, this.edgeCases[edge]) || (unnumbered && this.edgeCases[edge].Fixed == BorrowPattern.All)) || excluded.Contains(this.edgeRule[edge]))
                 {
                     continue; // A premise of a case the relation is not required in, or one it may not rest on.
                 }
@@ -681,16 +696,17 @@ internal sealed class OriginPremiseClosure
     /// <returns>Whether it is at `static`.</returns>
     internal bool AtStatic(int node, BorrowPattern condition)
     {
-        // The subsets of `both` from `both` down to None (each the rest of an ascending Next step); a closure reads only the binders edges
-        // name, so the binders no OwnerCase edge names are those of borrowCases.
+        // The cases of `both` in descending order (BorrowPattern.Before); a closure reads only the binders edges name, so the binders no
+        // OwnerCase edge names are those of borrowCases, each present but where it has both numbers there, one of them in a case.
         var target = this.Node(BoundOrigin.Static, out _);
-        var both = (this.ownerCases & this.borrowCases).Less(condition);
-        var (reached, step, left) = (node == target, BorrowPattern.None, true);
+        var named = condition.Beside(this.borrowCases);
+        var both = named & (this.ownerCases | named.Pairs);
+        var (reached, taken, left) = (node == target, BorrowPattern.None, true);
         for (var cases = 0; !reached && left && cases < PairBinder.CaseBound; cases++)
         {
-            var taken = both.Less(step);
-            reached = this.Entails(node, target, Binding.CaseSet(condition | this.borrowCases.Less(this.ownerCases) | taken, BorrowPattern.All)) == OriginEntailment.Proven;
-            (left, step) = (!taken.IsNone, step.Next(both));
+            taken = taken.Before(both);
+            reached = this.Entails(node, target, Binding.CaseSet(condition | named.Less(both) | taken, BorrowPattern.All)) == OriginEntailment.Proven;
+            left = !taken.IsNone;
         }
 
         return reached;
@@ -747,7 +763,7 @@ internal sealed class OriginPremiseClosure
     // Whether a case set is every case: no bit fixed either way.
     private static bool EveryCase((BorrowPattern Fixed, BorrowPattern Free) cases) => cases.Fixed.IsNone && cases.Free == BorrowPattern.All;
 
-    // The bits a case set fixes as no borrow.
+    // The numbers a case set fixes as absent.
     private static BorrowPattern OwnerFixed((BorrowPattern Fixed, BorrowPattern Free) cases) => BorrowPattern.All.Less(cases.Fixed | cases.Free);
 
     private static void Grow<T>(ref T[] array, int count)

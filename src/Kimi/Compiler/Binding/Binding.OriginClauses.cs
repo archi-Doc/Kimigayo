@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   row (FormLocalClause, a body relation A5 judges); and it forms the own clauses' rows of each written Type formed in a declaration
 //   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); PublishFormations, after the declaration headers and before every
 //   body (PLAN G2426), decides which declaration rows are a struct's or enum's published formation (FormationOwner; SPEC 15.3.2, 15.3.3,
-//   O-757 (A)) and which it judges;
+//   O-757 (A)), which a conformance's column publishes instead (SPEC 8.6.1, O-820 (B')) and which it judges;
 //   JudgeDeclarationRows is the one judge of the other Origin rows Binding formed with no executable body (DeclarationAtom, UnboundAtom),
 //   through R4-M118's chain rule for a row with an Unbound end (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
@@ -25,8 +25,9 @@ namespace Kimi.Compiler;
 //   relation, which A5 judges, DECISIONS R7-M66).
 // - Invariants: a clause is taken by its owner's part only, and FailedDeclaredRelation takes no steering flag; a clause's rows are its
 //   owner's body's (a local's, or none for a declaration's); the declaration judge judges in its own frame (ExecutableBody.Declarations,
-//   DECISIONS BU-89), a judged or published declaration row leaves the obligations (a row is published or judged, never both), and a row
-//   whose ends are not declaration atoms stays for the view's validation (R4-M101 E2).
+//   DECISIONS BU-89), a judged or published declaration row leaves the obligations (a row is published or judged, never both; a nested
+//   signature's result is judged wherever it is written, SPEC 15.3.4, 15.6.1), and a row whose ends are not declaration atoms stays for
+//   the view's validation (R4-M101 E2).
 // - Prohibitions: no proof or judgment of its own (the proof and the judge decide); no message text (the diagnostics adapter writes it).
 public sealed partial class Binding
 {
@@ -72,38 +73,72 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.2, 15.3.3, 8.5.4 (O-757 (A), O-819 (B), O-789 (P)): the struct or enum whose formation the rows of a declaration Type `node`
-    // are: a Type written in one of its Field's (instance storage), payload's or associated specification's declared Types, in one of its
-    // where clauses' requirements or in its base Type, through
-    // every Type argument, outside a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1); null for every other Type,
-    // a conformance argument's and a Field initializer's included. The walk ends at the first parent that is no Type argument's: its
-    // formation root's (FormationRoot).
-    private static Koto? FormationOwner(Koto node)
+    // SPEC 15.3.2, 15.3.3, 8.5.4, 8.6.1 (O-757 (A), O-819 (B), O-789 (P), O-820 (B'), O-833 (A)): whose well-formedness the rows of a
+    // declaration Type `node` are, and the struct or enum that declares it: its formation's, for a Type written in one of its Field's
+    // (instance storage) or payload's declared Types, in one of its where clauses' requirements or in its base Type; one of its
+    // conformances', for a Type written in an associated specification or a conformance's argument; through every Type argument, outside
+    // a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1); null for every other Type, a Field initializer's
+    // included. The walk ends at the first parent that is no Type argument's (FormationEnd): its formation root's (FormationRoot).
+    private static (Koto Declaration, bool Conformance)? FormationOwner(Koto node) => FormationRoot(FormationEnd(node));
+
+    // The node where FormationOwner's walk ends: the first whose parent is a Function Type, a declaration, a clause or a syntax form, else
+    // the outermost node (no parent). Its parent is a Function Type exactly when `node` is written inside a nested signature (SPEC 15.3.4).
+    private static Koto FormationEnd(Koto node)
     {
-        for (var current = node; current.Parent is { } parent; current = parent)
+        var current = node;
+        while (current.Parent is { } parent && parent is not (FunctionTypeKoto or DeclarationKoto or IsKoto or SyntaxFormKoto))
         {
-            if (parent is FunctionTypeKoto or DeclarationKoto or IsKoto or SyntaxFormKoto)
-            {
-                return FormationRoot(current);
-            }
+            current = parent;
         }
 
-        return null;
+        return current;
     }
 
-    // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1 (O-757 (A), O-819 (B), O-789 (P); DECISIONS R7-M422 L1): the struct or enum whose formation root
-    // `node` is, a Type written directly as one of its Field's (instance storage), payload's or associated specification's declared Types,
-    // as the requirement of one of its where clauses (a Constraint clause other than a conformance `Self is C`, which SPEC 8.6.1 keeps an
-    // obligation of the declaration) or as its base (FormationOwner's first step, which FormationOwner reads at the end of its walk); null
-    // for every other node, a Type nested in a root included.
-    private static Koto? FormationRoot(Koto node) => node.Parent switch
+    // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1, 8.6.1 (O-757 (A), O-819 (B), O-789 (P), O-820 (B'), O-833 (A); DECISIONS R7-M422 L1,
+    // R7-M460): the root `node` is, with the struct or enum that declares it, which FormationRow's container walk reads. Its
+    // formation's: a Type written directly as one of its Field's (instance storage) or payload's declared Types, as the requirement of one of
+    // its where clauses or as its base. A conformance's (Conformance), whose own rows its column publishes (PublishConformanceConditions)
+    // and no formation holds: a Type written as an associated specification, at the declaration's level or in a conditional conformance's
+    // block, or as a conformance's bound reference `Self is C<...>` (ConformingDeclaration). It is FormationOwner's first step, which
+    // FormationOwner reads at the end of its walk; null for every other node, a Type nested in a root included.
+    private static (Koto Declaration, bool Conformance)? FormationRoot(Koto node) => node.Parent switch
     {
-        PropertyKoto { Parent: StructKoto container } field => IsStoredVariable(field) && ReferenceEquals(field.TypeKoto, node) ? container : null,
-        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto container } } => container,
-        IsKoto { Parent: StructKoto or EnumKoto } clause when !IsSelfConstraint(clause) => ReferenceEquals(clause.Right, node) ? clause.Parent : null, // Parser.ParseAssociatedTypeItem's form too.
-        StructKoto { BaseClause: { } clause } heir => ReferenceEquals(clause, node) ? heir : null,
+        PropertyKoto { Parent: StructKoto container } field => IsStoredVariable(field) && ReferenceEquals(field.TypeKoto, node) ? (container, false) : null,
+        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto container } } => (container, false),
+        IsKoto clause when !ReferenceEquals(clause.Right, node) => null,
+        IsKoto clause when clause.IsAssociatedConstraint || IsSelfConstraint(clause) => ConformingDeclaration(clause) is { } declaration ? (declaration, true) : null, // Parser.ParseAssociatedTypeItem's form too.
+        IsKoto { Parent: StructKoto or EnumKoto } clause => (clause.Parent!, false),
+        StructKoto { BaseClause: { } clause } heir => ReferenceEquals(clause, node) ? (heir, false) : null,
         _ => null,
     };
+
+    // The struct or enum whose conformance a conformance clause or an associated specification is: written at its level, or as a conditional
+    // conformance or in its block (SPEC 8.8.2); null anywhere else (a Contract's, a function's where clause).
+    private static Koto? ConformingDeclaration(IsKoto clause) => clause.Parent switch
+    {
+        StructKoto or EnumKoto => clause.Parent,
+        SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } conditional => conditional.Parent,
+        CodeBlockKoto { Parent: SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } conditional } => conditional.Parent,
+        _ => null,
+    };
+
+    // Whether `owner` or a container enclosing it declares the parameter `origin`: a slot, or a Type parameter's owned atom.
+    private static bool Declares(Koto owner, BoundOrigin origin)
+    {
+        var declaring = origin.Declaration;
+        while (declaring is not (null or DeclarationContainerKoto or FunctionKoto))
+        {
+            declaring = declaring.Parent;
+        }
+
+        Koto? container = owner;
+        while (container is DeclarationContainerKoto { IsRoot: false } && !ReferenceEquals(container, declaring))
+        {
+            container = container.Parent;
+        }
+
+        return container is DeclarationContainerKoto { IsRoot: false };
+    }
 
     // Whether the row `longer outlives shorter` of a formation root is `owner`'s formation row: it names a declaration parameter of `owner`,
     // a slot (a pair's `o` included) of it or of a container enclosing it, or the owned atom of a Type parameter one of them declares (by
@@ -123,18 +158,7 @@ public sealed partial class Binding
         {
             if (origin is { Kind: OriginKind.Parameter, Declaration: { } declaring } && !(family |= AssociatedHead(declaring) is OriginApplicationKoto))
             {
-                while (declaring is not (null or DeclarationContainerKoto or FunctionKoto))
-                {
-                    declaring = declaring.Parent;
-                }
-
-                var mine = false;
-                for (Koto? container = owner; container is DeclarationContainerKoto { IsRoot: false }; container = container.Parent)
-                {
-                    mine |= ReferenceEquals(container, declaring);
-                }
-
-                if (mine)
+                if (Declares(owner, origin))
                 {
                     own = true;
                 }
@@ -159,13 +183,17 @@ public sealed partial class Binding
 
     // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
     // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
-    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), so the order of the Fields never decides a rule.
-    private static bool HoldsEqual(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true)
+    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), and the row of a pair's own layer only that layer's
+    // (`layer`; OriginRelation.Layer: a use may owe less of it), so the order of the Fields never decides a rule; one of cases where a binder is
+    // `owner` holds it in those alone (`fixedBinders`).
+    private static bool HoldsEqual(
+        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default, BindingSymbol? layer = null)
     {
         foreach (var held in rows)
         {
             if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
-                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (domain || !held.Domain))
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (held.FixedBinders == fixedBinders || held.FixedBinders.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain) &&
+                (held.Layer is null || ReferenceEquals(held.Layer, layer)))
             {
                 return true;
             }
@@ -179,8 +207,8 @@ public sealed partial class Binding
     // that the formation's leaf implies (SPEC 15.2.3's forward implication through held projection rows, PartsOutlive), so the
     // publication's repetition ends once a pass adds no new relation: a projection that grows through an occurrence of the Type in its own
     // storage (`S<T.(N).Next>`, `S<T.(N).Next(a)>`) adds no row its subject's row implies.
-    private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
-        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain) || (!row.Equality &&
+    private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row, BindingSymbol? layer)
+        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain, layer: layer) || (!row.Equality &&
             (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Condition));
 
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
@@ -250,12 +278,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.2, 15.3.3, 15.3.5, 15.6.1, 8.5.4 (O-757 (A), O-819 (B); PLAN G2138; DECISIONS R7-M422): a struct's or enum's formation, the
-    // rows of its Fields', payloads' and associated specifications' declared Types and of its base Type (each layer's stored-Origin rows,
-    // formed at the layer's binding, and each nested Type's clauses and formation, AddTypeClauseObligations) over its own Origins
-    // (FormationRow): published, never judged.
+    // rows of its Fields', payloads', where clauses' and base Types (each layer's stored-Origin rows, formed at the layer's binding, and each
+    // nested Type's clauses and formation, AddTypeClauseObligations) over its own Origins (FormationRow): published, never judged.
     // NextClause enumerates it after the declared clauses, so every reader of that one enumeration proves it where the Type is formed and
-    // assumes it where the Type is assumed well formed, the Type's own members (R1) included. A closed row and a conformance argument's
-    // stay this judge's (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run after the
+    // assumes it where the Type is assumed well formed, the Type's own members (R1) included. SPEC 8.6.1 (O-820 (B'), O-833 (A); DECISIONS
+    // R7-M460): the same walk forms a conformance's roots, its associated specifications and its bound reference, whose own rows leave
+    // the obligations, its column's (PublishConformanceConditions), never a formation's. A closed row and a family's stay this judge's
+    // (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run after the
     // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
     // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished),
     // so every remaining condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a
@@ -316,7 +345,8 @@ public sealed partial class Binding
     // Moves each declaration row of a formation root (FormationOwner) whose ends are declaration atoms, neither Unbound, and that is its
     // owner's formation row (FormationRow) from the obligations into the owner's formation, unless the premises at its use entail it (the
     // owner's public premises, R1: its clauses and its containers', never a formation not yet published, rule W). Its Syntax is the clause
-    // it substitutes, else its layer, the related location of a use's record.
+    // it substitutes, else its layer, the related location of a use's record. A compiler-managed representation's own rule joins its
+    // formation the same way.
     // Whether a formation grew.
     private bool MoveFormationRows()
     {
@@ -330,18 +360,38 @@ public sealed partial class Binding
                 if (row is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: false, Longer: { } longer, Shorter: { } shorter } ||
                     FormationOwner(row.Use) is not { } owner ||
                     !DeclarationAtom(longer = this.OriginAtUse(longer, row.Use, row.Condition)) || !DeclarationAtom(shorter = this.OriginAtUse(shorter, row.Use, row.Condition)) ||
-                    (UnboundAtom(longer) ?? UnboundAtom(shorter)) is not null || FormationRow(longer, shorter, owner) is not true)
+                    (UnboundAtom(longer) ?? UnboundAtom(shorter)) is not null || FormationRow(longer, shorter, owner.Declaration) is not true)
                 {
                     this.obligations[remaining++] = row;
                     continue;
                 }
 
                 this.obligationSet.Remove(new(row));
-                if (!this.PublishedPremise(row, longer, shorter) && this.FormationDeclaration(owner).Forming.FormationRows is var rows && !this.Holds(rows, longer, shorter, row))
+                if (owner.Conformance)
                 {
-                    rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain));
-                    this.originStateVersion++; // A premise environment is versioned by the declarations' state.
-                    grew = true;
+                    continue; // SPEC 8.6.1 (O-820 (B')): a conformance's own row is its column's, owed at each use, never a formation's or judged here.
+                }
+
+                grew |= Publish(owner.Declaration, row, longer, shorter);
+            }
+
+            // SPEC 22.1, 15.3.5, 15.3.2 (DECISIONS R7-M460): the own rule of a representation the compiler manages
+            // (ManagesRepresentation) is its formation: the layer its Type forms at every occurrence (WellFormedLayer), each Origin stored
+            // below it outliving the layer's Origin. Slice<T>{source} views `ref/T during source`; the others form no layer.
+            foreach (var node in this.nodes)
+            {
+                var at = new UseScope(node);
+                if (node is DeclarationContainerKoto && HirTables.Symbol(node) is { } symbol && KimiLibraryCatalog.ManagesRepresentation(symbol) &&
+                    this.WellFormedLayer(this.SelfType(symbol), ref at, default) is { Target.StoresOrigin: true } layer)
+                {
+                    foreach (var stored in new StoredOrigins(this, layer.Target, ref at, default))
+                    {
+                        if (stored.Origin is { } origin)
+                        {
+                            var own = new BindingObligation(BindingObligationKind.OriginOutlives, node, default, Longer: origin, Shorter: layer.Outer, Condition: layer.Condition | stored.Case);
+                            grew |= Publish(node, own, origin, layer.Outer);
+                        }
+                    }
                 }
             }
         }
@@ -352,6 +402,26 @@ public sealed partial class Binding
 
         this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
         return grew;
+
+        // The row joins `owner`'s formation unless its premises entail it or the formation holds it.
+        bool Publish(Koto owner, in BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
+        {
+            if (this.PublishedPremise(row, longer, shorter))
+            {
+                return false;
+            }
+
+            var layer = row.WellFormed ? OwnLayer(HirTables.TypeOf(row.Use)) : row.Layer;
+            var rows = this.FormationDeclaration(owner).Forming.FormationRows;
+            if (this.Holds(rows, longer, shorter, row, layer))
+            {
+                return false;
+            }
+
+            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain ? OriginPremiseRule.Domain : null, Layer: layer));
+            this.originStateVersion++; // A premise environment is versioned by the declarations' state.
+            return true;
+        }
     }
 
     // SPEC 15.3.3, 15.6.5 (OJ1): the declaration judge's position for `row`, `longer outlives shorter` (`==` when the row's Equality) at
@@ -505,9 +575,12 @@ public sealed partial class Binding
     // and the rejected clauses never decide a row. A fixed-fixed row waits to be judged at once, one with an Unbound end for JudgeChains.
     // One with an Unbound end rests on its atom's failed cause with no record (rule W), and is the limit where its atom has none
     // (JudgeDeclarationRows). A formation root's row over a projection without evidence (FormationRow) rests on that projection's record.
-    // An abstract Type's owned atom forms no row at a held declaration site (StoredTypeSite, PLAN G2134), whichever walk formed it: a
-    // layer's stored Origins or a nested Type's clause or formation (NextClause), so a conformance argument's condition has one verdict
-    // (SPEC 8.6.1, O-833 (A); owner O-875 (A)).
+    // An abstract Type's owned atom forms no row at a held declaration site outside every Function Type (StoredTypeSite, PLAN G2134),
+    // whichever walk formed it: a layer's stored Origins or a nested Type's clause or formation (NextClause), so the site's condition has
+    // one verdict (owner O-875 (A)). Inside a Function Type the row is judged here: a nested signature's result, in a Field as at a parameter, is a
+    // Type of the declaration that contains it, judged where it is written, for every choice of its per-call Origins (SPEC 15.3.4 "Nested
+    // signatures", 15.6.1 "Published conditions"). But one in a Type for which a conformance publishes, a Contract's own included, is owed at each use of
+    // it (SPEC 8.6.1), and only a condition on a per-call Origin, which no use names, is judged where it is written.
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -527,8 +600,8 @@ public sealed partial class Binding
 
                 this.obligationSet.Remove(new(obligation));
                 if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter) ||
-                    (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner) is null) ||
-                    (HoldsOwnedAtom(longer) && this.StoredTypeSite(obligation.Use)))
+                    (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner.Declaration) is null) ||
+                    (HoldsOwnedAtom(longer) && !QuantifiedBy(shorter, obligation.Use) && this.StoredTypeSite(obligation.Use)))
                 {
                     continue;
                 }
@@ -570,14 +643,15 @@ public sealed partial class Binding
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
     }
 
-    // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part.
+    // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part. A published row of cases where a binder
+    // is `owner` is no clause: it is a premise in its cases alone (HoldsInItsCases).
     private void ValidateOriginRelations(OriginDeclaration declaration)
     {
         foreach (var relation in declaration.Relations)
         {
-            if ((declaration.IsLocal && Chains(relation)) ||
+            if (!this.HoldsInItsCases(relation, relation.Syntax, default) && ((declaration.IsLocal && Chains(relation)) ||
                 !this.ProvesOriginOutlives(relation.Longer, relation.Shorter, relation.Syntax, this.formingBody) ||
-                (relation.Equality && !this.ProvesOriginOutlives(relation.Shorter, relation.Longer, relation.Syntax, this.formingBody)))
+                (relation.Equality && !this.ProvesOriginOutlives(relation.Shorter, relation.Longer, relation.Syntax, this.formingBody))))
             {
                 if (declaration.IsLocal)
                 {

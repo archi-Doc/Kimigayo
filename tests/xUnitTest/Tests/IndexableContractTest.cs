@@ -229,6 +229,22 @@ public class IndexableContractTest
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code).Order()));
     }
 
+    // SPEC 8.4.3, 4.7.1 (PLAN G2646): S is Keyed entails UniqIndexable<S>, so an update selects S's indexUniq; with Indexable alone it has none.
+    // The conformance is asked by its reference at S (Binding.ReferenceAt), not by Keyed's `UniqIndexable<Self>`.
+    [Theory]
+    [InlineData("S", "Keyed", "")]
+    [InlineData("S<T>", "Keyed", "")]
+    [InlineData("S", "Shared", "SharedPathAccess_Kd")]
+    [InlineData("S<T>", "Shared", "SharedPathAccess_Kd")]
+    public void AnUpdateReadsTheRefinedIndexContractAtTheConformingType(string type, string contract, string codes)
+    {
+        var c = MinimalEmissionTest.Check(
+            "contract Keyed: UniqIndexable<Self>\ncontract Shared: Indexable<Self>\nstruct " + type + "\n    Self is " + contract + "\n    associate Indexable<" + type + ">.Element is i32\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
+            "    public func index(self: ref/Self, key: ref/Self) -> ref/i32 during self => self.n@ref\n    public func indexUniq(self: uniq/Self, key: ref/Self) -> uniq/i32 during self => self.n@uniq\n" +
+            "func go(a: uniq/" + type.Replace("T", "i32", StringComparison.Ordinal) + ", k: ref/" + type.Replace("T", "i32", StringComparison.Ordinal) + ") => a[k] = 5\n()");
+        Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
+    }
+
     // SPEC 8.4.3, 4.7.1 (G1554): S is Spans entails Spans's Indexable ancestor at S, so a range literal selects it as a Range key: the
     // ancestor names no Self (rk-plain), or names a projection through the refined Contract's Self that S binds to a Range (rk-self,
     // read at S by ConformanceInstance; the ancestor's Self-carrying key was the refined Contract's own).

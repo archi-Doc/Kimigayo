@@ -17,6 +17,10 @@ public sealed partial class Binding
     private readonly OriginDeclarationRows originDeclarations;
 
     private readonly DiscoveredOriginRows discoveredOrigins;
+
+    // The domains that one walk found (AddDomains) and the projections that it met where a domain counts, its caller's until the next.
+    private readonly List<OriginRelation> domains = new();
+    private readonly List<BoundType> outsideProjections = new();
     private OriginRewriteVisitor? originRewriteVisitor;
 
     // SPEC 15.3.5, 6.1.3 (R7-P7b-2, the owner's O-560 (a)): a Type's parts as every relation, identity, inference, rewrite and display
@@ -912,20 +916,22 @@ public sealed partial class Binding
     // abstract in the one body that forms it.
     private void StateDomains(Koto signature)
     {
-        var query = this.visitedParts.Begin(this.storageVersion); // Each part once where it counts (bit 1) and once where not (bit 2).
+        this.domains.Clear();
+        this.outsideProjections.Clear();
+        var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
             for (var i = 0; i < InputCount(signature); i++)
             {
-                State(this.BoundInputType(signature, i), Outside);
+                this.AddDomains(this.BoundInputType(signature, i), Outside, signature, query);
             }
 
-            State(AssumedResult(signature), Outside);
+            this.AddDomains(AssumedResult(signature), Outside, signature, query);
             if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
             {
                 foreach (var fact in clauses.DirectFacts)
                 {
-                    State(WhereType(fact), Outside);
+                    this.AddDomains(WhereType(fact), Outside, signature, query);
                 }
             }
         }
@@ -934,25 +940,38 @@ public sealed partial class Binding
             this.visitedParts.End(query);
         }
 
-        void State(BoundType? type, byte at)
+        foreach (var domain in this.domains)
         {
-            if (type is not { NamesAssociatedProjection: true } || !FirstVisit(this.visitedParts, type, query, at == NestedResult ? (byte)2 : (byte)1))
-            {
-                return;
-            }
+            var declaration = this.FormationDeclaration(signature);
+            declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Rule = OriginPremiseRule.Domain });
+            this.originStateVersion++;
+        }
+    }
 
-            var cursor = CountsOutside(type, at) && type.OriginArguments.Count != 0 ? ClausesOf(type) : default;
-            while (this.NextClause(type, ref cursor, signature, out var domain))
-            {
-                var declaration = this.FormationDeclaration(signature);
-                declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Domain = true });
-                this.originStateVersion++;
-            }
+    // Adds to `domains` those of the associated Types that `type`, read at `use` and standing at `at`, applies where a domain counts
+    // (CountsOutside): the one walk of a signature's (StateDomains) and of a conformance's bindings and bound reference
+    // (PublishConformanceConditions). `query` (visitedParts) reads each part once where it counts (bit 1) and once where not (bit 2).
+    private void AddDomains(BoundType? type, byte at, Koto use, uint query)
+    {
+        if (type is not { NamesAssociatedProjection: true } || !FirstVisit(this.visitedParts, type, query, at == NestedResult ? (byte)2 : (byte)1))
+        {
+            return;
+        }
 
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                State(type.Components[i], NestedPart(type, i, at));
-            }
+        var cursor = CountsOutside(type, at) && type.OriginArguments.Count != 0 ? ClausesOf(type) : default;
+        while (this.NextClause(type, ref cursor, use, default, out var domain))
+        {
+            this.domains.Add(domain);
+        }
+
+        if (CountsOutside(type, at))
+        {
+            this.outsideProjections.Add(type);
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            this.AddDomains(type.Components[i], NestedPart(type, i, at), use, query);
         }
     }
 
@@ -1026,7 +1045,7 @@ public sealed partial class Binding
             {
                 read = pending.Use;
                 var cursor = ClausesOf(type);
-                while (this.NextClause(type, ref cursor, pending.Use, out var clause))
+                while (this.NextClause(type, ref cursor, pending.Use, default, out var clause))
                 {
                     if (clause.Condition.IsNone)
                     {

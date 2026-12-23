@@ -235,13 +235,12 @@ public sealed partial class Binding
 
     // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside while a query evaluates (BeginSelectionQuery) or a
     // header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
-    // deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement reference each candidate sets (null inside: the
-    // arguments are the caller's expressions, as in BindCall), an enclosing trial's facts and the proofs' single-slot facts, which a trial
-    // replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own above them:
-    // waitingBase).
+    // deferred acquisition and failed cause EvaluateCallCandidates clears, an enclosing trial's facts and the proofs' single-slot facts,
+    // which a trial replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own
+    // above them: waitingBase).
     private JudgeState SuspendJudge()
     {
-        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract)
+        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause)
         {
             TrialUnknown = this.trialUnknown,
             TrialClause = this.trialClause,
@@ -254,14 +253,13 @@ public sealed partial class Binding
             Waiting = (this.waitingBase, this.waitingParts.Count),
         };
         this.querying = false;
-        this.activeRequirementContract = null;
         this.waitingBase = this.waitingParts.Count;
         return state;
     }
 
     private void ResumeJudge(in JudgeState state)
     {
-        (this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract) = (state.Querying, state.Acquisition, state.Cause, state.Contract);
+        (this.querying, this.acquisitionFailure, this.failedCause) = (state.Querying, state.Acquisition, state.Cause);
         (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (state.TrialUnknown, state.TrialClause, state.TrialPending, state.TrialRefusal, state.TrialChecked);
         (this.failedUnknown, this.failedClause) = (state.FailedUnknown, state.FailedClause);
         this.ClosePosition(state.PositionParts);
@@ -744,7 +742,7 @@ public sealed partial class Binding
     private readonly record struct SelectionQuery(JudgeState Judge, (long, long, long) Counters);
 
     // What SuspendJudge sets aside (see there).
-    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause, BindingSymbol? Contract)
+    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause)
     {
         internal CallableUnknown? TrialUnknown { get; init; }
 

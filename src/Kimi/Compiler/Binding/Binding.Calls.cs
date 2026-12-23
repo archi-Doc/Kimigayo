@@ -14,18 +14,13 @@ public sealed partial class Binding
 
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
-        // The bound requirement reference of a candidate or winner belongs to its own call (SPEC 8.4.1, 8.6.4): a call bound inside
-        // it, such as a later argument, neither sees nor clears the enclosing call's reference.
-        var enclosingRequirementContract = this.activeRequirementContract;
         var enclosingAcquisition = this.acquisitionFailure;
-        this.activeRequirementContract = null;
         try
         {
             return this.CompleteUnselected(call, scope, this.BindCallCore(call, scope, expected));
         }
         finally
         {
-            this.activeRequirementContract = enclosingRequirementContract;
             this.acquisitionFailure = enclosingAcquisition;
         }
     }
@@ -189,6 +184,7 @@ public sealed partial class Binding
 
             if (callable)
             {
+                this.NoteBound(callee); // A name's or a member's callee is bound here, not by BindNode.
                 return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected, itemInstance);
             }
 
@@ -623,13 +619,13 @@ public sealed partial class Binding
             return this.Fail(call, BindingFailure.MissingType, unresolved: true); // Fail, not Record: the method's Transitional (R7-E5).
         }
 
-        var pairs = SubstitutionOf(selected, selectedType, solveFrame.Types, solveFrame.Lengths) with { Self = evaluation.Self };
-        this.RequireResultPremises(selected, instance, call, pairs); // SPEC 15.3.7: the callee's result premises.
-        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
+        // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
+        // lengths, the callee's Origins and per-call images, a requirement's Self); every reader below takes it, never a narrower copy.
         var solution = this.Solution(evaluation, winner, selected, selectedType);
+        this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
+        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
-        this.OweEvidence(selected.TypeConstraints, solution.Pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
-        this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
+        this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride);
         if (evaluation.RestsOf(winner) is (var self, var contract))
         {

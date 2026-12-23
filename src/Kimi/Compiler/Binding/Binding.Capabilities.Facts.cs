@@ -74,7 +74,7 @@ public sealed partial class Binding
     // region (SPEC 15.3.4); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
     // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are its definition's
     // (VaryingBinders of the judgment's node's definition, the definition of every region such a read takes), each read at the pattern's
-    // borrows alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
+    // numbers alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
     // at the relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows
     // (ResolvedCases.Borrows, MirCases.Borrows) also hold the binders that admit only borrows. The first read is the first pattern's that
     // has the slot (Next's ascending order; the one pattern None where the definition varies by no binder). An Origin whose read is one

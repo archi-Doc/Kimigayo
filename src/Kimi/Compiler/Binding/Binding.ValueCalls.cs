@@ -661,18 +661,18 @@ public sealed partial class Binding
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved: null);
+                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved: null);
                 }
 
                 if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
                 {
-                    this.SupplyInput(input, default, input, source, solved: null); // The whole input's, however its argument is judged.
+                    this.SupplyInput(input, default, input, source, ownBinder as FunctionKoto, solved: null); // The whole input's, however its argument is judged.
                 }
             }
 
-            if (ownBinder is FunctionKoto { IsAnonymous: false } named)
+            if (ownBinder is FunctionKoto definition)
             {
-                this.FormCallClauses(call, named, new(named), operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
+                this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins), solved: null);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.

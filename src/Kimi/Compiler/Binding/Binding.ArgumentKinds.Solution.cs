@@ -38,7 +38,6 @@ public sealed partial class Binding
             Mapping = evaluation.MappingOf(candidate),
             Origins = evaluation.OriginsOf(candidate),
             Inputs = evaluation.InputsOf(candidate),
-            RequirementContract = evaluation.RequirementContractOf(candidate),
             Kept = evaluation.Inferences.AsSpan(candidate, 1),
         };
     }
@@ -67,8 +66,8 @@ public sealed partial class Binding
         };
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
-    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds),
-    // then J2's opening of the Origin parameters (SlotSolution.OpenWaited), which reads every bound before it, then the solve, whose values
+    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds) or
+    // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then J2's opening of the Origin parameters (SlotSolution.OpenWaited), which reads every bound before it, then the solve, whose values
     // replace the slot variables (G1128 R1.3 (e)), then J2's Type slots' half over those values (OpenWaitedSlots): the whole opening. Its
     // callers: a candidate's late solve (SolveLate) and a Case construction's (SolveConstructionOrigins; SPEC 15.6.4, 10.8.1: a
     // construction is a call; an enum carries no result premises). Each call's judgment then records the openings (RecordOpenings) and
@@ -78,11 +77,15 @@ public sealed partial class Binding
         BoundType? frame = null;
         if (solution.OriginInference is { } collected)
         {
-            this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
+            this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs); // Before the opening, as the result premises' after them (AddResultBounds).
             if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
             {
                 frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
                 this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);
+            }
+            else if (solution.Binder is EnumKoto && solution.Call is { } construction)
+            {
+                this.CollectFormationBounds(collected, construction, solution.Pairs);
             }
         }
 
@@ -146,7 +149,6 @@ public sealed partial class Binding
         internal ReadOnlySpan<int> Mapping;
         internal Span<BoundOrigin> Origins;
         internal Span<BoundOrigin> Inputs;
-        internal BindingSymbol? RequirementContract; // A named call's candidate's (CallEvaluation.RequirementContractOf); its trial runs under it.
         internal bool FixedConstruction;
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
@@ -247,10 +249,11 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 15.6.4 step 3 (O-1048 (D′), O-1054 (L)): a binder that declares relations solves though no evidence began its solve,
         // a function's call and a Case construction alike: its relations are the solve's bounds, and a slot its clauses put above `static`
-        // is `static` (CollectDeclaredRelations, CloseStatics), as a constructor's owner's clauses fix its construction (JoinOwnerBounds).
+        // is `static` (CollectDeclaredRelations, CloseStatics), as a constructor's owner's clauses fix its construction (JoinOwnerBounds). The
+        // conditions of the conformances that its Types use, which follow the others (StateConditions), bound none by themselves.
         internal void BeginDeclaredInference()
         {
-            if (this.OriginInference is null && this.Binding.StatedClauses(this.Binder) is { Relations.Length: > 0 })
+            if (this.OriginInference is null && this.Binding.StatedClauses(this.Binder) is { Relations: [{ Rule: not OriginPremiseRule.Evidence }, ..] })
             {
                 this.BeginInference();
             }
@@ -278,8 +281,7 @@ public sealed partial class Binding
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
         // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound.
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }) is { } t
-                ? this.Binding.ContractType(t, this.Scope) : null;
+            => this.Binding.DeclaredImage(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }, this.Scope);
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
@@ -633,8 +635,8 @@ public sealed partial class Binding
             };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
-            // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract), true);
+            // The trial's alone until R7-C2 (b) (PLAN G375).
+            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);

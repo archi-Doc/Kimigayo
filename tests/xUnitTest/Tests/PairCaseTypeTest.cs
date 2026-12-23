@@ -164,12 +164,16 @@ public class PairCaseTypeTest
         // The numbers (SPEC 8.15.2, 15.6.5): the binders that mix a borrow with another Semantics in their declaring scopes, outer first.
         Assert.Equal([BorrowPattern.Of(0), BorrowPattern.Of(1), BorrowPattern.None], binders.Select(static x => x.Bit));
 
+        // Those that mix `owner` with a Semantics that is neither it nor a borrow have one too (3.5.2: such a pair's Copy may rest on `owner` alone): a binder's rank is its bit in both words.
+        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
+
         var closure = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsAnonymous);
         PairBinder.Collect(c.Binding, closure, binders);
         Assert.Equal(3, binders.Count);
         Assert.Equal("H", binders[0].Target.Name);
         Assert.Equal("T", binders[1].Target.Name);
         Assert.Equal([BorrowPattern.Of(0), BorrowPattern.Of(1), BorrowPattern.None], binders.Select(static x => x.Bit));
+        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
     }
 
     // SPEC 8.3.4, 8.15 (PLAN G750, C-285): a binder that admits no case makes the product 0, read before any division, even after the
@@ -177,7 +181,7 @@ public class PairCaseTypeTest
     [Fact]
     public void CaseProductIsZeroWhenABinderAdmitsNoCase()
     {
-        var none = new PairBinder(null!, SemanticsMask.None, BorrowPattern.None);
+        var none = new PairBinder(null!, SemanticsMask.None, BorrowPattern.None, BorrowPattern.None);
         var all = none with { Admitted = SemanticsMask.All };
         Assert.Equal(0, PairBinder.CaseProduct([all, none, all]));
         Assert.Equal(0, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30), none]));
@@ -279,12 +283,15 @@ public class PairCaseTypeTest
     [InlineData(100, "func f<t/U{z1}, u/V, s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    t is owner or ref\n    u is owner or ref\n    s is owner or ref or uniq\n    return x\n", "UnprovenOriginRelation_Kd 105:12")] // il3-i: I: three binders that mix (numbers 0, 1, 2) around 100 one-case ones; `a outlives c` unproven where s is owner
     [InlineData(64, "struct S<{z}m64/M64>\n{os}    m64 is owner or ref\n    public func g() -> i32\n{rs}        return 0\n", "OwnershipCaseLimit_Kd 1:1 | Unsupported_Kd 1:566")] // res-v: V, Resource: the Type's 2^65 cases, and m64, the 65th to mix, has no number (the residue beside a Resource record)
     [InlineData(64, "struct S<{z}C0>\n{os}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{rs}        s is owner or ref\n        origin a outlives c\n        return x\n", "Unsupported_Kd 133:19")] // res-n-v: V named (PLAN G1943): every definition within the case bound, the method's own s the 65th to mix: the limit alone
+    [InlineData(63, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "")] // num63-v: V, guard: 63 binders of three kinds have the first 63 numbers, one each, s the 64th (`owner or raw`: is it `owner`?)
+    [InlineData(64, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "Unsupported_Kd 133:19")] // num64-v: V named (PLAN G1943): s is the 65th that needs a number and has none; every definition is within the case bound
     public void ABinderIsNumberedAmongThoseThatMixInTheirDeclaringScopes(int count, string source, string records)
         => Assert.Equal(records, Records(source
             .Replace("{z}", string.Concat(Enumerable.Range(0, count).Select(static i => $"z{i}/Z{i}, ")), StringComparison.Ordinal)
             .Replace("{z1}", string.Concat(Enumerable.Range(0, count).Select(static i => $", z{i}/Z{i}")), StringComparison.Ordinal)
             .Replace("{is}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is ref\n")), StringComparison.Ordinal)
             .Replace("{os}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is owner or ref\n")), StringComparison.Ordinal)
+            .Replace("{o3}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is owner or ref or raw\n")), StringComparison.Ordinal)
             .Replace("{rs}", string.Concat(Enumerable.Range(0, count).Select(static i => $"        z{i} is ref\n")), StringComparison.Ordinal)));
 
     // SPEC 8.3.4, 8.15.2, 15.6.5 (DECISIONS RS-1b, R7-M348): a binder's number is taken in its declaring scope after clause binding ends,
@@ -338,7 +345,7 @@ public class PairCaseTypeTest
     [InlineData("contract Peek<s/T, U>\n    s is ref or uniq\n\ncontract Child<W>: Peek<W, i32>\n\nfunc g<s2/V, X, F>(d: s2/V, x: X, f: F) -> i32\n    X is Child<s2/V>\n    F is Callable<owner, (s2/V) -> uniq/i32>\n    return 0\n", "Unsupported_Kd 8:36")] // tw-child-w: V (O-784 (A)), W's limit: a child Contract supplies its parent's input condition through its argument
     [InlineData("contract K\n\nfunc g<s/U, X, F>(d: s/U, x: X, f: F) -> i32\n    s is owner or ref\n    X is Copy and K\n    F is Callable<owner, (s/U) -> ref/i32>\n    return 0\n", "Unsupported_Kd 6:35")] // tw-and-v: V, W's limit: tw-and-m-v's clause in g's own list; g's record rests on it (G2196)
     [InlineData("contract M<P>\n\nstruct H<s/T> {a, b}\n    s is owner or ref\n    Self is M<s/(ref/i32 during b) during a> when s is owner\n    let p: ref/i32 during a\n    let q: ref/i32 during b\n", "")] // tw-whead-v: V, guard: a conformance head's layer rows are formed after its `when` list
-    [InlineData("contract M<P>\n\nstruct H<s/T> {a, b}\n    s is owner or ref\n    Self is M<s/(ref/i32 during b) during a> when s is ref\n    let p: ref/i32 during a\n    let q: ref/i32 during b\n", "UnprovenOriginRelation_Kd 5:15")] // tw-whead-i: I, guard: the slot exists in the ref case, and nothing proves `b outlives a`
+    [InlineData("contract M<P>\n\nstruct H<s/T> {a, b}\n    s is owner or ref\n    Self is M<s/(ref/i32 during b) during a> when s is ref\n    let p: ref/i32 during a\n    let q: ref/i32 during b\n", "")] // tw-whead-u: V (SPEC 8.6.1, the owner's O-820 (B')): the slot exists in the ref case, and the conformance publishes its `b outlives a`, owed at each use
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\nfunc g<s2/V, U, X>(d: s2/V, x: X, f: (s2/V) -> uniq/i32) -> i32\n    X is Peek<s2/V, U>\n    return 0\n", "")] // tw-peek-hdr-i: V (O-784 (A)), guard: Peek's input condition, supplied by the premise, narrows s2 for the header
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\ncontract K<W>\n\nfunc f<z/Z, s2/V, U, X, T>(t: T, x: X, e: Option<s2/(ref/i32 during q) during p>) -> ()\n    T is K<Option<s2/(ref/i32 during q) during p>>\n    z is owner or ref\n    X is Peek<s2/V, U>\n", "")] // tw-peek-k-v: V (O-784 (A)), guard: a binder's number is taken after the supply
     public void AClauseTimeResultDefaultReadsSettledAdmittedSets(string source, string records)

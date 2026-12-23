@@ -275,18 +275,17 @@ public sealed partial class Binding
     private void AddReferencePasses(BindingSymbol reference, BindingScope scope, int from, BoundConstraint? premise)
     {
         // The reference's declaration symbol (a bound reference's Type's head, or the declaration's own symbol) keys its nodes. Only a
-        // Contract of the pass with parameters has nodes; any other (a library's, one without parameters and maybe without the schema
-        // ContractReferenceType's SelfType needs) receives no pass, so the test comes before the reference's Type is formed. Its
+        // Contract of the pass with parameters has nodes; any other (a library's, one without parameters) receives no pass. Its
         // qualifiers are walked either way (a declaration's own symbol has only its parameters as arguments, so none).
-        if (this.expansionNodes.TryGetValue((IsBoundContractReference(reference) ? reference.Type!.Symbol! : reference, null), out var to))
+        if (this.expansionNodes.TryGetValue((reference.Type?.Symbol ?? reference, null), out var to))
         {
-            this.AddReferencePasses(this.ContractReferenceType(reference), to, scope, from, premise);
+            this.AddReferencePasses(reference.Type!, to, scope, from, premise);
         }
 
         this.AddQualifierPasses(reference.Type, scope, from, premise);
     }
 
-    // A reference's Type (ContractReferenceType's, or a projection's qualifier, the same representation: ProjectionContract) to the
+    // A reference's Type (a Contract symbol's, or a projection's qualifier, the same representation: ProjectionIdentity) to the
     // Contract whose first node is `to`, its arguments normalized in the supplying Contract's view.
     private void AddReferencePasses(BoundType reference, int to, BindingScope scope, int from, BoundConstraint? premise)
     {
@@ -299,7 +298,7 @@ public sealed partial class Binding
     }
 
     // A Type a supplied element holds (none where it holds none), each part once per element (expansionTypeParts: AddReferencePasses
-    // empties expansionParts per argument): a projection names its Contract reference (SPEC 8.6.1; ProjectionContract's, its second
+    // empties expansionParts per argument): a projection names its Contract reference (SPEC 8.6.1; ProjectionIdentity's, its second
     // component), so a projection whose qualifier is a Contract with nodes is a reference the element holds, and passes as
     // AddReferencePasses' reference does.
     private void AddQualifierPasses(BoundType? part, BindingScope scope, int from, BoundConstraint? premise)
@@ -587,7 +586,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.PremiseRefines(sigma, this.Supplier(this.expansionPasses[q].Supplier).Symbol, this.scopes[this.Supplier(supplier).Symbol.Declaration]);
+        return this.PremiseRefinesDeclaration(sigma, this.Supplier(this.expansionPasses[q].Supplier).Symbol.Declaration, this.scopes[this.Supplier(supplier).Symbol.Declaration]);
     }
 
     // An iterative Tarjan walk from `start` (as IdentityClasses.MarkCycles): a node's sets close when its low link is its own order.

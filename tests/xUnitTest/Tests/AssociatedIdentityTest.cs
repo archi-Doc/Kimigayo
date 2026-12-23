@@ -95,6 +95,25 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     public void AnInheritedAssociatedTypeIsReadOnItsAncestorsRow(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))));
 
+    // SPEC 8.4.3, 8.5.2, 8.5.1 (PLAN G2646): a projection names its declaring Contract at its receiver (Binding.ReferenceAt): under
+    // `contract Q: P<Self>`, `S.Out` and `S.(Q).Out` are `S.(P<S>).Out`, `T.(Q).Out` is `T.(P<T>).Out`, and T.Next's is at T.Next. One
+    // conformance reached by Q and by its own clause is one candidate of an unqualified name; another reference's is a second.
+    [Theory]
+    [InlineData("struct S\n    Self is Q\n    associate P<S>.Out is i32\nfunc f() -> S.Out => @@\n", "5", "\"a\"", "TypeMismatch_Kd")]
+    [InlineData("struct S\n    Self is Q\n    associate P<S>.Out is i32\nfunc f() -> S.(Q).Out => @@\n", "5", "\"a\"", "TypeMismatch_Kd")]
+    [InlineData("struct S<T>\n    Self is Q\n    associate P<S<T>>.Out is Option<T>\nfunc f(x: Option<@@>) -> S<i32>.Out => x\n", "i32", "i64", "TypeMismatch_Kd")]
+    [InlineData("func f<T>(x: T.(Q).Out) -> T.(P<@@>).Out\n    T is Q\n    T is P<i32>\n    return x@move\n", "T", "i32", "TypeMismatch_Kd")]
+    [InlineData("contract K\n    associate Next is Q\nfunc f<T>(x: T.Next.(Q).Out) -> T.Next.(P<@@>).Out\n    T is K\n    T.Next is P<i32>\n    return x@move\n", "T.Next", "i32", "TypeMismatch_Kd")]
+    [InlineData("struct S\n    Self is Q\n    associate P<S>.Out is i32\n    Self is P<@@\nfunc f() -> S.Out => 5\n", "S>", "i64>\n    associate P<i64>.Out is i32", "AmbiguousBinding_Kd")]
+    public void AProjectionNamesItsContractAtItsReceiver(string program, string valid, string invalid, string code)
+    {
+        foreach (var (argument, codes) in new[] { (valid, string.Empty), (invalid, code) })
+        {
+            var c = MinimalEmissionTest.Check("contract P<E>\n    associate Out\ncontract Q: P<Self>\n" + program.Replace("@@", argument, StringComparison.Ordinal) + "public func main() => ()\n");
+            Assert.Equal((argument, codes), (argument, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code))));
+        }
+    }
+
     [Theory]
     [InlineData("i32", 1)]
     [InlineData("i64", 2)]

@@ -56,6 +56,12 @@ public partial class OriginPremiseCatalogTest
     private const string Two = "struct Two {a, b}\n    origin b outlives a\n    public let both: ref/(ref/i64 during b) during a\n" +
         "    public init(both: ref/(ref/i64 during b) during a) => self.both = both\n";
 
+    // Box2<S{a, b}> is well formed where S{a, b} is K, whose binding needs `a outlives b`.
+    private const string Evident = "contract K\n    associate Item\nstruct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
+        "struct Box2<T>\n    T is K\n    public let v: Option<T>\n";
+
+    private const string Formed = "    let t: Option<Box2<S{u}>> = .None\n        origin u.a == p\n        origin u.b == q\n    return 0\n";
+
     public static TheoryData<string, string, string> Rows => new()
     {
         // R1, SPEC 15.3.3: an enclosing function's clause.
@@ -93,6 +99,12 @@ public partial class OriginPremiseCatalogTest
             nameof(OriginPremiseRule.Domain),
             Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<X.(KV).View(a, b)>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main,
             Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<i32>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main
+        },
+        // SPEC 15.6.1, 8.6.1 (PLAN G2242): what a signature's Types use as conformance evidence is a premise of its body.
+        {
+            nameof(OriginPremiseRule.Evidence),
+            Evident + "func f(p: ref/i32, q: ref/i32, w: Option<Box2<S{s}>>) -> i32\n    origin s.a == p\n    origin s.b == q\n" + Formed + Main,
+            Evident + "func f(p: ref/i32, q: ref/i32, w: Option<S{s}>) -> i32\n    origin s.a == p\n    origin s.b == q\n" + Formed + Main
         },
         {
             // R6, SPEC 8.2.3: OwnedOrigins(U) is OwnedOrigins(T), which outlive t's Origin (R2).
