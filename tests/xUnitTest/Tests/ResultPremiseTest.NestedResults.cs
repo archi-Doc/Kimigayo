@@ -162,7 +162,7 @@ public partial class ResultPremiseTest
     // per-call end is the nested signature's declaration row, judged by Binding where it is written, not a row of the evaluating body (A5's
     // located Unsupported_Kd before, valid or not). A Closure's and a local Function Type's result during the input's per-call Origin
     // (u1, u2), over a body local's Origin (u1loc), by the enclosing clause's chain (u4), the result's meet of two inputs (umeet, SPEC
-    // 15.4.3 rule 1 and 15.3.6), a result over a body local's region (usl: no bound of the region), a Closure in a Closure body chaining
+    // 15.4.3 rule 2 and 15.3.6), a result over a body local's region (usl: no bound of the region), a Closure in a Closure body chaining
     // both inputs (uin_chain), its own input (uin_okin) or neither (uin_bad), and a Function value input (ufn): each valid one accepted.
     [InlineData("u1", "func k(q: ref/i32) -> i32\n    let h = func [q] (p: ref/(ref/i32 during q)) -> Option<ref/(ref/i32 during q)> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n", "")]
     [InlineData("u1_n", "func k(q: ref/i32) -> i32\n    let n = 1\n    let h = func [q] (p: ref/i32) -> Option<ref/(ref/i32 during q)> => Option.None\n    let o = h(n@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during q)")]

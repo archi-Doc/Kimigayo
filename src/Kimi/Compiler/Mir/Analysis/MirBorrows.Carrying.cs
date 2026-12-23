@@ -121,7 +121,7 @@ internal sealed partial class MirBorrows
             ref readonly var flow = ref this.spotFlows[first + f];
             if (flow.Kind == SpotFlowKind.Value)
             {
-                var own = flow.To == this.spotFirst[this.spots[flow.To].Web < 0 ? 0 : this.spots[flow.To].Web] ? guard : 0; // E7: what a guard candidate borrows carries its γ_H.
+                var own = flow.To == this.spotFirst[Math.Max(this.spots[flow.To].Web, 0)] ? guard : 0; // E7: what a guard candidate borrows carries its γ_H.
                 this.Enter(state, flow.To, this.values[f], flow.From == IssuedHere ? this.sets.Add(own, this.loanBase + this.loanAt[location]) : own);
             }
         }
@@ -246,7 +246,7 @@ internal sealed partial class MirBorrows
         }
 
         var place = given;
-        for (var input = call is { } by ? by.Count - (by.Callee.Kind == MirCalleeKind.Value ? 0 : 1) : 0; input >= 0; input--)
+        for (var input = (call?.Count ?? 0) - (call is { Callee.Kind: not MirCalleeKind.Value } ? 1 : 0); input >= 0; input--)
         {
             var delivered = 0;
             var through = 0;
@@ -315,7 +315,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A whole local's web ends: its own slots, and its groups' own that do not last without it.
+    // A whole local's web ends: its own slots, its groups' own and the other groups' own that its lists have, but those that last without it.
     private void EndHolder(ulong[] state, MirPlace place)
     {
         if (place is not { Root: >= 0 and var local, Projection: 0 })
@@ -326,10 +326,16 @@ internal sealed partial class MirBorrows
         var web = this.current[local];
         for (var spot = this.spotFirst[web]; spot < this.spotCount && this.spots[spot].Web == web; spot++)
         {
-            if (this.spots[this.Root(spot)].Slot is > Escaped and var slot && ((this.spots[spot].Kind & SpotKind.Group) == 0 || !this.Lasts(slot, web)))
+            var own = this.spots[this.Root(spot)].Slot;
+            foreach (var slot in this.SlotsOf(spot))
             {
-                this.EndSlot(state, slot);
+                if ((slot == own || this.HasOthers(slot)) && ((this.spots[spot].Kind & SpotKind.Group) == 0 || !this.Lasts(slot, web)))
+                {
+                    this.EndSlot(state, slot);
+                }
             }
+
+            this.Work += this.runs[spot].Count;
         }
     }
 

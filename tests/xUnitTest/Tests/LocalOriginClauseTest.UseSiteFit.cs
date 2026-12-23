@@ -124,7 +124,7 @@ public partial class LocalOriginClauseTest
         // (SPEC 15.2.3, 15.6.1, 15.3.4; DECISIONS BU-73): its fixed Origins outlive the layer, its per-call Origins never leave their binder.
         // valid: OwnedOrigins of `(ref/i32) -> i32` is empty.
         { "f_loc_ref_ok", "func f(g: (ref/i32) -> i32) -> i32\n    let r: ref/((ref/i32) -> i32) = g@ref\n    return 0\n", string.Empty },
-        // valid: the result's omitted Origin is the input's (SPEC 15.4.3 rule 1), of the same binder.
+        // valid: the result's omitted Origin is the input's (SPEC 15.4.3 rule 2), of the same binder.
         { "f_loc_res_ok", "func f(g: (ref/i32) -> ref/i32) -> i32\n    let r: ref/((ref/i32) -> ref/i32) = g@ref\n    return 0\n", string.Empty },
         // valid: two binders, a Function Type held in another's input; neither's per-call Origin escapes.
         { "f_nest_ok", "func f(g: (uniq/((ref/i32) -> i32)) -> i32) -> i32\n    let r: ref/((uniq/((ref/i32) -> i32)) -> i32) = g@ref\n    return 0\n", string.Empty },

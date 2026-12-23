@@ -19,12 +19,8 @@ public sealed partial class MirBorrowsTest
     // G3008), so what a call stores through a Loan<…> holder is in the Origins of the holder's target: closureRoute errs at its write of y,
     // whose Loan the call passes to w's inner Origin (the first layer on the way there is l's `uniq`, no shared one), and guardP13 at its
     // candidate, whose guard-local Origin saved keeps past the guard (14.8.3). The Loan on w stands at lh's own Origin alone, and lh is
-    // not used after, so seedRoute's read of `w` is valid. An abstract
-    // Iterable's iterator writes by provenance (SPEC 15.6.4's reach rule, R4-M170): its Loan on items is shared, so a call writes nothing
-    // past it and count is valid, an owner-decision reversal: the owner's G264 (S) instruction of 2026-11-04 overrides the owner's Q1 (a)
-    // of 2026-10-25 (an abstract part may be an exclusive reference), under which count's parameter end erred. A5 still errs on count
-    // (`$for.iterator`, `for _ in items`) until PLAN G416: the lent item's composed erased destruction stores next()'s Loan into the
-    // iterator, a self-row; an (e) row of H5's list (G264 (S) S2 lands without GXS, the owner's O-9). A live iterator keeps the
+    // not used after, so seedRoute's read of `w` is valid. count is valid too (SPEC 15.6.4's example until rule R): `next` quantifies its `step`
+    // itself, which leads to no Origin of the iterator. A5 errs on it (`$for.iterator`, `for _ in items`) until PLAN G1683. A live iterator keeps the
     // append's activation (cleanRoute); and the conflicts no store causes stay (notHeld, emptyStore, heldDefault's Loan a copy's value keeps, R-a),
     // a conflict inside an inline default copy its template's (heldCopy, dd3; R4-M69). The pair cases' B6-for (pairs) is valid: its Array
     // literal is no call (DECISIONS R5-M129, as litPairOk), so PLAN G147 (8i)'s self-store row of a call taking the pair carrier by value

@@ -46,10 +46,10 @@ internal readonly record struct HandedPlace(short Node, short Own, bool Given, b
 /// the callable's contract has through a third node is not among them.</param>
 internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places, (short From, short To)[] Failed);
 
-/// <summary>A meet at which a declared Type of a contract stores a part (SPEC 15.6): no position of the whole shows it, so a Loan that enters
-/// there enters each slot of the Type that the part stands at.</summary>
-/// <param name="Node">The meet's node.</param>
-/// <param name="Slots">The slots' nodes, two or more.</param>
+/// <summary>A meet, or a projection's owned atom, at which a declared Type of a contract stores a part (SPEC 15.6): no position of the whole shows it,
+/// so a Loan that enters there enters each slot of the Type that the part stands at.</summary>
+/// <param name="Node">The meet's or the atom's node.</param>
+/// <param name="Slots">The slots' nodes, two or more of a meet.</param>
 internal readonly record struct StoredMeet(short Node, short[] Slots);
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
@@ -75,7 +75,7 @@ public sealed partial class Binding
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
         var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
-        var meets = new List<StoredMeet>();
+        var (meets, lent) = (new List<StoredMeet>(), new List<StoredMeet>());
         for (var i = 0; i <= inputs.Length; i++)
         {
             var type = i < inputs.Length ? inputs[i] : result;
@@ -91,9 +91,10 @@ public sealed partial class Binding
             }
 
             starts[i + 1] = nodes.Count;
-            if (exits.IndexOf(true, starts[i]) >= 0)
+            var exit = exits.IndexOf(true, starts[i]) >= 0;
+            if (exit || type.HasAbstractPart)
             {
-                this.AddStoredMeets(type, origin => Node(origin, adds: true), meets);
+                this.AddStoredMeets(type, origin => Node(origin, adds: true), exit ? meets : lent);
             }
         }
 
@@ -147,8 +148,21 @@ public sealed partial class Binding
                 at[i] = this.PremiseNode(environment, origins[i]);
             }
 
+            // SPEC 15.6: a part that a Type stores is read with the Loans of each slot that it stands at, also where a call only reads the Type (lent). A meet
+            // has them by its own relations; a projection outlives its slots, which says the reverse.
+            lent.AddRange(meets);
+            foreach (var (part, slots) in lent)
+            {
+                for (var i = 0; i < slots.Length && origins[part].Projection is not null; i++)
+                {
+                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Associated, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                }
+            }
+
             this.AddStoredForms(environment, inputs, result);
-            this.OwnPremises(environment, callee, inputs, result, types?.Declaring);
+
+            // SPEC 15.3.4, 15.6.1: a nested signature's result is judged where it occurs and is no premise: it holds by the inputs', or passes nothing.
+            this.OwnPremises(environment, callee, inputs, callee is null ? null : result, types?.Declaring);
             this.AddClausePremises(environment, callee is null ? null : use, types);
             this.AddInstancePremises(environment, callee, types);
             if (callee is { IsRequirement: true } && types is { Self.HasAbstractPart: false, Declaring: not null })
@@ -213,12 +227,12 @@ public sealed partial class Binding
         this.PairPlaces(left, right, variance, pairs);
     }
 
-    // SPEC 15.6: the meets of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest depth
-    // (Enters). One with fewer than two positions has none, nor has what it stores. Past HandedBound the graph is Deep by what the same Type hands
+    // SPEC 15.6: the meets and projections of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest
+    // depth (Enters). One without a position has none, nor has what it stores, nor has one with a single one, unless it is abstract. Past HandedBound the graph is Deep by what the same Type hands
     // (TyCtxt.HandedSubjects).
     internal void AddStoredMeets(BoundType whole, Func<BoundOrigin, short> node, List<StoredMeet> meets)
     {
-        if (this.Positions(whole).Length < 2)
+        if (Few(whole))
         {
             return;
         }
@@ -228,7 +242,7 @@ public sealed partial class Binding
 
         void Walk(BoundType type, int depth)
         {
-            if (this.Positions(type).Length < 2 || !Enters(ref CollectionsMarshal.GetValueRefOrAddDefault(walked, type, out var met), ref met, depth, TyCtxt.HandedBound))
+            if (Few(type) || !Enters(ref CollectionsMarshal.GetValueRefOrAddDefault(walked, type, out var met), ref met, depth, TyCtxt.HandedBound))
             {
                 return;
             }
@@ -257,7 +271,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < this.Positions(part).Length; i++)
             {
-                if (this.Positions(part)[i].Origin is not { Operands.Count: > 1 } meet)
+                if (this.PlaceOrigin(this.Positions(part)[i]) is not { } meet || (meet.Operands.Count < 2 && meet.Projection is null))
                 {
                     continue;
                 }
@@ -271,7 +285,7 @@ public sealed partial class Binding
                     }
                 }
 
-                if (slots.Count > 1 && node(meet) is >= 0 and var stored)
+                if (slots.Count > (meet.Projection is null ? 1 : 0) && node(meet) is >= 0 and var stored && !slots.Contains(stored))
                 {
                     meets.Add(new(stored, [.. slots]));
                 }
@@ -279,6 +293,8 @@ public sealed partial class Binding
 
             Walk(part, depth);
         }
+
+        bool Few(BoundType type) => this.Positions(type).Length < (type.HasAbstractPart ? 1 : 2);
     }
 
     // The Origin at a position: the one that stands there, or the owned atom of the abstract part; null where the Type names none.

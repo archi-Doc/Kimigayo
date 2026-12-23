@@ -121,7 +121,8 @@ internal sealed partial class MirBorrows
 
     // Whether a holder's one slot could not tell a position apart: a write through it or a Loan of what it leads to reaches it alone (an exclusive
     // one, as in a local that the view lends exclusively), and a read past a reference takes what lies behind its shared layer alone (a position that
-    // only a callable's signature names does not say what it lies behind).
+    // only a callable's signature names does not say what it lies behind). By the declarations alone: a holder has its spots whether or not the body
+    // may write there (IsExclusive), or what one part of it carries would leave by another's relation (SPEC 15.6.4).
     private static bool Divides(in OriginPlace at) => at.Exclusive || (at.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != 0;
 
     private ReadOnlySpan<int> SlotsOf(int spot) => this.slotLists.AsSpan(this.runs[spot].Start, this.runs[spot].Count);
@@ -192,7 +193,7 @@ internal sealed partial class MirBorrows
             {
                 var stands = this.Stands(at);
                 holds |= stands;
-                this.grouped[i] |= stands && at.Exclusive;
+                this.grouped[i] |= stands && this.IsExclusive(at);
                 this.apart[i] |= stands && Divides(at);
             }
 
@@ -202,7 +203,7 @@ internal sealed partial class MirBorrows
             {
                 foreach (ref readonly var at in positions)
                 {
-                    var kind = at.Exclusive ? SpotKind.Group : SpotKind.Slot;
+                    var kind = this.IsExclusive(at) ? SpotKind.Group : SpotKind.Slot;
                     this.AddSpot(i, this.Stands(at) ? flowing | kind : SpotKind.None);
                 }
             }
@@ -225,6 +226,11 @@ internal sealed partial class MirBorrows
             this.viewed.Walk(this.body, 0, checks: true, cases);
         }
     }
+
+    // Whether a value at a position may be written through in this body: not one behind which no exclusive layer stands, as the declarations show it or
+    // the body's premises do, that prove a hidden part Copy (SPEC 3.5).
+    private bool IsExclusive(in OriginPlace at)
+        => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !types.Copies(this.body.Key.Decl).Copy(hidden));
 
     // Whether a Loan can stand at a position in the view.
     private bool Stands(in OriginPlace at) => cases.Has(at) && (at.Hidden is not { } hidden || types.Carries(hidden, this.body.Key.Decl));
@@ -463,7 +469,7 @@ internal sealed partial class MirBorrows
         var into = this.Map(result.Target);
         for (var i = 0; i < positions.Length; i++)
         {
-            if (positions[i].Exclusive)
+            if (this.IsExclusive(positions[i]))
             {
                 this.Take(result.Target, into, i);
                 this.Pair(SpotFlowKind.Group, part: true);
@@ -478,7 +484,7 @@ internal sealed partial class MirBorrows
     // How a position of a value is joined with the one that it goes to: by its own Type, whatever the target's is. `shown`: Show's for the Type.
     private SpotFlowKind Joining(in OriginPlace at, int shown, int position)
     {
-        if (shown == Undivided || !at.Exclusive)
+        if (shown == Undivided || !this.IsExclusive(at))
         {
             return SpotFlowKind.Value;
         }

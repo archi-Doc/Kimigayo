@@ -24,6 +24,10 @@ internal sealed partial class MirBorrows
     private int[] held = []; // The held-slot index's slots, heldCount of them (Hold, End).
     private bool[] inHeld = []; // By slot: whether it is in the index.
     private int heldCount;
+    private long endings; // The slots that End has walked: a part of Work alone, for they are the live holders', not the carrying's.
+
+    /// <summary>Gets the part of <see cref="Work"/> that carrying the Loans over the slots took: the forward problem without its endings and checks.</summary>
+    internal long CarryingWork { get; private set; }
 
     /// <summary>Checks a body under the selected view; view 0 of a body no view decides checks it for every view.</summary>
     /// <param name="program">The program, whose drop table it reads and whose problems it adds to.</param>
@@ -85,13 +89,16 @@ internal sealed partial class MirBorrows
         liveness.Recording = true;
         flow.ReplayBackward(ref liveness);
         var carrying = new Carrying(this, state);
+        var work = this.Work + this.sets.Scanned;
+        this.endings = 0;
         flow.Forward(ref carrying);
+        this.CarryingWork += this.Work + this.sets.Scanned - work;
         carrying.Checks = true;
         this.Restamp();
         flow.Replay(ref carrying);
         this.DefaultAccesses();
         this.Bytes += this.sets.Bytes;
-        this.Work += this.sets.Bytes + this.sets.Scanned;
+        this.Work += this.sets.Bytes + this.sets.Scanned + this.endings;
     }
 
     // The slots at the entry: none has a Loan of the body, a marked input's have its marker.
@@ -164,7 +171,7 @@ internal sealed partial class MirBorrows
             kept += this.inHeld[s] ? 1 : 0;
         }
 
-        this.Work += this.heldCount;
+        this.endings += this.heldCount;
         this.heldCount = kept;
     }
 

@@ -245,7 +245,14 @@ internal sealed partial class MirBorrows
 
     // What of a set enters a slot: no marker enters E, and Loose comes with one where the location joins values.
     private int Marking(int slot, int set)
-        => this.carried == 0 ? set : slot == Escaped ? this.sets.Remove(set, this.markers) : this.joins && this.InputMarks(set) != 0 ? this.sets.Add(set, this.Loose) : set;
+    {
+        if (this.carried > 0 && slot == Escaped)
+        {
+            return this.sets.Remove(set, this.markers);
+        }
+
+        return this.carried > 0 && this.joins && this.InputMarks(set) != 0 ? this.sets.Add(set, this.Loose) : set;
+    }
 
     // What a call's callee gives an output, an input's storage or the result: nothing of a marked input that only those operands bring whose
     // parameters its contract, its slots abstract, does not keep there (SPEC 8.13.2); another implementation gives what the instance lets it.
@@ -361,14 +368,21 @@ internal sealed partial class MirBorrows
         return this.sets.Contains(pointer, this.Loose);
     }
 
+    // Whether a Place is a whole local whose value is the result's (giving).
+    private bool Gives(MirPlace place) => place is { Projection: 0, Root: >= 0 and var local } && this.giving[local];
+
     // In the replay, before the location changes a slot: what a statement gives the result or a marked input's storage, at the part its Place names;
     // an aggregate part by part. A move of a Result temp into _0 gives nothing new.
     private void Given(ulong[] state, MirPlace place, in MirRvalue rvalue)
     {
+        if (!this.replaying || this.carried == 0 || place.IsStatic)
+        {
+            return;
+        }
+
         var lent = rvalue.Kind == MirRvalueKind.Ref;
-        if (!this.replaying || this.carried == 0 || place.IsStatic || (!lent && this.ValueOperands(rvalue) == 0) ||
-            (rvalue.Kind == MirRvalueKind.Use && place.Projection == 0 && this.giving[place.Root] &&
-                this.body.Operands[rvalue.Start] is { Kind: not MirOperandKind.Const, Place: { Projection: 0, Root: >= 0 and var moved } } && this.giving[moved]))
+        var given = rvalue.Kind == MirRvalueKind.Use && this.body.Operands[rvalue.Start] is { Kind: not MirOperandKind.Const, Place: var moved } && this.Gives(moved);
+        if ((given && this.Gives(place)) || (!lent && this.ValueOperands(rvalue) == 0))
         {
             return;
         }

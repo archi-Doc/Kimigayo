@@ -1197,9 +1197,10 @@ public sealed partial class MirBorrowsTest
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        // stores' three Language problems (its returned read outlives holder: rule H, DECISIONS Q13 rule W) and held's uniq view's; held's
-        // owner view and limited record located Unsupported_Kd.
-        Assert.Equal(4, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code) && x.Subject.Module == 0));
+        // stores: the Closure's own `x` leads z's Loan into holder alone (SPEC 15.6: the x that its header names only bounds that one), so neither the
+        // returned read nor holder's end meets the Closure's exclusive Loan. held: its uniq view. Its owner view and limited record located
+        // Unsupported_Kd.
+        Assert.Equal(["stores: z@follow = 42", "held: h() CallActivationConflict_Kd"], Problems(c, program, LoanCodes));
     }
 
     // A program's Loan problems and located Unsupported_Kd in its own bodies, each with its function, subject, code and views (bit i for view
