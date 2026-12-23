@@ -579,6 +579,10 @@ public sealed partial class Binding
         => KotoHelper.UnwrapParentheses(discard.Operand) is ConversionKoto transfer &&
             HirTables.Conversion(transfer) == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
 
+    // SPEC 3.5, 8.3.3 (PLAN G2331): the site of the Copy that `use` makes of `source`: a bare Place's acquisition is judged again once every
+    // body is bound (CheckTransfers), a Temporary Value's Copy is judged here alone.
+    private QuerySite CopySite(Koto use, Koto source) => this.IsBarePlace(source) ? QuerySite.Owing(use, source) : use;
+
     // SPEC 3.5: a bare Place, as opposed to a Temporary Value or an explicit @ operation. Only a Place's
     // acquisition is restricted by the lending rule; a temporary transfers its ownership freely. SPEC 3.4.1, 5.2: a raw Place is a Place.
     private bool IsBarePlace(Koto source)

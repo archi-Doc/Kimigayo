@@ -13,7 +13,6 @@
 //   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, a Never value, which arrives nowhere, and,
 //   of a called Closure whose literal this body has, a captured binding's position at an Origin of this body, which is asked only with those the
 //   call's arguments and result have there (CalleeEnd.Held): the flow into the literal relates two captured bindings.
-//   One gap is known, until plan-r9 9.1b: the row that Binding leaves out in a local's initializer (TyCtxt.LacksCaseRow, asked in Require alone).
 //   A position that the view's case does not have (MirCases.Has) is none. Two ends that are not one form, and a position of either that is with none of
 //   the other, are a broken contract too, of MirFlows or Positions; a Type past the position limit is not asked. Never Outlives, which asks what could hold.
 
@@ -250,8 +249,7 @@ internal sealed partial class MirOrigins
 
     private void Require(in FlowSite at, BoundOrigin longer, BoundOrigin shorter)
     {
-        // The one known gap, removed with plan-r9 9.1b: a case's bound of an Origin that an annotation omits has no row in the initializer.
-        if (!this.Related(at, longer, shorter) && !types.LacksCaseRow(this.key, longer, shorter, at.Site, this.viewBorrows[at.View]))
+        if (!this.Related(at, longer, shorter))
         {
             throw this.Broken(at, $"the C1-F4 view has no relation `{longer.Name}` ({longer.Kind}) outlives `{shorter.Name}` ({shorter.Kind})");
         }

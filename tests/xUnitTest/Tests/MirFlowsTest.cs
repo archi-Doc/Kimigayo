@@ -38,8 +38,8 @@ public sealed class MirFlowsTest
     // borrows an earlier argument, a chain through two regions, two Fixed Origins that a clause orders (no row; the premises prove it), a `let`
     // Pattern binding and a for slot of a value whose variable reaches nothing (R7-M305), calls of a Closure that a Closure returned and in a
     // Closure's body, a pair layer with an owner case, one in an Enum's pair slot, a call that borrows its Closure by case, a Field whose Type a
-    // premise gives, a contravariant result, a function item called in its own body, an annotation's Origin with a bound of one case alone (the
-    // check's one known gap, until plan-r9 9.1b), and calls of a Closure that keeps its argument in a captured binding: one that a maker gives
+    // premise gives, a contravariant result, a function item called in its own body, an annotation's Origin with a bound of one case alone,
+    // and calls of a Closure that keeps its argument in a captured binding: one that a maker gives
     // (PLAN G2664), one whose literal the body has, the same in a Closure's body, whose atoms are the Closure Type's Origin arguments, and one
     // whose maker gives it an Origin that each call solves.
     private const string Bodies = Declarations +
@@ -339,15 +339,15 @@ public sealed class MirFlowsTest
     }
 
     // A body whose value `y` is replaced by `x`, one of an unrelated Origin, has a flow without a relation: into a local, into an argument whose
-    // Origin the call's result has, into a Case whose Origin the annotation omits, also where that Origin has another bound in the same case, and,
-    // where the clause gives the first direction, the second one of an invariant position and of an exclusive borrow's referent; into a pair layer,
-    // whose Origin only a later view of its class has; from one of two places whose taker has one Origin; by one of another shape, also at an upcast's base (an object's Type has `static` alone),
-    // lists of two lengths. A Release build does not ask.
+    // Origin the call's result has, into a Case whose Origin the annotation omits, a region of the local, also where that Origin has another bound in
+    // the same case, and, where the clause gives the first direction, the second one of an invariant position and of an exclusive borrow's referent;
+    // into a pair layer, whose Origin only a later view of its class has; from one of two places whose taker has one Origin; by one of another shape,
+    // also at an upcast's base (an object's Type has `static` alone), lists of two lengths. A Release build does not ask.
     [Theory]
     [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: ref/i32 during b = y", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: ref/i32 during b = keep(y)", "`a` (Parameter) outlives `b` (Parameter)")]
-    [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: (Option<View{q}>, Option<ref/i32 during q.v>) = (.None, .Some(y))", "`a` (Parameter) outlives `b` (Parameter)")]
-    [InlineData("w: ref/i32 during p, x: s/i32 during c, y: s/i32 during a", "let t: (Option<View{q}>, ref/i32 during q.v, Option<s/i32 during q.v>) = (.None, w, .Some(y))", "`c` (Parameter) outlives `p` (Parameter)")]
+    [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: (Option<View{q}>, Option<ref/i32 during q.v>) = (.None, .Some(y))", "`a` (Parameter) outlives `Inference` (Inference)")]
+    [InlineData("w: ref/i32 during p, x: s/i32 during c, y: s/i32 during a", "let t: (Option<View{q}>, ref/i32 during q.v, Option<s/i32 during q.v>) = (.None, w, .Some(y))", "`c` (Parameter) outlives `Inference` (Inference)")]
     [InlineData("x: s/i32 during a, y: s/i32 during b", "let t: s/i32 during b = y", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("x: (ref/i32 during b, ref/i32 during a), y: (ref/i32 during b, ref/i32 during b)", "let t: (ref/i32 during b, ref/i32 during b) = y", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("x: Own<ref/i32 during a>, y: Own<ref/i32 during b>", "origin a outlives b\n    let t: Own<ref/i32 during b> = y@move", "`b` (Parameter) outlives `a` (Parameter)")]
@@ -360,10 +360,9 @@ public sealed class MirFlowsTest
         AssertBroken(c, body, "y", "x", message);
     }
 
-    // The known gap is one of the body whose local has the initializer: a Closure's body in it is asked, also at the same two Origins in the same
-    // case (`a outlives p`).
+    // A Closure's body in a local's initializer is asked too, at the two Origins that the local's region has as its bounds in the same case.
     [Fact]
-    public void AnInitializersGapIsNoneOfABodyInIt()
+    public void AClosuresBodyInAnInitializerIsAsked()
     {
         var c = MirBuildTest.Compile(Declarations + "func f<s/T>(w: ref/i32 during p, x: s/i32 during a, y: s/i32 during p) -> i32\n    s is owner or ref\n" +
             "    let t: (Option<View{q}>, ref/i32 during q.v, Option<s/i32 during q.v>, i32) = (.None, w, .Some(x), (func [x, y] () -> i32\n" +

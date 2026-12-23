@@ -12,8 +12,8 @@
 // no row classes in an incomplete compilation (rows 1 and 9, BU-102's placeholder), or an enclosing body's region with such a value
 // (row 6), related by its value's operands, is never a source or a judged target: it passes on
 // what reaches it, so a chain through it is judged between its ends and one ending at it records nothing (SPEC 23.1.2; DECISIONS
-// R4-M118). A failing chain with an end the view marks an enclosing body's call region is the located limit instead of its record
-// (NestedLimit). A failed fixed source with a value in the class (an enclosing body's local region the body carries, row 6, or one of its
+// R4-M118). A failing chain with an end the view marks an enclosing body's call region, or a `let` region whose reading in the class is not
+// published, is the located limit instead of its record (NestedLimit). A failed fixed source with a value in the class (an enclosing body's local region the body carries, row 6, or one of its
 // own regions fixed at its call, row 5) is judged as that value over the class's case set where the oracle reads it so (Split,
 // UniversalRelations.SplitValue; PLAN G492-a (ii), O-422 (a), G1667): that value's operands (TyCtxt.HeldOperand), or the source itself
 // where the class's case set has none. A Ref's own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another
@@ -431,11 +431,11 @@ internal sealed partial class MirOrigins
     }
 
     // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's region whose
-    // value only that body decides (EnclosingUnread), is the located limit at the chain's site, never a Language record.
+    // value only that body decides (EnclosingUnread), is the located limit at the chain's site, never a Language record. So is one with an end
+    // that is, or has in the class the value, a `let` region standing there without its reading (Binding.StandsUnread; SPEC 15.3.6).
     private bool NestedLimit(int source, int target, SourceRef site)
     {
-        var atoms = this.slice.Atoms;
-        if (!atoms[source].EnclosingUnread && !atoms[target].EnclosingUnread)
+        if (!this.Unread(source) && !this.Unread(target))
         {
             return false;
         }
@@ -443,6 +443,9 @@ internal sealed partial class MirOrigins
         this.Limit(site);
         return true;
     }
+
+    private bool Unread(int node) => this.slice.Atoms[node] is var entry &&
+        (entry.EnclosingUnread || types.StandsUnread(this.ClassRead(node, this.formedClass).Value ?? entry.Atom, this.classes[this.formedClass].Borrows));
 
     // Whether the oracle derives a fixed source.
     private bool Derives(Binding.UniversalRelations oracle, int node, bool inTurn = false) => oracle.Outlives(this.slice.Atoms[node].Atom, inTurn);

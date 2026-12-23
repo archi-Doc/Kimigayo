@@ -214,7 +214,7 @@ public sealed partial class Binding
         // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises).
         if (selected.IsConstructor && declaringType is not null)
         {
-            this.FormOwnClauses(declaringType, call);
+            this.FormOwnClauses(declaringType, call, stated: false); // its body assumes them
         }
     }
 

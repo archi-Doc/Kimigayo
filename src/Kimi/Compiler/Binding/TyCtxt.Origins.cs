@@ -81,9 +81,8 @@ internal readonly record struct OriginRow(
     BoundOrigin Supplier);
 
 /// <summary>An atom of a body's table with its class there; <c>EnclosingUnread</c>: the atom is an enclosing body's region whose value only
-/// that body decides, a call region still forming (Binding.FormingCallRegion) or a region with a published value that is not one value
-/// in every case (LocalRegion.OneValueInEveryCase false; each `let` region with a value per Semantics case, Binding.CasedValue, among them;
-/// PLAN G2514 D, the row-6 switch), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
+/// that body decides, a call region still forming (Binding.FormingCallRegion), or a meet with such an operand (row 6), which A5's failing
+/// chains read (the nested-body limit);
 /// <c>ByValue</c>: the atom is read by value (RS-6b rule 7; PLAN G492-a (ii), G2146; DECISIONS BU-127, O-422 (a)), a region the body
 /// carries (row 6) or one of its own regions fixed at its call (row 5), or a meet naming one: its kind and value are its class's
 /// (TyCtxt.ClassKind), and <c>Kind</c> is its kind where the class gives it no value.</summary>
@@ -103,11 +102,6 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.6.5: an atom's index in a body's table, resolved at its use (a MIR site) and classed there; an atom no row names is appended.
     internal int OriginAtom(ExecutableBody body, BoundOrigin origin, SourceRef site) => binding.OriginAtomIn(body, origin, site);
-
-    // Whether the view has no row for `longer outlives shorter` at a site in a case, a known gap (Binding.LacksCaseRow).
-    [Transitional("plan-r9 9.1b", Reason = "Goes with Binding.LacksCaseRow.")]
-    internal bool LacksCaseRow(ExecutableBody body, BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows)
-        => binding.LacksCaseRow(body, longer, shorter, site, borrows);
 
     // SPEC 15.3.6: the index of an operand of a meet atom of a body's table, as the meet holds it (the view resolved the meet once, at its
     // use); never resolved again at the asking site, which only locates a broken contract.
@@ -144,6 +138,10 @@ internal sealed partial class TyCtxt
     // there (OriginAtomEntry.ByValue; Binding.ClassKindIn).
     internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern fixedBinders)
         => binding.ClassKindIn(body, atom, borrows, fixedBinders);
+
+    // SPEC 15.3.6: whether a region that `origin` names has no value in the case of `borrows` though it has bounds there
+    // (Binding.StandsUnread).
+    internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows) => binding.StandsUnread(origin, borrows);
 
     // SPEC 15.3.6, 15.6.5: the body's fixed-fixed oracle, extracted at its root (a layer's at its struct); disposed after use.
     internal Binding.UniversalRelations UniversalRelations(ExecutableBody body) => binding.UniversalRelationsOf(body);
