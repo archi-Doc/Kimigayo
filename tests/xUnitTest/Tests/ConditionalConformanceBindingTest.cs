@@ -997,6 +997,20 @@ public class ConditionalConformanceBindingTest
             "    let s = S<t/W>.init(.None, d, e, j, n@move)\n    return 0\n"));
     }
 
+    // SPEC 8.15.2, 15.6.5: what a Type gives of its last binder's `owner` case it gives where the argument there is `owner` alone, however many binders
+    // stand before that one: the number of a binder with three kinds is its own past the 32nd too (the row held at `raw`, so the program was accepted).
+    [Theory]
+    [InlineData(1, "owner or ref or raw", "i32", "clean")]
+    [InlineData(1, "owner or ref or raw", "raw/i32", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(33, "owner or ref or raw", "i32", "clean")]
+    [InlineData(33, "owner or ref or raw", "raw/i32", "1*UnprovenOriginRelation_Kd")]
+    public void ALaterBindersOwnerCaseIsGivenInThatCaseAlone(int last, string stated, string argument, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"struct Big<{PairBinders(last - 1)}s/T> {{q, x, m}}\n{PairClauses(last - 1, stated)}    s is {stated}\n    origin q outlives m\n    origin x outlives m\n" +
+            $"    public let y: Option<Wc<s/{CopyPart}>>\n    public let n: Option<s/T>\n    public let z: ref/i32 during m\n" +
+            $"func k(p: ref/i32 during q, n: ref/i32 during x, v: Option<Big<{string.Concat(Enumerable.Repeat("i32, ", last - 1))}{argument}>{{t}}>) -> ref/i32 during x\n" +
+            "    origin t.q == q\n    origin t.x == x\n    return p\n"));
+
     // SPEC 15.8.2, 15.6.5, 8.15.2: a relation of a region that holds in some Semantics cases alone bounds the region, and is a source of it, in those alone. A
     // nested body assumed one of the owner case in every case, so `g` handed out q's value as x's, and a caller at `ref` read freed storage (accepted before).
     // So it is at either end of the relation, for two relations that together leave cases out, and for `raw` as for `owner`; where a clause gives the relation in

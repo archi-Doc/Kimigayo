@@ -6109,7 +6109,7 @@ public sealed partial class Binding
     // (Body.IsBody false) gives none: what a nested named function's signature states (a layer, its result's too, a clause, a Constraint's
     // Type) is its own premise, which each use proves, never a relation of the body whose region it names. So every bound is a relation that
     // its body judges or that the premises at its fit prove, which the readers of a region's bounds rest on (AddRegionBounds, RegionValue). One of
-    // cases where a binder is `owner` (FixedBinders) bounds the region, and is a source of it, in every case (RecordSupply): the row keeps its cases.
+    // cases where a binder is `owner` (FixedBinders) bounds the region, and is a source of it, in those cases alone (BoundOf).
     // SPEC 15.8.2, 15.3.6, 15.6.5 (PLAN G2896, G1971): the fit of a Closure's own result (FitResultSources names its body in completedBody) asks its
     // relations and bounds no region of that body, whatever its ends are: the Type it fits to is published from those regions, so a bound taken from
     // it would prove a region's relation from what was published for it. What two returned values ask of each other is bounded at their join, before.
