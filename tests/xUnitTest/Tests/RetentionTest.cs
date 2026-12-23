@@ -937,35 +937,38 @@ public sealed partial class RetentionTest
     // borrow formed through b: each Ok row's `inspect` is free, after an instantiation or a Constant too, where each twin of length 1 keeps
     // b's exclusive Loan. A view's run is held also when empty (4.8.1), at the Empty part's own level only: rvSliceBad and
     // rvSliceInnerEmptyBad keep the Loan, and vSliceEmptyOk's `[2 of S]` lies in no element.
+    // Rule R (SPEC 15.6.2, 15.6.4; DECISIONS Q34): whether a borrow can be formed there is not asked. b's own Origin and the q inside it are one, so t
+    // carries an exclusive Loan of itself and is more than the shared reference that "copying or so borrowing" excepts: each Ok row conflicts too.
     [Theory]
-    [InlineData("func f(b: uniq/(ref/S during q, [0 of S]) during q) => ()\nfunc zTupOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n", "")]
-    [InlineData("func f(b: uniq/(ref/S during q, [1 of S]) during q) => ()\nfunc zTupBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f(b: uniq/(ref/S during q, [0 of [2 of S]]) during q) => ()\nfunc zNestOk(x: S, a: [0 of [2 of S]])\n    var t: (ref/S, [0 of [2 of S]]) = (x@ref, a@move)\n", "")]
-    [InlineData("func f(b: uniq/(ref/S during q, [1 of [2 of S]]) during q) => ()\nfunc zNestBad(x: S, a: [1 of [2 of S]])\n    var t: (ref/S, [1 of [2 of S]]) = (x@ref, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f(b: uniq/(ref/S during q, [2 of [0 of S]]) during q) => ()\nfunc zInnerOk(x: S, a: [2 of [0 of S]])\n    var t: (ref/S, [2 of [0 of S]]) = (x@ref, a@move)\n", "")]
-    [InlineData("func f(b: uniq/(ref/S during q, [2 of [1 of S]]) during q) => ()\nfunc zInnerBad(x: S, a: [2 of [1 of S]])\n    var t: (ref/S, [2 of [1 of S]]) = (x@ref, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f(b: uniq/(ref/S during q, [(Dim.Zero) of S]) during q) => ()\nfunc zConstOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n", "")]
-    [InlineData("func f(b: uniq/(ref/S during q, [(Dim.One) of S]) during q) => ()\nfunc zConstBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f<T>(b: uniq/(ref/T during q, [0 of T]) during q) => ()\nfunc zGenOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n", "")]
-    [InlineData("func f<T>(b: uniq/(ref/T during q, [1 of T]) during q) => ()\nfunc zGenBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f<T>(b: uniq/(ref/S during q, T) during q) => ()\nfunc rvGenTOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n", "")]
-    [InlineData("func f<T>(b: uniq/(ref/S during q, T) during q) => ()\nfunc rvGenTBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f<length N>(b: uniq/(ref/S during q, [N of S]) during q) => ()\nfunc zLenOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n", "")]
-    [InlineData("func f<length N>(b: uniq/(ref/S during q, [N of S]) during q) => ()\nfunc zLenBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("struct H {q}\n    public var r: ref/S during q\n    public var z: [0 of S]\nfunc f(b: uniq/H{h} during q)\n    origin h.q == q\n    _ = 0\nfunc zFieldOk(h: H{p})\n    var t = h@move\n", "")]
-    [InlineData("struct H {q}\n    public var r: ref/S during q\n    public var z: [1 of S]\nfunc f(b: uniq/H{h} during q)\n    origin h.q == q\n    _ = 0\nfunc zFieldBad(h: H{p})\n    var t = h@move\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f(b: uniq/(Slice<S> during q, [0 of [2 of S]]) during q) => ()\nfunc vSliceEmptyOk(v: Slice<S>, a: [0 of [2 of S]])\n    var t: (Slice<S>, [0 of [2 of S]]) = (v@move, a@move)\n", "")]
-    [InlineData("func f(b: uniq/(Slice<S> during q, [1 of [2 of S]]) during q) => ()\nfunc vSliceInnerBad(v: Slice<S>, a: [1 of [2 of S]])\n    var t: (Slice<S>, [1 of [2 of S]]) = (v@move, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f(b: uniq/(Slice<S> during q, [0 of S]) during q) => ()\nfunc rvSliceBad(v: Slice<S>, a: [0 of S])\n    var t: (Slice<S>, [0 of S]) = (v@move, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    [InlineData("func f(b: uniq/(Slice<S> during q, [2 of [0 of S]]) during q) => ()\nfunc rvSliceInnerEmptyBad(v: Slice<S>, a: [2 of [0 of S]])\n    var t: (Slice<S>, [2 of [0 of S]]) = (v@move, a@move)\n", "ComparisonLoanConflict_Kd t@ref")]
-    public void AZeroLengthArrayHoldsNoPlace(string form, string records)
-        => Assert.Equal(records, MirBorrowsTest.Records(ZeroShapes + form + ZeroCall + "public func main() => ()\n"));
+    [InlineData("func f(b: uniq/(ref/S during q, [0 of S]) during q) => ()\nfunc zTupOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f(b: uniq/(ref/S during q, [1 of S]) during q) => ()\nfunc zTupBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f(b: uniq/(ref/S during q, [0 of [2 of S]]) during q) => ()\nfunc zNestOk(x: S, a: [0 of [2 of S]])\n    var t: (ref/S, [0 of [2 of S]]) = (x@ref, a@move)\n")]
+    [InlineData("func f(b: uniq/(ref/S during q, [1 of [2 of S]]) during q) => ()\nfunc zNestBad(x: S, a: [1 of [2 of S]])\n    var t: (ref/S, [1 of [2 of S]]) = (x@ref, a@move)\n")]
+    [InlineData("func f(b: uniq/(ref/S during q, [2 of [0 of S]]) during q) => ()\nfunc zInnerOk(x: S, a: [2 of [0 of S]])\n    var t: (ref/S, [2 of [0 of S]]) = (x@ref, a@move)\n")]
+    [InlineData("func f(b: uniq/(ref/S during q, [2 of [1 of S]]) during q) => ()\nfunc zInnerBad(x: S, a: [2 of [1 of S]])\n    var t: (ref/S, [2 of [1 of S]]) = (x@ref, a@move)\n")]
+    [InlineData("func f(b: uniq/(ref/S during q, [(Dim.Zero) of S]) during q) => ()\nfunc zConstOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f(b: uniq/(ref/S during q, [(Dim.One) of S]) during q) => ()\nfunc zConstBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f<T>(b: uniq/(ref/T during q, [0 of T]) during q) => ()\nfunc zGenOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f<T>(b: uniq/(ref/T during q, [1 of T]) during q) => ()\nfunc zGenBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f<T>(b: uniq/(ref/S during q, T) during q) => ()\nfunc rvGenTOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f<T>(b: uniq/(ref/S during q, T) during q) => ()\nfunc rvGenTBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f<length N>(b: uniq/(ref/S during q, [N of S]) during q) => ()\nfunc zLenOk(x: S, a: [0 of S])\n    var t: (ref/S, [0 of S]) = (x@ref, a@move)\n")]
+    [InlineData("func f<length N>(b: uniq/(ref/S during q, [N of S]) during q) => ()\nfunc zLenBad(x: S, a: [1 of S])\n    var t: (ref/S, [1 of S]) = (x@ref, a@move)\n")]
+    [InlineData("struct H {q}\n    public var r: ref/S during q\n    public var z: [0 of S]\nfunc f(b: uniq/H{h} during q)\n    origin h.q == q\n    _ = 0\nfunc zFieldOk(h: H{p})\n    var t = h@move\n")]
+    [InlineData("struct H {q}\n    public var r: ref/S during q\n    public var z: [1 of S]\nfunc f(b: uniq/H{h} during q)\n    origin h.q == q\n    _ = 0\nfunc zFieldBad(h: H{p})\n    var t = h@move\n")]
+    [InlineData("func f(b: uniq/(Slice<S> during q, [0 of [2 of S]]) during q) => ()\nfunc vSliceEmptyOk(v: Slice<S>, a: [0 of [2 of S]])\n    var t: (Slice<S>, [0 of [2 of S]]) = (v@move, a@move)\n")]
+    [InlineData("func f(b: uniq/(Slice<S> during q, [1 of [2 of S]]) during q) => ()\nfunc vSliceInnerBad(v: Slice<S>, a: [1 of [2 of S]])\n    var t: (Slice<S>, [1 of [2 of S]]) = (v@move, a@move)\n")]
+    [InlineData("func f(b: uniq/(Slice<S> during q, [0 of S]) during q) => ()\nfunc rvSliceBad(v: Slice<S>, a: [0 of S])\n    var t: (Slice<S>, [0 of S]) = (v@move, a@move)\n")]
+    [InlineData("func f(b: uniq/(Slice<S> during q, [2 of [0 of S]]) during q) => ()\nfunc rvSliceInnerEmptyBad(v: Slice<S>, a: [2 of [0 of S]])\n    var t: (Slice<S>, [2 of [0 of S]]) = (v@move, a@move)\n")]
+    public void AZeroLengthArrayHoldsNoPlace(string form)
+        => Assert.Equal("ComparisonLoanConflict_Kd t@ref", MirBorrowsTest.Records(ZeroShapes + form + ZeroCall + "public func main() => ()\n"));
 
     // SPEC 4.3.3 (G810): an Empty element keeps its Loans, so a value a call may store there (zWrite: `b@follow = [0 of s]`) or return
     // (zPass) carries the argument's Loan, and the write of x conflicts while the array lives.
+    // Rule R (SPEC 15.6.2; DECISIONS Q34): zWrite's b and its element share q, so a carries an exclusive Loan of itself too: `a@ref` conflicts.
     [Theory]
-    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteBad()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    x = 3\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd x = 3")]
-    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteOk()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n    x = 3\n", "")]
+    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteBad()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    x = 3\n    inspect(a@ref)\n", "ComparisonLoanConflict_Kd x = 3; ComparisonLoanConflict_Kd a@ref")]
+    [InlineData("func f(b: uniq/[0 of ref/i32 during q] during q, s: ref/i32 during q) => ()\nfunc zWriteOk()\n    var x = 1\n    var a: [0 of ref/i32] = []\n    f(a@uniq, x@ref)\n    inspect(a@ref)\n    x = 3\n", "ComparisonLoanConflict_Kd a@ref")]
     [InlineData("func pass(a: [0 of ref/i32 during p]) -> [0 of ref/i32 during p] => a@move\nfunc zPassBad()\n    var x = 1\n    let r = pass([0 of x@ref])\n    x = 2\n    inspect(r@ref)\n", "ComparisonLoanConflict_Kd x = 2")]
     [InlineData("func pass(a: [0 of ref/i32 during p]) -> [0 of ref/i32 during p] => a@move\nfunc zPassOk()\n    var x = 1\n    let r = pass([0 of x@ref])\n    inspect(r@ref)\n    x = 2\n", "")]
     public void AZeroLengthArrayKeepsItsElementsLoans(string form, string records)
@@ -1858,13 +1861,16 @@ public sealed partial class RetentionTest
     // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2447): a Closure's signature is read in its use's view as an erased callable's is, so a parameter W that
     // the enclosing premise makes an exclusive reference takes the borrow (`cp-val-par`; fail-before, 2 for 1 native). The storage behind x0
     // is the caller's, so the borrow of b lives as long as c: only the program without the write is accepted.
+    // Rule R (SPEC 15.6, 15.6.2; DECISIONS Q34): W is `uniq/(ref/i32 during c) during c`, one name for both layers, so the Reborrow of x that f takes is
+    // in the Origin of what x holds, and x, used after it, carries an exclusive Loan of itself: the read through x conflicts, with the write or
+    // without it.
     [Fact]
     public void AClosuresSignatureIsReadInItsUsesView()
     {
         const string Program = "func g<W>(x0: W, b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is uniq/(ref/i32 during c) during c\n    var x = x0@move\n" +
             "    let f = func (s: W, v: ref/i32 during c) -> () => s@follow = v\n    f(x@follow@uniq, b@follow@ref)\n";
-        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{Program}    b@follow = 2\n    return x@follow@follow\npublic func main() => ()\n"));
-        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    return x@follow@follow\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2; ComparisonLoanConflict_Kd x@follow@follow", MirBorrowsTest.Records($"{Program}    b@follow = 2\n    return x@follow@follow\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd x@follow@follow", MirBorrowsTest.Records($"{Program}    return x@follow@follow\npublic func main() => ()\n"));
     }
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1; `artifacts/units/g2521/`): the identities that a callee states give its instance's abstract
