@@ -33,6 +33,7 @@ public sealed partial class Binding
     private readonly List<int> callSets = new(); // ConnectCall's answer: each node's set, in the order in which they close.
     private readonly List<int> callStack = new();
     private readonly List<BoundOrigin> callPartners = new();
+    private readonly Dictionary<ExecutableBody, List<BoundOrigin>> waitedRegions = new(); // Per body being bound, the regions of its calls that wait for its end (LocalRegion.AtCall), in their calls' order.
     private OriginInference? callInference; // The inference of the open solve; null for a call's recorded regions (SolveCallRegions).
     private Koto? callUse; // The call of the open solve; null: none is open.
     private int callSolved; // How many of callNodes the solve values.
@@ -140,8 +141,53 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.6, 15.4.4: each call of the body being bound with a region that waits is solved once more, now that the body's relations are complete, in the calls' order, a
+    // call's regions together, and what has a value then is fixed as at the call. One that waits for a `Pending` region still has none in that case, and is read by its bounds.
+    // Called at the body's end, before its waiting closes (CompletePendingCloses).
+    private void SolveWaitedCalls()
+    {
+        if (!this.waitedRegions.Remove(this.formingBody, out var waited))
+        {
+            return;
+        }
+
+        var (scratch, saved) = (this.RentRegionScratch(), this.completedBody);
+        this.completedBody = this.formingBody;
+        try
+        {
+            for (var i = 0; i < waited.Count; i++)
+            {
+                scratch.Work.Add(waited[i]);
+                scratch.Index.Add(waited[i], 0);
+                if (i + 1 < waited.Count && ReferenceEquals(waited[i + 1].Binder, waited[i].Binder))
+                {
+                    continue;
+                }
+
+                this.SolveCallRegions(waited[i].Binder!, scratch, 0);
+                foreach (var region in scratch.Work)
+                {
+                    var row = this.WrittenRegion(region);
+                    row.AtCall = null;
+                    if (row is { FixedBy: RegionFixing.None, Published.IsEmpty: false })
+                    {
+                        this.FixAtCall(region, row, RegionFixing.Call);
+                    }
+                }
+
+                scratch.Work.Clear();
+                scratch.Index.Clear();
+            }
+        }
+        finally
+        {
+            this.completedBody = saved;
+            this.ReturnRegionScratch(scratch);
+        }
+    }
+
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
-    // without a value. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
+    // without a value, and those that waited, over what the call itself recorded (AtCall), as a relation of "a later use" gives them none. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
     // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
     private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
@@ -150,7 +196,8 @@ public sealed partial class Binding
         {
             foreach (var region in regions.Work)
             {
-                if (this.Region(region) is { Published.IsEmpty: true } open)
+                var open = this.Region(region);
+                if (open is { Published.IsEmpty: true } or { AtCall: not null })
                 {
                     this.AddCallNode(region, open.Row, false, true);
                 }
@@ -161,6 +208,7 @@ public sealed partial class Binding
             foreach (var node in this.callNodes)
             {
                 var row = this.Region(node.Region)!;
+                row = row.AtCall ?? row;
                 foreach (var bound in row.Parents)
                 {
                     this.Relate(Recorded(bound.Origin), new(node.Region), varying is null ? default : bound.Cases, false);
@@ -205,10 +253,16 @@ public sealed partial class Binding
     // is left out, as that region has its value after this one (O-799 (P)): its cases are read by the region's bounds. Without an entry the row stays open.
     // SPEC 15.3.6, 15.6.5: where a later relation can still change what an entry gives, or a case has none only because its value is not known yet (`waits`, CallEntries),
     // the value is complete with its body (Unsettled), and what the call recorded on the region goes on to what the value names (HandBounds): from here on no reader
-    // comes to the region itself.
+    // comes to the region itself. A region that waits is solved once more at its body's end (AtCall, SolveWaitedCalls), whose publication takes the place of this one.
     private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start, bool waits)
     {
         var (row, body, first, gives, unsettled) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false, waits);
+        if (waits && row.AtCall is null)
+        {
+            row.AtCall = row.BoundsSoFar();
+            (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
+        }
+
         for (var i = start; i < first; i++)
         {
             if (this.NamesPending(entries[i].Origin, body))
@@ -237,7 +291,7 @@ public sealed partial class Binding
             (row.Body, row.Equality, row.GivesNothing, row.Unsettled) = (body, true, !gives && !unsettled, unsettled);
             this.valuesByCase |= CasedValue(row);
             this.regionValues++;
-            if (unsettled)
+            if (unsettled || row.AtCall is not null)
             {
                 this.HandBounds(region, row, published);
             }

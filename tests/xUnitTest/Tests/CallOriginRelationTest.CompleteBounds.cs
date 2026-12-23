@@ -542,10 +542,12 @@ public partial class CallOriginRelationTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 
     // SPEC 15.3.6, 8.15.2: where the pair is no borrow, x0 stands at an invariant place and its one upper bound is the region of the `var` b0, which later statements bound: the call fixes no value
-    // there, and what reads t in that case reads x0's bounds. So a later source of b0 needs to outlive c.s.
+    // there, and what reads t in that case reads x0's bounds. So a later source of b0 needs to outlive c.s (later-source), and t reaches r through c.s alone (no-source: x0 is c.s, solved at the
+    // body's end over what the call recorded, which r is not among).
     [Theory]
     [InlineData("later-source-v", "wq: ref/V during q, ", "    origin c.s outlives r\n    origin q outlives c.s\n", "    b0 = .Some(wq)\n", "")]
     [InlineData("later-source-i", "wq: ref/V during q, ", "    origin c.s outlives r\n", "    b0 = .Some(wq)\n", "UnprovenOriginRelation_Kd: let t = pick(wa@move, e, hc@move) | ...")]
+    [InlineData("no-source-i", "", "", "", "UnprovenOriginRelation_Kd: let u: Option<ref/V during r> = .Some(best)")]
     public void ACaseWhoseValueWaitsForTheBodyIsReadByItsBounds(string form, string input, string stated, string later, string records)
     {
         var program =
