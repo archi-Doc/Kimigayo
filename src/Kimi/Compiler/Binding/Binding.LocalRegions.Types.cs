@@ -889,6 +889,11 @@ public sealed partial class Binding
                 return binding.OpenPart(current, variance, ref this);
             }
 
+            if (current.Kind == BoundTypeKind.Closure)
+            {
+                return current; // SPEC 15.4.2, 15.6.5: a captured binding has the Origins of its own Type, which no inference fills
+            }
+
             if (!binding.rewrittenParts.TryGet(current, this.Query, out var opened))
             {
                 opened = binding.OpenPart(current, variance, ref this);
