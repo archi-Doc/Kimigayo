@@ -1311,7 +1311,7 @@ public sealed partial class Binding
         bool ComparedLater(BoundOrigin end) => NamesBodyRegion(end, asked.Body);
 
         bool Outlives(int a, int b) => this.ProvesOriginOutlives(
-            this.LongerRead(ends[a].End, asked, body, borrows), this.LongerRead(ends[b].End, asked, body, borrows), asked.Binder!, asked.Body, borrows);
+            this.LongerRead(ends[a].End, asked, body, borrows), this.LongerRead(ends[b].End, asked, body, borrows), asked.Binder!, asked.Body, new(borrows));
 
         static int Rank((BoundOrigin End, int Length) end) => (2 * end.Length) + (ReferenceEquals(end.End, BoundOrigin.Static) ? 0 : 1);
     }

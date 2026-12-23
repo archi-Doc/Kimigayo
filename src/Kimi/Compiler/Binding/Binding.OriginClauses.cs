@@ -181,18 +181,18 @@ public sealed partial class Binding
         }
     }
 
-    // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
+    // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) in `cases` or in every case, or,
     // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
     // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), and the row of a pair's own layer only that layer's
-    // (`layer`; OriginRelation.Layer: a use may owe less of it), so the order of the Fields never decides a rule; one of cases where a binder is
-    // `owner` holds it in those alone (`fixedBinders`).
+    // (`layer`; OriginRelation.Layer: a use may owe less of it), so the order of the Fields never decides a rule. Each half of the cases is `cases`' or none (PLAN G3216): a
+    // row of cases where a binder is `owner` holds it in those alone.
     private static bool HoldsEqual(
-        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true, BorrowPattern fixedBinders = default, BindingSymbol? layer = null)
+        List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, RegionCases cases, bool domain = true, BindingSymbol? layer = null)
     {
         foreach (var held in rows)
         {
             if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
-                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (held.FixedBinders == fixedBinders || held.FixedBinders.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain) &&
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Cases.Fixed == cases.Fixed || held.Cases.Fixed.IsNone) && (held.Cases.Absent == cases.Absent || held.Cases.Absent.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain) &&
                 (held.Layer is null || ReferenceEquals(held.Layer, layer)))
             {
                 return true;
@@ -208,8 +208,8 @@ public sealed partial class Binding
     // publication's repetition ends once a pass adds no new relation: a projection that grows through an occurrence of the Type in its own
     // storage (`S<T.(N).Next>`, `S<T.(N).Next(a)>`) adds no row its subject's row implies.
     private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row, BindingSymbol? layer)
-        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain, layer: layer) || (!row.Equality &&
-            (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Condition));
+        => HoldsEqual(rows, longer, shorter, row.Equality, new(row.Cases.Fixed), row.Domain, layer) || (!row.Equality &&
+            (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Cases.Fixed));
 
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
     // result, of any owner (R4-M162), or an outermost Type (its parent no Type) at no signature position (TypeContext: a parameter's or
@@ -359,7 +359,7 @@ public sealed partial class Binding
                 var row = this.obligations[i];
                 if (row is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: false, Longer: { } longer, Shorter: { } shorter } ||
                     FormationOwner(row.Use) is not { } owner ||
-                    !DeclarationAtom(longer = this.OriginAtUse(longer, row.Use, row.Condition)) || !DeclarationAtom(shorter = this.OriginAtUse(shorter, row.Use, row.Condition)) ||
+                    !DeclarationAtom(longer = this.OriginAtUse(longer, row.Use, row.Cases.Fixed)) || !DeclarationAtom(shorter = this.OriginAtUse(shorter, row.Use, row.Cases.Fixed)) ||
                     (UnboundAtom(longer) ?? UnboundAtom(shorter)) is not null || FormationRow(longer, shorter, owner.Declaration) is not true)
                 {
                     this.obligations[remaining++] = row;
@@ -388,7 +388,7 @@ public sealed partial class Binding
                     {
                         if (stored.Origin is { } origin)
                         {
-                            var own = new BindingObligation(BindingObligationKind.OriginOutlives, node, default, Longer: origin, Shorter: layer.Outer, Condition: layer.Condition | stored.Case);
+                            var own = new BindingObligation(BindingObligationKind.OriginOutlives, node, default, Longer: origin, Shorter: layer.Outer) { Cases = new(layer.Condition | stored.Case) };
                             grew |= Publish(node, own, origin, layer.Outer);
                         }
                     }
@@ -418,7 +418,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain ? OriginPremiseRule.Domain : null, Layer: layer));
+            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, new(row.Cases.Fixed), row.Domain ? OriginPremiseRule.Domain : null, Layer: layer));
             this.originStateVersion++; // A premise environment is versioned by the declarations' state.
             return true;
         }
@@ -453,7 +453,7 @@ public sealed partial class Binding
         var backwardProven = !row.Equality || this.FitOriginOutlives(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition) != ConjunctFit.None;
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: row.Equality, WellFormed: row.WellFormed, Condition: condition));
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: row.Equality, WellFormed: row.WellFormed) { Cases = new(condition) });
             return;
         }
 
@@ -476,12 +476,12 @@ public sealed partial class Binding
 
         if (forward == OriginJudgment.Unrepresentable)
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, WellFormed: row.WellFormed, Condition: condition));
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, WellFormed: row.WellFormed) { Cases = new(condition) });
         }
 
         if (backward == OriginJudgment.Unrepresentable)
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, shorter, longer, WellFormed: row.WellFormed, Condition: condition));
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, shorter, longer, WellFormed: row.WellFormed) { Cases = new(condition) });
         }
     }
 
@@ -506,7 +506,7 @@ public sealed partial class Binding
         {
             foreach (var (row, longer, shorter) in this.fixedRows)
             {
-                this.JudgeDeclarationPosition(row, longer, shorter, row.Condition);
+                this.JudgeDeclarationPosition(row, longer, shorter, row.Cases.Fixed);
             }
 
             this.JudgeChains();
@@ -591,8 +591,8 @@ public sealed partial class Binding
             {
                 var obligation = this.obligations[i];
                 if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: false, Longer: { } longer, Shorter: { } shorter } ||
-                    !DeclarationAtom(longer = this.OriginAtUse(longer, obligation.Use, obligation.Condition)) ||
-                    !DeclarationAtom(shorter = this.OriginAtUse(shorter, obligation.Use, obligation.Condition)))
+                    !DeclarationAtom(longer = this.OriginAtUse(longer, obligation.Use, obligation.Cases.Fixed)) ||
+                    !DeclarationAtom(shorter = this.OriginAtUse(shorter, obligation.Use, obligation.Cases.Fixed)))
                 {
                     this.obligations[remaining++] = obligation;
                     continue;
@@ -639,8 +639,8 @@ public sealed partial class Binding
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
         var use = JudgedAt(row.Use);
-        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), row.Condition) &&
-            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), new(row.Cases.Fixed)) &&
+            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), new(row.Cases.Fixed)));
     }
 
     // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part. A published row of cases where a binder
@@ -789,7 +789,7 @@ public sealed partial class Binding
             }
 
             return ReferenceEquals(binding.OriginAtUse(longer, use, condition), shorter) || (longer.Projection is { } projection &&
-                (HoldsEqual(rows, longer, shorter, false, condition) || binding.PartsOutlive(projection, shorter, use, condition, this)));
+                (HoldsEqual(rows, longer, shorter, false, new(condition)) || binding.PartsOutlive(projection, shorter, use, condition, this)));
         }
     }
 }

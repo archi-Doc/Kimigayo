@@ -125,14 +125,13 @@ internal enum CaptureAcquisition : byte
 /// contains it (<see cref="PresentIn"/>), so <see cref="None"/> is every case. A third reading has the same bits and another test: a set of
 /// binders each of which is its own weakest case (<c>Binding.PositionCases.Binders</c>), never passed to <see cref="PresentIn"/>; its test is
 /// "some binder a borrow", <c>!(set &amp; borrows).IsNone</c>, its walk by <see cref="Lowest"/>.</summary>
-/// <remarks>The one representation of a borrow pattern in Binding and MIR; it is public only because the public
-/// <see cref="BindingObligation"/> holds a Condition. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
+/// <remarks>The one representation of a borrow pattern in Binding and MIR. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
 /// key (<c>All.Less(cycleConditions)</c>), kept by RS-4b c2 (the owner's O-781 (A); M's rs-4b ruling 18) until u and the key count
 /// VarEqual's Parent's Condition (PLAN G2198 removes it). It does not decide the whole-case numbering (<see cref="PairBinder.Case"/>), the
 /// case bound, which patterns a judgment analyzes (<c>Binding.VaryingBinders</c>), whether a region exists in a case
 /// (<c>Binding.RegionRow</c>, <c>PositionCases</c>) or which cases a closure stands for (its case set, the binders it fixes beside its
 /// borrows, RS-6b; F less B, a set of non-borrows, is stated only inside such a set).</remarks>
-public readonly record struct BorrowPattern
+internal readonly record struct BorrowPattern
 {
     private readonly ulong borrows; // Bit n: the n-th binder is a borrow.
     private readonly ulong others; // Bit n: it is neither a borrow nor `owner`, so no case has both.
@@ -232,7 +231,7 @@ public readonly record struct BorrowPattern
 
 /// <summary>A set of Semantics cases (SPEC 8.1.2, 8.15.2, 15.3.6), numbered as its owner's body numbers its pair binders: those that have every number of
 /// <see cref="Fixed"/> and none of <see cref="Absent"/>. The default is every case.</summary>
-/// <remarks>The one representation of the cases that a bound or an entry holds in.
+/// <remarks>The one representation of the cases that a bound, an entry, a relation or a premise holds in, and that an obligation or a row is owed in.
 /// Input: numbers of one body (<c>Binding.InBody</c>), each half as its writer states it. It does not know which numbers the body has: an Absent formed from
 /// every number and one formed from the body's are two spellings of one set, and so is an Absent with or without the other number of a binder that Fixed
 /// names, which no case has beside it; so <c>==</c> and a key are equality of sets only between sets spelled alike, else finer. A Fixed with both numbers of a
@@ -352,7 +351,7 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     internal static bool AdmitsOther(SemanticsMask admitted) => (admitted & ~(SemanticsMask.Borrow | SemanticsMask.Owner)) != 0;
 
     /// <summary>Gets the numbers that are absent in its <c>owner</c> case alone (SPEC 8.15.2), the one answer to "is it <c>owner</c>" that a row, a
-    /// premise and a view read (<c>OriginRelation.FixedBinders</c>).</summary>
+    /// premise and a view read (<see cref="RegionCases.Absent"/>).</summary>
     /// <param name="admitted">Its admitted set where the relation is judged, which mixes <c>owner</c>.</param>
     /// <returns>The numbers; All where one of them is none.</returns>
     internal BorrowPattern NotOwner(SemanticsMask admitted)

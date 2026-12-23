@@ -1766,7 +1766,7 @@ public class ConformanceConditionTest
 
     // SPEC 8.1.1, 8.6.1, 8.15.2 (PLAN G2904): a condition of a conformance is read at `s/V` as a formation's row is (SplitCase): at `owner/(ref/X)` the pair
     // is a `ref` whose target is X, so its own layer `t/X during static` asks nothing of the Borrow's own Origin, and what the pair's owner case needs
-    // (OriginRelation.FixedBinders) is neither given nor owed. A body is given what each use owes.
+    // (RegionCases.Absent) is neither given nor owed. A body is given what each use owes.
     [Theory]
     [InlineData("a layer, given at s owner", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during o, d: ref/W<H<s/(ref/i32 during o)>>) -> i32\n    s is owner\n    return keep(v)\n", "UnprovenOriginRelation_Kd v")]
     [InlineData("a layer, given at s ref", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during o, d: ref/W<H<s/(ref/i32 during o) during o>>) -> i32\n    s is ref\n    return keep(v)\n", "")]

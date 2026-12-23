@@ -474,7 +474,7 @@ public sealed partial class Binding
         {
             if (this.CarriedRead(entry.Origin) is { } read && !ReferenceEquals(read, entry.Origin))
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, literal, BindingDeadline.BodyOrigins, null, entry.Origin, read, Condition: entry.Cases.Fixed));
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, literal, BindingDeadline.BodyOrigins, null, entry.Origin, read) { Cases = new(entry.Cases.Fixed) });
             }
         }
     }
@@ -828,7 +828,7 @@ public sealed partial class Binding
                 var inCase = borrows | more;
                 if (ValueIn(CaseSet(inCase, BorrowPattern.All)) is not { } there || this.Unresolved(value) || this.Unresolved(there) ||
                     !(this.StandsIn(part, inCase, body) ? this.SameAt(value, there, part, inCase) is true
-                        : this.ProvesOriginOutlives(value, there, part.Binder!, part.Body, inCase)))
+                        : this.ProvesOriginOutlives(value, there, part.Binder!, part.Body, new(inCase))))
                 {
                     return false;
                 }
@@ -1376,7 +1376,7 @@ public sealed partial class Binding
     // Whether `a` and `b`, two weakest cases' values over fixed atoms (PositionValue), are one Origin in the case whose borrows are
     // `borrows`, from that case's premises as the binder of `region`, in its own body, sees them (SPEC 15.3.6's solver, 15.6.5).
     private bool SameIn(BoundOrigin a, BoundOrigin b, BoundOrigin region, BorrowPattern borrows)
-        => this.ProvesOriginOutlives(a, b, region.Binder!, region.Body, borrows) && this.ProvesOriginOutlives(b, a, region.Binder!, region.Body, borrows);
+        => this.ProvesOriginOutlives(a, b, region.Binder!, region.Body, new(borrows)) && this.ProvesOriginOutlives(b, a, region.Binder!, region.Body, new(borrows));
 
     // Whether a value PositionValue would compare is not over fixed atoms (DECISIONS R7-M251): it holds a region or a pending atom
     // (HasLocalRegion: outside a comparison the solver reads no region bound), or an Unbound atom resting on a failure (Rests: a check over it is
@@ -1640,7 +1640,7 @@ public sealed partial class Binding
             this.SourcesAbove(region, borrows, body, entries);
             for (var i = start; i < entries.Count; i++)
             {
-                if (!entries[i].Supplied && entries[i].Origin.Kind != OriginKind.Inference && !this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, this.formingBody, borrows | entries[i].Cases.Fixed))
+                if (!entries[i].Supplied && entries[i].Origin.Kind != OriginKind.Inference && !this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, this.formingBody, new(borrows | entries[i].Cases.Fixed)))
                 {
                     return false;
                 }
@@ -1985,7 +1985,7 @@ public sealed partial class Binding
 
                         this.OriginProofMetrics?.CandidateStep();
                         if (asked is not null && meet is not null &&
-                            this.ProvesOriginOutlives(asked, this.MeetBeside(meet, entry.Origin), this.BodyFunction(body)!, this.formingBody, supply.Cases.Fixed | entry.Cases.Fixed))
+                            this.ProvesOriginOutlives(asked, this.MeetBeside(meet, entry.Origin), this.BodyFunction(body)!, this.formingBody, new(supply.Cases.Fixed | entry.Cases.Fixed)))
                         {
                             continue; // `asked` outlives this meet whatever the region is
                         }
@@ -2181,7 +2181,7 @@ public sealed partial class Binding
             {
                 var supply = entries[i]; // by index: Reached and the proofs append to the list and remove what they appended
                 if (!ReferenceEquals(value, supply.Origin) && !value.Operands.Contains(supply.Origin) &&
-                    (this.ProvesOriginOutlives(supply.Origin, value, this.BodyFunction(body)!, this.formingBody, supply.Cases.Fixed) || Reached(supply.Origin)))
+                    (this.ProvesOriginOutlives(supply.Origin, value, this.BodyFunction(body)!, this.formingBody, new(supply.Cases.Fixed)) || Reached(supply.Origin)))
                 {
                     this.unnamedSupplies.Add((supply, value));
                 }
@@ -2375,7 +2375,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            one = one && this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, region.Body, cases.Fixed | condition);
+            one = one && this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, region.Body, new(cases.Fixed | condition));
         }
 
         // SPEC 15.3.6 ("each case keeps its own bounds"): in each case without such an entry, `region`'s own value there is `value`.
@@ -6170,7 +6170,7 @@ public sealed partial class Binding
     // (Body.IsBody false) gives none: what a nested named function's signature states (a layer, its result's too, a clause, a Constraint's
     // Type) is its own premise, which each use proves, never a relation of the body whose region it names. So every bound is a relation that
     // its body judges or that the premises at its fit prove, which the readers of a region's bounds rest on (AddRegionBounds, RegionValue). One of
-    // cases where a binder is `owner` (FixedBinders) bounds the region, and is a source of it, in those cases alone (BoundOf).
+    // cases where a binder is `owner` bounds the region, and is a source of it, in those cases alone (BoundOf).
     // SPEC 15.8.2, 15.3.6, 15.6.5 (PLAN G2896, G1971): the fit of a Closure's own result (FitResultSources names its body in completedBody) asks its
     // relations and bounds no region of that body, whatever its ends are: the Type it fits to is published from those regions, so a bound taken from
     // it would prove a region's relation from what was published for it. What two returned values ask of each other is bounded at their join, before.
@@ -6233,9 +6233,9 @@ public sealed partial class Binding
         }
     }
 
-    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in, those of its FixedBinders absent.
+    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in.
     private RegionBound BoundOf(in BindingObligation row)
-        => new(BoundOrigin.Static, row.Use, new(this.InBody(row.Condition, row.Use, row.Body), this.InBody(row.FixedBinders, row.Use, row.Body))) { Own = this.OwnRelation(row) };
+        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row) };
 
     // The relation `source outlives target` on both of its sides: the target's (RecordBound) and the source's (RecordRegionTarget). `body` is
     // the body the relation is formed in (RecordRegionTarget).
@@ -6262,7 +6262,7 @@ public sealed partial class Binding
             this.RecordOperands(bound, target, row.Body);
         }
 
-        if (this.Region(target) is { Published.IsEmpty: false } slot && !ReferenceEquals(this.SuppliedAtUse(target, row with { Condition = BorrowPattern.All }), target) &&
+        if (this.Region(target) is { Published.IsEmpty: false } slot && !ReferenceEquals(this.SuppliedAtUse(target, row with { Cases = new(BorrowPattern.All) }), target) &&
             this.BoundableIn(bound.Origin, target, row.Body))
         {
             this.HandBound(target, slot.Published, bound, row.Body);

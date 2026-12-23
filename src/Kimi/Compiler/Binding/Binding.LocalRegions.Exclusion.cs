@@ -516,7 +516,7 @@ public sealed partial class Binding
         {
             if (rows.GetValueOrDefault(premise.Shorter) is { } shorter)
             {
-                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, new(premise.Cases.Condition)));
+                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, new(premise.Cases.Fixed)));
             }
         }
 

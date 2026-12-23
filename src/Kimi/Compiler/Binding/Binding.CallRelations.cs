@@ -178,7 +178,7 @@ public sealed partial class Binding
 
             foreach (var (longer, shorter, condition) in inference.Owed)
             {
-                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, call, BindingDeadline.BodyOrigins, null, longer, shorter) { Condition = condition });
+                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, call, BindingDeadline.BodyOrigins, null, longer, shorter) { Cases = new(condition) });
             }
 
             foreach (var (variable, clause) in inference.Statics)
@@ -239,7 +239,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
                 {
-                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders });
+                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax) { Cases = Required(row.Cases) });
                 }
             }
         }
@@ -392,7 +392,7 @@ public sealed partial class Binding
             var position = this.relationPositions[p];
             var (longer, shorter) = position.Equality && swapped ? (position.Shorter, position.Longer) : (position.Longer, position.Shorter);
             var variable = pattern is null ? null : position.Index < 0 ? this.OuterOrigin(pattern) : patternParts!.Value.Origins[position.Index];
-            this.FormBodyRelation(this.CallFitRow(context, longer, shorter, position.Equality, variable, slot) with { Condition = position.Condition });
+            this.FormBodyRelation(this.CallFitRow(context, longer, shorter, position.Equality, variable, slot) with { Cases = new(position.Condition) });
         }
 
         // The parts follow the components in order, each naming its own (RelationPart.Component); a step is contravariant where

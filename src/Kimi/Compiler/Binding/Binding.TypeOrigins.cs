@@ -470,7 +470,7 @@ public sealed partial class Binding
             var row = stored.Direct ? discharge : OriginDischarge.Judgment;
             if (stored.Origin is { } longer)
             {
-                this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)) { Stated = true });
+                this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row) { Cases = new(condition | RequiredCondition(stored.Case)), Stated = true });
             }
         }
     }
@@ -554,7 +554,7 @@ public sealed partial class Binding
             }
             else if (part.Origin is { } longer)
             {
-                this.RetainRow(row with { Type = part.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(part.Case) });
+                this.RetainRow(row with { Type = part.Type, Longer = longer, Discharge = discharge, Cases = row.Cases.And(new(RequiredCondition(part.Case))) });
             }
         }
     }

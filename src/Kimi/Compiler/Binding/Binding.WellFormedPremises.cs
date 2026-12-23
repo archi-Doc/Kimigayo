@@ -100,20 +100,16 @@ public sealed partial class Binding
     }
 
     // A well-formedness premise: a relation a borrow layer stores, `Longer outlives Outer` in the pattern (none where the walk reads a
-    // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Condition (None for every case), stored
+    // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Cases, stored
     // in Type; or a declared clause of Type (Clause), its ends in the same two pairs of terms, an equality where Equality.
     private readonly record struct WellFormedPremise(
-        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, Koto? Clause, bool Equality)
+        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, RegionCases Cases, BoundType Type, Koto? Clause, bool Equality)
     {
         internal BoundType? Projection { get; init; } // The bound projection the stored end was read in (WellFormedFrame.Projection).
 
         internal OriginPremiseRule? Rule { get; init; } // The clause's own (OriginRelation.Rule).
 
-        internal BorrowPattern FixedBinders { get; init; } // The clause's own (OriginRelation.FixedBinders).
-
         internal bool OnOpenPath { get; init; } // The clause's own (OriginRelation.OnOpenPath).
-
-        internal (BorrowPattern Condition, BorrowPattern FixedBinders) Cases => (this.Condition, this.FixedBinders);
 
         internal BindingSymbol? Layer { get; init; } // The clause's own, or the pair whose own layer stores the relation (OriginRelation.Layer).
 
@@ -444,8 +440,8 @@ public sealed partial class Binding
                 {
                     // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
                     this.Current = this.subject == WellFormedSubject.Bounds
-                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders, Layer = clause.Layer }
-                        : new(null, null, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders, OnOpenPath = clause.OnOpenPath, Layer = clause.Layer };
+                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Cases, frame.Type, null, clause.Equality) { Rule = clause.Rule, Layer = clause.Layer }
+                        : new(null, null, clause.Longer, clause.Shorter, new(this.Case(clause.Cases.Fixed), clause.Cases.Absent), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, OnOpenPath = clause.OnOpenPath, Layer = clause.Layer };
                     return true;
                 }
 
@@ -461,7 +457,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Layer = clause.Layer };
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, new(this.Case(clause.Cases.Fixed)), frame.Type, clause.Syntax, clause.Equality) { Layer = clause.Layer };
                 return true;
             }
 
@@ -611,7 +607,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, frame.Type, null, Equality: false) { Projection = frame.Projection, Layer = this.layer.Pair };
+            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, new(condition), frame.Type, null, Equality: false) { Projection = frame.Projection, Layer = this.layer.Pair };
             return true;
         }
 
@@ -626,7 +622,7 @@ public sealed partial class Binding
             return (argument is not null && this.ArgumentIsEvidence) ||
                 !this.Premise(ref frame, pattern is null ? null : this.binding.OwnedOrigin(pattern), owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None) ||
                 (this.subject != WellFormedSubject.Bounds && !InComparison(this.comparison) &&
-                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, JudgedAt(this.use), this.binding.formingBody, this.layer.Condition));
+                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, JudgedAt(this.use), this.binding.formingBody, new(this.layer.Condition)));
         }
 
         // The Semantics cases of an item: those in which a use owes it (RequiredCondition), but the raw Condition of a part that a requirement writes,
@@ -644,7 +640,7 @@ public sealed partial class Binding
         // that function. A Closure's result is no premise: nothing is set aside.
         private readonly bool DefinitionProves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
             => this.subject is not (WellFormedSubject.Input or WellFormedSubject.Supplied) && this.definition is { } definition && this.binding.ProvesOriginOutlives(
-                longer, shorter, definition, this.binding.formingBody, default(CallableInstance), condition, AssumesResult(definition) ? OriginPremiseRules.Of(OriginPremiseRule.Result) : default);
+                longer, shorter, definition, this.binding.formingBody, default(CallableInstance), new(condition), AssumesResult(definition) ? OriginPremiseRules.Of(OriginPremiseRule.Result) : default);
 
         private void Push(in WellFormedFrame frame)
         {

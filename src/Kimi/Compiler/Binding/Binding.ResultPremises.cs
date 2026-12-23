@@ -123,11 +123,11 @@ public sealed partial class Binding
 
     // A premise as a row of the forming body at `at`: a Type's declared clause, or a borrow layer's stored relation (WellFormed).
     private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
-        => new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, Equality: premise.Equality, Clause: premise.Clause, WellFormed: premise.Clause is null, Condition: premise.Condition) { FixedBinders = premise.FixedBinders };
+        => new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, Equality: premise.Equality, Clause: premise.Clause, WellFormed: premise.Clause is null) { Cases = premise.Cases };
 
     // A Type's declared clause as a row of the forming body at `use`, the site that forms the Type.
     private static BindingObligation ClauseRow(Koto use, in OriginRelation clause)
-        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, clause.Longer, clause.Shorter, Equality: clause.Equality, Clause: clause.Syntax, Condition: RequiredCondition(clause.Condition)) { FixedBinders = clause.FixedBinders, OnOpenPath = clause.OnOpenPath };
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, clause.Longer, clause.Shorter, Equality: clause.Equality, Clause: clause.Syntax) { Cases = Required(clause.Cases), OnOpenPath = clause.OnOpenPath };
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
@@ -136,7 +136,7 @@ public sealed partial class Binding
     // callee's terms, so there neither a conditional premise nor one over an atom bounds the solve, and the selected call's obligation
     // (FormResultPremises) keeps it.
     private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame)
-        => frame is not null || (premise.Condition.IsNone && !HoldsOwnedAtom(premise.Value) && !HoldsOwnedAtom(premise.Substituted));
+        => frame is not null || (premise.Cases.Fixed.IsNone && !HoldsOwnedAtom(premise.Value) && !HoldsOwnedAtom(premise.Substituted));
 
     // SPEC 15.3.4: whether a Function Type the solution holds binds `origin`, an end of a relation of a slot's solution: one of its own per-call
     // inputs; a meet, where it binds every operand.
@@ -158,7 +158,7 @@ public sealed partial class Binding
     // both in the Semantics cases `cases` that require them. A relation over an Origin that this inference does not solve is no bound,
     // and one the call's input premises carry in the same cases is read once, as theirs (OriginInference.CarriesInput; SPEC 15.6.4 step 3).
     // An own end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
-    private void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, (BorrowPattern Condition, BorrowPattern FixedBinders) cases = default)
+    private void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, RegionCases cases = default)
     {
         var (longer, shorter) = (bound.Longer, bound.Shorter);
         if (HeldAlone(longer, shorter) || (!bound.LongerOwn && !KnownToInference(inference, longer, result)) ||
@@ -177,10 +177,10 @@ public sealed partial class Binding
         {
             // An owned atom is a fixed Origin of the use (DECISIONS R7-M422): its input premise in some cases is no case limit of a call
             // region; the selected call's row judges it in its cases (RequireInputPremises).
-            if (cases.Condition.IsNone || !HoldsOwnedAtom(longer))
+            if (cases.Fixed.IsNone || !HoldsOwnedAtom(longer))
             {
                 inference.WellFormed.Add((longer, shorter, longerVariable, cases));
-                inference.Conditional |= !cases.Condition.IsNone;
+                inference.Conditional |= !cases.Fixed.IsNone;
             }
 
             return;
@@ -198,7 +198,7 @@ public sealed partial class Binding
             inference.Discover(shorter, 0);
         }
 
-        inference.Add(longer, shorter, longerVariable, !bound.ShorterOwn || inference.NamesSlotVariable(shorter), cases.Condition);
+        inference.Add(longer, shorter, longerVariable, !bound.ShorterOwn || inference.NamesSlotVariable(shorter), cases.Fixed);
     }
 
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
@@ -334,11 +334,11 @@ public sealed partial class Binding
     {
         if (premise.Clause is { } clause)
         {
-            this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }, stated: false);
+            this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Cases, premise.Rule) { OnOpenPath = premise.OnOpenPath }, stated: false);
         }
         else
         {
-            this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
+            this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Cases.Fixed);
         }
     }
 
@@ -392,7 +392,7 @@ public sealed partial class Binding
 
             if (nested && premise.Clause is { } clause)
             {
-                this.FormBodyRelation(ClauseRow(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }));
+                this.FormBodyRelation(ClauseRow(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Cases, premise.Rule) { OnOpenPath = premise.OnOpenPath }));
             }
             else
             {
@@ -401,7 +401,7 @@ public sealed partial class Binding
         }
 
         bool Given(BoundOrigin longer, BoundOrigin shorter, in WellFormedPremise premise)
-            => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, around, premise.Condition, fixedBinders: premise.FixedBinders);
+            => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, around, premise.Cases);
     }
 
     // Whether the solution of the slot is the Type that the expected result gave, where the judge proves the two identical (SlotFrame.ExpectedTypes;
@@ -988,7 +988,7 @@ public sealed partial class Binding
         }
         else if (!HeldAlone(value, substituted))
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, result, value, substituted, WellFormed: true, Condition: condition));
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, result, value, substituted, WellFormed: true) { Cases = new(condition) });
         }
     }
 }

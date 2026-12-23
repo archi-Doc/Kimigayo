@@ -154,7 +154,7 @@ public sealed partial class Binding
     // `Self` the conforming Type. What an implementation uses is the comparison's with its requirement (Owe).
     private bool ProvesPlaced(BoundConformancePath path, Koto at, in OriginRelation row)
     {
-        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Condition, fixedBinders: row.FixedBinders))
+        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Cases))
         {
             return true;
         }
@@ -162,6 +162,6 @@ public sealed partial class Binding
         var family = (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!;
         var domain = AssociatedFormationType(family) is { } formation && path.Contract.Contract!.AssociatedStorage.Find(x => x.Symbol.Declaration == family) is { } identity
             ? this.WithInputs(this.types.Tuple([this.ContractType(this.SubstituteContractReference(formation, identity.Contract, out _), path.Scope, this.SelfType(path.Type))]), null) : null;
-        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, new CallableInstance(domain, null, null), row.Condition, fixedBinders: row.FixedBinders);
+        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, new CallableInstance(domain, null, null), row.Cases);
     }
 }

@@ -217,8 +217,8 @@ public sealed partial class OriginRowsTest
         var row = Assert.Single(slice.Rows.Skip(slice.LayerStart));
         var (longer, shorter) = (slice.Atoms[row.Longer], slice.Atoms[row.Shorter]);
         Assert.Equal((OriginAtomKind.Fixed, OriginAtomKind.Fixed), (longer.Kind, shorter.Kind));
-        Assert.False(Entails(c, slice.Layer, longer.Atom, shorter.Atom, row.Condition));
-        Assert.True(Entails(c, slice.Body, longer.Atom, shorter.Atom, row.Condition));
+        Assert.False(Entails(c, slice.Layer, longer.Atom, shorter.Atom, row.Cases.Fixed));
+        Assert.True(Entails(c, slice.Body, longer.Atom, shorter.Atom, row.Cases.Fixed));
     }
 
     // M's o757 ruling 48 (SPEC 8.2.3, 8.15.2, 15.3.2): a layer's identity premise numbers its slots' binder in the struct's own scope, so the
@@ -288,16 +288,16 @@ public sealed partial class OriginRowsTest
         foreach (var body in c.BuildMir().Bodies)
         {
             var slice = c.Types.OriginRows(body.Key.Body);
-            foreach (var o in Rows(c, false).Where(x => x.Body == slice.Body && !x.Condition.IsNone))
+            foreach (var o in Rows(c, false).Where(x => x.Body == slice.Body && !x.Cases.Fixed.IsNone))
             {
                 var useBinders = new List<PairBinder>();
                 c.Binding.PairBinders(o.Use, useBinders);
-                foreach (var binder in useBinders.Where(x => !x.Bit.IsNone && x.Bit.PresentIn(o.Condition)))
+                foreach (var binder in useBinders.Where(x => !x.Bit.IsNone && x.Bit.PresentIn(o.Cases.Fixed)))
                 {
                     Assert.Contains(body.Binders, x => ReferenceEquals(x.Target, binder.Target) && x.Bit == binder.Bit);
                 }
 
-                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.Condition == o.Condition);
+                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.Cases.Fixed == o.Cases.Fixed);
                 masked++;
             }
         }
@@ -418,8 +418,8 @@ public sealed partial class OriginRowsTest
                 }
 
                 var row = slice.Rows.First(x => x.Site == SourceRef.Of(o.Use) && slice.Atoms[x.Longer] == longer && slice.Atoms[x.Shorter] == shorter);
-                var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.Condition) &&
-                    (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.Condition));
+                var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.Cases.Fixed) &&
+                    (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.Cases.Fixed));
                 Assert.True(oracle == c.Binding.IsVerifiedOriginObligation(o), $"{name}: {o.Use} {longer.Atom.Name} >= {shorter.Atom.Name}");
                 compared++;
             }
@@ -479,7 +479,7 @@ public sealed partial class OriginRowsTest
                 {
                     var row = slice.Rows[i];
                     using var oracle = c.Types.UniversalRelations(i < slice.LayerStart ? body : slice.Layer);
-                    oracle.Close(slice.Atoms[row.Shorter].Atom, row.Condition);
+                    oracle.Close(slice.Atoms[row.Shorter].Atom, row.Cases.Fixed);
                     rows += oracle.Outlives(slice.Atoms[row.Longer].Atom) ? 1 : 0;
                 }
             }
@@ -510,8 +510,8 @@ public sealed partial class OriginRowsTest
         var (x, z) = (Slot(c, outer, slice, "x"), Slot(c, outer, slice, "z"));
         Assert.Equal((OriginAtomKind.Inferred, OriginAtomKind.Inferred, OriginAtomKind.Fixed), (slice.Atoms[x.Region].Kind, slice.Atoms[z.Region].Kind, slice.Atoms[x.Value].Kind));
         var compared = Assert.Single(slice.Rows, r => r.Longer == z.Region && r.Shorter == x.Region);
-        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Condition) == (x.Value, x.Region, compared.Site, compared.Condition));
-        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Condition) == (z.Value, z.Region, compared.Site, compared.Condition));
+        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Cases.Fixed) == (x.Value, x.Region, compared.Site, compared.Cases.Fixed));
+        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Cases.Fixed) == (z.Value, z.Region, compared.Site, compared.Cases.Fixed));
         Assert.DoesNotContain(slice.Rows, r => r.Site != compared.Site && (r.Longer == x.Region || r.Shorter == x.Region || r.Longer == z.Region || r.Shorter == z.Region));
     }
 

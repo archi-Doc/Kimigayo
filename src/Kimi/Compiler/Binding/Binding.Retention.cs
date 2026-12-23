@@ -923,7 +923,7 @@ public sealed partial class Binding
 
         foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use, environment.Comparison))
         {
-            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition, row.FixedBinders);
+            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Cases);
         }
     }
 
@@ -1065,7 +1065,7 @@ public sealed partial class Binding
         evidence.Selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
         foreach (var (longer, shorter) in evidence.Owed)
         {
-            this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
+            this.AddPremise(environment, longer, shorter, equality: false, rule, RegionCases.Every);
         }
 
         // SPEC 15.6.4 (PLAN G3147): what a callable that is handed over with the atom's signature may keep (DECISIONS R4-M52): its own premises, which
@@ -1488,7 +1488,7 @@ public sealed partial class Binding
         {
             OriginPremiseEnvironment environment = new(shared: false);
             named.ForEach(x => this.PremiseNode(environment, x));
-            way.ForEach(x => this.AddPremise(environment, x.Longer, x.Shorter, equality: false, OriginPremiseRule.Handed, BorrowPattern.None));
+            way.ForEach(x => this.AddPremise(environment, x.Longer, x.Shorter, equality: false, OriginPremiseRule.Handed, RegionCases.Every));
             var graph = environment.Closure;
             HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> proven = [];
             for (var node = 0; node < graph.NodeCount; node++)

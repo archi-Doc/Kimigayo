@@ -565,7 +565,7 @@ public sealed partial class Binding
     // test's (CollectCaseLimits). So a value holds no limit that only its Condition's well-formedness makes redundant; an entry of every
     // case is E's.
     private BoundOrigin? Limited(BoundOrigin? into, BoundOrigin? e, BoundOrigin limit, BorrowPattern condition, Koto call)
-        => condition.IsNone || (e is not null && this.ProvesOriginOutlives(limit, e, call, this.formingBody, condition))
+        => condition.IsNone || (e is not null && this.ProvesOriginOutlives(limit, e, call, this.formingBody, new(condition)))
             ? into : into is null ? limit : this.Meet(into, limit);
 
     // G944 (the owner's O-677 (A); SPEC 15.6.5, 8.15.2): whether the Semantics case whose borrows are `borrows` (the call's numbering, the

@@ -141,14 +141,14 @@ public sealed partial class Binding
             return;
         }
 
-        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Condition);
+        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
         if (ReferenceEquals(longer, shorter))
         {
             return;
         }
 
         var chain = this.IsBodyChain(longer, shorter, at, condition);
-        if (!chain && this.HoldsInItsCases(new(longer, shorter, equality, at, condition, FixedBinders: row.FixedBinders), at, default))
+        if (!chain && this.HoldsInItsCases(new(longer, shorter, equality, at, row.Cases), at, default))
         {
             return;
         }
@@ -275,10 +275,10 @@ public sealed partial class Binding
     // numbering, and a library pass's set keys no library node. A clause row is keyed by being one, not by its clause: two clauses that
     // substitute to one relation at one use are one row, the first its related location (DECISIONS R7-M422; records were already one per
     // relation), but for a pair's own layer beside a plain one, whose rows a holder reads apart (`Layer`).
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BorrowPattern FixedBinders, BoundConstraint? Refuted, BindingSymbol? Layer)
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, RegionCases Cases, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BoundConstraint? Refuted, BindingSymbol? Layer)
     {
         internal ObligationKey(in BindingObligation obligation)
-            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.FixedBinders, obligation.Refuted?.Constraint, obligation.Layer)
+            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Cases, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.Refuted?.Constraint, obligation.Layer)
         {
             Debug.Assert(
                 Numbered(obligation.Use, this.Use) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),

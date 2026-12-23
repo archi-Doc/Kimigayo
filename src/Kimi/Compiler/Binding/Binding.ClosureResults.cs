@@ -320,7 +320,7 @@ public sealed partial class Binding
                 }
 
                 this.FormBodyRelation(new(
-                    BindingObligationKind.OriginOutlives, context.SourceNodes.Find(static node => node is not null)!, BindingDeadline.BodyOrigins, null, supply.Origin, this.PublishedOrigin(function, body, value), Condition: supply.Cases.Fixed));
+                    BindingObligationKind.OriginOutlives, context.SourceNodes.Find(static node => node is not null)!, BindingDeadline.BodyOrigins, null, supply.Origin, this.PublishedOrigin(function, body, value)) { Cases = new(supply.Cases.Fixed) });
             }
 
             for (var i = 0; i < context.Sources.Count; i++)

@@ -1051,7 +1051,7 @@ public sealed partial class Binding
                 var cursor = ClausesOf(type);
                 while (this.NextClause(type, ref cursor, pending.Use, default, out var clause))
                 {
-                    if (clause.Condition.IsNone)
+                    if (clause.Cases.Fixed.IsNone)
                     {
                         AddClause(clause);
                     }

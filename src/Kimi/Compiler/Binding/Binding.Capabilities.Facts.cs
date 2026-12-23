@@ -399,7 +399,7 @@ public sealed partial class Binding
     private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, body, new CallableInstance { Literal = use is FunctionKoto { IsAnonymous: true } literal ? literal : null }, condition) ||
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, new CallableInstance { Literal = use is FunctionKoto { IsAnonymous: true } literal ? literal : null }, new(condition)) ||
                 binding.SolvedStatic(longer, function, condition);
     }
 }
