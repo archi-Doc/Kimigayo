@@ -84,22 +84,23 @@ public sealed partial class RetentionTest
     // Which bindings a premise admits, beside a borrow of X: every Type under an open Contract; under a closed one its conforming Types alone (SPEC
     // 8.7.5), at any depth, also where the callable's implementation is unseen (the owner's O-913 (a)); a pair layer's admitted cases (8.1.1; a Function Type cannot
     // state that the pair's Origin outlives its result's, so by name alone).
+    // Rule R (SPEC 15.6.4; DECISIONS Q34) asks no binding: pick gives x and its result one Origin, so every row keeps the borrow.
     [Theory]
-    [InlineData("K is Copy", "i32", "K", true)]
-    [InlineData("K is Equatable", "i32", "K", true)]
-    [InlineData("K is PrimitiveInteger", "i32", "K", true)]
-    [InlineData("K is PositionRange", "i32", "K", false)]
-    [InlineData("K is PositionRange", "Option<i32>", "Option<K>", false)]
-    [InlineData("K is PositionRange", "Range<i32, i32>", "K", true)]
-    [InlineData("K is PositionRange", "string", "K", false)]
-    [InlineData("K is PositionRange or Copy", "i32", "K", true)]
-    [InlineData("J is PrimitiveInteger\n    K is Position", "J", "K", true)]
-    [InlineData("s is ref or owner", "i32", "s/K during b", true)]
-    [InlineData("s is ref", "i32", "s/K during b", false)]
-    [InlineData("s is ref or owner", "i32", "s/Array<i32> during b", false)]
-    [InlineData("s is ref or owner", "Array<i32>", "s/Array<i32> during b", true)]
-    [InlineData("s is ref or owner", "Option<i32>", "Option<s/Array<i32> during b>", false)]
-    public void APremiseAdmitsItsBindings(string premise, string kept, string held, bool keeps)
+    [InlineData("K is Copy", "i32", "K")]
+    [InlineData("K is Equatable", "i32", "K")]
+    [InlineData("K is PrimitiveInteger", "i32", "K")]
+    [InlineData("K is PositionRange", "i32", "K")]
+    [InlineData("K is PositionRange", "Option<i32>", "Option<K>")]
+    [InlineData("K is PositionRange", "Range<i32, i32>", "K")]
+    [InlineData("K is PositionRange", "string", "K")]
+    [InlineData("K is PositionRange or Copy", "i32", "K")]
+    [InlineData("J is PrimitiveInteger\n    K is Position", "J", "K")]
+    [InlineData("s is ref or owner", "i32", "s/K during b")]
+    [InlineData("s is ref", "i32", "s/K during b")]
+    [InlineData("s is ref or owner", "i32", "s/Array<i32> during b")]
+    [InlineData("s is ref or owner", "Array<i32>", "s/Array<i32> during b")]
+    [InlineData("s is ref or owner", "Option<i32>", "Option<s/Array<i32> during b>")]
+    public void APremiseAdmitsItsBindings(string premise, string kept, string held)
     {
         var named = (string.Empty, "pick(values@follow[0]@ref, k)");
         var unseen = ($"locate: (ref/{kept}) -> ref/({held}), ", "locate(values@follow[0]@ref)");
@@ -107,40 +108,34 @@ public sealed partial class RetentionTest
         {
             var program = $"func pick<T, X>(x: ref/X during q, y: ref/T during q) -> ref/T during q => y\nfunc g<J, K, s/S>({callee}values: uniq/Array<{kept}>, k: ref/({held}) during v)\n" +
                 $"    J is Owned\n    K is Owned\n    S is Owned\n    {premise}\n    let r = {call}\n";
-            if (keeps)
-            {
-                InBothOrders(program, "values@follow = []");
-            }
-            else
-            {
-                Assert.Equal(string.Empty, Ordered(program, "values@follow = []", "see(r)", "    "));
-            }
+            InBothOrders(program, "values@follow = []");
         }
     }
 
     // A closed Contract that the calling member or its conformance block states of its Type's parameter excludes the binding there too (SPEC 8.3, 8.7.5).
+    // Rule R (SPEC 15.6.4; DECISIONS Q34): pick's x and its result stand at one Origin, whatever K is, so the borrow is kept.
     [Theory]
     [InlineData("    public func g(self: ref/Self, values: uniq/Array<i32>)\n        K is PositionRange\n", "        ")]
     [InlineData("    Self is Gs when K is PositionRange\n        public func g(self: ref/Self, values: uniq/Array<i32>)\n", "            ")]
     public void APremiseOfTheCallingMemberIsRead(string member, string indent)
-        => Assert.Equal(string.Empty, MirBorrowsTest.Records("group P\n    public func pick<T>(x: ref/i32 during q, y: ref/T during q) -> ref/T during q => y\n    public func see<T>(t: ref/T) => ()\n" +
+        => Assert.Equal("ComparisonLoanConflict_Kd values@follow = [1]", MirBorrowsTest.Records("group P\n    public func pick<T>(x: ref/i32 during q, y: ref/T during q) -> ref/T during q => y\n    public func see<T>(t: ref/T) => ()\n" +
             "contract Gs\n    func g(self: ref/Self, values: uniq/Array<i32>)\nstruct W<K>\n    public var k: K\n    public init(k: K) => self.k = k@move\n" +
             $"{member}{indent}let r = P.pick(values@follow[0]@ref, self.k@ref)\n{indent}values@follow = [1]\n{indent}P.see(r)\npublic func main() => ()\n"));
 
     // SPEC 5.2.2, 15.6.4 (the owner's O-972 (A1)): a `ref/u8` may view the bytes of any storage, and a `u8` conforms to Position and PrimitiveInteger,
-    // so what an unseen implementation gives as a `ref/K` or a `Slice<K>` may be one formed in a bool (0 for 1 at run time, without it); no
-    // PositionRange is a byte.
+    // so what an unseen implementation gives as a `ref/K` or a `Slice<K>` may be one formed in a bool (0 for 1 at run time, without it). No
+    // PositionRange is a byte, but rule R (SPEC 15.6.4; DECISIONS Q34) does not ask: a stands at first's Origin.
     [Theory]
-    [InlineData("PrimitiveInteger", "ref/K", "bool", "false", true)]
-    [InlineData("Position", "ref/K", "bool", "false", true)]
-    [InlineData("PrimitiveInteger", "Option<ref/K>", "Option<bool>", ".None", true)]
-    [InlineData("PrimitiveInteger", "Slice<K>", "bool", "false", true)]
-    [InlineData("PositionRange", "ref/K", "bool", "false", false)]
-    public void AnUnseenImplementationMayGiveAViewOfBytes(string contract, string result, string storage, string value, bool keeps)
+    [InlineData("PrimitiveInteger", "ref/K", "bool", "false")]
+    [InlineData("Position", "ref/K", "bool", "false")]
+    [InlineData("PrimitiveInteger", "Option<ref/K>", "Option<bool>", ".None")]
+    [InlineData("PrimitiveInteger", "Slice<K>", "bool", "false")]
+    [InlineData("PositionRange", "ref/K", "bool", "false")]
+    public void AnUnseenImplementationMayGiveAViewOfBytes(string contract, string result, string storage, string value)
     {
         string Of(string order) => MirBorrowsTest.Records("func see<T>(t: ref/T) => ()\n" +
             $"func keep<K>(row: ref/i64, at: (ref/i64, ref/{storage}) -> {result})\n    K is {contract}\n    var first: {storage} = {value}\n    let a = at(row, first@ref)\n{order}public func main() => ()\n");
-        Assert.Equal((keeps ? $"ComparisonLoanConflict_Kd first = {value}" : string.Empty, string.Empty), (Of($"    first = {value}\n    see(a@ref)\n"), Of($"    see(a@ref)\n    first = {value}\n")));
+        Assert.Equal(($"ComparisonLoanConflict_Kd first = {value}", string.Empty), (Of($"    first = {value}\n    see(a@ref)\n"), Of($"    see(a@ref)\n    first = {value}\n")));
     }
 
     // The ways out: an argument of its own Origin, written or elided, is not kept.
@@ -218,7 +213,7 @@ public sealed partial class RetentionTest
         string Of(string x, string value) => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\nfunc use(f: ((uniq/({Slot}) during u, {x})) -> (), s: uniq/({Slot}) during u, y: uniq/i32 during a)\n" +
             $"    f((s@follow@uniq, {value}))\n    y@follow = 2\n    see(s@follow@ref)\npublic func main() => ()\n");
         Assert.Contains("ComparisonLoanConflict_Kd y@follow = 2", Of("ref/i32 during a", "y@follow@ref"));
-        Assert.Equal(string.Empty, Of("isize", "0"));
+        Assert.Equal("ComparisonLoanConflict_Kd s@follow@ref", Of("isize", "0")); // Rule R (SPEC 15.6.4; DECISIONS Q34): f's own u leads to a, which s, a parameter, holds.
     }
 
     // Two slots of one Type in one value (PLAN G2641, class 1, native): the first may keep a borrow of the second's Place.
