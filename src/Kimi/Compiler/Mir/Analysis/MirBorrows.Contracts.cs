@@ -36,9 +36,82 @@ internal sealed partial class MirBorrows
         _ => FlowState.Whole,
     };
 
+    /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
+    /// places are one group; a group of a known one is decided so too, for a number says nothing of this body.</summary>
+    /// <param name="drop">The `drop`; null for an erased destruction.</param>
+    /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it.</param>
+    /// <param name="whole">The Place's Type, numbered (<see cref="TyCtxt.Numbered"/>).</param>
+    /// <param name="site">The Drop's site.</param>
+    /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
+    internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, SourceRef site)
+    {
+        var contract = drop is null ? ContractFlow.None : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
+        var row = this.contracts.Flow(this.program, contract);
+        var first = this.graphNodes.Count;
+        var places = types.Positions(part);
+        ReadOnlySpan<short> nodes = contract.Origins.IsEmpty ? [] : contract.Nodes(0)[1..]; // Behind the layer of `self: uniq/Self`.
+        if (!nodes.IsEmpty && nodes.Length != places.Length)
+        {
+            throw Unlike(part, contract.Type(0), site);
+        }
+
+        this.graphStanding.Add(0);
+        for (var p = 0; p < places.Length; p++)
+        {
+            var origin = types.PlaceOrigin(places[p]);
+            var node = nodes.IsEmpty ? (short)-1 : nodes[p];
+            node = drop is null ? this.FirstAt(places, origin) : node;
+            this.graphNodes.Add(origin is not null && this.Stays(origin) ? node : (short)-1);
+            this.graphExits.Add(places[p].Written);
+            this.AddStanding(origin, whole);
+        }
+
+        this.graphStarts.Add(0);
+        this.graphStarts.Add(places.Length);
+        this.graphStarts.Add(places.Length); // No result.
+        this.unseenPairs.Clear();
+        for (var start = 0; start < row.Unseen.Length; start += contract.Words)
+        {
+            this.GatherGroup(row.Unseen.Slice(start, contract.Words));
+            this.AddPairs(this.unseenPairs);
+        }
+
+        if (drop is null)
+        {
+            this.GatherNodes(first);
+            this.AddPairs(this.graphEdges);
+        }
+        else
+        {
+            this.AddEdges(contract, this.contracts.Decide(row, this.unseenPairs), first);
+        }
+
+        return this.EndGraph(row.State);
+    }
+
+    /// <summary>Gets a graph by its number; its spans are read until the next one is formed.</summary>
+    /// <param name="index">The number.</param>
+    /// <returns>The graph.</returns>
+    internal CallFlow Flow(int index)
+    {
+        var from = this.graphEnds[index];
+        var to = this.graphEnds[index + 1];
+        return new(
+            to.State,
+            CollectionsMarshal.AsSpan(this.graphStarts)[from.Starts..to.Starts],
+            CollectionsMarshal.AsSpan(this.graphNodes)[from.Nodes..to.Nodes],
+            CollectionsMarshal.AsSpan(this.graphExits)[from.Nodes..to.Nodes],
+            CollectionsMarshal.AsSpan(this.graphEdges)[from.Edges..to.Edges],
+            CollectionsMarshal.AsSpan(this.graphTies)[from.Ties..to.Ties],
+            CollectionsMarshal.AsSpan(this.graphStands)[from.Stands..to.Stands],
+            CollectionsMarshal.AsSpan(this.graphStanding)[from.Standing..to.Standing]);
+    }
+
+    // Whether an Origin of a part stands at one of the whole: it is that one, or an operand of it is. A hidden part stands wherever the whole has its
+    // root, or a part of that root: the fact by which Positions gives a projection all the positions of its argument.
     private static bool StandsAt(BoundOrigin there, BoundOrigin origin)
     {
-        var stands = ReferenceEquals(there, origin);
+        var stands = ReferenceEquals(there, origin) || (origin.OwnedType?.AtomRoot is { } root && ReferenceEquals(there.OwnedType?.AtomRoot, root));
         for (var i = 0; !stands && i < origin.Operands.Count; i++)
         {
             stands = ReferenceEquals(there, origin.Operands[i]);
@@ -110,70 +183,6 @@ internal sealed partial class MirBorrows
         return this.EndGraph(row.State);
     }
 
-    // The graph of one `drop` body that a destruction runs, null for an erased one: a part of the destroyed Place's Type, both numbered. No one sees
-    // what an erased one does, so the part's places are one group; a group of a known one is decided so too, for a number says nothing of this body.
-    private int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, SourceRef site)
-    {
-        var contract = drop is null ? ContractFlow.None : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
-        var row = this.contracts.Flow(this.program, contract);
-        var first = this.graphNodes.Count;
-        var places = types.Positions(part);
-        ReadOnlySpan<short> nodes = contract.Origins.IsEmpty ? [] : contract.Nodes(0)[1..]; // Behind the layer of `self: uniq/Self`.
-        if (!nodes.IsEmpty && nodes.Length != places.Length)
-        {
-            throw Unlike(part, contract.Type(0), site);
-        }
-
-        this.graphStanding.Add(0);
-        for (var p = 0; p < places.Length; p++)
-        {
-            var origin = types.PlaceOrigin(places[p]);
-            var node = nodes.IsEmpty ? (short)-1 : nodes[p];
-            node = drop is null ? this.FirstAt(places, origin) : node;
-            this.graphNodes.Add(origin is not null && this.Stays(origin) ? node : (short)-1);
-            this.graphExits.Add(places[p].Written);
-            this.AddStanding(origin, whole);
-        }
-
-        this.graphStarts.Add(0);
-        this.graphStarts.Add(places.Length);
-        this.graphStarts.Add(places.Length); // No result.
-        this.unseenPairs.Clear();
-        for (var start = 0; start < row.Unseen.Length; start += contract.Words)
-        {
-            this.GatherGroup(row.Unseen.Slice(start, contract.Words));
-            this.AddPairs(this.unseenPairs);
-        }
-
-        if (drop is null)
-        {
-            this.GatherNodes(first);
-            this.AddPairs(this.graphEdges);
-        }
-        else
-        {
-            this.AddEdges(contract, this.contracts.Decide(row, this.unseenPairs), first);
-        }
-
-        return this.EndGraph(row.State);
-    }
-
-    // A graph by its number.
-    private CallFlow Flow(int index)
-    {
-        var from = this.graphEnds[index];
-        var to = this.graphEnds[index + 1];
-        return new(
-            to.State,
-            CollectionsMarshal.AsSpan(this.graphStarts)[from.Starts..to.Starts],
-            CollectionsMarshal.AsSpan(this.graphNodes)[from.Nodes..to.Nodes],
-            CollectionsMarshal.AsSpan(this.graphExits)[from.Nodes..to.Nodes],
-            CollectionsMarshal.AsSpan(this.graphEdges)[from.Edges..to.Edges],
-            CollectionsMarshal.AsSpan(this.graphTies)[from.Ties..to.Ties],
-            CollectionsMarshal.AsSpan(this.graphStands)[from.Stands..to.Stands],
-            CollectionsMarshal.AsSpan(this.graphStanding)[from.Standing..to.Standing]);
-    }
-
     private int EndGraph(FlowState state)
     {
         this.graphEnds.Add(new(state, this.graphStarts.Count, this.graphNodes.Count, this.graphEdges.Count, this.graphTies.Count, this.graphStands.Count, this.graphStanding.Count));
@@ -218,16 +227,24 @@ internal sealed partial class MirBorrows
         return -1;
     }
 
-    // The positions of a destroyed Place at which an Origin of the part stands; of a meet, at which one of its operands does.
+    // The positions of a destroyed Place at which an Origin of the part stands (StandsAt); all of them where the whole shows none, so that no Loan is
+    // missed.
     private void AddStanding(BoundOrigin? origin, BoundType whole)
     {
         var places = types.Positions(whole);
+        var first = this.graphStands.Count;
         for (var q = 0; origin is not null && q < places.Length; q++)
         {
             if (types.PlaceOrigin(places[q]) is { } there && StandsAt(there, origin))
             {
                 this.graphStands.Add((short)q);
             }
+        }
+
+        var shown = this.graphStands.Count > first || origin is null or { Kind: OriginKind.Static };
+        for (var q = 0; !shown && q < places.Length; q++)
+        {
+            this.graphStands.Add((short)q);
         }
 
         this.graphStanding.Add(this.graphStands.Count - this.graphEnds[^1].Stands);
