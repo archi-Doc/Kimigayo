@@ -549,12 +549,14 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.DoesNotContain(found, static x => x.Contains("other", StringComparison.Ordinal));
     }
 
-    // What a meet stands for counts where a chain begins and where it ends, not in its middle: `p` comes to `m`, one of `p` and `q`, and not to `q` by it.
+    // SPEC 15.3.6: a meet is outlived by each of its operands and outlives what they all outlive. `p` and `q` come to `m`, one of the two, and `m` to neither;
+    // to `t`, which takes both, `m` comes too, and nothing leads back from it.
     [Fact]
     public void AChainPassesAMeetToNoneOfItsOperands()
     {
-        var (c, f) = Built($"{Nested}func f(k: bool)\n    let x = 1\n    let y = 2\n    let p = x@ref\n    let q = y@ref\n    let m = if k => p else => q\n    show(m)\n");
-        Assert.Equal(["m>p", "m>q", "p>m", "q>m"], Reached(c, f, Judged(c, f, out var site), site, "p", "q", "m").Order(StringComparer.Ordinal));
+        var (c, f) = Built($"{Nested}func f(k: bool)\n    let x = 1\n    let y = 2\n    let p = x@ref\n    let q = y@ref\n    let m = if k => p else => q\n    var t = p\n    t = q\n    show(m)\n    show(t)\n");
+        Assert.Equal(["p>m", "q>m"], Reached(c, f, Judged(c, f, out var site), site, "p", "q", "m").Order(StringComparer.Ordinal));
+        Assert.Equal(["m>t", "p>m", "p>t", "q>m", "q>t"], Reached(c, f, Judged(c, f, out site), site, "p", "q", "m", "t").Order(StringComparer.Ordinal));
     }
 
     // n Origins in a chain, one group: one walk from each, and one from what is Fixed; each meets what is below it.
