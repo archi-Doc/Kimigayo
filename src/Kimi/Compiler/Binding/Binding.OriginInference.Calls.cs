@@ -164,7 +164,7 @@ public sealed partial class Binding
                 var row = this.Region(node.Region)!;
                 foreach (var bound in row.Parents)
                 {
-                    this.Relate(Recorded(bound.Origin), new(node.Region), varying is null ? default : bound.Cases, false);
+                    RelateRead(Recorded(bound.Origin), new(node.Region), varying is null ? default : bound.Cases);
                 }
 
                 for (var i = 0; i < row.BelowCount; i++)
@@ -187,7 +187,8 @@ public sealed partial class Binding
                     var (region, entries, start) = (this.callNodes[node].Region, this.valueAtoms, this.valueAtoms.Count);
                     if (this.callNamed.Contains(node) == named && regions.Index[region] == pass)
                     {
-                        this.CallEntries(node, entries);
+                        // Without a value in any case, and none that waits, it has no candidate, and no later relation gives it one (15.3.6, 15.6.4 step 3).
+                        this.WrittenRegion(region).GivesNothing = !this.CallEntries(node, entries) && entries.Count == start;
                         this.PublishCallValue(region, entries, start);
                     }
                 }
@@ -199,6 +200,50 @@ public sealed partial class Binding
         }
 
         CallEnd Recorded(BoundOrigin origin) => new(this.ResolveReceiver(this.CompletedOrigin(origin)));
+
+        // An upper bound that has a value already which names one of these regions bounds as that value, case by case and operand by operand ("`(a and b) outlives c` exactly
+        // when ..."): the classes and their reading cycles then hold what it names, so that no two values name each other.
+        void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases)
+        {
+            var read = false;
+            for (var i = 0; i < AtomCount(longer.Origin); i++)
+            {
+                read |= NamesOpen(AtomAt(longer.Origin, i));
+            }
+
+            for (var i = 0; read && i < AtomCount(longer.Origin); i++)
+            {
+                var atom = AtomAt(longer.Origin, i);
+                if (!NamesOpen(atom))
+                {
+                    this.Relate(new(atom), shorter, cases, false);
+                    continue;
+                }
+
+                foreach (var entry in this.Region(atom)!.Published)
+                {
+                    this.Relate(new(entry.Origin), shorter, cases.And(entry.Cases), false);
+                }
+            }
+
+            if (!read)
+            {
+                this.Relate(longer, shorter, cases, false);
+            }
+        }
+
+        bool NamesOpen(BoundOrigin atom)
+        {
+            foreach (var entry in ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [])
+            {
+                if (this.NamesCall(entry.Origin))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
@@ -775,11 +820,40 @@ public sealed partial class Binding
         if (row.Ring == this.callClasses[at].Ring)
         {
             this.callNamed.Add(this.callIndex[row.Region!]);
-            return (row.Region, true);
+            return (row.Region, row.Leads ?? this.CallLeads(this.callClassOf[node]));
         }
 
         var value = this.CallCandidate(this.callClassOf[node]);
         return value.Waits ? (row.Region, true) : (value.Origin ?? row.Region, value.Gives);
+    }
+
+    // SPEC 15.3.6 ("a variable has a candidate ... where its row gives one from bounds that lead, each variable met followed by the bounds of its own row in turn, to a fixed or
+    // finite Origin"): whether the class `of` on a reading cycle has one. Its members are asked again as long as one more has, so that no answer depends on where it starts.
+    private bool CallLeads(int of)
+    {
+        var ring = this.callClasses[of].Ring;
+        foreach (var at in this.callClassOf)
+        {
+            this.callClasses[at].Leads = this.callClasses[at].Ring == ring ? this.callClasses[at].Waits : this.callClasses[at].Leads;
+        }
+
+        for (var grown = true; grown;)
+        {
+            grown = false;
+            foreach (var at in this.callClassOf)
+            {
+                var row = this.callClasses[at];
+                if (row.Ring == ring && row.Leads == false)
+                {
+                    var position = row.Row.At(this.callAt.Fixed);
+                    row.Leads = (position != OriginVariance.Contravariant && this.CallUpper(at).Given is not null) ||
+                        (position != OriginVariance.Covariant && this.CallLower(at) is ({ }, _) or (_, true));
+                    grown |= row.Leads == true;
+                }
+            }
+        }
+
+        return this.callClasses[of].Leads == true;
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
@@ -891,18 +965,11 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        // Of a class met on the way that stands at no contravariant position, an Origin of the caller is the expected result's bound: "a relation of its result's
-        // destination" gives the call's other regions none.
         void AddLowers(int of)
         {
-            var row = this.callClasses[of];
-            var result = of != at && row.Row.At(borrows) is not (OriginVariance.Contravariant or OriginVariance.Invariant);
-            foreach (var lower in row.Lowers)
+            foreach (var lower in this.callClasses[of].Lowers)
             {
-                if (!result || lower.Projects || this.NamesCall(lower.Origin))
-                {
-                    work.Add(this.CaseEnd(lower, at));
-                }
+                work.Add(this.CaseEnd(lower, at));
             }
         }
     }
@@ -1130,7 +1197,7 @@ public sealed partial class Binding
     }
 
     // The row of a class in a case: the region of its first member, its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
-    // and its lower ones; the reading cycle that it lies on (CloseCallReadings; its own number where none was asked) and its value once read, or the one that stood before (Given).
+    // and its lower ones; the reading cycle that it lies on (CloseCallReadings; its own number where none was asked) with whether it has a candidate there (Leads; CallLeads) and its value once read, or the one that stood before (Given).
     private sealed class CallClass
     {
         internal BoundOrigin? Region { get; set; }
@@ -1155,9 +1222,11 @@ public sealed partial class Binding
 
         internal int Ring { get; set; }
 
+        internal bool? Leads { get; set; }
+
         internal void Clear(int ring)
         {
-            (this.Region, this.Row, this.Waits, this.Tied, this.Given, this.Candidate, this.Every, this.Bounds, this.Ring) = (null, default, false, false, false, null, 0, 0, ring);
+            (this.Region, this.Row, this.Waits, this.Tied, this.Given, this.Candidate, this.Every, this.Bounds, this.Ring, this.Leads) = (null, default, false, false, false, null, 0, 0, ring, null);
             this.Uppers.Clear();
             this.Lowers.Clear();
         }
