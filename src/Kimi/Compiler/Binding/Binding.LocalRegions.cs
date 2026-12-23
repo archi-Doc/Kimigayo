@@ -409,7 +409,7 @@ public sealed partial class Binding
                 // and resolved as Parents are, under its Condition; its own row is never followed.
                 if (!ReferenceEquals(current, origin) && current.Kind != OriginKind.Intersection && this.SourcesAreValue(origin) &&
                     this.Region(current) is { } valued && this.RegionValueIn(current, valued.Body, condition) is var read && !ReferenceEquals(read, current) &&
-                    (valued.Exact.IsNone || this.ReadsOneAbove(current, valued.Body, read, condition, BorrowPattern.All)))
+                    (valued.Exact.IsNone || this.ReadsOneAbove(current, valued.Body, read, new(condition))))
                 {
                     // RS-7f c2, R-2: an exact row is read where it has one value over the item's cases; elsewhere it is followed as a region without one.
                     foreach (var entry in valued.Exact.IsNone ? valued.Published : [new(read)])
@@ -562,7 +562,7 @@ public sealed partial class Binding
 
         var body = BodyOwner(use);
         var read = this.RegionValueIn(origin, body, least);
-        return ReferenceEquals(read, origin) || least == BorrowPattern.All || this.ReadsOneAbove(origin, body, read, least, BorrowPattern.All) ? read : origin;
+        return ReferenceEquals(read, origin) || least == BorrowPattern.All || this.ReadsOneAbove(origin, body, read, new(least)) ? read : origin;
     }
 
     // SPEC 15.3.6, 15.6.5 (R7-O2 A1+A2): an Origin with each region that the body of `function` reads as its value read so: a `let` region
@@ -687,7 +687,7 @@ public sealed partial class Binding
                 for (var k = start; k < reads.Count; k++)
                 {
                     this.limitedRead = null;
-                    var value = ValueIn(CaseSet(reads[k].Case, BorrowPattern.None));
+                    var value = ValueIn(new(reads[k].Case));
                     if (value is null && this.limitedRead is null && !Valued(start))
                     {
                         return (null, false, count == 1 && position.At == OriginVariance.Invariant && this.LowerWithoutCandidate(origin, reads[k].Case, body));
@@ -761,7 +761,7 @@ public sealed partial class Binding
             {
                 for (var i = start; i < this.positionCases.Count; i++)
                 {
-                    if (this.positionCases[i].Case.PresentIn(pattern) && (ValueIn(CaseSet(pattern, BorrowPattern.All)) is not null || this.limitedRead is not null))
+                    if (this.positionCases[i].Case.PresentIn(pattern) && (ValueIn(RegionCases.Exact(pattern, BorrowPattern.All)) is not null || this.limitedRead is not null))
                     {
                         return true;
                     }
@@ -783,7 +783,7 @@ public sealed partial class Binding
         // operands (OriginPosition.CommonMeet) and meets that one again at each call, so the meet's value over the body's Origins
         // gives each slot SPEC's value (At; tw-c3-leak); no premise of the body names it, so SameAt and OneValueAbove read alike with
         // it or without it.
-        BoundOrigin? ValueIn((BorrowPattern Fixed, BorrowPattern Free)? cases)
+        BoundOrigin? ValueIn(RegionCases? cases)
         {
             var image = new PartValueImage(this, body, cases, position.At, holds);
             var value = this.MeetImage(origin, ref image, out var none);
@@ -797,7 +797,7 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 if (RegionIn(Part(i), body) && ((StandsBelowItsValue(Part(i), borrows) ? !PublishedAbove(Part(i), borrows, value)
-                    : this.OneValueAbove(Part(i), CaseSet(borrows, BorrowPattern.None), value, body) is not true) ||
+                    : this.OneValueAbove(Part(i), new(borrows), value, body) is not true) ||
                     (position.At == OriginVariance.Invariant && !this.SourcesOutlive(Part(i), borrows, value, body))))
                 {
                     return false;
@@ -826,7 +826,7 @@ public sealed partial class Binding
             for (var more = BorrowPattern.None.Next(above); !more.IsNone; more = more.Next(above))
             {
                 var inCase = borrows | more;
-                if (ValueIn(CaseSet(inCase, BorrowPattern.All)) is not { } there || this.Unresolved(value) || this.Unresolved(there) ||
+                if (ValueIn(RegionCases.Exact(inCase, BorrowPattern.All)) is not { } there || this.Unresolved(value) || this.Unresolved(there) ||
                     !(this.StandsIn(part, inCase, body) ? this.SameAt(value, there, part, inCase) is true
                         : this.ProvesOriginOutlives(value, there, part.Binder!, part.Body, new(inCase))))
                 {
@@ -987,14 +987,14 @@ public sealed partial class Binding
 
     // DEBUG (S-presence S-p1, R-2): whether `at`, a request's value of `origin` over `cases`, is the entry standing in every case of the set
     // restricted to the row's exact bits, read by rule B; true for any other row and for no value.
-    internal bool ExactReadHolds(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin? at)
+    internal bool ExactReadHolds(BoundOrigin origin, RegionCases cases, BoundOrigin? at)
     {
         if (at is null || this.Region(origin) is not { Exact: { IsNone: false } exact } row)
         {
             return true;
         }
 
-        var (bits, s) = (cases.Fixed.Beside(exact & cases.Free), BorrowPattern.None);
+        var (bits, s) = (cases.Fixed.Beside(cases.Beside(exact)), BorrowPattern.None);
         do
         {
             if (!ReferenceEquals(this.PublishedValue(origin, row, cases.Fixed | s), at))
@@ -1293,14 +1293,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.5 (M's 12-21 14:17 ruling on RS-7f c2: design-r4's "Rule B at None read as the value in every case" row): the meet of
     // `origin`'s value in each case of its binders (RegionTable.Binders, in turn), each case read alone by the one per-case reader (At over
-    // CaseSet(k, All)). The region outlives it in every case, so it is `static` exactly where every case's value is; null where a case has
+    // Exact(k, All)). The region outlives it in every case, so it is `static` exactly where every case's value is; null where a case has
     // no value. StaticEnd's read; CompleteMeet, whose value is published for every case, takes one only where the cases agree (ReadsOneAbove).
     private BoundOrigin? EveryCaseMeet(BoundOrigin origin)
     {
         var (binders, k, meet) = (this.Table.Binders(origin), BorrowPattern.None, (BoundOrigin?)null);
         do
         {
-            if (this.Table.At(origin, CaseSet(k, BorrowPattern.All)) is not { } value)
+            if (this.Table.At(origin, RegionCases.Exact(k, BorrowPattern.All)) is not { } value)
             {
                 return null;
             }
@@ -1312,12 +1312,12 @@ public sealed partial class Binding
         return meet;
     }
 
-    // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-2): whether `origin`, read through `body`'s published rows as `read` in the case `least` (RegionValueIn),
-    // reads that one Origin in every case from `least` up within `free`: at the last of them, and at each case between them on the bits the rows'
+    // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-2): whether `origin`, read through `body`'s published rows as `read` in the least case of `cases` (RegionValueIn),
+    // reads that one Origin in every case of `cases`, whose least is the case `least`: at the last of them, and at each case between them on the bits the rows'
     // entries differ by (EntryConditions), so a middle case of an exact row is asked as well as its top.
-    private bool ReadsOneAbove(BoundOrigin origin, Koto? body, BoundOrigin read, BorrowPattern least, BorrowPattern free)
+    private bool ReadsOneAbove(BoundOrigin origin, Koto? body, BoundOrigin read, RegionCases cases)
     {
-        free = least.Beside(free);
+        var (least, free) = (cases.Fixed, cases.Fixed.Beside(cases.Beside(BorrowPattern.All)));
         var bits = this.EntryConditions(origin, body) & free;
         if (!bits.WithinCaseBound || !ReferenceEquals(read, this.RegionValueIn(origin, body, least | BorrowPattern.None.Before(free))))
         {
@@ -1414,7 +1414,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: an operand without a value in the read case stays that region in the meet, as the bound was recorded.
-    private readonly struct ValueAtImage(Binding binding, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginVariance at, ExecutableBody body) : IOriginImage
+    private readonly struct ValueAtImage(Binding binding, RegionCases cases, OriginVariance at, ExecutableBody body) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom) => binding.ValueAt(atom, cases, at, body) ?? atom;
     }
@@ -1431,7 +1431,7 @@ public sealed partial class Binding
     // at a place that holds a value (`held`) its sources (HeldValue); null where nothing does, and where raw Borrows
     // under a recorded bound are all that stands there, the located limit (RawUnderBound, until PLAN G2769); a fixed part itself, `static` where the
     // body's view does not class it in a case (the meet's unit, DECISIONS R7-M265).
-    private readonly struct PartValueImage(Binding binding, ExecutableBody body, (BorrowPattern Fixed, BorrowPattern Free)? cases, OriginVariance at, bool held) : IOriginImage
+    private readonly struct PartValueImage(Binding binding, ExecutableBody body, RegionCases? cases, OriginVariance at, bool held) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom)
         {
@@ -1484,7 +1484,7 @@ public sealed partial class Binding
     // operand of a meet it stays that region (ValueAtImage), and the meet has a value where it reaches anything (ReachesAny). A value
     // names no other region whose value names it back, at any case, and no self value is read, so the reads end. LongerRead reads a region
     // fixed in the body at its longer end, as a contravariant position does.
-    private BoundOrigin? ValueAt(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginVariance at, ExecutableBody body)
+    private BoundOrigin? ValueAt(BoundOrigin origin, RegionCases cases, OriginVariance at, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
@@ -1508,7 +1508,7 @@ public sealed partial class Binding
         var table = this.Table;
         var (one, every, lowers) = table.Request(origin, cases);
         var read = !lowers || ReferenceEquals(one, every) || (at == OriginVariance.Contravariant && top) ? every : null;
-        this.limitedRead ??= (one is null ? lowers && !top && table.At(origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null : read is null) ? origin : null;
+        this.limitedRead ??= (one is null ? lowers && !top && table.At(origin, new(BorrowPattern.All)) is not null : read is null) ? origin : null;
         return read is null ? null : this.ValueAt(read, cases, at, body);
     }
 
@@ -1605,7 +1605,7 @@ public sealed partial class Binding
     // region is published neither from its sources nor as a per-call Origin, which 15.8.2 gives only a region "whose lower bounds reach no fixed or
     // finite Origin": whole, it is the located limit (NoOneEnd); reached above another region, it is no end of that region's walk (ReadAbove).
     private bool LowerEndsAlone(BoundOrigin region, BorrowPattern borrows, bool lowers)
-        => (lowers && this.HasLowerEnds(region, borrows)) || this.Table.At(region, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null;
+        => (lowers && this.HasLowerEnds(region, borrows)) || this.Table.At(region, new(BorrowPattern.All)) is not null;
 
     // The request that the walk of `region` (SourcesAbove's, under no Condition) made of it in the case whose borrows are `borrows`: the
     // walk's record for the running root, the region walked first where no walk has read it.
@@ -1752,7 +1752,7 @@ public sealed partial class Binding
                         if (!ReferenceEquals(met, known))
                         {
                             this.argumentOrigins[atom] = met;
-                            if (this.Table.Request(atom, CaseSet(BorrowPattern.All, BorrowPattern.None)).At is { } turn)
+                            if (this.Table.Request(atom, new(BorrowPattern.All)).At is { } turn)
                             {
                                 Put(turn, position);
                             }
@@ -1943,7 +1943,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    var cases = CaseSet(borrows | entry.Cases.Fixed, BorrowPattern.None);
+                    var cases = new RegionCases(borrows | entry.Cases.Fixed);
                     var brought = this.ArgumentOrigin(entry.Origin, body); // asked first: its first question drops the readings made meanwhile
                     // Of a call's region the walk asks only whether it has a value there: that the value holds in each case above is a proof for its readers (OneValueAbove).
                     var row = from.Origin.Kind == OriginKind.Anchor ? default
@@ -2097,7 +2097,7 @@ public sealed partial class Binding
     // the recorded bounds (EntriesInEachCase), a call's contract takes the meet of the sources there (Retention's AddRegionMeet, SourcesValue).
     private (BoundOrigin? Value, bool Lowers, bool Inner) RowInCase(BoundOrigin region, BorrowPattern inCase)
     {
-        var (value, _, lowers) = this.Table.Request(region, CaseSet(inCase, BorrowPattern.All));
+        var (value, _, lowers) = this.Table.Request(region, RegionCases.Exact(inCase, BorrowPattern.All));
         return (value, lowers, value is null && !lowers);
     }
 
@@ -2302,7 +2302,7 @@ public sealed partial class Binding
             throw new InvalidOperationException("A published position reads a region by its sources, never a raw anchor (InternalInvariant; D-1, BU-303, O-766 (B)).");
         }
 
-        return this.FloorEnd(region, borrows, this.ReadsLowers(region, borrows) ? (this.Table.At(region, CaseSet(borrows, BorrowPattern.None)), true) : default);
+        return this.FloorEnd(region, borrows, this.ReadsLowers(region, borrows) ? (this.Table.At(region, new(borrows)), true) : default);
     }
 
     // FloorEnd over `row`, the region's request in the case whose borrows are `borrows`: its At where it reads its lower bounds there, else every
@@ -2317,9 +2317,9 @@ public sealed partial class Binding
     // the case where it appears, to outlive `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does). Null
     // where such an entry, or `value` beside one, is a region or a pending or resting atom (Unresolved). A lower row's own value is read as its one
     // entry like any other region's (DECISIONS R7-M501); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay.
-    private bool? OneValueAbove(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, ExecutableBody body)
+    private bool? OneValueAbove(BoundOrigin origin, RegionCases cases, BoundOrigin value, ExecutableBody body)
     {
-        if (cases.Fixed.Beside(cases.Free & this.PairMask(origin)).IsNone)
+        if (cases.Fixed.Beside(cases.Beside(this.PairMask(origin))).IsNone)
         {
             return true; // no case above this one
         }
@@ -2351,7 +2351,7 @@ public sealed partial class Binding
     // the premises of `region`'s binder in its own body, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does); null where `value` or such
     // an entry is a pending or resting atom or a region (Unresolved). OneValueAbove's proof over EntriesInTurn's leaves (DECISIONS
     // R7-M280).
-    private bool? AbsentAbove(List<RegionEntry> entries, int start, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, BoundOrigin region)
+    private bool? AbsentAbove(List<RegionEntry> entries, int start, RegionCases cases, BoundOrigin value, BoundOrigin region)
     {
         var (one, left, body) = (true, BorrowPattern.None, this.RegionBody(region));
         for (var i = start; i < entries.Count; i++)
@@ -2359,12 +2359,12 @@ public sealed partial class Binding
             // The request's cases only (rs-6g ruling (i), R7-M369): an entry present at the least case is in `value`, and one present in
             // no case of the request leaves its value there unchanged.
             var condition = entries[i].Cases.Fixed;
-            if (condition.PresentIn(cases.Fixed) || !condition.PresentIn(cases.Fixed | cases.Free))
+            if (condition.PresentIn(cases.Fixed) || !(condition & cases.Absent).IsNone)
             {
                 // One that is there at the least case and leaves above (Absent) leaves the value of a larger case without it, which is asked below.
                 if (this.EntryIn(entries[i], body, cases.Fixed))
                 {
-                    (one, left) = (one && this.EntryIn(entries[i], body, (cases.Fixed | cases.Free).Less(entries[i].Cases.Absent)), left | (entries[i].Cases.Absent & cases.Free));
+                    (one, left) = (one && this.EntryIn(entries[i], body, BorrowPattern.All.Less(cases.Absent | entries[i].Cases.Absent)), left | cases.Beside(entries[i].Cases.Absent));
                 }
 
                 continue;
@@ -2379,7 +2379,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6 ("each case keeps its own bounds"): in each case without such an entry, `region`'s own value there is `value`.
-        var u = cases.Fixed.Beside(left | (left.IsNone ? left : this.RequestBinders(region, cases.Free)));
+        var u = cases.Fixed.Beside(left | (left.IsNone ? left : this.RequestBinders(region, cases)));
         for (var s = BorrowPattern.None.Next(u); one && !s.IsNone; s = s.Next(u))
         {
             if ((s & left).IsNone)
@@ -2387,7 +2387,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.Table.At(region, CaseSet(cases.Fixed | s, BorrowPattern.All)) is not { } there)
+            if (this.Table.At(region, RegionCases.Exact(cases.Fixed | s, BorrowPattern.All)) is not { } there)
             {
                 return false;
             }
@@ -2437,7 +2437,7 @@ public sealed partial class Binding
                     if (read.Add(entry) && !this.ReadEntries(entry.Origin, entry, borrows, into))
                     {
                         into.RemoveRange(from, into.Count - from);
-                        if (this.Table.At(entry.Origin, CaseSet(borrows | entry.Cases.Fixed, BorrowPattern.None)) is { } floor)
+                        if (this.Table.At(entry.Origin, new(borrows | entry.Cases.Fixed)) is { } floor)
                         {
                             into.Add(entry with { Origin = floor });
                         }
@@ -2509,7 +2509,7 @@ public sealed partial class Binding
         var last = default((BoundOrigin? Region, BoundOrigin? Value));
         for (var turn = this.RegionInTurn(region, body, borrows); turn is not null; turn = this.RegionInTurn(last.Value, body, borrows))
         {
-            var (at, every, lowers) = this.Table.Request(turn, CaseSet(borrows, BorrowPattern.None));
+            var (at, every, lowers) = this.Table.Request(turn, new(borrows));
             last = (turn, lowers ? at : every);
             if (ReferenceEquals(last.Value, turn))
             {
@@ -2585,15 +2585,15 @@ public sealed partial class Binding
             }
 
             // A region the body carries is read as its value in the cases that carry it: the request's own, a pattern of `varying` read in
-            // its own case (CaseSet(request, varying), as the carried walk reads it: an exact row's value differs above it; RS-7f c2), so a
+            // its own case (Exact(request, varying), as the carried walk reads it: an exact row's value differs above it; RS-7f c2), so a
             // published value per case is Cased; a region of this body at its least case (`varying` none: RegionTable's partition rule).
             var own = this.OwnVarRegion(origin, function);
             var varying = BorrowPattern.None;
             var carried = own || call ? 0 : this.CarriedIn(origin, function, out varying);
-            var cased = call || (carried != 0 && (carried != PatternsAbove(varying, BorrowPattern.None) || CasedValue(region))) ||
+            var cased = call || (carried != 0 && (carried != PatternsIn(varying, RegionCases.Every) || CasedValue(region))) ||
                 ((own || carried != 0) && CandidateRegion(origin, region));
             var reads = own || call || (carried & PatternAt(varying, request)) != 0;
-            if ((reads ? this.Table.At(origin, CaseSet(request, varying)) : null) is { } candidate)
+            if ((reads ? this.Table.At(origin, RegionCases.Exact(request, varying)) : null) is { } candidate)
             {
                 // A self value (a column row unfloored over ↑request; vi-own-i) is that region, a fixed Origin (TB's invariant; rs-6g ruling 03:0x B2).
                 this.readsUnboundedRegion |= call && this.NoAnswerYet(origin); // Its sources' value, a `var` region among them by its bounds so far.
@@ -2662,7 +2662,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6's value of a local region (R7-O2 A1: the one reading, read through the region table's reads, Table; DECISIONS BU-127, the
-    // owner's O-422 (a), O-466 (b)) over `request`, a case set in CL's form (Fixed, Free; RS-6b c2a), its least case's borrows Fixed clipped
+    // owner's O-422 (a), O-466 (b)) over `request`, a set of cases (RegionCases; RS-6b c2a), its least case's borrows Fixed clipped
     // to the region's pair binders where it enters, or null for the case-free value (D1: the member read at its row's every-case request,
     // EveryCase, over that case's up-set); `Every` is the request's other end in
     // each of its cases (VarCandidate's, or null; a published value is both ends) and `Lowers` whether its least case reads its lower bounds
@@ -2689,7 +2689,7 @@ public sealed partial class Binding
     // completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
     // so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its
     // receiver. Its gate is ReadsVarPath, with its three arms apart: the call-fixed column (SourcesAreValue), then a published value, then none.
-    private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) RegionValue(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free)? request)
+    private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) RegionValue(BoundOrigin origin, RegionCases? request)
     {
         var region = this.Region(origin);
         if (this.SourcesAreValue(origin))
@@ -2699,7 +2699,7 @@ public sealed partial class Binding
             // Origin read as that region, with that read as Every; EveryValue where the request is case-free. A request with no case
             // beyond its least one within the region's pair binders is that case alone, floored by its own case (no proof to run).
             var value = request is { Fixed: var least } ? this.SourcesValue(origin, least) : this.EveryValue(origin, BorrowPattern.None);
-            return request is not { } cases || value is null || (cases.Free & this.PairMask(origin)).IsNone ||
+            return request is not { } cases || value is null || cases.Beside(this.PairMask(origin)).IsNone ||
                 this.OneValueAbove(origin, cases, value, origin.Body) is true ? Both(value) : (origin, value, false);
         }
 
@@ -2709,13 +2709,13 @@ public sealed partial class Binding
             if (region is { Exact.IsNone: false })
             {
                 // RS-7f c2, R-2: an exact row's value over the request (every case where none) where it is one Origin there; else none.
-                var cases = request ?? (BorrowPattern.None, BorrowPattern.All);
+                var cases = request ?? RegionCases.Every;
                 var atLeast = this.RegionValueIn(origin, region.Body, cases.Fixed);
-                return !ReferenceEquals(atLeast, origin) && this.ReadsOneAbove(origin, region.Body, atLeast, cases.Fixed, cases.Free) ? Both(this.PublishedValue(origin, region, cases.Fixed)) : Both(null);
+                return !ReferenceEquals(atLeast, origin) && this.ReadsOneAbove(origin, region.Body, atLeast, cases) ? Both(this.PublishedValue(origin, region, cases.Fixed)) : Both(null);
             }
 
             var value = region is null ? null : request is { } over0 ? this.PublishedValue(origin, region, over0.Fixed) : this.EveryCaseValue(origin, region);
-            return value is null || region!.Value is not null || request is not { } over || ReferenceEquals(value, this.PublishedValue(origin, region, over.Fixed | over.Free)) ? Both(value) : (origin, value, false);
+            return value is null || region!.Value is not null || request is not { } over || ReferenceEquals(value, this.PublishedValue(origin, region, BorrowPattern.All.Less(over.Absent))) ? Both(value) : (origin, value, false);
         }
 
         if (this.NoAnswerYet(origin))
@@ -2753,9 +2753,9 @@ public sealed partial class Binding
         {
             this.OutlivesCycles(origin, body);
             var variable = this.regionVariables[origin];
-            var cases = request ?? CaseSet(this.EveryCase(origin, variable, body), BorrowPattern.None);
+            var cases = request ?? new RegionCases(this.EveryCase(origin, variable, body));
             var borrows = cases.Fixed & mask;
-            var ends = this.VarCandidate(origin, variable, body, (borrows, cases.Free));
+            var ends = this.VarCandidate(origin, variable, body, new(borrows, cases.Absent | cases.Fixed.Less(mask)));
             var fellow = request is null && !ends.Lowers && this.NamesFellow(variable, body);
             if (fellow && !this.CaseLowers(this.CaseSet(origin, variable, body, BorrowPattern.None), variable, body))
             {
@@ -2768,7 +2768,7 @@ public sealed partial class Binding
 
             var raw = ends.Lowers ? null : ends.Value;
             ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
-            var key = ends.Lowers || request is null ? read : (origin, CaseSet(borrows, BorrowPattern.None));
+            var key = ends.Lowers || request is null ? read : (origin, new(borrows));
             if (this.TableHolds() && this.tableAt == at)
             {
                 this.requestRows.TryAdd(key, (ends.Value, ends.Every, ends.Lowers, raw));
@@ -2827,7 +2827,7 @@ public sealed partial class Binding
             {
                 // RS-7f c2, R-2: an exact row's floor over the up-set of `borrows` is its one value there, else none (the region itself).
                 var read = this.RegionValueIn(origin, region.Body, borrows);
-                var one = !ReferenceEquals(read, origin) && this.ReadsOneAbove(origin, region.Body, read, borrows, BorrowPattern.All) ? this.PublishedValue(origin, region, borrows) : null;
+                var one = !ReferenceEquals(read, origin) && this.ReadsOneAbove(origin, region.Body, read, new(borrows)) ? this.PublishedValue(origin, region, borrows) : null;
                 if (one is not null)
                 {
                     into.Add(new(one));
@@ -2873,7 +2873,7 @@ public sealed partial class Binding
             this.EndCaseSets(sets, at);
             if (lowers)
             {
-                var (lower, every, _) = this.RegionValue(origin, CaseSet(borrows, BorrowPattern.None));
+                var (lower, every, _) = this.RegionValue(origin, new(borrows));
                 var first = into.Count;
                 this.ToldEnds(origin, variable, body, borrows, into);
                 for (var i = first; i < into.Count; i++)
@@ -2913,7 +2913,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6's table for a local region's candidate (R7-O2 A1, A4-L): the candidate of `member`'s variable (OutlivesCycles) in the
-    // request over the case set `cases` (CL's (Fixed, Free)), whose least case has the borrows `borrows` = Fixed, read in that case's direction (CaseLowers) over the bounds of all its members
+    // request over the set `cases`, whose least case has the borrows `borrows` = Fixed, read in that case's direction (CaseLowers) over the bounds of all its members
     // there (CaseSet, in its caller's range), a `var` region's (RegionValue) or a waiting `let` region's (FixWaiting), a bound that is
     // another variable staying that variable: the meet of its upper bounds (CaseValue; none without one: "never replaced by static"), or
     // its strongest lower bound, for a `var` region the strongest of its chain ends (ChainCandidate; the owner's O-730 (A)), for a `let` slot
@@ -2921,7 +2921,7 @@ public sealed partial class Binding
     // (an equality records both directions). The call solve's reading departs from the table (OriginInference's RowCandidate, until PLAN
     // G1208). Null with no candidate. `every` is an Origin that outlives the region in every case of the request; for the upper
     // bounds the meet, which a larger case only shortens where no bound leaves: its readers ask one case (LastInTurn), or the floor's (Opposite).
-    private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) VarCandidate(BoundOrigin member, int variable, Koto? body, (BorrowPattern Fixed, BorrowPattern Free) cases)
+    private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) VarCandidate(BoundOrigin member, int variable, Koto? body, RegionCases cases)
     {
         var borrows = cases.Fixed;
         var set = this.CaseSet(member, variable, body, borrows);
@@ -2997,7 +2997,7 @@ public sealed partial class Binding
             var lowers = this.CaseLowers(this.CaseSet(region, variable, body, borrows | s), variable, body);
             if (lowers || !this.StandsAt(CollectionsMarshal.AsSpan(into)[start..end], body, borrows | s))
             {
-                var value = lowers ? this.RegionValue(region, CaseSet(borrows | s, leaving.Less(s))).Value : null;
+                var value = lowers ? this.RegionValue(region, RegionCases.Exact(borrows | s, leaving)).Value : null;
                 valued &= value is not null;
                 into.Add(new(value ?? region, RegionCases.Exact(s, leaving)));
             }
@@ -4007,7 +4007,7 @@ public sealed partial class Binding
         // candidate in turn; no program is known to move by it.
         if (this.AnsweredVar(origin))
         {
-            return this.OpenInPass(this.regionVariables[origin]) ? origin : this.Table.At(origin, CaseSet(borrows, BorrowPattern.None)) ?? origin;
+            return this.OpenInPass(this.regionVariables[origin]) ? origin : this.Table.At(origin, new(borrows)) ?? origin;
         }
 
         if (!this.Waiting(origin))
@@ -4456,7 +4456,7 @@ public sealed partial class Binding
     private readonly struct EveryCaseImage(Binding binding, Koto? body) : IOriginImage
     {
         public BoundOrigin Of(BoundOrigin atom)
-            => binding.RegionValueIn(atom, body, BorrowPattern.None) is var read && binding.ReadsOneAbove(atom, body, read, BorrowPattern.None, BorrowPattern.All) ? read : atom;
+            => binding.RegionValueIn(atom, body, BorrowPattern.None) is var read && binding.ReadsOneAbove(atom, body, read, RegionCases.Every) ? read : atom;
     }
 
     // The Conditions by which the value of a region of `body` that `origin` names, itself or an operand, differs by case: the bits a reader of that value adds to its own; of the value
@@ -6673,7 +6673,7 @@ public sealed partial class Binding
         {
             var origin = this.RegionValueIn(work[at], BodyOwner(region.Binder!), BorrowPattern.None);
             // RS-7f c2, R-6 (d)
-            if (!this.ReadsOneAbove(work[at], BodyOwner(region.Binder!), origin, BorrowPattern.None, BorrowPattern.All))
+            if (!this.ReadsOneAbove(work[at], BodyOwner(region.Binder!), origin, RegionCases.Every))
             {
                 if (work[at].Kind == OriginKind.Intersection)
                 {
@@ -7157,7 +7157,7 @@ public sealed partial class Binding
         internal bool GivesNothing { get; set; }
 
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
-        // 8.15.2: the cases, patterns of its definition's varying binders (PatternsAbove's bits), in which a body carries the region
+        // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which a body carries the region
         // or a proof reads it, in turn included (MarkTaken; a proof's own regions from its judgment on, Take). Read by A5 (ReadsShorter).
         internal ulong Taken { get; set; }
 

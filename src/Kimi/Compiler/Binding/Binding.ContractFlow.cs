@@ -155,7 +155,7 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < slots.Length && origins[part].Projection is not null; i++)
                 {
-                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Associated, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Associated, RegionCases.Every);
                 }
             }
 
@@ -306,7 +306,7 @@ public sealed partial class Binding
     // The closure of the premises between the nodes `at`, into the graph's rows.
     private static void Relate(OriginPremiseClosure closure, ReadOnlySpan<int> at, ContractFlow flow)
     {
-        var some = CaseSet(BorrowPattern.All, BorrowPattern.None);
+        var some = new RegionCases(BorrowPattern.All);
         for (var to = 0; to < at.Length; to++)
         {
             closure.Close(at[to], -1, some);

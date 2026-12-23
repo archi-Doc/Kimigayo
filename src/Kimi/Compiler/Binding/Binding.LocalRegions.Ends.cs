@@ -20,7 +20,7 @@ public sealed partial class Binding
     private readonly List<RegionCases> caseEntries = new();
     private readonly Dictionary<BoundOrigin, BoundOrigin> turnReads = new(); // One question's regions read in turn, each once: a dag of slots has 2^n ways down (SPEC 15.8.2).
 
-    // A set of cases of `varying` (PatternsAbove's form) as entries that together stand in exactly those cases, appended to `into`: from the least case not yet covered, each binder on which
+    // A set of cases of `varying` (PatternsIn's form) as entries that together stand in exactly those cases, appended to `into`: from the least case not yet covered, each binder on which
     // the set does not depend there dropped. Every case is one entry, the default.
     private static void CaseEntries(ulong cases, BorrowPattern varying, List<RegionCases> into)
     {
@@ -31,13 +31,13 @@ public sealed partial class Binding
             for (var binders = (left & bit) == 0 ? BorrowPattern.None : varying; !binders.IsNone; binders = binders.Less(binders.Lowest))
             {
                 var wider = new RegionCases(entry.Fixed.Less(binders.Lowest), entry.Absent.Less(binders.Lowest));
-                entry = (PatternsIn(varying, (wider.Fixed, varying.Less(wider.Numbers))) & ~cases) == 0 ? wider : entry;
+                entry = (PatternsIn(varying, wider) & ~cases) == 0 ? wider : entry;
             }
 
             if ((left & bit) != 0)
             {
                 into.Add(entry);
-                left &= ~PatternsIn(varying, (entry.Fixed, varying.Less(entry.Numbers)));
+                left &= ~PatternsIn(varying, entry);
             }
 
             bit <<= 1;

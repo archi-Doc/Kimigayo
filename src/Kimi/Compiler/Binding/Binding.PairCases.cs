@@ -492,7 +492,7 @@ public sealed partial class Binding
     }
 
     // The numbers of the pair binders in scope of `entry`, both of each (PairBinder.Bit, PairBinder.Other; All with a binder that has none): what a Condition,
-    // FixedBinders or a case at `entry` names is within them (a request is clipped to them once where it enters). They are no case themselves where a binder has
+    // the numbers left out or a case at `entry` names is within them (a request is clipped to them once where it enters). They are no case themselves where a binder has
     // two: the cases are those within them (BorrowPattern.Next), the last one that where each binder is a borrow if it can be (BorrowPattern.Before).
     internal BorrowPattern ScopeNumbers(Koto entry)
     {

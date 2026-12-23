@@ -86,7 +86,7 @@ public sealed partial class Binding
         {
             if (row is { SupplyOnly: false, Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
             {
-                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, CaseSet(row.Cases.Fixed, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, new(row.Cases.Fixed));
             }
         }
     }

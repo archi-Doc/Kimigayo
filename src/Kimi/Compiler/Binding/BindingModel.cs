@@ -231,7 +231,7 @@ internal readonly record struct BorrowPattern
 
 /// <summary>A set of Semantics cases (SPEC 8.1.2, 8.15.2, 15.3.6), numbered as its owner's body numbers its pair binders: those that have every number of
 /// <see cref="Fixed"/> and none of <see cref="Absent"/>. The default is every case.</summary>
-/// <remarks>The one representation of the cases that a bound, an entry, a relation or a premise holds in, and that an obligation or a row is owed in.
+/// <remarks>The one representation of the cases that a bound, an entry, a relation or a premise holds in, that an obligation or a row is owed in, and that a request asks.
 /// Input: numbers of one body (<c>Binding.InBody</c>), each half as its writer states it. It does not know which numbers the body has: an Absent formed from
 /// every number and one formed from the body's are two spellings of one set, and so is an Absent with or without the other number of a binder that Fixed
 /// names, which no case has beside it; so <c>==</c> and a key are equality of sets only between sets spelled alike, else finer. A Fixed with both numbers of a

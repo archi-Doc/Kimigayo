@@ -95,7 +95,7 @@ public sealed partial class Binding
     // `closure` interned as `node`, at its interning, so that a pair is never late. Its value M_k (RegionPairValue) is read in each case k of
     // its binders (Table.Binders, the one owner of the bits its per-case value depends on, in turn; BindersCover checks M_k against it), and
     // equal M_k share one stamp: E is the bits of those binders on which M_k differs, and for each case k of E, M_k is written both ways under
-    // CaseSet(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
+    // Exact(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
     // reads, never facts. None where M_k is the region itself (no candidate in k: a fixed Origin with no premise from it). In the region's own
     // body, none where the body's own bounds relate them both ways at k (StatedByRow: the body's chains read those bounds and R5 turns them into the
     // request's edges). A region with one value in every case shares its value's node instead (EqualRaw), so it never reaches here in a
@@ -135,7 +135,7 @@ public sealed partial class Binding
             var value = values[start + CaseIndex(k, binders)];
             if (!ReferenceEquals(value, origin) && !(own && StatedByRow(row.Published, k)))
             {
-                var (other, cases) = (closure.Node(value, out _), CaseSet(k, every));
+                var (other, cases) = (closure.Node(value, out _), RegionCases.Exact(k, every));
                 AddPremiseEdge(closure, node, other, OriginPremiseRule.Declaration, cases);
                 AddPremiseEdge(closure, other, node, OriginPremiseRule.Declaration, cases);
             }
@@ -163,19 +163,21 @@ public sealed partial class Binding
     }
 
     // The one writer of the premise graph's edges, by node of `closure`: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
-    // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
+    // (a premise's Condition c as new(c)), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier and
     // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
-    // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are CaseSet(None, j),
+    // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are new(None, j),
     // those where its binder j is no borrow), R-7's pairs at a paired region's interning (AddRegionPairs) and retention's relations all write through it.
-    private static void AddPremiseEdge(OriginPremiseClosure closure, int longer, int shorter, OriginPremiseRule rule, (BorrowPattern Fixed, BorrowPattern Free) cases)
-        => closure.AddEdge(longer, shorter, rule, cases);
-
-    // The same of a set, which stands in some case, but where a binder without a number needs All: a relation that is given in no case.
     private static void AddPremiseEdge(OriginPremiseClosure closure, int longer, int shorter, OriginPremiseRule rule, RegionCases cases)
+        => closure.AddEdge(longer, shorter, rule, GraphCases(cases));
+
+    // The cases of a relation as the premise graph holds and asks them. One that needs every number is given in no case, for a binder without one
+    // (PairBinder.Bit), whatever numbers it leaves out besides (FormationCase, RelationAt): those are dropped, so that the requests of every number
+    // follow it and no request is split by them.
+    private static RegionCases GraphCases(RegionCases cases)
     {
-        Debug.Assert(!cases.IsEmpty || cases.Fixed == BorrowPattern.All, "A premise that stands in no case has no edge (InternalInvariant).");
-        AddPremiseEdge(closure, longer, shorter, rule, CaseSet(cases.Fixed, cases.Absent));
+        Debug.Assert(!cases.IsEmpty || cases.Fixed == BorrowPattern.All, "A relation that stands in no case is no edge and no request (InternalInvariant).");
+        return cases.Fixed == BorrowPattern.All ? new(BorrowPattern.All) : cases;
     }
 
     // SPEC 11.4, 11.5, 15.6.1: the getter whose result a computed or requirement Property's header is, reached from that header; a use
@@ -285,7 +287,7 @@ public sealed partial class Binding
         try
         {
             var closure = environment.Closure;
-            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(cases.Fixed, cases.Absent), excluded.With(OriginPremiseRule.Anchor));
+            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), GraphCases(cases), excluded.With(OriginPremiseRule.Anchor));
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
         }
         finally
@@ -371,7 +373,7 @@ public sealed partial class Binding
             {
                 var asked = ordered || shorter.Operands.Count == 0 ? shorter : shorter.Operands[i];
                 entailed = (ordered || ByBody(asked)) &&
-                    closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), CaseSet(borrows, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
+                    closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), new(borrows), OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
             }
 
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
@@ -421,7 +423,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                closure.Close(target, -1, CaseSet(BorrowPattern.None, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor));
+                closure.Close(target, -1, RegionCases.Every, OriginPremiseRules.Of(OriginPremiseRule.Anchor));
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 this.OriginProofMetrics?.StaticPremise(closure);
                 for (var i = 0; i < closure.LastWork.Insertions; i++)
@@ -749,7 +751,7 @@ public sealed partial class Binding
             resolved = this.ResolvedAtUse(environment, origin);
             resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
                 : environment.Closure.Body is { IsBody: true } body && this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None) is var read &&
-                    this.ReadsOneAbove(resolved, this.BodyFunction(body), read, BorrowPattern.None, BorrowPattern.All) // RS-7f c2, R-6 (d)
+                    this.ReadsOneAbove(resolved, this.BodyFunction(body), read, RegionCases.Every) // RS-7f c2, R-6 (d)
                     ? this.CompletedOrigin(read)
                 : resolved;
             environment.Resolved.Add(origin, resolved);
@@ -849,7 +851,7 @@ public sealed partial class Binding
 
             if (shape.ImpliesOwned)
             {
-                AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
             }
 
             if (bounds && this.Instantiated(constraints.Stated(contract.Type!), types) is { } reference)
@@ -912,8 +914,8 @@ public sealed partial class Binding
 
     // A Type identity's premises from its side `side`, when abstract, to the other side `other` (AddConstraintPremises; SPEC 8.2.3, 15.2.3,
     // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
-    // borrow pattern B over the binders j the slots name, `atom(side) outlives` the meet of S and the slots present in B, under CaseSet(B, j
-    // less B): exact in each case, so a request in every case is proven case by case (OriginPremiseClosure.Entails, A5's classes). The slots'
+    // borrow pattern B over the binders j the slots name, `atom(side) outlives` the meet of S and the slots present in B, under Exact(B, j):
+    // exact in each case, so a request in every case is proven case by case (OriginPremiseClosure.Entails, A5's classes). The slots'
     // binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field and a function's own node need no rule of their own.
     // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
     // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
@@ -937,7 +939,7 @@ public sealed partial class Binding
     // the extraction, R5's walks over the nodes that a request adds, and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
     {
-        var (closure, every) = (environment.Closure, CaseSet(BorrowPattern.None, BorrowPattern.None));
+        var (closure, every) = (environment.Closure, RegionCases.Every);
         for (; environment.Projections < closure.NodeCount; environment.Projections++)
         {
             var node = environment.Projections;
@@ -990,7 +992,7 @@ public sealed partial class Binding
                 return ReferenceEquals(p, q);
             }
 
-            var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), CaseSet(BorrowPattern.None, BorrowPattern.None));
+            var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), RegionCases.Every);
             return environment.Closure.Entails(m, n, every, NotOfTypes) == OriginEntailment.Proven && environment.Closure.Entails(n, m, every, NotOfTypes) == OriginEntailment.Proven;
         }
     }
@@ -1023,7 +1025,7 @@ public sealed partial class Binding
                 }
             }
 
-            AddPremiseEdge(environment.Closure, longer, this.PremiseNode(environment, meet ?? BoundOrigin.Static), rule, CaseSet(pattern, varying.Less(pattern)));
+            AddPremiseEdge(environment.Closure, longer, this.PremiseNode(environment, meet ?? BoundOrigin.Static), rule, RegionCases.Exact(pattern, varying));
         }
         while (!(pattern = pattern.Next(varying)).IsNone);
     }
@@ -1466,7 +1468,7 @@ public sealed partial class Binding
         if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is { IsNone: false } binder &&
             (outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null))
         {
-            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, CaseSet(BorrowPattern.None, binder));
+            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, new(BorrowPattern.None, binder));
         }
     }
 
@@ -1567,7 +1569,7 @@ public sealed partial class Binding
         {
             if (stored.Origin is { } longer)
             {
-                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, longer), shorter, rule, CaseSet(condition | stored.Case, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, longer), shorter, rule, new(condition | stored.Case));
             }
         }
     }

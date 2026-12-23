@@ -146,7 +146,7 @@ public partial class OriginProofScalingTest
                 Assert.True(binders.Less(mask).IsNone, $"{Text(region)}: {Bits(binders)} outside {Bits(mask)}");
                 do
                 {
-                    Assert.Equal(Text(b.Table.At(region, Binding.CaseSet(k & binders, BorrowPattern.None))), Text(b.Table.At(region, Binding.CaseSet(k, BorrowPattern.None))));
+                    Assert.Equal(Text(b.Table.At(region, new(k & binders))), Text(b.Table.At(region, new(k))));
                     if (CallRegion(b, region))
                     {
                         Assert.Equal(Text(b.SourcesValue(region, k & binders)), Text(b.SourcesValue(region, k)));
@@ -174,10 +174,10 @@ public partial class OriginProofScalingTest
             var regions = Regions(c.Binding);
             var row = Array.Find(regions, x => Label(x) == region);
             Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
-            Assert.Equal((owner, reference), (Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None))), Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.All, BorrowPattern.None)))));
+            Assert.Equal((owner, reference), (Label(c.Binding.Table.At(row!, RegionCases.Every)), Label(c.Binding.Table.At(row!, new(BorrowPattern.All)))));
         }
 
-        // RS-6b c2a (rescope-c2 §1.1; M's ruling 14.1): a request is a case set in CL's form (Fixed, Free), and a lower row's value is the
+        // RS-6b c2a (rescope-c2 §1.1; M's ruling 14.1): a request is a set of cases (RegionCases), and a lower row's value is the
         // strongest end at Fixed where every case of the set has one. floor-none-v (MirOriginsTest's AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo)
         // with q.s bounded by hq.s, not known to outlive hm.s: m.s reads its lower bounds where s is owner and its upper bounds, q.s among them, where s is ref, so over the up-set of the
         // case with no borrow it has no value (the ref case has no strongest end), while over the owner class's case set, s fixed as no
@@ -196,10 +196,10 @@ public partial class OriginProofScalingTest
             c.Analyze();
             var row = Array.Find(Regions(c.Binding), static x => Label(x) == "mk");
             Assert.True(row is not null, string.Join(", ", Regions(c.Binding).Select(Label)));
-            var owner = Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(0))));
-            Assert.Equal("-", Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None))));
+            var owner = Label(c.Binding.Table.At(row!, new(BorrowPattern.None, BorrowPattern.Of(0))));
+            Assert.Equal("-", Label(c.Binding.Table.At(row!, RegionCases.Every)));
             Assert.NotEqual("-", owner);
-            Assert.Equal(Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.All))), owner);
+            Assert.Equal(Label(c.Binding.Table.At(row!, new(BorrowPattern.None, BorrowPattern.All))), owner);
         }
 
         // RS-6b c2a rv4 R1 and PLAN G2175 (SPEC 15.3.6, 15.6.5, 15.4.4; labels rs-6b/q13-c2a/labels.md addendum 2, rs-6b/rv4/design.md §3):
@@ -216,7 +216,7 @@ public partial class OriginProofScalingTest
             var c = Read(program);
             var row = Array.Find(Regions(c.Binding), static x => Label(x) == "h");
             Assert.True(row is not null, string.Join(", ", Regions(c.Binding).Select(Label)));
-            var (value, every, _) = c.Binding.Table.Request(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
+            var (value, every, _) = c.Binding.Table.Request(row!, RegionCases.Every);
             Assert.Contains(Label(every), ceiling.Split(" or "));
             Assert.True(value is { Kind: not OriginKind.Intersection } && !ReferenceEquals(value, every), Label(value));
         }
@@ -532,7 +532,7 @@ public partial class OriginProofScalingTest
             foreach (var (i, k) in cases)
             {
                 var region = regions[i];
-                var (value, every, lowers) = b.Table.Request(region, Binding.CaseSet(k, BorrowPattern.None));
+                var (value, every, lowers) = b.Table.Request(region, new(k));
                 var read = b.Table.Floor(region, k);
                 reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|C{read.Reading} {Text(read.Meet)} [{Entries(read.Entries.ToArray())}]";
             }

@@ -10,8 +10,8 @@ namespace Kimi.Compiler;
 // Responsibility: hold, for one key (RegionTableKey), what LocalRegions' solver answered for the body's regions, so that each
 // (component, case) is solved once and each read is a lookup.
 // Inputs: the region graph (LocalRegion rows, their bounds and targets), the premises of each case, the published values of `let` regions.
-// Outputs: the reads (RegionTable, Table): Request(region, cases) the row of the request over the case set `cases` (CL's one form (Fixed,
-// Free), RS-6b c2a: the up-set of the case k is CaseSet(k, None), a class's case set CaseSet(B, F)), At its value at its least case Fixed
+// Outputs: the reads (RegionTable, Table): Request(region, cases) the row of the request over the set of cases `cases` (RegionCases,
+// RS-6b c2a: the up-set of the case k is new(k), a class's set Exact(B, F)), At its value at its least case Fixed
 // (for a row reading its lower bounds, only where every case of the set has one; for a row of the call-fixed column, SourcesAreValue, its
 // sources' meet in Fixed where each case of the set proves it, OneValueAbove over the request, else the region itself, read as that
 // region: R7-M369, rs-6g ruling (i)), Ceiling an Origin proven in each case of the set to
@@ -37,9 +37,9 @@ namespace Kimi.Compiler;
 // The rows: the private RegionValue's requests (requestRows: (region, case set) to (Value, Every, Lowers, Raw), Raw the Value before its
 // completion, none for a lower row), keyed by the partition rule:
 // the row of a least case reading its upper bounds is a function of the region and that least case, so it is kept once at the partition's
-// key (region, CaseSet(Fixed & the region's pair binders, None)) and every request with that least case reads it there, whatever its Free,
+// key (region, new(Fixed & the region's pair binders)) and every request with that least case reads it there, whatever its Absent,
 // through the rule's one read (UpperRow), a walk's case read (ChainCases.End) its Raw in place of its own solve (RS-7f c2 D7);
-// a least case reading its lower bounds, whose value reads Free, and the case-free request keep a row per request; each completed upper
+// a least case reading its lower bounds, whose value reads Absent, and the case-free request keep a row per request; each completed upper
 // case variable's meet written as its members' request rows at the partition's key (EndCaseSets' harvest), the floors (floorRows: (region, least case)
 // to a range of floorBlocks, the reading and the meet; by the same partition rule the floor of an upper case variable that is the whole
 // joined variable is filled once per least case and written as the row of each member whose own fill reads that variable there (FloorOf's
@@ -99,7 +99,7 @@ public sealed partial class Binding
     private static readonly RegionTableKey NoTableKey = new(-1, -1, -1, default, 0, 0, 0);
 
     // The requests' rows (T2) and StrongestEnd's (T1b's strongest end), reused across runs.
-    private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers, BoundOrigin? Raw)> requestRows = new();
+    private readonly Dictionary<(BoundOrigin Region, RegionCases? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers, BoundOrigin? Raw)> requestRows = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), (BoundOrigin? End, BoundOrigin? Read)> strongestRows = new();
 
     // Whether a region's candidate leaves out part of a bound of it (above; Exclusion.cs, LeavesOut).
@@ -351,7 +351,7 @@ public sealed partial class Binding
                 var member = this.caseSets[m].Member;
                 if (this.ReadsSetAt(member, row.Borrows, row.Borrows))
                 {
-                    this.requestRows.TryAdd((member, CaseSet(row.Borrows, BorrowPattern.None)), (value, value, false, row.Value));
+                    this.requestRows.TryAdd((member, new(row.Borrows)), (value, value, false, row.Value));
                 }
             }
         }
@@ -359,12 +359,12 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (RegionTable's partition rule, its one read; RS-7f c2 D7): `region`'s row at the partition key of the least case `least`
     // (within the region's pair binders) where that row reads its upper bounds: the row every request with that least case reads, whatever
-    // its Free (RegionValue), and whose Raw a walk's case read takes in place of solving that case variable again (ChainCases.End). Only where
+    // its Absent (RegionValue), and whose Raw a walk's case read takes in place of solving that case variable again (ChainCases.End). Only where
     // the table holds.
     private bool UpperRow(BoundOrigin region, BorrowPattern least, out (BoundOrigin? Value, BoundOrigin? Every, bool Lowers, BoundOrigin? Raw) row)
     {
         row = default;
-        return this.TableHolds() && this.requestRows.TryGetValue((region, CaseSet(least, BorrowPattern.None)), out row) && !row.Lowers;
+        return this.TableHolds() && this.requestRows.TryGetValue((region, new(least)), out row) && !row.Lowers;
     }
 
     // The partition rule's member test, the one of both harvests (HarvestCaseSets, FloorOf's): whether `member`, of a case variable at
@@ -410,7 +410,7 @@ public sealed partial class Binding
         }
 
         var entries = this.FloorEntries(row.Range);
-        Debug.Assert(entries.Length != 1 || this.ExactReadHolds(region, (least, BorrowPattern.All.Less(least)), entries[0].Origin), "An exact row's floor holds an entry that does not stand in every case above its key (InternalInvariant; RS-7f c2, S-presence S-p1).");
+        Debug.Assert(entries.Length != 1 || this.ExactReadHolds(region, new(least), entries[0].Origin), "An exact row's floor holds an entry that does not stand in every case above its key (InternalInvariant; RS-7f c2, S-presence S-p1).");
         return new(entries, row.Reading, row.Meet);
     }
 
@@ -588,11 +588,11 @@ public sealed partial class Binding
         return mask;
     }
 
-    // The bits of a request's Free set `free` that change `region`'s row (RegionTable.Binders; no walk where no pair binder is among them),
+    // The numbers above the least case of the request `cases` that change `region`'s row (RegionTable.Binders; no walk where no pair binder is among them),
     // the one rule of which cases above its least one a request reads (RS-6g c1): a row that depends on no binder above its least case has
     // one value in every case of the request (SPEC 15.6.5, 8.15.2), so the request is that case alone (ChainCandidate's u, OperandAbove).
-    private BorrowPattern RequestBinders(BoundOrigin region, BorrowPattern free)
-        => (free & this.PairMask(region)).IsNone ? BorrowPattern.None : this.RegionBinders(region) & free;
+    private BorrowPattern RequestBinders(BoundOrigin region, RegionCases cases)
+        => cases.Beside(this.PairMask(region)).IsNone ? BorrowPattern.None : cases.Beside(this.RegionBinders(region));
 
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions, its atoms of an enclosing body appended to `into`; a row reading its upper
@@ -675,7 +675,7 @@ public sealed partial class Binding
         var (mask, k, paired) = (this.PairMask(origin), BorrowPattern.None, this.PairedRegion(origin) ? this.Region(origin) : null);
         do
         {
-            if (!Same(this.Table.At(origin, CaseSet(k, BorrowPattern.None)), this.Table.At(origin, CaseSet(k & binders, BorrowPattern.None))) ||
+            if (!Same(this.Table.At(origin, new(k)), this.Table.At(origin, new(k & binders))) ||
                 !Same(this.OperandAt(origin, k), this.OperandAt(origin, k & binders)) ||
                 (paired is not null && !Same(this.RegionPairValue(origin, paired, k), this.RegionPairValue(origin, paired, k & binders))))
             {
@@ -693,18 +693,18 @@ public sealed partial class Binding
     // (SourcesAreValue) as its sources' meet where each case of the request proves it, else as itself, a `var` region as its rows.
     internal readonly struct RegionTable(Binding binding)
     {
-        // The row of the request over the case set `cases` (CL's (Fixed, Free)): At, its value in its least case Fixed; Ceiling, its other
+        // The row of the request over the set `cases`: At, its value in its least case Fixed; Ceiling, its other
         // end in every case of the set; Lowers, whether the least case reads the lower bounds (the floor's reading).
-        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases)
+        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, RegionCases cases)
         {
             var read = binding.RegionValue(region, cases);
             Debug.Assert(binding.ExactReadHolds(region, cases, read.Value), "An exact row's request read an entry that does not stand in every case of its set (InternalInvariant; RS-7f c2, S-presence S-p1).");
             return read;
         }
 
-        internal BoundOrigin? At(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases) => this.Request(region, cases).At;
+        internal BoundOrigin? At(BoundOrigin region, RegionCases cases) => this.Request(region, cases).At;
 
-        internal BoundOrigin? Ceiling(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases) => this.Request(region, cases).Ceiling;
+        internal BoundOrigin? Ceiling(BoundOrigin region, RegionCases cases) => this.Request(region, cases).Ceiling;
 
         internal RegionFloor Floor(BoundOrigin region, BorrowPattern least) => binding.FloorOf(region, least);
 

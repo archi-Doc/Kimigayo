@@ -118,8 +118,8 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.3.6, 15.6.5 (O-728 (A)): the index of a table meet with each region of the body it names read as its candidate over the class's
     // case set (B, F) (RS-6b c2a), in turn (A5's meet law); the meet itself where none has one.
-    internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern fixedBinders, SourceRef site)
-        => binding.ReadMeetIn(body, meet, borrows, fixedBinders, site);
+    internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern numbers, SourceRef site)
+        => binding.ReadMeetIn(body, meet, borrows, numbers, site);
 
     // A row's end as a class reads it (Binding.ReadCaseIn).
     internal int ReadCase(ExecutableBody body, int end, BorrowPattern borrows, SourceRef site) => binding.ReadCaseIn(body, end, borrows, site);
@@ -134,10 +134,10 @@ internal sealed partial class TyCtxt
     internal BorrowPattern ValueBinders(ExecutableBody body, Binding.UniversalRelations? relations) => binding.ValueBinders(body, relations);
 
     // SPEC 15.3.6, 15.6.5 (RS-6b rule 7; PLAN G2146): an atom's kind in the class of the body's views whose least case is `borrows` and
-    // which agree with it on `fixedBinders` (the class's case set CaseSet(B, F), Close's name), with the value of an atom read by value
+    // which agree with it on `numbers` (the class's cases Exact(B, F), Close's name), with the value of an atom read by value
     // there (OriginAtomEntry.ByValue; Binding.ClassKindIn).
-    internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern fixedBinders)
-        => binding.ClassKindIn(body, atom, borrows, fixedBinders);
+    internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern numbers)
+        => binding.ClassKindIn(body, atom, borrows, numbers);
 
     // SPEC 15.3.6: whether a region that `origin` names has no value in the case of `borrows` though it has bounds there
     // (Binding.StandsUnread).
