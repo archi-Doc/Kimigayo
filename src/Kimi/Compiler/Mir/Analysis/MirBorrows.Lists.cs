@@ -72,7 +72,7 @@ internal sealed partial class MirBorrows
     }
 
     // What a web's exclusive positions have by its local's Type alone: a parameter's, a receiver's and the environment's have E, for their storage
-    // is the caller's, but where no exclusive borrow layer stands above the position and nothing there is open: that storage is the holder's own.
+    // is the caller's, but where shared layers alone stand above the position (OriginPlace.Shared): that storage is the holder's own.
     // Any other local's have a slot of their own inside a declared, abstract or Closure part that it has by value (Standing.Within).
     private void Owns(int web)
     {

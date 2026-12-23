@@ -433,7 +433,9 @@ public sealed partial class MirBorrowsTest
     // the requirement's own clause owes too, which each call of it proves and the comparison of its implementation assumes, by the clause or by
     // the Types that rest on it. Pair{t} is Keeper owes `a outlives b`, by which Hx's member gives e at R, so what `use` writes keeps c's
     // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it. So it does where a Type of the
-    // signature rests on the clause: Shelf<B> needs `B is Keeper`.
+    // signature rests on the clause: Shelf<B> needs `B is Keeper`. There B stands in an input of the requirement, so what use is given comes to p's Pair{m}
+    // too, whose slots no Field shows (15.6: they stand where the value stands, given by value); m.a and m.b are fixed Origins of k, live to its end, so r's
+    // last use before the write frees nothing.
     [Theory]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look(e@move)")]
     [InlineData("func put(self: ref/Self, s: uniq/R, e: E)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @B) => s@follow = e", "x.put(s, e@move)")]
@@ -464,7 +466,9 @@ public sealed partial class MirBorrowsTest
                 "func k(c: uniq/Array<i32> during q, o: ref/i32 during w, p: Option<Pair{m}>, h: ref/Hx{s}) -> i32\n    origin q outlives w\n    origin m.a == q\n    origin m.b == w\n    origin s.a == q\n    origin s.b == w\n" +
                 "    var r: ref/i32 during w = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref/i32 during a").Replace("@B", "ref/i32 during b").Replace("@O", "\n        origin u.a == a\n        origin u.b == b\n");
             Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n")));
-            Assert.Equal((heir, string.Empty), (heir, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n")));
+            Assert.Equal(
+                (heir, requirement.Contains("Shelf<B>", StringComparison.Ordinal) ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty),
+                (heir, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n")));
         }
     }
 
@@ -473,12 +477,13 @@ public sealed partial class MirBorrowsTest
     // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a
     // use proves (In7 is Np where T is Owned, w being static) adds nothing beside C1, which owes `p outlives r`. PLAN G2923: one put serves
     // both clauses and is checked under each, so it has what each proves by itself: nothing of `a outlives c` and `c outlives b`; `a
-    // outlives b` where one gives it through c and the other at once; and always what the Type's own Constraint, before the `;`, gives.
+    // outlives b` where one gives it through c and the other at once; and always what the Type's own Constraint, before the `;`, gives. What evidence relates
+    // at other places of a Type argument, which are at A's and B's Origins in the caller alone, is no premise of a body of put (15.6.4): it stores no x by it.
     [Theory]
     [InlineData("Tg", "X is Mix<A, B>|Y is Mix<A, B>, D is Copy", "i32", "p q p q", "p q", true)]
     [InlineData("C0", "X is Mix<A, B>|Y is Mix<A, B>, D is Copy", "i32", "p q p q", "p q", true)]
     [InlineData("Tg", "X is Mix<A, B>", "i32", "p q r q", "p q", true)]
-    [InlineData("Tg", "D is Ng<A>", "In8<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", "p r p q p q", "p q", true)]
+    [InlineData("Tg", "D is Ng<A>", "In8<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", "p r p q p q", "p q", false)] // q as In8's H, not as B
     [InlineData("Tg", "D is Ng<A>", "In8<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during r>", "p r p q p r", "p r", false)] // refused before
     [InlineData("Tg", "D is Ng<A>", "In9<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during r>", "p r p q p r", "p r", false)] // refused before
     [InlineData("Tg", "D is Np, D is Sealed, Y is Mix<A, B>", "In7<i32>", "p r p q", "p q", true)]
@@ -585,11 +590,12 @@ public sealed partial class MirBorrowsTest
             "    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
     // SPEC 8.9.2, 8.3.3 (PLAN G2677): the key's evidence reads the conditions of each path once per Type (EvidencePathWork): V0 to Vn are
-    // each K where X is D1 and D2 of the next, V0 again after Vn, else where S is Mark, which owes nothing, or Mw, which owes `a outlives b`.
+    // each K where X is D1 and D2 of the next, V0 again after Vn, else where S is Mark, which owes nothing, or Mw, which owes `a outlives b` of S's
+    // own Origins, no relation of A and B (15.6.4): no body of put stores x by it.
     // What the paths of each prove is compared as often (EvidenceCloseWork; PLAN G2923).
     [Theory]
     [InlineData("Mark", "")]
-    [InlineData("Mw", "ComparisonLoanConflict_Kd c@follow = 5")]
+    [InlineData("Mw", "")]
     public void AKeysEvidenceIsLinearInItsPaths(string by, string expected)
     {
         foreach (var n in new[] { 6, 12, 24 })

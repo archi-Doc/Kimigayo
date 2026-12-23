@@ -9,8 +9,8 @@
 // version are refilled in the order in which they are asked, so a warm version allocates nothing (as Binding.Positions' part maps), but for what nested
 // bodies form.
 // Invariants: a handed callable is one more call: what is given to it at one place may come back at each place that its own row leads to; the
-// rows that ask each other are their least fixed point, whichever is asked first (Row); a node that is placed at `static` has no edge; what
-// enters at a meet that a declared Type stores a part at enters each slot of that Type (Enter), which no other edge is closed over.
+// rows that ask each other are their least fixed point, whichever is asked first (Row); what enters at a meet that a declared Type stores a part at
+// enters each slot of that Type (Enter), which no other edge is closed over.
 // Must not: judge a relation, read a body's relations or its Loans, write into TyCtxt or the program, or decide what a callable does whose
 // contract it does not know: that is a group, which each call decides (ContractRow.Unseen).
 
@@ -216,7 +216,7 @@ internal sealed class MirContracts(TyCtxt types)
 
     /// <summary>Gets a row's rows with the pairs that the body of a call adds to them, closed, and with what enters at a stored meet.</summary>
     /// <param name="row">The contract's row, which stays as it is.</param>
-    /// <param name="pairs">The pairs, one node leading to the other each; one at a node that is placed at `static` adds nothing.</param>
+    /// <param name="pairs">The pairs, one node leading to the other each.</param>
     /// <returns>The rows, valid until the next question.</returns>
     internal ReadOnlySpan<ulong> Decide(ContractRow row, List<(short From, short To)> pairs)
     {
@@ -231,10 +231,7 @@ internal sealed class MirContracts(TyCtxt types)
         row.Closed.CopyTo(rows);
         foreach (var (from, to) in pairs)
         {
-            if (premises.Leads(from, from) && premises.Leads(to, to))
-            {
-                rows[(from * premises.Words) + (to >> 6)] |= 1UL << to;
-            }
+            rows[(from * premises.Words) + (to >> 6)] |= 1UL << to;
         }
 
         Close(rows, premises.Origins.Length);
@@ -531,20 +528,20 @@ internal sealed class ContractRow
         this.Enter();
     }
 
-    /// <summary>Gets whether a Loan at one node may stand at another after the call; each may at itself, unless it is placed at `static`.</summary>
+    /// <summary>Gets whether a Loan at one node may stand at another after the call; each may at itself.</summary>
     /// <param name="from">The node with the Loan.</param>
     /// <param name="to">The other node.</param>
     /// <returns>Whether it may.</returns>
     internal bool Edge(int from, int to) => this.Premises.Has(this.Rows, from, to);
 
-    /// <summary>Adds an edge, but none at a node that is placed at `static`, and none back from a stored meet to a slot of it: that one is entered
+    /// <summary>Adds an edge, but none back from a stored meet to a slot of it: that one is entered
     /// after the closing (<see cref="MirContracts.Enter(ReadOnlySpan{ulong}, ContractFlow, Span{ulong})"/>), and none is closed over it.</summary>
     /// <param name="from">The node with the Loan.</param>
     /// <param name="to">The other node.</param>
     /// <returns>Whether the row changed.</returns>
     internal bool Add(int from, int to)
     {
-        if (this.Premises.Has(this.edges, from, to) || !this.Premises.Leads(from, from) || !this.Premises.Leads(to, to) || this.Premises.GivesBack(from, to))
+        if (this.Premises.Has(this.edges, from, to) || this.Premises.GivesBack(from, to))
         {
             return false;
         }

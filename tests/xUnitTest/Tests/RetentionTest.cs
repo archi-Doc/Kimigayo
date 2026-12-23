@@ -661,14 +661,13 @@ public sealed partial class RetentionTest
         Assert.Equal(records, MirBorrowsTest.Records(declarations + $"func g()\n    var j: i32 = 9\n    var arr: Array<i32> = [5, 6]\n    let r = mk({argument}, j@ref)\n    {use}\npublic func main() => ()\n"));
     }
 
-    // The bound at an owning layer's content (PLAN G2555, its review's C1): the content is a part the holder holds by value beside the layer
-    // (SPEC 5.7), so it counts no entry of its own (TheBoundCountsEntries): a holder 31 Tuple levels down keeps the conflict, as the Field's
-    // content read did on 4bb46f279, and one 32 levels down is past the bound. Fail-before on 8aac78f31: the 31-level row was the limit.
+    // An owning layer's content is a part the holder holds by value beside the layer (SPEC 5.7; PLAN G2555): its Origin stands in H's Type, so
+    // f relates it to slot's at every depth (ANestIsDecidedAtEveryDepth).
     [Theory]
-    [InlineData(31, "ComparisonLoanConflict_Kd x = 3")]
-    [InlineData(32, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
-    public void AnOwningLayersContentCountsNoEntryOfItsOwn(int levels, string records)
-        => Assert.Equal(records, NestRecords(OwningStruct + "raw/(ref/i32 during a) during self" + OwningInit + "q\n", string.Concat(Enumerable.Repeat("(i32, ", levels)) + "H during q" + new string(')', levels)));
+    [InlineData(31)]
+    [InlineData(32)]
+    public void AnOwningLayersContentIsHeldAtEveryDepth(int levels)
+        => Assert.Equal("ComparisonLoanConflict_Kd x = 3", NestRecords(OwningStruct + "raw/(ref/i32 during a) during self" + OwningInit + "q\n", string.Concat(Enumerable.Repeat("(i32, ", levels)) + "H during q" + new string(')', levels)));
 
     // SPEC 15.6, 15.6.4, 15.3.5: an input written through an exclusive or raw layer, also one an owned aggregate holds (an invariant slot),
     // is an output; another input whose Origin outlives the written positions is stored there, the target's own content too. An exclusive
@@ -714,19 +713,18 @@ public sealed partial class RetentionTest
         Assert.Equal(records, MirBorrowsTest.Records(form));
     }
 
-    // Binding's bound counts entries, 32 of them, a Dictionary level counting two (the owner's O-47 (b)). A Tuple level is one, so dev's edge
-    // stands: n = 32 keeps the conflict, n = 33 is past it. A Dictionary level is two, so n = 16 keeps the conflict and n = 17 to 32 are past it.
-    // Past it f's input fold is undecided, so f's contract is the Limit, recorded at the call (PLAN G408): never acceptance (SPEC 23.1.1).
-    // make's hold walk has no bound (G408B-9 R1), so its result's positions decide make's contract exactly.
+    // SPEC 15.6, 15.6.4: the signature and the Type arguments of a call alone say where Loans go, however deep a Type nests. d's innermost borrow
+    // and slot's have one Origin, `q`, so x's Loan is in slot after f's call, and `x = 3` conflicts before slot's use. The levels are those
+    // about Binding's bound of 32 entries, a Dictionary level counting two (the owner's O-47 (b)), past which its own record of f is the Limit.
     [Theory]
-    [InlineData("Dictionary<i32, ", ">", 16, "ComparisonLoanConflict_Kd x = 3")]
-    [InlineData("Dictionary<i32, ", ">", 17, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
-    [InlineData("Dictionary<i32, ", ">", 32, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
-    [InlineData("Dictionary<i32, ", ">", 33, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
-    [InlineData("(i32, ", ")", 32, "ComparisonLoanConflict_Kd x = 3")]
-    [InlineData("(i32, ", ")", 33, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
-    public void TheBoundCountsEntries(string open, string close, int levels, string records)
-        => Assert.Equal(records, NestRecords(string.Empty, string.Concat(Enumerable.Repeat(open, levels)) + "ref/i32 during q" + string.Concat(Enumerable.Repeat(close, levels))));
+    [InlineData("Dictionary<i32, ", ">", 16)]
+    [InlineData("Dictionary<i32, ", ">", 17)]
+    [InlineData("Dictionary<i32, ", ">", 32)]
+    [InlineData("Dictionary<i32, ", ">", 33)]
+    [InlineData("(i32, ", ")", 32)]
+    [InlineData("(i32, ", ")", 33)]
+    public void ANestIsDecidedAtEveryDepth(string open, string close, int levels)
+        => Assert.Equal("ComparisonLoanConflict_Kd x = 3", NestRecords(string.Empty, string.Concat(Enumerable.Repeat(open, levels)) + "ref/i32 during q" + string.Concat(Enumerable.Repeat(close, levels))));
 
     // PLAN G571 (SPEC 15.6.4): what lies below a part does not depend on the route that meets it first: the input fold, which stops at the
     // bound, enters a part at the shallowest depth it is met at (Enters; `Store`, StoreUse), and the hold fit, which has none (G408B-9 R1),
@@ -774,18 +772,16 @@ public sealed partial class RetentionTest
             $"func {body}<T>(x: T, h: H<T>) -> ()\n    var t = x@move\n" + use + "public func main() => ()\n"));
     }
 
-    // The recorded limit (the owner's O-47 and O-49 (a); PLAN G408's class; the Front's, Binding's `StorageBound`): a storage nest past 32 entries,
-    // however few Dictionaries it holds: one under 31 others is enough. Each invalid program gets the limit at f's call, never acceptance
-    // (G408-B); the 32-entry twin of each keeps the conflict.
+    // The same of a mixed nest (ANestIsDecidedAtEveryDepth): Dictionaries over Tuples, at 32 entries and past them.
     [Theory]
-    [InlineData(1, 31, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
-    [InlineData(16, 1, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
-    [InlineData(1, 30, "ComparisonLoanConflict_Kd x = 3")]
-    [InlineData(16, 0, "ComparisonLoanConflict_Kd x = 3")]
-    public void AMixedNestPastTheBoundIsTheRecordedLimit(int dictionaries, int tuples, string records)
+    [InlineData(1, 31)]
+    [InlineData(16, 1)]
+    [InlineData(1, 30)]
+    [InlineData(16, 0)]
+    public void AMixedNestIsDecidedAtEveryDepth(int dictionaries, int tuples)
     {
         var leaf = string.Concat(Enumerable.Repeat("(i32, ", tuples)) + "ref/i32 during q" + new string(')', tuples);
-        Assert.Equal(records, NestRecords(string.Empty, string.Concat(Enumerable.Repeat("Dictionary<i32, ", dictionaries)) + leaf + new string('>', dictionaries)));
+        Assert.Equal("ComparisonLoanConflict_Kd x = 3", NestRecords(string.Empty, string.Concat(Enumerable.Repeat("Dictionary<i32, ", dictionaries)) + leaf + new string('>', dictionaries)));
     }
 
     // SPEC 15.6.4 (G408B-6, G408B-17): `ref/P during q` can hold neither x nor a borrow formed through it, so slot never carries x's Loan
@@ -825,34 +821,28 @@ public sealed partial class RetentionTest
             "func g()\n    var x = 1\n    var d = make(x@ref)\n    var r = zz(d@move)\n" + tail + "public func main() => ()\n"));
     }
 
-    // SPEC 15.6.4 (G408B-17): zz's result can hold an i64, and d holds one by value 34 entries down, so the result may retain d's own value,
-    // x's Loan included: a use of r after `x = 3` conflicts (zzIn33Bad, invalid, accepted by dev: class 1); the valid twin uses r first
-    // (zzIn33Ok). The input fold meets that i64 only past StorageBound, so its finding's subject is d, which carries `ref/i32`, never the
-    // i64: the call's contract is Deep, its rows beside the part past the bound (the Middle's A5 ruling C1), recorded at the call alone
-    // (C4) in both: twin (b), zzIn33Bad, rejected by the Deep record alone, as its violation lies only in that part; twin (a), zzIn33Ok,
-    // valid, with no decided failure: exactly the call's record and no Language record (an R4-M181 Resource row for the Middle's RP17).
+    // SPEC 15.6.4 (G408B-17): zz's result has d's Origin `q`, so r carries x's Loan, whatever d holds beside it: `x = 3` conflicts before r's use
+    // (zzIn33Bad) and is valid after it (zzIn33Ok). d's i64 lies 34 entries down, past StorageBound, so zz's own record is Deep; no record of a
+    // body rests on it.
     [Theory]
-    [InlineData("    x = 3\n    let k = r.0\n")]
-    [InlineData("    let k = r.0\n    x = 3\n")]
-    public void AnInputsPartPastTheBoundIsDecidedForTheWholeInput(string tail)
+    [InlineData("    x = 3\n    let k = r.0\n", "ComparisonLoanConflict_Kd x = 3")]
+    [InlineData("    let k = r.0\n    x = 3\n", "")]
+    public void AnInputsPartPastTheBoundDecidesNoRelation(string tail, string records)
     {
         var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
         var source = $"func make(x: ref/i32 during q) -> (ref/i32 during q, {nest}) => $abort(\"x\")\n" +
             $"func zz(d: (ref/i32 during q, {nest})) -> (ref/i16 during q, i64) => $abort(\"x\")\n" +
             "func g()\n    var x = 1\n    var d = make(x@ref)\n    var r = zz(d@move)\n" + tail + "public func main() => ()\n";
         Assert.StartsWith("deep", Declared(Bind(source), "zz"), StringComparison.Ordinal);
-        Assert.Equal("OwnershipDepthLimit_Kd zz(d@move)", MirBorrowsTest.Records(source));
+        Assert.Equal(records, MirBorrowsTest.Records(source));
     }
 
-    // SPEC 15.6.4, 23.1.2 (the Middle's A5 ruling C5, twin (c)): zz's result `ref/i32 during q` may retain e's own value, x's Loan, a
-    // row decided within the bound, while d's `ref/bool` fits no part of the result within it and its i64 lies 34 entries down, past
-    // StorageBound: the contract is Deep with that row beside the part. Invalid (zzDecidedBad): `x = 3` while r, which holds x's Loan,
-    // lives conflicts, and the call's Deep part is recorded too, two independent records; valid (zzDecidedOk): r is used first, so only
-    // the call's record remains.
+    // SPEC 15.6.4 (G408B-17): zz's result has e's Origin `q`, so r carries x's Loan: `x = 3` conflicts before r's use (zzDecidedBad) and is valid
+    // after it (zzDecidedOk). d's part past StorageBound, for which zz's own record is Deep, adds no record.
     [Theory]
-    [InlineData("    x = 3\n    let k = r.0\n", "OwnershipDepthLimit_Kd zz(d@move, x@ref); ComparisonLoanConflict_Kd x = 3")]
-    [InlineData("    let k = r.0\n    x = 3\n", "OwnershipDepthLimit_Kd zz(d@move, x@ref)")]
-    public void ADecidedRowBesideADeepPartKeepsItsOwnRecord(string tail, string records)
+    [InlineData("    x = 3\n    let k = r.0\n", "ComparisonLoanConflict_Kd x = 3")]
+    [InlineData("    let k = r.0\n    x = 3\n", "")]
+    public void ADeepPartBesideADecidedRowAddsNoRecord(string tail, string records)
     {
         var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
         var source = $"func make(y: ref/bool during q) -> (ref/bool during q, {nest}) => $abort(\"x\")\n" +
@@ -863,28 +853,28 @@ public sealed partial class RetentionTest
         Assert.Equal(records, MirBorrowsTest.Records(source));
     }
 
-    // SPEC 15.3.5, 15.6.4, 15.6.6, 23.1.1 (G408B-10, G408B-11): a fit over a growing family, each level a new instance (D0<Box<T>> under
-    // D0<T>): Holds meets it in W's part d before the fit at a (hfam*), Borrows' layer entry in the referent's part before the i32
-    // (bfam*). Each Bad row (invalid) writes x before r's later use, each Ok row (valid) uses r first; both keep dev's records: the
-    // generation limit at the local holding the family and the call's contract as the Limit, never acceptance (probes\rev2\labels.md).
+    // SPEC 15.6.4, 15.6.6, IMPL 21.3.2 (G408B-10, G408B-11): beside a growing family, each level a new instance (D0<Box<T>> under D0<T>), the
+    // calls are decided by their Origins, and none records a limit: a write before r's later use conflicts (the first and the third row), one
+    // after it does not (their twins). What stays is each local's own: the generation limit where it holds the family, and the depth limit
+    // where its destruction, which no walk finishes, would decide a write (r holds x's Loan at `x = 3`) or meets a borrow of it (x).
     [Theory]
     [InlineData(
         "struct W {s}\n    public var d: D0<S>\n    public var a: ref/i32 during s\nfunc make(x: ref/i32 during q) -> W during q => $abort(\"x\")\n" +
         "func g()\n    var x = 1\n    var r = make(x@ref)\n    x = 3\n    let k = r.a\n",
-        "GenerationResourceLimit_Kd var r = make(x@ref); OwnershipDepthLimit_Kd make(x@ref)")]
+        "GenerationResourceLimit_Kd var r = make(x@ref); ComparisonLoanConflict_Kd x = 3")]
     [InlineData(
         "struct W {s}\n    public var d: D0<S>\n    public var a: ref/i32 during s\nfunc make(x: ref/i32 during q) -> W during q => $abort(\"x\")\n" +
         "func g()\n    var x = 1\n    var r = make(x@ref)\n    let k = r.a\n    x = 3\n",
-        "GenerationResourceLimit_Kd var r = make(x@ref); OwnershipDepthLimit_Kd make(x@ref)")]
+        "GenerationResourceLimit_Kd var r = make(x@ref); OwnershipDepthLimit_Kd var r = make(x@ref)")] // The limit is the destruction walk's own (IMPL 21.3.2), not the call's.
     [InlineData(
         "func make(x: uniq/(D0<S>, i32) during q) -> ref/i32 during q => $abort(\"x\")\n" +
         "func g(v: (D0<S>, i32))\n    var x = v@move\n    var r = make(x@uniq)\n    x.1 = 3\n    let k = r@follow\n",
-        "GenerationResourceLimit_Kd var x = v@move; OwnershipDepthLimit_Kd var x = v@move; OwnershipDepthLimit_Kd make(x@uniq)")]
+        "GenerationResourceLimit_Kd var x = v@move; OwnershipDepthLimit_Kd var x = v@move; ComparisonLoanConflict_Kd x.1 = 3")]
     [InlineData(
         "func make(x: uniq/(D0<S>, i32) during q) -> ref/i32 during q => $abort(\"x\")\n" +
         "func g(v: (D0<S>, i32))\n    var x = v@move\n    var r = make(x@uniq)\n    let k = r@follow\n    x.1 = 3\n",
-        "GenerationResourceLimit_Kd var x = v@move; OwnershipDepthLimit_Kd var x = v@move; OwnershipDepthLimit_Kd make(x@uniq)")]
-    public void TheFitsOverAGrowingFamilyKeepTheRecordedLimits(string form, string records)
+        "GenerationResourceLimit_Kd var x = v@move; OwnershipDepthLimit_Kd var x = v@move")]
+    public void ACallBesideAGrowingFamilyRecordsNoLimitOfItsOwn(string form, string records)
         => Assert.Equal(records, MirBorrowsTest.Records(
             "contract C\nstruct Box<T>\n    T is C\n    Self is C\nstruct D0<T>\n    T is C\n    let next: Array<D0<Box<T>>>\nstruct S\n    Self is C\n" +
             form + "public func main() => ()\n"));
