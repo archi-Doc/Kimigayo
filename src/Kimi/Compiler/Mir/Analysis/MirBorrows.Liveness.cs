@@ -52,34 +52,35 @@ internal sealed partial class MirBorrows
     // A touch of a local's holder, a kill also of its drop slot.
     private void Mark(int local, byte flags)
     {
-        if (local >= 0 && this.slots[local] >= 0)
+        if (local >= 0 && this.holders[local] >= 0)
         {
-            this.Touched(this.slots[local], flags);
-            if ((flags & Kills) != 0 && this.drops.Count > 0 && this.dropSlots[local] >= 0)
+            this.Touched(this.holders[local], flags);
+            if ((flags & Kills) != 0 && this.drops.Count > 0 && this.dropHolders[local] >= 0)
             {
-                this.Touched(this.dropSlots[local], Kills);
+                this.Touched(this.dropHolders[local], Kills);
             }
         }
     }
 
     // A Drop's touch of its root's holder (A3 5, R4-M6): an observing destruction uses it, a shallow one touches nothing, and one past the
     // destruction walk's bound uses its drop slot (R4-M153; MirBorrows.Holders gives every such holder one).
-    private void Dropped(int local, AccessKind kind)
+    private void Dropped(MirPlace place, int block)
     {
+        var kind = this.Dropping(block);
         if (kind != AccessKind.Unclassified)
         {
-            this.Mark(local, kind != AccessKind.Destroy ? Uses : (byte)0);
+            this.Mark(place.Root, kind != AccessKind.Destroy && this.Observes(place, this.Location(block, this.body.Blocks[block].Count)) ? Uses : (byte)0);
         }
-        else if (local >= 0 && this.slots[local] >= 0)
+        else if (place.Root >= 0 && this.holders[place.Root] >= 0)
         {
-            this.Touched(this.dropSlots[local], Uses);
+            this.Touched(this.dropHolders[place.Root], Uses);
         }
     }
 
-    private void Touched(int slot, byte flags)
+    private void Touched(int holder, byte flags)
     {
         MirDataflow.Grow(ref this.touches, this.touchCount + 1);
-        this.touches[this.touchCount++] = new(slot, flags);
+        this.touches[this.touchCount++] = new(holder, flags);
     }
 
     // The checks replay: the live holders before a chain's head, then after each location.
@@ -95,13 +96,13 @@ internal sealed partial class MirBorrows
         var (start, count) = this.touched[location];
         for (var t = start; t < start + count; t++)
         {
-            var slot = this.touches[t].Slot;
-            this.live[slot >> 6] = this.liveAfter[t] ? this.live[slot >> 6] | (1UL << slot) : this.live[slot >> 6] & ~(1UL << slot);
+            var holder = this.touches[t].Holder;
+            this.live[holder >> 6] = this.liveAfter[t] ? this.live[holder >> 6] | (1UL << holder) : this.live[holder >> 6] & ~(1UL << holder);
         }
     }
 
     /// <summary>A touch of a holder at a location: its slot and whether it uses and kills it.</summary>
-    private readonly record struct Touch(int Slot, byte Flags);
+    private readonly record struct Touch(int Holder, byte Flags);
 
     // The backward problem over holder bits: before each location, its kills cleared and its uses set; recording, the bits after it.
     private struct Liveness(MirBorrows owner, ulong[] state) : IMirFlow
@@ -114,9 +115,9 @@ internal sealed partial class MirBorrows
         {
             // The exit's fact (IMirFlow.Entry): a Return delivers local 0 to its caller, which uses it, so its holder is live after the
             // Return (SPEC 16.2.2, 6.3.4; DECISIONS R4-M156); a diverging exit delivers nothing.
-            if (owner.body.Blocks[block].Terminator.Kind == MirTerminatorKind.Return && owner.slots[0] >= 0)
+            if (owner.body.Blocks[block].Terminator.Kind == MirTerminatorKind.Return && owner.holders[0] >= 0)
             {
-                state[owner.slots[0] >> 6] |= 1UL << owner.slots[0];
+                state[owner.holders[0] >> 6] |= 1UL << owner.holders[0];
             }
 
             for (var i = owner.body.Blocks[block].Count; i >= 0; i--)
@@ -124,23 +125,23 @@ internal sealed partial class MirBorrows
                 var (start, count) = owner.touched[owner.Location(block, i)];
                 for (var t = start; t < start + count; t++)
                 {
-                    var slot = owner.touches[t].Slot;
+                    var holder = owner.touches[t].Holder;
                     if (this.Recording)
                     {
-                        owner.liveAfter[t] = (state[slot >> 6] & (1UL << slot)) != 0;
+                        owner.liveAfter[t] = (state[holder >> 6] & (1UL << holder)) != 0;
                     }
                 }
 
                 for (var t = start; t < start + count; t++)
                 {
-                    var slot = owner.touches[t].Slot;
-                    state[slot >> 6] &= (owner.touches[t].Flags & Kills) != 0 ? ~(1UL << slot) : ulong.MaxValue;
+                    var holder = owner.touches[t].Holder;
+                    state[holder >> 6] &= (owner.touches[t].Flags & Kills) != 0 ? ~(1UL << holder) : ulong.MaxValue;
                 }
 
                 for (var t = start; t < start + count; t++)
                 {
-                    var slot = owner.touches[t].Slot;
-                    state[slot >> 6] |= (owner.touches[t].Flags & Uses) != 0 ? 1UL << slot : 0;
+                    var holder = owner.touches[t].Holder;
+                    state[holder >> 6] |= (owner.touches[t].Flags & Uses) != 0 ? 1UL << holder : 0;
                 }
 
                 owner.Work += count + 1;
@@ -185,7 +186,7 @@ internal sealed partial class MirBorrows
             }
             else if ((access & MirAccess.DropUse) != 0)
             {
-                owner.Dropped(place.Root, owner.Dropping(this.block));
+                owner.Dropped(place, this.block);
             }
             else if ((access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows)) != 0)
             {

@@ -11,9 +11,10 @@ namespace Kimi.Compiler.Mir;
 // the slots of a group's own that more than one holder has.
 // Slots: E is slot 0. A position that is not exclusive has a slot of its own: what is there leaves with the holder. An exclusive one leads to a
 // storage that others can write, so it has none: it has a list, of each storage that a value which came there leads to (MirBorrows.Lists).
-// Positions are told apart for a write through one of them to reach its own content alone. A holder without an exclusive position that the view
-// lends exclusively neither whole nor in part is never written through, so it has ONE spot and slot for all its positions (SpotOf): N copies of
-// one that carries K Loans cost N + K. Whoever asks a position of such a holder asks all of them.
+// Positions are told apart for a write through one of them to reach its own content alone, and for a read past a reference to leave the reference's
+// own Loan behind (`let c = h@follow`). A holder without an exclusive position, and with none behind a shared layer, that the view lends exclusively
+// neither whole nor in part, has ONE spot and slot for all its positions (SpotOf): N copies of one that carries K Loans cost N + K. Whoever asks a
+// position of such a holder asks all of them.
 // Invariants: no slot comes from a name: an Origin is never read here (the owner's O-1120 (B)). A warm view allocates nothing.
 // Must not: hold, add or end a Loan, read a premise, a Constraint or a callee's declaration, or judge an Origin.
 internal sealed partial class MirBorrows
@@ -38,7 +39,10 @@ internal sealed partial class MirBorrows
     private int mapStartCount;
     private int[] mapItems = [];
     private int mapItemCount;
-    private bool[] apart = []; // By local: whether each position has a spot of its own: one is exclusive, or an exclusive borrow lends a part.
+    private readonly List<MirPlace> layers = []; // The references that a borrow of a Place goes through (Layers).
+    private bool[] holding = []; // By local: whether a Loan can stand at one of its positions.
+    private bool[] apart = []; // By local: whether each position has a spot of its own: one is exclusive or behind a shared layer, or an
+    // exclusive borrow lends a part.
     private int[] spotFirst = []; // By web: its first spot; web L is local L's first.
     private int[] webLocal = []; // By web.
     private int webCount;
@@ -149,6 +153,7 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.webLocal, locals.Length);
         MirDataflow.Grow(ref this.grouped, locals.Length);
         MirDataflow.Grow(ref this.apart, locals.Length);
+        MirDataflow.Grow(ref this.holding, locals.Length);
         MirDataflow.Grow(ref this.current, locals.Length);
         MirDataflow.Grow(ref this.spotFlowsAt, this.body.Statements.Length + this.body.Blocks.Length);
         MirDataflow.Grow(ref this.mapFirst, this.body.Projections.Length);
@@ -181,9 +186,11 @@ internal sealed partial class MirBorrows
                 var stands = this.Stands(at);
                 holds |= stands;
                 this.grouped[i] |= stands && at.Exclusive;
+                this.apart[i] |= stands && (at.Layers & PositionLayers.BelowShared) != 0;
             }
 
-            this.apart[i] |= this.grouped[i];
+            this.holding[i] = holds;
+            this.apart[i] |= this.grouped[i] || this.MarkerOf(i) == Marker.Guard; // A guard's own Origin is its first position's alone (E7).
             if (this.apart[i])
             {
                 foreach (ref readonly var at in positions)
@@ -329,16 +336,10 @@ internal sealed partial class MirBorrows
         this.Land(last);
         if (Binding.HasOwnPosition(reference))
         {
-            // From K outward, each layer that K dereferences, up to the first shared one: what is behind a raw one has no Loan of a layer above.
-            var shared = false;
-            for (var i = this.placeSteps.Walk(borrow.Source, reborrow, ref this.walk) - 1; i >= 0 && !shared && this.walk[i].Class != MirStepClass.Raw; i--)
+            this.Layers(borrow.Source, reborrow);
+            foreach (var layer in this.layers)
             {
-                shared = this.walk[i].Class == MirStepClass.Shared;
-                if (shared || this.walk[i].Class == MirStepClass.Uniq)
-                {
-                    var layer = borrow.Source with { Projection = this.walk[i].Prefix };
-                    this.Give(layer, this.Map(layer), 0);
-                }
+                this.Give(layer, this.Map(layer), 0);
             }
 
             this.TakeLanded(target, into, 0);
@@ -365,6 +366,22 @@ internal sealed partial class MirBorrows
 
             this.TakeLanded(target, into, i);
             this.Pair(this.Joining(positions[i], shown, i), part);
+        }
+    }
+
+    // The references that a borrow of a Place K goes through: from K outward, each layer that K dereferences, up to the first shared one: what is
+    // behind a raw one has no Loan of a layer above.
+    private void Layers(MirPlace place, bool reborrow)
+    {
+        this.layers.Clear();
+        var shared = false;
+        for (var i = this.placeSteps.Walk(place, reborrow, ref this.walk) - 1; i >= 0 && !shared && this.walk[i].Class != MirStepClass.Raw; i--)
+        {
+            shared = this.walk[i].Class == MirStepClass.Shared;
+            if (shared || this.walk[i].Class == MirStepClass.Uniq)
+            {
+                this.layers.Add(place with { Projection = this.walk[i].Prefix });
+            }
         }
     }
 

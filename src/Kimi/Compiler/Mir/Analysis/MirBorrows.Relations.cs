@@ -340,7 +340,6 @@ internal sealed partial class MirBorrows
     private void EndSlot(ulong[] state, int slot)
     {
         this.Put(slot, 0);
-        this.AddEntry(new(slot, 0, 0, Cleared, Issue: false));
         if (this.classCount == 0 || this.classes[slot] is not (>= 0 and var entry))
         {
             return;

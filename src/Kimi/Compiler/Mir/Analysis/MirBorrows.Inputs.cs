@@ -207,7 +207,7 @@ internal sealed partial class MirBorrows
         {
             if (element >= this.Theta(0))
             {
-                if (element >= this.Endable)
+                if (element >= this.loanBase)
                 {
                     break;
                 }
@@ -221,133 +221,6 @@ internal sealed partial class MirBorrows
         }
 
         return mask;
-    }
-
-    // θ of a set (SPEC 15.6.4's "what a read through the argument carries"): θ_k for each ι_k or θ_k it holds.
-    private int Through(int set)
-    {
-        var through = 0;
-        for (var mask = this.InputMarks(set); mask != 0; mask &= mask - 1)
-        {
-            through = this.sets.Add(through, this.Theta(BitOperations.TrailingZeroCount(mask)));
-        }
-
-        return through;
-    }
-
-    // A value that may be another than the one its markers name.
-    private int Loosened(int value) => this.InputMarks(value) == 0 ? value : this.sets.Add(value, this.Theta(this.carried - 1));
-
-    // What a store through a pointer leaves in a holder. In storage that a marked input reaches, a value's markers end: Given and Delivered
-    // judge it against the part that receives it, so a read there carries what that part is stated to hold, the input's own θ.
-    private int Landed(int target, int pointer, int value) => target == Escaped && this.InputMarks(pointer) != 0 ? this.Unmarked(value) : value;
-
-    // What a call puts into an output of an argument's: nothing of a marked input where the contract of the function it names, its slots
-    // abstract, keeps none of the argument there (SPEC 8.13.2); any other implementation gives what the instance lets it.
-    private int Handed(in MirTerminator call, int position, int output, int value)
-        => this.InputMarks(value) != 0 && call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { } callee } && position < call.Count
-            && this.Kept(callee, MirCallee.Slot(callee, position), output) == Refused ? this.Unmarked(value) : value;
-
-    // Whether a Place is a part of a local's storage or of what the local refers to: not of a parameter the body never assigns, whose markers
-    // name it alone (a store into what it refers to loosens E).
-    private bool Parted(MirPlace place)
-    {
-        var parted = false;
-        for (var at = place.Projection; at != 0; at = this.body.Projections[at].Prefix)
-        {
-            parted |= this.body.Projections[at].Kind is not (MirProjectionKind.Deref or MirProjectionKind.PairLayer);
-        }
-
-        return parted && !(place.Root >= 0 && this.body.Locals[place.Root] is { Kind: MirLocalKind.Arg, Mutable: false });
-    }
-
-    // A Place read's value (MirBorrows.Values' Read): one whose case Type holds no Loan (Holds, Deep counting) carries no input (SPEC
-    // 15.2.3), so every marker it holds is removed, read from the value's own elements: a read costs the value, not the block.
-    private int Formed(MirPlace place, int value)
-    {
-        if (this.carried == 0 || this.Holds(cases.TypeOf(place), out _))
-        {
-            return this.carried > 0 && this.Parted(place) ? this.Loosened(value) : value;
-        }
-
-        return this.Unmarked(value);
-    }
-
-    private int Unmarked(int value)
-    {
-        var markers = 0;
-        for (var mask = this.InputMarks(value); mask != 0; mask &= mask - 1)
-        {
-            var k = BitOperations.TrailingZeroCount(mask);
-            markers = this.sets.Add(this.sets.Add(markers, Markers + this.markedLocals[k]), this.Theta(k));
-        }
-
-        return this.sets.Remove(value, markers);
-    }
-
-    // In the replay, what a statement or a call's result gives the result or an argument's storage, at the part its Place names; an aggregate
-    // part by part. A move of a Result temp into _0 gives nothing new.
-    private void Given(ulong[] state, MirPlace place, int value, MirRvalue? from)
-    {
-        if (!this.replaying || this.carried == 0 || place.Root < 0)
-        {
-            return;
-        }
-
-        var giving = place.Projection == 0 && this.giving[place.Root];
-        if (giving && from is { Kind: MirRvalueKind.Use, Start: var start } && this.body.Operands[start] is { Kind: not MirOperandKind.Const, Place: { Projection: 0, Root: >= 0 and var moved } } && this.giving[moved])
-        {
-            return;
-        }
-
-        var (_, last, pointer) = this.WriteTargets(state, place);
-        var to = this.receiving;
-        to.Clear();
-        StatedPart? named = null;
-        if (last < 0 && this.giving[place.Root])
-        {
-            named = this.At(CallRetention.ResultOutput, place);
-        }
-        else if (last >= 0 && pointer != 0)
-        {
-            named = this.Named(place);
-        }
-
-        if (named is { } part)
-        {
-            to.Add((part, last < 0 ? CallRetention.ResultOutput : this.InputSlot(place.Root)));
-        }
-        else if (last >= 0)
-        {
-            this.Reachable(pointer, cases.KnownTypeOf(place), to); // Nothing through a raw pointer (SPEC 5).
-        }
-
-        var loose = named is null && this.IsLoose(pointer);
-        if (from is not { Kind: MirRvalueKind.Aggregate } built)
-        {
-            StatedPart? source = from switch
-            {
-                { Kind: MirRvalueKind.Ref } borrow => this.Named(borrow.Place),
-                { Kind: MirRvalueKind.Use } use => this.Named(this.body.Operands[use.Start].Place),
-                _ => null,
-            };
-            this.Record(this.Judge(value, to, loose, (source, from is { Kind: MirRvalueKind.Ref })));
-            return;
-        }
-
-        var answer = (byte)0;
-        for (var o = 0; o < built.Count; o++)
-        {
-            this.receivingBuilt.Clear();
-            foreach (var (whole, output) in to)
-            {
-                this.receivingBuilt.Add((this.BuiltPart(whole, built, o), output));
-            }
-
-            answer |= this.Judge(this.Operand(state, built.Start + o), this.receivingBuilt, loose, (this.Named(this.body.Operands[built.Start + o].Place), false));
-        }
-
-        this.Record(answer);
     }
 
     // The part that a Place's steps name in a marked input's storage, or in what it refers to: of a parameter the body never assigns.
@@ -365,26 +238,6 @@ internal sealed partial class MirBorrows
         }
 
         return part;
-    }
-
-    // In the replay, what a call or destruction puts into the storage that an argument names: an input's, or, where it names a local's alone,
-    // that of every input the local's references carry (a Closure's captured output).
-    private void Delivered(ulong[] state, int through, int value, BoundType? receiving, bool escaped)
-    {
-        if (!this.replaying || this.InputMarks(value) == 0)
-        {
-            return;
-        }
-
-        var to = this.receiving;
-        to.Clear();
-        this.Reachable(through, receiving, to);
-        if (escaped && to.Count == 0)
-        {
-            this.Reachable(this.Chain(state, through), null, to);
-        }
-
-        this.Record(this.Judge(value, to, loose: true, default));
     }
 
     // The parts of the marked inputs' storage that a write through a reference may reach: the writable ones of the Type written; any where the

@@ -79,13 +79,13 @@ internal sealed partial class MirBorrows
     // (MirBorrows.Causes' Derived, R4-M96), its causes then left for its record, else none. The conflicting candidates' outcomes
     // (Candidate.Outcome) are joined: the first decided one is the answer, where the scan stops at the top, else the first Deep one, which
     // only the drop tier takes and so hides no real one (Report records it as the depth limit, R4-M153).
-    private int Conflict(int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking, int scope, int reservation)
+    private int Conflict(int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking, int scope, int reservation, int carried)
     {
         var (first, dropped, met) = (None, None, MirOutcome.None);
         this.causes.Clear();
         for (var c = this.First(root); c != None; c = this.candidates[c].Next)
         {
-            if (this.Conflicts(c, root, steps, kind, taking) && !this.Covered(scope, this.candidates[c].Loan, reservation))
+            if (this.Conflicts(c, root, steps, kind, taking) && !this.CarrierRead(carried, this.candidates[c]) && !this.Covered(scope, this.candidates[c].Loan, reservation))
             {
                 var outcome = this.candidates[c].Outcome(taking);
                 met = met.Join(outcome);
@@ -106,6 +106,58 @@ internal sealed partial class MirBorrows
 
         return met.IsDecided ? first : dropped;
     }
+
+    // What the shared reference that a read goes through carries (SPEC 15.6.3), 0 where it goes through none: a read of a Place whose first layer
+    // is a shared one, reached by own steps alone, or of such a reference itself; each position of the root at which the reference's own stands lies
+    // behind shared layers alone.
+    private int Carrier(ulong[] state, in Access access, int count)
+    {
+        var place = access.Place;
+        if (access.Kind is not (AccessKind.Read or AccessKind.SharedBorrow) || access.Reborrow || place.Root < 0 || this.holders[place.Root] < 0)
+        {
+            return 0;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (this.accessSteps[i].Class is MirStepClass.Uniq or MirStepClass.Raw)
+            {
+                return 0;
+            }
+
+            if (this.accessSteps[i].Class == MirStepClass.Shared)
+            {
+                place = place with { Projection = this.accessSteps[i].Prefix };
+                break;
+            }
+        }
+
+        if (cases.KnownTypeOf(place) is not { } type || !Binding.HasOwnPosition(type) || (types.Positions(type)[0].Layers & PositionLayers.Exclusive) != 0)
+        {
+            return 0;
+        }
+
+        var carried = 0;
+        var positions = types.Positions(cases.KnownType(this.body.Locals[place.Root].Type));
+        foreach (var root in this.Roots(this.Map(place), 0))
+        {
+            if (!positions[root].Shared)
+            {
+                return 0;
+            }
+
+            foreach (var slot in this.SlotsOf(this.SpotOf(this.current[place.Root], root)))
+            {
+                carried = this.sets.Union(carried, Placed(state[slot]));
+            }
+        }
+
+        return carried;
+    }
+
+    // Whether the access reads through the shared reference that carries the Loan (SPEC 15.6.3): the Loan is on the reference's own root, and no
+    // holder has it where the root could be written through it.
+    private bool CarrierRead(int carried, in Candidate candidate) => carried != 0 && candidate.Shared && this.sets.Contains(carried, this.loanBase + candidate.Loan);
 
     // Whether a candidate of an access's check set conflicts with it (A3 5's conflicts and hits): a write, Move, exclusive borrow,
     // destruction or write key with any mode (err(destroy) too), a read, shared borrow or read key with a unique one, an activation with

@@ -76,27 +76,17 @@ namespace Kimi.Compiler.Mir;
 /// <param name="origins">The Origin stratum, whose causes and classes of the body it judged rule W reads.</param>
 internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMoveData moves, MirCases cases, MirEffects effects, MirOrigins origins)
 {
-    private const int Escaped = 0; // E's slot, and the element of the marker Φ_E.
-    private const int Writable = 1; // The element of the marker Φ_W, E reached through no shared layer (SPEC 15.6.4; DECISIONS R4-M170).
-    private const int Unformed = 2; // The element of the marker Φ_N: bytes A5 did not see formed, read by no check (MirBorrows.Reach's ReachesE).
-    private const int Built = 3; // The element of the marker Φ_B, written only into write slots by Store, direct or through a Deref: a value that is no call's result (MirBorrows.Holders' WriteStored; R4-M250).
-    private const int Markers = 4; // The element of local 0's marker, after Φ_E to Φ_B: local L's is Markers + L, which its role decides (Marker).
+    private const int Escaped = 0; // E's slot, spot and holder: the storage that the caller sees.
+    private const int Markers = 0; // The element of local 0's marker: local L's is Markers + L, which its role decides (Marker).
 
     private readonly MirLoanSets sets = new();
     private MirBody body = null!;
     private MirProgram program = null!;
     private long view;
     private ulong views;
-    private int loanBase; // The element of Loan 0: after Φ_E to Φ_B, the per-local markers, the θ block and rule W's indirect markers.
+    private int loanBase; // The element of Loan 0: after the per-local markers and the θ block.
     private int carried; // The θ block's size k: θ_j, what a read through flagged input j carries (SPEC 15.6.4), is element Markers plus
     // the locals plus j, after the per-local markers; 0 in a body without a specialization bound.
-    private int escapedSet; // The set {Φ_E, Φ_W}, which a value that may refer to storage the body does not own carries where it is
-    // formed, with its mode.
-    private int readEscapedSet; // The set {Φ_E}: a value that reaches storage the body does not own for reads only, formed at a parameter
-    // whose Type reaches past it through shared layers only (Initial).
-    private int writableSet; // The set {Φ_W}, which a read through a shared Loan drops (MirBorrows.Reach).
-    private int unformedSet; // The set {Φ_N}: in what a call's W writes into a holder (MirBorrows.Calls' Deliver, MirBorrows.Reach's route 1).
-    private int builtSet; // The set {Φ_B}: what a store of a value that is no call's result puts in a write slot (MirBorrows.Holders' WriteStored).
 
     /// <summary>What a local's marker, element <see cref="Markers"/> plus the local, is: the role table of the per-local markers (R4-M70),
     /// by the local's role (<see cref="MarkerOf"/>).</summary>

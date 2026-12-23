@@ -21,6 +21,8 @@ internal sealed partial class MirBorrows
     private readonly List<(BindingSymbol? Drop, BoundType Part)> dropBodies = []; // The `drop` bodies of a destruction, null for an erased one.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), SlotRun> bodiesOf = []; // By numbered Type and the view's cases of what it reads.
     private Delivery[] deliveries = []; // By location.
+    private bool deep; // Whether a graph of the location that is checked is undecided past a walk's bound (R4-M153), read and reset by Check.
+    private bool limit; // Whether one is a form that is not classified (R4-M154), likewise.
     private (BindingSymbol? Definition, ulong Version) bodiesFor; // What dropBodies answers.
 
     // The graphs of a call: its callee's, then one for each `drop` of what a published operation destroys below a parameter (Below's layer) or at a
@@ -69,6 +71,35 @@ internal sealed partial class MirBorrows
         }
 
         this.deliveries[location] = new(graph, this.graphEnds.Count - 1 - graph, spots, result, end, this.placeSpots.Count);
+    }
+
+    // G136 (R4-M148): whether a Value call's declared signature numbers inputs other than its operands, a broken contract.
+    private bool Broken(in MirTerminator call)
+        => call is { Kind: MirTerminatorKind.Call, Callee.Kind: MirCalleeKind.Value } && this.body.Consts[call.Callee.Arg].Type.Components[0] is var inputs &&
+            (ReferenceEquals(inputs, BoundType.Unit) ? 0 : inputs.Components.Count) != call.Count;
+
+    // Whether what a Drop runs can use a Loan that its Place carries: a position of its `drop` bodies' values stands at one that the value carries. A
+    // Function value's environment is Owned, so its part has none.
+    private bool Observes(MirPlace place, int location)
+    {
+        var positions = types.Positions(cases.KnownTypeOf(place));
+        ref readonly var delivery = ref this.deliveries[location];
+        for (var graph = delivery.Graph; graph < delivery.Graph + delivery.Count; graph++)
+        {
+            var flow = this.Flow(graph);
+            for (var p = 0; p < flow.Nodes(0).Length; p++)
+            {
+                foreach (var q in flow.Nodes(0)[p] >= 0 ? flow.Stands(0, p) : default)
+                {
+                    if (positions[q].Held)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     // The graphs of a Drop: one for each `drop` of each part that its group destroys whole; without a group, of its whole Place.

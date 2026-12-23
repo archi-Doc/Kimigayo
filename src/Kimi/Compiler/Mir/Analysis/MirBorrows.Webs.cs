@@ -211,6 +211,20 @@ internal sealed partial class MirBorrows
         }
     }
 
+    // The web of a local after the location that is planned, which stores it whole.
+    private int WebAfter(int local)
+    {
+        for (var e = this.webEvent; this.webbed.BinarySearch(local) >= 0 && e < this.webEventCount && this.webEvents[e].Location == this.planLocation; e++)
+        {
+            if (this.webEvents[e].Stores && this.webEvents[e].Local == local)
+            {
+                return this.storeWeb[this.Web(e)];
+            }
+        }
+
+        return this.current[local];
+    }
+
     // A spot of a local's first web in the local's current one.
     private int InWeb(int spot)
     {
