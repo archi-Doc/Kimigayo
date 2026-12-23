@@ -449,8 +449,8 @@ internal sealed class MirContracts(TyCtxt types)
             {
                 foreach (var taken in places)
                 {
-                    changed |= given.Given && taken.Taken && own.Edge(given.Own, taken.Own) && !failed.Contains((given.Own, taken.Own)) &&
-                        row.Add(given.Node, taken.Node);
+                    var passes = given.Given && taken.Taken && !failed.Contains((given.Own, taken.Own));
+                    changed |= passes && own.Edge(given.Own, taken.Own) && row.Add(given.Node, taken.Node);
                 }
             }
 

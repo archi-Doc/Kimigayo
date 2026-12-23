@@ -610,8 +610,15 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         // Whether the body's own judgment refuses that `longer` outlives `shorter` (SPEC 15.6.5). A hidden part's Origin, or one that a signature chooses
         // per call, is an end of no relation there.
         private bool Fails(BoundOrigin longer, BoundOrigin shorter)
-            => this.site is { } at && this.IsEnd(longer) && this.IsEnd(shorter) && failed!.TryGetValue(
-                (types.OriginAtom(key.Body, longer, at), types.OriginAtom(key.Body, shorter, at)), out var views) && (views & this.view) != 0;
+        {
+            if (this.site is not { } at || !this.IsEnd(longer) || !this.IsEnd(shorter))
+            {
+                return false;
+            }
+
+            var relation = (types.OriginAtom(key.Body, longer, at), types.OriginAtom(key.Body, shorter, at));
+            return failed!.TryGetValue(relation, out var views) && (views & this.view) != 0;
+        }
 
         private bool IsEnd(BoundOrigin origin) => origin.OwnedType is null && this.Stays(origin, null);
 
