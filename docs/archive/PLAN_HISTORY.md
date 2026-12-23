@@ -1013,3 +1013,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G3009** (class 1, native, safe code only; Front): two elements in an array hole left the local's Type at a meet of Origins that were replaced, so a write through an element's exclusive layer reached no bound of the lent variable. Closed by 6173356572 (Q-1451, W-637; DECISIONS R7-M564).
 - **G3070** (class 2; Middle): two `var` regions that a circle ties in one Semantics case alone overflowed the compiler's stack. Closed by 97fe9109bc (Q-1451; DECISIONS R7-M608).
 - **G3045** (class 1, native in safe code; Front): what a nested body supplied at an enclosing region was no source of the region, so a Closure's inferred result was published too long. Closed by Q-1498 (DECISIONS R7-M605).
+- **G3078** (class 1, native in safe code; Middle): a `let` slot whose source differs between the Semantics cases hid an end that a nested Closure needed. Closed by Q-1500 (W-638; DECISIONS R7-M606).
+- **G2977** (class 2; Front): `.Ready == status` and `(if big => 100 else => 10) * scale` were refused, their mirrors accepted. Closed by Q-1475 (DECISIONS R7-M613).
+- **G1959** (class 3; Front): `x + id(2)` was refused where `id` is generic and `x` is not `i32`. Closed by Q-1475 (DECISIONS R7-M613).
+- **G3007** (class 3; Front): `same(make(1), parse("5"))` was refused, since the call that takes no Type alone was not asked after the one that does. Closed by Q-1475 (DECISIONS R7-M596, R7-M613).

@@ -32646,6 +32646,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       `InternalInvariant_Kd`); opening before binding with a per-region `let` fact (the same timing gap moved onto the region). The cause of all three: which held variables a standing `let` stores is known only after the Patterns are bound, so the step reads the standing positions (re-scope, one cause missed twice).
     - The `for` `_` slot's position dropped (changes generated code, above).
     - The deferred side list of per-binding Types: the positions carry `SelectedType` and `Dependency` instead; no second writer.
+  - **Amended by R7-M597 (PLAN G3008):** A `let` Pattern binding's or for slot's opened Type is fitted from its Subject's (`FormBindingTypes`: `CheckTypeUse`), as a local's is (`LocalBorrowType`). Well-formedness alone left no obligation between the Subject's Origin and the binding's region where the variable reaches nothing (no candidate), so the C1-F4 view had no row for the move. The rows moved no verdict in 778 programs.
 - **Amended by R7-M332:** R7-M305 (its "an Origin written before the declaration (a Pattern binding's, a `for` slot's: an earlier local's)" now names the construct's region that a standing `let` binding or immutable slot stores, FormBindingTypes' HeldOpening; a variable only `var` bindings store keeps the call's region).
 - **R7-M333 RS-F11's read takes Owned's anchor reading** (Front, 2026-12-13; PLAN G2080, G2097, class 1, leaks in safe code; Major, an
   acceptance mover; the owner's O-744 (A); `artifacts/units/g1997/`: design-b1.md, proto-g2080.md, f-ruling.md 16 and 23 to 26,
@@ -41048,3 +41049,60 @@ current plan's prefix (R7-M* during R7).
   - **Revision (7733ebf6e, review blocking 1-2):** the atom's image is set once per call before its result is substituted and replaces
     what the solve wrote (an expected result solved a written input's atom: rv-gen7-i and five more were accepted); the premises cover a
     slot stored in every case, in none, or per case, and a required signature takes them at its comparison level (rv-inst-v).
+- **R7-M606 A list's reader asks what its composer asked: whether that body reads the region as its value** (Middle, 2026-12-23; PLAN G3078 closes, class 1, native; Major, an acceptance mover; Q-1500) SPEC 15.6.5, 15.3.6, 8.15.2.
+  - **Cause:** `BoundEntries` and `ValueEntries` put a `let` region's value per case beside it only for a body that reads it so (`ValueRow`). `EntryIn` asked the region's own row, without the body, and
+    left the region out in a nested body too, where it is a fixed Origin with nothing beside it: a `var` of that body lost the bound, and a body nested once more proved `q outlives q`.
+  - **Rule:** `EntryIn` asks `ValueRow(entry.Origin, body)`; `PresentMeet` hands it the body, and each caller names the one that its list was composed for (a row's own list: its region's body).
+    `StandsUnread` reads a row's recorded bounds by the same question of the body (`RegionIn`): a fixed bound shares no reading cycle, so `su-one-i` is unproven, no longer the located limit.
+  - **Rejected:** a row in `UpperEntries` (it holds the bound; its readers dropped it); `RegionValueIn` inside `EntryIn` (it reads a meet's operands, so an entry that is a meet with one valued operand
+    would leave the list whole); a value beside the region in nested bodies too (15.6.5 makes it a fixed Origin there).
+  - **Moves** (8d70f3d4b4 against the head; labels: blind set zg, the review's by its author): of the family's 84 programs 21 INVALID accepted before are refused (19 different bodies; all print 91 on dev at O0 and O2),
+    of the review's 28 `meet-i` and `thr-i` too; 0 VALID lost, slotuse-i gained. False records leave slotf-i, slotfg-i, refslotf-i, refcall-i and refcalldir-i. The 390 programs of the crash repair do not move.
+- **R7-M613 Operands and result sources without a Type of their own take it from each other (PLAN G2977, G1959 and G3007 close)** (2026-12-23; Front, Binding; Q-1475; Major, an acceptance mover; the owner's O-1106 (6), O-1108 question 1 (A), O-1111 (A), O-1112 question 4 (A), O-1119 (A) and O-1130 (A)) SPEC 12.3.1, 13.3.1, 13.3.4, 13.4, 14.9.2 step 3, 4.3.1, 10.2.1.
+  - **Defect.** A comparison and an arithmetic or bit operator asked the left operand first and typed only the right one from it, so `.Ready == status` and `(if big => 100 else => 10) * scale` were refused and their mirrors accepted, and `x + id(2)` (`x: i64`) was refused in either order. Four paths decided it by the operand's form.
+  - **Rule.** An operand is asked as a source of a selection is: bound with no expected Type while its operation is its decider, it waits exactly where it has none (`Deferred`). One without a Type takes the other's terminal Type, on whichever side it stands; where neither has one, a built-in numeric expected Type reaches both (no comparison's), else the operation itself waits as a nested call does, else the
+    operands take the Type that they form together. The operands are still evaluated in their written order.
+  - **One Type of several waiting sources** (`OneSourceType`; operands, selections, `do`, `loop`, literal places): the literals' Type where every other source checks at it, else the one Type that a call has when it is resolved alone (`KindRecord.Alone`, from `SlotSolution.AloneType`) and at which every other source checks. Own Types that are reference layers over one read Type meet in it, as in step 2.
+  - **Evidence** (13.3.4): one counterpart of the left operand's conformances guides a right operand without a Type; where more fit, it counts with the Type it takes alone, as a left operand does.
+  - **Failure** (SPEC 23.1.2). A waiting operation is bound like any other, and its wait ends after its operands are bound, only where it got no Type (`EndAwait`): it then rests on the operand that failed. Ended before, an operation over a selection with one failed source kept `Invalid` beside its Type, a broken HIR contract.
+  - **Removes:** `BindIndependentOperand`, `nestedOperandProbe`, `BindBinaryFromRight`, the survey of literal-only operands, `CallRelation.Defaults` and `Provider`, `RemoveDefaulted`. `BindOperands` (`Binding.OperandTypes.cs`) is the one order of the built-in route; `FitsOperand` the one fit of an operand at a Type.
+  - **A choice that changes without an error (the owner's O-1130 (A), "O-1130 A": no exception for the mixed form):** beside `over(i64)` and `over(ref/i32)`, `over(1 + make(2))` chooses `over(i64)`, as `over(3)`, `over(1 + 2)` and `over(make(2))` do; before, it chose `over(ref/i32)`.
+  - **What turns ambiguous** (`AmbiguousBinding_Kd`; O-1106 (6), O-1108, O-1130 (A)): `over(1 + make(2))` and `over(first([5]) + 1)` where two overloads fit an integer without a Type: `over(i32)` beside `over(i64)`, beside `over<T>(x: T)`, or beside one with an optional parameter, `over(x: i64, y: i32 = 0)`, where `over(5)` is ambiguous today; `over(wrap(5) + 1)` with `Wrapping<i32>` beside `Wrapping<i64>`; and a call that only its result tells apart, `let k: i32 = res([5])`
+    with `res(xs: ref/Array<i64>) -> i32` and `res<T>(xs: ref/Array<T>) -> ref/T` (SPEC 10.3's own example of an Error). **Way out:** write the Type: `over(1 + make<i32>(2))`, `over(first<i32>([5]) + 1)`, `res<i32>([5])` or `res([5@i64])` (run: `artifacts/units/g2977/impl7/p/price2`).
+  - **Rejected:** the literals' Type alone for a waiting pair (it loses `wrap(5) + 1`, 61 of 401 programs); a flag "user provider" beside the Type (the Type taken alone says it); a second trial of the operands from the right (two bindings of one operand).
+  - **Rows:** `OperandTypeTest`; the native fixture `OperandTypedFromTheRight` (order at O0 and O2).
+  - **Moves** (dev 98591f073 against the merge; 1,140 programs, `artifacts/units/g2977/impl7/cells-m1-w637-*.tsv`): 295 refused before are accepted; 13 accepted before are refused, all `AmbiguousBinding_Kd` of the kind above (`a01-gen-i64`, `a09-sum`, `a18-nested-over`, `c02-count`, `c02-default`, `day2`, `o1` to `o4`, `o6`, `o7`, `x-over`); no internal error. Records differ on 129 programs that both refuse (Q13): most name the operand that does not fit in place of the operation.
+- **R7-M597, first part (rule R, commit 1; PLAN G3008; W-638).** How a body's values carry Origins has one switch over MIR's closed forms, `MirFlows.At`, over one
+  numbering of the places in a Type where an Origin stands, `Binding.Positions`.
+  - **Reads a Type by position, not by Origin:** `Pair<ref/i32 during a, ref/i32 during a>`'s two arguments are two places. A part's positions are mapped to the
+    whole's by walking the part as its declaration writes it beside the part in the instance (`MapWritten`), so two arguments of one Origin stay apart.
+  - **A part's map is asked with the part's own Type** in the reader's view and scope: in a pair layer's owner case the step selects the Place itself (the
+    identity), and an identity premise gives a Field a Type of its own, each position of which stands for the whole argument.
+  - **A pair layer's own position names its binder (`OriginPlace.Pair`),** and `MirCases.Has` says whether the view has it: a Struct's or Enum's pair slot keeps its layer
+    in every case (`Binding.CaseType`), so the owner case of `Slot<s/i32>` lists a place at which no Origin stands. The part of such an instance has the case's Type, so
+    the map reads the view's cases.
+  - **A written `static` is `PositionMap.Static`,** apart from no position (behind a raw layer). An Origin that a declaration writes and its own Type does not
+    have, and a Type kind without a row, throw: no position would lose a Loan.
+  - **A borrow's flow is between the borrowed Place's Type and the reference,** whose positions behind its own layer have the variance of its Semantics (invariant
+    under `uniq`). A pair binder's by-case Reborrow is the same two rows.
+  - **A Closure's positions are its captures as its Type states them:** a local's own regions at a caller, the definition's environment only as the receiver that a
+    call declares (`TyCtxt.DeclaredReceiver`).
+  - **The rule is checked in Debug builds only and throws:** no accepted program rests on the answer (a Loan is moved by position, not by row); a
+    release build does not refuse a program because the proof is short. `MirAnalysis` asks it, not `Judge`: a test that re-roots a body after Binding judges
+    a body whose rows are not its own.
+  - **Binding's door takes a part of its own (`OwnPart`), not MIR's projection kind:** Binding reads no MIR; `MirFlows.PartPositions` maps the step.
+  - **A callee's own Origin at a call** (`IsCalleeOrigin`) is one of its declaration, one that the calling body does not class, or the call receiver or result of a Closure
+    that neither is the calling body nor encloses it (`Binding.RunsIn`, which `PublishedBound` reads too): a Closure called where its value is held has the call's.
+  - **The name is `OriginPlace`:** `OriginPosition` is a record of `Binding.OriginDeclarations` already.
+  - **Places that agree are one position** (Open 11, c4d47f29ef with the message of 316a584a53). Two places with one Origin, or one abstract part, are one entry where all that the entry says agrees
+    (variance, `Pair`, `Static`, exclusive layers above); a part shared as a DAG was listed once per path, 2^n for `let x1 = (x0, x0)` n deep. `OriginPlace.Many` says that an exclusive position stands at more
+    than one place (`t.0 = t.1` of `uniq/(T, T)` moves a value from one place of the position to the other, so a reader of the second commit relates it with itself). `OriginPlace.Layers` keeps T of
+    `uniq/T` apart from T of `uniq/(uniq/T)`; it is no upper bound of the exclusive layers and no reader asks it (the second commit makes it one). Never "a part once per Type": one shared and one
+    exclusive place in one entry would lose a Loan.
+  - **Which positions of a flow's two ends stand at one place is a relation** (`MirFlows.Pairs`), formed by one walk over pairs of parts; the two ends have no lists of one length (a `let` local opens a
+    shared part once, a reassignable one at each place). The Debug check asks that every position of either end is in a pair.
+  - **An Origin that Binding left `Unbound` stands for no position:** the declaration that names it has its record.
+  - **A Closure's captured place reads what the definition states** (PLAN G2664): where a reassignable local's Type opens a Closure's Origin arguments, a captured place at an Origin that the definition's
+    signature names takes that argument's image and opens no region of its own (`LocalOpening`, `StatedImage`; SPEC 15.8.2, 15.3.6). No verdict moves; the second commit reads it.
+  - **Rejected:** matching a part's Origins against the whole's by identity (wrong where two arguments name one Origin); a rule in `MirValidator`
+    (`InternalInvariant_Kd`), which has no containment edges, no meet law and no oracle.
