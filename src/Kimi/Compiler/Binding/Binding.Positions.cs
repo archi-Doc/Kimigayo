@@ -104,6 +104,12 @@ public sealed partial class Binding
     private readonly List<int> ordinals = []; // i at i, which OwnPositions' map reads.
     private TypePositions?[] typePositions = []; // By BoundType.Id.
 
+    /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts; a list that is there already costs none.</summary>
+    internal long PositionWork { get; private set; }
+
+    /// <summary>Gets the pairs of parts that the walks of the pairings and of the maps have taken.</summary>
+    internal long PairingWork { get; private set; }
+
     /// <summary>The stored part of a declared Type that a <see cref="PositionMap"/> is of.</summary>
     internal enum OwnPart : byte
     {
@@ -318,6 +324,7 @@ public sealed partial class Binding
             return true;
         }
 
+        this.PairingWork++;
         for (var i = 0; i < giver.Own; i++)
         {
             pairs.Add(new(this.Stand(from + giver.Place(i)), this.Stand(to + taker.Place(i))));
@@ -364,6 +371,7 @@ public sealed partial class Binding
         if (row.Version != this.storageVersion)
         {
             row.Clear();
+            this.PositionWork++;
             this.WalkPositions(type, row);
             row.Version = this.storageVersion;
         }
@@ -447,6 +455,7 @@ public sealed partial class Binding
             return;
         }
 
+        this.PairingWork++;
         var argument = ArgumentOf(whole.Self, written);
         if (argument < 0 && TryPairLayer(written, out var pair, out var target) && ArgumentOf(whole.Self, pair) is >= 0 and var layered)
         {
