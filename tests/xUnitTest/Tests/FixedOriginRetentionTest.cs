@@ -130,8 +130,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.6.4's retention per argument (A5 P4, with P1's holders): `r` carries every Loan of the pair, so writing `z` or `w`
-    // conflicts.
+    // SPEC 15.6 ("A part of a value carries by the part's own Type, and an argument by its own"), 15.6.4: `r`, a result at x, has z's Loan and not w's,
+    // which is in the pair's y.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -142,7 +142,7 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
             "    let r = first((z@follow@ref, w@follow@ref))\n    " + (conflict ? "z" : "w") + "@follow = 42\n    return r@follow\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, new((conflict ? "z" : "w") + "@follow = 42")));
+        MirTargetSide.Check(c, conflict ? [(DiagnosticCode.ComparisonLoanConflict_Kd, new("z@follow = 42"))] : []);
     }
 
     [Theory]

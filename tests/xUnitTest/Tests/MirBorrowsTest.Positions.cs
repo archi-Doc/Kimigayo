@@ -227,6 +227,48 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6: "A part of a value carries by the part's own Type, and an argument by its own" (PLAN G3195): a holder whose parts are all shared
+    // references keeps y's Loan at the part that has it, in what a call reads of it, through one more `let`, a loop's next turn, a constructor, a
+    // reference, a generic call and a payload. Each with the twin that uses y's part, or whose callee declares `a outlives b`; then a
+    // `drop`, and three ways by which y's Loan comes out at the other part: a call that makes the two Origins equal, a loop, a relation of the result.
+    [Theory]
+    [InlineData("var d = q@ref\n    put(d@uniq, (y@ref, q@ref), q@ref)", "d@follow", false)]
+    [InlineData("var d = q@ref\n    tie(d@uniq, (y@ref, q@ref), q@ref)", "d@follow", true)]
+    [InlineData("var d = q@ref\n    let t = (y@ref, q@ref)\n    let u = t\n    put(d@uniq, u, q@ref)", "d@follow", false)]
+    [InlineData("var d = q@ref\n    let t = (y@ref, q@ref)\n    let u = t\n    tie(d@uniq, u, q@ref)", "d@follow", true)]
+    [InlineData("var d = q@ref\n    var t = (q@ref, q@ref)\n    for i in 0..2\n        put(d@uniq, t, q@ref)\n        t = (y@ref, q@ref)", "d@follow", false)]
+    [InlineData("var d = q@ref\n    var t = (q@ref, q@ref)\n    for i in 0..2\n        tie(d@uniq, t, q@ref)\n        t = (y@ref, q@ref)", "d@follow", true)]
+    [InlineData("let t = (y@ref, q@ref)\n    let u = t\n    let v = (u, 1)\n    let e = v.0.1", "e@follow", false)]
+    [InlineData("let t = (y@ref, q@ref)\n    let u = t\n    let v = (u, 1)\n    let e = v.0.0", "e@follow", true)]
+    [InlineData("let t = Pair.init(y@ref, q@ref)\n    let e = t.q", "e@follow", false)]
+    [InlineData("let t = Pair.init(y@ref, q@ref)\n    let e = t.p", "e@follow", true)]
+    [InlineData("let t = (y@ref, q@ref)\n    let p = t@ref\n    let e = p@follow.1", "e@follow", false)]
+    [InlineData("let t = (y@ref, q@ref)\n    let p = t@ref\n    let e = p@follow.0", "e@follow", true)]
+    [InlineData("var t = (q@ref, q@ref)\n    if flag\n        t = (y@ref, q@ref)\n    let e = t.1", "e@follow", false)]
+    [InlineData("var t = (q@ref, q@ref)\n    if flag\n        t = (y@ref, q@ref)\n    let e = t.0", "e@follow", true)]
+    [InlineData("var t = (y@ref, q@ref)\n    t = (t.1, t.0)\n    let e = t.0", "e@follow", false)]
+    [InlineData("var t = (y@ref, q@ref)\n    t = (t.1, t.0)\n    let e = t.1", "e@follow", true)]
+    [InlineData("let t = same((y@ref, q@ref))\n    let e = t.1", "e@follow", false)]
+    [InlineData("let t = same((y@ref, q@ref))\n    let e = t.0", "e@follow", true)]
+    [InlineData("var e = q@ref\n    match pick(y@ref, q@ref)\n        .Ok(let w) => ()\n        .Err(let w) => e = w", "e@follow", false)]
+    [InlineData("var e = q@ref\n    match pick(y@ref, q@ref)\n        .Ok(let w) => e = w\n        .Err(let w) => ()", "e@follow", true)]
+    [InlineData("let t = (q@ref, Guard.init(y@ref))", "q", true)]
+    [InlineData("var t = (q@ref, y@ref)\n    Kimi.Intrinsics.swap(t.0@uniq, t.1@uniq)\n    let e = t.0", "e@follow", true)]
+    [InlineData("var t = (q@ref, y@ref)\n    for i in 0..1\n        t = (t.1, t.0)\n    let e = t.0", "e@follow", true)]
+    [InlineData("let t = both(y@ref, q@ref)\n    let e = t.1", "e@follow", true)]
+    public void APartCarriesByItsOwnType(string body, string read, bool conflicts)
+        => Assert.Equal(
+            conflicts ? "ComparisonLoanConflict_Kd y = 5" : string.Empty,
+            Records(
+                "struct Pair {a, b}\n    public let p: ref/i32 during a\n    public let q: ref/i32 during b\n" +
+                "    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n" +
+                "struct Guard {s}\n    let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n    drop\n        Console.writeLine(\"\\(self.r@follow)\")\n" +
+                "func put(h: uniq/(ref/i32 during b), x: (ref/i32 during a, ref/i32 during b), z: ref/i32 during b) => h@follow = z\n" +
+                "func tie(h: uniq/(ref/i32 during b), x: (ref/i32 during a, ref/i32 during b), z: ref/i32 during b)\n    origin a outlives b\n    h@follow = z\n" +
+                "func pick(x: ref/i32 during s, y: ref/i32 during t) -> Result<ref/i32 during s, ref/i32 during t> => .Err(y)\nfunc same<T>(x: T) -> T => x@move\n" +
+                "func both(x: ref/i32 during a, y: ref/i32 during b) -> (ref/i32 during a, ref/i32 during b)\n    origin a outlives b\n    return (x, x)\n" +
+                "func f(flag: bool) -> i32\n    let q: i32 = 3\n    var y: i32 = 7\n    " + body + "\n    y = 5\n    return " + read + "\npublic func main() => ()\n"));
+
     // The storage behind a call's result ends with the last holder that leads to it, not with the temporary of a later call: k's Loan is in it while
     // the holder that has it is used later, the first one or the one that it moved to. A local's own storage ends with the local, not with the last
     // pointer that leads to it (SPEC 15.6).
@@ -268,7 +310,8 @@ public sealed partial class MirBorrowsTest
     // A value takes the Loans of the position that it is read at, a Borrow its own; a whole store and a Move begin the local anew. Behind a borrow
     // stands what the storage that it leads to has, whichever holder has moved.
     [InlineData("", "let r = a@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: a; r.1: one")]
-    [InlineData("", "let t = (a, k@ref)\n    use(t) //!", "a.0: one; b.0: one; t.0: k one; t.1: k one")]
+    [InlineData("", "let t = (a, k@ref)\n    use(t) //!", "a.0: one; b.0: one; t.0: one; t.1: k")]
+    [InlineData("", "let t = (a, k@ref)\n    let u = t\n    use(a) //!", "a.0: one; b.0: one; t.0: k one; t.1: k one; u.0: k one; u.1: k one")]
     [InlineData("", "a = k@ref\n    use(a) //!", "a.0: k; b.0: one")]
     [InlineData("", "let r = a@move\n    a = k@ref\n    use(r) //!", "a.0: k; b.0: one; r.0: one")]
     [InlineData("", "var p = a@uniq\n    let q = p@move\n    use(q) //!", "a.0: one; b.0: one; p.1: one; q.0: a; q.1: one")]
@@ -279,7 +322,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "let p = a@uniq\n    p@follow = k@ref\n    use(a) //!", "a.0: k one; b.0: one; p.0: a; p.1: k one")]
     [InlineData("", "let p = if flag => a@uniq else => b@uniq\n    p@follow = k@ref\n    use(a) //!", "a.0: k one; b.0: k one; p.0: a b; p.1: k one")]
     [InlineData("", "a = k@ref\n    let p = if flag => a@uniq else => b@uniq\n    use(p@follow) //!", "a.0: k; b.0: one; p.0: a b; p.1: k one")]
-    // Of a holder that is lent exclusively, each position has its own; of one that is only copied, all have one.
+    // Of a holder that is lent exclusively or that a call takes, each position has its own; of one that is only copied, all have one.
     [InlineData("", "var t = (a, b)\n    let p = t.0@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: one; b.0: one; t.0: k one; t.1: one; p.0: t*; p.1: k one")]
     [InlineData("", "var t = (a@uniq, 0)\n    t.0 = b@uniq\n    use(t.1) //!", "a.0: one; b.0: one; t.0: a b; t.1: one")]
 
@@ -325,8 +368,8 @@ public sealed partial class MirBorrowsTest
     // A reference taken out of raw memory has no place where a Loan stands: a call ties nothing with it.
     [InlineData("", "var c = one@ref\n    var d = one@ref\n    Kimi.Intrinsics.swap(c@uniq, d@uniq)\n    var q = b@uniq\n    let p = q@raw\n    unsafe => Kimi.Intrinsics.swap(a@uniq, (*p)@move)\n    use(a) //!", "a.0: one; b.0: one; c.0: one; d.0: one; q.0: b; q.1: one")]
 
-    // A Tuple that is lent in part has two slots; a copy of it that nothing borrows has one, with the Loans of both.
-    [InlineData("", "var t = (a, b)\n    do\n        let p = t.1@uniq\n        p@follow = k@ref\n    let u = t\n    use(u) //!", "a.0: one; b.0: one; t.0: one; t.1: k one; p.1: k one; u.0: k one; u.1: k one")]
+    // A Tuple that is lent in part has two slots, and so has a copy of it that a call takes.
+    [InlineData("", "var t = (a, b)\n    do\n        let p = t.1@uniq\n        p@follow = k@ref\n    let u = t\n    use(u) //!", "a.0: one; b.0: one; t.0: one; t.1: k one; p.1: k one; u.0: one; u.1: k one")]
     public void ALocationCarriesTheLoansOfEachPosition(string parameters, string body, string expected)
     {
         var found = LentBefore($"func f(flag: bool{(parameters.Length > 0 ? ", " + parameters : string.Empty)})\n    let one: i32 = 1\n    var k: i32 = 2\n    var a = one@ref\n    var b = one@ref\n    {body}\n    use(b)\n");
