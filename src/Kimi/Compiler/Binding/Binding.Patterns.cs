@@ -681,9 +681,11 @@ public sealed partial class Binding
     // variable of it (a call's region, a stand-in) that a standing `let` binding or immutable for slot stores, by its selected part or its
     // dependency, is one region of `construct` at every position, valued at it (ValuedRegion: PublishRegionValue and Reaches fix it, with no
     // candidate where it reaches nothing, and no later bound gives one), at its first row in `held`, slot -2 on (slot -1 is an in-place
-    // Borrow's). Any other Origin stays, a variable only reassignable locals store included (14.8.2, 14.6.1; R7-M305: their bounds are the
-    // body's to complete), and a for slot `_`, which binds nothing (SPEC 15.1.6's `_` row, 14.6.1), stores nothing. Where a `let` binding stands, `held` is stated well
-    // formed as a local's Type (FormInferredType, R7-M310). The positions keep the Types their layer step selected, before the opening.
+    // Borrow's). The fit of `held` to its opened Type records each region's bound from the value (CheckTypeUse), as LocalBorrowType's does for
+    // a local (PLAN G3008). Any other Origin stays, a variable only reassignable locals store included (14.8.2, 14.6.1; R7-M305: their bounds
+    // are the body's to complete), and a for slot `_`, which binds nothing (SPEC 15.1.6's `_` row, 14.6.1), stores nothing. Where a `let`
+    // binding stands, `held` is stated well formed as a local's Type (FormInferredType, R7-M310). The positions keep the Types their layer
+    // step selected, before the opening.
     // Linear in distinct parts; never a region per position (identical parts merge, R8-M56) or per binding (two bindings of one variable
     // would differ, 14.8.3).
     private void FormBindingTypes(BoundMatch plan, Koto construct, Koto subject, BoundType? held)
@@ -717,7 +719,8 @@ public sealed partial class Binding
         {
             if (declares)
             {
-                this.FormInferredType(opening.Part(held!, OriginVariance.Covariant), construct, subject);
+                var opened = this.FormInferredType(opening.Part(held!, OriginVariance.Covariant), construct, subject);
+                _ = !opening.Opened || this.CheckTypeUse(held!, opened, subject, OriginVariance.Covariant, out _);
             }
 
             for (var i = 0; i < plan.PositionStorage.Count; i++)
@@ -977,7 +980,9 @@ public sealed partial class Binding
         private uint query;
         private int slot = -2;
 
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row)
+        internal readonly bool Opened => this.regions is not null; // Whether a region stands for a variable.
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             if (this.variables is null)
             {
@@ -1004,7 +1009,7 @@ public sealed partial class Binding
             return region;
         }
 
-        public BoundType Part(BoundType current, OriginVariance variance)
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
         {
             if (this.variables is null || KeepsOrigins(current))
             {

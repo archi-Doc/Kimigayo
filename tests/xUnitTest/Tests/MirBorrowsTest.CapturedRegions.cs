@@ -146,6 +146,20 @@ public sealed partial class MirBorrowsTest
 
     private const string WriteP = "ComparisonLoanConflict_Kd: p@follow = 5";
 
+    // A returned Closure c that keeps a Borrow of a's element, and r, what it gives back (AReturnedClosureGivesBackWhatItKeepsWithItsLoans).
+    private const string KeptArray = "func use() -> i32\n    let z: i32 = 5\n    var a: Array<i32> = [7, 8]\n    let s0 = z@ref\n";
+
+    private const string MakerOfKept = "    let mk = func (p: ref/i32)\n        let last: Option<ref/i32 during p> = .Some(p)\n        return func [last] () -> Option<ref/i32 during p> => last\n" +
+        "    var c = mk(a[0]@ref)\n    let r = c()\n";
+
+    private const string MakerOfWritten = "    let mk = func [s0] ()\n        var t = mc()\n        var last: Option<ref/i32 during (t.s and s0)> = .None\n" +
+        "        return func [var last] (w: ref/i32 during (t.s and s0)) -> Option<ref/i32 during (t.s and s0)>\n            let old = last\n            last = .Some(w)\n            return old\n" +
+        "    var c = mk()\n    let u = c@uniq\n    _ = u(a[0]@ref)\n    let r = c(z@ref)\n";
+
+    private const string WriteA = "    a = [1, 2, 3, 4]\n";
+
+    private const string ReadKept = "    return match r\n        .Some(let o) => o@follow\n        .None => 0\n";
+
     // SPEC 15.8.2's table, an exclusive capture: "Reborrow of a captured exclusive reference ... in a Shared or Exclusive call, depends on
     // the call receiver", so while a result is live a second Exclusive call (7.7.3, 15.6.2), or a Move of the Closure, conflicts: an arrow
     // and a block body, only the first result used, a local's borrow, an elided Origin, a second capture, a Closure held in a Field, one
@@ -1232,6 +1246,16 @@ public sealed partial class MirBorrowsTest
     [InlineData("twp-i", OneView + "func use(p: uniq/i32) -> i32\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n    let q = p@follow@ref\n    let mk = func [x, q] ()\n" + NoCandidate + "        let k2: ref/i32 during y.s = q\n        return func [k2] () -> i32 => k2@follow\n    let g = mk()\n    p@follow = 5\n    let r1 = g()\n    return r1\n", WriteP)]
     [InlineData("twp-v", OneView + "func use(p: uniq/i32) -> i32\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n    let q = p@follow@ref\n    let mk = func [x, q] ()\n" + NoCandidate + "        let k2: ref/i32 during y.s = q\n        return func [k2] () -> i32 => k2@follow\n    let g = mk()\n    let r1 = g()\n    p@follow = 5\n    return r1\n", "")]
     public void AReturnedClosureKeepsTheSourcesOfItsMakersValuelessRegion(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.8.2, 15.3.6 (PLAN G2664): what a returned Closure keeps in a captured binding, it gives back at a later call with the Loans it had:
+    // a Borrow that its maker put there (made), and one that a call through a `let` local's exclusive borrow of it wrote (written).
+    [Theory]
+    [InlineData("made-i", KeptArray + MakerOfKept + WriteA + ReadKept, "ComparisonLoanConflict_Kd: a = [1, 2, 3, 4]")]
+    [InlineData("made-v", KeptArray + MakerOfKept + ReadKept, "")]
+    [InlineData("written-i", HeldC + KeptArray + MakerOfWritten + WriteA + ReadKept, "ComparisonLoanConflict_Kd: a = [1, 2, 3, 4]")]
+    [InlineData("written-v", HeldC + KeptArray + MakerOfWritten + ReadKept, "")]
+    public void AReturnedClosureGivesBackWhatItKeepsWithItsLoans(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (PLAN G1961, G1962): z.s reads its lower
