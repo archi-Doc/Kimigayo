@@ -6583,7 +6583,8 @@ public sealed partial class Binding
     //   candidate has this answer too.
     // - **A region with a value by Semantics case** (Complete, that region): every end is one such region, of a `let` local or an earlier call and
     //   known in each case (KnownByCase), or is read as the same Origin in each (SameByCase): "a bound that is another variable stays that
-    //   variable, whose own candidate is read in turn", so the call publishes what that region is in each case.
+    //   variable, whose own candidate is read in turn", so the call publishes what that region is in each case. An earlier call's region bounded in
+    //   some cases alone is one too: that call published no value for it, and a `let` region that it gives in each case is read as it.
     // - **None yet** (not Complete): any other end: a `var`'s region, whose bounds its body still gives; a bound of the call's own regions in
     //   some Semantics cases alone; a finite Origin of the body, whose Loan the region keeps, an exclusive anchor among them; a `let` region
     //   with another value; a region its call has not fixed; ends of two of the kinds above, as the value would drop an anchor's Loan or say of
@@ -6608,13 +6609,9 @@ public sealed partial class Binding
                 {
                     work.AddRange(work[at].Operands);
                 }
-                else if (!this.KnownByCase(work[at], region.Body) || (cased is not null && !this.SameByCase(cased, work[at], BodyOwner(region.Binder!))))
+                else if (!TakeCased(work[at]))
                 {
                     return default;
-                }
-                else
-                {
-                    cased ??= work[at];
                 }
             }
             else if (FixedIn(origin, region.Body))
@@ -6639,20 +6636,37 @@ public sealed partial class Binding
             }
             else if (this.meetVisited.Add(origin))
             {
-                foreach (var bound in this.Region(origin)!.Parents)
+                var bounds = this.Region(origin)!.Parents;
+                if (bounds.Exists(static x => !x.Condition.IsNone || !x.Absent.IsNone))
                 {
-                    if (!bound.Condition.IsNone || !bound.Absent.IsNone)
+                    if (ReferenceEquals(origin.Binder, region.Binder) || !TakeCased(origin))
                     {
                         return default;
                     }
-
-                    work.Add(bound.Origin);
+                }
+                else
+                {
+                    foreach (var bound in bounds)
+                    {
+                        work.Add(bound.Origin);
+                    }
                 }
             }
         }
 
         return cased is not null ? (meet is null && stands is null, cased, true)
             : stands is not null ? (meet is null, stands, false) : (meet is not null, meet, true);
+
+        bool TakeCased(BoundOrigin end)
+        {
+            if (!this.KnownByCase(end, region.Body) || (cased is not null && !this.SameByCase(cased, end, BodyOwner(region.Binder!))))
+            {
+                return false;
+            }
+
+            cased ??= end;
+            return true;
+        }
     }
 
     // SPEC 15.3.6 ("whose own candidate is read in turn"), 8.15.2: whether `origin`, a region of `body` without one value in every Semantics case, is
