@@ -58,6 +58,9 @@ public sealed partial class Binding
     private readonly List<(BoundType Type, BoundType? Inputs)> publishedTypes = new();
     private readonly HashSet<(BoundType Type, BoundType? Inputs, bool Result)> publishedParts = [];
 
+    // The parts of the Type being read whose formation may use a conformance (EvidencedParts).
+    private readonly List<BoundType> evidencedParts = new();
+
     // The bindings that the Types of the path being published name, each once under the inputs that a request there assumes (WithInputs), so a circle
     // through a subject or a nested result ends (PublishConformanceConditions).
     private readonly List<(AssociatedBinding Binding, BoundType? Inputs)> namedBindings = new();
@@ -364,9 +367,12 @@ public sealed partial class Binding
         // The relations that `type` needs, a Type for which `path` publishes, which stands in the nested signatures whose inputs `around` holds.
         void PublishWellFormed(BoundConformancePath path, BoundType type, BoundType? around = null)
         {
-            foreach (var (part, inputs) in type.StoresOrigin ? this.PublishedTypes(type, around) : [])
+            if (type.StoresOrigin)
             {
-                PublishType(path, part, inputs);
+                foreach (var (part, inputs) in this.PublishedTypes(type, around))
+                {
+                    PublishType(path, part, inputs);
+                }
             }
         }
 
@@ -647,15 +653,20 @@ public sealed partial class Binding
     // one of a nested result (PublishedTypes) that the inputs of the signatures around it give, or that names a per-call Origin of theirs.
     private List<OriginRelation> PartRows(Koto owner, in EvidenceUse at, BoundType part, BoundConstraint? proven, List<(Koto At, OriginRelation Row)> placed)
     {
-        var (use, requirement, comparison, rows, given) = (at.Use, at.Requirement, at.Comparison, new List<OriginRelation>(), new List<OriginRelation>());
-        foreach (var input in requirement is null && comparison.Expected is { } around ? this.EvidencedParts(around.Components[0], use) : [])
+        var (use, requirement, comparison, rows) = (at.Use, at.Requirement, at.Comparison, new List<OriginRelation>());
+        List<OriginRelation>? given = null;
+        if (requirement is null && comparison.Expected is { } around)
         {
-            Join(given, this.FormationEvidence(input, at with { Given = true }));
+            given = [];
+            foreach (var input in this.EvidencedParts(around.Components[0], use))
+            {
+                Join(given, this.FormationEvidence(input, at with { Given = true }));
+            }
         }
 
         foreach (var row in proven is null ? this.FormationEvidence(part, at) : this.EvidenceOf([proven], at))
         {
-            if (!this.Implied(given, row, use))
+            if (given is null || !this.Implied(given, row, use))
             {
                 Place(row with { Longer = this.OriginAtUse(row.Longer, use, row.Condition), Shorter = this.OriginAtUse(row.Shorter, use, row.Condition) });
             }
@@ -789,8 +800,18 @@ public sealed partial class Binding
             return;
         }
 
-        List<(BoundType Type, BoundType? Inputs)> published = path is null ? [(type, null)] : this.PublishedTypes(type, null);
-        foreach (var (whole, inputs) in published)
+        if (path is null)
+        {
+            Add(type, null);
+            return;
+        }
+
+        foreach (var (whole, inputs) in this.PublishedTypes(type, null))
+        {
+            Add(whole, inputs);
+        }
+
+        void Add(BoundType whole, BoundType? inputs)
         {
             foreach (var part in this.EvidencedParts(whole, use))
             {
@@ -802,16 +823,16 @@ public sealed partial class Binding
     // The parts of `type` at `use` whose formation may use a conformance.
     private List<BoundType> EvidencedParts(BoundType type, Koto use)
     {
-        List<BoundType> parts = [];
+        this.evidencedParts.Clear();
         foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
         {
             if (part.StoresOrigin && part.Symbol?.Declaration is DeclarationContainerKoto && this.SlotsBound(part))
             {
-                parts.Add(part);
+                this.evidencedParts.Add(part);
             }
         }
 
-        return parts;
+        return this.evidencedParts;
     }
 
     // The atoms that a use of `member` proves: a function's clauses under `substitution`, and the conditions of the block that holds it at its
