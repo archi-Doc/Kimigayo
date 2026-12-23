@@ -1014,6 +1014,9 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G3070** (class 2; Middle): two `var` regions that a circle ties in one Semantics case alone overflowed the compiler's stack. Closed by 97fe9109bc (Q-1451; DECISIONS R7-M608).
 - **G3045** (class 1, native in safe code; Front): what a nested body supplied at an enclosing region was no source of the region, so a Closure's inferred result was published too long. Closed by Q-1498 (DECISIONS R7-M605).
 - **G3078** (class 1, native in safe code; Middle): a `let` slot whose source differs between the Semantics cases hid an end that a nested Closure needed. Closed by Q-1500 (W-638; DECISIONS R7-M606).
+- **G2977** (class 2; Front): `.Ready == status` and `(if big => 100 else => 10) * scale` were refused, their mirrors accepted. Closed by Q-1475 (DECISIONS R7-M613).
+- **G1959** (class 3; Front): `x + id(2)` was refused where `id` is generic and `x` is not `i32`. Closed by Q-1475 (DECISIONS R7-M613).
+- **G3007** (class 3; Front): `same(make(1), parse("5"))` was refused, since the call that takes no Type alone was not asked after the one that does. Closed by Q-1475 (DECISIONS R7-M596, R7-M613).
 - **G3093** (class 1, native in safe code; Front): what a callable may store by its contract was not supplied where the argument's own Type proved the relation, or where the callable was handed on or converted. Closed by Q-1502 (W-638; DECISIONS R7-M610); its price is PLAN G3106.
 - **G3087** (class 1, native in safe code; Front): the partition of a region's bounds per Semantics case counted a bound that had left in that case. Closed by Q-1501 (W-638; DECISIONS R7-M609); its price is PLAN G3108 and G3137.
 - **G3122** (class 1, native in safe code; Front): an equality that fails only at a region of the body, or that is proven where its place exists, marked the call's variable, and the call's own relations were dropped. Closed by Q-1508 (W-638; DECISIONS R7-M616).
