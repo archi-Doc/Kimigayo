@@ -29,15 +29,14 @@ internal sealed partial class MirBorrows
         var statement = index < this.body.Blocks[block].Count ? this.body.Statements[location] : default;
         var visitor = new Accessing(this, at, this.Reborrowing(statement));
         MirUses.ForEach(cases, at, ref visitor);
-        var accessed = this.accessCount;
-        var scope = this.Source(location).Scope; // The location's own accesses; its effect access follows them.
+        var accessed = this.accessCount; // The location's own accesses; its effect access follows them.
         this.Effecting(block, index);
         this.Reserving(state, at);
         var ended = statement is { Kind: MirStatementKind.EndBorrow, Place.Root: var guard } && this.MarkerOf(guard) == Marker.Guard;
         if (this.accessCount + this.reserving.Count > 0 || ended)
         {
-            var into = terminates ? this.body.Blocks[block].Terminator is { Kind: MirTerminatorKind.Call, Target: >= 0, Place: var result } ? result : default(MirPlace?)
-                : statement.Kind == MirStatementKind.Assign ? statement.Place : null;
+            var into = !terminates && statement.Kind == MirStatementKind.Assign ? statement.Place : default(MirPlace?);
+            into = terminates && this.body.Blocks[block].Terminator is { Kind: MirTerminatorKind.Call, Target: >= 0, Place: var result } ? result : into;
             this.Gather(state, at, into is { Projection: 0, Root: >= 0 and var whole } ? whole : -1);
         }
 
@@ -51,7 +50,7 @@ internal sealed partial class MirBorrows
             }
 
             var count = this.placeSteps.Walk(access.Place, access.Reborrow, ref this.accessSteps);
-            if (this.Conflict(this.Key(access.Place.Root), this.accessSteps.AsSpan(0, count), access.Kind, access.Taking, scope, -1, this.Carrier(state, access, count)) is var c and not None)
+            if (this.Conflict(this.Key(access.Place.Root), this.accessSteps.AsSpan(0, count), access.Kind, access.Taking, -1, this.Carrier(state, access, count)) is var c and not None)
             {
                 this.Report(this.Code(this.candidates[c], access.Kind, DiagnosticCode.ComparisonLoanConflict_Kd), c, access.Taking, at, -1, null);
             }
