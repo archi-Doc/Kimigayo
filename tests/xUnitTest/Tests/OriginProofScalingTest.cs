@@ -594,6 +594,30 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G3087 (SPEC 15.3.6, 8.15.2): a ring of n regions under x.s that closes through the `let` slot m, which is x.s alone where every binder is owner, so it is
+    // one variable in that case and its closing bound leaves with any borrow. Valid. The walks, steps and insertions grow linearly with the ring (one binder), and
+    // at most 2.5 times with each binder, as a request reads the cases above its own (asserted; the time is printed).
+    [Fact]
+    public void ARingWhoseClosingBoundLeavesIsReadOncePerCase()
+    {
+        var rings = new[] { 64, 128, 256 }.Select(static n => Row(n, 1)).ToArray();
+        var binders = new[] { 1, 2, 3, 4, 5 }.Select(static l => Row(16, l)).ToArray();
+        output.WriteLine($"leaving ring, one binder: {string.Join(' ', rings)}; n 16, 1 to 5 binders: {string.Join(' ', binders)}");
+        foreach (var read in new Func<(int N, int Binders, long Walks, long Steps, long Insertions, long Ms), long>[] { static x => x.Walks, static x => x.Steps, static x => x.Insertions })
+        {
+            Assert.True(MirBorrowsTest.Grows([.. rings.Select(read)], 2.5), string.Join(' ', rings));
+            Assert.All(binders.Zip(binders.Skip(1)), x => Assert.True(read(x.Second) <= (2.5 * read(x.First)) + 64, string.Join(' ', binders)));
+        }
+
+        static (int N, int Binders, long Walks, long Steps, long Insertions, long Ms) Row(int n, int binders)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = Carried(LeavingRing(n, binders));
+            var metrics = CarriedMetrics(c);
+            return (n, binders, c.Binding.TermWalkWork, metrics.CandidateSteps, metrics.Insertions, watch.ElapsedMilliseconds);
+        }
+    }
+
     // SPEC 15.3.6, 8.15.2 (the owner's O-730 (A)): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y.s over w0 in every case,
     // w{i} under w{i-1}, x.s over w{n-1} where t is ref, y.s over x.s where s is ref), read by need(yk@move) in each borrow pattern. The walk
     // closes the set's relations once per case (ChainsOf), so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and
@@ -2744,6 +2768,24 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<{(partial ? 't' : 's')}/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r{reader}@move] (z: ref/i32 during x) -> ref/i32 during r{reader} => z\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // ARingWhoseClosingBoundLeavesIsReadOncePerCase's program: x.s over r1, r{i} over r{i+1}, r{n-1} over m.s, m the slot of (x0, v0 .. v{binders-1}).
+    private static string LeavingRing(int n, int binders)
+    {
+        var source = new StringBuilder("struct S {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n");
+        string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, binders).Select(text));
+        source.Append(CultureInfo.InvariantCulture, $"func f<{string.Join(", ", Enumerable.Range(0, binders).Select(static i => $"s{i}/T{i}"))}>(p: ref/i32 during q, n: Option<s0/i32 during nn>) -> Option<s0/i32 during q>\n");
+        source.Append(CultureInfo.InvariantCulture, $"{Each(static i => $"    s{i} is owner or ref\n")}    origin nn outlives q\n    var x0: Option<S{{x}}> = .Some(S.init(.Some(p)))\n    var r1: ref/i32 = p\n");
+        for (var i = 2; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var r{i}: ref/i32 = p\n    r{i} = r{i - 1}\n");
+        }
+
+        source.Append(CultureInfo.InvariantCulture, $"{Each(static i => $"    let v{i}: Option<s{i}/i32 during nn> = .None\n")}    let t0: (Option<S{{m}}>{Each(static i => $", Option<s{i}/i32 during m.s>")}) = (x0{Each(static i => $", v{i}@move")})\n");
+        source.Append(CultureInfo.InvariantCulture, $"    let e1: Option<ref/(ref/i32 during r{n - 1}) during m.s> = .None\n    let e2: Option<ref/(ref/i32 during x.s) during r1> = .None\n");
+        source.Append(CultureInfo.InvariantCulture, $"    let y: Option<s0/i32 during r{n - 1}> = n@move\n    let g = func [x0, r{n - 1}] (k: Option<s0/i32 during r{n - 1}>) -> Option<s0/i32 during x.s> => k@move\n    return g(y@move)\npublic func main() => ()\n");
+        return source.ToString();
     }
 
     // AReadingCycleSetsChainsAreClosedOncePerCase's program at n: rc2-own-v with w as the chain w0 .. w{n-1}.

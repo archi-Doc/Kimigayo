@@ -1124,7 +1124,7 @@ public sealed partial class Binding
     {
         for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
         {
-            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, BorrowPattern.None));
+            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, entry.Absent));
         }
     }
 
@@ -1245,10 +1245,10 @@ public sealed partial class Binding
                 var (node, up) = (StoredNode(work[i]), ways[i] == Up);
                 for (var b = 0; b < (up ? row.Parents.Count : row.BelowCount); b++)
                 {
-                    var (other, condition) = up ? (row.Parents[b].Origin, row.Parents[b].Condition) : (row.Below(b).Origin, row.Below(b).Condition);
-                    var origin = this.ResolveReceiver(this.CompletedOrigin(other));
+                    var other = up ? row.Parents[b].Entry : row.Below(b);
+                    var origin = this.ResolveReceiver(this.CompletedOrigin(other.Origin));
                     var end = StoredNode(origin);
-                    AddPremiseEdge(environment.Closure, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(condition, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(other.Condition, other.Absent));
                     Enter(origin, ways[i]);
                 }
             }
