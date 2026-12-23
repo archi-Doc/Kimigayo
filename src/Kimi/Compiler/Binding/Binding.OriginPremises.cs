@@ -75,7 +75,7 @@ public sealed partial class Binding
     internal BoundOrigin EqualRaw(BoundOrigin origin, ExecutableBody body)
     {
         for (var steps = 0; this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
-            this.Region(origin) is { Published: [{ Origin: var value, Condition.IsNone: true, Absent.IsNone: true }] } row &&
+            this.Region(origin) is { Published: [{ Origin: var value, Cases.IsEvery: true }] } row &&
             (value.Kind == OriginKind.Anchor || row.OneValueInEveryCase); steps++)
         {
             origin = steps >= this.regionValues
@@ -1170,7 +1170,7 @@ public sealed partial class Binding
     {
         for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
         {
-            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, entry.Absent));
+            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Cases.Fixed, entry.Cases.Absent));
         }
     }
 
@@ -1294,7 +1294,7 @@ public sealed partial class Binding
                     var other = up ? row.Parents[b].Entry : row.Below(b);
                     var origin = this.ResolveReceiver(this.CompletedOrigin(other.Origin));
                     var end = StoredNode(origin);
-                    AddPremiseEdge(environment.Closure, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(other.Condition, other.Absent));
+                    AddPremiseEdge(environment.Closure, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(other.Cases.Fixed, other.Cases.Absent));
                     Enter(origin, ways[i]);
                 }
             }

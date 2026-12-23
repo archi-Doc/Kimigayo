@@ -646,12 +646,12 @@ public sealed partial class Binding
         var (column, first) = (region.Published.IsEmpty && this.SourcesAreValue(origin), into.Count);
         foreach (var entry in this.ValueSources(origin))
         {
-            binders |= entry.Condition | entry.Absent; // SPEC 15.3.6: the cases in which a region that an entry names has a candidate (KeepGiving).
+            binders |= entry.Cases.Numbers; // SPEC 15.3.6: the cases in which a region that an entry names has a candidate (KeepGiving).
         }
 
         foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
-            binders |= entry.Condition | entry.Absent; // RS-7f c2, R-4: an exact row's binders are its E
+            binders |= entry.Cases.Numbers; // RS-7f c2, R-4: an exact row's binders are its E
             for (var i = 0; i < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); i++)
             {
                 // A published entry's atom of an enclosing body is read in turn (M's A1 ruling: the walk reads its own row); one of this

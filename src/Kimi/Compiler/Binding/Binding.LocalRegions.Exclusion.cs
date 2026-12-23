@@ -59,38 +59,6 @@ public sealed partial class Binding
             : RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
                 (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0 && this.LeavesOut(origin, borrows);
 
-    // SPEC 8.15.2: each entry of `entries` from `first` on, from the case whose borrows are `borrows` on, loses the cases where `giving` stands, and
-    // becomes one entry for each part that is left: without one of the numbers that `giving` needs, or with one that it excludes (Absent). One that meets
-    // `giving` in no case stays whole. With every number in `borrows` (EveryCase) the bounds of every case stand together.
-    private static void LeaveCases(List<RegionEntry> entries, int first, RegionEntry giving, BorrowPattern borrows)
-    {
-        var count = entries.Count;
-        for (var i = first; i < count; i++)
-        {
-            var part = entries[i];
-            var both = giving.Condition | part.Condition | borrows;
-            if (!(both & (giving.Absent | part.Absent)).IsNone || (borrows.IsCase && !both.IsCase))
-            {
-                entries.Add(part);
-                continue;
-            }
-
-            for (var needed = giving.Condition.Less(part.Condition | borrows); !needed.IsNone; needed = needed.Less(needed.Lowest))
-            {
-                entries.Add(part with { Absent = part.Absent | needed.Lowest });
-                part = part with { Condition = part.Condition | needed.Lowest };
-            }
-
-            for (var excluded = (part.Condition | borrows).Beside(giving.Absent.Less(part.Absent)); !excluded.IsNone; excluded = excluded.Less(excluded.Lowest))
-            {
-                entries.Add(part with { Condition = part.Condition | excluded.Lowest });
-                part = part with { Absent = part.Absent | excluded.Lowest };
-            }
-        }
-
-        entries.RemoveRange(first, count - first);
-    }
-
     // SPEC 15.6.5: a Constraint proof takes the value of `origin`, or of a meet's operand, in the case whose borrows are `borrows` of `varying`: each region
     // of it is taken there (LocalRegion.Taken), and what is read with it is, once Final has judged (MarkTaken).
     private void Take(BoundOrigin origin, BorrowPattern varying, BorrowPattern borrows)
@@ -244,7 +212,7 @@ public sealed partial class Binding
         var only = row is { GivesNothing: true };
         foreach (var entry in only || row is null ? [] : row.Published)
         {
-            only |= entry.Recorded && entry.In(borrows);
+            only |= entry.Recorded && entry.Cases.In(borrows);
         }
 
         return only;
@@ -263,7 +231,7 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("What a bound gives", "No candidate"): the bounds of a variable of `body`, `bounds` from `start` on, each under its Condition, become
     // what each gives the variable's candidate in the case whose borrows are `borrows` joined with its Condition: an upper one what Giving says, and an
     // operand that gives nothing there from its least later cases on where it gives something. One that gives nothing, or that a region without a candidate is
-    // only read as (Recorded), stays as recorded in the cases where none that gives something stands (LeaveCases); a lower bound that is a value (Lower) stays
+    // only read as (Recorded), stays as recorded in the cases where none that gives something stands (RegionCases.Except); a lower bound that is a value (Lower) stays
     // whole. The one former of every such list: a case variable's upper bounds (CaseTaking), the entries of a region's value (ValueSources). `Less`: whether
     // a bound gives less than it is; `Gives`: whether one gives something in some case from there on.
     private (bool Less, bool Gives) KeepGiving(List<RegionEntry> bounds, int start, ExecutableBody body, BorrowPattern borrows)
@@ -271,7 +239,7 @@ public sealed partial class Binding
         var (work, from, end, less, gives) = (this.givingWork, this.givingWork.Count, bounds.Count, false, false);
         for (var i = start; i < end; i++)
         {
-            var at = borrows | bounds[i].Condition;
+            var at = borrows | bounds[i].Cases.Fixed;
             if (borrows.IsCase && !at.IsCase)
             {
                 work.Add(bounds[i].Origin); // It stands in no case from there on, so it gives nothing.
@@ -292,12 +260,10 @@ public sealed partial class Binding
                     gives |= cases.Count > first;
                     for (var c = first; c < cases.Count; c++)
                     {
-                        if (!(cases[c] & bounds[i].Absent).IsNone)
+                        if (bounds[i].Cases.StandsFrom(cases[c]))
                         {
-                            continue;
+                            bounds.Add(bounds[i] with { Origin = operand, Cases = new(cases[c], bounds[i].Cases.Absent) });
                         }
-
-                        bounds.Add(bounds[i] with { Origin = operand, Condition = cases[c] });
                     }
 
                     cases.RemoveRange(first, cases.Count - first);
@@ -305,18 +271,25 @@ public sealed partial class Binding
             }
         }
 
-        var count = bounds.Count;
+        var (count, sets, kept) = (bounds.Count, this.aloneCases, this.aloneCases.Count);
         for (var i = start; less && i < count; i++)
         {
-            var (given, kept) = (i < end ? work[from + i - start] : bounds[i].Origin, bounds.Count);
-            bounds.Add(given is null ? bounds[i] : bounds[i] with { Origin = given });
+            var given = i < end ? work[from + i - start] : bounds[i].Origin;
+            sets.Add(bounds[i].Cases);
             for (var j = start; given is null && j < count; j++)
             {
                 if (j >= end || work[from + j - start] is not null)
                 {
-                    LeaveCases(bounds, kept, bounds[j], borrows);
+                    RegionCases.Except(sets, kept, bounds[j].Cases, borrows);
                 }
             }
+
+            for (var k = kept; k < sets.Count; k++)
+            {
+                bounds.Add(bounds[i] with { Origin = given ?? bounds[i].Origin, Cases = sets[k] });
+            }
+
+            sets.RemoveRange(kept, sets.Count - kept);
         }
 
         bounds.RemoveRange(start, less ? count - start : 0);
@@ -383,7 +356,7 @@ public sealed partial class Binding
         var (left, at, visits) = (false, this.tableAt, this.reachVisits);
         foreach (var bound in this.HasCandidateBy(origin, false, borrows) ? this.TakenBounds(origin) : [])
         {
-            var read = bound.Entry.In(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
+            var read = bound.Cases.In(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
             left = left || (read is not null && (this.OnlyRead(bound.Origin, this.RegionBody(origin), borrows) || !ReferenceEquals(this.Giving(read, origin.Body, borrows), read)));
         }
 
@@ -427,7 +400,7 @@ public sealed partial class Binding
         BoundOrigin? meet = null;
         foreach (var entry in sources)
         {
-            meet = !entry.StandsFrom(borrows) ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
+            meet = !entry.Cases.StandsFrom(borrows) ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
         }
 
         return meet;
@@ -530,12 +503,12 @@ public sealed partial class Binding
         {
             if (bound.ShorterVariable && OriginInference.UpperBounded(bound) is { } upper && rows.GetValueOrDefault(upper) is { } shorter)
             {
-                shorter.Parents.Add(new(End(bound.Longer, bound.LongerVariable), inference.Use, bound.Condition));
+                shorter.Parents.Add(new(End(bound.Longer, bound.LongerVariable), inference.Use, new(bound.Condition)));
             }
 
             if (bound.LongerVariable && OriginInference.LowerBounded(bound) is { } lower && rows.GetValueOrDefault(lower) is { } longer)
             {
-                longer.Targets.Add(new(End(bound.Shorter, bound.ShorterVariable), bound.Condition));
+                longer.Targets.Add(new(End(bound.Shorter, bound.ShorterVariable), new(bound.Condition)));
             }
         }
 
@@ -543,7 +516,7 @@ public sealed partial class Binding
         {
             if (rows.GetValueOrDefault(premise.Shorter) is { } shorter)
             {
-                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, premise.Cases.Condition));
+                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, new(premise.Cases.Condition)));
             }
         }
 
@@ -710,8 +683,8 @@ public sealed partial class Binding
     {
         var upper = i < row.Parents.Count;
         var bound = upper ? row.Parents[i].Entry : row.Below(i - row.Parents.Count);
-        walk.Binders |= bound.Own ? BorrowPattern.None : bound.Condition | bound.Absent;
-        if (bound.Own || !bound.In(met.Borrows))
+        walk.Binders |= bound.Own ? BorrowPattern.None : bound.Cases.Numbers;
+        if (bound.Own || !bound.Cases.In(met.Borrows))
         {
             return;
         }
@@ -789,9 +762,9 @@ public sealed partial class Binding
         walk.Binders |= row is null ? BorrowPattern.None : row.Row.Covariant.Binders | row.Row.Contravariant.Binders;
         foreach (var entry in this.ValueRow(atom, this.BodyFunction(body)) is { } value ? value.Published : [])
         {
-            walk.Binders |= entry.Condition | entry.Absent;
-            valued |= entry.In(borrows);
-            for (var k = 0; entry.In(borrows) && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
+            walk.Binders |= entry.Cases.Numbers;
+            valued |= entry.Cases.In(borrows);
+            for (var k = 0; entry.Cases.In(borrows) && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
             {
                 var operand = entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin;
                 if (below || !entry.Recorded)
@@ -905,10 +878,10 @@ public sealed partial class Binding
             }
 
             var (bound, from) = (row.Parents[i], cases.Count);
-            this.CandidateCases(region, bound.Condition, cases);
+            this.CandidateCases(region, bound.Cases.Fixed, cases);
             for (var k = from; k < cases.Count; k++)
             {
-                taken.Add(bound with { Condition = cases[k] });
+                taken.Add(bound with { Cases = new(cases[k], bound.Cases.Absent) });
             }
 
             cases.RemoveRange(from, cases.Count - from);

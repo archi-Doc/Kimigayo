@@ -390,7 +390,7 @@ public sealed partial class Binding
                 if (ReferenceEquals(entry.Origin, region))
                 {
                     varying = this.VaryingBinders(function!) ?? BorrowPattern.None;
-                    cases |= PatternsAbove(varying, entry.Condition);
+                    cases |= PatternsAbove(varying, entry.Cases.Fixed);
                 }
             }
 
@@ -585,7 +585,7 @@ public sealed partial class Binding
         var at = -1;
         foreach (var entry in plan.Carried)
         {
-            Carry(carried, entry.Origin, PatternsAbove(varying, entry.Condition) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
+            Carry(carried, entry.Origin, PatternsAbove(varying, entry.Cases.Fixed) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
 
         var (borrows, pattern, path, start, scratch) = (BorrowPattern.None, 1UL, this.walkPath, this.walkPath.Count, this.RentRegionScratch());
@@ -633,7 +633,7 @@ public sealed partial class Binding
     private void ReadWith(BoundOrigin region, BorrowPattern varying, BorrowPattern borrows, HashSet<RegionEntry> asked, List<BoundOrigin> into)
     {
         var there = varying.IsNone ? BorrowPattern.All : borrows;
-        if (asked.Contains(new(region, there)))
+        if (asked.Contains(new(region, new(there))))
         {
             return;
         }

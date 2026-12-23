@@ -976,7 +976,7 @@ public sealed partial class Binding
             BoundOrigin? candidate = null;
             foreach (var bound in IsPartRegion(atom) && ReferenceEquals(atom.Binder, core) ? binding.Region(atom)?.Parents ?? [] : [])
             {
-                if (!bound.Condition.IsNone || !bound.Absent.IsNone)
+                if (!bound.Cases.IsEvery)
                 {
                     return atom;
                 }

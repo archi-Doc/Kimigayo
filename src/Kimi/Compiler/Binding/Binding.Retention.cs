@@ -1912,7 +1912,7 @@ public sealed partial class Binding
 
             if ((value ?? (inner ? this.SourcesValue(origin, inCase) : null)) is { } longer)
             {
-                atoms.Add(new(longer, BorrowPattern.None));
+                atoms.Add(new(longer));
                 AddOutlives(longer, atoms.Count - 1, atoms.Count - 1);
                 if ((value is not null || runs) && !ReferenceEquals(longer, equal))
                 {
@@ -1928,7 +1928,7 @@ public sealed partial class Binding
             this.BoundEntries(supply, this.RegionBody(origin), atoms);
             for (var i = start; i < atoms.Count; i++)
             {
-                if (atoms[i] is var source && source.Condition.PresentIn(borrows | free) && source.StandsFrom(borrows))
+                if (atoms[i] is var source && source.Cases.Fixed.PresentIn(borrows | free) && source.Cases.StandsFrom(borrows))
                 {
                     AddPremiseEdge(environment.Closure, this.PremiseNode(environment, source.Origin), this.PremiseNode(environment, meet ?? origin), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
                     this.AddRegionMeet(environment, source.Origin);

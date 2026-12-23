@@ -368,7 +368,7 @@ public sealed partial class Binding
                 }
 
                 this.regionVersion++;
-                this.HandBounds(pending, record, new RegionEntry(region, BorrowPattern.None));
+                this.HandBounds(pending, record, new RegionEntry(region));
             }
         }
 

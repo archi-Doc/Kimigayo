@@ -80,7 +80,7 @@ public sealed partial class Binding
     // bound, so the kept walk stays.
     internal void PathRegions(BoundOrigin region, BorrowPattern borrows, bool lowers, HashSet<RegionEntry> asked, List<BoundOrigin> into)
     {
-        if (asked.Contains(new(region, borrows)) || !this.ReadsVarPath(region, this.Region(region)))
+        if (asked.Contains(new(region, new(borrows))) || !this.ReadsVarPath(region, this.Region(region)))
         {
             return;
         }
@@ -94,7 +94,7 @@ public sealed partial class Binding
             var fellows = this.CaseRows(set);
             foreach (var fellow in fellows)
             {
-                asked.Add(new(fellow.Member, borrows));
+                asked.Add(new(fellow.Member, new(borrows)));
                 into.Add(fellow.Member);
             }
 
@@ -202,7 +202,7 @@ public sealed partial class Binding
             for (var i = 0; row is not null && i < row.BelowCount; i++)
             {
                 var target = row.Below(i);
-                var next = target.In(k) ? this.ReadTarget(target.Origin, body, k) : region;
+                var next = target.Cases.In(k) ? this.ReadTarget(target.Origin, body, k) : region;
                 if (next.Kind != OriginKind.Intersection && InnerNodeIn(next, region.Body) && !this.regionVisited.Contains(next)
                     && this.EndLength(next, region, candidate, body, k) is >= 0 and var shorter && (shorter < length || this.endIndex[(next, k)] == set))
                 {
@@ -379,7 +379,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (this.RegionInTurn(work[i], body, borrows) is not { } region || !read.Add(new(region, BorrowPattern.None)))
+                if (this.RegionInTurn(work[i], body, borrows) is not { } region || !read.Add(new(region)))
                 {
                     continue;
                 }
@@ -508,7 +508,7 @@ public sealed partial class Binding
             {
                 for (var p = 0; this.Region(work[i]) is { } row && p < row.Parents.Count; p++)
                 {
-                    conditions |= row.Parents[p].Condition | row.Parents[p].Absent | this.EntryConditions(row.Parents[p].Origin, body);
+                    conditions |= row.Parents[p].Cases.Numbers | this.EntryConditions(row.Parents[p].Origin, body);
                     var start = atoms.Count;
                     this.BoundEntries(row.Parents[p].Entry, body, atoms);
                     for (var a = start; a < atoms.Count; a++)
@@ -590,10 +590,10 @@ public sealed partial class Binding
             var end = ends[i].Origin;
             if (end.Kind != OriginKind.Intersection && (strongest.End is null || ReferenceEquals(end, strongest.End)))
             {
-                floor.Add(new(end, BorrowPattern.None));
+                floor.Add(new(end));
                 if (this.FixedAtCall(end) && this.EveryValue(end, borrows) is { } sources)
                 {
-                    floor.Add(new(sources, BorrowPattern.None));
+                    floor.Add(new(sources));
                 }
             }
         }
@@ -616,7 +616,7 @@ public sealed partial class Binding
         for (var i = 0; i < count; i++)
         {
             var read = this.LongerRead(ends[start + i].Origin, region, body, borrows);
-            ends.Add(new(read, BorrowPattern.None));
+            ends.Add(new(read));
         }
 
         var held = count == 0 ? -1 : 0;
@@ -657,13 +657,13 @@ public sealed partial class Binding
             var end = this.keptEnds[i].End;
             if (!this.LeadsUp(end, region, body, borrows))
             {
-                into.Add(new(end, BorrowPattern.None));
+                into.Add(new(end));
             }
         }
 
         if (into.Count == start && set.Resting is { } resting)
         {
-            into.Add(new(resting, BorrowPattern.None));
+            into.Add(new(resting));
         }
 
         this.Choices(region, body, borrows, into, start);
@@ -760,7 +760,7 @@ public sealed partial class Binding
                         meet = this.Meet(meet, atoms[i].Atom);
                     }
 
-                    into.Add(new(meet, BorrowPattern.None));
+                    into.Add(new(meet));
                     continue;
                 }
 
@@ -978,7 +978,7 @@ public sealed partial class Binding
     {
         for (var i = start; i < into.Count; i++)
         {
-            into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), BorrowPattern.None);
+            into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)));
         }
 
         return into.Count != start;
@@ -1120,7 +1120,7 @@ public sealed partial class Binding
                 var row = this.Region(work[i]);
                 for (var p = 0; row is not null && p < row.Parents.Count; p++)
                 {
-                    if (row.Parents[p].Entry.In(borrows))
+                    if (row.Parents[p].Cases.In(borrows))
                     {
                         Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
                     }
@@ -1180,7 +1180,7 @@ public sealed partial class Binding
         for (var i = 0; row is not null && i < row.BelowCount; i++)
         {
             var target = row.Below(i);
-            if (target.In(borrows) && this.ReadTarget(target.Origin, body, borrows) is { Kind: not OriginKind.Intersection } read &&
+            if (target.Cases.In(borrows) && this.ReadTarget(target.Origin, body, borrows) is { Kind: not OriginKind.Intersection } read &&
                 InnerNodeIn(read, asked.Body) && this.endIndex.GetValueOrDefault((read, borrows), Unvisited) is < 0 and var entry)
             {
                 low = Math.Min(low, entry == Unvisited ? this.VisitChains(read, asked, body, borrows) : ~entry);
@@ -1215,8 +1215,8 @@ public sealed partial class Binding
             for (var i = 0; row is not null && i < row.BelowCount; i++)
             {
                 var target = row.Below(i);
-                conditions |= target.Condition | target.Absent | this.EntryConditions(target.Origin, body);
-                if (!target.In(borrows))
+                conditions |= target.Cases.Numbers | this.EntryConditions(target.Origin, body);
+                if (!target.Cases.In(borrows))
                 {
                     continue;
                 }

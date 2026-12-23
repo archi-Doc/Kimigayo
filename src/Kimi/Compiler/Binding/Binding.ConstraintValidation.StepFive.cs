@@ -374,7 +374,7 @@ public sealed partial class Binding
             var value = every;
             foreach (var source in this.ValueSources(region))
             {
-                value = !source.Condition.IsNone && source.In(present) ? this.Limited(value, every, source.Origin, CallCondition(source.Condition), call) : value;
+                value = !source.Cases.Fixed.IsNone && source.Cases.In(present) ? this.Limited(value, every, source.Origin, CallCondition(source.Cases.Fixed), call) : value;
             }
 
             return value;

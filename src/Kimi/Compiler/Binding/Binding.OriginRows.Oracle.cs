@@ -190,7 +190,7 @@ public sealed partial class Binding
         {
             foreach (var entry in entries)
             {
-                if (entry.In(k))
+                if (entry.Cases.In(k))
                 {
                     return true;
                 }
@@ -302,7 +302,7 @@ public sealed partial class Binding
         }
 
         // A reading's entries, entries[start..]: some is present under `k`, and each outlives the target under `k` joined with its own
-        // Condition ((s2); SPEC 15.6.5), or, for one case, each present there (RegionEntry.StandsFrom); none present no answer. With `any` (a region reading its lower
+        // Condition ((s2); SPEC 15.6.5), or, for one case, each present there (RegionCases.StandsFrom); none present no answer. With `any` (a region reading its lower
         // bounds, which outlives each entry) one that does is enough, one absent in the one case none. The range is removed on every exit.
         private bool EntriesOutlive(int start, BorrowPattern k, bool inTurn, bool any)
         {
@@ -310,11 +310,11 @@ public sealed partial class Binding
             var (end, all) = (this.entries.Count, Present(CollectionsMarshal.AsSpan(this.entries)[start..], k));
             for (var i = start; all && i < end; i++)
             {
-                var (origin, at) = this.entries[i];
-                all = this.entries[i].StandsFrom(k) ? this.OutlivesWhere(origin, at, k, inTurn, !any) : !any; // no entry of a case where it is absent
+                var (origin, cases) = this.entries[i];
+                all = cases.StandsFrom(k) ? this.OutlivesWhere(origin, cases.Fixed, k, inTurn, !any) : !any; // no entry of a case where it is absent
                 if (any && all)
                 {
-                    Debug.Assert((this.entries[i].Absent & (k | CaseSet(k, this.fixedBinders).Free)).IsNone, "A lower reading's entry proved a relation over cases where it does not stand (InternalInvariant; RS-7f c2, S-presence S-p3).");
+                    Debug.Assert((cases.Absent & (k | CaseSet(k, this.fixedBinders).Free)).IsNone, "A lower reading's entry proved a relation over cases where it does not stand (InternalInvariant; RS-7f c2, S-presence S-p3).");
                     break;
                 }
 

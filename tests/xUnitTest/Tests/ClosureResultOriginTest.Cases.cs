@@ -521,7 +521,7 @@ public partial class ClosureResultOriginTest
     // (a value where s is ref alone; the result, a call, another `let` or a `var` below it), gapref (a value where s is owner alone) and gapref-ev (one
     // that differs by case beside it); before, its entries alone, so the source of the case without one was missing at the return. two: a value in
     // every case, another in each, is published by what each case has. slotover, slot-low: a slot's own bound in one case and an earlier `let`'s in the
-    // other keep the cases where each stands (RegionEntry.Absent). gapcon-str: at a contravariant position where s is owner u.s is its source o, which
+    // other keep the cases where each stands (RegionCases.Absent). gapcon-str: at a contravariant position where s is owner u.s is its source o, which
     // outlives its value q where s is ref, so an argument is asked for o (until PLAN G2769). Each invalid twin keeps its record.
     // Labels: artifacts/units/rs-7/c2/land/review-1222/labels.tsv, blind f-blind-1222g.
     [Theory]

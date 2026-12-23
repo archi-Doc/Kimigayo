@@ -349,7 +349,7 @@ public sealed partial class Binding
 
         if (RegionVariable(origin))
         {
-            MergeEntry(null, plan.Carried, new RegionEntry(origin, condition));
+            MergeEntry(null, plan.Carried, new RegionEntry(origin, new(condition)));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)

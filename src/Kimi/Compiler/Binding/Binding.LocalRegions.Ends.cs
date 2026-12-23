@@ -17,27 +17,27 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly List<EndCases> endCases = new(); // EndsByCase's answers and CaseEntries' entries: each reader reads its own range by index and removes it, as runs nest.
-    private readonly List<(BorrowPattern Condition, BorrowPattern Absent)> caseEntries = new();
+    private readonly List<RegionCases> caseEntries = new();
     private readonly Dictionary<BoundOrigin, BoundOrigin> turnReads = new(); // One question's regions read in turn, each once: a dag of slots has 2^n ways down (SPEC 15.8.2).
 
     // A set of cases of `varying` (PatternsAbove's form) as entries that together stand in exactly those cases, appended to `into`: from the least case not yet covered, each binder on which
-    // the set does not depend there dropped. Every case is one entry, (None, None).
-    private static void CaseEntries(ulong cases, BorrowPattern varying, List<(BorrowPattern Condition, BorrowPattern Absent)> into)
+    // the set does not depend there dropped. Every case is one entry, the default.
+    private static void CaseEntries(ulong cases, BorrowPattern varying, List<RegionCases> into)
     {
         var (left, borrows, bit) = (cases, BorrowPattern.None, 1UL);
         do
         {
-            var (condition, absent) = (borrows, varying.Less(borrows));
+            var entry = RegionCases.Exact(borrows, varying);
             for (var binders = (left & bit) == 0 ? BorrowPattern.None : varying; !binders.IsNone; binders = binders.Less(binders.Lowest))
             {
-                var (above, below) = (condition.Less(binders.Lowest), absent.Less(binders.Lowest));
-                (condition, absent) = (PatternsIn(varying, (above, varying.Less(above | below))) & ~cases) == 0 ? (above, below) : (condition, absent);
+                var wider = new RegionCases(entry.Fixed.Less(binders.Lowest), entry.Absent.Less(binders.Lowest));
+                entry = (PatternsIn(varying, (wider.Fixed, varying.Less(wider.Numbers))) & ~cases) == 0 ? wider : entry;
             }
 
             if ((left & bit) != 0)
             {
-                into.Add((condition, absent));
-                left &= ~PatternsIn(varying, (condition, varying.Less(condition | absent)));
+                into.Add(entry);
+                left &= ~PatternsIn(varying, (entry.Fixed, varying.Less(entry.Numbers)));
             }
 
             bit <<= 1;
@@ -89,7 +89,7 @@ public sealed partial class Binding
 
             foreach (var entry in this.ValueRow(named, this.RegionBody(named)) is { } row && this.turnReads.TryAdd(named, named) ? row.Published : [])
             {
-                binders |= entry.Condition | entry.Absent | Binders(entry.Origin);
+                binders |= entry.Cases.Numbers | Binders(entry.Origin);
             }
 
             return binders;
@@ -121,9 +121,9 @@ public sealed partial class Binding
             CaseEntries(cases, varying, entries);
             for (var k = first; k < entries.Count; k++)
             {
-                var placed = bound with { Condition = bound.Condition | entries[k].Condition, Absent = bound.Absent | entries[k].Absent, Beside = beside };
+                var placed = bound with { Cases = bound.Cases.And(entries[k]), Beside = beside };
                 var row = this.WrittenRegion(end);
-                if ((placed.Condition & placed.Absent).IsNone && MergeEntry(row, row.MeetParents ??= new(), placed))
+                if (!placed.Cases.IsEmpty && MergeEntry(row, row.MeetParents ??= new(), placed))
                 {
                     this.regionVersion++;
                 }
@@ -146,7 +146,7 @@ public sealed partial class Binding
         var (cases, borrows, bit) = (0UL, BorrowPattern.None, 1UL);
         do
         {
-            cases |= bound.Entry.In(borrows) && (bound.Beside is null || ReferenceEquals(this.Giving(bound.Beside, region.Body, borrows), region)) &&
+            cases |= bound.Cases.In(borrows) && (bound.Beside is null || ReferenceEquals(this.Giving(bound.Beside, region.Body, borrows), region)) &&
                 Bounds(this.ValueInTurn(bound.Origin, borrows), bound.Beside) ? bit : 0;
             bit <<= 1;
         }
@@ -156,7 +156,7 @@ public sealed partial class Binding
         for (var k = first; k < entries.Count; k++)
         {
             taken = ReferenceEquals(taken, ordinary) ? [.. ordinary] : taken;
-            taken.Add(bound with { Condition = entries[k].Condition, Absent = entries[k].Absent, Beside = null });
+            taken.Add(bound with { Cases = entries[k], Beside = null });
         }
 
         entries.RemoveRange(first, entries.Count - first);
