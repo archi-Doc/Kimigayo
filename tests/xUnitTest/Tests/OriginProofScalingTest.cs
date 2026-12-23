@@ -1838,7 +1838,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var c = Carried(Cycle(16));
         _ = CarriedMetrics(c);
         var b = c.Binding;
-        var meet = RegionTableTest.Regions(b).Select(x => b.Table.CaseFreeValue(x))
+        var meet = RegionTableTest.Regions(b).Select(x => RegionTableTest.CaseFreeValue(b, x))
             .First(x => x is { Kind: OriginKind.Intersection, Operands.Count: >= 16 } && ReferenceEquals(b.LowerInTurn(x, BorrowPattern.None), x))!;
         var unions = new[] { 1, 4, 16 }.Select(r =>
         {

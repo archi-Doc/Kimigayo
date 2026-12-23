@@ -770,8 +770,8 @@ public sealed partial class Binding
     // relation that the Type needs, as a written Type's occurrences do (AddTypeClauseObligations, RetainLayerOutlives): a Closure body that
     // carries the binding and a callee that takes it assume them (AddReceiverPremises; RequireInputPremises' Evidence), and a chain from a
     // fixed or finite Origin to a fixed one runs through them. Returns `type`, which no relation changes. A relation is a row at `value`,
-    // in the Semantics cases that its layer exists in, unless it is held (HeldByValue), both ends read at `value` (a `let` region and a region fixed
-    // at its call as its value):
+    // in the Semantics cases that its layer exists in, less those where it is held (HeldByValue), both ends read at `value` in each case alone (a `let` region
+    // and a region fixed at its call as its value there; SPEC 8.15.2):
     // - to an Origin fixed in the body, from an end that is no region of `owner`: the value's own, whose failure has its one record there;
     // - from a fixed Origin to no region of `owner`: the value states it. A fixed Origin above a `var`'s own region, as a held Function Type's
     //   (LocalBorrowType keeps it), has its row: the region takes a raw Borrow's anchor too, which states nothing;
@@ -795,28 +795,34 @@ public sealed partial class Binding
 
         if (type.FormsRelation)
         {
+            var body = BodyOwner(value);
             foreach (var premise in new WellFormedPremises(this, type, default, type, initializer, WellFormedSubject.InferredType, null, value, default))
             {
-                if (!this.HeldByValue(premise.Value, premise.Substituted, owner, value) || (premise.Equality && !this.HeldByValue(premise.Substituted, premise.Value, owner, value)))
+                var (bits, inCase) = (this.EntryConditions(premise.Value, body) | this.EntryConditions(premise.Substituted, body), BorrowPattern.None);
+                var varying = bits.WithinCaseBound ? bits : BorrowPattern.None; // beyond it the definition failed CheckCaseBound
+                do
                 {
-                    this.AddObligation(WellFormedRow(premise, value));
+                    var cases = premise.Cases.And(RegionCases.Exact(inCase, varying));
+                    if (!cases.IsEmpty && (!this.HeldByValue(premise.Value, premise.Substituted, owner, value, inCase) || (premise.Equality && !this.HeldByValue(premise.Substituted, premise.Value, owner, value, inCase))))
+                    {
+                        this.AddObligation(WellFormedRow(premise, value) with { Cases = cases });
+                    }
                 }
+                while (!(inCase = inCase.Next(varying)).IsNone);
             }
         }
 
         return type;
     }
 
-    // Whether a relation of the Type that `owner` takes from `value` is held, so stated elsewhere (FormInferredType's list).
-    private bool HeldByValue(BoundOrigin longer, BoundOrigin shorter, Koto owner, Koto value)
+    // Whether a relation of the Type that `owner` takes from `value` is held, so stated elsewhere (FormInferredType's list), in the case whose borrows are `inCase`.
+    // Whether an anchor's reader states it is asked as that reader asks it (EndsAtAnchor), of every case at once.
+    private bool HeldByValue(BoundOrigin longer, BoundOrigin shorter, Koto owner, Koto value, BorrowPattern inCase)
     {
-        var (read, end) = (Read(longer), Read(shorter));
+        var (read, end) = (this.ReadInCase(longer, BodyOwner(value), inCase), this.ReadInCase(shorter, BodyOwner(value), inCase));
         return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
 
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
-
-        BoundOrigin Read(BoundOrigin origin)
-            => this.RegionValueAtUse(origin, value, BorrowPattern.None) is var read && this.FixedAtCall(read) ? this.Table.CaseFreeValue(read) ?? read : read;
     }
 
     // SPEC 15.6.1, 15.8.2, 5.2.2, 15.6.5 (DECISIONS R7-M310): a Closure's body assumes the Type of each binding it carries well formed

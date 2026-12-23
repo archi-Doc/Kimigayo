@@ -32,8 +32,7 @@ namespace Kimi.Compiler;
 // and a read whose cases Binders does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and
 // BindersCover checks it; PLAN G2191, R7-M376), a row of
 // the table per region per key (T6, binderRows; RS-6b c2a rv4 R2), its value the per-read closure's: each stored row equals that closure
-// for its own region under that region's own body (M's rs-6b ruling 18.2);
-// CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
+// for its own region under that region's own body (M's rs-6b ruling 18.2).
 // The rows: the private RegionValue's requests (requestRows: (region, case set) to (Value, Every, Lowers, Raw), Raw the Value before its
 // completion, none for a lower row), keyed by the partition rule:
 // the row of a least case reading its upper bounds is a function of the region and that least case, so it is kept once at the partition's
@@ -715,9 +714,6 @@ public sealed partial class Binding
             Debug.Assert(binders.Less(binding.PairMask(region)).IsNone, "A region's value depends on the numbers of the pair binders in its scope alone (InternalInvariant; SPEC 8.15.2).");
             return binders;
         }
-
-        // D1: the case-free value (temporary until RS-4b and RS-6).
-        internal BoundOrigin? CaseFreeValue(BoundOrigin region) => binding.RegionValue(region, null).Value;
     }
 
     // The key of the table's rows (Validity, above): the region graph's version, the published values and the completed defaults; while a
