@@ -156,7 +156,9 @@ public sealed partial class Binding
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
     //   pairing and an inferred binding's stored representative (SameEvidence). (viii), SPEC 15.3.5's storage of a declaration
     //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a
-    //   Type parameter as written. J2, the
+    //   Type parameter as written. (ix), SPEC 8.6.3's identification (Binding.Signatures: SignatureRelation; PLAN G2607): a
+    //   requirement's part and an implementation's, in the conformance scope, and the pair that the comparison's solve aligns there
+    //   (CompareCallableContracts). J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's

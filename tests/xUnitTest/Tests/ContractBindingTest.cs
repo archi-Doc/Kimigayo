@@ -1368,6 +1368,41 @@ public class ContractBindingTest
         => AssertBindingTwins(
             "contract P<V>\nstruct Q<X>\n    Self is P<X>\nstruct B\nstruct G<T>\n    Self is G<B>.K\n    public contract K\n        " + requirement + "\n    " + implementation + "\n", valid, invalid, codes);
 
+    // SPEC 8.6.3, 8.8.2 ("with both sides normalized there"), 8.2.3 (PLAN G2607; the rule at Binding.SignatureRelation): a requirement's part and
+    // its implementation's are compared in the conformance's scope, so where the path's condition or the declaration's clause makes two
+    // spellings one Type each implements the other, whole or inside a part, for K outside G and nested in it.
+    [Theory]
+    [InlineData("func r(self: ref/Self, x: @) -> i32", "public func r(self: ref/Self, x: @) -> i32 => 1", "MissingContractImplementation_Kd")]
+    [InlineData("func r(self: ref/Self, x: Option<@>) -> i32", "public func r(self: ref/Self, x: Option<@>) -> i32 => 1", "MissingContractImplementation_Kd")]
+    [InlineData("func r<Q>(self: ref/Self, q: Q, x: @) -> i32", "public func r<P>(self: ref/Self, q: P, x: @) -> i32 => 1", "MissingContractImplementation_Kd")]
+    [InlineData("func r(self: ref/Self) -> Option<@>", "public func r(self: ref/Self) -> Option<@> => .None", "IncompatibleContractImplementation_Kd")]
+    [InlineData("property p: i32\n        get() -> i32\n        set(value: @) -> ()", "public computed p: i32\n        get() -> i32 => 1\n        set(value: @) -> () => ()", "IncompatibleContractImplementation_Kd")]
+    public void ARequirementsPartIsItsImplementationsWhereTheConformanceMakesThemOneType(string requirement, string implementation, string codes)
+    {
+        foreach (var (asked, written) in new[] { ("B", "T"), ("T", "B") })
+        {
+            var (required, member) = (requirement.Replace("@", "X", StringComparison.Ordinal), "    " + implementation.Replace("@", written, StringComparison.Ordinal) + "\n");
+            foreach (var (outside, inside, reference) in new[]
+            {
+                ("contract K<X>\n    " + required + "\n", string.Empty, "K<" + asked + ">"),
+                (string.Empty, "    public contract K\n        " + required.Replace("\n", "\n    ", StringComparison.Ordinal).Replace("X", "T", StringComparison.Ordinal) + "\n", "G<" + asked + ">.K"),
+            })
+            {
+                AssertBindingTwins("struct B\nstruct C\n" + outside + "struct G<T>\n" + inside + "    Self is " + reference + " when T is @@\n" + member, "B", "C", codes);
+                AssertBindingTwins("struct B\nstruct C\n" + outside + "struct G<T>\n    T is @@\n    Self is " + reference + "\n" + inside + member, "B", "C", codes + (reference == "G<B>.K" ? " UnsatisfiedConstraint_Kd" : string.Empty)); // G<B> where T is C.
+            }
+        }
+    }
+
+    // The same rule for a stored Field, for a projection, and for a condition whose Type names an Origin: `x: T` takes `ref/i32 during a`, so an
+    // implementation's `during b` needs `a outlives b`.
+    [Theory]
+    [InlineData("contract K<X>\n    property p: X\n        get() -> X\n        set(value: X) -> ()\nstruct G<T>\n    T is Copy\n    public var p: T\n    Self is K<i32> when T is @@\n    public init(p: T) => self.p = p\n", "i32", "i64", "IncompatibleContractImplementation_Kd")]
+    [InlineData("contract I\n    associate Item\ncontract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T>\n    T is I\n    Self is K<i32> when T.Item is @@\n    public func r(self: ref/Self, x: T.Item) -> i32 => 1\n", "i32", "i64", "MissingContractImplementation_Kd")]
+    [InlineData("contract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T> {a, b}\n    origin @@\n    Self is K<T> when T is ref/i32 during a\n    public func r(self: ref/Self, x: ref/i32 during b) -> i32 => 1\n", "a outlives b", "b outlives a", "IncompatibleContractImplementation_Kd")]
+    public void AFieldsAProjectionsAndABorrowsPartIsReadInTheConformancesScope(string program, string valid, string invalid, string codes)
+        => AssertBindingTwins(program, valid, invalid, codes);
+
     // SPEC 8.4.3, 8.6.3, 15.3.7, 15.6.1, 8.5.4 (PLAN G2607; the rule at ComparedRequirement): a requirement's premises are premises of its
     // implementation's comparison at the bound reference alone. Under `z.a == b`, `z.b == a` what K says of its a and b is said of the
     // conforming declaration's b and a, so `during a`, where K's `during a` is `during b`, needs K to state `b outlives a`; as written that
@@ -1549,16 +1584,6 @@ public class ContractBindingTest
     public void AReferenceWhoseArgumentNamesTheConformingTypesOwnSlotIsAppliedOnce()
         => AssertBindingTwins(
             "struct G<T>\n    Self is G<Option<T>>.K\n    public contract K\n        func r(self: ref/Self, x: T) -> i32\n    public func r(self: ref/Self, x: @@) -> i32 => 1\n", "Option<T>", "T", "MissingContractImplementation_Kd");
-
-    // Not yet right (PLAN G2632): under `T is B` an input written with T is the B that the requirement takes (SPEC 8.8.2 normalizes both
-    // sides in the conformance scope), and the identification compares the two Types as written. `x: B` and `set(value: B)` are accepted.
-    [Theory]
-    [InlineData("    T is B\n    Self is G<B>.K\n", "", "func r(self: ref/Self, x: T)", "public func r(self: ref/Self, x: @@) => ()", "MissingContractImplementation_Kd")]
-    [InlineData("    Self is G<B>.K when T is B\n", "    ", "func r(self: ref/Self, x: T)", "public func r(self: ref/Self, x: @@) => ()", "MissingContractImplementation_Kd")]
-    [InlineData("    T is B\n    Self is G<B>.K\n", "", "property p: i32\n            get() -> i32\n            set(value: T) -> ()", "public computed p: i32\n        get() -> i32 => 1\n        set(value: @@) -> () => ()", "IncompatibleContractImplementation_Kd")]
-    public void AnInputThatAnIdentityPremiseMakesTheRequirementsIsNotIdentifiedYet(string clauses, string nesting, string requirement, string implementation, string codes)
-        => AssertBindingTwins(
-            "struct B\nstruct G<T>\n" + clauses + nesting + "    " + implementation.Replace("\n", "\n" + nesting, StringComparison.Ordinal) + "\n    public contract K\n        " + requirement + "\n", "B", "T", codes);
 
     // ThreeContracts, then S conforming by `clause` and T conforming to D, each in a source of its own; bound.
     private static Compilation Sources(string clause)

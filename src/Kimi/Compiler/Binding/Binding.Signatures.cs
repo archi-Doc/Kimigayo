@@ -148,15 +148,21 @@ public sealed partial class Binding
         return SignatureSymbolBySlot(a.Kind) ? SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder) : a.Symbol == b.Symbol;
     }
 
-    // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): the identification's relation of a requirement's Type
-    // `a` with an implementation's `b` in the conformance scope `scope` at the conformance's use `site`, SignatureEquals' walk in three
-    // values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
+    // SPEC 8.6.3, 8.8.2 ("with both sides normalized there"), 8.2.3: the one relation of a requirement's Type `a` with an implementation's
+    // `b`, each as its side reads it (RequirementPart, ContractType) and here in its class's form in the conformance scope `scope`
+    // (ClassForm), whose identity premises are the condition's, the declaration's and the requirement's: under `T is B`, `x: T`
+    // implements `x: B`. Read by MatchesRequirement, by CompareCallableContracts and by a stored Field's bridge (MatchPropertyOperation's
+    // storage arms, the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask.
+    private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
+        => this.FormedRelation(this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _), aBinder, bBinder, scope, site);
+
+    // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): SignatureRelation of two formed Types at the
+    // conformance's use `site`, SignatureEquals' walk in three values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
     // (R9's HeldSide: a projection that depends on a missing associated Type of the current definition or rests on a value held pending in
     // the run, ProjectionOutcome.Undecided, or a projection rested on a reached limit's record, whose record joins the proof's limit) is
     // Unknown and binds nothing; a differing layer is Refuted; the parts are conjoined (CombineProof), so a mismatched sibling of an
-    // undecided part refutes the pair. Read by MatchesRequirement and by a stored Field's bridge (MatchPropertyOperation's storage arms,
-    // the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask.
-    private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
+    // undecided part refutes the pair.
+    private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
     {
         if (SignatureEquals(a, b, aBinder, bBinder))
         {
@@ -176,7 +182,7 @@ public sealed partial class Binding
         var proof = ConstraintProof.Proven;
         for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count && proof != ConstraintProof.Refuted; i++)
         {
-            proof = CombineProof(proof, this.SignatureRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site), true);
+            proof = CombineProof(proof, this.FormedRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site), true);
         }
 
         return proof;

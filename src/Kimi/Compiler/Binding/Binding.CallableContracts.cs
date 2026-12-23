@@ -51,30 +51,32 @@ public sealed partial class Binding
                     }
                 }
 
-                // SPEC 8.6.3, 8.4.2: the slots correspond before the requirement's premises in `scope` normalize either side.
+                // SPEC 8.6.3, 8.4.2, 8.8.2: the inputs that MatchesRequirement identified in the path's scope, each side under one
+                // correspondence of the slots, beside the requirement's premises (`scope`). One that no evidence decides rests on what does.
                 var corresponded = Corresponding(actual);
                 actual = this.ProjectCallableType(actual, declaringType);
-                if (actual is null || corresponded is null ||
-                    !SignatureEquals(required, this.ContractType(corresponded, scope), requirement.Binder, implementation.Binder))
+                var identified = actual is null || corresponded is null ? ConstraintProof.Refuted
+                    : this.SignatureRelation(required, this.ContractType(corresponded, scope), requirement.Binder, implementation.Binder, scope, conformance.Use);
+                if (identified != ConstraintProof.Proven)
                 {
-                    return OwedContract.Refused;
+                    return identified == ConstraintProof.Unknown ? OwedContract.Rests : OwedContract.Refused;
                 }
 
                 // SPEC 8.6.3 (owner O-885): the input's Types under the correspondence (`pairs`), its one application, over which the solve
                 // reads its well-formedness (Bound). A Type it does not form (a slot it leaves unbound, or past the height limit with
                 // RefuseHeight's record) refuses the conformance, as `corresponded` above does.
-                written[count] = this.ContractType(actual, scope);
+                written[count] = this.CallableContractType(actual!, scope);
                 if (this.Substitute(written[count], pairs) is not { } image)
                 {
                     return OwedContract.Refused;
                 }
 
                 instantiated[count] = image;
-                demanded[count++] = required;
+                demanded[count++] = this.ClassForm(required, scope, out _);
             }
 
             var output = this.WrittenSignaturePart(requirement, requirement.InputCount);
-            var expected = output is null ? null : this.RequirementPart(output, conformance, scope, self);
+            var expected = output is null ? null : this.ClassForm(this.RequirementPart(output, conformance, scope, self), scope, out _);
             var compared = this.Compared(requirement.Binder, declared.AsSpan(0, count), output, conformance, self, scope);
 
             // SPEC 15.3.7, 15.6.1, the owner's (a): a whole-contract comparison; each of its proofs, its solve's too, assumes the own
@@ -98,7 +100,7 @@ public sealed partial class Binding
             // the implementation's call Origins are solved (Bound), also under its result premises, read under Corresponding's binding
             // (SPEC 8.1.2) as the rows after the solve are, and its declared relations.
             var produced = this.WrittenSignaturePart(implementation, implementation.InputCount);
-            var projected = produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } part ? this.ContractType(part, scope) : null;
+            var projected = produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } part ? this.CallableContractType(part, scope) : null;
             var bound = produced is not null && Corresponding(produced) is { } corresponding ? this.ContractType(corresponding, scope, self) : null;
             if (!this.Bound(inference, written.AsSpan(0, count), instantiated.AsSpan(0, count), demanded.AsSpan(0, count), projected, expected, origins, inputs, declaringType, pairs, bound, conformance.Use, conformance.Use))
             {
@@ -112,9 +114,9 @@ public sealed partial class Binding
             // compared as the required result (CompatibleResult); then the walk's Function arm fits the members and owes the rows
             // (ContractRelations.Owe), the result premises, a getter's too (SPEC 15.3.7, 11.9.1). R7-C3 (C-f4;
             // design §3, J3; SPEC 8.2.3, 8.6.3; DECISIONS BU-209): the walk forms the root's pair in the comparison's one view, its relation
-            // scope, the requirement's premises at this conformance (`scope`), and compares against the required side formed there
-            // (`formed`); the slots' correspondence above and the solve read the Types as given, the solve's input premises over the
-            // correspondence (ContractRelations.Bound; owner O-885).
+            // scope, the requirement's premises at this conformance (`scope`), in which the solve read both sides formed too, so that an
+            // identity that names an Origin (`T is ref/i32 during a`) aligns it; the solve's input premises are over the correspondence
+            // (ContractRelations.Bound; owner O-885).
             for (int i = 0, j = 0; i < requirement.InputCount; i++)
             {
                 if (requirement.Input(i) is null)
@@ -127,15 +129,13 @@ public sealed partial class Binding
                     return OwedContract.Refused;
                 }
 
-                (written[j], demanded[j]) = (actual, this.ClassForm(demanded[j], scope, out _));
-                j++;
+                written[j++] = actual;
             }
 
-            var formed = this.RequirementComparison(demanded.AsSpan(0, count), expected is null ? null : this.ClassForm(expected, scope, out _), compared);
-            var place = formed.Expected!.Components[1];
+            var place = comparison.Expected!.Components[1];
             var result = produced is not null && expected is not null ? Translate(produced) : null;
             var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(written.AsSpan(0, count)), result is null ? place : CompatibleResult(result, place)]);
-            var owed = this.CompareContracts(new(signature, implementation.Binder, declaringType, pairs, origins, inputs), formed, conformance.Use, OriginPart.Judged, held);
+            var owed = this.CompareContracts(new(signature, implementation.Binder, declaringType, pairs, origins, inputs), comparison, conformance.Use, OriginPart.Judged, held);
 
             // A pass rests on what the implementation has not stated yet: its result's Type, or a clause of its list (SPEC 15.6.1; PLAN G2869),
             // which is still being formed while an associated-inference request is open, and for good where its result names an associated Type
@@ -143,7 +143,7 @@ public sealed partial class Binding
             var rests = owed.Proof switch
             {
                 ConstraintProof.Proven => result is null || !this.StateClauses(implementation.Binder),
-                ConstraintProof.Refuted => this.AwaitsConditions(formed),
+                ConstraintProof.Refuted => this.AwaitsConditions(comparison),
                 _ => false,
             };
             return rests ? OwedContract.Rests : owed;
