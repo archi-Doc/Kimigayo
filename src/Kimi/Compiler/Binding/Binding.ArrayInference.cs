@@ -369,7 +369,7 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var part = LiteralPart(literal, i, out var place);
-                places[place] = this.PlaceWaited(part, places[place], literal, out _) ?? places[place];
+                places[place] = (this.WaitsUnbound(part, out _) ? this.PlaceWaited(part, places[place], literal, out _) : null) ?? places[place];
             }
 
             return this.types.Rebuild(type, places[..type.Components.Count], type.Origin, (BoundOrigin[])type.OriginArguments);

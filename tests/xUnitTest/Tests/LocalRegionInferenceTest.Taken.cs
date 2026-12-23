@@ -97,4 +97,25 @@ public partial class LocalRegionInferenceTest
             => $"{ToldTypes}func sink<s2/U>(w: ref/i32 during p0, wa: s2/U during a0{parameter}, wb: Conv{{h}}) -> i32\n    s2 is owner or ref\n    origin p0 outlives h.i\n    origin h.o == a0\n    return 7\n" +
                 $"func f<s/T>(p: ref/i32, wa: s/i32 during {limit}{second}) -> i32\n    s is owner or ref\n{more}    let g = idc()\n    return sink(p, wa@move{argument}, g@move)\npublic func main() => ()\n";
     }
+
+    // SPEC 8.15.2, 15.6.4 step 3: a relation of the callee over a variable asks each Origin that bounds it only in the cases where it does: a0 is `a` where s is
+    // a borrow alone, so where only t is one, h.o, and so p, owes to outlive b, and `a outlives b` is never asked (blind .92, set 1225-m-zm); also through a
+    // second variable, and beside a third binder that bounds a0 in cases of its own. Without the premise the one record is that debt's.
+    [Theory]
+    [InlineData("", "", "", "")]
+    [InlineData(", wd: t2/X during y0", "    origin x0 outlives y0\n", ", wd: t/i32 during b", ", wd@move")]
+    [InlineData(", wd: r2/Y during a0", "", ", wd: r/i32 during c", ", wd@move")]
+    public void ARelationAsksWhatBoundsAVariableInOneCaseThereAlone(string parameter, string relation, string second, string argument)
+    {
+        var third = second.Contains("r/", StringComparison.Ordinal);
+        var kept = third ? "    r is owner or ref\n    origin p outlives c\n" : string.Empty;
+        CompilationTestHelper.AssertRecordsAtLines($"chain{second}-v", Program($"{kept}    origin p outlives b\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"chain{second}-i", Program(kept), $"UnprovenOriginRelation_Kd: return sink(p, wa@move, wc@move{argument}, g@move)");
+
+        string Program(string more)
+            => $"{ToldTypes}func sink<s2/U, t2/X{(third ? ", r2/Y" : string.Empty)}>(w: ref/i32 during p0, wa: s2/U during a0, wc: t2/X during x0{parameter}, wb: Conv{{h}}) -> i32\n    s2 is owner or ref\n    t2 is owner or ref\n{(third ? "    r2 is owner or ref\n" : string.Empty)}" +
+                $"    origin p0 outlives h.i\n    origin h.o == a0\n    origin a0 outlives x0\n{relation}    return 7\n" +
+                $"func f<s/T, t/X{(third ? ", r/Y" : string.Empty)}>(p: ref/i32, wm: Option<s/(ref/i32 during p) during a>, wa: s/i32 during a, wc: t/i32 during b{second}) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+                $"{more}    let g = idc()\n    return sink(p, wa@move, wc@move{argument}, g@move)\npublic func main() => ()\n";
+    }
 }

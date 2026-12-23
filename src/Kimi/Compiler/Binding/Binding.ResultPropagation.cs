@@ -656,8 +656,9 @@ public sealed partial class Binding
             }
 
             // SPEC 23.1.2 (rule W): one over a failed core rests on it, also where its own form still waits. One bound since it waited is fitted alone.
-            var rests = (HirTables.TypeOf(source) is null || this.Deferred(source)) && !this.HoldsWaitedResult(source, null) && this.RestOnFailedCore(source);
-            if (rests || !this.WaitsUnbound(source))
+            var waits = this.WaitsUnbound(source, out var held);
+            var rests = (waits || HirTables.TypeOf(source) is null) && !held && this.RestOnFailedCore(source);
+            if (rests || !waits)
             {
                 continue;
             }
@@ -681,19 +682,23 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 3, 23.1.2: whether a part is still to be bound at its position: one that waits (Deferred), or that holds a join that
-    // waited, which honours its outcome there (HoldsWaitedResult).
-    private bool WaitsUnbound(Koto part) => this.Deferred(part) || (HirTables.TypeOf(part) is null && this.HoldsWaitedResult(part, null));
+    // waited, which honours its outcome there (HoldsWaitedResult, `held`), so what that one awaits is not read again.
+    private bool WaitsUnbound(Koto part, out bool held)
+    {
+        held = this.HoldsWaitedResult(part, null);
+        return (held && HirTables.TypeOf(part) is null) || this.Deferred(part);
+    }
 
     // SPEC 14.9.2 steps 2-3, 4.3.1 Places, 6.5.2, 15.3.6 (PLAN G2947): a waited part of `whole`, whose places form its Type, bound at its
     // place: the place's Type so far is what the part's form is checked against, and the Origins of the part's Type are regions of the part's
     // own (FormOfPlace), bounded by what it is made of, as a typed part's are its own. `own`: that Type, each such region read as its candidate
     // (CandidateOfPart). Returns the place's Type formed over it too, as step 2 forms it over typed parts (SelectCommonType); null for a part that
-    // does not wait, that fails, or whose Type forms none with the place's, which its fit reports.
+    // fails, or whose Type forms none with the place's, which its fit reports. Only a part that waits is asked (WaitsUnbound).
     private BoundType? PlaceWaited(Koto part, BoundType place, Koto whole, out BoundType? own)
     {
         own = null;
         var core = PartCore(part);
-        if (!this.WaitsUnbound(part) || this.BindWaiting(part, this.FormOfPlace(place, core)) is not { } bound)
+        if (this.BindWaiting(part, this.FormOfPlace(place, core)) is not { } bound)
         {
             return null;
         }
