@@ -903,12 +903,20 @@ public sealed partial class Binding
 
     // A fit at a value that read its comparisons with the row sink from `start` (comparisonRows): outside a trial or a collected fit, the
     // region conjuncts of its comparisons that held are the body's rows (AddObligation, the one writer), also when another part of the
-    // fit failed (SPEC 23.1.2: each an independent requirement; a failed comparison kept none, RelationWalk); the segment is then dropped.
+    // fit failed (SPEC 23.1.2: each an independent requirement; a failed comparison kept none, RelationWalk); the segment is then dropped. What the
+    // comparison published as a supply alone (SupplyOnly) asks nothing: the conversion supplies it (RecordContractSupply).
     private void FormComparisonRows(int start)
     {
         for (var i = start; this.RecordsFacts && i < this.comparisonRows.Count; i++)
         {
-            this.AddObligation(this.comparisonRows[i]);
+            if (this.comparisonRows[i].SupplyOnly)
+            {
+                this.RecordContractSupply(this.Stamped(this.comparisonRows[i]));
+            }
+            else
+            {
+                this.AddObligation(this.comparisonRows[i]);
+            }
         }
 
         this.DropComparisonRows(start);

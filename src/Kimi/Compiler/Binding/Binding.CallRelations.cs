@@ -107,6 +107,7 @@ public sealed partial class Binding
             this.JudgeCallFit(call, selected, solution.Signature, operations, argumentCount, i);
         }
 
+        var stores = this.MayStore(solution, operations, defaults);
         for (var i = 0; i < operations.Length; i++)
         {
             var childStart = 0;
@@ -116,11 +117,12 @@ public sealed partial class Binding
                 this.ChildGroup(solution, i, out childStart, out childEnd);
             }
 
+            // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
+            var pattern = i < argumentCount ? solution.Rows[i].Pattern : receiver.Source is null ? null : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
+
             // R4 (DECISIONS BU-104): an argument whose root has child rows is judged by them, whether or not its operation adapted it.
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
-                // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
-                var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
                 this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
@@ -134,6 +136,11 @@ public sealed partial class Binding
                 }
 
                 this.JudgePositionRows(whole, root, solution, solved);
+            }
+
+            if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
+            {
+                this.SupplyInput(pattern!, solution.Pairs, input, source, selected, solved); // The whole input's, however its argument is judged.
             }
         }
 
@@ -248,11 +255,18 @@ public sealed partial class Binding
     // check resting on the mark is owed nowhere where A5 satisfies that `==` through a free region (a condition that bounds no solve,
     // O-831 (B)). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
     // 15.3.6), or in an equality, whole at its image (Ends).
+    // What a callee may store by such a relation rests on the equality that failed, so none is a source: the check is only stated
+    // (BindingObligation.Stated), and a supply (SupplyOnly), no check, is left out.
     private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
         {
             this.FormBodyRelation(row);
+            return;
+        }
+
+        if (row.SupplyOnly)
+        {
             return;
         }
 
@@ -276,7 +290,7 @@ public sealed partial class Binding
                 // An equality is owed once a pair: `a == b` and `b == a` are one row.
                 if (!Implies(longers[l], other, row.Equality) && !(row.Equality && longers.IndexOf(other) is >= 0 and var k && k < l && shorters.Contains(longers[l])))
                 {
-                    this.FormBodyRelation(row with { Longer = longers[l], Shorter = other });
+                    this.FormBodyRelation(row with { Longer = longers[l], Shorter = other, Stated = true });
                 }
             }
         }

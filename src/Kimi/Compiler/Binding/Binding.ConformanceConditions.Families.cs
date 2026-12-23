@@ -102,7 +102,7 @@ public sealed partial class Binding
                 BoundType[] slots = [.. (requirement?.BoundSymbol!.Schema!.GenericSlots ?? []).Select(static x => x.Symbol.WholeType!)];
                 var pairs = SubstitutionOf(implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
-                foreach (var atom in CollectionsMarshal.AsSpan(this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope)))
+                foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
                 {
                     this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null, null));
                 }

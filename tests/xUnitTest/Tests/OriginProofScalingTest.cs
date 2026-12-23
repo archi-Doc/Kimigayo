@@ -264,6 +264,45 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
     }
 
+    // SPEC 15.8.2, 15.6.4 (PLAN G3093): a call in a nested body supplies what its callee may store by each premise of a parameter, those that an argument's own Type
+    // proves included, so each premise is recorded once more at the call (RecordContractSupply), and the walks grow linearly in the n parameters: all of them
+    // proving one relation (`one`), or each its own at a region of its own (`each`); also where the callee is handed to a Callable Constraint with n inputs
+    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; SupplyCallable), which compares its contract once more. Each program is valid as b outlives o (n = 5 to 40, asserted).
+    [Theory]
+    [InlineData("one")]
+    [InlineData("each")]
+    [InlineData("handed")]
+    [InlineData("hand-overs")]
+    public void WhatACallSuppliesByProvenPremisesIsRecordedLinearly(string form)
+    {
+        int[] sizes = [5, 10, 20, 40];
+        var sources = sizes.Select(n => ProvenPremises(form, n)).ToArray();
+        var rows = sources.Select(static x => Measured(x)).ToArray();
+        var parts = sources.Select(static x => CarriedMetrics(x).WellFormedParts).ToArray();
+        output.WriteLine($"proven premises, {form}, n {string.Join(", ", sizes)}: parts {string.Join(", ", parts)}; {string.Join(' ', rows)}");
+        Assert.True(MirBorrowsTest.Grows(parts[..3], 2.5) && MirBorrowsTest.Grows(parts[1..], 2.5), string.Join(", ", parts));
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
+
+        static string ProvenPremises(string form, int n)
+        {
+            string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, n).Select(text));
+            var (inputs, locals, arguments) = form is "one" or "handed"
+                ? ($"x: ref/i32 during p, s: uniq/(ref/i32 during q), {Each(", ", static i => $"w{i}: Option<ref/(ref/i32 during p) during q>")}",
+                    "            var t: Option<C{r}> = .None\n            var y0: ref/i32 during r.s = o\n            let g: Option<ref/(ref/i32 during b) during r.s> = .None\n", $"z, y0@uniq, {Each(", ", static _ => "g")}")
+                : (Each(", ", static i => $"x{i}: ref/i32 during p{i}, s{i}: uniq/(ref/i32 during q{i}), w{i}: Option<ref/(ref/i32 during p{i}) during q{i}>"),
+                    Each(string.Empty, static i => $"            var t{i}: Option<C{{r{i}}}> = .None\n            var y{i}: ref/i32 during r{i}.s = o\n            let g{i}: Option<ref/(ref/i32 during b) during r{i}.s> = .None\n"),
+                    Each(", ", static i => $"z, y{i}@uniq, g{i}"));
+            var (app, call) = form is "one" or "each" ? (string.Empty, $"take({arguments})")
+                : form == "hand-overs" ? ("func one(x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => ()\nfunc app<F, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n",
+                    $"let h = one\n            {Each("\n            ", static i => $"app(h@ref, z, y{i}@uniq, g{i})")}")
+                : ($"func app<F, A, B, W>(f: ref/F, x: A, s: B, {Each(", ", static i => $"w{i}: W")})\n    F is Callable<(A, B, {Each(", ", static _ => "W")}) -> ()>\n    f(x@move, s@move, {Each(", ", static i => $"w{i}@move")})\n", $"let h = take\n            app(h@ref, {arguments})");
+            return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                $"func take({inputs}) => ()\n{app}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n    origin b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
+                "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
+                $"        let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n{locals}            {call}\n            return y0\n        return w(b)\n    return f@move()\npublic func main() => ()\n";
+        }
+    }
+
     // RS-4b R1 (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; design §6's ring row): a ring of n `var` regions joined by meet
     // ends, r_i outlives (r_{i+1}.s and t), or (r_{i-1}.s and t) where `reverse`, closed at the last, each over its own h_i.s (which outlives
     // t), with d carrying r0 and judging `r0.s outlives t`. Each size is valid: each region's meet end reads its ring operand through that

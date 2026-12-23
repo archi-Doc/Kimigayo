@@ -55,7 +55,7 @@ public sealed partial class Binding
     private readonly ScratchBuffers<WellFormedFrame> wellFormedFrames = new();
 
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
-    // clauses included); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
+    // clauses included); the same as the callee's body assumes them, whatever proves them for the use, for what it may supply by them (SupplyInput); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
     // relation without the premise; a selected call's result, the same, but with every clause of its Types, which are the call's where
     // they are relations of the body (RequireClause), whatever premise the definition proves one from; a part that a requirement writes, as its
     // conformance's comparison assumes it (AddDeclaredPart): what each call owes for it, as an input's; the Type that a body's binding
@@ -65,6 +65,7 @@ public sealed partial class Binding
     private enum WellFormedSubject : byte
     {
         Input,
+        Supplied,
         NamedResult,
         CallResult,
         Requirement,
@@ -412,6 +413,11 @@ public sealed partial class Binding
                 return pattern is null ? null : this.binding.BoundingEvidence(pattern, this.definition ?? this.pairs.Binder, this.pairs, this.use, this.comparison);
             }
 
+            if (this.subject == WellFormedSubject.Supplied)
+            {
+                return this.definition is null ? this.binding.GivenEvidence(type, this.use, this.comparison) : null; // A definition's are its clauses.
+            }
+
             if (this.subject == WellFormedSubject.Requirement)
             {
                 return null; // Its declaration states them, and the comparison takes them with its other clauses (AddStatedPremises).
@@ -650,7 +656,7 @@ public sealed partial class Binding
         // itself; RR-1 c2 design 5 point 2): its own result premise and an enclosing function's, whose row is then owed at the use inside
         // that function. A Closure's result is no premise: nothing is set aside.
         private readonly bool DefinitionProves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => this.subject != WellFormedSubject.Input && this.definition is { } definition && this.binding.ProvesOriginOutlives(
+            => this.subject is not (WellFormedSubject.Input or WellFormedSubject.Supplied) && this.definition is { } definition && this.binding.ProvesOriginOutlives(
                 longer, shorter, definition, this.binding.formingBody, default(CallableInstance), condition, AssumesResult(definition) ? OriginPremiseRules.Of(OriginPremiseRule.Result) : default);
 
         private void Push(in WellFormedFrame frame)

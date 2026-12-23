@@ -995,7 +995,7 @@ public sealed partial class Binding
         this.AddEvidence(environment, this.EvidenceAtom(requirement), scope, rule);
         if (requirement.Target.Declaration is FunctionKoto { TypeConstraints.Count: > 0 })
         {
-            foreach (var atom in CollectionsMarshal.AsSpan(this.MemberAtoms(requirement.Target, this.SubstitutionOf(requirement) with { Self = requirement.Self }, null, scope)))
+            foreach (var atom in this.MemberAtoms(requirement.Target, this.SubstitutionOf(requirement) with { Self = requirement.Self }, null, scope))
             {
                 this.AddEvidence(environment, atom, scope, rule);
             }
