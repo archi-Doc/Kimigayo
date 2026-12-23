@@ -857,6 +857,19 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1 (PLAN G2676; the rule at evidenceParts): H's reference of De, as written and as formed, and De's clause ask one atom, whose paths,
+    // each Op's and S's, are walked once for all of them in each of the publication's two sweeps (EvidencePathWork).
+    [Theory]
+    [InlineData("Op<S{s}>", 4)]
+    [InlineData("Op<Op<S{s}>>", 6)]
+    public void AReferenceAndItsContractsClausesAreWalkedOnceASweep(string type, int expected)
+    {
+        var c = CompilationTestHelper.ParseSuccess(S + "contract De<E>\n    E is K\nstruct Op<T>\n    Self is K when T is K\n        associate Item is i32\n        public func mk(self: ref/Self) -> i32 => 0\n" +
+            "        public func num(self: ref/Self) -> i32 => 0\n    public let v: raw/T\nstruct H {a, b}\n    Self is De<" + type + ">\n    origin s.a == a\n    origin s.b == b\n");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Equal(expected, c.Binding.EvidencePathWork);
+    }
+
     // SPEC 8.6.1 "A declaration that publishes these obligations publishes their conjunction", 8.9.2 (O-829 (D), gap 1; `g2242/c2/p/tp-*`): a
     // formation that uses a conformance of two paths publishes what its own premises leave of both, or nothing where one has nothing left, and
     // no use chooses again; the same Type judged at the use itself needs one path alone.
@@ -1232,6 +1245,38 @@ public class ConformanceConditionTest
     [InlineData("itself", "struct Y {c, d}\n    Self is Conv\n    associate Conv.In is ref/i32 during c\n    associate Conv.Out is ref/i32 during d\n    associate Conv.Wit is Option<Cv<Y{e}>>\n        origin e.c == c\n        origin e.d == d\n    public let k: Option<(ref/i32 during c, ref/i32 during d)>\n    public func cv(x: ref/i32 during c, w: Option<Cv<Y{e}>>) -> ref/i32 during d\n        origin e.c == c\n        origin e.d == d\n        return x\n    public func wt() -> Option<Cv<Y{e}>>\n        origin e.c == c\n        origin e.d == d\n        return .None\n", "UnprovenOriginRelation_Kd x")]
     public void AConformanceAssumesItsOwnConditionsAlone(string form, string declarations, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, $"{Cv}{declarations}", records, null);
+
+    // SPEC 8.6.1, 8.6.3, 15.6.1 (PLAN G2676; `slotuse/f5/joint/w3/p/ev-*`): a comparison assumes what each use of the conformance proves: the
+    // conditions of the evidence for the Constraints of its Contract and of its reference's Containers, and for the requirement's own, which
+    // only a call of that member proves. `look`'s input needs `a outlives b` by them; the declaration states nothing.
+    [Theory]
+    [InlineData("the reference", "contract Ho<B>\n    B is Keeper\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is Ho<B>\n    return x.num()\n", true)]
+    [InlineData("an associated Type", "contract Ho\n    associate B is Keeper\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<Self.B>>) -> i32\n", "    Self is Ho\n    associate B is Pair{t}\n        origin t.a == a\n        origin t.b == b\n", "    X is Ho\n    return x.num()\n", true)]
+    [InlineData("the reference's Container", "struct G<B>\n    B is Keeper\n    public contract Ho\n        func num(self: ref/Self) -> i32\n        func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n", "    Self is G<Pair{t}>.Ho\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is G<B>.Ho\n    return x.num()\n", true)]
+    [InlineData("the requirement's clause", "contract Ho<B>\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n        B is Keeper\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is Ho<B>\n    return x.look(.None)\n", true)]
+    [InlineData("the requirement's clause, another member called", "contract Ho<B>\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n        B is Keeper\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    X is Ho<B>\n    return x.num()\n", false)]
+    public void AComparisonAssumesWhatEachUseOfItsConformanceProves(string form, string contract, string conformance, string use, bool owed)
+    {
+        foreach (var given in new[] { string.Empty, "    origin p outlives q\n" })
+        {
+            var source = "contract Keeper\n    associate Kept\nstruct Pair {a, b}\n    Self is Keeper\n    associate Kept is ref/(ref/i32 during a) during b\n    public let first: ref/i32 during a\n    public let second: ref/i32 during b\n" +
+                $"struct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\n{contract}struct Hx {{a, b}}\n{conformance}    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public func num(self: ref/Self) -> i32 => 1\n" +
+                "    public func look(self: ref/Self, x: Option<Shelf<Pair{u}>>) -> i32\n        origin u.a == a\n        origin u.b == b\n        return 0\n" +
+                $"func g<X, B>(x: ref/X, b: Option<B>) -> i32\n{use}func k(p: ref/i32, q: ref/i32, h: ref/Hx{{s}}, w: Option<Pair{{t}}>) -> i32\n    origin s.a == p\n    origin s.b == q\n    origin t.a == p\n    origin t.b == q\n{given}    return g(h, w@move)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, owed && given.Length == 0 ? "UnprovenOriginRelation_Kd g(h, w@move)" : string.Empty, null);
+        }
+    }
+
+    // The same as a relation between the Types compared: the result at `a` fits the required one by the row that the evidence or the Container's own
+    // clause needs, and a use where nothing proves it is refused (`rv/p/evi-leak-*`, `ctn3-res-v`, `ctn-use-v`).
+    [Theory]
+    [InlineData("the reference", "contract Keeper\n    associate Kept\nstruct Pair {a, b}\n    Self is Keeper\n    associate Kept is ref/(ref/i32 during a) during b\n    public let first: ref/i32 during a\n    public let second: Option<ref/i32 during b>\nstruct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\ncontract Ho<B>\n    B is Keeper\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> ref/i32 during static\nstruct Hx {a}\n    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == static\n    public let x: ref/i32 during a\n    public func look(self: ref/Self, x: Option<Shelf<Pair{u}>>) -> ref/i32 during a\n        origin u.a == a\n        origin u.b == static\n        return self.x\nfunc use<X, B>(x: ref/X, b: Option<B>) -> ref/i32 during static\n    B is Keeper\n    X is Ho<B>\n    return x.look(.None)\nfunc k(h: ref/Hx{s}, w: Option<Pair{t}>) -> ref/i32 during static\n    origin t.a == s.a\n    origin t.b == static\n", "s.a outlives static", "use(h, w@move)")]
+    [InlineData("the Container's clause", "struct G {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public contract K\n        func f(self: ref/Self) -> ref/i32 during b\nstruct N {p, q}\n    Self is (G{k}).K\n    origin k.a == p\n    origin k.b == q\n    public let x: ref/i32 during p\n    public let y: ref/i32 during q\n    public func f(self: ref/Self) -> ref/i32 during p => self.x\nfunc via<X>(x: ref/X, v: ref/i32 during a, w: ref/i32 during b) -> ref/i32 during b\n    X is (G{k}).K\n    origin k.a == a\n    origin k.b == b\n    return x.f()\nfunc k(z: ref/(N{n}), v: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin n.p == v\n    origin n.q == w\n", "v outlives w", "via(z, v, w)")]
+    public void AComparisonsResultRestsOnWhatEachUseProves(string form, string declarations, string relation, string use)
+    {
+        OriginRelationDiagnosticTest.AssertRecords(form, $"{declarations}    origin {relation}\n    return {use}\n", string.Empty, null);
+        OriginRelationDiagnosticTest.AssertRecords($"{form} at a use", $"{declarations}    return {use}\n", $"UnprovenOriginRelation_Kd {use}", null);
+    }
 
     // SPEC 8.5.4, 15.3.4, 8.6.1 (PLAN G2242, G2498; `b-w606/s607/p/mg-{dir,nin,refn}-call-*`): the domain of a family that a conformance's binding or
     // bound reference applies, among a nested signature's inputs too, is its conformance's condition, not its declaration's: H states nothing

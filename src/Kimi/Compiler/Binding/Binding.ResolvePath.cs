@@ -790,7 +790,7 @@ public sealed partial class Binding
 
     // SPEC 8.5.2, 9.6: the Type a projection path names, evaluated without forming it (BindAssociatedProjection, its former, forms it
     // once the reading is decided): over the receiver's Type (its walk's selection's own Type, or a projection receiver's, evaluated), the
-    // written Contract's declaration, the associated search alone (SearchAssociated, recording nothing) normalized; else a member Type of
+    // written Contract's declaration, the associated search alone (SearchAssociatedUse, recording nothing) normalized; else a member Type of
     // a projection receiver's normal form (x08). None where that does not decide it: no or several matches, an associated family with
     // Origin parameters, a receiver no walk selected. The search, the proof and the normalization read what the former's scope holds there
     // (SPEC 8.3.2): the use's scope with the premises each proved projection's Contract supplies (ProjectionEvidence, AddContractPremises),
@@ -845,9 +845,9 @@ public sealed partial class Binding
                 return null;
             }
 
-            var evidence = ProjectionEvidence(associated, search.Reference, contract);
+            var evidence = ProjectionEvidence(in search, contract);
             this.SupplyUse(type, evidence, environment, projection);
-            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference, contract), environment, false), environment, out _);
+            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment, false), environment, out _);
         }
 
         return end == PathEnd.Projection && contract is null && this.LookupMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(nested) : null;

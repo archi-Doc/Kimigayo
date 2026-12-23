@@ -408,9 +408,9 @@ public sealed partial class Binding
         for (var step = part; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
         {
             var subject = step.Components[0];
-            var contract = HirTables.Symbol(step.Symbol!.Scope.Owner)!;
+            var contract = this.AssociatedIdentity(step)!.Value.Contract; // the step's reference, never its declaration's own (PLAN G2646)
             if (!subject.IsProofDecided ||
-                this.RecursiveInStorage(contract) ||
+                this.RecursiveInStorage(HirTables.Symbol(contract.Declaration)!) ||
                 this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, subject, contract: contract)), summary.Scope, summary.Site) != ConstraintProof.Proven)
             {
                 return;

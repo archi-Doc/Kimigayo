@@ -5,8 +5,8 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// What a conformance uses as evidence for its associated Types' bindings, for its Contract's clauses on a family, `associate El(step) is K`, and for
-// the Constraints and conditions of its implementations (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3), G3021).
+// What a conformance uses as evidence for its Contract's clauses, for a family's binding and clauses, `associate El(step) is K`, and for the
+// Constraints and conditions of its implementations, beside its other bindings' (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3), G2676, G3021).
 // - Responsibility: each such part is read at the conformance's clause, for the rows without a family's Origin, which are the conformance's (its
 //   column: "the others belong to the conformance"); and a family's at its specification too, for the rows that name its Origins, which that
 //   specification proves for every value, since an implementation cannot add call conditions.
@@ -45,21 +45,22 @@ public sealed partial class Binding
         => path.InheritedFrom is null && this.AssociatedParameters(identity.Symbol.Declaration).Length is > 0 and var count && this.SpecificationPart(path, identity) is { } clause &&
             this.AssociatedParameters(clause).Length == count ? clause : null;
 
-    // Those of `type`, the binding of `identity`.
-    private void AddBindingParts(BoundConformancePath path, BoundRequirement identity, BoundType type)
+    // `type`, the binding of `identity`, as the path's column reads it (PublishConformanceConditions): a family's in the Origins of its specification,
+    // which is asked for what the binding uses too (ProvePlaced).
+    private BoundType SpecifiedBinding(BoundConformancePath path, BoundRequirement identity, BoundType type)
     {
-        var (owner, family) = (path.Type.Declaration!, this.SpecifiedFamily(path, identity));
-        if (family is not null)
+        if (this.SpecifiedFamily(path, identity) is { } family)
         {
             type = this.SubstituteStoredOrigins(type, identity.Symbol.Declaration, this.AssociatedParameters(family));
-            this.AddEvidenceParts(path, owner, family.Right!, type);
+            this.AddEvidenceParts(path, path.Type.Declaration!, family.Right!, type);
         }
 
-        this.AddEvidenceParts(path, owner, path.Use, type);
+        return type;
     }
 
-    // Those of each path's clauses on a family, atoms that hold for every value of its Origins, so no use owes one (SupplyPremises).
-    private void AddFamilyParts()
+    // Those of each path's own Contract's clauses, which its uses owe and its comparisons assume with its column; one on a family is an atom that holds
+    // for every value of its Origins, so no use owes it (SupplyPremises) and its specification proves its rows.
+    private void AddClauseParts()
     {
         foreach (var path in this.impls.InPass.Paths)
         {
@@ -71,14 +72,14 @@ public sealed partial class Binding
             var (owner, self) = (path.Type.Declaration!, this.SelfType(path.Type));
             foreach (var (ancestor, _, premise, clause) in new ContractSupply(this, path.Contract.Contract!, self, path.Scope))
             {
-                if (ancestor >= 0 || premise is null || clause is null || AssociatedHead(clause) is not OriginApplicationKoto ||
-                    this.AssociatedIdentity(HirTables.TypeOf(clause.Left), path.Contract) is not { } identity)
+                if (ancestor >= 0 || premise is null || clause is null)
                 {
                     continue;
                 }
 
-                var (atom, family) = (this.ContractConstraint(premise, path.Scope, self), this.SpecifiedFamily(path, identity));
-                if (family is not null)
+                var atom = this.ContractConstraint(premise, path.Scope, self);
+                if (AssociatedHead(clause) is OriginApplicationKoto && this.AssociatedIdentity(HirTables.TypeOf(clause.Left), path.Contract) is { } identity &&
+                    this.SpecifiedFamily(path, identity) is { } family)
                 {
                     atom = this.SubstituteConstraint(atom, new CallSubstitution(identity.Symbol.Declaration, default, origins: this.AssociatedParameters(family)));
                     this.evidenceParts.Add((path, owner, family.Right!, self, atom, null));
@@ -101,7 +102,7 @@ public sealed partial class Binding
                 BoundType[] slots = [.. (requirement?.BoundSymbol!.Schema!.GenericSlots ?? []).Select(static x => x.Symbol.WholeType!)];
                 var pairs = SubstitutionOf(implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
-                foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
+                foreach (var atom in CollectionsMarshal.AsSpan(this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope)))
                 {
                     this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null));
                 }
@@ -120,8 +121,9 @@ public sealed partial class Binding
         }
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));
-        BoundType[] parts = [.. Enumerable.Range(0, signature.InputCount + 1).Select(i => this.ContractType(this.WrittenSignaturePart(signature, i) ?? BoundType.Unit, premises, self))];
-        return new(premises, path.Use, this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path), Requirement: use);
+        BoundType[] written = [.. Enumerable.Range(0, signature.InputCount + 1).Select(i => this.WrittenSignaturePart(signature, i) ?? BoundType.Unit)];
+        BoundType[] parts = [.. written.Select(x => this.RequirementPart(x, path, premises, self))];
+        return new(premises, path.Use, this.RequirementComparison(parts.AsSpan(..^1), parts[^1], this.Compared(use, written.AsSpan(..^1), written[^1], path, self, premises)), Verified: new(path));
     }
 
     // What a conformance needs and does not publish (PlacedConditions) is proven where PartRows placed it, by what the pass publishes too: a row over a

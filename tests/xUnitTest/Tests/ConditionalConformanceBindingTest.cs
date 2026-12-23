@@ -798,7 +798,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
     [InlineData("ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "clean")]
     public void AConformingTypesBinderGivesARelationInItsBorrowCasesAlone(string admitted, string required, string written, string value, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(0, string.Empty, admitted, required, written, value)));
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(0, 0, string.Empty, admitted, required, written, value)));
 
     // SPEC 15.3.7, 15.6.5 (PLAN G2957): the same through an argument's clause: the result `Gz<t/i32 during q> during (z and q)` owes `q outlives z`
     // in `t`'s borrow cases, which `w` gives in its own binder's: `t`'s proves it, the unrelated `p`'s does not (accepted before G2957).
@@ -840,8 +840,8 @@ public class ConditionalConformanceBindingTest
             "    public func sh(self: ref/Self, d: ref/i32 during q, e: ref/i32 during x) -> Option<Wk<P<u/i32 during q> during x>>\n        origin q outlives x\n        return .None\n"));
 
     // SPEC 8.6.1, 15.3.7, 15.6.5 (PLAN G2957, G2242): the comparisons of a conformance assume its own published conditions: the binding of `Item` needs
-    // `a outlives z` in `u`'s borrow cases. They are numbered where it is declared, and the comparison numbers the requirement's binders first:
-    // `sh`'s own `t` is another binder, though each is the first of its list.
+    // `a outlives z` in `u`'s borrow cases. The comparison numbers the conforming Type's binders as they are numbered where it is declared, then the
+    // requirement's own: `sh`'s own `t` is another binder, though each is the first of its list.
     [Theory]
     [InlineData("Z", "<t/W>", "ref/i32 during z", "t", "        t is owner or ref\n", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("Z, t/W", "", "ref/i32 during z, u/V", "u", "", "clean")]
@@ -1021,36 +1021,38 @@ public class ConditionalConformanceBindingTest
             "struct Cx<u/V>\n    u is owner or ref\n    Self is Sh<u/V>\n    public let n: Option<u/V>\n" +
             $"    public func sh(self: ref/Self, y: Wc<u/{CopyPart}>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n        return e\n"));
 
-    // SPEC 23.1.1, 8.15.2 (PLAN G2957): the comparison numbers the requirement's binders, then the conforming Type's. A binder has one number for its borrow cases and one for those
-    // where it is neither a borrow nor `owner`, as far as its own declaration admits both beside another: `t`, which its contract leaves free, has two. After 61 others of one
-    // number `u` has the 64th, judged as ever; after 62, or 31 of two (the numbers from below and from above have met), it has none, which is the conformance's one located
-    // limit, whatever the relation, but only where a slot of the signature needs that number.
+    // SPEC 23.1.1, 8.15.2 (PLAN G2957, G2676): the comparison numbers the binders of the conforming Type, then the requirement's own; the Contract's
+    // are its reference's arguments and take no number, however many. A binder has one number for its borrow cases and one for those where it is
+    // neither a borrow nor `owner`, as far as its own declaration admits both beside another. After 63 others of one number `u` has the 64th, judged as
+    // ever; after 64, or 32 of two (the numbers from below and from above have met), it has none, which is the conformance's limit, and the member's, never that
+    // the implementation does not fit, but only where a slot of the signature needs that number. The bodies there pass the limit of the cases as well.
     [Theory]
-    [InlineData(61, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
-    [InlineData(61, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
-    [InlineData(62, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*Unsupported_Kd")]
-    [InlineData(62, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "1*Unsupported_Kd")]
-    [InlineData(62, "owner or ref", "ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "clean")]
-    [InlineData(30, "owner or ref or raw", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
-    [InlineData(30, "owner or ref or raw", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
-    [InlineData(31, "owner or ref or raw", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*Unsupported_Kd")]
-    [InlineData(31, "owner or ref or raw", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "1*Unsupported_Kd")]
-    public void ABinderWithoutANumberIsTheConformancesLimit(int others, string mixing, string admitted, string required, string written, string value, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(others, mixing, admitted, required, written, value)));
+    [InlineData(64, 0, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData(64, 0, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
+    [InlineData(0, 63, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd 2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 63, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 64, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(0, 64, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(0, 64, "owner or ref", "ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 31, "owner or ref or raw", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd 2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 31, "owner or ref or raw", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 32, "owner or ref or raw", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(0, 32, "owner or ref or raw", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    public void ABinderWithoutANumberIsTheConformancesLimit(int others, int own, string mixing, string admitted, string required, string written, string value, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(others, own, mixing, admitted, required, written, value)));
 
     // The same where `u` lacks the second number alone, which only "is it `owner`" needs: what its Copy needs there is owed and given by one signature on both sides.
     [Theory]
-    [InlineData(30, "x", "e", "clean")]
-    [InlineData(30, "q", "d", "1*IncompatibleContractImplementation_Kd")]
-    [InlineData(31, "x", "e", "1*Unsupported_Kd")]
-    [InlineData(31, "q", "d", "1*Unsupported_Kd")]
-    public void ABinderWithoutItsSecondNumberIsTheConformancesLimit(int others, string written, string value, string records)
+    [InlineData(31, "x", "e", "1*OwnershipCaseLimit_Kd")]
+    [InlineData(31, "q", "d", "1*IncompatibleContractImplementation_Kd 1*OwnershipCaseLimit_Kd")]
+    [InlineData(32, "x", "e", "1*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(32, "q", "d", "1*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    public void ABinderWithoutItsSecondNumberIsTheConformancesLimit(int own, string written, string value, string records)
     {
         string Signature(char binder, string result) => $"func sh(self: ref/Self, y: Option<Wc<{binder}/{CopyPart}>>, d: ref/i32 during q, e: ref/i32 during x, j: ref/i32 during m) -> ref/i32 during {result}\n";
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            CopyTypes + $"contract Sh<{string.Concat(Enumerable.Range(0, others).Select(static i => $"x{i}/X{i}, "))}t/W>\n" +
-            string.Concat(Enumerable.Range(0, others).Select(static i => $"    x{i} is owner or ref or raw\n")) + $"    {Signature('t', "x")}        t is owner or raw\n" +
-            $"struct Cx<u/V>\n    u is owner or raw\n    Self is Sh<{string.Concat(Enumerable.Repeat("i32, ", others))}u/V>\n    public let n: Option<u/V>\n    public {Signature('u', written)}        return {value}\n"));
+            CopyTypes + $"contract Sh<t/W>\n    {Signature('t', "x")}        t is owner or raw\n" +
+            $"struct Cx<{PairBinders(own)}u/V>\n{PairClauses(own, "owner or ref or raw")}    u is owner or raw\n    Self is Sh<u/V>\n    public let n: Option<u/V>\n    public {Signature('u', written)}        return {value}\n"));
     }
 
     // A signature judges its own layers from its own inputs. Where `t` has no number, a layer of its borrow case is owed in every case and given in none: a limit, located at the
@@ -1372,6 +1374,16 @@ public class ConditionalConformanceBindingTest
     public void AContractClauseNamingSelfIsReadUnderTheConditionsIdentity(string condition, string associated, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate E\n    E is Option<Self>\n    func get(self: ref/Self) -> i32\nstruct S<T>\n    Self is K when " + condition + "\n        associate K.E is " + associated + "\n    public func get(self: ref/Self) -> i32 => 1\n"));
 
+    // SPEC 8.8.1, 8.8.2, 9.7.1 (PLAN G2607): a block's scope names no Contract reference, so under `Self is G<B>.K when ...` the T of its
+    // headers, its bodies and its premise is G's own: the member that takes K's T takes a B, another returns G's T, and B's Copy copies no T.
+    [Theory]
+    [InlineData("T is Copy", "B", "T", "clean")]
+    [InlineData("T is Copy", "T", "T", "1*MissingContractImplementation_Kd")]
+    [InlineData("T is Copy", "B", "B", "1*TypeMismatch_Kd")]
+    [InlineData("T is J", "B", "T", "1*TransferRequired_Kd")]
+    public void AConditionalBlockReadsItsOwnTypesUnderABoundReference(string condition, string input, string output, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract J\nstruct B\n    Self is Copy\nstruct G<T>\n    Self is G<B>.K when " + condition + "\n        public func r(self: ref/Self, x: " + input + ") -> i32 => 1\n        public func h(self: ref/Self) -> " + output + " => self.y\n    public let y: T\n    public init(y: T) => self.y = y@move\n    public contract K\n        func r(self: ref/Self, x: T) -> i32\n"));
+
     [Theory]
     [InlineData("C")]
     [InlineData("Copy")]
@@ -1554,13 +1566,17 @@ public class ConditionalConformanceBindingTest
             "    Self is Named when T is Copy\n        public func name(self: ref/Self) -> i32 => 5\n" +
             $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\n";
 
-    // A contract over `others` unrelated pairs and `t/W`, conformed to by `Cx<u/V>`, whose `y` stores `u`'s slot below `z` (PLAN G2957).
-    private static string NumberedBinders(int others, string mixing, string admitted, string required, string written, string value)
+    private static string PairBinders(int count) => string.Concat(Enumerable.Range(0, count).Select(static i => $"x{i}/X{i}, "));
+
+    private static string PairClauses(int count, string admitted) => string.Concat(Enumerable.Range(0, count).Select(i => $"    x{i} is {admitted}\n"));
+
+    // A contract over `others` unrelated pairs and `t/W`, conformed to by `Cx<.., u/V>` with `own` unrelated pairs, each of the Semantics `mixing`,
+    // whose `y` stores `u`'s slot below `z` (PLAN G2957).
+    private static string NumberedBinders(int others, int own, string mixing, string admitted, string required, string written, string value)
         => "struct Fz<T> {z}\n    public let v: Option<ref/T during z>\n    public init(v: Option<ref/T during z>) => self.v = v\n" +
-            $"contract Sh<{string.Concat(Enumerable.Range(0, others).Select(static i => $"x{i}/X{i}, "))}t/W>\n" +
-            string.Concat(Enumerable.Range(0, others).Select(i => $"    x{i} is {mixing}\n")) +
+            $"contract Sh<{PairBinders(others)}t/W>\n{PairClauses(others, mixing)}" +
             $"    func sh(self: ref/Self, y: Fz<t/i32 during q> during z, d: ref/i32 during q) -> {required}\n        t is {admitted}\n" +
-            $"struct Cx<u/V>\n    u is {admitted}\n    Self is Sh<{string.Concat(Enumerable.Repeat("i32, ", others))}u/V>\n" +
+            $"struct Cx<{PairBinders(own)}u/V>\n{PairClauses(own, mixing)}    u is {admitted}\n    Self is Sh<{string.Concat(Enumerable.Repeat("i32, ", others))}u/V>\n" +
             $"    public func sh(self: ref/Self, y: Fz<u/i32 during q> during z, d: ref/i32 during q) -> {written}\n        return {value}\n";
 
     // The records of a conformance whose method declares the pair binders, asserted to be those of the same one whose contract and Type declare

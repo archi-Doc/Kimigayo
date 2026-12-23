@@ -27,7 +27,7 @@ public sealed partial class Binding
         {
             foreach (var contract in this.recursiveContracts)
             {
-                if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, b, contract: contract)), scope, QuerySite.AfterPass) == ConstraintProof.Proven)
+                if (this.PremiseRefinesDeclaration(b, contract.Declaration, scope))
                 {
                     return true;
                 }
@@ -95,7 +95,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!ReferenceEquals(subject, self) && IsRefinement(contract, shape.Symbol))
+                if (!ReferenceEquals(subject, self) && RefinesDeclaration(contract, shape.Symbol.Declaration))
                 {
                     return true;
                 }

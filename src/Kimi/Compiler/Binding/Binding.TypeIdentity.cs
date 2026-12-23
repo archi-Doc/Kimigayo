@@ -605,7 +605,7 @@ public sealed partial class Binding
 
     // The identity limit (SPEC 8.3.3, 23.1.1; DECISIONS R7-M38, BU-22; G1406-64). Owner: Binding.TypeIdentity, over Proofs' RefuseProof.
     // Input: the reading a judgment's own answer read (the IdentityClasses of IdentityRead, FirstRows, PremiseRows or
-    // SearchAssociated.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
+    // SearchAssociatedUse.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
     // PremiseClosureLimit (CloseAsked; its refusal the same one). Output: false, and nothing, unless the reading is Limited; then true,
     // and the declaration's one refusal reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
     // Callers: a judgment's record writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record,

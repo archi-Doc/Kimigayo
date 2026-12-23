@@ -943,8 +943,8 @@ public sealed partial class Binding
     // nested Type's use. SPEC 15.6.1, 8.6.1 (O-820 (B'), O-826 (A); DECISIONS R7-M460; PLAN G2242): last, the Origin conditions of the
     // conformances that the Type's formation uses as evidence (cursor.Evidence), already at the occurrence: what a well-formed Type gives where
     // the reader assumes it (GivenEvidence), and what a use owes where the reader proves it (OwedEvidence). A reader that fixes a slot or decides
-    // applicability has none (ClausesOf; O-831 (B)). A clause's Condition is raw, as WellFormedLayer's: under All it is no premise in any
-    // case, and a reader that owes the clause takes RequiredCondition.
+    // applicability has none (ClausesOf; O-831 (B)). The relation scope of `comparison`, or else the use's, gives the Semantics cases. A clause's
+    // Condition is raw, as WellFormedLayer's: under All it is no premise in any case, and a reader that owes the clause takes RequiredCondition.
     private bool NextClause(BoundType type, ref ClauseCursor cursor, Koto use, in CallableInstance comparison, out OriginRelation clause)
     {
         for (; cursor.Declaration is { } declaration; cursor = cursor with { Declaration = Enclosing(declaration), Next = 0, Slot = 0 })
@@ -978,7 +978,7 @@ public sealed partial class Binding
     // declared clause, a formation row, a conformance's condition) at an occurrence of it: a Type (OccurrenceOf), or a use of a callable,
     // whose clauses and published conditions (StateEvidence) its call, its comparison and a reading of its contract take under its
     // substitution. A pair's `o` is substituted through the occurrence's arguments, an owned atom by the meet of the stored Origins of its
-    // parameter's Type argument (OwnedMeet), in the Semantics cases those arguments select at `use` in `comparison` (FormationCase): a row
+    // parameter's Type argument (OwnedMeet), in the Semantics cases those arguments select in the relation scope of `use` and `comparison` (FormationCase): a row
     // whose case they never select is none (false, `next` 0). SPEC 15.6.1, 8.1.1, 8.1.2 (DECISIONS R7-M422 S6): the longer end's image is per
     // case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at any depth, is stated after the row as its own row
     // under its own binder's Bit: `slot` 0 reads the row, k > 0 its k-th slot, and `next` is the slot to read after it (0: none), as the

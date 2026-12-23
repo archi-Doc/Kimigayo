@@ -200,7 +200,7 @@ public readonly record struct BorrowPattern
 /// with another Semantics (<see cref="MixesBorrow"/>); <see cref="BorrowPattern.All"/> for such a binder past the 64 numbers of a chain, Others included (no
 /// number, the located limit of a definition with parts, <c>Binding.CheckCaseBound</c>); <see cref="BorrowPattern.None"/> for one that does
 /// not mix there. Written by <c>Binding.PairBinders</c> alone; one scope for every reader, so an enclosing scope's numbers are a prefix of an
-/// inner one's, and a comparison's own scope adds its binders after its use's (<c>Binding.PairSlotCondition</c>).</param>
+/// inner one's, and a requirement's premises scope lists its own binders after the conforming declaration's.</param>
 /// <param name="Other">Its number in the cases where it is neither a borrow nor <c>owner</c> (<c>raw</c>, an object's), by the same rules, where its declared
 /// set admits <c>owner</c> and such a one; counted from 63 down, so that each Bit is the one it is without them.</param>
 internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask Admitted, BorrowPattern Bit, BorrowPattern Other)
@@ -1332,6 +1332,11 @@ internal sealed class BindingScope(Koto owner)
     // stage walk at their declaring position and never a member a path or an opening alias reaches; null until the scope declares one
     // (AddParameters), so a scope that declares none allocates no table.
     internal ScopeParameters? Parameters { get; private set; }
+
+    // SPEC 8.8.2: the declared scope of the function requirement whose premises this scope holds (Binding.WitnessScope), whose own formal
+    // parameters no conformance binds, so they are in scope here: a comparison made here reads and numbers its pair binders
+    // (Binding.AdmittedScope, PairBinders); null for any other scope.
+    internal BindingScope? Requirement { get; set; }
 
     // The scope's Value-namespace members: never a formal parameter (Parameters).
     internal Dictionary<string, BindingSymbol> Values { get; } = new(StringComparer.Ordinal);

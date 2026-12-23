@@ -76,7 +76,7 @@ public sealed partial class Binding
         BoundType? key = null;
         if (core.Symbol is { Declaration: StructKoto or EnumKoto })
         {
-            var conformance = this.SelectConformance(core, indexable, scope, source, out var candidates);
+            var conformance = this.OnlyConformanceTo(core, indexable.Declaration, out var candidates);
             if (conformance is null)
             {
                 if (candidates == 0)
@@ -90,7 +90,7 @@ public sealed partial class Binding
                 QuerySite site = source.Right;
                 var reference = this.KeyReference(indexable, source.Right, scope);
                 var byKey = 0;
-                if (reference is null || this.SelectConformance(core, indexable, reference, scope, site, out byKey) is null)
+                if (reference is null || this.SelectConformance(core, reference, scope, site, out byKey) is null)
                 {
                     // Several by the key are the members its record names. None, and a key without a reference, keep the fact-less
                     // record until PLAN G1252 chooses one record for every index no conformance fits and fits a literal key per conformance.
@@ -102,23 +102,23 @@ public sealed partial class Binding
 
                 if (this.Library.UniqIndexable is { } uniqByKey && this.KeyReference(uniqByKey, source.Right, scope) is { } uniqReference)
                 {
-                    uniq = this.SelectConformance(core, uniqByKey, uniqReference, scope, site, out var uniqMembers);
+                    uniq = this.SelectConformance(core, uniqReference, scope, site, out var uniqMembers);
                     key = uniqMembers == 0 ? uniqReference : null;
                 }
             }
             else
             {
-                uniq = this.Library.UniqIndexable is { } uniqIndexable ? this.SelectConformance(core, uniqIndexable, scope, source, out _) : null;
+                uniq = this.Library.UniqIndexable is { } uniqIndexable ? this.OnlyConformanceTo(core, uniqIndexable.Declaration, out _) : null;
             }
 
             exclusiveAvailable = this.ConformsHere(core, uniq, scope, source);
         }
-        else if (core.IsAbstractType && this.PremiseRefines(core, indexable, scope))
+        else if (core.IsAbstractType && this.PremiseRefinesDeclaration(core, indexable.Declaration, scope))
         {
             // SPEC 4.7.1, 8.4, 8.3.2: an abstract Type (SPEC 8.2.3: a Type parameter, a pair target, a Contract's Self or an unresolved
             // projection) indexes through its Indexable premise; the synthesized call resolves to the requirement, and the instance
             // supplies the conforming Type's implementation.
-            exclusiveAvailable = this.Library.UniqIndexable is { } uniqIndexable && this.PremiseRefines(core, uniqIndexable, scope);
+            exclusiveAvailable = this.Library.UniqIndexable is { } uniqIndexable && this.PremiseRefinesDeclaration(core, uniqIndexable.Declaration, scope);
         }
         else
         {
@@ -173,16 +173,21 @@ public sealed partial class Binding
     // key's Type below its safe value-reference layers as its argument (LayersTerminal; the key parameter is ref/Key), or null for `null`
     // or an unfitted literal (KeyType).
     private BoundType? KeyReference(BindingSymbol contract, Koto keyNode, BindingScope scope)
-        => KeyType(keyNode) is { } written ? this.types.Rebuild(this.SelfType(contract), [this.LayersTerminal(written, scope)], null, []) : null;
+        => KeyType(keyNode) is { } written ? this.types.Rebuild(contract.Type!, [this.LayersTerminal(written, scope)], null, []) : null;
 
     // SPEC 4.7.1, 8.9.1 (R7-C3 C3b-3): a typed key whose selection is ambiguous records AmbiguousBinding_Kd at the index expression with
-    // the members that selection weighed, SelectionMembers with the fold's own receiver, reference, scope and site: per member its first
+    // the members that selection weighed, by the fold's own test (SelectConformance): per member its first
     // path's clause related as "conformance" (role 8) with the instance it stands for (Instance), through the candidate scratch. An
     // ambiguous fold has two members or more, each with a path in this pass; anything else is a broken contract.
     private BoundType? RecordKeyAmbiguity(IndexKoto source, BoundType core, BindingSymbol contract, BoundType reference, BindingScope scope, QuerySite site)
     {
-        foreach (var member in new SelectionMembers(this, core, contract, reference, scope, site))
+        foreach (var member in new ConformancesTo(this, core, contract.Declaration))
         {
+            if (!this.NamesReference(member.Contract.Type!, core, reference, scope, site))
+            {
+                continue;
+            }
+
             var clause = this.impls.PathsOf(member) is [var path, ..] ? this.FactSite(path.Declaration) :
                 throw new InvalidOperationException("A selection's member has a path in this pass (InternalInvariant; R7-C3 C3b-3).");
             this.candidateFacts.Add(new(ProblemFactKind.Related, clause, 8));
@@ -202,7 +207,7 @@ public sealed partial class Binding
     // SPEC 8.3.3: a registered conformance supplies its requirements to this instance only when its conditions hold here;
     // a refuted or unproven condition supplies nothing, and the Type stays usable through its other conformances.
     private bool ConformsHere(BoundType type, BoundConformance? conformance, BindingScope scope, QuerySite site)
-        => conformance is not null && this.ProveConformance(type, conformance.Contract, scope, site) == ConstraintProof.Proven;
+        => conformance is not null && this.ReferenceAt(conformance.Contract, type, type) is { } reference && this.ProveConformance(type, reference, scope, site) == ConstraintProof.Proven;
 
     private InvocationKoto? BindIndexerCall(IndexKoto source, BindingScope scope, bool exclusive)
     {

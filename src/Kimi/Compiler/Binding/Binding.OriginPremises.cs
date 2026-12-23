@@ -162,7 +162,8 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.3.3, 15.3.7, 8.15.1 (owner O-789 (P)): the Type a direct fact of a declaration's own where clause names, whose
     // well-formedness is part of the declaration's public well-formedness: a Contract fact's reference Type, whose components are its
     // arguments, or a Type identity's required Type; null for any other fact. A fact under `or` or `not` is none (8.2.3). Its readers: a
-    // function's premises (AddWherePremises) and each use's proof of them under its substitution (RequireWhereTypes).
+    // function's premises (AddWherePremises) and a requirement's (AddRequirementPremises), each use's proof of them under its substitution
+    // (RequireWhereTypes) and a conformance's of its implementation's (Owe).
     private static BoundType? WhereType(BoundConstraint fact)
         => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
 
@@ -745,7 +746,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var bounds = shape.AssociatedTypes.Count != 0 && IsBoundContractReference(contract);
+            var bounds = shape.AssociatedTypes.Count != 0 && HasArguments(contract);
             if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
             {
                 continue;
@@ -767,8 +768,8 @@ public sealed partial class Binding
     // formed wherever its body is judged, beside its signature's Types: the one producer of those premises, for the body as written
     // (ExtractOriginPremises, each enclosing signature's too, Input) and for a reading of its contract (AddClausePremises), where `types`
     // instantiates them as the contract's inputs are and `rule` is Associated: such a Type relates Origins, but no value of it is an input,
-    // so it ties nothing (TieLeavesOut). Each use proves them substituted (RequireWhereTypes). A container's where Types are its formation
-    // (PublishFormations).
+    // so it ties nothing (TieLeavesOut). Each use proves them substituted (RequireWhereTypes). A requirement's comparison assumes its own at
+    // the bound reference (AddRequirementPremises); a container's where Types are its formation (PublishFormations).
     private void AddWherePremises(OriginPremiseEnvironment environment, Koto signature, Subst? types, OriginPremiseRule rule)
     {
         if (this.scopes.GetValueOrDefault(signature)?.Constraints is not { } clauses)
@@ -956,7 +957,7 @@ public sealed partial class Binding
     private bool HoldsInScope(OriginPremiseEnvironment environment, ref BorrowPattern fixedBinders)
     {
         var (binders, holds) = (this.RentBinders(), true);
-        this.PairBinders(environment.At.Scope(this), environment.Comparison.Scope, binders);
+        this.PairBinders(this.RelationScope(ref environment.At, environment.Comparison), binders);
         foreach (var binder in binders)
         {
             if (!(binder.Numbers & fixedBinders).IsNone)
@@ -972,7 +973,8 @@ public sealed partial class Binding
         return holds;
     }
 
-    // The catalog's context-dependent premises from `from` outward (for a request, its use), but the contract the requests judge (the
+    // The catalog's context-dependent premises from `from` outward (for a request, its use; a conformance's comparison is made at the
+    // conformance, so its requirement's frames are never walked: ComparedRequirement), but the contract the requests judge (the
     // literal of the comparison, CallableInstance.Literal; a definition's set-aside excludes the rule Result, DefinitionProves):
     // associated formation and requirements (R4), the inputs (R2, a Closure's call receiver among them), the Types its where clause names
     // (R2, WhereType) and result (R3) of each enclosing signature, a computed or requirement Property's header being its getter's result
@@ -1263,10 +1265,12 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.5.4 (O-820 (B'); DECISIONS R7-M460): a conformance's verification assumes its conditions once published
     // (PublishConformanceConditions), where its clause or one of its associated specifications `node` is judged: a specification's proof of
     // 8.5.4's conditions and an application of a family that either writes (ValidateAssociatedApplications). A specification's are the
-    // column of each path whose Contract declares the specified identity, a parent Contract's under its own conformance alone.
+    // column of each path whose Contract declares the specified identity, a parent Contract's under its own conformance alone. A conformance's
+    // comparison, which is made at that clause, has its own path's alone (AddConformingPremises): the clause declares its Contract's parents'
+    // paths too, and a use of `S is Parent` owes no condition of the child's bindings (SPEC 8.6.1, O-820).
     private void AddConformancePremises(OriginPremiseEnvironment environment, Koto node)
     {
-        if (this.publishesConditions != true || node is not IsKoto clause || ConformingDeclaration(clause) is not { } conforming)
+        if (this.publishesConditions != true || environment.Comparison.Requirement.Conformance is not null || node is not IsKoto clause || ConformingDeclaration(clause) is not { } conforming)
         {
             return;
         }
@@ -1373,9 +1377,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.3: a well-formed result Type's clauses (NextClause) are premises under `rule` (R3), and a conforming Type's (R1,
-    // AddConformingPremises), its declaration's formation part only once published (rule W, AwaitsPublication); an input's are
-    // InputPremises' (R2).
+    // SPEC 15.3.3: a well-formed result Type's clauses (NextClause) are premises under `rule` (R3), its declaration's formation part only once
+    // published (rule W, AwaitsPublication); an input's are InputPremises' (R2).
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
         var cursor = this.GivenClauses(type, environment.Use, environment.Comparison);
@@ -1390,13 +1393,14 @@ public sealed partial class Binding
 
     // Rule W (O-774 (A); DECISIONS R7-M422): a declaration's formation part (its rows after its Relations) is a premise once published;
     // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises
-    // and InputPremises, the premise readers of a Type's clauses.
+    // and InputPremises. The clauses of a requirement's part (AddDeclaredPart) are owed by each call, whenever the comparison reads them.
     private bool AwaitsPublication(in ClauseCursor cursor) => this.FormationOf(cursor) is { FormationPublished: false };
 
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
     // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call
-    // proves them for its substituted result (RequireResultPremises). A comparison's required definition publishes the same of its own
-    // result in its own terms (AddRequiredResultClauses); a Function Type's required signature gives its layers alone (AddRequiredPremises).
+    // proves them for its substituted result (RequireResultPremises). A conformance's comparison assumes the same of its requirement's
+    // result, read at the bound reference (AddRequirementPremises); a Function Type's required signature gives its layers alone
+    // (AddRequiredPremises).
     private void AddDefinitionResultPremises(OriginPremiseEnvironment environment, BoundType result)
     {
         this.AddResultPremises(environment, result);
@@ -1564,14 +1568,14 @@ public sealed partial class Binding
     // (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a re-binding's reset of a
     // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
     // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use) and the comparison's required signature and
-    // its binder, enclosing comparisons' required signatures, scope, conformance and literal (identity keys, the enclosing
+    // its binder, enclosing comparisons' required signatures, requirement and literal (identity keys, the enclosing
     // ones level by level, scanned from the latest) and whether it is the requirement's alone (CallableInstance.RequirementOnly: at one
     // use it shares every other column with its full comparison; PLAN G2819), taken from Pool in order and emptied at Close, which ends
     // the session; Pool holds at most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.
-        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal, bool RequirementOnly)> keys = new();
+        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, ComparedRequirement Requirement, FunctionKoto? Literal, bool RequirementOnly)> keys = new();
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -1587,7 +1591,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(this.keys[i].Anchor, anchor) &&
                     ReferenceEquals(this.keys[i].Expected, comparison.Expected) && ReferenceEquals(this.keys[i].ExpectedBinder, comparison.ExpectedBinder) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
-                    ReferenceEquals(this.keys[i].Scope, comparison.Scope) && ReferenceEquals(this.keys[i].Conforming, comparison.Conforming) &&
+                    this.keys[i].Requirement.Same(comparison.Requirement) &&
                     ReferenceEquals(this.keys[i].Literal, comparison.Literal) && this.keys[i].RequirementOnly == comparison.RequirementOnly)
                 {
                     return this.Pool[i];
@@ -1599,11 +1603,11 @@ public sealed partial class Binding
                 this.Pool.Add(new(shared: true));
             }
 
-            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal, comparison.RequirementOnly));
+            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Requirement, comparison.Literal, comparison.RequirementOnly));
             return this.Pool[this.keys.Count - 1];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain
-            // only through each level's Required, and each nested comparison builds its own chain (CallableInstance.Enclosing).
+            // only through each level's Required and its binder, the signature's own or the requirement's, and each nested comparison builds its own chain (CallableInstance.Enclosing).
             static bool SameRequired(ComparisonPremises? a, ComparisonPremises? b)
             {
                 for (; !ReferenceEquals(a, b); (a, b) = (a.Outer, b.Outer))

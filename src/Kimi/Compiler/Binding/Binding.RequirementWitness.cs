@@ -122,7 +122,7 @@ public sealed partial class Binding
     // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
     private BoundConformancePath? WitnessPath(BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
-        if (this.SelectConformance(self, contract, scope, site, out _) is not { Invalid: false } identity)
+        if (this.SelectConformance(self, contract.Type!, scope, site, out _) is not { Invalid: false } identity)
         {
             return null;
         }
