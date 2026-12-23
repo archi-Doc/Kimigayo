@@ -542,6 +542,11 @@ public sealed partial class Binding
             // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)); a region
             // that would leave as an Origin of the stored Type is the Property's record (Binding.StoredInitializerType; SPEC 15.3.2, 11.6).
             this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
+
+            // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
+            // become the region graph's records before its relations (RecordOpenings, JudgeSelectedCall's first step), and its regions are fixed
+            // after its last relation, its own clauses' (FixCallRegions, below).
+            this.RecordOpenings(use, solution);
             var result = this.FormConstruction(enumeration.Owner, frame, origins);
             if (expected is not null && !this.FitsType(result, expected))
             {
@@ -565,14 +570,6 @@ public sealed partial class Binding
             // judgments over the solution SolveConstruction fixed, since completing a payload fills no slot: the completed payloads'
             // premises, the Constraints and the plan's formation are judged, and then the construction rests on the payload's record.
             var completed = this.CompletePayloads(use, payload, result, scope, operations, adapted, settled);
-
-            // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
-            // become the region graph's records before its walk (RecordOpenings, JudgeSelectedCall's first step), and its regions are fixed
-            // after its last relation, its own clauses' (FixCallRegions, below); a Case without payload has no call, so its region has neither.
-            if (call is not null)
-            {
-                this.RecordOpenings(call, solution);
-            }
 
             // SPEC 15.6.4 step 3: the call's walk over the instantiated inputs, each payload by its rows (JudgePositionRows) where it has
             // child rows, else by its contribution (RequireInputPremises; R4, DECISIONS BU-104).
@@ -770,9 +767,8 @@ public sealed partial class Binding
     private void SolveConstructionOrigins(ref SlotSolution solution)
     {
         this.CollectPositionPremises(ref solution);
-        this.ReturnSlotSet(solution.EvidenceNamed); // Read by the discoveries above only.
         solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
-        _ = this.SolveCallOrigins(ref solution); // A selection's solve never fails; the payload walk and the Type-formation check judge it.
+        this.SolveCallOrigins(ref solution); // The payload walk and the Type-formation check judge what it gives.
     }
 
     // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances

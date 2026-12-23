@@ -1,5 +1,16 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+// The Origin solve of a call (SPEC 15.3.6, 8.15.2, 15.6.4 step 3).
+// - Responsibility: what each fresh Origin of a call is in each Semantics case, each case solved alone: the classes of variables that the case makes equal,
+//   each class's one candidate, and what is read of one without a candidate. Two feeders of one solve: the bounds that a candidate's evidence, clauses and premises
+//   give (SolveCall), and those that the body has recorded on the regions of a call after its last relation (SolveCallRegions). Also the equalities that both this
+//   solve and a comparison's read before any value (MarkEqualities).
+// - Inputs: OriginInference's bounds, premises, positions, clauses and waiting variables; the rows of the body's regions; the premises at the use in the case.
+// - Outputs: a value for each variable, or its region with an entry for each case (OriginInference.Opened); of a call's regions, their published values (PublishCallValue).
+// - Invariants: no relation is taken away, split or given one side; a candidate depends on no order of the bounds or the variables; a region whose value is not
+//   known yet is named, never guessed; the values are told apart by one set of numbers for a call (RegionCases.Exact). One solve is open at a time, and nothing of it
+//   is left after it (EndCallSolve). A solve records nothing: a trial's values are records only once its candidate is selected (RecordOpenings).
+// - Prohibitions: no value folded over the cases; no judgment of a relation, which is owed after selection where it stands; no comparison (SolveComparison).
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
@@ -32,9 +43,8 @@ public sealed partial class Binding
 
     private static BoundOrigin AtomAt(BoundOrigin origin, int index) => origin.Kind == OriginKind.Intersection ? origin.Operands[index] : origin;
 
-    // G1128 R1.3 (i) (G147 rulings 23, 26) and G944 (the owner's O-710 (a), O-712 (a)): each of the solve's published facts over its
-    // variables (OriginInference.Marked, Apart, Folded) grows from the variables the solve wrote it for (an own equality failed; the fold, the
-    // departure) to every variable whose bounds or premises read one, as an upper or a lower bound, a direct read inside the solve.
+    // G1128 R1.3 (i) (G147 rulings 23, 26): each of the solve's facts over its variables (OriginInference.Marked, Apart) grows from the variables the solve
+    // wrote it for (an own equality failed) to every variable whose bounds or premises read one, as an upper or a lower bound, a direct read inside the solve.
     private static void GrowFact(OriginInference inference, List<BoundOrigin> facts)
     {
         for (var grown = facts.Count != 0; grown;)
@@ -51,13 +61,13 @@ public sealed partial class Binding
         }
     }
 
-    // Whether a bound or an input's premise of `variable` names a variable of `facts` (Marked, Folded) at its other end, itself or as
+    // Whether a bound or an input's premise of `variable` names a variable of `facts` (Marked, Apart) at its other end, itself or as
     // an operand of a meet.
     private static bool ReadsFact(OriginInference inference, List<BoundOrigin> facts, BoundOrigin variable)
     {
         foreach (var bound in inference.Bounds)
         {
-            if ((ReferenceEquals(OriginInference.UpperBounded(bound), variable) && OriginInference.Reads(facts, bound.Longer)) || (ReferenceEquals(OriginInference.LowerBounded(bound), variable) && OriginInference.Reads(facts, bound.Shorter)))
+            if ((ReferenceEquals(bound.Shorter, variable) && OriginInference.Reads(facts, bound.Longer)) || (ReferenceEquals(bound.Longer, variable) && OriginInference.Reads(facts, bound.Shorter)))
             {
                 return true;
             }
@@ -96,7 +106,7 @@ public sealed partial class Binding
             }
 
             this.callSolved = this.callNodes.Count;
-            foreach (var (region, bound, condition) in inference.Opened) // Commit 9: (region, entry, waits).
+            foreach (var (region, entry, waits) in inference.Opened)
             {
                 if (!this.callIndex.TryGetValue(region, out var node))
                 {
@@ -107,14 +117,14 @@ public sealed partial class Binding
 
                 if (node >= this.callSolved)
                 {
-                    this.callGiven.Add((node, new(condition), new(bound) { Waits = condition.IsNone })); // Commit 9: (node, entry.Cases, new(entry.Origin) { Lower, Recorded, Waits }).
+                    this.callGiven.Add((node, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded, Waits = waits }));
                 }
             }
 
             var varying = this.VaryingBinders(Definition(inference.Use));
             foreach (var bound in inference.Bounds)
             {
-                this.Relate(this.EndAtCall(inference, bound.Longer, bound.LongerVariable), this.EndAtCall(inference, bound.Shorter, bound.ShorterVariable), varying is null ? default : new(bound.Condition), false); // Commit 9: bound.Cases.
+                this.Relate(this.EndAtCall(inference, bound.Longer, bound.LongerVariable), this.EndAtCall(inference, bound.Shorter, bound.ShorterVariable), varying is null ? default : bound.Cases, false);
             }
 
             foreach (var (longer, shorter, substitute, cases) in inference.WellFormed)
@@ -131,14 +141,15 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions`, regions of `call` after its last relation: those that waited, and
-    // those without a value. Each one that has a value now publishes it (PublishCallValue).
-    private void SolveCallRegions(Koto call, List<BoundOrigin> regions)
+    // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
+    // without a value. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
+    // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
+    private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
         this.BeginCallSolve(call, null);
         try
         {
-            foreach (var region in regions)
+            foreach (var region in regions.Work)
             {
                 if (this.Region(region) is { Published.IsEmpty: true } open)
                 {
@@ -158,7 +169,11 @@ public sealed partial class Binding
 
                 for (var i = 0; i < row.BelowCount; i++)
                 {
-                    this.Relate(new(node.Region), Recorded(row.Below(i).Origin), varying is null ? default : row.Below(i).Cases, false);
+                    var end = Recorded(row.Below(i).Origin);
+                    if (node.Row != default || this.callIndex.ContainsKey(end.Origin))
+                    {
+                        this.Relate(new(node.Region), end, varying is null ? default : row.Below(i).Cases, false);
+                    }
                 }
             }
 
@@ -169,11 +184,11 @@ public sealed partial class Binding
             {
                 for (var node = 0; node < this.callSolved; node++)
                 {
-                    var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
-                    if (this.callNamed.Contains(node) == named)
+                    var (region, entries, start) = (this.callNodes[node].Region, this.valueAtoms, this.valueAtoms.Count);
+                    if (this.callNamed.Contains(node) == named && regions.Index[region] == pass)
                     {
                         this.CallEntries(node, entries);
-                        this.PublishCallValue(this.callNodes[node].Region, entries, start);
+                        this.PublishCallValue(region, entries, start);
                     }
                 }
             }
@@ -260,11 +275,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("`(a and b) outlives c` exactly when `a outlives c` and `b outlives c`"): records `longer outlives shorter` for the solve, a longer meet that holds a
-    // projection's atom operand by operand, since such an atom is read in each case alone. One that stands in no case is none, and its numbers move nothing; so is one that
-    // names an Origin that the annotation of the initialized local omits ("a relation of its result's destination ... giving them none").
+    // projection's atom operand by operand, since such an atom is read in each case alone. One that stands in no case is none, and its numbers move nothing.
     private void Relate(CallEnd longer, CallEnd shorter, RegionCases cases, bool premise)
     {
-        if (cases.IsEmpty || !cases.Fixed.IsCase || this.OmittedByDestination(longer.Origin) || this.OmittedByDestination(shorter.Origin))
+        if (cases.IsEmpty || !cases.Fixed.IsCase)
         {
             return;
         }
@@ -275,14 +289,11 @@ public sealed partial class Binding
             return;
         }
 
-        foreach (var operand in longer.Origin.Operands)
+        for (var i = 0; i < AtomCount(longer.Origin); i++)
         {
-            this.Relate(this.EndAtCall(this.callInference!, operand, true), shorter, cases, premise);
+            this.Relate(this.EndAtCall(this.callInference!, AtomAt(longer.Origin, i), true), shorter, cases, premise);
         }
     }
-
-    private bool OmittedByDestination(BoundOrigin end)
-        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, this.callUse!) is not null && !this.InitializerForms(end);
 
     // SPEC 8.15.2: solves each case of the numbers that move a value of the call (CallNumbers), in one premise session.
     private void SolveCases(BorrowPattern varying)
@@ -301,7 +312,8 @@ public sealed partial class Binding
 
                 for (var node = 0; node < this.callSolved; node++)
                 {
-                    this.callValues.Add(this.CallCandidate(this.callClassOf[node]));
+                    var value = this.CallCandidate(this.callClassOf[node]);
+                    this.callValues.Add(value with { Later = NamesLater(value.Origin) });
                 }
             }
             while (!(borrows = borrows.Next(numbers)).IsNone);
@@ -309,6 +321,20 @@ public sealed partial class Binding
         finally
         {
             session?.Close();
+        }
+
+        // Whether a value names a class by its region (ReadCallAtom) that has one of its own: it waits, or it lies on the reading cycle of the value's class.
+        bool NamesLater(BoundOrigin? value)
+        {
+            for (var i = 0; value is not null && i < AtomCount(value); i++)
+            {
+                if (this.callIndex.TryGetValue(AtomAt(value, i), out var node) && this.CallCandidate(this.callClassOf[node]) is { Waits: true } or { Gives: true })
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -612,7 +638,7 @@ public sealed partial class Binding
             return known;
         }
 
-        this.OriginProofMetrics?.CallReachStep(); // Commit 9: CallCaseStep, one for a class in a case.
+        this.OriginProofMetrics?.CallCaseStep();
         var value = Solve();
         row.Candidate = value;
         return value;
@@ -635,7 +661,7 @@ public sealed partial class Binding
             if (!ReadsLowerBounds(position, upper is not null))
             {
                 // Whether an upper bound gives something decides the side, so where only one whose value is not known yet does, the side is not known either.
-                return upper is null ? Form() : position == OriginVariance.Covariant || row.Lowers.Count == 0 || this.KnownInPart(upper) ? new(upper) : new(null) { Waits = true };
+                return upper is null ? Form() : position == OriginVariance.Covariant || row.Lowers.Count == 0 || this.WaitingAtoms(upper) < AtomCount(upper) ? new(upper) : new(null) { Waits = true };
             }
 
             var (lower, waits) = this.CallLower(at);
@@ -819,7 +845,7 @@ public sealed partial class Binding
                 var end = this.ReadTarget(this.MeetImage(work[i], ref image, out _), body, borrows);
                 if (end.Kind == OriginKind.Intersection)
                 {
-                    if (this.WaitsInCase(end))
+                    if (this.WaitingAtoms(end) != 0)
                     {
                         this.callWaits = true;
                     }
@@ -960,42 +986,41 @@ public sealed partial class Binding
     }
 
     // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
-    // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open). Any other, and one that another value names, is its
-    // region with an entry for each case that has a value: such a region "is in every case what that case solves", and a case without an entry has no candidate.
-    // The position of a variable ends with a value that does not name its region, as nothing reads that region.
+    // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept. Any
+    // other, and one that another value names, is its region with an entry for each case that has a value: such a region "is in every case what that case solves", and a
+    // case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
         for (var node = 0; node < this.callSolved; node++)
         {
             var (variable, region, entries, start) = (inference.Variables[node].Origin, this.callNodes[node].Region, this.valueAtoms, this.valueAtoms.Count);
-            var (waits, one, alike) = (this.CallEntries(node, entries), this.callValues[node].Origin, true);
+            var (waits, one, alike, later) = (this.CallEntries(node, entries), this.callValues[node].Origin, true, false);
             for (var i = node; i < this.callValues.Count; i += this.callSolved)
             {
                 alike &= ReferenceEquals(this.callValues[i].Origin, one) && this.callValues[i].Waits == waits;
+                later |= this.callValues[i].Later;
             }
 
             var solved = one;
-            if (alike && waits && one is not null)
+            var kept = waits && inference.Reopens && inference.Kept(region) >= 0;
+            for (var i = inference.Opened.Count - 1; !kept && i >= 0; i--)
             {
-                solved = this.Meet(inference.Open(this, region, one), region);
-            }
-            else
-            {
-                for (var i = inference.Opened.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(inference.Opened[i].Region, region))
                 {
-                    if (ReferenceEquals(inference.Opened[i].Region, region))
-                    {
-                        inference.Opened.RemoveAt(i); // An earlier solve's.
-                    }
+                    inference.Opened.RemoveAt(i); // An earlier solve's.
                 }
+            }
 
-                if (!alike || waits || (one is not null && this.callNamed.Contains(node)))
+            if (kept || (alike && waits && one is not null))
+            {
+                solved = this.Meet(inference.Open(region, one!), region);
+            }
+            else if (!alike || waits || (one is not null && this.callNamed.Contains(node)))
+            {
+                solved = region;
+                for (var i = start; i < entries.Count; i++)
                 {
-                    solved = region;
-                    for (var i = start; i < entries.Count; i++)
-                    {
-                        inference.Opened.Add((region, entries[i].Origin, entries[i].Cases.Fixed)); // Commit 9: (region, entries[i], waits).
-                    }
+                    inference.Opened.Add((region, entries[i], waits || later));
                 }
             }
 
@@ -1031,32 +1056,17 @@ public sealed partial class Binding
     private bool KnownAtCall(BoundOrigin atom)
         => this.Settled(atom, this.formingBody) || (ReferenceEquals(atom.Binder, this.callUse) && this.Region(atom) is { Published.IsEmpty: false });
 
-    // Whether some atom of `value`, which a class read from its upper bounds, is known, so that they give something whatever the others come to.
-    private bool KnownInPart(BoundOrigin value)
+    // How many atoms of `end` are not known yet: a class that waits, or a region of the body (KnownAtCall). Where some other one is known, an upper bound gives something
+    // whatever these come to.
+    private int WaitingAtoms(BoundOrigin end)
     {
-        for (var i = 0; i < AtomCount(value); i++)
-        {
-            if (!this.WaitsInCase(AtomAt(value, i)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Whether some atom of `end` is a class that waits, or a region of the body whose value is not known yet.
-    private bool WaitsInCase(BoundOrigin end)
-    {
+        var waiting = 0;
         for (var i = 0; i < AtomCount(end); i++)
         {
-            if (this.callIndex.TryGetValue(AtomAt(end, i), out var node) ? this.callClasses[this.callClassOf[node]] is { Waits: true } or { Candidate.Waits: true } : !this.KnownAtCall(AtomAt(end, i)))
-            {
-                return true;
-            }
+            waiting += (this.callIndex.TryGetValue(AtomAt(end, i), out var node) ? this.callClasses[this.callClassOf[node]] is { Waits: true } or { Candidate.Waits: true } : !this.KnownAtCall(AtomAt(end, i))) ? 1 : 0;
         }
 
-        return false;
+        return waiting;
     }
 
     private bool NamesCall(BoundOrigin end)
@@ -1088,7 +1098,7 @@ public sealed partial class Binding
     private readonly record struct CallOutlives(CallEnd Longer, CallEnd Shorter, RegionCases Cases, bool Premise);
 
     // What a class is in a case: its candidate (Lower: from its lower bounds), or what it is only read as without one (Recorded); null for neither. Waits: it may still change, as a part of the
-    // call waits or a `var`'s region decides it, so that only the evidence so far stands in Origin.
+    // call waits or a `var`'s region decides it, so that only the evidence so far stands in Origin. Later: it names another class by its region, whose value comes later (SolveCases).
     private readonly record struct CallValue(BoundOrigin? Origin)
     {
         public bool Lower { get; init; }
@@ -1096,6 +1106,8 @@ public sealed partial class Binding
         public bool Recorded { get; init; }
 
         public bool Waits { get; init; }
+
+        public bool Later { get; init; }
 
         internal bool Gives => this.Origin is not null && !this.Recorded && !this.Waits;
     }
@@ -1166,7 +1178,7 @@ public sealed partial class Binding
 
     // Writes an invariant variable whose fixed equality partners are apart, two not proven equal in every case (Apart), and whether its own equality
     // fails (Marked): the premises decide the relation of two partners, which the partners' fits form and record, and do not prove it in the cases
-    // that have both places (their Conditions, SPEC 8.15.2). So a mark has a record, on which a check left out over it may rest: were both fits
+    // that have both places (SPEC 8.15.2). So a mark has a record, on which a check left out over it may rest: were both fits
     // proven, each at the class's one value (Fixed), the two would be equal. A body chain is no failure (IsBodyChain): A5 may accept its row. Every two
     // are asked, whatever the order of the arguments (PLAN G3104, B10), but none beside a region of the body once the variable is apart. The
     // variable's other bounds (a clause, a covariant binding, a premise) are checks of their own.
@@ -1175,15 +1187,18 @@ public sealed partial class Binding
         var apart = false;
         for (var i = inference.NextPartner(variable, 0, out var one); i >= 0; i = inference.NextPartner(variable, i + 1, out one))
         {
-            if (apart && this.IsBodyChain(one, one, inference.Use, inference.Bounds[i].Condition))
+            if (apart && this.IsBodyChain(one, one, inference.Use, inference.Bounds[i].Cases))
             {
                 continue;
             }
 
+            var each = true;
             for (var j = inference.NextPartner(variable, i + 1, out var other); j >= 0; j = inference.NextPartner(variable, j + 1, out other))
             {
-                if (this.EqualAtUse(inference, one, other, BorrowPattern.None))
+                var cases = inference.Bounds[i].Cases.And(inference.Bounds[j].Cases);
+                if (cases.IsEmpty || this.EqualAtUse(inference, one, other, RegionCases.Every))
                 {
+                    each &= !cases.IsEmpty; // Two that share no case say nothing of each other.
                     continue;
                 }
 
@@ -1193,23 +1208,22 @@ public sealed partial class Binding
                     inference.Apart.Add(variable);
                 }
 
-                var condition = inference.Bounds[i].Condition | inference.Bounds[j].Condition;
-                if (!this.IsBodyChain(one, other, inference.Use, condition) && (condition.IsNone || !this.EqualAtUse(inference, one, other, condition)))
+                if (!this.IsBodyChain(one, other, inference.Use, cases) && (cases.IsEvery || !this.EqualAtUse(inference, one, other, cases)))
                 {
                     inference.Marked.Add(variable);
                     return;
                 }
             }
 
-            if (!apart)
+            if (each && !apart)
             {
                 return; // Each equals the first.
             }
         }
     }
 
-    private bool EqualAtUse(OriginInference inference, BoundOrigin one, BoundOrigin other, BorrowPattern condition)
-        => this.ProvesOriginOutlives(one, other, inference.Use, this.formingBody, inference.Comparison, new(condition)) && this.ProvesOriginOutlives(other, one, inference.Use, this.formingBody, inference.Comparison, new(condition));
+    private bool EqualAtUse(OriginInference inference, BoundOrigin one, BoundOrigin other, RegionCases cases)
+        => this.ProvesOriginOutlives(one, other, inference.Use, this.formingBody, inference.Comparison, cases) && this.ProvesOriginOutlives(other, one, inference.Use, this.formingBody, inference.Comparison, cases);
 
     // The value that the fixed partners of one equality give, null for none. SPEC 15.3.6, 15.6.1: they are
     // equal, so which of them is the value never depends on which input states it first. An Origin that holds no region of the body is the

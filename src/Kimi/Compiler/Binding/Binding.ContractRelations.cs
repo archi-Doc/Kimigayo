@@ -256,7 +256,8 @@ public sealed partial class Binding
             this.AddResultBounds(function, inference, declaringType, pairs, bound);
         }
 
-        return this.SolveCallOriginInference(inference, origins, inputs, []);
+        // SPEC 15.6.1, 15.6.4 step 3: where no solution satisfies what the result needs too, the comparison is solved without it and owes it (OweResult).
+        return this.SolveComparison(inference, origins, inputs) || (inference.DropResultPremises() && this.SolveComparison(inference, origins, inputs));
     }
 
     // SPEC 10.7, 15.3.4, 15.3.6 (RR-1 c2 design 2.2 step 2): a Function Type `implementation` under its comparison's solution: the solve

@@ -290,7 +290,7 @@ public sealed partial class Binding
     // failing chain there is its own record. Nor is a call's slot variable (IsSlotVariable, PLAN G2342): its solve is complete, so one it
     // left without a value is 15.3.6's local region, an inferred region of the body that no waiting part bounds after selection (15.6.5;
     // join-captured). Read once no body is being
-    // bound, when every bound of the pass is recorded. A call fixes its regions in RecordOpening and FixCallRegions (PLAN G1862).
+    // bound, when every bound of the pass is recorded. A call fixes its regions in RecordOpenings and FixCallRegions (PLAN G1862).
     internal bool FormingCallRegion(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Intersection)

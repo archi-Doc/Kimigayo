@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -561,7 +560,6 @@ public sealed partial class Binding
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, RegionCases cases, OriginPremiseRules excluded)
     {
         var version = this.originStateVersion;
-        var (writtenLonger, writtenShorter) = (longer, shorter);
         longer = this.OriginAtUse(longer, use, comparison, cases);
         shorter = this.OriginAtUse(shorter, use, comparison, cases);
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
@@ -578,15 +576,7 @@ public sealed partial class Binding
             throw new InvalidOperationException($"The Origin proof of `{longer} outlives {shorter}` changed inference or obligation state (PLAN G74).");
         }
 
-        Debug.Assert(cases.Absent.IsNone || AnswersAtCondition(comparison), "Until RegionSolution's landing II, 9: an end read at the question's Condition alone gives another answer (SPEC 15.6.5).");
         return answer;
-
-        bool AnswersAtCondition(in CallableInstance comparison)
-        {
-            var (from, to) = (this.OriginAtUse(writtenLonger, use, comparison, new(cases.Fixed)), this.OriginAtUse(writtenShorter, use, comparison, new(cases.Fixed)));
-            return (ReferenceEquals(from, longer) && ReferenceEquals(to, shorter)) || answer == (this.EntailsOrigin(from, to, use, body, comparison, cases, excluded) is var other &&
-                other != OriginEntailment.Proven && from.Kind == OriginKind.Intersection && this.ProvesByOperands(from, to, use, body, comparison, cases, excluded) ? OriginEntailment.Proven : other);
-        }
     }
 
     // SPEC 15.6.5, 5.2.2: whether `longer outlives shorter`, a relation that `body` requires and leaves as its row, holds at the use: the
@@ -1212,8 +1202,8 @@ public sealed partial class Binding
             => binding.FitConjunct(longer, shorter, use, comparison, condition) != ConjunctFit.None;
     }
 
-    // The proof's leaf of HoldsResting: one conjunct's proof at `use` in `body` and `comparison` (ProvesOriginOutlives), for the Origin
-    // inference's bounds (SolveOriginInference) and an implementation's claims (ClaimHolds).
+    // The proof's leaf of HoldsResting: one conjunct's proof at `use` in `body` and `comparison` (ProvesOriginOutlives), for a comparison's
+    // solve (SolveComparison) and an implementation's claims (ClaimHolds).
     private readonly struct ProofLeaf(Binding binding, Koto use, ExecutableBody body, CallableInstance comparison) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)

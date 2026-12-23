@@ -401,14 +401,14 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 14.9.2 step 2 (PLAN G2947): the Type `own` with which the bound part `core` of `whole` takes part in its place's Type
+    // SPEC 15.3.6, 14.9.2 step 2 (PLAN G2947): the Type `own` with which the bound part `core` takes part in its place's Type
     // (PlaceWaited): each region of the part's own read as its candidate (PartCandidate). Every bound of the region is recorded, as the part is bound.
-    private BoundType CandidateOfPart(BoundType own, Koto core, Koto whole)
+    private BoundType CandidateOfPart(BoundType own, Koto core)
     {
         var query = this.partForms.Begin(this.storageVersion);
         try
         {
-            return new PartCandidate(this, core, whole, query).Part(own, OriginVariance.Covariant);
+            return new PartCandidate(this, core, query).Part(own, OriginVariance.Covariant);
         }
         finally
         {
@@ -960,10 +960,10 @@ public sealed partial class Binding
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);
     }
 
-    // CandidateOfPart's reading of the bound part `core` of `whole`: each region of the part's own at a covariant position (PartRegion) as its
+    // CandidateOfPart's reading of the bound part `core`: each region of the part's own at a covariant position (PartRegion) as its
     // candidate, the meet of the bounds recorded on it (CandidateMeet), as the common Type of a join of typed sources names their Origins; one
     // without a bound, or with a bound of some Semantics cases alone, stays the region.
-    private readonly struct PartCandidate(Binding binding, Koto core, Koto whole, uint query) : IPartRewrite, IOriginImage
+    private readonly struct PartCandidate(Binding binding, Koto core, uint query) : IPartRewrite, IOriginImage
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
@@ -981,7 +981,7 @@ public sealed partial class Binding
                     return atom;
                 }
 
-                candidate = candidate is null ? bound.Origin : binding.CandidateMeet(candidate, bound.Origin, whole);
+                candidate = candidate is null ? bound.Origin : binding.CandidateMeet(candidate, bound.Origin);
             }
 
             return candidate ?? atom;

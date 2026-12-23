@@ -879,10 +879,10 @@ public sealed partial class Binding
 
             // Fitted literals can add Origin evidence after the first contextual pass.
             // Publish only the final substituted parameter Types, never preliminary binders.
-            if (solution.OriginInference is not null &&
-                !this.SolveCallOriginInference(solution.OriginInference, origins, inputs, [], select: true))
+            if (solution.OriginInference is { } late)
             {
-                return CandidateApplicability.Inapplicable;
+                this.CollectPositions(late, solution);
+                this.SolveCall(late, origins, inputs, []);
             }
 
             // SPEC 15.3.6: an Origin without a candidate is a local region of the call.
@@ -1113,25 +1113,19 @@ public sealed partial class Binding
         solution.Contribute();
         solution.FirstSolve = !solution.FixedConstruction && !solution.ChildSlice.IsEmpty && solution.ChildSlice[1] < 0; // Before the rows are composed.
         this.CollectPositionPremises(ref solution);
-        try
+        solution.BeginDeclaredInference();
+        for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
         {
-            solution.BeginDeclaredInference();
-            for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
+            if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
+                solution.FrameType(pattern) is { } instantiated)
             {
-                if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
-                    solution.FrameType(pattern) is { } instantiated)
-                {
-                    this.DiscoverPremiseOrigins(solution, inference, instantiated);
-                    this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
-                }
+                DiscoverPremiseOrigins(inference, instantiated);
+                this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
             }
+        }
 
-            return this.SolveCallOrigins(ref solution);
-        }
-        finally
-        {
-            this.ReturnSlotSet(solution.EvidenceNamed);
-        }
+        this.SolveCallOrigins(ref solution);
+        return true;
     }
 
     // SPEC 10.5.1 bullet 1 (ArgFlow ruling 160 C3; design v3-A 11.8.7; R7-M221): at a classified position (AtClassifiedPosition; no

@@ -147,7 +147,7 @@ public sealed partial class Binding
             return;
         }
 
-        var chain = this.IsBodyChain(longer, shorter, at, condition);
+        var chain = this.IsBodyChain(longer, shorter, at, new(condition));
         if (!chain && this.HoldsInItsCases(new(longer, shorter, equality, at, row.Cases), at, default))
         {
             return;
@@ -181,8 +181,8 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.6.5: whether the relation is a body chain at `at` (FormBodyRelation (3)): an end, read there as its value, is not fixed in
     // the forming body, so the row bounds the region graph and A5 alone judges it, with every bound recorded. Where one forms no failure is known,
     // so nothing may rest on one (OriginInference.Marked); of any other relation the premises decide, and an unproven one is its row's record.
-    private bool IsBodyChain(BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition)
-        => ConstrainsRegions(this.RegionValueAtUse(longer, at, new(condition)), this.RegionValueAtUse(shorter, at, new(condition)), this.formingBody);
+    private bool IsBodyChain(BoundOrigin longer, BoundOrigin shorter, Koto at, RegionCases cases)
+        => ConstrainsRegions(this.RegionValueAtUse(longer, at, cases), this.RegionValueAtUse(shorter, at, cases), this.formingBody);
 
     // The door of a declaration's rows, those that wait to become one (ownAtomRows) included.
     private void AddObligation(BindingObligation obligation)
