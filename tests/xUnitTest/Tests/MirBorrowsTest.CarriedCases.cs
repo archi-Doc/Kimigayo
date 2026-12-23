@@ -294,6 +294,18 @@ public sealed partial class MirBorrowsTest
     public void AChainEndIsComparedAtTheCaseItsRequestReadsItIn(string form, string program, string records)
         => AssertCaseRecord(form, program, records);
 
+    // SPEC 15.6.3, 15.6.4, 8.15.2 (PLAN G3008, DECISIONS Q34): a pair's value that a nested body takes by case is contained in each borrow through which
+    // it is reached; the pair's own Origin, its parent's, gets nothing from it. So the call's Loan goes with the taken value and ends with it: a Closure
+    // that keeps the value (kept-v) and a nested function whose result is used last before the next call (last-v) leave none, where the join of the
+    // receiver with the parent's Origin held it to the end of `f`; a result used after the next call keeps it (closure-i, nested-i).
+    [Theory]
+    [InlineData("kept-v", "    var h = func [v] () -> ()\n        let x = at(v)@follow\n        look(x@ref)\n    h()\n    h()\n", "")]
+    [InlineData("closure-i", "    var h = func [v] () => at(v)@follow\n    let a = h()\n    let b = h()\n    look(a@ref)\n    look(b@ref)\n", "ComparisonLoanConflict_Kd@7")]
+    [InlineData("last-v", "    func g(q: uniq/(s/T)) -> s/T during q => q@follow\n    let a = g(v)\n    look(a@ref)\n    let b = g(v)\n    look(b@ref)\n", "")]
+    [InlineData("nested-i", "    func g(q: uniq/(s/T)) -> s/T during q => q@follow\n    let a = g(v)\n    let b = g(v)\n    look(a@ref)\n    look(b@ref)\n", "ComparisonLoanConflict_Kd@7")]
+    public void AChildTakenByCaseGivesItsParentNothing(string form, string body, string records)
+        => AssertCaseRecord(form, "func at<E>(p: uniq/E) -> uniq/E during p => p\nfunc look<E>(x: ref/E) => ()\nfunc f<s/T>(v: uniq/(s/T)) -> ()\n    s is uniq\n" + body + "public func main() => ()\n", records);
+
     // `records`: each `Code@line`, separated by a space; none for a valid program.
     private static void AssertCaseRecord(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Join(" | ", records.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(record =>

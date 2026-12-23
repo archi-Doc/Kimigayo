@@ -2,19 +2,17 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view: its Loans, receiver entries, its holders' slots (Holders), endings,
-// touches, the copies' entries and the passed fact (MirBorrows.Passes), then holder liveness backward and carrying forward over the dataflow's
-// chains, each holder's set joined by node union, then the checks replay and R26-access's pass (MirBorrows.Defaults). A block's locations are
-// carried in order, each planned on the state before it (MirBorrows.Flow), checked in the replay, then committed; at a destruction in place
-// the Loans it ends are then removed from every holder (`step`: σ_out \ ended, so a call's transfer still reads its destroyed target), and
-// before a Call that moves pending slots their inspection Loans (R-a, MirBorrows.Endings); in the replay, a copy's Entry(B) is gathered
-// before its entry's plan.
-// E8's held-slot index: End walks only the slots that may hold an element an ending removes (Endable and above), so
-// an ending costs the held slots, not every holder; any other slot's sets lie Apart from every ended set, so its Remove is the identity
-// and the states are those of a walk over every holder. Invariants: every slot holding an element at or above Endable is in the index
-// (Commit, the only writer that adds elements, adds its slot: Hold); a flow slot stays from its first such Commit to the end of the Run,
-// the solve and the replay, since a Chain or Join refills it without a Commit; a chain-local slot leaves only when End finds it holding
-// none; the only reset is Initial.
+// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view: its Loans, its positions and slots (MirBorrows.Reaching),
+// its holders (MirBorrows.Holders), endings, touches, the copies' entries and the passed fact (MirBorrows.Passes), then holder liveness backward
+// and carrying forward over the dataflow's chains, each slot's set joined by node union, then the checks replay and R26-access's pass
+// (MirBorrows.Defaults). A block's locations are carried in order, each planned on the state before it (Transfer, MirBorrows.Carrying), checked
+// in the replay, then settled; at a destruction in place the Loans it ends are then removed from every slot (`step`: σ_out \ ended, so a
+// call's transfer still reads its destroyed target), and before a Call that moves pending slots their inspection Loans (R-a,
+// MirBorrows.Endings); in the replay, a copy's Entry(B) is gathered before its entry's plan.
+// E8's held-slot index: End walks only the slots that may hold a Loan (Lends), so an ending costs the held slots, not every slot; no other
+// slot has what an ending removes, so the states are those of a walk over all of them. Invariants: every slot with a Loan is in the index
+// (Settle, which writes what a location enters, adds its slot: Hold); one that crosses heads stays from then to the end of the Run, the solve
+// and the replay, since a chain or a join refills it without Settle; another leaves only when End finds none in it; the only reset is Initial.
 internal sealed partial class MirBorrows
 {
     private int chainHead = -1; // The chain that is carried: its head and first block.

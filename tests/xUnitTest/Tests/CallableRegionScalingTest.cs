@@ -54,6 +54,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     [InlineData("regions", 5)]
     [InlineData("fixed-calls", 5)]
     [InlineData("fixed-roots", 5)]
+    [InlineData("fixed-inputs", 5)]
     [InlineData("fixed-joins", 5)]
     public void EachAxisScalesWithinItsBound(string axis, double factor)
         => WorkScales(output, Sizes(axis), factor);

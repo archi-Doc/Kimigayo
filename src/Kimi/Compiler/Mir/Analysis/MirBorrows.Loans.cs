@@ -9,10 +9,8 @@ namespace Kimi.Compiler.Mir;
 // producer (D5, R4-M98): a Loan, a guard candidate, whose guard-local Origin a check follows without a Loan (E7), a Drop of a mutable
 // static (R3) or a write rooted at a default template's PreparedInput (R26-access); for the effect rule (R4-M92) the view's effect roots,
 // the mutable statics its Loans are on, each static's A4 Field number, whether the view drops a mutable static and, by block, the
-// statics its Direct Loans borrow (MirBorrows.Passes' entries); and by local, whether a direct Loan or receiver entry names it (a flow
-// holder), whether it is an exposed holder (Exposed) and its
-// stores, the one record of them (Refer), which gives its reference the Places it refers to (Referring: wherever it is read, Referred),
-// and the Place a Ref lent into it (LentInto).
+// statics its Direct Loans borrow (MirBorrows.Passes' entries); and by local, its whole stores, the one record of them (Refer), which gives
+// its reference the Places it refers to (Referring: wherever it is read, Referred), and the Place a Ref lent into it (LentInto).
 internal sealed partial class MirBorrows
 {
     private readonly List<int> effectRoots = []; // The root keys of the mutable statics the view's Loans are on, each once.
@@ -225,7 +223,7 @@ internal sealed partial class MirBorrows
         /// <summary>Gets or sets its Place's root key.</summary>
         internal int Root { get; set; }
 
-        /// <summary>Gets or sets its Place, whose case Type names the storage it lends (a call's Reached entry, MirBorrows.Calls).</summary>
+        /// <summary>Gets or sets its Place, whose case Type names the storage it lends.</summary>
         internal MirPlace Place { get; set; }
 
         /// <summary>Gets or sets its Place's group: the Move Path of its longest inline prefix (MirMoveData), or for a static's Place the
@@ -240,8 +238,8 @@ internal sealed partial class MirBorrows
 
         /// <summary>Gets or sets the number of its Place's steps up to its receiver, which an access is compared with (the conflicts
         /// relation, MirBorrows.Checks' Hits and its trie form Through): those before its first ArrayElement step, the Array whose
-        /// element's index call borrows it whole, so the Loan is met as that call's receiver Loan (SPEC 4.7.1, 15.6.3), else Count, also
-        /// a receiver entry's.</summary>
+        /// element's index call borrows it whole, so the Loan is met as that call's receiver Loan (SPEC 4.7.1, 15.6.3), else
+        /// Count.</summary>
         internal int ReceiverSteps { get; set; }
 
         /// <summary>Gets or sets its mode.</summary>
