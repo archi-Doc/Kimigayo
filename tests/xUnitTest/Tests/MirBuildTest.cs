@@ -15,8 +15,8 @@ namespace XunitTest;
 
 /// <summary>The MIR build (docs/dev/COMPILER_ARCHITECTURE.md, R3): every body of the Kimi library and the milestone programs builds and
 /// validates without a finding, a form the builder does not build yet is an Opaque value at its one located record, the build is
-/// deterministic and a warm rebuild allocates its nested graphs alone. The census measures what the builder covers (V9). This file holds the
-/// checks of the build as a whole (the corpus, determinism, scaling and allocation) and the helpers the other files share; they hold the tests by what the
+/// deterministic and a warm rebuild allocates nothing. The census measures what the builder covers (V9). This file holds the checks of the
+/// build as a whole (the corpus, determinism, scaling and allocation) and the helpers the other files share; they hold the tests by what the
 /// builder builds: Values, Defaults, Cases (Semantics case views), Calls (reservations and evaluation order) and Places.</summary>
 public sealed partial class MirBuildTest(ITestOutputHelper output)
 {
@@ -33,11 +33,6 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     // PLAN G951's X3: a library function erased at a declared Function Type and called through it (SPEC 10.5.3, 7.7.4; valid).
     internal const string StopwatchAction = "let action: (uniq/::Kimi.Time.Stopwatch) -> () = ::Kimi.Time.Stopwatch.start\n" +
         "var watch = ::Kimi.Time.Stopwatch.init()\naction(watch@uniq)\n";
-
-    // What a measured window may allocate for one A5 run per operation over Milestone34, 4 KiB a run: the graphs of its five Closures' bodies,
-    // which A5 forms once per program version (MirFormed, SPEC 15.6.4) and the next version drops: 3,688 bytes a run, linear in the nested
-    // bodies (AGENTS, Performance: one graph per body and no second copy of the rule; pooled, it would need pooled places and handed calls).
-    internal const long NestedGraphBytes = 4096 * AllocationMeasurement.MeasuredOperations;
 
     // A struct with an Array Field, an inspection of it and the start of a function f that binds a holder (SPEC 15.6.7).
     private const string Holder = "struct Holder\n    public var items: Array<i32>\n    public var count: i32\n    public init()\n" +
@@ -558,20 +553,19 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     }
 
     // V11: publishing, building and validating an unchanged compilation again, and selecting every Semantics case view of its bodies with
-    // their locals' case Types, allocates nothing, owning interpolations (Milestone30) and pair-generic bodies (Milestone28) included; with
-    // Closures (five in Milestone34), the graph of each nested body that A5 forms once per program version (MirFormed; SPEC 15.6.4) alone.
+    // their locals' case Types, allocates nothing, owning interpolations (Milestone30) and pair-generic bodies (Milestone28) included.
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData("milestone/Milestone34", NestedGraphBytes)]
-    [InlineData("milestone/Milestone28", 0)]
-    [InlineData("milestone/Milestone30", 0)]
-    public void AWarmRebuildAllocatesItsNestedGraphsAlone(string name, long bytes)
+    [InlineData("milestone/Milestone34")]
+    [InlineData("milestone/Milestone28")]
+    [InlineData("milestone/Milestone30")]
+    public void WarmRebuildAllocatesNothing(string name)
     {
         var (c, _) = SemanticSnapshotTest.Bind(name);
         var (bodies, version) = (c.BuildMir().Bodies.Length, c.BuildMir().Version);
         var cases = new MirCases(c.Types);
         var rebuilds = 0UL;
-        var allocated = AllocationMeasurement.Measure(() =>
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             rebuilds++;
             c.Binding.Bind(BindingMode.Final);
@@ -586,8 +580,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
                     }
                 }
             }
-        });
-        Assert.InRange(allocated, 0, bytes);
+        }));
         Assert.Equal((bodies, version + rebuilds), (c.BuildMir().Bodies.Length, c.BuildMir().Version)); // Warm-up and measured rebuilds.
     }
 

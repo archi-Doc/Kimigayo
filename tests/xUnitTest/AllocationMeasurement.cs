@@ -51,8 +51,7 @@ internal static class AllocationMeasurement
 
     // Keep test-runner execution context and thread setup outside the measured interval: the operation runs on a compiler thread
     // of its own (CompilerThread.Create), where every site runs inline. The result is the largest allocation of MeasuredOperations
-    // consecutive operations of the valid window, the whole standard window. Zero is the assertion at every call site but
-    // the two over a program with nested bodies (MirBuildTest.NestedGraphBytes).
+    // consecutive operations of the valid window, the whole standard window. Zero remains a strict assertion at every call site.
     internal static long Measure(Action operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
