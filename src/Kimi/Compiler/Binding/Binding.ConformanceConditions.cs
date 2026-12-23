@@ -497,23 +497,26 @@ public sealed partial class Binding
     }
 
     // The atoms that a use of `member` proves: a function's clauses under `substitution`, and the conditions of the block that holds it at its
-    // declaring Type (SPEC 8.8.2): a call's, or an implementation's in the premises of its requirement.
-    private List<BoundConstraint> MemberAtoms(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope)
+    // declaring Type (SPEC 8.8.2): a call's, or an implementation's in the premises of its requirement. Null for none, so that most calls allocate nothing.
+    private List<BoundConstraint>? MemberAtoms(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope)
     {
-        List<BoundConstraint> atoms = [];
+        List<BoundConstraint>? atoms = null;
         for (var i = 0; member.Declaration is FunctionKoto { TypeConstraints: var clauses } && i < clauses.Count; i++)
         {
             if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
             {
-                atoms.Add(this.ContractConstraint(this.SubstituteConstraint(constraint, substitution), scope, null));
+                (atoms ??= []).Add(this.ContractConstraint(this.SubstituteConstraint(constraint, substitution), scope, null));
             }
         }
 
-        foreach (var premise in declaringType is not null && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises ? premises.Operands : [])
+        if (declaringType is not null && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises)
         {
-            if (this.SubstitutedPremise((IsKoto)premise, declaringType!, scope) is { } atom)
+            foreach (var premise in premises.Operands)
             {
-                atoms.Add(atom);
+                if (this.SubstitutedPremise((IsKoto)premise, declaringType, scope) is { } atom)
+                {
+                    (atoms ??= []).Add(atom);
+                }
             }
         }
 
@@ -579,7 +582,7 @@ public sealed partial class Binding
         this.readsGiven = true;
         try
         {
-            return this.EvidenceOf(this.MemberAtoms(requirement, substitution, null, scope), new(scope, use, comparison, Given: true));
+            return this.MemberAtoms(requirement, substitution, null, scope) is { } atoms ? this.EvidenceOf(atoms, new(scope, use, comparison, Given: true)) : null;
         }
         finally
         {
