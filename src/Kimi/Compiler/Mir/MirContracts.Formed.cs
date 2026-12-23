@@ -17,7 +17,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
 
-/// <summary>What the nested bodies of a program form, for one version of it.</summary>
+/// <summary>What the nested bodies of a program form, until an edit.</summary>
 /// <param name="types">The Type context.</param>
 /// <param name="cases">Case views of its own, since the analyses' are at the body they judge.</param>
 internal sealed class MirFormed(TyCtxt types, MirCases cases)
@@ -43,7 +43,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     internal static bool IsNested(TyCtxt types, BindingSymbol definition)
         => definition.Declaration is FunctionKoto { IsAnonymous: var closure } && (closure || types.EnclosingDeclaration(definition) is not null);
 
-    /// <summary>Forgets every graph: the program has another version.</summary>
+    /// <summary>Forgets every graph: it is another program, or an edit was made.</summary>
     internal void Clear()
     {
         this.walked.Clear();

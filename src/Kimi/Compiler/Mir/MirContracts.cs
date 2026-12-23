@@ -6,7 +6,7 @@
 // Input: a contract's stage 1 (TyCtxt.Premises) with the callables it hands (TyCtxt.Handed); what a nested body forms (MirFormed), a graph of
 // the same form; a validated program.
 // Output: Flow, one row per stage-1 graph, by reference; Close, the closure of a graph's bit rows. The rows and what nested bodies form hold until an
-// edit, as stage 1 does (TyCtxt.Edits): a version without one has the same bodies, so it composes and allocates nothing.
+// edit, as stage 1 does (TyCtxt.Edits): a version without one has the same bodies and judgments, so it composes and allocates nothing.
 // Invariants: a handed callable is one more call: what is given to it at one place may come back at each place that its own row leads to; the
 // rows that ask each other are their least fixed point, whichever is asked first (Row); what enters at a meet that a declared Type stores a part at
 // enters each slot of that Type (Enter), which no other edge is closed over.
@@ -295,7 +295,7 @@ internal sealed class MirContracts(TyCtxt types)
     // Whether an Origin is one of a body, not one that a signature in it chooses per call, nor a hidden part's.
     private bool Shows(BoundOrigin origin, MirBody body) => origin.OwnedType is null && !types.IsCalleeOrigin(origin, null, body.Key.Body);
 
-    // Drops what was read of another program, or before an edit: without one, each version has the same bodies and the same stage 1.
+    // Drops what was read of another program, or before an edit: without one, each version has the same bodies, judgments and stage 1.
     private void Read(MirProgram program)
     {
         if (!ReferenceEquals(program, this.program) || types.Edits != this.edits)
