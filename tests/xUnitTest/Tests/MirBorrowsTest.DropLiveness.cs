@@ -14,7 +14,8 @@ public sealed partial class MirBorrowsTest
     // after the write keeps the Language conflict beside the record at d (used); a Loan reached through the closure of d's Loan on x is
     // found from d (reached; at depth 10 d's Drop is shallow, so nothing); err(ended)'s γ kept only by a drop-live holder is the record at
     // that holder (guard), and kept by a real use it stays the Language problem at the candidate, beside Locations' records at the now
-    // borrowed holder's two Drops past the bound, its old value's in the guard ({w}) and its own (guardUsed).
+    // borrowed holder's two Drops past the bound, its old value's in the guard ({w}) and its own (guardUsed). A call that only reads has no record
+    // of its own, whatever its operand holds past a bound: it leaves no Loan anywhere (SPEC 15.6.4; guardUsed, and guardless, which is valid).
     [Theory]
     [InlineData("borrowed", 40, "{d} OwnershipDepthLimit_Kd")]
     [InlineData("used", 40, "value = 99 ComparisonLoanConflict_Kd|{d} OwnershipDepthLimit_Kd")]
@@ -23,6 +24,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("guard", 40, "{d} OwnershipDepthLimit_Kd")]
     [InlineData("guard", 10, "")]
     [InlineData("guardUsed", 40, "let d ComparisonLoanConflict_Kd|{w} OwnershipDepthLimit_Kd|{d} OwnershipDepthLimit_Kd")]
+    [InlineData("guardless", 32, "")]
     public void AConflictOnlyDropLivenessGivesIsTheDepthLimit(string form, int depth, string expected)
     {
         var (declaration, body) = form switch
@@ -32,6 +34,7 @@ public sealed partial class MirBorrowsTest
             "reached" => ($"let d = {Nested("x@ref", depth)}", "    value = 99\n"),
             "guard" => ($"var saved = {Nested("fallback@ref", depth)}", GuardBody(depth)),
             "guardUsed" => ($"var saved = {Nested("fallback@ref", depth)}", GuardBody(depth) + "    inspect(saved@ref)\n"),
+            "guardless" => ($"var saved = {Nested("fallback@ref", depth)}", "    inspect(saved@ref)\n"),
             _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
         };
         var lead = form.StartsWith("guard", StringComparison.Ordinal)
@@ -68,21 +71,17 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
     }
 
-    // SPEC 23.1.1, 23.1.2 (R4-M153's revision 2, implementation review 2's B2): where an unsupported part and a part past the bound meet at
-    // one call's verdict, it gets one record, MirOutcome.Join's answer, the located Unsupported_Kd: putTwo's W reaches h, a Limit holder
-    // (a stored raw layer a Type argument supplies, whose address was taken past the shared c: Z6's named limit R6.1; the layer over r's
-    // own address is decided since PLAN G148 (1), AStoreThroughARawLayerReadsItsOriginsBorrows' flat), and dd, a Deep holder whose step
-    // would reach m (dd holds m.1@uniq). Its
-    // twins: each alone (the depth limit at putAny), and at depth 10 the Limit alone. dd's own depth limit, at its declaration, is another
-    // verdict's: z's write conflicts with the Loan the store put in dd only through dd's Drop past the bound. A shared Loan names no holder
-    // the step writes (SPEC 15.6.4 item 1, DECISIONS R4-M177): dd holding k@ref (deepRef) leaves putAny decided.
+    // SPEC 15.6.4: neither putAny nor putTwo relates its Type parameters, so nothing is passed to h, dd or m, and no call records a limit,
+    // whatever its operands hold: h a stored raw layer that a Type argument supplies, dd m.1@uniq or k@ref (deepRef) 40 levels down. The one
+    // record at 40 is dd's own, at its declaration: its destruction passes the bound of the destruction walk, a Resource limit (IMPL 21.3.2)
+    // that no rule of where Loans go decides. At depth 10 there is none.
     [Theory]
-    [InlineData("limit", 40, "")] // V by S2-h13, FIRST A3b: h's raw layer carries nothing W must judge (R4-M147's row).
-    [InlineData("deep", 40, "putAny(dd@uniq, z@ref) OwnershipDepthLimit_Kd|{dd} OwnershipDepthLimit_Kd")]
+    [InlineData("limit", 40, "")]
+    [InlineData("deep", 40, "{dd} OwnershipDepthLimit_Kd")]
     [InlineData("deepRef", 40, "{dd} OwnershipDepthLimit_Kd")]
-    [InlineData("limit+deep", 40, "putTwo(h@uniq, dd@uniq, z@ref) OwnershipDepthLimit_Kd|{dd} OwnershipDepthLimit_Kd")] // A named move at A3b (raw-c ruling 83 item 2): h's Limit half went (S2-h13), so dd's Deep step (deep's own record) is no longer outranked by MirOutcome.Join.
-    [InlineData("limit+deep", 10, "")] // V by S2-h13, FIRST A3b (R4-M147's row).
-    public void OneVerdictAnUnsupportedPartAndAPartPastTheBoundMeetAtGetsOneRecord(string form, int depth, string expected)
+    [InlineData("limit+deep", 40, "{dd} OwnershipDepthLimit_Kd")]
+    [InlineData("limit+deep", 10, "")]
+    public void ACallOverAPartPastTheBoundRecordsNoLimitOfItsOwn(string form, int depth, string expected)
     {
         const string Wrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n    public func put<U>(self: uniq/Self, v: U) => ()\n" +
             "func putAny<U, V>(t: uniq/U, v: V) => ()\nfunc putTwo<U, V, T>(a: uniq/U, b: uniq/V, v: T) => ()\n";
@@ -133,21 +132,14 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(["value = 99 ComparisonLoanConflict_Kd"], DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
     }
 
-    // SPEC 23.1.1, 23.1.2, 16.3.3, 15.6.4 (R4-M153's revision 3, implementation review 3's B3 (ii); R4-M150, R4-M170): at a referent
-    // store whose referent's destruction holds an abstract part not proven Copy and a part past the bound, `a.clear()` composes the
-    // abstract part's erased destruction (BU-47's `0 Content store 0`), which stores what the part carries within its reach (SPEC 15.6.4's
-    // reach rule): q, `w@raw@raw/u8`, a raw pointer whose value carries no Loan and no address from raw C A3a (SPEC 5, S1-h18; S2-h5), so
-    // `y = 5` is valid at depths 10 and 0 (FIRST A3a; it erred until then, as clearGenOk, AReferentsDestructionIsComposedAtItsCall). R4-M147's
-    // located Unsupported_Kd is gone with the composition (the owner's G264 (S) instruction of 2026-11-04). At depth 40 a's own guard is
-    // Deep (R4-M170: the part past the bound decides it), so W does not pass a. The element `(T, ...)` beside its part past the bound
-    // holds the abstract T, which can carry, so append's and consume's contracts are Deep, recorded at those calls (G408B-17; the Middle's
-    // A5 ruling C4), and append's decided rows let A5 reach `a.clear()`'s own limit again (G408-B design-rev3 section 3, under section
-    // 2): limit records in place of `y = 5`'s (a Q13 class 4 move from dev's `a.clear()` alone).
+    // SPEC 15.6, 15.6.4, 16.3.3 (R4-M150): at a referent store whose referent's destruction holds an abstract part not proven Copy and a part
+    // past the bound, `a.clear()` composes the abstract part's erased destruction (BU-47's `0 Content store 0`). T.make's arguments are raw
+    // pointers, which carry no Loan, so none stands in a, whatever lies past the bound beside the T, and `y = 5` is valid at each depth.
     [Theory]
-    [InlineData("deep", 40, "a.append({value}) OwnershipDepthLimit_Kd|a.clear() OwnershipDepthLimit_Kd|consume(a@move) OwnershipDepthLimit_Kd")]
-    [InlineData("deep", 10, "")] // V by S1-h18 (q carries no Loan), FIRST raw C A3a
-    [InlineData("alone", 0, "")] // V by S1-h18 (q carries no Loan), FIRST raw C A3a
-    public void AnAbstractPartBesideAPartPastTheBoundIsComposedAtAReferentStore(string form, int depth, string expected)
+    [InlineData("deep", 40)]
+    [InlineData("deep", 10)]
+    [InlineData("alone", 0)]
+    public void AnAbstractPartBesideAPartPastTheBoundIsComposedAtAReferentStore(string form, int depth)
     {
         var (element, value) = form == "deep"
             ? ($"(T, {NestedType("i32", depth)})", $"(T.make(p: slot@raw, q: w@raw@raw/u8), {Nested("0", depth)})")
@@ -155,9 +147,7 @@ public sealed partial class MirBorrowsTest
         var c = CompileDepthForm(Prelude + RawShapes + ReferentShapes + "func clearGen<T>()\n    T is MakeW\n    var y: i32 = 1\n" +
             $"    var w: ref/i32 = y@ref\n    var slot: raw/u8 = null\n    var a: Array<{element}> = []\n    a.append({value})\n    a.clear()\n" +
             "    consume(a@move)\n    usep(slot)\n    y = 5\n");
-        Assert.Equal(
-            expected.Length == 0 ? [] : expected.Replace("{value}", value, StringComparison.Ordinal).Split('|'),
-            DepthRecords(c, Analyze(c), "clearGen").Select(static x => $"{x.Line} {x.Code}"));
+        Assert.Empty(DepthRecords(c, Analyze(c), "clearGen").Select(static x => $"{x.Line} {x.Code}"));
     }
 
     // SPEC 23.1.2 (R4-M153's revision 3, implementation review 3's N1): a limit record is one failure's, so independent checks at one

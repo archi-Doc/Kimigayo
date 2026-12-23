@@ -122,7 +122,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "", "let o = Pointers.Two(a@uniq, b@uniq)", "o: #1 a.0 b.0")]
 
     // An upcast's payload is read at its base.
-    [InlineData("", "x: obj/Leaf<ref/i32 during static>", "let p = x@move@obj/Root<ref/i32 during static>\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.0")]
+    [InlineData("", "x: obj/Leaf<ref/i32 during static>", "let p = x@move@obj/Root<ref/i32 during static>\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.1")]
 
     // Below one exclusive layer the taker leads to what its givers lead to, and they to their own alone: a choice, three in a row, two round a loop.
     [InlineData("", "", "let p = a@uniq\n    let q = b@uniq\n    let r = if flag => p@follow@uniq else => q@follow@uniq", "p: p.0 | a.0; q: q.0 | b.0; r: r.0 | a.0 b.0")]
@@ -137,26 +137,27 @@ public sealed partial class MirBorrowsTest
     // A parameter: E, but at a storage of its own.
     [InlineData("", "x: uniq/(ref/i32 during k)", "let p = a@uniq\n    let q = x@follow@uniq", "x: x.0 | E; p: p.0 | a.0; q: q.0 | E")]
     [InlineData("", "x: uniq/(ref/i32 during k)", "let p = if flag => a@uniq else => x@follow@uniq", "x: x.0 | E; p: p.0 | E a.0")]
-    [InlineData("", "x: ref/(ref/i32 during k)", "let p = x@follow\n    let q = a@ref", "x: x.0 | x.0; p: p.0; q: q.0 | q.0")]
-    [InlineData("", "x: Ed{k}", "let p = x@move\n    let q = a@ref", "x: E; p: E; q: q.0 | q.0")]
-    [InlineData("", "x: obj/Cup<ref/i32 during k>", "let p = x@move\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.0")]
+    [InlineData("", "x: ref/(ref/i32 during k)", "let p = x@follow\n    let q = a@ref", "x: x.0 | x.1; p: p.0; q: q.0 | q.1")]
+    [InlineData("", "x: Ed{k}", "let p = x@move\n    let q = a@ref", "x: E; p: E; q: q.0 | q.1")]
+    [InlineData("", "x: obj/Cup<ref/i32 during k>", "let p = x@move\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.1")]
 
     // A hidden position: none where the part is proven Owned.
     [InlineData("<T>", "x: T, y: uniq/Array<T>", "let p = x@move\n    let q = y@follow@uniq", "x: E; y: y.0 | E; p: E; q: q.0 | E")]
-    [InlineData("<T>", "x: T\n    T is Copy\n    T is Owned", "let p = x\n    let q = a@ref", "x: ; p: ; q: q.0 | q.0")]
+    [InlineData("<T>", "x: T\n    T is Copy\n    T is Owned", "let p = x\n    let q = a@ref", "x: ; p: ; q: q.0 | q.1")]
 
     // Inside a declared, abstract or Closure part, behind a raw layer, a call's result: a slot of the group's own.
     [InlineData("", "", "let e = Ed.init(a@uniq)", "e: #1")]
     [InlineData("", "", "let e = Cup.init(a@uniq)", "e: e.0 | #1")]
-    [InlineData("", "", "let e = Cup.init(a@ref)", "e: e.0 | e.0")]
+    [InlineData("", "", "let e = Cup.init(a@ref)", "e: e.0 | e.1")]
     [InlineData("", "", "let t = (a, b, a)\n    var w = (a, b, a, a)\n    let u = w@uniq", "t: t.0 | t.0; w: w.0 | w.1 | w.2 | w.3; u: u.0 | w.0 | w.1 | w.2 | w.3")]
     [InlineData("", "", "let r = lend(a@uniq)", "r: r.0 | #1")]
     [InlineData("", "", "let r = lend(a@uniq)\n    let q = r@follow@uniq", "r: r.0 | #1*; q: q.0 | #1*")]
     [InlineData("", "", "let h = func [a@uniq] () -> () => ()", "h: h.0 | #1 a.0")]
     [InlineData("", "x: raw/(ref/i32 during k)", "unsafe\n        let p = (*x)@uniq\n        use(p@follow)", "p: p.0 | #1")]
 
-    // A holder that is never written through has one slot for all; one exclusive position, or an exclusive borrow of it, tells all of them apart.
-    [InlineData("", "", "let t = (a@ref, b@ref)", "t: t.0 | t.0 | t.0 | t.0")]
+    // A holder that is neither written through nor read past a reference has one slot for all; one exclusive position, one behind a reference or an
+    // exclusive borrow of it tells all of them apart.
+    [InlineData("", "", "let t = (a@ref, b@ref)", "t: t.0 | t.1 | t.2 | t.3")]
     [InlineData("", "", "let t = (a, b@uniq)", "t: t.0 | t.1 | b.0")]
     [InlineData("", "", "var t = (a, b)\n    let u = t@uniq", "t: t.0 | t.1; u: u.0 | t.0 | t.1")]
 
@@ -250,7 +251,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     // A value takes the Loans of the position that it is read at, a Borrow its own; a whole store and a Move begin the local anew. Behind a borrow
     // stands what the storage that it leads to has, whichever holder has moved.
-    [InlineData("", "let r = a@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: a one; r.1: a one")]
+    [InlineData("", "let r = a@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: a; r.1: one")]
     [InlineData("", "let t = (a, k@ref)\n    use(t) //!", "a.0: one; b.0: one; t.0: k one; t.1: k one")]
     [InlineData("", "a = k@ref\n    use(a) //!", "a.0: k; b.0: one")]
     [InlineData("", "let r = a@move\n    a = k@ref\n    use(r) //!", "a.0: k; b.0: one; r.0: one")]
@@ -296,8 +297,8 @@ public sealed partial class MirBorrowsTest
     // (an erased part is Owned, SPEC 15.2.3); what `d.b` is given after the `init` reaches what `d.a` was given through `d` alone, which is dead
     // (`uniq/(ref/i32 during x) during m` is formed with `x outlives m`, so what is in x is in m too).
     [InlineData("", "do\n        let x = Both.init(a@uniq, b@uniq)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
-    [InlineData("", "match make(a@uniq, b@uniq)\n        .Some(let y) => ()\n        .None => ()\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; y.0: a b k one; y.1: a b k one; p.0: a; p.1: a b k one")]
-    [InlineData("", "do\n        let x = Cup.init(Both.init(a@uniq, b@uniq))\n        let y = x.item@move\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; x.0: a b k one; x.1: a b k one; y.0: a b k one; y.1: a b k one; p.0: a; p.1: a b k one")]
+    [InlineData("", "match make(a@uniq, b@uniq)\n        .Some(let y) => ()\n        .None => ()\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
+    [InlineData("", "do\n        let x = Cup.init(Both.init(a@uniq, b@uniq))\n        let y = x.item@move\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
     [InlineData("", "do\n        let x = Over.init(a@uniq, b@uniq)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
     [InlineData("", "var c = one@ref\n    var p1 = a@uniq\n    var p2 = b@uniq\n    var p3 = c@uniq\n    do\n        var d = Deep.init(p1@uniq, p2@uniq)\n        d.b = p3@uniq\n    p1@follow = k@ref\n    use(c) //!", "a.0: k one; b.0: k one; c.0: k one; p1.0: a b c k one; p1.1: k one; p2.0: a b c k one; p2.1: k one; p3.0: a b c k one; p3.1: k one; d.0: k one; d.1: a b c k one")]
 

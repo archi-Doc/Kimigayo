@@ -8,7 +8,8 @@ namespace Kimi.Compiler.Mir;
 // - Responsibility: per body, where the body is built (MirBuilder's queue, PLAN G951 M1), each staticEnsure's static with its StaticInit
 //   body, since the builder ensures only the statics whose initializers it builds; each call of a default template (a Fn callee's Arg
 //   above 0) with the template's body (MirProgram.Callee), each created Closure (a Closure aggregate) with its Closure body and each
-//   function nested in another one, whose Item is a value (SPEC 7.7.4), with its Fn body, which no call may name. So A4, A5, the instance
+//   function nested in another one, whose Item is a value (SPEC 7.7.4), with its Fn body, which no call may name, where the HIR publishes it
+//   (MirBuilder.Published: another one, without a Body or past the case bound, has its own record and no body). So A4, A5, the instance
 //   collector and code generation read MirProgram.StaticInit, a template call's body and a Closure's body without a guard, and a call that is
 //   handed a nested definition reads what its body relates (SPEC 15.6.4; PLAN G3008).
 // - Inputs: a built body and the program, whose lookups may demand the body named (MirProgram's demand point); a staticEnsure's static by
@@ -23,8 +24,8 @@ internal sealed partial class MirValidator
 {
     /// <summary>Validates what a body requires of the program's other bodies, where it is built: each staticEnsure names a static whose
     /// StaticInit body the program has (a StaticSlot finding at the call otherwise), and each default template's call, each created
-    /// Closure and each nested function that is a value has its body (a Callee finding at the call, the statement or the body otherwise),
-    /// each finding marking the body (MirBody.HasFinding).</summary>
+    /// Closure and each published nested function that is a value has its body (a Callee finding at the call, the statement or the body
+    /// otherwise), each finding marking the body (MirBody.HasFinding).</summary>
     /// <param name="program">The program, whose findings the findings are added to.</param>
     /// <param name="body">The body.</param>
     internal void Validate(MirProgram program, MirBody body)
@@ -55,7 +56,8 @@ internal sealed partial class MirValidator
 
         foreach (ref readonly var constant in body.Consts)
         {
-            if (constant is { Kind: MirConstKind.FnItem, Type.Symbol: { Scope.Owner: not DeclarationContainerKoto } nested } && program[new(nested, MirBodyKind.Fn)] is null)
+            if (constant is { Kind: MirConstKind.FnItem, Type.Symbol: { Scope.Owner: not DeclarationContainerKoto } nested } &&
+                MirBuilder.Published(nested.Declaration) && program[new(nested, MirBodyKind.Fn)] is null)
             {
                 Missing(program, body, MirViolation.Callee, default);
             }

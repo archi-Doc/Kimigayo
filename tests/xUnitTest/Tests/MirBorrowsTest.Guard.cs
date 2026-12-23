@@ -14,12 +14,12 @@ namespace XunitTest;
 public sealed partial class MirBorrowsTest
 {
     // A3's listed loss P13, decided per part (DECISIONS R4-M147, which removed R4-M73's body hold): a generic loop over a local Array<T>,
-    // then an append (g1), a shared loop over a local Array<uniq/(ref/i32)> (sharedOverExclusive, as its twin without next), and a
-    // Loan<…> holder's stores reached through the closure (closureRoute), err(ended)'s γ (guardP13) and a later write through a reference
-    // (writeQ) are valid, as rustc says: an iterator's and a Loan's Type argument has no address. E5's seed (seedRoute) errs at its
-    // read of `w`: `Loan.init(w@uniq)`'s instantiated signature admits a callee storing a reborrow through its argument's layers into the
-    // argument's own referent, whose two local regions may coincide (DECISIONS R4-M154, Revision 4), a self-row returning a route's Loan
-    // to its holder, SPEC's letter (R4-M147's no-loss class); rustc's acceptance is PLAN G148 (2)'s open question (GXS). An abstract
+    // then an append (g1), a shared loop over a local Array<uniq/(ref/i32)> (sharedOverExclusive, as its twin without next), and a later
+    // write through a reference (writeQ) are valid, as rustc says. A `Loan` counts as the borrow that it names (SPEC 15.6; rule R, PLAN
+    // G3008), so what a call stores through a Loan<…> holder is in the Origins of the holder's target: closureRoute errs at its write of y,
+    // whose Loan the call passes to w's inner Origin (the first layer on the way there is l's `uniq`, no shared one), and guardP13 at its
+    // candidate, whose guard-local Origin saved keeps past the guard (14.8.3). The Loan on w stands at lh's own Origin alone, and lh is
+    // not used after, so seedRoute's read of `w` is valid. An abstract
     // Iterable's iterator writes by provenance (SPEC 15.6.4's reach rule, R4-M170): its Loan on items is shared, so a call writes nothing
     // past it and count is valid, an owner-decision reversal: the owner's G264 (S) instruction of 2026-11-04 overrides the owner's Q1 (a)
     // of 2026-10-25 (an abstract part may be an exclusive reference), under which count's parameter end erred. A5 still errs on count
@@ -176,8 +176,8 @@ public sealed partial class MirBorrowsTest
             """);
         Assert.Equal(
             [
-                "dd3: t = 2", ": $for.iterator", "count: for _ in items", "seedRoute: w@follow@follow@ref", "cleanRoute: xs.append(b) CallActivationConflict_Kd",
-                "notHeld: x = 2", "heldDefault: k = 2", "emptyStore: k = 2",
+                "dd3: t = 2", ": $for.iterator", "count: for _ in items", "closureRoute: y = 5", "guardP13: let d",
+                "cleanRoute: xs.append(b) CallActivationConflict_Kd", "notHeld: x = 2", "heldDefault: k = 2", "emptyStore: k = 2",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
@@ -961,16 +961,16 @@ public sealed partial class MirBorrowsTest
 
     // A raw layer past an exclusive borrow is no raw source (raw C plan B1a, S2-h2; it replaces DECISIONS BU-66 A2's Chain retention): r
     // keeps nothing of `m` read through `m@uniq`, so tiedExclBad is valid where tiedRawBad, which takes `m` by value, errs; tiedExclOk,
-    // tiedExclOk2 and writerExclOk, which keep the borrowed `m` past the call, are valid (fail before: `r`, `m = …` and `var m`). A by-value
-    // input keeps its own value whole (R4-M154's grain, the owner's precision line, which accepts the over-approximation): writerPairOk's
-    // `t` keeps the `ref` Loan on `k` beside the raw layer, the accepted false error at `var k`.
+    // tiedExclOk2 and writerExclOk, which keep the borrowed `m` past the call, are valid (fail before: `r`, `m = …` and `var m`). absorbP
+    // quantifies the Origin `a` of its by-value input itself, so by rule R (SPEC 15.6.4, "Without a relation, nothing is passed"; DECISIONS
+    // Q34) writerPairOk's `t` keeps nothing of `k`.
     [Theory]
     // V from B1a (S2-h2: a raw layer read past a borrow is no raw source; setQ's store where m points reaches nothing r keeps).
     [InlineData("tiedExclBad", "<S>(s: S)\n    S is Mk\n", "var y: i32 = 1\nvar w: ref/i32 = y@ref\nvar m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nr.setQ(w@raw@raw/u8)\nconsume(r@move)\ny = 5", "")]
     [InlineData("tiedExclOk", "<S>(s: S)\n    S is Mk\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nconsume(r@move)", "")]
     [InlineData("tiedExclOk2", "<S>(s: S)\n    S is Mk\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nm = Raw.allocate<u8>(1)\nconsume(r@move)", "")]
     [InlineData("writerExclOk", "<T>(t: uniq/T)\n    T is Abs\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbX(m@uniq)", "")]
-    [InlineData("writerPairOk", "<T>(t: uniq/T)\n    T is Abs\n", "var k: i32 = 1\nvar m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbP((k@ref, m))", "writerPairOk: var k: i32 = 1")]
+    [InlineData("writerPairOk", "<T>(t: uniq/T)\n    T is Abs\n", "var k: i32 = 1\nvar m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbP((k@ref, m))", "")]
     public void ATiedAbstractValueRetainsARawLayerPastAnExclusiveBorrowByItsChain(string name, string head, string body, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + """
@@ -989,20 +989,13 @@ public sealed partial class MirBorrowsTest
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
-    // SPEC 5.7 Calls, 15.6.4 (DECISIONS R4-M147; the owner's Q2 (a) and 「進める (推奨)」): a stored raw layer is read by its step on the
-    // instance holding it. `during self` admits the instance's Type arguments by their actual Types, so a bag erasing its element to
-    // raw/u8 writes past itself as its typed twin does (erased, typed; what `put` stores is b's own `during self` content under the owner's
-    // O-529 (a), which ends with b before w1 and y, so only the write and the read while b lives conflict, not their ends), and the write
-    // fact where the instance has an Origin argument (P1: keepPhantom's `y = 5`, which no part names; its `inspect(w)` errs on dev too).
-    // A raw layer stating no Origin that the declaration writes retains nothing, a result or storage holding a value through a raw layer
-    // only at an owning raw layer's pointee (S2-h2, S1-h11; B1a removed the write fact, S1-h12 and S1-h16): rawBufDead, and a layer
-    // written in a Type argument of the declaration's own Field or Case payload (nestedDead, optionalDead), are accepted. Beside a layer the
-    // declaration writes (raw C ruling 38 item 3, A3b design r3.3): beside's `var x = 1` is V (h keeps x's Loan through its Origin slot and
-    // ends before x; the raw layer p retains nothing, S2-h2, S2-h13) and its `z = 5` I (a safe reference's Loan, used by `h.look()`);
-    // loanField's `var y = 1` is V as beside's `var x = 1` (the `Loan<>` Field keeps y's Loan) and its `z = 5` I (a `Loan<>` Loan);
-    // phantomRaw's both are V (15.3.5: a Phantom slot grants no Loan; S2-h2, S2-h13); rawAbove's `z = 5` is V (S2-h2: no storage of `RA<T>`
-    // holds a T outside a non-owning raw layer) and control's (rawBufDead with a later use) V (S2-h2, S1-h16). Each V record went before
-    // A3b's base; the two I records stay.
+    // SPEC 15.6, 15.6.4 (rule R, PLAN G3008): a value carries the Loans in the Origins of its Type, its slots and Type arguments included, and
+    // what a declaration does with a slot or an argument is not asked. So what `put` takes at a slot or a Type argument is in h until h's last
+    // use, `h.look()`, whether a safe reference (beside), a `Loan<>` Field (loanField), no Field (phantomRaw: a Phantom slot keeps its
+    // dependency, Loans included, 15.3.5) or a raw layer alone (rawAbove) names it; and keepPhantom's `k.aim(w@uniq)` makes k's slot
+    // and w's Origin one, which then has y's Loan. A method's own Type parameter relates its value to nothing in the receiver (rawBufDead,
+    // nestedDead, optionalDead, control). A bag is not used after its last `put`, and no `drop` of it observes a Loan (erased, typed), so
+    // both `z = 5` and the read of w1 are valid; keepPhantom's `inspect(w)` borrows a shared reference that lends to itself (15.6.2).
     [Fact]
     public void AStoredRawLayerIsReadByItsStep()
     {
@@ -1142,8 +1135,7 @@ public sealed partial class MirBorrowsTest
             """);
         Assert.Equal(
             [
-                "erased: z = 5", "erased: inspect(w1)", "typed: z = 5", "typed: inspect(w1)", "keepPhantom: y = 5", "keepPhantom: inspect(w)",
-                "beside: z = 5", "loanField: z = 5",
+                "keepPhantom: y = 5", "beside: z = 5", "loanField: z = 5", "phantomRaw: z = 5", "rawAbove: z = 5",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
@@ -1511,34 +1503,15 @@ public sealed partial class MirBorrowsTest
         static string[] Records(Compilation c) => [.. c.Problems.Select(x => $"{Function(c.SyntaxOf(x.Subject))}: {x.Code}")];
     }
 
-    // SPEC 15.6.4 item 1, 5.2.1 condition 3 (DECISIONS R4-M177, PLAN G474): a call's store writes no holder that only a shared Loan names,
-    // at its first step, past a holder or at a Deep step (MirBorrowsTest.DepthLimit). s = w@ref is a body-local shared borrow, so what is
-    // reached through it is read-only and z = 5 conflicts with nothing: a raw layer past it in a Tuple (ss8) or an instance (ss8i), s
-    // itself beside an exclusive part whose holder is not read after (ss8s, ss8mv), the same by value (ss8v, ss8vr), and a concrete callee
-    // whose parameter writes Origin-less raw layers, w reached only through s (r1cv; another holder's address beside it). FAIL-FIRST: each
-    // erred at `z = 5`. The exclusive routes still write: the exclusive part's holder read after (ss8m, ss8vb), an exclusive and a shared
-    // Loan on parts of one holder (ss8g, by value ss8gv; shared at the first step and exclusive past h, r1a), an exclusive Loan past a
-    // holder beside a shared one (ss8c) and the holder a second argument
-    // reaches exclusively (ss8two); a write while s's Loan lives errs (ss8w). r1cv, whose q addresses another holder, is valid, as on
-    // dev, and r1c's storage ends hold nothing: t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage stp writes,
-    // which retains nothing stp stores through it (S2-h2/h3; V, FIRST A2).
-    // PLAN G935 (the owner's O-360 (a)): `putAny<U, V>(t: uniq/U,
-    // v: V)` and `putTwo<U, V, W>(t: U, u: uniq/V, v: W)` store v nowhere in their own terms (`*t`, `*u` are storage of the callee's own
-    // U or V, which holds no V or W), so `z = 5` no longer errs in ss8two (valid as a whole: `*u` is putTwo's own V). But a holder that
-    // U's binding names by an exclusive Loan or addresses is no storage of U: "a safe reference the binding holds is no such layer, and
-    // the routes above apply to it" (SPEC 15.6.4 route 1, PLAN G935 B2), and so is a raw layer's (the owner's O-312 (a), c3-5). putAny
-    // may write it with z's borrow, so `z = 5` errs again, as on fcd6a5381, where that holder is read after: ss8m (v), ss8g (g.1), ss8c
-    // (v, reached through r's exclusive layer), r1a (g.1 through h), and hidRefBad (w), the same through
-    // a reference to a reference (hidRefNestBad) and with U the reference itself (hidRefDirectBad). FAIL-FIRST on 768d6899d: ss8g, ss8c,
-    // r1a and the three hidRef rows lost their `z = 5` (c2 kept the referent as storage of U). The `inspect(w)` records of the hidRef
-    // rows are a known false record (D-776, the safe reference in a kept binding): hidRefEarlyOk, valid (w read before `z = 5`, t not
-    // used after), has only it. The valid ss8, ss8s and ss8mv are valid before this rule is read. The rule's two directions are kept by
-    // the concrete twins, whose callee writes the Tuple Type in its own signature (putAnyV's by-value rows still read the binding):
-    // cs8s (no raw layer in `*t`) and the by-value cs8vr and cs8mvr (stAV and stMV write no layer of the caller's storage, and their
-    // t.0 is w's address read through the shared s) are valid; cs8m, cs8g, cs8c, cs8two and cr1a err at `z = 5`; cs8m's and cs8a's
-    // storage-end records went with S2-h3 (V, FIRST A2). V from B1a (S2-h2: a raw layer is no borrow in what may retain it): a store
-    // through w's plain address in a raw layer stating no Origin keeps nothing in w, so ss8a, r1c (one level down through r1cv's callee)
-    // and cs8a are valid at `z = 5`.
+    // SPEC 15.6.4, 15.6 (rule R, PLAN G3008; superseding DECISIONS R4-M177, PLAN G474 and G935): the signature and the Type arguments of a call
+    // alone say where its Loans go. `putAny<U, V>(t: uniq/U, v: V)`, putAnyV, `putTwo<U, V, W>(t: U, u: uniq/V, v: W)` and `Wrap.put<U>` relate
+    // no Origin of v to one of the other arguments, whatever U's binding holds, a shared or an exclusive reference or a raw layer, so
+    // `z = 5` and the later read are valid in every ss8, r1a and hidRef row; ss8w alone errs, by its write of w while s, which has w's Loan, is
+    // used after. The concrete twins write the Tuple Type in their own signature, whose `a` is v's Origin too. `z = 5` errs where that `a`
+    // is the inner Origin of a holder read after, with an exclusive layer first on the way (cs8m, cs8g, cs8c, cs8two, cr1a); the read itself
+    // is valid, for the holder's Type does not name the Origin of the exclusive layer that lends it, and t is dead. In cs8s w's own inner
+    // Origin only goes into s's, by a covariant relation, and gets nothing back. No Loan passes to an Origin written under a `raw/` layer
+    // (r1c, r1cv, cs8a, and by value cs8vr and cs8mvr, whose exclusive part's holder v is not read after).
     [Fact]
     public void AStoreWritesNoHolderOnlyASharedLoanNames()
     {
@@ -1849,11 +1822,7 @@ public sealed partial class MirBorrowsTest
             """);
         Assert.Equal(
             [
-                "ss8m: z = 5", "ss8m: inspect(v)", "ss8vb: z = 5", "ss8g: z = 5", "ss8g: g", "ss8gv: z = 5", "ss8c: z = 5",
-                "ss8c: inspect(v)", "r1a: z = 5", "r1a: g", "ss8w: w = y@ref", "cs8m: z = 5", "cs8m: inspect(v)", "cs8g: z = 5", "cs8g: g",
-                "cs8c: z = 5", "cs8c: inspect(v)", "cs8two: z = 5", "cr1a: z = 5", "cr1a: g", "hidRefBad: z = 5", "hidRefBad: inspect(w)",
-                "hidRefEarlyOk: inspect(w)", "hidRefNestBad: z = 5", "hidRefNestBad: inspect(w)", "hidRefDirectBad: z = 5",
-                "hidRefDirectBad: inspect(w)",
+                "ss8w: w = y@ref", "cs8m: z = 5", "cs8g: z = 5", "cs8c: z = 5", "cs8two: z = 5", "cr1a: z = 5",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
