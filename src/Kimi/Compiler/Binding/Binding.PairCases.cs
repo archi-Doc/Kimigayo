@@ -572,7 +572,8 @@ public sealed partial class Binding
 
     // SPEC 8.15.2: the cases in which a Type, a layer or an argument of a pair slot, is `owner`, as the numbers absent there (PairBinder.NotOwner): None for
     // every case, null for none, All where no number names them (a family, SPEC 13.5.5, or a binder without one), which a use owes in every
-    // case and nothing gives. PairSlotCondition's counterpart, by the same scopes.
+    // case and nothing gives. PairSlotCondition's counterpart, by the same scopes. Of `s/V` it reads s alone: where s is mixed and V always a borrow, the pair
+    // that V makes is never `owner`, but a signature refuses that Type (Unsupported_Kd); what takes that limit away reads V here too.
     private BorrowPattern? OwnerCase(BoundType type, ref UseScope use, in CallableInstance comparison)
     {
         if (!TryPairLayer(type, out var whole, out _))
@@ -788,9 +789,9 @@ public sealed partial class Binding
     // at the occurrence (CallSubstitution.Slot) selects them (SplitCase; a premise never uses All and a bound never reads it), and `occurrence`
     // becomes the one with each argument that the row's cases or its own layer read split. A binder the occurrence does not bind keeps no bit.
     // Null where an argument selects no borrow case, so the row never applies. A declared clause holds in every case (None). Its FixedBinders are read
-    // from the other side: an argument that is always a borrow
-    // selects none of the row's cases, an `owner` one all of them, and a pair layer those where its own binder is `owner` (OwnerCase); one that the occurrence
-    // does not bind is itself there. A row that is given in no case (All) stays so at every occurrence.
+    // from the other side: an argument that is always a borrow selects none of the row's cases, an `owner` one all of them, and a pair layer those
+    // where its own binder is `owner` (OwnerCase, of what the split leaves; All where the split has no number); one that the occurrence does not bind is
+    // itself there. A row that is given in no case (All) stays so at every occurrence.
     private (BorrowPattern Condition, BorrowPattern FixedBinders)? FormationCase(ref CallSubstitution occurrence, in OriginRelation row, Koto use, in CallableInstance comparison)
     {
         if ((row.Condition | row.FixedBinders).IsNone && row.Layer is null)

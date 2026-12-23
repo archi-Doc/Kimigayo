@@ -82,10 +82,10 @@ public sealed partial class Binding
                     this.SpecifiedFamily(path, identity) is { } family)
                 {
                     atom = this.SubstituteConstraint(atom, new CallSubstitution(identity.Symbol.Declaration, default, origins: this.AssociatedParameters(family)));
-                    this.evidenceParts.Add((path, owner, family.Right!, self, atom, null));
+                    this.evidenceParts.Add((path, owner, family.Right!, self, atom, null, null));
                 }
 
-                this.evidenceParts.Add((path, owner, path.Use, self, atom, null));
+                this.evidenceParts.Add((path, owner, path.Use, self, atom, null, null));
             }
         }
     }
@@ -104,7 +104,7 @@ public sealed partial class Binding
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
                 foreach (var atom in CollectionsMarshal.AsSpan(this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope)))
                 {
-                    this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null));
+                    this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null, null));
                 }
             }
         }

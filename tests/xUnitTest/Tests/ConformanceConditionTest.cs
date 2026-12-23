@@ -1381,6 +1381,11 @@ public class ConformanceConditionTest
     [InlineData("a nested result's evidence beside another Type's", Ev + "(Eu<E>) -> Option<Ev<E>>\n", "Ca<Cv during a>", "Pa", "")]
     [InlineData("a nested result's evidence alone and within its excuse", Ev + "(() -> Option<Ev<E>>, Option<(() -> Option<Ev<E>>, Ev<E>) -> i32>)\n", "Ca<Cv during a>", "Pa", "static")]
     [InlineData("a nested result's evidence within its excuse and alone", Ev + "(Option<(() -> Option<Ev<E>>, Ev<E>) -> i32>, () -> Option<Ev<E>>)\n", "Ca<Cv during a>", "Pa", "static")]
+    [InlineData("a nested result's relation beside its input's evidence", Ev + "(Ev<E>) -> E.(Kk).X\n", "Ca<Cv during a>", "Pa", "")]
+    [InlineData("that relation at depth, written in the Type", Ev + "i32\n", "Pa\n    associate Pa.L is (Ev<Cv during a>) -> () -> Option<ref/(ref/i32 during a) during static>", "Pa", "")]
+    [InlineData("that relation by a relation and evidence of the inputs", Ev + "i32\n", "Pa\n    associate Pa.L is (Option<ref/(ref/i32 during a) during b>, Ev<Cv during b>) -> Option<ref/(ref/i32 during a) during static>", "Pa", "")]
+    [InlineData("that relation by neither", Ev + "i32\n", "Pa\n    associate Pa.L is (Option<ref/(ref/i32 during b) during a>, Ev<Cv during b>) -> Option<ref/(ref/i32 during a) during static>", "Pa", "static")]
+    [InlineData("that relation beside another signature's evidence", Ev + "((Ev<E>) -> i32, () -> E.(Kk).X)\n", "Ca<Cv during a>", "Pa", "static")]
     [InlineData("a Contract's clause", "contract Pa\n    associate In\n    associate L is (Zn<Self.In> during static).(Kk).X\n", "Pa\n    associate Pa.In is ref/i32 during a", "Pa", "static")]
     [InlineData("a Contract's clause beside the Type's", "contract Pa\n    associate In\n    associate L is (Zn<Self.In> during static).(Kk).X\n", "Pa\n    associate Pa.In is ref/i32 during a\n    associate Pa.L is i32", "Pa", "static")]
     public void ABindingOwesWhatEachClauseThatFixesItWrites(string form, string contracts, string conformance, string contract, string shorter)
@@ -1402,6 +1407,23 @@ public class ConformanceConditionTest
             $"func use<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc u(h: ref/H{{t}}) -> i32\n{given}    return use(h)\n";
         OriginRelationDiagnosticTest.AssertRecords(given, source, records, null);
     }
+
+    // SPEC 8.8.2, 8.6.1 (PLAN G2677; `g2677/second/review/p/{hw,hwr}-*`): an inherited path's binding and reference are read by the base's `when` (PartUse), so what its
+    // evidence needs is owed at the use alone, by the path that proves the premise there: Wq<J0, ..> is Mark by MB, which needs nothing, and Wq<i32, ..> by MA alone.
+    [Theory]
+    [InlineData("contract Dz<T>\n    associate E is Mark\n", "Dz<T> when T is Mark\n        associate Dz<T>.E is T", "J0", "")]
+    [InlineData("contract Dz<T>\n    associate E is Mark\n", "Dz<T> when T is Mark\n        associate Dz<T>.E is T", "i32", "UnprovenOriginRelation_Kd need(s, k)")]
+    [InlineData("contract Dz<T>\n    T is Mark\n", "Dz<T> when T is Mark", "J0", "")]
+    [InlineData("contract Dz<T>\n    T is Mark\n", "Dz<T> when T is Mark", "i32", "UnprovenOriginRelation_Kd need(s, k)")]
+    public void AnInheritedPathIsReadByTheBasesPremises(string contract, string conformance, string argument, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(
+            conformance + argument,
+            $"contract Mark\ncontract MA: Mark\ncontract MB: Mark\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Ok\nstruct J0\n    Self is Ok\n{contract}struct Wq<X, Y, A, B>\n    Self is MA when Y is Mix<A, B>\n    Self is MB when X is Ok\n    public let x: Option<X>\n    public let y: Option<Y>\n" +
+            "struct Sg<X> {b}\n    Self is Mix<X, ref/i32 during b>\n    public let x: Option<X>\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/X during b> => .None\n" +
+            $"open struct Bc<T>\n    Self is {conformance}\n    public let t: Option<T>\n    public init() => self.t = .None\nstruct Hr<X> {{a, b}}: Bc<Wq<X, Sg<ref/i32 during a> during b, ref/i32 during a, ref/i32 during b>>\n    public let v: Option<(ref/i32 during a, ref/i32 during b)>\n    public init(): base() => self.v = .None\n" +
+            $"func need<D, T>(d: ref/D, t: ref/Option<T>) -> i32\n    D is Dz<T>\n    return 0\nfunc use(s: ref/Hr<{argument}>{{t}}, k: ref/Option<Wq<{argument}, Sg<ref/i32 during p> during q, ref/i32 during p, ref/i32 during q>>) -> i32\n    origin t.a == p\n    origin t.b == q\n    return need(s, k)\n",
+            records,
+            null);
 
     // SPEC 8.6.1 (`joint3/review-diff/p/chain-*`): what one conformance publishes for is read once for each set of inputs (PublishedTypes): the binding of each
     // Type names the next one's in two signatures, so a walk for each signature would double at every level.

@@ -51,8 +51,9 @@ public sealed partial class Binding
     // The Types whose formation's evidence the pass publishes (PublishEvidence): each part of a path's bindings and bound reference, with the
     // path, and of the Types at a struct's or enum's formation roots, with that declaration, and the use it is read at; with Proven, not the
     // part's formation but that atom, which the path's verification proves (AddCopyParts, AddImplementationParts); with Inputs, the part of a nested
-    // signature's result, whose inputs give what they give (PublishedTypes).
-    private readonly List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs)> evidenceParts = new();
+    // signature's result, whose inputs give what they give (PublishedTypes); with Relation, not the part's formation but that relation of such a result,
+    // which the inputs may give by their evidence.
+    private readonly List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> evidenceParts = new();
 
     // What a conformance publishes for of the Type being read, and what the walk of it met (PublishedTypes).
     private readonly List<(BoundType Type, BoundType? Inputs)> publishedTypes = new();
@@ -446,7 +447,8 @@ public sealed partial class Binding
             this.AddEvidencedParts(path, path.Type.Declaration!, path.Use, type, inputs);
         }
 
-        // A condition on a per-call Origin of a nested signature, which no use names, is proven where it is written.
+        // A condition on a per-call Origin of a nested signature, which no use names, is proven where it is written. What evidence the inputs around a nested
+        // result give is not published yet, so PartRows judges what their relations leave.
         void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, BoundType? inputs, BindingSymbol? layer = null)
         {
             related = true;
@@ -454,7 +456,15 @@ public sealed partial class Binding
             if (FormationRow(longer, shorter, path.Type.Declaration!) is true && !QuantifiedBy(longer, path.Use) && !QuantifiedBy(shorter, path.Use) && !path.OriginConditions.Contains(row) &&
                 !this.ProvesOriginOutlives(longer, shorter, path.Use, default, new CallableInstance(inputs, null, null), condition))
             {
-                path.OriginConditions.Add(row);
+                if (inputs is null)
+                {
+                    path.OriginConditions.Add(row);
+                }
+                else
+                {
+                    this.evidenceParts.Add((path, path.Type.Declaration!, path.Use, inputs, null, inputs, row));
+                }
+
                 publishes = true;
             }
         }
@@ -589,7 +599,7 @@ public sealed partial class Binding
             List<(Koto At, OriginRelation Row)> placed = [];
             foreach (var read in parts[column])
             {
-                var (path, owner, use, _, _, inputs) = read[0];
+                var (path, owner, use, _, _, inputs, _) = read[0];
                 this.evidenceAwaits = [];
                 var at = this.PartUse(path, use, inputs);
                 var own = this.PartRows(at, read, placed);
@@ -645,7 +655,7 @@ public sealed partial class Binding
     // family's Origins at its specification, which no other reading places, or a fixed family's. A row over a projection without evidence is neither, nor is
     // one of a nested result (PublishedTypes) that the inputs of the signatures around it give, or that names a per-call Origin of theirs.
     private List<OriginRelation> PartRows(
-        in EvidenceUse at, List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs)> parts, List<(Koto At, OriginRelation Row)> placed)
+        in EvidenceUse at, List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> parts, List<(Koto At, OriginRelation Row)> placed)
     {
         var (owner, use, comparison) = (parts[0].Owner, at.Use, at.Comparison);
         var requirement = comparison.Requirement.Binder;
@@ -661,9 +671,14 @@ public sealed partial class Binding
 
         List<BoundConstraint> atoms = [];
         List<BoundType> formed = []; // Of `parts` nothing is read once the walk has begun: a proof may state another signature, whose parts take the list (StateEvidence).
-        foreach (var (_, _, _, part, proven, _) in parts)
+        List<OriginRelation> relations = [];
+        foreach (var (_, _, _, part, proven, _, relation) in parts)
         {
-            if (proven is null)
+            if (relation is { } row)
+            {
+                relations.Add(row);
+            }
+            else if (proven is null)
             {
                 formed.Add(part);
                 this.AddFormationAtoms(atoms, part);
@@ -680,16 +695,37 @@ public sealed partial class Binding
             this.AddStatedEvidence(evidence, part, at);
         }
 
+        evidence.AddRange(relations);
         List<OriginRelation> rows = [];
         foreach (var row in evidence)
         {
-            if (given is null || !this.Implied(given, row, use))
+            if (given is null || !(this.Implied(given, row, use) || GivenWith(comparison, row)))
             {
                 Place(row with { Longer = this.OriginAtUse(row.Longer, use, row.Condition), Shorter = this.OriginAtUse(row.Shorter, use, row.Condition) });
             }
         }
 
         return rows;
+
+        // Whether the premises of `inputs` prove `row` by steps of what is `given`, which is no premise before the publication ends.
+        bool GivenWith(CallableInstance inputs, OriginRelation row)
+        {
+            List<BoundOrigin> reached = [row.Longer];
+            for (var i = 0; i < reached.Count && !row.Equality; i++)
+            {
+                if (Proves(row.Shorter))
+                {
+                    return true;
+                }
+
+                reached.AddRange(given.Where(x => (x.Condition.IsNone || x.Condition == row.Condition) && (x.FixedBinders.IsNone || x.FixedBinders == row.FixedBinders) &&
+                    !reached.Contains(x.Shorter) && Proves(x.Longer)).Select(static x => x.Shorter).ToList());
+
+                bool Proves(BoundOrigin shorter) => this.ProvesOriginOutlives(reached[i], shorter, use, default, inputs, row.Condition, fixedBinders: row.FixedBinders);
+            }
+
+            return false;
+        }
 
         void Place(in OriginRelation row)
         {
@@ -784,7 +820,7 @@ public sealed partial class Binding
         {
             foreach (var atom in CollectionsMarshal.AsSpan(this.MemberAtoms(entry.Original, new(entry.Original.Declaration, entry.Arguments, entry.Lengths), null, this.ConstraintScope(function))))
             {
-                this.evidenceParts.Add((null, function, function, BoundType.Unit, atom, null));
+                this.evidenceParts.Add((null, function, function, BoundType.Unit, atom, null, null));
             }
         }
     }
@@ -794,7 +830,7 @@ public sealed partial class Binding
     {
         if (this.evidenceParts.Count != 0)
         {
-            var (_, owner, use, _, _, _) = this.evidenceParts[0];
+            var (_, owner, use, _, _, _, _) = this.evidenceParts[0];
             var at = this.PartUse(null, use, null);
             if (this.PublishRows(null, owner, at, this.PartRows(at, this.evidenceParts, [])))
             {
@@ -836,7 +872,7 @@ public sealed partial class Binding
         {
             foreach (var part in this.EvidencedParts(whole, use))
             {
-                this.evidenceParts.Add((path, owner, use, part, null, inputs));
+                this.evidenceParts.Add((path, owner, use, part, null, inputs, null));
             }
         }
     }
@@ -1385,7 +1421,7 @@ public sealed partial class Binding
 
         var each = this.ProvenByEach(ways.ConvertAll(static way => way.Where(static x => (x.Condition | x.FixedBinders).IsNone)
             .SelectMany(static x => x.Equality ? new[] { (x.Longer, x.Shorter), (x.Shorter, x.Longer) } : [(x.Longer, x.Shorter)]).ToList()));
-        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Condition = BorrowPattern.None, FixedBinders = BorrowPattern.None })]);
+        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Condition = BorrowPattern.None, FixedBinders = BorrowPattern.None, Layer = null })]);
         return common;
     }
 
@@ -1515,8 +1551,8 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
     // supplies (ContractSupply), each an atom that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
     // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: a clause that forming
-    // the reference proves (RolePart), whose evidence is in the column of each path to it (AddFormationAtoms), so no use follows it. It selects and
-    // proves nothing.
+    // the reference proves (RolePart), whose evidence is in the column of each path to it (AddFormationAtoms), so no use follows it: temporary, until that
+    // column holds every clause of the Contract and no use follows one. It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);
