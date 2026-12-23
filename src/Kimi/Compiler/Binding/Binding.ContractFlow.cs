@@ -410,8 +410,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
-    // Origins that it chooses per call. An Origin of it that is no node becomes one; an abstract part that names such an Origin is one only
-    // where the contract names it. What the body gives the callable may have a part at a meet too. Takers: those of the nodes that take a Loan. SPEC 15.6: the
+    // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters
+    // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
+    // it. What the body gives the callable may have a part at a meet too. Takers: those of the nodes that take a Loan. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
     // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
     // past a shared layer. Each node is a taker if the callable gives a value at an Origin that each call chooses.
@@ -434,7 +435,7 @@ public sealed partial class Binding
                 var type = i < inputs.Length ? inputs[i] : function.Components[1];
                 foreach (ref readonly var place in this.Positions(type))
                 {
-                    if (this.PlaceOrigin(place) is not { } origin)
+                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable.Member, origin))
                     {
                         continue;
                     }
@@ -466,7 +467,41 @@ public sealed partial class Binding
             }
         }
 
+        foreach (ref readonly var place in this.Positions(callable.Member is { Types.Length: > 0, Declaring: { } contract } ? contract : null))
+        {
+            if (this.PlaceOrigin(place) is { } origin && node(origin, true) is var at && !nodes.Contains(at))
+            {
+                nodes.Add(at); // What a Constraint of a parameter of its own brings to an argument of its Contract goes on to its Self.
+            }
+        }
+
         return (nodes, gives ? nodes : takers);
+    }
+
+    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
+    // in its Self or its Contract's arguments. The signature may name `static` itself.
+    private bool Quantifies(Subst? member, BoundOrigin origin)
+    {
+        var own = false;
+        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
+        {
+            own = StandsIn(member!.Types[i]);
+        }
+
+        return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
+
+        bool StandsIn(BoundType? type)
+        {
+            foreach (ref readonly var place in this.Positions(type))
+            {
+                if (ReferenceEquals(this.PlaceOrigin(place), origin))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private bool ChoosesIn(BoundType hidden, Koto? binder, Koto? inner)

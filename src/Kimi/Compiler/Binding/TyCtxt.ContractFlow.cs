@@ -345,7 +345,8 @@ internal sealed partial class TyCtxt
 
     // A declared callee's graph under its Subst numbered (NumberedInstance), `held` the Type instance that holds an Item. The key's Signature is
     // that instance, which a direct call's lacks. What a requirement at an abstract Self runs, its call does not see: it hands its body what
-    // its Types show, and is itself a group; every other callee, a virtual and an open key's among them, is read as its declaration.
+    // its Types show and what its own Constraints state, which alone relate its own Type parameters to the rest, and is itself a group; every
+    // other callee, a virtual and an open key's among them, is read as its declaration.
     private ContractFlow Contract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases)
     {
         if (!this.NumberedInstance(subst, out var types))
@@ -372,7 +373,8 @@ internal sealed partial class TyCtxt
                         this.AddRunning(types, view);
                     }
 
-                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) : null, view);
+                    var member = erased && this.AddStated(declaration, binding.ConstraintScope(declaration), types, view) ? types : null; // Else one group with them.
+                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = member } : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
             }
@@ -411,10 +413,12 @@ internal sealed partial class TyCtxt
 
     // The list of what a contract hands its body, each with the reading that its row takes: what Binding.HandedSignatures found, instantiated
     // (retentionBounds), the Function parts of the instance's Types (InstanceParts), what the declared Types among them state of their own
-    // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen).
+    // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen): then what the list begins with, its own
+    // Constraints, is read by the signatures they state, since its body alone sees what the call gives for them.
     private Binding.HandedCallable[] HandedBy(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view)
     {
         var handed = this.retentionBounds;
+        var unseen = callee is null ? 0 : handed.Count;
         BoundType[] types = [.. inputs, result, .. declaring is null ? [] : (BoundType[])[declaring], .. handed.ConvertAll(static x => x.Signature)];
         this.InstanceParts(inputs, result, declaring, view.Cases);
         var bounded = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
@@ -429,7 +433,7 @@ internal sealed partial class TyCtxt
             handed.Add(itself);
         }
 
-        return [.. handed.ConvertAll(x => x with { Row = this.RowOf(x) })];
+        return [.. handed.Select((x, i) => i < unseen ? x : x with { Row = this.RowOf(x) })];
     }
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the
@@ -462,14 +466,22 @@ internal sealed partial class TyCtxt
             return;
         }
 
-        var stated = this.Stated(type, scope);
         var instance = this.Intern(type.Symbol!, null, null, (BoundType[])type.Components, type.LengthArguments, type.OriginArguments.ToArray(), []);
+        if (!this.AddStated(type.Symbol!.Declaration, scope, instance, view))
+        {
+            this.retentionSubjects.Add((type, view.Cases));
+        }
+    }
+
+    // What `scope` states of the arguments that `instance` gives a declaration; whether all of it has a form there.
+    private bool AddStated(Koto declaration, BindingScope scope, Subst? instance, Binding.RetentionView view)
+    {
+        var stated = this.Stated(declaration, scope);
         foreach (var callable in stated ?? [])
         {
             if (this.HandedInstance(callable, instance, view) is not { } handed)
             {
-                stated = null;
-                break;
+                return false;
             }
 
             handed = handed with { Declared = null };
@@ -479,19 +491,18 @@ internal sealed partial class TyCtxt
             }
         }
 
-        if (stated is null)
-        {
-            this.retentionSubjects.Add((type, view.Cases));
-        }
+        return stated is not null;
     }
 
-    // The callables that the premises of `scope`, a declared Type's or a path's of its conformance, state (HandedSignatures), once per scope.
-    private Binding.HandedCallable[]? Stated(BoundType type, BindingScope scope)
+    // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a
+    // requirement's own, without those around it, which its Contract states of a Self that the call does not see.
+    private Binding.HandedCallable[]? Stated(Koto declaration, BindingScope scope)
     {
         if (!this.statedCallables.TryGetValue(scope, out var stated))
         {
             var found = new List<Binding.HandedCallable>();
-            stated = binding.HandedSignatures(type.Symbol!.Declaration, scope, [], found, [], []) ? [.. found] : null;
+            var premises = declaration is FunctionKoto ? new(scope.Owner, scope.Declaration) { Constraints = ReferenceEquals(scope.Owner, declaration) ? scope.Constraints : null } : scope;
+            stated = binding.HandedSignatures(declaration, premises, [], found, [], []) ? [.. found] : null;
             this.statedCallables.Add(scope, stated);
         }
 
@@ -505,7 +516,7 @@ internal sealed partial class TyCtxt
     {
         foreach (var paths in binding.EvidencePaths(requirement))
         {
-            var conditions = paths.TrueForAll(path => path.Type is not { } type || this.Stated(type, path.Scope)?.Except(this.Stated(type, Own(type)) ?? []).Any() != false);
+            var conditions = paths.TrueForAll(path => path.Type is not { Symbol.Declaration: { } declared } type || this.Stated(declared, path.Scope)?.Except(this.Stated(declared, Own(type)) ?? []).Any() != false);
             foreach (var path in paths)
             {
                 if (path.Type is { } type)
