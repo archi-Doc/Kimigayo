@@ -192,6 +192,7 @@ step 1) left without a decision; other findings become open issues. The reviewer
 for a blocking finding, the cause it traces it to (the decision and the input on which it goes wrong), so no other agent traces it
 again; it writes no fix, so it never becomes an author of the design or the implementation.
 
+- **Rule R and RegionSolution (DECISIONS Q34, until RegionSolution has landed):** only a failing build or test blocks their landing; every other finding of this section is a PLAN row by name.
 - A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to
   comments, names or document wording, in the unit's last commit, and lists it there. Such a fix re-runs only the test classes
   whose files it touches; the unit's other results on its head (the whole suite, the A5 oracle, the Middle's consent run, the O2
