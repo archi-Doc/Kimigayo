@@ -530,6 +530,11 @@ public sealed partial class Binding
             }
 
             var end = lowers ? every : value is not null && !k.IsNone && (opposite is null || binding.VariesByCase(region)) ? table.Floor(region, k).Meet : null;
+            if (!lowers && (end ?? opposite) is null && binding.RequestBinders(region, cases.Free).IsNone)
+            {
+                end = value; // SPEC 15.3.6, 8.15.2: no end in every case, as a bound leaves in one (OwnCases); in the one case that the set is to the region, its value
+            }
+
             if (end is not null)
             {
                 this.ValueEdge(node, end, !lowers, cases);

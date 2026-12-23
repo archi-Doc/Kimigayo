@@ -518,8 +518,12 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
 
     // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
     // where the body writes or infers it, or a local's own clause. Any other row may be what a value or a callee supplies "by its contract": a callee's
-    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). Not in its key.
+    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). In its key, so that a stated row never stands for a supply.
     internal bool Stated { get; init; }
+
+    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
+    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, SupplyCallable), as a supply.
+    internal bool SupplyOnly { get; init; }
 }
 
 internal enum TypePosition : byte
@@ -591,6 +595,10 @@ internal readonly struct CallableInstance
 
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
+
+    // SPEC 15.8.2: whether the comparison publishes to Rows, marked, what holds too, a supply of the body that hands on or converts the callable (Binding.PublishSupply,
+    // Binding.MayStore); a nested comparison carries it.
+    internal bool Supplies { get; init; }
 
     // SPEC 8.3, 15.6.1: a whole-contract comparison that nothing continues, a Constraint's proof: it takes no row, and no later use of the
     // compared Type decides what it leaves open, so it decides each condition itself but what its body still infers (Binding.ComparedAtRegion).

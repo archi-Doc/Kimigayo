@@ -201,7 +201,7 @@ public sealed partial class Binding
             for (var i = 0; row is not null && i < row.BelowCount; i++)
             {
                 var target = row.Below(i);
-                var next = target.Condition.PresentIn(k) ? this.ReadTarget(target.Origin, body, k) : region;
+                var next = target.In(k) ? this.ReadTarget(target.Origin, body, k) : region;
                 if (next.Kind != OriginKind.Intersection && InnerNodeIn(next, region.Body) && !this.regionVisited.Contains(next)
                     && this.EndLength(next, region, candidate, body, k) is >= 0 and var shorter && (shorter < length || this.endIndex[(next, k)] == set))
                 {
@@ -321,12 +321,12 @@ public sealed partial class Binding
 
     // RowBinders' own bits for `member`, a `var` region of `variable` that may read its lower bounds (RegionTable.Binders' step for such a
     // row): its pair binders & the Conditions of the relations the walk meets and of what the variable's membership and direction depend on
-    // (VariesBy and UpperConditions where it may read its upper bounds, else its Split), its upper bounds' atoms appended to `into`
+    // (VariesBy and UpperConditions where it may read its upper bounds, else its Binders), its upper bounds' atoms appended to `into`
     // (UpperConditions: an upper meet's operand is read in turn at a case, as CaseEnd's ReadEnd reads it; the column's closure, RegionBinders).
     private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body, List<BoundOrigin> into)
     {
         var (run, mask) = (this.outlivesVariables[variable], this.PairMask(member));
-        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body, into) : run.Split;
+        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body, into) : run.Binders;
         return (this.ChainsOf(member, member, body, mask).Conditions | others) & mask;
     }
 
@@ -507,7 +507,7 @@ public sealed partial class Binding
             {
                 for (var p = 0; this.Region(work[i]) is { } row && p < row.Parents.Count; p++)
                 {
-                    conditions |= row.Parents[p].Condition | this.EntryConditions(row.Parents[p].Origin, body) | this.EntryConditions(row.Parents[p].Through, body);
+                    conditions |= row.Parents[p].Condition | row.Parents[p].Absent | this.EntryConditions(row.Parents[p].Origin, body);
                     var start = atoms.Count;
                     this.BoundEntries(row.Parents[p].Entry, body, atoms);
                     for (var a = start; a < atoms.Count; a++)
@@ -1117,7 +1117,7 @@ public sealed partial class Binding
                 var row = this.Region(work[i]);
                 for (var p = 0; row is not null && p < row.Parents.Count; p++)
                 {
-                    if (row.Parents[p].Condition.PresentIn(borrows) && this.SlotsAlone(row.Parents[p].Through, borrows))
+                    if (row.Parents[p].Entry.In(borrows))
                     {
                         Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
                     }

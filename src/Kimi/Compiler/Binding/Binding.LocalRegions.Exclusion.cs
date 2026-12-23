@@ -348,7 +348,7 @@ public sealed partial class Binding
         var (left, at, visits) = (false, this.tableAt, this.reachVisits);
         foreach (var bound in this.HasCandidateBy(origin, false, borrows) ? this.TakenBounds(origin) : [])
         {
-            var read = bound.Condition.PresentIn(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
+            var read = bound.Entry.In(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
             left = left || (read is not null && !ReferenceEquals(this.Giving(read, origin.Body, borrows), read));
         }
 
@@ -380,17 +380,22 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.5 ("equal to its candidate ... when it has one"), 8.15.2: what a call's region outlives in each case from the one whose borrows are
     // `borrows` on: the meet of every entry of its value that stands in one of them (ValueSources), as the case with every borrow has entries of its own and
-    // lacks others'; null where it has no value in the first case. Its value in one case is SourcesValue. Every premise about the region reads it.
+    // lacks others'; null where it has no value in one of them (StandInEach). Its value in one case is SourcesValue. Every premise about the region reads it.
     private BoundOrigin? EveryValue(BoundOrigin origin, BorrowPattern borrows)
     {
-        var (meet, valued) = ((BoundOrigin?)null, false);
-        foreach (var entry in this.ValueSources(origin))
+        var sources = this.ValueSources(origin);
+        if (!this.StandInEach(sources, this.RegionBody(origin), borrows))
         {
-            valued = valued || this.EntryIn(entry, this.RegionBody(origin), borrows);
+            return null;
+        }
+
+        BoundOrigin? meet = null;
+        foreach (var entry in sources)
+        {
             meet = !entry.StandsFrom(borrows) ? meet : meet is null ? entry.Origin : this.Meet(meet, entry.Origin);
         }
 
-        return valued ? meet : null;
+        return meet;
     }
 
     // ValueSources' row of the table (givenRows): what `sources`, the entries that the value of `region` is the meet of, give it (KeepGiving), null where each
@@ -670,8 +675,8 @@ public sealed partial class Binding
     {
         var upper = i < row.Parents.Count;
         var bound = upper ? row.Parents[i].Entry : row.Below(i - row.Parents.Count);
-        walk.Binders |= bound.Own ? BorrowPattern.None : bound.Condition;
-        if (bound.Own || !bound.Condition.PresentIn(met.Borrows) || !this.SlotsAlone(bound.Through, met.Borrows))
+        walk.Binders |= bound.Own ? BorrowPattern.None : bound.Condition | bound.Absent;
+        if (bound.Own || !bound.In(met.Borrows))
         {
             return;
         }

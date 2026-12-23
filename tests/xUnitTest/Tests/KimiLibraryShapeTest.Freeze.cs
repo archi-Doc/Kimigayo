@@ -806,6 +806,12 @@ public partial class KimiLibraryShapeTest
         // SPEC 8.6.1 (PLAN G2242): no library conformance has an Origin condition, so a use of one owes nothing and a program that
         // declares none pays one test a use (Binding.ConformanceConditions: publishesConditions reads the pass's own paths).
         Assert.Empty(paths.Where(static x => x.OriginConditions.Count != 0).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+
+        // SPEC 15.8.2 (PLAN G3093): nor does one rest on a Callable condition, its own, its Type's or its Contract's, by which its use would supply.
+        Assert.Empty(paths.Where(static x => (x.Premises?.Operands.ToArray().Cast<IsKoto>() ?? []).Concat(Clauses(x.Type)).Concat(Clauses(x.Contract))
+            .Any(static c => Binding.NamesCallable(HirTables.Constraint(c)))).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+
+        static IEnumerable<IsKoto> Clauses(BindingSymbol symbol) => (symbol.Declaration as DeclarationContainerKoto)?.ConstraintNodes ?? [];
     }
 
     // c1's twin (invalid use: an internal contract; SPEC 12.7, OCC-X): a library whose inherited conformance (an exclusive witness reached

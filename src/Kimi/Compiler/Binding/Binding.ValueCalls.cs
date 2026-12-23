@@ -653,6 +653,7 @@ public sealed partial class Binding
             // Each reads the call's kept solve (SolveValueCallOrigins; none where the signature names no per-call Origin), as a selected
             // call's does: a check over a failed equality's variable rests (Marked).
             var solved = kept[0];
+            var stores = this.MayStore(signature, receiver);
             for (var i = 0; i < count; i++)
             {
                 this.ChildGroup(solution, i, out var childStart, out var childEnd);
@@ -663,6 +664,11 @@ public sealed partial class Binding
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
                     this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved);
+                }
+
+                if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
+                {
+                    this.SupplyInput(input, default, input, source, solved); // The whole input's, however its argument is judged.
                 }
             }
 

@@ -260,6 +260,45 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
     }
 
+    // SPEC 15.8.2, 15.6.4 (PLAN G3093): a call in a nested body supplies what its callee may store by each premise of a parameter, those that an argument's own Type
+    // proves included, so each premise is recorded once more at the call (RecordContractSupply), and the walks grow linearly in the n parameters: all of them
+    // proving one relation (`one`), or each its own at a region of its own (`each`); also where the callee is handed to a Callable Constraint with n inputs
+    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; SupplyCallable), which compares its contract once more. Each program is valid as b outlives o (n = 5 to 40, asserted).
+    [Theory]
+    [InlineData("one")]
+    [InlineData("each")]
+    [InlineData("handed")]
+    [InlineData("hand-overs")]
+    public void WhatACallSuppliesByProvenPremisesIsRecordedLinearly(string form)
+    {
+        int[] sizes = [5, 10, 20, 40];
+        var sources = sizes.Select(n => ProvenPremises(form, n)).ToArray();
+        var rows = sources.Select(static x => Measured(x)).ToArray();
+        var parts = sources.Select(static x => CarriedMetrics(x).WellFormedParts).ToArray();
+        output.WriteLine($"proven premises, {form}, n {string.Join(", ", sizes)}: parts {string.Join(", ", parts)}; {string.Join(' ', rows)}");
+        Assert.True(MirBorrowsTest.Grows(parts[..3], 2.5) && MirBorrowsTest.Grows(parts[1..], 2.5), string.Join(", ", parts));
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
+
+        static string ProvenPremises(string form, int n)
+        {
+            string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, n).Select(text));
+            var (inputs, locals, arguments) = form is "one" or "handed"
+                ? ($"x: ref/i32 during p, s: uniq/(ref/i32 during q), {Each(", ", static i => $"w{i}: Option<ref/(ref/i32 during p) during q>")}",
+                    "            var t: Option<C{r}> = .None\n            var y0: ref/i32 during r.s = o\n            let g: Option<ref/(ref/i32 during b) during r.s> = .None\n", $"z, y0@uniq, {Each(", ", static _ => "g")}")
+                : (Each(", ", static i => $"x{i}: ref/i32 during p{i}, s{i}: uniq/(ref/i32 during q{i}), w{i}: Option<ref/(ref/i32 during p{i}) during q{i}>"),
+                    Each(string.Empty, static i => $"            var t{i}: Option<C{{r{i}}}> = .None\n            var y{i}: ref/i32 during r{i}.s = o\n            let g{i}: Option<ref/(ref/i32 during b) during r{i}.s> = .None\n"),
+                    Each(", ", static i => $"z, y{i}@uniq, g{i}"));
+            var (app, call) = form is "one" or "each" ? (string.Empty, $"take({arguments})")
+                : form == "hand-overs" ? ("func one(x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => ()\nfunc app<F, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n",
+                    $"let h = one\n            {Each("\n            ", static i => $"app(h@ref, z, y{i}@uniq, g{i})")}")
+                : ($"func app<F, A, B, W>(f: ref/F, x: A, s: B, {Each(", ", static i => $"w{i}: W")})\n    F is Callable<(A, B, {Each(", ", static _ => "W")}) -> ()>\n    f(x@move, s@move, {Each(", ", static i => $"w{i}@move")})\n", $"let h = take\n            app(h@ref, {arguments})");
+            return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                $"func take({inputs}) => ()\n{app}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n    origin b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
+                "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
+                $"        let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n{locals}            {call}\n            return y0\n        return w(b)\n    return f@move()\npublic func main() => ()\n";
+        }
+    }
+
     // RS-4b R1 (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; design §6's ring row): a ring of n `var` regions joined by meet
     // ends, r_i outlives (r_{i+1}.s and t), or (r_{i-1}.s and t) where `reverse`, closed at the last, each over its own h_i.s (which outlives
     // t), with d carrying r0 and judging `r0.s outlives t`. Each size is valid: each region's meet end reads its ring operand through that
@@ -595,6 +634,32 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         foreach (var work in new[] { rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Work).ToArray() })
         {
             Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[^3..], 2.5), string.Join(' ', rows));
+        }
+    }
+
+    // PLAN G3087 (SPEC 15.3.6, 8.15.2): a ring of n regions under x.s that closes through the `let` slot m, which is x.s alone where every binder is owner, so it is
+    // one variable in that case and its closing bound leaves with any borrow. Valid. The walks, steps and insertions grow linearly with the ring (one binder), and
+    // at most 2.5 times with each binder, as a request reads the cases above its own (asserted; the time is printed). So too where the region that leaves x.s
+    // is contravariant, with a lower bound of its own: its row takes one entry for each case where it is alone (LowRing).
+    [Fact]
+    public void ARingWhoseClosingBoundLeavesIsReadOncePerCase()
+    {
+        var rings = new[] { 64, 128, 256 }.Select(static n => Row(n, 1, LeavingRing(n, 1))).ToArray();
+        var binders = new[] { 1, 2, 3, 4, 5 }.Select(static l => Row(16, l, LeavingRing(16, l))).ToArray();
+        var lows = new[] { 1, 2, 3, 4, 5 }.Select(static l => Row(1, l, LowRing(l))).ToArray();
+        output.WriteLine($"leaving ring, one binder: {string.Join(' ', rings)}; n 16, 1 to 5 binders: {string.Join(' ', binders)}; lower bound, 1 to 5 binders: {string.Join(' ', lows)}");
+        foreach (var read in new Func<(int N, int Binders, long Walks, long Steps, long Insertions, long Ms), long>[] { static x => x.Walks, static x => x.Steps, static x => x.Insertions })
+        {
+            Assert.True(MirBorrowsTest.Grows([.. rings.Select(read)], 2.5), string.Join(' ', rings));
+            Assert.All(binders.Zip(binders.Skip(1)).Concat(lows.Zip(lows.Skip(1))), x => Assert.True(read(x.Second) <= (2.5 * read(x.First)) + 64, $"{x.First} {x.Second}"));
+        }
+
+        static (int N, int Binders, long Walks, long Steps, long Insertions, long Ms) Row(int n, int binders, string source)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = Carried(source);
+            var metrics = CarriedMetrics(c);
+            return (n, binders, c.Binding.TermWalkWork, metrics.CandidateSteps, metrics.Insertions, watch.ElapsedMilliseconds);
         }
     }
 
@@ -2770,6 +2835,37 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<{(partial ? 't' : 's')}/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r{reader}@move] (z: ref/i32 during x) -> ref/i32 during r{reader} => z\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // ARingWhoseClosingBoundLeavesIsReadOncePerCase's program: x.s over r1, r{i} over r{i+1}, r{n-1} over m.s, m the slot of (x0, v0 .. v{binders-1}).
+    private static string LeavingRing(int n, int binders)
+    {
+        var source = new StringBuilder("struct S {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n");
+        string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, binders).Select(text));
+        source.Append(CultureInfo.InvariantCulture, $"func f<{string.Join(", ", Enumerable.Range(0, binders).Select(static i => $"s{i}/T{i}"))}>(p: ref/i32 during q, n: Option<s0/i32 during nn>) -> Option<s0/i32 during q>\n");
+        source.Append(CultureInfo.InvariantCulture, $"{Each(static i => $"    s{i} is owner or ref\n")}    origin nn outlives q\n    var x0: Option<S{{x}}> = .Some(S.init(.Some(p)))\n    var r1: ref/i32 = p\n");
+        for (var i = 2; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var r{i}: ref/i32 = p\n    r{i} = r{i - 1}\n");
+        }
+
+        source.Append(CultureInfo.InvariantCulture, $"{Each(static i => $"    let v{i}: Option<s{i}/i32 during nn> = .None\n")}    let t0: (Option<S{{m}}>{Each(static i => $", Option<s{i}/i32 during m.s>")}) = (x0{Each(static i => $", v{i}@move")})\n");
+        source.Append(CultureInfo.InvariantCulture, $"    let e1: Option<ref/(ref/i32 during r{n - 1}) during m.s> = .None\n    let e2: Option<ref/(ref/i32 during x.s) during r1> = .None\n");
+        source.Append(CultureInfo.InvariantCulture, $"    let y: Option<s0/i32 during r{n - 1}> = n@move\n    let g = func [x0, r{n - 1}] (k: Option<s0/i32 during r{n - 1}>) -> Option<s0/i32 during x.s> => k@move\n    return g(y@move)\npublic func main() => ()\n");
+        return source.ToString();
+    }
+
+    // The same with r.s alone on the ring and contravariant, over lo: r.s is x.s's variable where every binder is owner, and lo in each other case.
+    private static string LowRing(int binders)
+    {
+        string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, binders).Select(text));
+        return "struct S {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n" +
+            "struct C {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+            $"func f<{string.Join(", ", Enumerable.Range(0, binders).Select(static i => $"s{i}/T{i}"))}>(p: ref/i32 during q, n: ref/i32 during nn, l: ref/i32 during lo) -> i32\n{Each(static i => $"    s{i} is owner or ref\n")}" +
+            "    origin lo outlives nn\n    origin q outlives lo\n    var x0: Option<S{x}> = .Some(S.init(.Some(p)))\n    var r0: Option<C{r}> = .None\n" +
+            $"{Each(static i => $"    let v{i}: Option<s{i}/i32 during nn> = .None\n")}    let t0: (Option<S{{m}}>{Each(static i => $", Option<s{i}/i32 during m.s>")}) = (x0{Each(static i => $", v{i}@move")})\n" +
+            "    let e1: Option<ref/(ref/i32 during r.s) during m.s> = .None\n    let e2: Option<ref/(ref/i32 during x.s) during r.s> = .None\n    let e3: Option<ref/(ref/i32 during r.s) during lo> = .None\n" +
+            "    let g = func [r0@move] (k: ref/i32 during r.s) -> ref/i32 during lo => k\n    return 1\npublic func main() => ()\n";
     }
 
     // AReadingCycleSetsChainsAreClosedOncePerCase's program at n: rc2-own-v with w as the chain w0 .. w{n-1}.

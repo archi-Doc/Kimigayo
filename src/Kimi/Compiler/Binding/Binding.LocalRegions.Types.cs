@@ -942,7 +942,7 @@ public sealed partial class Binding
             BoundOrigin? candidate = null;
             foreach (var bound in IsPartRegion(atom) && ReferenceEquals(atom.Binder, core) ? binding.Region(atom)?.Parents ?? [] : [])
             {
-                if (!bound.Condition.IsNone || bound.Through is not null)
+                if (!bound.Condition.IsNone || !bound.Absent.IsNone)
                 {
                     return atom;
                 }
