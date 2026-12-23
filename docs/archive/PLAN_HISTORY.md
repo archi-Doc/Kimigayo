@@ -1011,5 +1011,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2005** (class 2; Front): a Closure whose inferred result is a Function value over a raw borrow of its body, called outside with an argument, faulted with `CheckFaulted_Kd`. Closed by Q-1451 (DECISIONS R7-M598).
 - **G1809** (class 3; Middle): a Closure's inferred result kept a Function Type component's own region of its body, so the enclosing comparison over it was the located limit. Closed by Q-1451 (DECISIONS R7-M598).
 - **G3009** (class 1, native, safe code only; Front): two elements in an array hole left the local's Type at a meet of Origins that were replaced, so a write through an element's exclusive layer reached no bound of the lent variable. Closed by 6173356572 (Q-1451, W-637; DECISIONS R7-M564).
-- **G2972** (class 1 by O-1106 (1); Middle): a nested body read an outer region as its value only where a capture carried it. Closed by Q-1470 (43d81ae8c0; DECISIONS R7-M577).
-- **G3070** (class 2; Middle): two `var` regions that a circle ties in one Semantics case alone overflowed the compiler's stack. Closed by 97fe9109bc (Q-1451; DECISIONS R7-M577).
+- **G2972** (class 1 by O-1106 (1); Middle): a nested body read an outer region as its value only where a capture carried it. Closed by Q-1470 (e4b009601c; DECISIONS R7-M577).
+- **G3070** (class 2; Middle): two `var` regions that a circle ties in one Semantics case alone overflowed the compiler's stack. Closed by 76d634001b (Q-1451; DECISIONS R7-M577).
