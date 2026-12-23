@@ -544,7 +544,7 @@ public sealed partial class Binding
         var below = !upper && (met.Below || !SlotRegion(met.Origin) || VarRegion(met.Origin));
         if (below && read.Kind == OriginKind.Intersection)
         {
-            this.MeetsChoices(walk, node, read, met.Borrows, met.Body);
+            this.MeetsEnd(walk, node, read, met.Borrows, met.Body);
             return;
         }
 
@@ -554,40 +554,70 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.5: `meet`, an end of a chain met by `node` in the case, "a meet once for each choice of its operands": reached where each operand has a
-    // choice and one is reached, by its chains below or by its own row; "a meet with an operand that has no choice gives none". One that is none in the
-    // case (AtNoPosition) needs none.
-    private void MeetsChoices(ReachWalk walk, int node, BoundOrigin meet, BorrowPattern borrows, ExecutableBody body)
+    // SPEC 15.3.6, 15.6.5: `end`, an end of a chain met by `node` in the case. A region with a value there is that value, read in turn. A meet is "a meet once for
+    // each choice of its operands": reached where each operand has a choice and one is reached; "a meet with an operand that has no choice gives none", and one that
+    // names the region it is an end of has none. An operand that is none in the case (AtNoPosition) needs none. Any other is reached by its chains below or by its own row.
+    private void MeetsEnd(ReachWalk walk, int node, BoundOrigin end, BorrowPattern borrows, ExecutableBody body)
     {
-        var need = 1;
-        for (var k = 0; k < meet.Operands.Count; k++)
+        if (end.Kind != OriginKind.Intersection)
         {
-            need += this.AtNoPosition(meet.Operands[k], borrows) ? 0 : 1;
+            if (this.ValueMet(walk, end, borrows, body) is { } value)
+            {
+                this.MeetsEnd(walk, node, value, borrows, body);
+                return;
+            }
+
+            this.Meets(walk, node, end, false, borrows, body);
+            this.Meets(walk, node, end, true, borrows, body);
+            return;
+        }
+
+        var need = 1;
+        for (var k = 0; k < end.Operands.Count; k++)
+        {
+            need += this.AtNoPosition(end.Operands[k], borrows) ? 0 : 1;
         }
 
         var (each, one) = (walk.Add(need), walk.Add(1));
         walk.Wait(each, node);
         walk.Wait(one, each);
-        for (var k = 0; k < meet.Operands.Count; k++)
+        for (var k = 0; k < end.Operands.Count; k++)
         {
-            this.Meets(walk, one, meet.Operands[k], false, borrows, body);
-            this.Meets(walk, one, meet.Operands[k], true, borrows, body);
-            if (!this.AtNoPosition(meet.Operands[k], borrows))
+            var choice = walk.Add(1);
+            this.MeetsEnd(walk, choice, end.Operands[k], borrows, body);
+            walk.Wait(choice, one);
+            if (!this.AtNoPosition(end.Operands[k], borrows))
             {
-                var choice = walk.Add(1);
-                this.Meets(walk, choice, meet.Operands[k], false, borrows, body);
-                this.Meets(walk, choice, meet.Operands[k], true, borrows, body);
                 walk.Wait(choice, each);
             }
         }
     }
 
+    // The value of `atom` in the case as the existence walk reads it below: the meet of its row's entries that stand there (PresentMeet), null for none.
+    private BoundOrigin? ValueMet(ReachWalk walk, BoundOrigin atom, BorrowPattern borrows, ExecutableBody body)
+    {
+        if (this.ValueRow(atom, this.BodyFunction(body)) is not { } row)
+        {
+            return null;
+        }
+
+        BoundOrigin? value = null;
+        walk.Binders |= row.Row.Covariant.Binders | row.Row.Contravariant.Binders;
+        foreach (var entry in row.Published)
+        {
+            walk.Binders |= entry.Cases.Numbers;
+            value = !entry.Cases.In(borrows) ? value : value is null ? entry.Origin : this.Meet(value, entry.Origin);
+        }
+
+        return value;
+    }
+
     // What `atom`, met in the case by `node` of `walk`, below a region read by its lower bounds (`below`) or to be read by its own row, is to it (NodeOf): an
     // end reaches it; so does an Origin that rests on a failure, whose record stands alone (23.1.2), and one whose bounds are not all known, a `var` region
     // whose body still gives it bounds, or an Origin that an open initializer infers (InitializerForms):
-    // its reader keeps it. A region with a published value in the case is that value (15.4.4), whatever a later use adds. One without a candidate that its
-    // declaration fixed so gives nothing, and below leads on as an inner node (15.6.5). Any other is read by its own bounds (Expand), a region fixed at its
-    // call below by its sources too (FloorEnd).
+    // its reader keeps it. A region with a published value in the case is that value (15.4.4), whatever a later use adds: above, each entry that gives; below, one
+    // end (MeetsEnd). One without a candidate that its declaration fixed so, or its call in the case, gives nothing, and below leads on as an inner node (15.6.5).
+    // Any other is read by its own bounds (Expand), a region fixed at its call below by its sources too (FloorEnd).
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, BorrowPattern borrows, ExecutableBody body)
     {
         var (row, valued) = (this.Region(atom), false);
@@ -597,22 +627,19 @@ public sealed partial class Binding
         }
 
         walk.Binders |= row is null ? BorrowPattern.None : row.Row.Covariant.Binders | row.Row.Contravariant.Binders;
-        foreach (var entry in this.ValueRow(atom, this.BodyFunction(body)) is { } value ? value.Published : [])
+        if (below && this.ValueMet(walk, atom, borrows, body) is { } value)
+        {
+            this.MeetsEnd(walk, node, value, borrows, body);
+            return;
+        }
+
+        foreach (var entry in !below && this.ValueRow(atom, this.BodyFunction(body)) is { } published ? published.Published : [])
         {
             walk.Binders |= entry.Cases.Numbers;
             valued |= entry.Cases.In(borrows);
-            for (var k = 0; entry.Cases.In(borrows) && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
+            for (var k = 0; entry.Cases.In(borrows) && !entry.Recorded && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
             {
-                var operand = entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin;
-                if (below || !entry.Recorded)
-                {
-                    this.Meets(walk, node, operand, false, borrows, body);
-                }
-
-                if (below)
-                {
-                    this.Meets(walk, node, operand, true, borrows, body);
-                }
+                this.Meets(walk, node, entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin, false, borrows, body);
             }
         }
 
@@ -629,13 +656,15 @@ public sealed partial class Binding
             return;
         }
 
-        if (!below && this.Stands(atom, body, borrows))
+        // A region that its call gave a value in other cases alone has no candidate in this one, unless a later statement still decides it (Unsettled).
+        var none = row is { FixedBy: RegionFixing.Call, Published.IsEmpty: false, Unsettled: false };
+        if (!below && (none || this.Stands(atom, body, borrows)))
         {
             return;
         }
 
         walk.Wait(walk.Region(atom, below, borrows, body), node);
-        if (below && this.FixedAtCall(atom))
+        if (below && !none && this.FixedAtCall(atom))
         {
             walk.Wait(walk.Region(atom, false, borrows, body), node);
         }
