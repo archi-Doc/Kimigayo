@@ -18,8 +18,8 @@
 // position in one Type may be several in the other (a `let` local opens a shared part once, a reassignable one at each place).
 // Invariants: each position of either Type is in a pair. A Type without a place of its own has its list from its parts' lists, which are formed first;
 // one with a place of its own by one walk from the whole down, which carries what stands above each part (AbovePart), takes a part's list that is
-// there and forms none. Pairs and maps are found by the same walk; it asks a part's list where a map needs to know that the part has a position, and,
-// where the whole has a layer that states no Origin, to count those before a part (Below). A walk takes a shared part once more where it
+// there and forms none. Pairs and maps are found by the same walk, which asks parts' lists only where the whole has a layer that states no Origin, to
+// count those before a part (Below). No walk goes into a part without a position (HasPosition), and each takes a shared part once more where it
 // stands at a second place, and a pairing takes two parts once for each place of both, so a list, a map and a relation grow with the distinct parts and
 // positions, not with the paths; only layers that state no Origin are a position at each place. A list is whole or none: a Type past PositionLimit has
 // none, which PastPositionLimit says and every other member throws at. Rows are kept by the Type's dense id and formed once per pass (storageVersion),
@@ -112,6 +112,7 @@ public sealed partial class Binding
     private readonly List<int> formedTo = []; // MapWritten: the part's.
     private readonly List<int> ordinals = []; // i at i, which the map of a part whose positions stand together reads.
     private TypePositions?[] typePositions = []; // By BoundType.Id.
+    private ulong[] held = []; // By BoundType.Id, of a Type without a place of its own: twice the pass, and one more where it has a position.
 
     /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts; a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
@@ -312,6 +313,34 @@ public sealed partial class Binding
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
 
+    // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's.
+    private bool HasPosition(BoundType type)
+    {
+        var (own, parts) = PlacesOf(type);
+        if (own > 0 || parts == 0)
+        {
+            return own > 0;
+        }
+
+        if (type.Id >= this.held.Length)
+        {
+            Array.Resize(ref this.held, Math.Max(type.Id + 1, this.held.Length * 2));
+        }
+
+        if (this.held[type.Id] >> 1 != this.storageVersion)
+        {
+            var has = false;
+            for (var i = 0; !has && i < parts; i++)
+            {
+                has = this.HasPosition(Part(type, i));
+            }
+
+            this.held[type.Id] = (this.storageVersion << 1) | (has ? 1UL : 0);
+        }
+
+        return (this.held[type.Id] & 1) != 0;
+    }
+
     private TypePositions Listed(BoundType type)
         => this.PositionsOf(type) is { IsPast: false } row ? row : throw new InvalidOperationException($"The positions of `{type}` are past the limit, which its reader did not ask (InternalInvariant).");
 
@@ -336,9 +365,10 @@ public sealed partial class Binding
     private bool PairParts(BoundType given, in AbovePart from, BoundType taken, in AbovePart to, List<PositionPair> pairs)
     {
         var (own, parts) = PlacesOf(given);
-        if ((own, parts) != PlacesOf(taken))
+        var (gives, takes) = (this.HasPosition(given), this.HasPosition(taken));
+        if (!gives || !takes || (own, parts) != PlacesOf(taken))
         {
-            return this.PositionsOf(given).Count == 0 && this.PositionsOf(taken).Count == 0;
+            return !gives && !takes;
         }
 
         if (!this.metParts.Add((given.Id, from, taken.Id, to)))
@@ -502,7 +532,7 @@ public sealed partial class Binding
         var row = this.forming.Row;
         var (own, parts) = PlacesOf(type);
         var again = this.walked.TryGetValue((type.Id, at), out var twice);
-        if (row.IsPast || twice || own + parts == 0)
+        if (row.IsPast || twice || !this.HasPosition(type))
         {
             return;
         }
@@ -555,7 +585,7 @@ public sealed partial class Binding
     // instance gives the written part a form of its own, a projection's or an identity premise's: each position stands for every one of what it names.
     private void MapWritten(in MappedInstance whole, BoundType written, BoundType part, in AbovePart at)
     {
-        if (this.PositionsOf(part).Count == 0 || !this.metParts.Add((written.Id, default, part.Id, at)))
+        if (!this.HasPosition(part) || !this.metParts.Add((written.Id, default, part.Id, at)))
         {
             return;
         }
