@@ -11,8 +11,9 @@ namespace Kimi.Compiler.Mir;
 // the slots of a group's own that more than one holder has.
 // Slots: E is slot 0. A position that is not exclusive has a slot of its own: what is there leaves with the holder. An exclusive one leads to a
 // storage that others can write, so it has none: it has a list, of each storage that a value which came there leads to (MirBorrows.Lists).
-// Positions are told apart for a write through one of them to reach its own content alone. A holder without an exclusive position is never
-// written through, so it has ONE spot and slot for all its positions (SpotOf): N copies of one that carries K Loans cost N + K.
+// Positions are told apart for a write through one of them to reach its own content alone. A holder without an exclusive position that the view
+// lends exclusively neither whole nor in part is never written through, so it has ONE spot and slot for all its positions (SpotOf): N copies of
+// one that carries K Loans cost N + K. Whoever asks a position of such a holder asks all of them.
 // Invariants: no slot comes from a name: an Origin is never read here (the owner's O-1120 (B)). A warm view allocates nothing.
 // Must not: hold, add or end a Loan, read a premise, a Constraint or a callee's declaration, or judge an Origin.
 internal sealed partial class MirBorrows
@@ -34,6 +35,7 @@ internal sealed partial class MirBorrows
     private int mapStartCount;
     private int[] mapItems = [];
     private int mapItemCount;
+    private bool[] apart = []; // By local: whether each position has a spot of its own: one is exclusive, or an exclusive borrow lends a part.
     private int[] spotFirst = []; // By web: its first spot; web L is local L's first.
     private int[] webLocal = []; // By web.
     private int webCount;
@@ -114,8 +116,8 @@ internal sealed partial class MirBorrows
 
     private ReadOnlySpan<int> SlotsOf(int spot) => this.slotLists.AsSpan(this.runs[spot].Start, this.runs[spot].Count);
 
-    // The spot of a position of a web: each its own where one of them is exclusive, else one for all.
-    private int SpotOf(int web, int position) => this.spotFirst[web] + (this.grouped[this.webLocal[web]] ? position : 0);
+    // The spot of a position of a web: each its own where the holder can be written through (apart), else one for all.
+    private int SpotOf(int web, int position) => this.spotFirst[web] + (this.apart[this.webLocal[web]] ? position : 0);
 
     // The view's spots, what each location does with them, the webs, then the lists.
     private void Reach()
@@ -143,12 +145,26 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.spotFirst, locals.Length);
         MirDataflow.Grow(ref this.webLocal, locals.Length);
         MirDataflow.Grow(ref this.grouped, locals.Length);
+        MirDataflow.Grow(ref this.apart, locals.Length);
         MirDataflow.Grow(ref this.current, locals.Length);
         MirDataflow.Grow(ref this.spotFlowsAt, this.body.Statements.Length + this.body.Blocks.Length);
         MirDataflow.Grow(ref this.mapFirst, this.body.Projections.Length);
+        MirDataflow.Grow(ref this.deliveries, this.body.Statements.Length + this.body.Blocks.Length);
         Array.Clear(this.spotFlowsAt, 0, this.body.Statements.Length + this.body.Blocks.Length);
+        Array.Clear(this.deliveries, 0, this.body.Statements.Length + this.body.Blocks.Length);
+        this.placeSpots.Clear();
+        this.placeEnds.Clear();
         Array.Fill(this.mapFirst, -1, 0, this.body.Projections.Length);
         (this.mapCount, this.mapStartCount, this.mapItemCount, this.spotFlowCount, this.webEventCount, this.spotCount) = (0, 0, 0, 0, 0, 0);
+        Array.Clear(this.apart, 0, locals.Length);
+        foreach (ref readonly var loan in this.loans.AsSpan(0, this.loanCount))
+        {
+            if (loan is { Named: >= 0, Mode: not MirRefKind.Shared })
+            {
+                this.apart[loan.Named] = true;
+            }
+        }
+
         this.AddSpot(-1, SpotKind.Slot | SpotKind.Flow);
         this.webCount = locals.Length;
         for (var i = 0; i < locals.Length; i++)
@@ -164,7 +180,8 @@ internal sealed partial class MirBorrows
                 this.grouped[i] |= stands && at.Exclusive;
             }
 
-            if (this.grouped[i])
+            this.apart[i] |= this.grouped[i];
+            if (this.apart[i])
             {
                 foreach (ref readonly var at in positions)
                 {
@@ -435,7 +452,7 @@ internal sealed partial class MirBorrows
     // by value and of what a shared layer lends, each component by its map. Undivided where neither root tells its positions apart, so no one asks.
     // Read before the next Show. A part without an exclusive position shows nothing that is asked.
     private int Show(MirPlace from, MirPlace to, BoundType type)
-        => (!from.IsStatic && this.grouped[from.Root]) || (!to.IsStatic && this.grouped[to.Root]) ? this.Show(type) : Undivided;
+        => (!from.IsStatic && this.apart[from.Root]) || (!to.IsStatic && this.apart[to.Root]) ? this.Show(type) : Undivided;
 
     private int Show(BoundType type)
     {

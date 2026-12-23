@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Kimi.Compiler.Mir;
 
 // A5's webs (SPEC 15.6 rule R: "A local's begin anew whenever the whole local receives a value"; PLAN G3008): a local with an exclusive position
@@ -7,7 +9,8 @@ namespace Kimi.Compiler.Mir;
 // leads to after `p = b@uniq` is not joined with what it led to before.
 // Input: the whole stores, whole Moves and StorageDeads that Reaching's pass met (WebEvent), by block; the dataflow's block order and edges.
 // Output: current, each local's web at the location that is walked: EnterWebs sets it at a block, Cross moves it past a location; and each spot
-// of SpotFlow in its web: the source in the web from before the location, the target in the one from after it.
+// of SpotFlow and of a graph's places in its web: the source and an operand's in the web from before the location, the target and the result's in
+// the one from after it.
 // A Move and StorageDead end a web, so nothing dead joins two webs at a head. A parameter is never stored whole (SPEC 7), so it has one.
 // Must not: number a slot or read a flow.
 internal sealed partial class MirBorrows
@@ -112,11 +115,17 @@ internal sealed partial class MirBorrows
                     this.spotFlows[f] = this.spotFlows[f] with { From = this.InWeb(this.spotFlows[f].From) };
                 }
 
+                var (_, _, start, result, after, end) = this.deliveries[location];
+                var places = CollectionsMarshal.AsSpan(this.placeSpots);
+                this.InWebs(places[start..result]);
+                this.InWebs(places[after..end]);
                 this.Cross(location);
                 for (var f = first; f < first + count; f++)
                 {
                     this.spotFlows[f] = this.spotFlows[f] with { To = this.InWeb(this.spotFlows[f].To) };
                 }
+
+                this.InWebs(places[result..after]);
             }
         }
     }
@@ -212,6 +221,14 @@ internal sealed partial class MirBorrows
 
         var local = this.spots[spot].Web;
         return this.spotFirst[this.current[local]] + spot - this.spotFirst[local];
+    }
+
+    private void InWebs(Span<int> places)
+    {
+        foreach (ref var spot in places)
+        {
+            spot = spot < 0 ? ~this.InWeb(~spot) : this.InWeb(spot);
+        }
     }
 
     private int Web(int store)

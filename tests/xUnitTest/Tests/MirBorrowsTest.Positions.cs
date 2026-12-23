@@ -90,13 +90,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "", "let h = func [a@uniq] () -> () => ()", "h: h.0 | #1 a.0")]
     [InlineData("", "x: raw/(ref/i32 during k)", "unsafe\n        let p = (*x)@uniq\n        use(p@follow)", "p: p.0 | #1")]
 
-    // A holder without an exclusive position has one slot for all; one exclusive position tells every one of its holder apart.
+    // A holder that is never written through has one slot for all; one exclusive position, or an exclusive borrow of it, tells all of them apart.
     [InlineData("", "", "let t = (a@ref, b@ref)", "t: t.0 | t.0 | t.0 | t.0")]
     [InlineData("", "", "let t = (a, b@uniq)", "t: t.0 | t.1 | b.0")]
-    [InlineData("", "", "var t = (a, b)\n    let u = t@uniq", "t: t.0 | t.0; u: u.0 | t.0 | t.0")]
+    [InlineData("", "", "var t = (a, b)\n    let u = t@uniq", "t: t.0 | t.1; u: u.0 | t.0 | t.1")]
 
     // A part at a meet stands for each of its slots.
-    [InlineData("", "", "var e = Duo.init(a, b)\n    let u = e.r@uniq", "e: e.0 | e.0; u: u.0 | e.0")]
+    [InlineData("", "", "var e = Duo.init(a, b)\n    let u = e.r@uniq", "e: e.0 | e.1; u: u.0 | e.0 e.1")]
     [InlineData("", "", "var t = (Duo.init(a, b), b@uniq)\n    let u = t.0.r@uniq", "t: t.0 | t.1 | t.2 | b.0; u: u.0 | t.0 t.1")]
 
     // A pair layer's position, by view: none in the owner case.
@@ -179,6 +179,70 @@ public sealed partial class MirBorrowsTest
         var work = new[] { 32, 64, 128 }.Select(n => Measured(Expand(source, n, n)).Work).ToArray();
         output.WriteLine($"N 32, 64, 128: work {string.Join(", ", work)}");
         Assert.True(Grows(work, dense ? 5 : 2.5), $"work {string.Join(", ", work)}");
+    }
+
+    // What each location does with the Loans of the positions: those that stand at each of f's named locals before the line marked `//!`.
+    [Theory]
+    // A value takes the Loans of the position that it is read at, a Borrow its own; a whole store and a Move begin the local anew. Behind a borrow
+    // stands what the storage that it leads to has, whichever holder has moved.
+    [InlineData("", "let r = a@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: a one; r.1: a one")]
+    [InlineData("", "let t = (a, k@ref)\n    use(t) //!", "a.0: one; b.0: one; t.0: k one; t.1: k one")]
+    [InlineData("", "a = k@ref\n    use(a) //!", "a.0: k; b.0: one")]
+    [InlineData("", "let r = a@move\n    a = k@ref\n    use(r) //!", "a.0: k; b.0: one; r.0: one")]
+    [InlineData("", "var p = a@uniq\n    let q = p@move\n    use(q) //!", "a.0: one; b.0: one; p.1: one; q.0: a; q.1: one")]
+    [InlineData("", "a = if flag => k@ref else => b\n    use(a) //!", "a.0: k one; b.0: one")]
+    [InlineData("", "while flag\n        a = b\n        b = k@ref\n    use(a) //!", "a.0: k one; b.0: k one")]
+
+    // A store through an exclusive layer comes to each storage that it may lead to, one into a part or a choice ends none of what was there.
+    [InlineData("", "let p = a@uniq\n    p@follow = k@ref\n    use(a) //!", "a.0: k one; b.0: one; p.0: a; p.1: k one")]
+    [InlineData("", "let p = if flag => a@uniq else => b@uniq\n    p@follow = k@ref\n    use(a) //!", "a.0: k one; b.0: k one; p.0: a b; p.1: k one")]
+    [InlineData("", "a = k@ref\n    let p = if flag => a@uniq else => b@uniq\n    use(p@follow) //!", "a.0: k; b.0: one; p.0: a b; p.1: k one")]
+    // Of a holder that is lent exclusively, each position has its own; of one that is only copied, all have one.
+    [InlineData("", "var t = (a, b)\n    let p = t.0@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: one; b.0: one; t.0: k one; t.1: one; p.0: t*; p.1: k one")]
+    [InlineData("", "var t = (a@uniq, 0)\n    t.0 = b@uniq\n    use(t.1) //!", "a.0: one; b.0: one; t.0: a b; t.1: one")]
+
+    // A choice relates neither storage to the other: what was in the one is in neither once it has a new value.
+    [InlineData("", "b = k@ref\n    do\n        let p = if flag => a@uniq else => b@uniq\n        use(p@follow)\n    b = one@ref\n    use(a) //!", "a.0: one; b.0: one; p.1: one")]
+
+    // A parameter's storage is the caller's: what enters it stays, at a Field's meet too, and a local that a name bounds keeps its own Loans alone.
+    [InlineData("t: uniq/Duo{q} during z, y: uniq/i32 during (q.a and q.b)", "do\n        let u = t@follow.r@uniq\n        u@follow = y@follow@ref\n    use(a) //!", "t.1: y*; t.2: y*; a.0: one; b.0: one; u.1: y*")]
+    [InlineData("x: uniq/(ref/i32 during j), y: uniq/i32 during j", "let r: ref/i32 during j = y@follow@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: y*")]
+    [InlineData("x: uniq/(ref/i32 during j), y: uniq/i32 during j", "x@follow = y@follow@ref\n    use(a) //!", "x.1: y*; a.0: one; b.0: one")]
+    [InlineData("x: ref/i32 during j, y: uniq/i32 during j", "var r: ref/i32 during j = y@follow@ref\n    use(r)\n    r = x\n    use(r) //!", "a.0: one; b.0: one")]
+    public void ALocationCarriesTheLoansOfEachPosition(string parameters, string body, string expected)
+    {
+        var found = LentBefore($"func f(flag: bool{(parameters.Length > 0 ? ", " + parameters : string.Empty)})\n    let one: i32 = 1\n    var k: i32 = 2\n    var a = one@ref\n    var b = one@ref\n    {body}\n    use(b)\n");
+        output.WriteLine(found);
+        Assert.Equal(expected, found);
+    }
+
+    // The Places of the Loans at each position of f's named locals, `*` for a part of one or what it leads to, before the line of `source` that is marked `//!`.
+    private static string LentBefore(string source)
+    {
+        var text = PositionShapes + source + "public func main() => ()\n";
+        var end = text.IndexOf("//!", StringComparison.Ordinal);
+        var start = text.LastIndexOf('\n', end);
+        var c = MirBuildTest.Compile(text);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Empty(c.Binding.Issues);
+        var body = Body(program, "f");
+        var stratum = new Stratum(c.Types);
+        var found = new List<string>();
+        stratum.Run(program, body, () => stratum.Borrows.CarrySlots(location =>
+        {
+            if (found.Count == 0 && c.SyntaxOf(body.Subject(SourceAt(location))).Span.Start is var at && at > start && at < end)
+            {
+                found.Add(string.Join("; ", Enumerable.Range(0, body.Locals.Length).Where(x => body.Locals[x].Name is not null)
+                    .SelectMany(x => Enumerable.Range(0, c.Types.Positions(stratum.TypeOf(body, x)).Length).Select(i => (x, i, Lent: Names(stratum.Borrows.LentAt(x, i)))))
+                    .Where(static x => x.Lent.Length > 0).Select(x => $"{body.Locals[x.x].Name}.{x.i}: {x.Lent}")));
+            }
+        }));
+        return Assert.Single(found);
+
+        SourceInfo SourceAt(int location) => location < body.Statements.Length ? body.Statements[location].Source : body.Blocks[location - body.Statements.Length].Terminator.Source;
+
+        string Names(MirPlace[] places) => string.Join(' ', places.Select(x => (body.Locals[x.Root].Name ?? $"_{x.Root}") + (x.Projection != 0 ? "*" : string.Empty)).Distinct().Order(StringComparer.Ordinal));
     }
 
     // The slots of each position of the named locals of `f`, in order, for each view: a local's position by its name and number, E, and the slots
