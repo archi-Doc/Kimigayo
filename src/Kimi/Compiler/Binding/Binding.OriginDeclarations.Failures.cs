@@ -76,7 +76,8 @@ public sealed partial class Binding
         {
             foreach (var entry in row.Published)
             {
-                if (entry.Condition.IsNone && this.RestingPart(entry.Origin) is { } part)
+                // RS-7f c2: an exact entry stands in its case alone
+                if (entry is { Condition.IsNone: true, Absent.IsNone: true } && this.RestingPart(entry.Origin) is { } part)
                 {
                     return part;
                 }

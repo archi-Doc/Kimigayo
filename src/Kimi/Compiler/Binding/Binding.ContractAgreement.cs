@@ -108,9 +108,11 @@ public sealed partial class Binding
     // SPEC 8.4.3, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R4-M253, R7-M271): the reference a relation of `type`'s bound references reads for a
     // Contract symbol, the one form of every reference ReferencesRelate, TypeHeadScope and a held reference entry read: a bound reference at
     // the Type (ConformanceInstance: a refinement-implied identity's `Addable<Self>` of `contract MyNum: Addable<Self>` is V2's `Addable<V2>`;
-    // a reference written in the Type's terms is itself), or a Contract declaration's own reference. Keys stay in Contract terms.
+    // a reference written in the Type's terms is itself). It is also the reference at which a conformance's requirement is read
+    // (RequirementPart, ReferenceAt) and its conditions are published and assumed (PublishConformanceConditions, AddConformingPremises). Keys
+    // stay in Contract terms. As written where the instance is refused (IMPL A.4's height, recorded).
     private BoundType ReferenceOf(BindingSymbol contract, BindingSymbol type)
-        => IsBoundContractReference(contract) ? this.ConformanceInstance(contract.Type!, this.SelfType(type))! : this.SelfType(contract);
+        => this.ConformanceInstance(contract.Type!, this.SelfType(type)) ?? contract.Type!;
 
     // ContractAgreement's entry: every identity's agreement within its reference, then each Type's pairs across references (the contract's order).
     private void VerifyAgreements(BindingMode mode)

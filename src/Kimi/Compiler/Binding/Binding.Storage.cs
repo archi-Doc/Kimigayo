@@ -633,17 +633,12 @@ public sealed partial class Binding
 
     // SPEC 9.7.2, 15.3.1 (PLAN G425): a declaration's Type at an occurrence of its Type, every Type and declared Origin slot mapped to the
     // occurrence's arguments in one pass (SubstituteType); a clause's form (StoredConstraint) uses the same images.
-    private BoundType? StoredType(BoundType field, BoundType owner)
+    // At a Contract's occurrence, a bound reference, `self` is the conforming Type, its declaration's Self in the same pass.
+    private BoundType? StoredType(BoundType field, BoundType owner, BoundType? self = null)
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single));
-    }
-
-    // StoredType continuing the substitution query `query` (SubstituteContractReference's, in ContractType's frames).
-    private BoundType? StoredType(BoundType field, BoundType owner, uint query)
-    {
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, OccurrenceOrigins(owner, single), query);
+        var binder = owner.Symbol!.Declaration;
+        return this.Substitute(field, new CallSubstitution(binder, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single)) { SlotOwner = binder, Self = self });
     }
 
     // Substitutes a stored Origin's declared slots and the binder's per-call atoms (PerCallImages): each atom becomes its SlotImage, a meet
@@ -676,9 +671,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
-    // argument, a pair's outer Origin `o` (a negative slot) its Type argument's when they are given (SPEC 8.1.1, 8.1.2), an input, a
-    // reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom is substituted is this image's existence, never what
-    // the image names: in the binder's own body an image is often one of the binder's own atoms (PLAN G458).
+    // argument, a pair's outer Origin `o` (a negative slot), the binder's or a container's of it (SPEC 6.1.3), its Type argument's when
+    // they are given (SPEC 8.1.1, 8.1.2), an input, a reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom
+    // is substituted is this image's existence, never what the image names: in the binder's own body an image is often one of the binder's
+    // own atoms (PLAN G458).
     private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types)
     {
         if (images.Argument(origin) is { } valueArgument)
@@ -696,17 +692,15 @@ public sealed partial class Binding
             return reserved;
         }
 
-        if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder))
+        if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder) &&
+            (uint)origin.Slot < (uint)arguments.Length && arguments[origin.Slot] is { } argument)
         {
-            if ((uint)origin.Slot < (uint)arguments.Length && arguments[origin.Slot] is { } argument)
-            {
-                return argument;
-            }
+            return argument;
+        }
 
-            if (origin.Slot < 0 && this.PairOuterImage(origin, binder, types) is { } image)
-            {
-                return image;
-            }
+        if (origin.Slot < 0 && this.PairOuterImage(origin, binder, types) is { } image)
+        {
+            return image;
         }
 
         if (origin.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)

@@ -140,7 +140,6 @@ internal sealed partial class TyCtxt
     // substitutes (false: CallRetention.Limit). An inherited requirement is read at its ancestor's own reference, so the caller hands each ancestor too.
     internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
-        var reference = ReferenceEquals(HirTables.Symbol(contract.Declaration), contract) ? this.SelfType(contract) : contract.Type;
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
         {
             var requirement = contract.Contract!.Requirements[i];
@@ -149,7 +148,7 @@ internal sealed partial class TyCtxt
                 continue; // An inherited requirement is its ancestor's row's, whose reference is at `self` (DECISIONS R7-M30).
             }
 
-            var subst = this.Synthesized(requirement.Symbol, self, reference);
+            var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -862,10 +861,9 @@ internal sealed partial class TyCtxt
     private BoundType[] DefinitionEnvironment(FunctionKoto owner)
         => BoundClosure.Of(owner) is { EnvironmentType: { } type } && this.ClosureEnvironment(type) is { } environment ? [environment] : [];
 
-    // SPEC 8.2.3, 8.15.1 (PLAN G986, G2278, G2606): a premise of a scope is asked only of a Type written in that scope's terms: a declared
-    // Type in its declaration's scope, before the substitution; its image in the scope that wrote the arguments. A substitution is applied
-    // once, to the declared Type, by the maker of the image; no reading applies one (the image's makers: PLAN G2602). A container's `T` is
-    // one Type in all its members, so no Type says whose terms it is in; the use that forms the instance does, and for a contract this is
+    // SPEC 8.2.3, 8.15.1 (PLAN G986, G2278, G2606): a premise of a scope is asked only of a Type written in that scope's terms, an image's
+    // the scope that wrote the arguments (Binding.DeclaredImage states the rule and makes the image). A container's `T` is one Type in all
+    // its members, so no Type says whose terms it is in; the use that forms the instance does, and for a contract this is
     // its one answer: the premise scope a callee's instance is read under, one rule for its four sources (a call's Subst, an Item's
     // SubstOfItem, a Closure's context, and the instance that holds a held callee, HeldType, which that context or substitution holds as
     // its Declaring): `premises`, the calling definition's (EffectPremises), where the instance brings an abstract part (a requirement on an

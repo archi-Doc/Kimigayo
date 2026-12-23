@@ -409,6 +409,7 @@ public sealed partial class Binding
                 entry.Original = original!;
                 this.specializations.Add(function, entry);
                 siblings.Add(function);
+                this.StateConditions(function); // Beside the clauses of the original, which CompleteImplementationOrigins has copied.
             }
         }
 

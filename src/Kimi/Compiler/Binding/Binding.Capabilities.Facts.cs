@@ -74,7 +74,7 @@ public sealed partial class Binding
     // region (SPEC 15.3.4); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
     // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are its definition's
     // (VaryingBinders of the judgment's node's definition, the definition of every region such a read takes), each read at the pattern's
-    // borrows alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
+    // numbers alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
     // at the relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows
     // (ResolvedCases.Borrows, MirCases.Borrows) also hold the binders that admit only borrows. The first read is the first pattern's that
     // has the slot (Next's ascending order; the one pattern None where the definition varies by no binder). An Origin whose read is one
@@ -89,11 +89,13 @@ public sealed partial class Binding
     // only through an end that rests (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes
     // the judgment, unless another pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns'
     // order: an unproven pattern gives Unknown, else a resting part its Error, else Proven.
-    // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
-    // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
-    // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
-    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body. A
-    // question about the literal's own value is asked in the scope around it (EvaluatedAt).
+    // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding (SPEC
+    // 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned; the owner's
+    // O-471 (a), O-481 (b)); the fact stays set for that asker, and beside a Proven that such a region's bounds recorded so far give
+    // (SolvedStatic): a later line may take that one away, so it depends on the body's binding too (EndAnswer), and it is given only to an
+    // asker that hands over what is asked again at Final (QuerySite.Owing); any other has the Unknown. A function's scope judges in its body
+    // (JudgedAt): its literal stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made
+    // in the scope's body. A question about the literal's own value is asked in the scope around it (EvaluatedAt).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, BorrowPattern slot)
     {
         var held = this.readsUnboundedRegion;
@@ -101,11 +103,27 @@ public sealed partial class Binding
         var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));
         var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
+        Koto? function = scope.Function; // the function whose body asks, as RegionBody names a body
         if (proven)
         {
+            // SPEC 15.3.6, 15.6.1 (PLAN G2990): the body being bound asks, whatever its kind: a module's top-level statements, an accessor and an
+            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. When no body is bound, a
+            // question without a function is the second one of top-level statements (the Final loop) or MIR's about an instance's Type, whose
+            // Self can hold the Origins of several functions, none of them the instance's (VirtualApplicability): each is read in the function
+            // that binds it or forms its region, with that function's premises and cases, its value being final.
+            if (function is null && this.formingBody.IsBody)
+            {
+                function = this.formingBody.Definition?.Declaration is not FunctionKoto ? this.BodyFunction(this.formingBody)
+                    : throw new InvalidOperationException("A function's body being bound asked through a scope that is not its own (InternalInvariant; PLAN G2990).");
+            }
+            else if (function is null && (RegionOperand(resolved!) is { Binder: { } binder } ? BodyOwner(binder) : resolved!.Binder as FunctionKoto) is { } home)
+            {
+                (function, scope) = (home, this.ConstraintScope(home));
+            }
+
             var definition = Definition(JudgedAt(scope));
             var cases = this.VaryingBinders(definition);
-            var (read, cased) = this.ValueIn(resolved!, scope.Function, slot & cases.GetValueOrDefault());
+            var (read, cased) = this.ValueIn(resolved!, function, slot & cases.GetValueOrDefault());
             if (cased && cases is null)
             {
                 this.readsUnboundedRegion = held;
@@ -116,7 +134,7 @@ public sealed partial class Binding
 
             var use = JudgedAt(scope);
             var body = this.JudgedBody(scope);
-            var leaf = new StaticLeaf(this, use, body, scope.Function);
+            var leaf = new StaticLeaf(this, use, body, function);
             var borrows = slot & varying;
             while (true)
             {
@@ -138,13 +156,13 @@ public sealed partial class Binding
                     break;
                 }
 
-                read = this.ValueIn(resolved!, scope.Function, borrows).Read;
+                read = this.ValueIn(resolved!, function, borrows).Read;
             }
         }
 
         if (proven)
         {
-            this.readsUnboundedRegion = held;
+            this.readsUnboundedRegion |= held;
             return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
         }
 
@@ -158,17 +176,20 @@ public sealed partial class Binding
         return ConstraintProof.Unknown;
     }
 
-    // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no
-    // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
-    // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
-    // it, R1-a), and no own raw anchor is a source of any (OpensOnOwnAnchor: such a region has no candidate, NeverStatic's rule; PLAN
-    // G2274), under the judgment's condition (each source under it with its own Condition, the entry rule); a region variable, a region
-    // slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its candidate in a body that reads it so; a
+    // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no slot
+    // value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
+    // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed it,
+    // R1-a), where each such region has a candidate (OpensWithoutCandidate; PLAN G2274, G2331), under the judgment's condition (each source
+    // under it with its own Condition, the entry rule). A `var` region of that body whose bounds are not complete is read so too, by those
+    // recorded so far (none: no answer), for a question that owes its second one (proofOwed; PLAN G2331), else it has no answer yet. While
+    // that body is being bound a later line may take either answer away, so ValueIn's read of it leaves the deferral fact beside it
+    // (StaticOrigin). A region slot or a local input (PLAN G1756) is read through ValueIn alone (its candidate in a body that reads it so; a
     // region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
-        if (RegionOperand(origin) is not { Binder: { } binder } region || !region.IsOpenStandIn || !ReferenceEquals(BodyOwner(binder), function) ||
-            !this.RegionBounded(region) || this.OpensOnOwnAnchor(origin))
+        if (RegionOperand(origin) is not { Binder: { } binder } region || this.OpensWithoutCandidate(origin, function, condition) ||
+            !(region.IsOpenStandIn ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region)
+                : this.proofOwed is not null && this.OwnVarRegion(region, function)))
         {
             return false;
         }
@@ -180,11 +201,11 @@ public sealed partial class Binding
 
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;
     // none without a work (a context that is not resolved returns before one exists).
-    private ConstraintProof ProveOwned(BoundType type, Koto context, out OwnedRest rest)
+    private ConstraintProof ProveOwned(BoundType type, QuerySite site, out OwnedRest rest)
     {
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned));
-        var scope = this.ConstraintScope(EvaluatedAt(context));
-        var proof = this.ProveConstraint(proposition, scope, context);
+        var scope = this.ConstraintScope(EvaluatedAt(site.Node!));
+        var proof = this.ProveConstraint(proposition, scope, site);
         rest = new(this.OwnedWork(type, scope, BorrowPattern.None), scope);
         return proof;
     }
@@ -329,21 +350,29 @@ public sealed partial class Binding
         return FixedByResult(origin) || (origin.Kind == OriginKind.Anchor && FormedIn(origin, body));
     }
 
-    // Whether an open region (SolvedStatic's) that `origin` is or meets has an own raw anchor among the sources that take part in its value
-    // (ValueSources, in whatever case: one present in some case alone is not `static` there), which the oracle's reading takes as above
-    // `static`: one Owned reading for a region, open or solved (design 4.4; F's ruling 14). An anchor that takes no part beside another
-    // source is left out (15.3.6 (E), the owner's O-848); where none takes part, all stay, so a region of raw anchors alone is never Owned.
-    private bool OpensOnOwnAnchor(BoundOrigin origin)
+    // SPEC 15.2.3 ("in an executable body a local region ... is read there as its candidate"), 15.3.6: whether an open region that `origin` is
+    // or meets (a call's, or a `var` region of the body of `function`) has no candidate in the case (HasCandidateByRow), so that it cannot be
+    // `static`, though the oracle reads every recorded bound as a source: an own relation gives none (the owner's O-984 (A)), nor do own raw
+    // Borrows alone (the owner's O-822 (B)). Nor is it `static` where an own raw anchor is among the sources that take part in its value
+    // (ValueSources, in whatever case), which the oracle takes as above `static`: what is held during that anchor may give it a candidate
+    // (HasCandidateByRow walks through it), and that candidate is no source here. One Owned reading for a region, open or solved (design
+    // 4.4; F's ruling 14).
+    private bool OpensWithoutCandidate(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            if (this.OpensOnOwnAnchor(origin.Operands[i]))
+            if (this.OpensWithoutCandidate(origin.Operands[i], function, condition))
             {
                 return true;
             }
         }
 
-        foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : [])
+        if (!origin.IsOpenStandIn && !this.OwnVarRegion(origin, function))
+        {
+            return false;
+        }
+
+        foreach (var source in this.ValueSources(origin))
         {
             if (NeverStatic(source.Origin, origin.Body))
             {
@@ -351,7 +380,7 @@ public sealed partial class Binding
             }
         }
 
-        return false;
+        return !this.HasCandidateByRow(origin, condition);
     }
 
     // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region. A

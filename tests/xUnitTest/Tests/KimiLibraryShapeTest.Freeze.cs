@@ -30,7 +30,8 @@ public partial class KimiLibraryShapeTest
         ["BindingScope.ViewState"] = "n3: the chain state the view serial names",
         ["ViewIndex.Serial"] = "a Closure(view) entry's view serial at its forming, compared for equality with its scope's (n3's counter, settled by B1)",
         ["OrdinalSet.low"] = "a word of an ordinal bit set, selected by its width",
-        ["BorrowPattern.binders"] = "a borrow pattern's word (RS-1: an obligation's, a dedup key's, a region bound's or entry's Condition, a region row's binders), selected by its width",
+        ["BorrowPattern.borrows"] = "a borrow pattern's word (RS-1: an obligation's, a dedup key's, a region bound's or entry's Condition, a region row's binders), selected by its width",
+        ["BorrowPattern.others"] = "a borrow pattern's second word, of its binders that are neither a borrow nor owner",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
@@ -805,6 +806,15 @@ public partial class KimiLibraryShapeTest
         // SPEC 8.6.1 (PLAN G2242): no library conformance has an Origin condition, so a use of one owes nothing and a program that
         // declares none pays one test a use (Binding.ConformanceConditions: publishesConditions reads the pass's own paths).
         Assert.Empty(paths.Where(static x => x.OriginConditions.Count != 0).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+
+        // SPEC 15.8.2 (PLAN G3093): nor does one rest on a Callable condition, its own, its Type's (each Container's) or its Contract's, by which its use would supply.
+        Assert.Empty(paths.Where(static x => (x.Premises?.Operands.ToArray().Cast<IsKoto>() ?? []).Concat(Clauses(x.Type)).Concat(Clauses(x.Contract))
+            .Any(static c => Binding.NamesCallable(HirTables.Constraint(c)))).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+
+        static IEnumerable<IsKoto> Clauses(BindingSymbol symbol) => Containers(symbol.Declaration).SelectMany(static x => x.ConstraintNodes);
+
+        static IEnumerable<DeclarationContainerKoto> Containers(Koto? declaration)
+            => declaration is DeclarationContainerKoto { IsRoot: false } container ? [container, .. Containers(container.Parent)] : [];
     }
 
     // c1's twin (invalid use: an internal contract; SPEC 12.7, OCC-X): a library whose inherited conformance (an exclusive witness reached

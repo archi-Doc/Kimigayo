@@ -235,13 +235,12 @@ public sealed partial class Binding
 
     // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside while a query evaluates (BeginSelectionQuery) or a
     // header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
-    // deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement reference each candidate sets (null inside: the
-    // arguments are the caller's expressions, as in BindCall), an enclosing trial's facts and the proofs' single-slot facts, which a trial
-    // replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own above them:
-    // waitingBase).
+    // deferred acquisition and failed cause EvaluateCallCandidates clears, an enclosing trial's facts and the proofs' single-slot facts,
+    // which a trial replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own
+    // above them: waitingBase).
     private JudgeState SuspendJudge()
     {
-        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract)
+        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause)
         {
             TrialUnknown = this.trialUnknown,
             TrialClause = this.trialClause,
@@ -254,14 +253,13 @@ public sealed partial class Binding
             Waiting = (this.waitingBase, this.waitingParts.Count),
         };
         this.querying = false;
-        this.activeRequirementContract = null;
         this.waitingBase = this.waitingParts.Count;
         return state;
     }
 
     private void ResumeJudge(in JudgeState state)
     {
-        (this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract) = (state.Querying, state.Acquisition, state.Cause, state.Contract);
+        (this.querying, this.acquisitionFailure, this.failedCause) = (state.Querying, state.Acquisition, state.Cause);
         (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (state.TrialUnknown, state.TrialClause, state.TrialPending, state.TrialRefusal, state.TrialChecked);
         (this.failedUnknown, this.failedClause) = (state.FailedUnknown, state.FailedClause);
         this.ClosePosition(state.PositionParts);
@@ -287,7 +285,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.1, 9.4.1: a candidate set's rows, rented before the set is measured. Each candidate's accessibility is decided once, into
-    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a built-in operation's helper, named by no use,
+    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a target that a form's rule fixes and no use names,
     // SPEC 9.4) is accessible without a judgment. Each accessible candidate's header is bound here, so the set is measured once, after
     // every header fact MeasureCandidates reads is published, also for a call bound before BindDeclarations' header loop reaches a
     // candidate. The caller returns the rows; `count` is how many it wrote, one per function candidate.
@@ -343,6 +341,7 @@ public sealed partial class Binding
         var evaluation = new CallEvaluation
         {
             Call = call,
+            Site = call,
             Callee = callee,
             Generic = generic,
             Target = target,
@@ -591,6 +590,13 @@ public sealed partial class Binding
             return (CallSelection.Selected, deferred); // SPEC 10.5.1 (ArgFlow ruling 171 C2): unranked; SolveSelected defers the call.
         }
 
+        if (evaluation.Target.Requirements is not null)
+        {
+            // SPEC 4.7.1 step 1: an index's key fits exactly one conformance of its Self, and several are an ambiguity; 10.4 ranks the
+            // candidates of a Name. A pinned requirement's candidates are the references that supply it, each a conformance.
+            return (CallSelection.Ambiguous, -1);
+        }
+
         var comparable = true;
         foreach (ref readonly var candidate in candidates)
         {
@@ -736,7 +742,7 @@ public sealed partial class Binding
     private readonly record struct SelectionQuery(JudgeState Judge, (long, long, long) Counters);
 
     // What SuspendJudge sets aside (see there).
-    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause, BindingSymbol? Contract)
+    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause)
     {
         internal CallableUnknown? TrialUnknown { get; init; }
 
@@ -770,6 +776,9 @@ public sealed partial class Binding
     private struct CallEvaluation
     {
         internal InvocationKoto Call;
+        // SPEC 10.1, 8.3.3 (PLAN G2331): where its trials' clauses are asked. The publishing call's selection owes what they answer (its winner's
+        // clauses, CheckCallObligation; each that dropped a candidate, OweRefutations: SelectFromGroup); a query's owes nothing (RentEvaluation).
+        internal QuerySite Site;
         internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M210).
         internal GenericsKoto? Generic;
         internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M203).
@@ -840,5 +849,9 @@ public sealed partial class Binding
         // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract
         // (a pinned call's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
         internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index];
+
+        // SPEC 8.6.1: the conformance a call of candidate `index` rests on, as its plan publishes it (CallPlan.Rests).
+        internal readonly (BoundType Self, BindingSymbol Contract)? RestsOf(int index)
+            => this.RequirementContractOf(index) is { } contract && this.Self is { } self ? (self, contract) : this.Target.Rests;
     }
 }

@@ -64,6 +64,10 @@ public sealed partial class Binding
         return (uint)at < (uint)instance.Components.Count ? instance.Components[at] : schema.GenericSlots[k].Symbol.WholeType!;
     }
 
+    // The argument at an occurrence of the pair whose own layer states the row (OriginRelation.Layer); null for any other row.
+    private static BoundType? LayerArgument(in OriginRelation row, in CallSubstitution occurrence)
+        => row.Layer is { } pair && occurrence.Slot(pair, out var column) is var slot && (uint)slot < (uint)column.Length ? column[slot] : null;
+
     // Whether an argument of a pair slot takes a borrow in some Semantics case it selects (SPEC 8.15.2): a pair layer in its binder's
     // admitted set, a family in a case Type, a concrete Type by its own Semantics; a Type parameter or projection, which never passes
     // formation, selects no case.

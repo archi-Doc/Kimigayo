@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -13,18 +14,13 @@ public sealed partial class Binding
 
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
-        // The bound requirement reference of a candidate or winner belongs to its own call (SPEC 8.4.1, 8.6.4): a call bound inside
-        // it, such as a later argument, neither sees nor clears the enclosing call's reference.
-        var enclosingRequirementContract = this.activeRequirementContract;
         var enclosingAcquisition = this.acquisitionFailure;
-        this.activeRequirementContract = null;
         try
         {
             return this.CompleteUnselected(call, scope, this.BindCallCore(call, scope, expected));
         }
         finally
         {
-            this.activeRequirementContract = enclosingRequirementContract;
             this.acquisitionFailure = enclosingAcquisition;
         }
     }
@@ -271,6 +267,8 @@ public sealed partial class Binding
         }
 
         var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
+        Debug.Assert(this.candidateTrials == 0, "A call selects to publish outside every candidate's trial, so what its selection owes is recorded.");
+        evaluation.Site = QuerySite.Owing(call, call);
         evaluation.Evaluated = evaluated;
         evaluation.Self = self;
         evaluation.Requirements = requirementGroup;
@@ -628,7 +626,8 @@ public sealed partial class Binding
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
-        if (evaluation.RequirementContractOf(winner) is { } contract && evaluation.Self is { } self)
+        this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride);
+        if (evaluation.RestsOf(winner) is (var self, var contract))
         {
             this.OweEvidence(self, contract, evaluation.Scope, call);
         }
@@ -673,7 +672,6 @@ public sealed partial class Binding
             return this.CompleteDependent(call, evaluation.Target.Receiver!);
         }
 
-        var basePath = callee is MemberAccessKoto memberCallee && this.memberSelections.TryGetValue(memberCallee, out var memberSelection) ? memberSelection.Path : null;
         RequireOriginWidths(selected, evaluation.OriginSlots, evaluation.InputSlots);
         var plan = HirTables.CallStorage(call);
         if (plan is null)
@@ -681,7 +679,7 @@ public sealed partial class Binding
             HirTables.WriteCallStorage(call, plan = new());
         }
 
-        plan.Set(this, executed, result, evaluation.Target.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
+        plan.Set(this, executed, result, evaluation.Target.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, evaluation.Target.BasePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
         plan.PremiseReadsMark = evaluation.Evaluated[winner].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
         if (selected.IsRequirement)
         {
@@ -841,8 +839,11 @@ public sealed partial class Binding
         => callee is MemberAccessKoto member && this.MemberSideOf(member) == MemberSide.Value ? member.Left : null;
 
     // DECISIONS R7-M203, R7-M210: a written call's target, the selection's one input for its callee: its lookup's (the group the callee
-    // walk found, the qualifier's receiver; its declaring Type is lookup's tables', CallDeclaringType), with no pinned Type arguments or
-    // group. A pinned call's target is its pin (BindCallCore, ProbeSelection).
+    // walk found, the qualifier's receiver and base path; its declaring Type is lookup's tables', CallDeclaringType), with no
+    // pinned Type arguments or group. A pinned call's target is its pin (BindCallCore, ProbeSelection).
     private CallTarget CallTargetOf(Koto callee, BindingSymbol? group)
-        => new(group, null, this.CallReceiver(callee), Unrestricted: false, [], null);
+        => new(group, null, this.CallReceiver(callee), Unrestricted: false, [], null)
+        {
+            BasePath = callee is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null,
+        };
 }

@@ -337,10 +337,11 @@ public sealed partial class Binding
         this.VerifyEarlyProjections(); // The proofs answer from here on (contractHeadersReady).
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
         this.SettlePremiseFailures(mode, DeclarationRank, InferredRank);
-        this.PrepareSpecializations(DeclarationRank, InferredRank);
-        this.RecordDuplicateGroups(DeclarationRank, InferredRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.CompleteImplicitConstructors();
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
+        this.SettlePublishedConformances(mode);
+        this.PrepareSpecializations(DeclarationRank, InferredRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
+        this.RecordDuplicateGroups(DeclarationRank, InferredRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).
         this.FormLibrarySignatures();
         this.BindDocumentLocalDeclarations(mode);

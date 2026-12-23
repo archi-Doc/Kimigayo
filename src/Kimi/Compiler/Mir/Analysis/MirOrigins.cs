@@ -27,7 +27,8 @@
 //   recorded as each failing operand of that value (UniversalRelations.SplitValue, TyCtxt.HeldOperand), each read once per judgement, or
 //   as itself where the class's case set has none (the nested-body limit reached through such an operand too; PLAN G492-a (ii), G1667);
 //   Unsupported_Kd (Ownership.Unsupported) in place of either record above at a failing chain with an end the view marks an enclosing
-//   body's call region (the nested-body limit), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
+//   body's call region (the nested-body limit) or that stands in the class for want of a published reading (TyCtxt.StandsUnread, SPEC
+//   15.3.6), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
 //   pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete compilation (BU-102's placeholder) or an enclosing body's
 //   region with such a value, is never a source or a
 //   judged target, so only a chain through it is judged, between its ends (SPEC 23.1.2, R4-M118); OwnershipStorageLimit_Kd once at a
@@ -253,7 +254,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         var rows = this.slice.Rows;
         for (var r = 0; r < rows.Count; r++)
         {
-            if (rows[r].Condition.PresentIn(borrows))
+            if (rows[r].Condition.PresentIn(borrows) && (rows[r].FixedBinders & borrows).IsNone)
             {
                 bits[r >> 6] |= 1UL << r;
             }

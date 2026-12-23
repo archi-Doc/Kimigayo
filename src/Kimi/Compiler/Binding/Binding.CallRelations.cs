@@ -12,11 +12,9 @@ namespace Kimi.Compiler;
 // Files: this one; .Records.cs (the Origin records).
 public sealed partial class Binding
 {
-    // OweOverMarks' scratch: the ends a check over a marked variable reads at each side (OriginInference.Ends) and one equality class's
-    // variables.
+    // OweOverMarks' scratch: the ends a check over a marked variable reads at each side (OriginInference.Ends, LongerEnds).
     private readonly List<BoundOrigin> markedLongers = new();
     private readonly List<BoundOrigin> markedShorters = new();
-    private readonly List<BoundOrigin> markedClass = new();
 
     // Whether `longer outlives shorter` (and its reverse, with `equality`) holds whatever the regions: one Origin, or a meet holding it.
     private static bool Implies(BoundOrigin longer, BoundOrigin shorter, bool equality) => HeldAlone(longer, shorter) && (!equality || HeldAlone(shorter, longer));
@@ -109,6 +107,7 @@ public sealed partial class Binding
             this.JudgeCallFit(call, selected, solution.Signature, operations, argumentCount, i);
         }
 
+        var stores = this.MayStore(solution, operations, defaults);
         for (var i = 0; i < operations.Length; i++)
         {
             var childStart = 0;
@@ -118,11 +117,12 @@ public sealed partial class Binding
                 this.ChildGroup(solution, i, out childStart, out childEnd);
             }
 
+            // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
+            var pattern = i < argumentCount ? solution.Rows[i].Pattern : receiver.Source is null ? null : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
+
             // R4 (DECISIONS BU-104): an argument whose root has child rows is judged by them, whether or not its operation adapted it.
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
-                // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
-                var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
                 this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
@@ -136,6 +136,11 @@ public sealed partial class Binding
                 }
 
                 this.JudgePositionRows(whole, root, solution, solved);
+            }
+
+            if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
+            {
+                this.SupplyInput(pattern!, solution.Pairs, input, source, selected, solved); // The whole input's, however its argument is judged.
             }
         }
 
@@ -228,7 +233,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
                 {
-                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)));
+                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders });
                 }
             }
         }
@@ -237,18 +242,20 @@ public sealed partial class Binding
         // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises).
         if (selected.IsConstructor && substitution.Declaring is { } declaringType)
         {
-            this.FormOwnClauses(declaringType, call);
+            this.FormOwnClauses(declaringType, call, stated: false); // its body assumes them
         }
     }
 
-    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M<m> amends it): a selected call's check `row` (its ends at the call) over the
+    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M617 amends it): a selected call's check `row` (its ends at the call) over the
     // callee's `longer` and `shorter` (null: an end no pattern names), where its solve `solved` may have marked a variable they read:
     // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is. Over a mark it reads no stand-in:
     // each end reads what stands in its place (OriginInference.Ends: the fixed partners of the marked variable's equality class, any of
     // which a valid call's solution equals), and the check is owed at the strongest of them (DropImplied), each pair but one that holds
-    // whatever the regions (Implies). No mark covers it: what ties a partner to the rest is itself such a check or the fits' `==`, so a
-    // check resting on the mark is owed nowhere where A5 satisfies that `==` through a free region (a condition that bounds no solve,
-    // O-831 (B); a premise or clause that Bounding read past). A marked meet is a located limit.
+    // whatever the regions (Implies). No mark covers it: a check that fails whatever becomes of the equality is a failure of its own
+    // (SPEC 23.1.2). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
+    // 15.3.6), or in an equality, whole at its image (Ends).
+    // What a callee may store by such a relation rests on the equality that failed, so none is a source: the check is only stated
+    // (BindingObligation.Stated), and a supply (SupplyOnly), no check, is left out.
     private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
@@ -257,15 +264,20 @@ public sealed partial class Binding
             return;
         }
 
-        var (longers, shorters) = (this.markedLongers, this.markedShorters);
-        if (!solved.Ends(longer, row.Longer!, longers, this.markedClass) || !solved.Ends(shorter, row.Shorter!, shorters, this.markedClass))
+        if (row.SupplyOnly)
         {
-            this.Fail(row.Use, BindingFailure.Unsupported);
             return;
         }
 
-        if (!row.Equality)
+        var (longers, shorters) = (this.markedLongers, this.markedShorters);
+        solved.Ends(shorter, row.Shorter!, shorters);
+        if (row.Equality)
         {
+            solved.Ends(longer, row.Longer!, longers);
+        }
+        else
+        {
+            solved.LongerEnds(longer, row.Longer!, longers);
             DropImplied(longers, static (kept, dropped) => HeldAlone(dropped, kept)); // `kept outlives s` gives it for any longer end.
             DropImplied(shorters, static (kept, dropped) => HeldAlone(kept, dropped)); // `l outlives kept` gives it for any shorter one.
         }
@@ -277,7 +289,7 @@ public sealed partial class Binding
                 // An equality is owed once a pair: `a == b` and `b == a` are one row.
                 if (!Implies(longers[l], other, row.Equality) && !(row.Equality && longers.IndexOf(other) is >= 0 and var k && k < l && shorters.Contains(longers[l])))
                 {
-                    this.FormBodyRelation(row with { Longer = longers[l], Shorter = other });
+                    this.FormBodyRelation(row with { Longer = longers[l], Shorter = other, Stated = true });
                 }
             }
         }

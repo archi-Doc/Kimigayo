@@ -174,8 +174,8 @@ internal sealed partial class TyCtxt
         return witness.Kind switch
         {
             Binding.RequirementWitnessKind.Builtin => new(RequirementTargetKind.Builtin, witness.Target, subst, default),
-            Binding.RequirementWitnessKind.Conformance => this.Conformance(requirement, witness, subst),
-            Binding.RequirementWitnessKind.Property => this.Property(requirement, witness, subst),
+            Binding.RequirementWitnessKind.Conformance => this.Conformance(witness, subst),
+            Binding.RequirementWitnessKind.Property => this.Property(witness, subst),
             Binding.RequirementWitnessKind.LibraryWitness => this.LibraryWitness(witness, self, subst),
             Binding.RequirementWitnessKind.Refused => new(RequirementTargetKind.Refused, null, null, default),
             _ => default,
@@ -184,14 +184,14 @@ internal sealed partial class TyCtxt
 
     // SPEC 21.3.1, 8.6.2: the witness at the call's Types and lengths under its declaring instance, its Origins in the call's terms, with
     // its base path where it is inherited.
-    private RequirementTarget Conformance(BindingSymbol requirement, in Binding.RequirementWitness witness, Subst subst)
+    private RequirementTarget Conformance(in Binding.RequirementWitness witness, Subst subst)
     {
         var function = witness.Function!;
         var origins = Fit(ref this.witnessOrigins, function.Origins.Length + function.InputOrigins.Length);
         for (var i = 0; i < origins.Length; i++)
         {
             var origin = i < function.Origins.Length ? function.Origins[i] : function.InputOrigins[i - function.Origins.Length];
-            origins[i] = binding.WitnessOrigin(origin, requirement.Declaration, subst.Origins, subst.Inputs);
+            origins[i] = binding.WitnessOrigin(origin, subst);
         }
 
         var at = function.Origins.Length;
@@ -201,7 +201,7 @@ internal sealed partial class TyCtxt
 
     // SPEC 11.9.2: an accessor-call witness's executing accessor under its implementing Type's instance, its Origins in the call's terms;
     // a standard witness's implementing Field.
-    private RequirementTarget Property(BindingSymbol requirement, in Binding.RequirementWitness witness, Subst subst)
+    private RequirementTarget Property(in Binding.RequirementWitness witness, Subst subst)
     {
         var property = witness.Property;
         if (property.Kind != PropertyWitnessKind.AccessorCall)
@@ -209,12 +209,11 @@ internal sealed partial class TyCtxt
             return new(RequirementTargetKind.Storage, property.Implementation.Property.Symbol, subst, property.Kind);
         }
 
-        var binder = HirTables.Accessor((FunctionKoto)requirement.Declaration)!.Binder;
         var origins = Fit(ref this.witnessOrigins, property.Origins.Count + property.InputOrigins.Count);
         for (var i = 0; i < origins.Length; i++)
         {
             var origin = i < property.Origins.Count ? property.Origins[i] : property.InputOrigins[i - property.Origins.Count];
-            origins[i] = binding.WitnessOrigin(origin, binder, subst.Origins, subst.Inputs);
+            origins[i] = binding.WitnessOrigin(origin, subst);
         }
 
         var accessor = HirTables.Symbol(binding.AccessorFunction(property.Implementation))!;

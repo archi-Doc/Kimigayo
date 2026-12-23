@@ -113,6 +113,13 @@ public sealed partial class Binding
                 symbol.Schema = schema = new(slots, bindings);
             }
 
+            if (node is ContractKoto)
+            {
+                // SPEC 8.6.1, 9.7.1 (PLAN G2646): a Contract symbol's Type is the bound reference the symbol stands for; the declaration's is
+                // its own one, applied to its and its enclosing declarations' parameters (`G<T>.K` for the K written in `struct G<T>`).
+                symbol.Type = schema!.GenericSlots.Count == 0 && schema.Origins.Count == 0 ? this.types.Intern(BoundTypeKind.Nominal, symbol, SemanticsKind.Owner, []) : this.SelfType(symbol);
+            }
+
             if (symbol.SelfSymbol is { } self)
             {
                 self.Type = this.DeclarationSelf(symbol); // SPEC 9.1: Self is the declaration applied to its own slots (DeclareSelf).

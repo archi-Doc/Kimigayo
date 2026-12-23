@@ -139,7 +139,7 @@ public partial class OriginProofScalingTest
             var b = Read(program).Binding;
             foreach (var region in Regions(b))
             {
-                var (mask, binders, k) = (region.Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None, b.Table.Binders(region), BorrowPattern.None);
+                var (mask, binders, k) = (region.Binder is { } binder ? b.ScopeNumbers(binder) : BorrowPattern.None, b.Table.Binders(region), BorrowPattern.None);
                 Assert.True(binders.Less(mask).IsNone, $"{Text(region)}: {Bits(binders)} outside {Bits(mask)}");
                 do
                 {
@@ -509,7 +509,7 @@ public partial class OriginProofScalingTest
                     continue;
                 }
 
-                var mask = regions[i].Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None;
+                var mask = regions[i].Binder is { } binder ? b.ScopeNumbers(binder) : BorrowPattern.None;
                 var k = BorrowPattern.None;
                 do
                 {
