@@ -12,8 +12,8 @@ namespace Kimi.Compiler;
 // Files: this one; .Records.cs (the Origin records).
 public sealed partial class Binding
 {
-    // OweOverMarks' scratch: the ends a check over a marked variable reads at each side (OriginInference.Ends) and one equality class's
-    // variables.
+    // OweOverMarks' scratch: the ends a check over a marked variable reads at each side (OriginInference.Ends, LongerEnds) and one equality
+    // class's variables.
     private readonly List<BoundOrigin> markedLongers = new();
     private readonly List<BoundOrigin> markedShorters = new();
     private readonly List<BoundOrigin> markedClass = new();
@@ -262,7 +262,8 @@ public sealed partial class Binding
     // which a valid call's solution equals), and the check is owed at the strongest of them (DropImplied), each pair but one that holds
     // whatever the regions (Implies). No mark covers it: what ties a partner to the rest is itself such a check or the fits' `==`, so a
     // check resting on the mark is owed nowhere where A5 satisfies that `==` through a free region (a condition that bounds no solve,
-    // O-831 (B); a premise or clause that Bounding read past). A marked meet is a located limit.
+    // O-831 (B); a premise or clause that Bounding read past). A meet at the longer end is read operand by operand (LongerEnds); at the
+    // shorter end, which is never split (SPEC 15.3.6), or in an equality, one that reads a mark is a located limit.
     // What a callee may store by such a relation rests on the equality that failed, so none is a source: the check is only stated
     // (BindingObligation.Stated), and the input's own supply (SupplyInput) is left out (RestsOnMarked).
     private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
@@ -274,7 +275,8 @@ public sealed partial class Binding
         }
 
         var (longers, shorters) = (this.markedLongers, this.markedShorters);
-        if (!solved.Ends(longer, row.Longer!, longers, this.markedClass) || !solved.Ends(shorter, row.Shorter!, shorters, this.markedClass))
+        if (!(row.Equality ? solved.Ends(longer, row.Longer!, longers, this.markedClass) : solved.LongerEnds(longer, row.Longer!, longers, this.markedClass)) ||
+            !solved.Ends(shorter, row.Shorter!, shorters, this.markedClass))
         {
             this.Fail(row.Use, BindingFailure.Unsupported);
             return;
