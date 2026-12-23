@@ -1060,7 +1060,7 @@ public sealed partial class Binding
         while (this.NextClause(type, ref cursor, occurrence, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
-            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition, Domain: at == NestedInput);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition, Domain: at == NestedInput) { Stated = true };
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {
