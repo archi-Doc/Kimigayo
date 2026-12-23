@@ -57,7 +57,10 @@ internal readonly record struct OriginPlace(
     /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer
     /// only one that a stored callable's signature names or that no declaration shows to be stored. That a part is abstract makes it none there:
     /// whatever it is, safe code writes nothing past a shared layer (SPEC 15.6.2).</summary>
-    internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != PositionLayers.BelowShared;
+    internal bool Written => this.Exclusive && !this.PastShared;
+
+    /// <summary>Gets a value indicating whether it stands past a shared layer alone, where no call keeps anything (SPEC 15.6).</summary>
+    internal bool PastShared => (this.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) == PositionLayers.BelowShared;
 
     /// <summary>Gets a value indicating whether this exclusive position stands at more than one place of the Type: whoever asks whether something came
     /// from another place counts the position itself as another place.</summary>

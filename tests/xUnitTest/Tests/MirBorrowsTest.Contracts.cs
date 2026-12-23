@@ -120,6 +120,48 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // What a callable inside such a signature gives goes to the function called: no value that the signature gives, at an Origin of the inner call or at none.
+    [Theory]
+    [InlineData("uniq", "(ref/T) -> ref/i32", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("ref", "(ref/T) -> ref/i32", "")]
+    [InlineData("ref", "(T) -> T", "")]
+    public void ACallableInsideASignatureGivesNothingOutOfIt(string layer, string inner, string records)
+        => Assert.Equal(records, Records($$"""
+            func both<T, E>(x: uniq/T, y: E, key: {{inner}}, set: ({{layer}}/T, E, {{inner}}) -> ()) -> () => set(x@follow@{{layer}}, y@move, key@move)
+            func f<T>(value: uniq/i32 during o, other: T, key: {{inner}}, set: ({{layer}}/T, uniq/i32 during o, {{inner}}) -> ()) -> ()
+                var v = value@move
+                var s = other@move
+                let child: uniq/i32 during o = v
+                both<T, uniq/i32 during o>(s@uniq, child@move, key@move, set@move)
+                v@follow = 5
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6, 15.6.4: a requirement of an abstract Type may keep what it is given, but nothing past a shared layer, unless a part that stands there is in its result too.
+    [Theory]
+    [InlineData("uniq", "()", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("ref", "()", "")]
+    [InlineData("ref", "Self", "ComparisonLoanConflict_Kd v@follow = 5")]
+    public void ARequirementKeepsNothingPastASharedLayer(string layer, string result, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Put<E>
+                func put(self: {{layer}}/Self, x: E) -> {{result}}
+            func both<T, E>(x: uniq/T, y: E) -> {{result.Replace("Self", "T")}}
+                T is Put<E>
+                return x@follow.put(y@move)
+            func f<T>(value: uniq/i32 during o, other: T) -> T
+                T is Put<uniq/i32 during o>
+                var v = value@move
+                var s = other@move
+                let child: uniq/i32 during o = v
+                let r = both<T, uniq/i32 during o>(s@uniq, child@move)
+                v@follow = 5
+                return {{(result == "()" ? "s" : "r")}}@move
+            public func main() => ()
+
+            """));
+
     // The same of an Origin that stands in a Field of another argument.
     [Theory]
     [InlineData("uniq", "keep", "ComparisonLoanConflict_Kd y@follow = 5")]

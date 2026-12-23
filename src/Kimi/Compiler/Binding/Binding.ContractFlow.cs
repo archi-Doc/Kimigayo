@@ -445,13 +445,16 @@ public sealed partial class Binding
     // Origins that it chooses per call. An Origin of it that is no node becomes one; an abstract part that names such an Origin is one only
     // where the contract names it. What the body gives the callable may have a part at a meet too. Takers: those of the nodes that take a Loan. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
-    // may write; the signature is one, and each node a taker, if it gives a value at an Origin that each call chooses. Any other callable's signature is one.
+    // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
+    // past a shared layer. Each node is a taker if the callable gives a value at an Origin that each call chooses.
     private (List<short> Nodes, List<short> Takers) CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
         var (nodes, takers) = (new List<short>(), new List<short>());
-        var isPlace = callable.Instance is not { Kind: BoundTypeKind.Function };
-        foreach (var function in this.types.HandedCallables(callable.Signature, out _))
+        var (keeps, gives) = (callable.Instance is not { Kind: BoundTypeKind.Function }, false);
+        var functions = this.types.HandedCallables(callable.Signature, out _);
+        for (var f = 0; f < functions.Length; f++)
         {
+            var (function, inner) = (functions[f], f > 0); // The signature itself is the first.
             if (function.Kind != BoundTypeKind.Function)
             {
                 continue;
@@ -469,14 +472,14 @@ public sealed partial class Binding
                     }
 
                     var at = Stated(origin);
-                    var takes = place.Held && (i == inputs.Length || place.Written);
-                    isPlace |= takes && Chooses(origin);
+                    var leaves = !inner && place.Held && (i == inputs.Length || place.Written);
+                    gives |= leaves && Chooses(origin);
                     if (at >= 0 && !nodes.Contains(at))
                     {
                         nodes.Add(at);
                     }
 
-                    if (at >= 0 && takes && !takers.Contains(at))
+                    if (at >= 0 && (leaves || (keeps && (inner || !place.PastShared))) && !takers.Contains(at))
                     {
                         takers.Add(at);
                     }
@@ -495,7 +498,7 @@ public sealed partial class Binding
             }
         }
 
-        return (nodes, isPlace ? nodes : takers);
+        return (nodes, gives ? nodes : takers);
     }
 
     private bool ChoosesIn(BoundType hidden, Koto? binder, Koto? inner)
