@@ -65,7 +65,7 @@ internal enum ProjectionRole : byte
 
 /// <summary>One relation a body checks (2a0-D D2): its <c>Site</c>, the syntax it is checked at as a SourceRef (DECISIONS R4-M113); its ends,
 /// indices in the body's atom table; <c>Condition</c>, the Semantics cases it is required in, the body's pair binders that must be borrows
-/// (<c>MirBody.Binders</c>' numbering). <c>Clause</c>, <c>Destination</c>, <c>FixedBy</c> (the input whose equality fixed a call's fresh Origin, SPEC 15.6.1) and
+/// (<c>MirBody.Binders</c>' numbering), and <c>FixedBinders</c>, those that must be none (BindingObligation.FixedBinders). <c>Clause</c>, <c>Destination</c>, <c>FixedBy</c> (the input whose equality fixed a call's fresh Origin, SPEC 15.6.1) and
 /// <c>Supplier</c> (the longer end as Binding formed it, before the view resolved it, a Closure's receiver resolution included: the record shows
 /// the Borrow that supplied its end from it, DECISIONS R4-M133) are the diagnostics adapter's: MirOrigins reads none of them.</summary>
 internal readonly record struct OriginRow(
@@ -77,13 +77,13 @@ internal readonly record struct OriginRow(
     Koto? Clause,
     BoundType? Destination,
     BorrowPattern Condition,
+    BorrowPattern FixedBinders,
     Koto? FixedBy,
     BoundOrigin Supplier);
 
 /// <summary>An atom of a body's table with its class there; <c>EnclosingUnread</c>: the atom is an enclosing body's region whose value only
-/// that body decides, a call region still forming (Binding.FormingCallRegion) or a region with a published value that is not one value
-/// in every case (LocalRegion.OneValueInEveryCase false; each `let` region with a value per Semantics case, Binding.CasedValue, among them;
-/// PLAN G2514 D, the row-6 switch), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
+/// that body decides, a call region still forming (Binding.FormingCallRegion), or a meet with such an operand (row 6), which A5's failing
+/// chains read (the nested-body limit);
 /// <c>ByValue</c>: the atom is read by value (RS-6b rule 7; PLAN G492-a (ii), G2146; DECISIONS BU-127, O-422 (a)), a region the body
 /// carries (row 6) or one of its own regions fixed at its call (row 5), or a meet naming one: its kind and value are its class's
 /// (TyCtxt.ClassKind), and <c>Kind</c> is its kind where the class gives it no value.</summary>
@@ -139,6 +139,10 @@ internal sealed partial class TyCtxt
     // there (OriginAtomEntry.ByValue; Binding.ClassKindIn).
     internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern fixedBinders)
         => binding.ClassKindIn(body, atom, borrows, fixedBinders);
+
+    // SPEC 15.3.6: whether a region that `origin` names has no value in the case of `borrows` though it has bounds there
+    // (Binding.StandsUnread).
+    internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows) => binding.StandsUnread(origin, borrows);
 
     // SPEC 15.3.6, 15.6.5: the body's fixed-fixed oracle, extracted at its root (a layer's at its struct); disposed after use.
     internal Binding.UniversalRelations UniversalRelations(ExecutableBody body) => binding.UniversalRelationsOf(body);

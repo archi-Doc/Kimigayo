@@ -21,9 +21,8 @@ public class FunctionItemTest
     // A Container body never sees a document-local function (SPEC 6.1.1, 9.5), so a struct's members reach `need` through a group.
     private const string GroupNeed = "group N\n    public func need<T>(x: T) -> i32\n        T is Owned\n        return 0\n";
 
-    // `S<T>` whose Field `p` is a Closure returning the Item of its nested `pk`, and one whose Field is a captureless Closure.
-    private const string ItemField = GroupNeed + "struct S<T>\n    public let p = func ()\n        func pk() -> i32 => 0\n        return pk\n    public init() => ()\n";
-    private const string ClosureField = GroupNeed + "struct S<T>\n    public let p = func () -> i32 => 0\n    public init() => ()\n";
+    // `S<T>` whose member `pk` is a function of S's own instance.
+    private const string ItemField = GroupNeed + "struct S<T>\n    public func pk() -> i32 => 0\n    public init() => ()\n";
 
     // `G`'s member `m` under its own premise `T is B`, and a member of `G` without it.
     private const string MemberUnderB = "struct G<T>\n    T is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n";
@@ -222,22 +221,22 @@ public class FunctionItemTest
 
     // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (PLAN G846, G856; the owner's O-258 (a)): a nested definition's Type, a Closure Type or the Item
     // of a function declared in a body, carries the instance it was formed in, and its inherited arguments are read through it: a
-    // Field Closure and the Item it returns, read through `S<A>`, are judged with A (dev judged nothing; w4fieldItemTok and
-    // w8innerUowned are valid, w7innerTowned shared `self.p()`'s Type), in S's own body with S's T; a captureless Closure in `h<T>`
+    // member function's Item, read through `S<A>`, is judged with A (w4fieldItemTok and w8innerUowned are valid, w7innerTowned is not),
+    // in S's own body with S's T; a captureless Closure in `h<T>`
     // follows the same rule (k18clo, k19cloera, accepted on dev), and in non-generic code holds nothing (k24clonongen). o8eraT is
     // NestedItemsAreErasedUnderTheEnclosingFunctionsClauses' row without `T is Owned`, invalid by the owner's O-249 Q4 (a).
     [Theory]
-    [InlineData("w2fieldItemT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let f = s.p()\n        return N.need(f)\n", "N.need(f)")]
-    [InlineData("w4fieldItemTok", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        let f = s.p()\n        return N.need(f)\n", null)]
-    [InlineData("w5fieldItemI32", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let f = s.p()\n        return N.need(f)\n", null)]
-    [InlineData("w6fieldItemErase", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let e: () -> i32 = s.p()\n        return e()\n", null)]
-    [InlineData("w6bfieldItemEraseT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let e: () -> i32 = s.p()\n        return e()\n", "s.p()\n        return e()")]
-    [InlineData("w7innerTowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(other.p())\n", "N.need(other.p())")]
-    [InlineData("w8innerUowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        return N.need(other.p())\n", null)]
-    [InlineData("w9innerself", ItemField + "    public func m(self: ref/Self) -> i32\n        T is Owned\n        return N.need(self.p())\n", null)]
-    [InlineData("w9bselfT", ItemField + "    public func m(self: ref/Self) -> i32\n        return N.need(self.p())\n", "N.need(self.p())")]
-    [InlineData("w10innererase", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        let e: () -> i32 = other.p()\n        return e()\n", null)]
-    [InlineData("w10binnereraseU", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        let e: () -> i32 = other.p()\n        return e()\n", "other.p()\n        return e()")]
+    [InlineData("w2fieldItemT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let f = S<T>.pk\n        return N.need(f)\n", "N.need(f)")]
+    [InlineData("w4fieldItemTok", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        let f = S<T>.pk\n        return N.need(f)\n", null)]
+    [InlineData("w5fieldItemI32", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let f = S<i32>.pk\n        return N.need(f)\n", null)]
+    [InlineData("w6fieldItemErase", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let e: () -> i32 = S<i32>.pk\n        return e()\n", null)]
+    [InlineData("w6bfieldItemEraseT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let e: () -> i32 = S<T>.pk\n        return e()\n", "S<T>.pk\n        return e()")]
+    [InlineData("w7innerTowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(S<U>.pk)\n", "N.need(S<U>.pk)")]
+    [InlineData("w8innerUowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        return N.need(S<U>.pk)\n", null)]
+    [InlineData("w9innerself", ItemField + "    public func m(self: ref/Self) -> i32\n        T is Owned\n        return N.need(S<T>.pk)\n", null)]
+    [InlineData("w9bselfT", ItemField + "    public func m(self: ref/Self) -> i32\n        return N.need(S<T>.pk)\n", "N.need(S<T>.pk)")]
+    [InlineData("w10innererase", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        let e: () -> i32 = S<U>.pk\n        return e()\n", null)]
+    [InlineData("w10binnereraseU", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        let e: () -> i32 = S<U>.pk\n        return e()\n", "S<U>.pk\n        return e()")]
     [InlineData("o8eraT", "func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    origin b outlives a\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0\n", "pk\n        return f(o)")]
     [InlineData("w3localItem", GroupNeed + "func h<T>(t: T) -> i32\n    T is Owned\n    let f = func ()\n        func pk() -> i32 => 0\n        return pk\n    return N.need(f())\n", null)]
     [InlineData("w3blocalItemT", GroupNeed + "func h<T>(t: T) -> i32\n    let f = func ()\n        func pk() -> i32 => 0\n        return pk\n    return N.need(f())\n", "N.need(f())")]
@@ -246,28 +245,20 @@ public class FunctionItemTest
     [InlineData("B3 k24clonongen", GroupNeed + "func h(t: i32) -> i32\n    let c = func () -> i32 => 0\n    return N.need(c)\n", null)]
     [InlineData("k19cloera", "func h<T>(t: T) -> i32\n    let c = func (v: i32) -> i32 => v\n    let e: (i32) -> i32 = c\n    return e(0)\n", "c\n    return e(0)")]
     [InlineData("k19cloeraok", "func h<T>(t: T) -> i32\n    T is Owned\n    let c = func (v: i32) -> i32 => v\n    let e: (i32) -> i32 = c\n    return e(0)\n", null)]
-    [InlineData("c2fieldclo", ClosureField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        return N.need(s.p)\n", null)]
-    [InlineData("c3fieldcloT", ClosureField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        return N.need(s.p)\n", "N.need(s.p)")]
-    [InlineData("C9 c3bfieldcloTok", ClosureField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        return N.need(s.p)\n", null)]
-    [InlineData("c4innercloT", ClosureField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(other.p)\n", "N.need(other.p)")]
-    [InlineData("c4binnercloU", ClosureField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        return N.need(other.p)\n", null)]
-    [InlineData("c5selfclo", ClosureField + "    public func m(self: ref/Self) -> i32\n        return N.need(self.p)\n", "N.need(self.p)")]
-    [InlineData("C11 c5bselfclook", ClosureField + "    public func m(self: ref/Self) -> i32\n        T is Owned\n        return N.need(self.p)\n", null)]
-    [InlineData("c6fieldcloera", ClosureField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let e: () -> i32 = s.p\n        return e()\n", "s.p\n        return e()")]
     public void ANestedDefinitionsInheritedArgumentsAreReadThroughItsInstance(string id, string program, string? at)
         => AssertOwnedRecord(id, program + "public func main() -> () => ()\n", at);
 
-    // SPEC 3.2.1 (PLAN G846): the Item of a function declared in a Field initializer's Closure is one Type per instantiation of its
+    // SPEC 3.2.1 (PLAN G846): the Item of a member function is one Type per instantiation of its
     // Container, and its declared signature is read in that instance: through `S<i32>`, `pk(x: T)` takes an i32 (dev reported
     // TypeMismatch_Kd for the valid call), and `S<i64>`'s Item is another Type.
     [Theory]
-    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = s.p()\n        return f(1)\n", null)]
-    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = s.p()\n        return f(true)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
-    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i64>) -> i32\n        var f = a.p()\n        f = b.p()\n        return 0\n", nameof(DiagnosticCode.TypeMismatch_Kd))]
-    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i32>) -> i32\n        var f = a.p()\n        f = b.p()\n        return 0\n", null)]
+    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = S<i32>.pk\n        return f(1)\n", null)]
+    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = S<i32>.pk\n        return f(true)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i64>) -> i32\n        var f = S<i32>.pk\n        f = S<i64>.pk\n        return 0\n", nameof(DiagnosticCode.TypeMismatch_Kd))]
+    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i32>) -> i32\n        var f = S<i32>.pk\n        f = S<i32>.pk\n        return 0\n", null)]
     public void AnItemsSignatureAndIdentityFollowItsInstance(string use, string? code)
     {
-        var source = "struct S<T>\n    public let p = func ()\n        func pk(x: T) -> i32 => 0\n        return pk\n    public init() => ()\ngroup U\n" + use + "public func main() -> () => ()\n";
+        var source = "struct S<T>\n    public func pk(x: T) -> i32 => 0\n    public init() => ()\ngroup U\n" + use + "public func main() -> () => ()\n";
         Assert.Equal(code is null ? [] : [code], DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code));
     }
 

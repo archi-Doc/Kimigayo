@@ -112,8 +112,8 @@ internal sealed class MirCases(TyCtxt types)
     /// <summary>Gets the binders the selected view makes borrows, in the body's binder order (<see cref="PairBinder.Borrows"/>, the one
     /// decoder; a validated body's every binder is resolved): a row whose Condition (Binding's, in the one numbering, PairBinder.Bit) is present in them
     /// is checked in the view (SPEC 15.6.5).</summary>
-    /// <returns>The view's borrow binders.</returns>
-    internal BorrowPattern Borrows() => PairBinder.Borrows(this.Body.Binders, this.View);
+    /// <returns>The view's borrow binders, and those that it makes neither a borrow nor <c>owner</c> (a row's FixedBinders).</returns>
+    internal BorrowPattern Borrows() => PairBinder.Borrows(this.Body.Binders, this.View) is var (borrows, others) ? borrows | others : default;
 
     /// <summary>Gets the views of a callee body that a call with a substitution selects under the selected view (SPEC 8.15): for each
     /// binder of the callee, the case of its whole Type in the substitution, the Semantics of that Type's case Type, or every
@@ -160,8 +160,8 @@ internal sealed class MirCases(TyCtxt types)
     /// Binding failed, <see cref="MirLocal"/>; PLAN G1073) and a temp of no Type derived from one, accessed only as MirValidator's Bounded
     /// admits. The case readers of each such access take it (rule W: a Type of no Type holds, points and encloses nothing): of every local,
     /// the holder test, the walk's guard and the raw-holding test of a body's inputs; of a whole write, a store's receiving part and the
-    /// pointer test of its destination; of the delivery into <c>_0</c> or into a temp of no Type (a result in transit, PLAN G2012) and of a
-    /// read by an rvalue that takes its Type from its operands, the enclosed-layer test of a read operand, the pointer test of a read input
+    /// pointer test of its destination; of the delivery into <c>_0</c> or into a temp or a Field of no Type (a result in transit, PLAN G2012,
+    /// G2915) and of a read by an rvalue that takes its Type from its operands, the enclosed-layer test of a read operand, the pointer test of a read input
     /// and the whole-value test of a Use (A5's Whole, the write slots), and of that rvalue's first operand the raw-displacement test (A5's Keeps). No case reader reads a storage's beginning or end,
     /// an EndBorrow, the Return's Move of <c>_0</c> or an Opaque site's root.</summary>
     /// <param name="type">The Type, or none.</param>

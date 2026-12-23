@@ -176,9 +176,7 @@ public sealed partial class Binding
 
     // SPEC 13.5.5, 8.2.3 (the owner's O-777 keeps the two apart): a value's Type as a body in `scope` has it: formed there (ContractType) and in
     // its identity class's form (ClassForm), its pair layers as written. CallableContractType is the form that a comparison takes.
-    internal BoundType ValueForm(BoundType type, BindingScope scope, out IdentityClasses? classes) => this.ClassForm(this.ContractType(type, scope), scope, out _, out classes);
-
-    internal BoundType ValueForm(BoundType type, BindingScope scope) => this.ValueForm(type, scope, out _);
+    internal BoundType ValueForm(BoundType type, BindingScope scope) => this.ClassForm(this.ContractType(type, scope), scope, out _);
 
     private static BoundType? FamilyCase(BoundType family, SemanticsKind mode)
     {
@@ -1010,7 +1008,7 @@ public sealed partial class Binding
     {
         // A slot the slot owner's own or chain column does not bind is the declaring Type's (CallSubstitution.Slot), whose occurrence then
         // takes each case in turn.
-        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(family.Symbol!, out _)) ? null : substitution.Declaring;
+        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(family.Symbol!)) ? null : substitution.Declaring;
         var slots = declaring is null ? substitution.Types : (BoundType[])declaring.Components;
         var children = this.RentTypes(whole.Components.Count);
         var caseArguments = this.typeScratch.Rent(slots.Length);

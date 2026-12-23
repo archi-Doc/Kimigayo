@@ -235,7 +235,8 @@ public enum BindingObligationKind : byte
 
     /// <summary>An erasure's Owned condition at <c>Use</c>, the converted value, whose proof read a region with no answer yet while a body
     /// is bound; <c>Type</c> is its subject, judged under Finality at the Final pass (SPEC 7.7.4, 15.8.1, 15.2.3, 8.3.3). With
-    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>.</summary>
+    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>; with
+    /// <see cref="OriginDischarge.Refutation"/>, the clause that dropped a candidate of the selection at <c>Use</c>.</summary>
     Owned,
 }
 
@@ -260,6 +261,10 @@ public enum OriginDischarge : byte
     /// <summary>A result slot's default (SPEC 15.4.3 rule 3) whose inputs' Owned its last resolution deferred while a body was bound: an
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
+
+    /// <summary>A clause that dropped a candidate of the selection at the use by the bounds a region had so far: an Owned obligation with
+    /// that clause (<c>Refuted</c>) and no Type, which must still be Refuted at Final (SPEC 10.1, 8.3.3).</summary>
+    Refutation,
 }
 
 /// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPropertyPart; PLAN G1456, G1466),
@@ -503,12 +508,27 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
 {
     internal ExecutableBody Body { get; init; }
 
+    // The numbers absent in the cases that require the relation, where their binders are `owner`, beside Condition's borrows: a debt says where it is owed as the premise it
+    // is owed for says where it holds (OriginRelation.FixedBinders), CaseSet(Condition, FixedBinders). The region graph reads Condition alone (RecordLocalRegionBound).
+    internal BorrowPattern FixedBinders { get; init; }
+
+    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
+    internal bool OnOpenPath { get; init; }
+
+    // The clause of an OriginDischarge.Refutation, as the dropped candidate's trial substituted it; none for any other.
+    internal Binding.ReferenceConstraintFailure? Refuted { get; init; }
+
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).
     internal bool Compared { get; init; }
 
     // A clause's OriginRelation.Layer, which a holder's formation keeps.
     internal BindingSymbol? Layer { get; init; }
+
+    // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
+    // where the body writes or infers it, or a local's own clause. Any other row may be what a value or a callee supplies "by its contract": a callee's
+    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). Not in its key.
+    internal bool Stated { get; init; }
 }
 
 internal enum TypePosition : byte
@@ -677,7 +697,8 @@ internal readonly struct CallableInstance
 
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call
 // infers; Member judges them once the member is known.
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false)
+// Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }
@@ -899,11 +920,15 @@ public sealed partial class Binding
     // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
     // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence; a written projection's, with the
     // clauses) and fixes no slot.
-    // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' none (the owner case's, AddCopyRows;
+    // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' numbers absent, which is `owner` (AddCopyRows;
     // never All). One member beside Condition, not one of CaseSet's Type, since only the evidence's rows have it: every reader of a premise takes both
-    // (AddPremise); a body's row names borrows alone, so a use that owes a row with it proves it in its cases (HoldsInItsCases) or owes it in every one.
+    // (AddPremise), and so does a use that owes the row (BindingObligation.FixedBinders), whose judge asks it in those cases alone.
     // `Layer`: for the row of a pair's own layer `t/X during r` (OwnLayer), t: its longer end at a use is TargetImage's.
     internal readonly record struct OriginRelation(
         BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default,
-        BindingSymbol? Layer = null);
+        BindingSymbol? Layer = null)
+    {
+        // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
+        internal bool OnOpenPath { get; init; }
+    }
 }

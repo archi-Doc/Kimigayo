@@ -768,10 +768,10 @@ public sealed partial class Binding
         foreach (var relation in declaration.FormationEvidence)
         {
             var (longer, shorter) = (Project(relation.Longer), Project(relation.Shorter));
-            if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use, inference.Comparison) is { } condition)
+            if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use, inference.Comparison) is { } cases)
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
-                this.BoundOrigins(inference, (longer, false, shorter, false), result: false, condition);
+                this.BoundOrigins(inference, (longer, false, shorter, false), result: false, cases);
             }
         }
 
@@ -1018,17 +1018,18 @@ public sealed partial class Binding
             // whatever they prove, as in Meet: they bound nothing of what is put above it; and any joins beside limits without a candidate,
             // which may take no part (SPEC 15.3.6's exclusion, CandidateMeet), so the proof over them decides nothing (PLAN G2267). An Origin that only positions without evidence
             // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
-            // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above. An owned
+            // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above; one of
+            // cases where a binder is `owner` (FixedBinders) opens no variable, so it is folded alone. An owned
             // atom (SPEC 15.2.3, 15.6.4 step 3; DECISIONS R7-M422) is a fixed Origin of the use, an input end: its premise only shortens an
             // existing bound and is never the variable's value (its premise in some cases is never written: BoundOrigins).
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {
-                var (longer, shorter, substitute, condition) = inference.WellFormed[i];
+                var (longer, shorter, substitute, (condition, fixedBinders)) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
-                    (upper is null || this.Candidateless(upper, this.formingBody) || !Outlives(stored, upper, condition)))
+                    (upper is null || this.Candidateless(upper, this.formingBody, null) || !Outlives(stored, upper, condition, fixedBinders)))
                 {
-                    folds |= !condition.IsNone && !CaseOpened(variable);
-                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, former);
+                    folds |= !(condition | fixedBinders).IsNone && !CaseOpened(variable);
+                    upper = !(condition | fixedBinders).IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, former);
                 }
             }
 
@@ -1041,18 +1042,18 @@ public sealed partial class Binding
         // where each operand does, ProvesByOperands), each request asked once in the solve (OriginInference.Proofs). A value's operands
         // recur across the variables and the stages of a solve while the meets that hold them are new at each reading; asked whole, each
         // such meet is one more node of the session's graph that every later closure reaching an operand walks (PLAN G2485, s-call).
-        bool Outlives(BoundOrigin value, BoundOrigin meet, BorrowPattern condition)
+        bool Outlives(BoundOrigin value, BoundOrigin meet, BorrowPattern condition, BorrowPattern fixedBinders = default)
         {
             var read = this.OriginAtUse(value, use, inference.Comparison, condition);
             if (read.Kind != OriginKind.Intersection)
             {
-                return Proves(value, meet, condition);
+                return Proves(value, meet, condition, fixedBinders);
             }
 
             var shorter = this.OriginAtUse(meet, use, inference.Comparison, condition);
             for (var i = 0; i < read.Operands.Count; i++)
             {
-                if (!Proves(read.Operands[i], shorter, condition))
+                if (!Proves(read.Operands[i], shorter, condition, fixedBinders))
                 {
                     return false;
                 }
@@ -1061,13 +1062,13 @@ public sealed partial class Binding
             return true;
         }
 
-        // One request of that question, `longer outlives shorter` in the cases `condition` names, asked once in the solve.
-        bool Proves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+        // One request of that question, `longer outlives shorter` in the cases `condition` and `fixedBinders` name, asked once in the solve.
+        bool Proves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, BorrowPattern fixedBinders)
         {
-            if (!inference.Proofs.TryGetValue((longer, shorter, condition), out var proven))
+            if (!inference.Proofs.TryGetValue((longer, shorter, condition, fixedBinders), out var proven))
             {
-                proven = this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, inference.Comparison, condition);
-                inference.Proofs.Add((longer, shorter, condition), proven);
+                proven = this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, inference.Comparison, condition, fixedBinders: fixedBinders);
+                inference.Proofs.Add((longer, shorter, condition, fixedBinders), proven);
             }
 
             return proven;
@@ -2013,17 +2014,17 @@ public sealed partial class Binding
 
         internal List<(BoundOrigin Origin, int Polarity)> Variables { get; } = new();
 
-        // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
-        // its Condition names (a bound's, above), its longer end read at its value where LongerVariable (a bound's flag: an own end of
+        // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in its
+        // Cases (a bound's Condition, above, and a conformance's FixedBinders, OriginRelation), its longer end read at its value where LongerVariable (a bound's flag: an own end of
         // Binding.CallBound only where it names a slot variable, R7-M354, PLAN G2105). Its readers: the limits (Bounding), CaseLimit,
         // ReadsBound (a marked fact, which an own fixed end never is) and CarriesInput.
-        internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, BorrowPattern Condition)> WellFormed { get; } = new();
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, (BorrowPattern Condition, BorrowPattern FixedBinders) Cases)> WellFormed { get; } = new();
 
-        // Whether an input premise `longer outlives shorter` is carried in exactly the cases `condition`, its flag aside (SettleSlotVariables
+        // Whether an input premise `longer outlives shorter` is carried in exactly `cases`, its flag aside (SettleSlotVariables
         // resolves a value to itself and keeps the flag). Binding.BoundOrigins adds it once and no result bound for it, so RemoveResultBounds
         // removes none for it.
-        internal bool CarriesInput(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => this.WellFormed.Contains((longer, shorter, true, condition)) || this.WellFormed.Contains((longer, shorter, false, condition));
+        internal bool CarriesInput(BoundOrigin longer, BoundOrigin shorter, (BorrowPattern Condition, BorrowPattern FixedBinders) cases)
+            => this.WellFormed.Contains((longer, shorter, true, cases)) || this.WellFormed.Contains((longer, shorter, false, cases));
 
         // The indices CaseLimit reads: each bound's, then each input premise's.
         internal int LimitCount => this.Bounds.Count + this.WellFormed.Count;
@@ -2113,10 +2114,10 @@ public sealed partial class Binding
         // Whether a bound or an input's premise was added with a condition, so a solve folds conditional limits (SolveOriginInference).
         internal bool Conditional { get; set; }
 
-        // The answers of the solve's request `Longer outlives Shorter` in the cases `Condition` names that Conditional's question asks
+        // The answers of the solve's request `Longer outlives Shorter` in the cases `Condition` and `FixedBinders` name that Conditional's question asks
         // (the solve's Outlives): each asked once in a solve, cleared at its end (SolveOriginInference). A solve records nothing, so every
         // request of one solve reads one Origin state, as its premise session does.
-        internal Dictionary<(BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition), bool> Proofs { get; } = new();
+        internal Dictionary<(BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition, BorrowPattern FixedBinders), bool> Proofs { get; } = new();
 
         // Whether `origin` is the variable `fact`: itself, or an Origin parameter or per-call input of the same binder and slot.
         internal static bool SameVariable(BoundOrigin fact, BoundOrigin origin)
@@ -2248,7 +2249,7 @@ public sealed partial class Binding
                     ? (bound.Longer, bound.LongerVariable, bound.Condition) : null;
             }
 
-            var (longer, shorter, substitute, condition) = this.WellFormed[index - this.Bounds.Count];
+            var (longer, shorter, substitute, (condition, _)) = this.WellFormed[index - this.Bounds.Count];
             return !condition.IsNone && ReferenceEquals(shorter, variable) ? (longer, substitute, condition) : null;
         }
 

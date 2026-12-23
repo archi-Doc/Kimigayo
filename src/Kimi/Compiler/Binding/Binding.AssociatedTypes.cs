@@ -369,10 +369,29 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.2.3 (PLAN G3020): the projection that a path writes, as a Type of its own (BindNamedType), a member's or a Case's qualifier
+    // (Member) or a constructor's (ConstructorMember).
+    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, in TypeBindingContext context, out Koto? recorded)
+        => this.OweResolved(this.FormAssociatedProjection(syntax, scope, out recorded), syntax, context);
+
+    // SPEC 15.6.1 (PLAN G3020): the Type that `use` names through an associated Type, a projection (BindAssociatedProjection) or a family's
+    // application (BindTypeStructure). In a body's expression `use` owes every clause of the whole Type it resolves to: no node writes that
+    // Type's parts, and a Case without a payload has no call that would ask them. One that stands in a projection (Projected) is not held by
+    // the Type that this one resolves to. What a family asks of its own application is FormApplicationRows'.
+    private BoundType? OweResolved(BoundType? resolved, Koto use, in TypeBindingContext context)
+    {
+        if (resolved is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(use, context))
+        {
+            this.AddTypeClauseObligations(resolved, use);
+        }
+
+        return resolved;
+    }
+
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
     // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, an ambiguity, the limit's refusal), another
     // node it rests on (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
-    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
+    private BoundType? FormAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
         recorded = null;
         if (TypeSpelling(syntax.Right) is not { } name)
@@ -417,7 +436,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var type = this.SubjectType(receiver, receiverSymbol, scope);
+        var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
             recorded = type is null ? receiver : null; // The receiver's BindType failed there.
@@ -476,14 +495,15 @@ public sealed partial class Binding
         }
 
         this.SupplyUse(type, evidence, scope, syntax);
-        this.FormWrittenClauses(type, receiver); // The subject, which the projection's Type does not hold.
-        if (this.formingBody.IsBody)
-        {
-            this.OweEvidence(type, evidence, scope, syntax); // SPEC 8.6.1: a projection uses the conformance.
-        }
-        else
+        this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormProjectedClauses(subject, site)); // The subject, which the projection's Type does not hold.
+        if (!this.formingBody.IsBody)
         {
             this.writtenProjections.Add((syntax, type, evidence, this.SignatureOf(syntax))); // Its declaration's contract publishes what it uses (StateProjections).
+        }
+        else if (this.publishesConditions != false)
+        {
+            var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
+            this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
         }
 
         var projection = this.ProjectionIdentity(type, associated, search.Reference!);
@@ -499,7 +519,7 @@ public sealed partial class Binding
 
     // SPEC 8.6.1: a projection's Type, an associated Type identified by its receiver and its declaring Contract reference at that receiver (a
     // bound one, `Indexable<isize>`, or the Contract's own, `Indexable<Key>` inside its declaration): the one identity the former
-    // (BindAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.
+    // (FormAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.
     private BoundType ProjectionIdentity(BoundType type, BindingSymbol associated, BindingSymbol reference)
         => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, reference.Type!]);
 

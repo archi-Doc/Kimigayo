@@ -673,7 +673,7 @@ public sealed partial class Binding
     {
         if (result is not null && written is not null && FormedTypeRows.Frame(written) == FormationFrame.Body)
         {
-            this.AddTypeClauseObligations(result, written);
+            this.FormAtSite(result, written, static (binding, type, site) => binding.AddTypeClauseObligations(type, site));
         }
 
         return result;

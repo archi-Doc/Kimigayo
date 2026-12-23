@@ -91,7 +91,7 @@ public sealed partial class Binding
             var at = new UseScope(conformance.Use);
             foreach (var binder in comparison.Expected!.PairLayerBinders)
             {
-                if (this.PairSlotCondition(binder.WholeType!, ref at, comparison) == BorrowPattern.All)
+                if (this.PairSlotCondition(binder.WholeType!, ref at, comparison) == BorrowPattern.All || this.OwnerCase(binder.WholeType!, ref at, comparison) == BorrowPattern.All)
                 {
                     conformance.Unsupported = true;
                     return OwedContract.Proven;

@@ -798,7 +798,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
     [InlineData("ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "clean")]
     public void AConformingTypesBinderGivesARelationInItsBorrowCasesAlone(string admitted, string required, string written, string value, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(0, 0, admitted, required, written, value)));
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(0, 0, string.Empty, admitted, required, written, value)));
 
     // SPEC 15.3.7, 15.6.5 (PLAN G2957): the same through an argument's clause: the result `Gz<t/i32 during q> during (z and q)` owes `q outlives z`
     // in `t`'s borrow cases, which `w` gives in its own binder's: `t`'s proves it, the unrelated `p`'s does not (accepted before G2957).
@@ -891,6 +891,8 @@ public class ConditionalConformanceBindingTest
     [InlineData("owner", "clean", "clean")]
     [InlineData("owner or ref", "1*UnprovenOriginRelation_Kd", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("ref", "1*UnprovenOriginRelation_Kd", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("owner or raw", "1*UnprovenOriginRelation_Kd", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("owner or ref or raw", "1*UnprovenOriginRelation_Kd", "1*IncompatibleContractImplementation_Kd")]
     public void AnOwnerCasesCopyIsAPremiseInThatCaseAlone(string admitted, string body, string conformance)
     {
         Assert.Equal(body, DiagnosticCorpus.RecordProfile(
@@ -909,25 +911,103 @@ public class ConditionalConformanceBindingTest
             "    public func sh(self: ref/Self, d: ref/i32 during q) -> ref/i32 during q\n        return d\n"));
     }
 
+    // SPEC 15.6.5, 3.5.2, 8.15.2 (PLAN G2957): the same where the row is a struct's, read at an occurrence of the signature, and where the struct leaves the binder free
+    // and its method narrows it: `d` lives as long as the result only where the binder is `owner` alone.
+    [Theory]
+    [InlineData("owner", "clean")]
+    [InlineData("owner or raw", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or ref or raw", "1*UnprovenOriginRelation_Kd")]
+    public void AStructsOwnerCaseCopyIsAPremiseInThatCaseAlone(string admitted, string records)
+    {
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"struct S<s/T> {{a, z, m}}\n    s is owner or ref or raw\n    public let w: Option<Wc<s/Q<P<ref/i32 during a> during z> during m>>\n    public let n: Option<s/T>\n" +
+            $"func f<t/W>(y: Option<S<t/W>{{r}}>, d: ref/i32 during q, e: ref/i32 during x, j: ref/i32 during m) -> ref/i32 during x\n    t is {admitted}\n" +
+            "    origin q outlives m\n    origin x outlives m\n    origin r.a == q\n    origin r.z == x\n    origin r.m == m\n    return d\n"));
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"struct S<s/T>\n    public let n: Option<s/T>\n    public func mt(self: ref/Self, y: Option<Wc<s/{CopyPart}>>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n" +
+            $"        s is {admitted}\n        return d\n"));
+    }
+
+    // SPEC 15.3.7, 15.6.5, 23.1.1 (PLAN G2957): an implementation that owes a relation in every case of its requirement has it where each case gives it: `w`'s row where it is
+    // `owner`, its layer where it is `ref`. The other binders' rows give it in cases that these two hold already, so 2 * 3^n cases are asked, 54 for n = 3 though they have
+    // seven numbers (three of a binder's four patterns are cases). Without the layer nothing gives it where `w` is `ref` and no other is `owner`.
+    [Theory]
+    [InlineData(0, true, "clean")]
+    [InlineData(1, true, "clean")]
+    [InlineData(3, true, "clean")]
+    [InlineData(3, false, "1*IncompatibleContractImplementation_Kd")]
+    public void AnImplementationsDebtIsProvenInEachCaseOfItsRequirement(int others, bool layer, string records)
+    {
+        var binders = string.Concat(Enumerable.Range(0, others).Select(static i => $"t{i}/T{i}, "));
+        var clauses = string.Concat(Enumerable.Range(0, others).Select(static i => $"        t{i} is owner or ref or raw\n"));
+        var inputs = string.Concat(Enumerable.Range(0, others).Select(static i => $"p{i}: Option<Wc<t{i}/{CopyPart}>>, "));
+        string Signature(string result) => $"func sh<{binders}w/W>(self: ref/Self, {inputs}y: Option<Wc<w/{CopyPart}>>, {(layer ? "b: Option<w/(ref/i32 during q) during x>, " : string.Empty)}o: Option<w/W>, " +
+            $"d: ref/i32 during q, e: ref/i32 during x, j: ref/i32 during m) -> ref/i32 during {result}\n{clauses}        w is owner or ref\n";
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"contract Sh\n    {Signature("x")}struct Cx\n    Self is Sh\n    public let n: i32\n    public {Signature("q")}        return d\n"));
+    }
+
     // And it is owed there alone: a generic and a closed call, a call through the requirement and a constructor's call owe nothing where the argument is a borrow
     // (UnprovenOriginRelation_Kd before).
     [Theory]
-    [InlineData("ref", "ref/i32 during static", "clean", "clean")]
-    [InlineData("owner", "i32", "2*UnprovenOriginRelation_Kd", "1*UnprovenOriginRelation_Kd")]
-    public void AnOwnerCasesCopyIsOwedInThatCaseAlone(string admitted, string argument, string calls, string construction)
+    [InlineData("owner or ref", "ref", "ref/i32 during static", "clean", "clean")]
+    [InlineData("owner or ref", "owner", "i32", "2*UnprovenOriginRelation_Kd", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or raw", "raw", "raw/i32", "clean", "clean")]
+    [InlineData("owner or raw", "owner", "i32", "2*UnprovenOriginRelation_Kd", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or ref or raw", "ref or raw", "raw/i32", "clean", "clean")]
+    public void AnOwnerCasesCopyIsOwedInThatCaseAlone(string stated, string admitted, string argument, string calls, string construction)
     {
         const string Inputs = "d: ref/i32 during q, e: ref/i32 during x, j: ref/i32 during m";
-        const string Stated = $"func g<s/N>(y: Option<Wc<s/{CopyPart}>>, w: Option<s/N>, {Inputs}) -> ref/i32 during x\n    s is owner or ref\n    return e\n";
+        var callee = $"func g<s/N>(y: Option<Wc<s/{CopyPart}>>, w: Option<s/N>, {Inputs}) -> ref/i32 during x\n    s is {stated}\n    return e\n";
         Assert.Equal(calls, DiagnosticCorpus.RecordProfile(
-            CopyTypes + Stated + $"func f<t/W>(w: Option<t/W>, {Inputs}) -> ref/i32 during x\n    t is {admitted}\n    return g<t/W>(.None, w@move, d, e, j)\n"));
-        Assert.Equal(calls, DiagnosticCorpus.RecordProfile(CopyTypes + Stated + $"func f({Inputs}) -> ref/i32 during x\n    return g<{argument}>(.None, .None, d, e, j)\n"));
+            CopyTypes + callee + $"func f<t/W>(w: Option<t/W>, {Inputs}) -> ref/i32 during x\n    t is {admitted}\n    return g<t/W>(.None, w@move, d, e, j)\n"));
+        Assert.Equal(calls, DiagnosticCorpus.RecordProfile(CopyTypes + callee + $"func f({Inputs}) -> ref/i32 during x\n    return g<{argument}>(.None, .None, d, e, j)\n"));
         Assert.Equal(calls, DiagnosticCorpus.RecordProfile(
-            CopyTypes + $"contract Sh<t/W>\n    func sh(self: ref/Self, y: Option<Wc<t/{CopyPart}>>, {Inputs}) -> ref/i32 during x\n        t is owner or ref\n" +
+            CopyTypes + $"contract Sh<t/W>\n    func sh(self: ref/Self, y: Option<Wc<t/{CopyPart}>>, {Inputs}) -> ref/i32 during x\n        t is {stated}\n" +
             $"func f<X, t/W>(h: ref/X, w: Option<t/W>, {Inputs}) -> ref/i32 during x\n    X is Sh<t/W>\n    t is {admitted}\n    return h.sh(.None, d, e, j)\n"));
         Assert.Equal(construction, DiagnosticCorpus.RecordProfile(
-            CopyTypes + $"struct S<s/T> {{q, x, m}}\n    s is owner or ref\n    public let w: Option<Wc<s/{CopyPart}>>\n    public let n: Option<s/T>\n" +
+            CopyTypes + $"struct S<s/T> {{q, x, m}}\n    s is {stated}\n    public let w: Option<Wc<s/{CopyPart}>>\n    public let n: Option<s/T>\n" +
             $"    public init(w: Option<Wc<s/{CopyPart}>>, r: uniq/(ref/i32 during q), k: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<s/T>)\n        self.w = w@move\n        self.n = n@move\n" +
             $"func f(d: uniq/(ref/i32 during q), e: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<{argument}>) -> i32\n    let s = S<{argument}>.init(.None, d, e, j, n@move)\n    return 0\n"));
+    }
+
+    // A caller whose binder mixes too owes it in that case alone, also where the relation constrains the call's own Origins (UnprovenOriginRelation_Kd before): what
+    // its own signature gives of `t` proves it there, and its `ref` case needs nothing. The relation turned around, or another binder's, proves nothing.
+    [Theory]
+    [InlineData("t/Q<P<ref/i32 during q> during x> during m", "clean")]
+    [InlineData("t/Q<P<ref/i32 during x> during q> during m", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("v/Q<P<ref/i32 during q> during x> during m", "1*UnprovenOriginRelation_Kd")]
+    public void AnOwnerCasesCopyIsProvenByTheCallersOwnInThatCase(string given, string records)
+    {
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"func g<s/N>(y: Option<Wc<s/{CopyPart}>>, w: Option<s/N>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n    s is owner or ref\n    return e\n" +
+            $"func f<t/W, v/U>(p: Wc<{given}>, w: Option<t/W>, u: Option<v/U>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n    t is owner or ref\n    v is owner or ref\n" +
+            "    return g<t/W>(.None, w@move, d, e)\n"));
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"struct S<s/T> {{q, x, m}}\n    s is owner or ref\n    public let w: Option<Wc<s/{CopyPart}>>\n    public let n: Option<s/T>\n" +
+            $"    public init(w: Option<Wc<s/{CopyPart}>>, r: uniq/(ref/i32 during q), k: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<s/T>)\n        self.w = w@move\n        self.n = n@move\n" +
+            $"func f<t/W, v/U>(p: Wc<{given}>, d: uniq/(ref/i32 during q), e: uniq/(ref/i32 during x), j: ref/i32 during m, n: Option<t/W>, u: Option<v/U>) -> i32\n    t is owner or ref\n    v is owner or ref\n" +
+            "    let s = S<t/W>.init(.None, d, e, j, n@move)\n    return 0\n"));
+    }
+
+    // SPEC 15.6.1: the result Type is one of the signature, so its owner case's relation is the body's premise (UnprovenOriginRelation_Kd before), and every
+    // caller owes it: one at `i32` or in the owner case of its own binder has to give it, one at a borrow nothing.
+    [Theory]
+    [InlineData("", "ref/i32 during static", "", "clean")]
+    [InlineData("", "i32", "    origin q outlives x\n", "clean")]
+    [InlineData("", "i32", "", "2*UnprovenOriginRelation_Kd")]
+    [InlineData("<t/W>", "t/W", "    t is owner or ref\n", "2*UnprovenOriginRelation_Kd")]
+    public void AResultsOwnerCaseCopyIsOwedByItsCallers(string parameters, string argument, string clause, string records)
+    {
+        const string Slots = "        origin r.a == q\n        origin r.z == x\n        origin r.h == m\n";
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + "struct S<u/V> {a, z, h}\n    u is owner or ref\n    public let y: Option<Wc<u/Q<P<ref/i32 during a> during z> during h>>\n    public let w: Option<u/V>\n" +
+            "    public let ra: ref/i32 during a\n    public let rz: ref/i32 during z\n    public let rh: ref/i32 during h\n" +
+            "    public init(ra: ref/i32 during a, rz: ref/i32 during z, rh: ref/i32 during h)\n        self.y = .None\n        self.w = .None\n        self.ra = ra\n        self.rz = rz\n        self.rh = rh\n" +
+            "func f<t/W>(d: ref/i32 during q, e: ref/i32 during x, s: ref/i32 during m) -> S<t/W>{r}\n    t is owner or ref\n    origin q outlives m\n    origin x outlives m\n" +
+            "    origin r.a == q\n    origin r.z == x\n    origin r.h == m\n    return S<t/W>.init(d, e, s)\n" +
+            $"func go{parameters}(d: ref/i32 during q, e: ref/i32 during x, s: ref/i32 during m) -> i32\n{clause}    origin q outlives m\n    origin x outlives m\n" +
+            $"    let k: S<{argument}>{{r}} = f<{argument}>(d, e, s)\n{Slots}    return 1\n"));
     }
 
     // An implementation whose binder mixes states it in its owner case, which a requirement of `ref` never asks (IncompatibleContractImplementation_Kd before).
@@ -942,15 +1022,53 @@ public class ConditionalConformanceBindingTest
             $"    public func sh(self: ref/Self, y: Wc<u/{CopyPart}>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n        return e\n"));
 
     // SPEC 23.1.1, 8.15.2 (PLAN G2957, G2676): the comparison numbers the binders of the conforming Type, then the requirement's own; the Contract's
-    // are its reference's arguments and take no number, however many. So a slot without one is met only beside the limits of the Type and of its
-    // member, and there the conformance records its limit, never that the implementation does not fit; a slot that needs none is judged as ever.
+    // are its reference's arguments and take no number, however many. A binder has one number for its borrow cases and one for those where it is
+    // neither a borrow nor `owner`, as far as its own declaration admits both beside another. After 63 others of one number `u` has the 64th, judged as
+    // ever; after 64, or 32 of two (the numbers from below and from above have met), it has none, which is the conformance's limit, and the member's, never that
+    // the implementation does not fit, but only where a slot of the signature needs that number. The bodies there pass the limit of the cases as well.
     [Theory]
-    [InlineData(64, 0, "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
-    [InlineData(64, 0, "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
-    [InlineData(0, 64, "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd 1*UnprovenOriginRelation_Kd 2*Unsupported_Kd")]
-    [InlineData(0, 64, "ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "2*OwnershipCaseLimit_Kd")]
-    public void ABinderWithoutANumberIsTheConformancesLimit(int others, int own, string admitted, string required, string written, string value, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(others, own, admitted, required, written, value)));
+    [InlineData(64, 0, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData(64, 0, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
+    [InlineData(0, 63, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd 2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 63, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 64, "owner or ref", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(0, 64, "owner or ref", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(0, 64, "owner or ref", "ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 31, "owner or ref or raw", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd 2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 31, "owner or ref or raw", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd")]
+    [InlineData(0, 32, "owner or ref or raw", "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(0, 32, "owner or ref or raw", "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "2*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    public void ABinderWithoutANumberIsTheConformancesLimit(int others, int own, string mixing, string admitted, string required, string written, string value, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(others, own, mixing, admitted, required, written, value)));
+
+    // The same where `u` lacks the second number alone, which only "is it `owner`" needs: what its Copy needs there is owed and given by one signature on both sides.
+    [Theory]
+    [InlineData(31, "x", "e", "1*OwnershipCaseLimit_Kd")]
+    [InlineData(31, "q", "d", "1*IncompatibleContractImplementation_Kd 1*OwnershipCaseLimit_Kd")]
+    [InlineData(32, "x", "e", "1*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    [InlineData(32, "q", "d", "1*OwnershipCaseLimit_Kd 2*Unsupported_Kd")]
+    public void ABinderWithoutItsSecondNumberIsTheConformancesLimit(int own, string written, string value, string records)
+    {
+        string Signature(char binder, string result) => $"func sh(self: ref/Self, y: Option<Wc<{binder}/{CopyPart}>>, d: ref/i32 during q, e: ref/i32 during x, j: ref/i32 during m) -> ref/i32 during {result}\n";
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"contract Sh<t/W>\n    {Signature('t', "x")}        t is owner or raw\n" +
+            $"struct Cx<{PairBinders(own)}u/V>\n{PairClauses(own, "owner or ref or raw")}    u is owner or raw\n    Self is Sh<u/V>\n    public let n: Option<u/V>\n    public {Signature('u', written)}        return {value}\n"));
+    }
+
+    // A signature judges its own layers from its own inputs. Where `t` has no number, a layer of its borrow case is owed in every case and given in none: a limit, located at the
+    // relation in a signature without parts and at the binder in a definition with them, never UnprovenOriginRelation_Kd; a signature that needs no such number has none.
+    [Theory]
+    [InlineData(63, "owner or ref", "t/(ref/i32 during q) during x", false, "clean")]
+    [InlineData(64, "owner or ref", "t/(ref/i32 during q) during x", false, "1*Unsupported_Kd")]
+    [InlineData(64, "owner or ref", "t/W", false, "clean")]
+    [InlineData(31, "owner or ref or raw", "t/(ref/i32 during q) during x", false, "clean")]
+    [InlineData(32, "owner or ref or raw", "t/(ref/i32 during q) during x", false, "1*Unsupported_Kd")]
+    [InlineData(32, "owner or ref or raw", "t/W", false, "clean")]
+    [InlineData(32, "owner or ref or raw", "t/(ref/i32 during q) during x", true, "1*OwnershipCaseLimit_Kd 1*Unsupported_Kd")]
+    public void ASignaturesLayerOfABinderWithoutANumberIsALimit(int others, string mixing, string layer, bool body, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            $"{(body ? "struct" : "contract")} Sh\n    func sh<{string.Concat(Enumerable.Range(0, others).Select(static i => $"x{i}/X{i}, "))}t/W>(self: ref/Self, b: Option<{layer}>)\n" +
+            string.Concat(Enumerable.Range(0, others).Select(i => $"        x{i} is {mixing}\n")) + "        t is owner or ref\n" + (body ? "        return\n" : string.Empty)));
 
     [Fact]
     public void StandardGetterCanUseTheConformanceCondition()
@@ -1448,18 +1566,18 @@ public class ConditionalConformanceBindingTest
             "    Self is Named when T is Copy\n        public func name(self: ref/Self) -> i32 => 5\n" +
             $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\n";
 
-    // A contract over `others` unrelated pairs and `t/W`, conformed to by `Cx<.., u/V>` with `own` unrelated pairs, whose `y` stores `u`'s slot
-    // below `z` (PLAN G2957).
-    private static string NumberedBinders(int others, int own, string admitted, string required, string written, string value)
-    {
-        return "struct Fz<T> {z}\n    public let v: Option<ref/T during z>\n    public init(v: Option<ref/T during z>) => self.v = v\n" +
-            $"contract Sh<{Pairs(others)}t/W>\n" +
-            $"    func sh(self: ref/Self, y: Fz<t/i32 during q> during z, d: ref/i32 during q) -> {required}\n        t is {admitted}\n" +
-            $"struct Cx<{Pairs(own)}u/V>\n    u is {admitted}\n    Self is Sh<{string.Concat(Enumerable.Repeat("i32, ", others))}u/V>\n" +
-            $"    public func sh(self: ref/Self, y: Fz<u/i32 during q> during z, d: ref/i32 during q) -> {written}\n        return {value}\n";
+    private static string PairBinders(int count) => string.Concat(Enumerable.Range(0, count).Select(static i => $"x{i}/X{i}, "));
 
-        static string Pairs(int count) => string.Concat(Enumerable.Range(0, count).Select(static i => $"x{i}/X{i}, "));
-    }
+    private static string PairClauses(int count, string admitted) => string.Concat(Enumerable.Range(0, count).Select(i => $"    x{i} is {admitted}\n"));
+
+    // A contract over `others` unrelated pairs and `t/W`, conformed to by `Cx<.., u/V>` with `own` unrelated pairs, each of the Semantics `mixing`,
+    // whose `y` stores `u`'s slot below `z` (PLAN G2957).
+    private static string NumberedBinders(int others, int own, string mixing, string admitted, string required, string written, string value)
+        => "struct Fz<T> {z}\n    public let v: Option<ref/T during z>\n    public init(v: Option<ref/T during z>) => self.v = v\n" +
+            $"contract Sh<{PairBinders(others)}t/W>\n{PairClauses(others, mixing)}" +
+            $"    func sh(self: ref/Self, y: Fz<t/i32 during q> during z, d: ref/i32 during q) -> {required}\n        t is {admitted}\n" +
+            $"struct Cx<{PairBinders(own)}u/V>\n{PairClauses(own, mixing)}    u is {admitted}\n    Self is Sh<{string.Concat(Enumerable.Repeat("i32, ", others))}u/V>\n" +
+            $"    public func sh(self: ref/Self, y: Fz<u/i32 during q> during z, d: ref/i32 during q) -> {written}\n        return {value}\n";
 
     // The records of a conformance whose method declares the pair binders, asserted to be those of the same one whose contract and Type declare
     // them (PLAN G2957): where a binder is declared changes no verdict.

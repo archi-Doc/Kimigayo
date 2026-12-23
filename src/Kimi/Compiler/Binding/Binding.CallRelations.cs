@@ -228,12 +228,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
                 {
-                    if (this.HoldsInItsCases(row, call, default))
-                    {
-                        continue;
-                    }
-
-                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)));
+                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders });
                 }
             }
         }
@@ -242,7 +237,7 @@ public sealed partial class Binding
         // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises).
         if (selected.IsConstructor && substitution.Declaring is { } declaringType)
         {
-            this.FormOwnClauses(declaringType, call);
+            this.FormOwnClauses(declaringType, call, stated: false); // its body assumes them
         }
     }
 

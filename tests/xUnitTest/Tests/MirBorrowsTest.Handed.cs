@@ -25,11 +25,11 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // H<V> stores a Closure that calls V's pick (SPEC 15.3.5, a Closure stored in a Field), and g holds H<U> under U's own premise.
+    // H<V> has a member that calls V's pick, and g holds H<U> under U's own premise.
     private const string StoredPick = """
         struct H<V> {z}
             V is AccOf<uniq/i32 during z>
-            public let call = func [] (a: ref/V, x: (uniq/i32 during z, i32)) -> ref/i32 => a.pick(x.0@move)
+            public func call(self: ref/Self, a: ref/V during p, x: (uniq/i32 during z, i32)) -> ref/i32 during p => a.pick(x.0@move)
             public init() => ()
 
         """;
@@ -82,7 +82,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4, 8.2.3, 15.3.5 (PLAN G2278 (c), G2301): the callable a held callee's contract hands its body is read at the instance that
     // holds it, in the calling definition's view (TyCtxt.InstanceScope): pick at V := U, whose U.(Acc).Arg g's premise makes uniq/i32
     // during w, so the result may hold x's target, and r may hold y's. `y@follow = 5` while r is used after is invalid; after r's last use
-    // it is valid. The held rows (h-fldgen-i, which is m-heldgen4-i; h-fldord-i, h-nest-i, h-tup-i, h-tuph2-i, h-tfld-i and r5-g-i, whose
+    // it is valid. The held rows (h-fldgen-i, which is m-heldgen4-i; h-fldord-i, h-nest-i, h-tuph2-i and r5-g-i, a member function in the place of a Field's Closure, whose
     // result names no Origin of x) were accepted on T2a 2f6467057, their natives reading freed memory; the own-frame rows (c-held-i, a
     // nested Item; h-loc-i, a local Closure; h-k-i, a requirement with no associated Type; c-clo-i, a Closure under its enclosing premises)
     // were accepted on T1 3b97be6ce. A requirement at a known Self (design-t 13.3: SPEC 8.6.1, 8.2.3) reads the Contract's signature through
@@ -91,15 +91,13 @@ public sealed partial class MirBorrowsTest
     // 15.1: SPEC 8.6.1, 15.6.1): cnd2-i, put at S storing x in *o under the a outlives b that S's conformance publishes for its inferred W.
     [Theory]
     [InlineData(HeldPick + StoredPick + HeldG + "    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-fldgen-i
-    [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let call = func [] (x: (uniq/i32 during z, i32), a: ref/V) -> ref/i32 => a.pick(x.0@move)\n    public init() => ()\n" + HeldG + "    let r = k.call((y@follow@uniq, 0), h)\n", "    ")] // h-fldord-i
+    [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public func call(self: ref/Self, x: (uniq/i32 during z, i32), a: ref/V during p) -> ref/i32 during p => a.pick(x.0@move)\n    public init() => ()\n" + HeldG + "    let r = k.call((y@follow@uniq, 0), h)\n", "    ")] // h-fldord-i
     [InlineData(HeldPick + StoredPick + "struct O<U> {w}\n    U is AccOf<uniq/i32 during w>\n    public let k: H<U> during w\n    public init() => self.k = H.init()\n    public func go(self: ref/Self, h: ref/U, y: uniq/i32 during w) -> i32\n        let r = self.k.call(h, (y@follow@uniq, 0))\n", "        ")] // h-nest-i
-    [InlineData(HeldPick + StoredPick + HeldG + "    let t = (k.call, 0)\n    let r = t.0(h, (y@follow@uniq, 0))\n", "    ")] // h-tup-i
     [InlineData(HeldPick + StoredPick + HeldG + "    let t = (k@move, 0)\n    let r = t.0.call(h, (y@follow@uniq, 0))\n", "    ")] // h-tuph2-i
-    [InlineData(HeldPick + StoredPick + "struct Bx<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + HeldG + "    let b = Bx.init(f: k.call)\n    let r = b.f(h, (y@follow@uniq, 0))\n", "    ")] // h-tfld-i
-    [InlineData(HeldPick + "struct One<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\nstruct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let call = func [] (a: ref/V, x: One<uniq/i32 during z>) -> ref/i32 => a.pick(x.t@move)\n    public init() => ()\n" + HeldG + "    let r = k.call(h, One.init(t: y@follow@uniq))\n", "    ")] // r5-g-i
+    [InlineData(HeldPick + "struct One<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\nstruct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public func call(self: ref/Self, a: ref/V during p, x: One<uniq/i32 during z>) -> ref/i32 during p => a.pick(x.t@move)\n    public init() => ()\n" + HeldG + "    let r = k.call(h, One.init(t: y@follow@uniq))\n", "    ")] // r5-g-i
     [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let k: i32\n    public init() => self.k = 1\n    public func run(self: ref/Self, h: ref/V, y: uniq/i32 during z) -> i32\n        func n(a: ref/V during p, x: uniq/i32 during z) -> ref/i32 during p => a.pick(x@move)\n        let f = n\n        let r = f(h, y@follow@uniq)\n", "        ")] // c-held-i
     [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let k: i32\n    public init() => self.k = 1\n    public func run(self: ref/Self, h: ref/V during d, y: uniq/i32 during z) -> i32\n        let f = func [h] (x: (uniq/i32 during z, i32)) -> ref/i32 during d => h.pick(x.0@move)\n        let r = f((y@follow@uniq, 0))\n", "        ")] // h-loc-i
-    [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nstruct S {c}\n    Self is K<uniq/i32 during c>\n    public let v: ref/i32 during c\n    public init(v: ref/i32 during c) => self.v = v\n    public func pick(self: ref/Self during q, e: uniq/i32 during c) -> ref/i32 during q => e@follow@ref\nstruct H<V> {z}\n    V is K<uniq/i32 during z>\n    public let call = func [] (a: ref/V, x: (uniq/i32 during z, i32)) -> ref/i32 => a.pick(x.0@move)\n    public init() => ()\nfunc g<U>(h: ref/U, y: uniq/i32 during w) -> i32\n    U is K<uniq/i32 during w>\n    let k: H<U> during w = H.init()\n    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-k-i
+    [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nstruct S {c}\n    Self is K<uniq/i32 during c>\n    public let v: ref/i32 during c\n    public init(v: ref/i32 during c) => self.v = v\n    public func pick(self: ref/Self during q, e: uniq/i32 during c) -> ref/i32 during q => e@follow@ref\nstruct H<V> {z}\n    V is K<uniq/i32 during z>\n    public func call(self: ref/Self, a: ref/V during p, x: (uniq/i32 during z, i32)) -> ref/i32 during p => a.pick(x.0@move)\n    public init() => ()\nfunc g<U>(h: ref/U, y: uniq/i32 during w) -> i32\n    U is K<uniq/i32 during w>\n    let k: H<U> during w = H.init()\n    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-k-i
     [InlineData(HeldPick + "func k<V>(h: ref/V during d, y: uniq/i32 during w) -> i32\n    V is AccOf<uniq/i32 during w>\n    let f = func [h] (e: uniq/i32 during w) -> ref/i32 during d => h.pick(e@move)\n    let r = f(y@follow@uniq)\n", "    ")] // c-clo-i
     [InlineData("contract Src<A>\n    func get(self: ref/Self) -> A\nstruct Bag<T>\n    T is Copy\n    Self is Src<T>\n    public var v: T\n    public init(v: T) => self.v = v\n    public func get(self: ref/Self) -> T => self.v\nfunc run<V>(h: ref/V, d: ref/i32 during j) -> ref/i32 during j\n    V is Src<ref/i32 during j>\n    return h.get()\nfunc g(y: uniq/i32 during v, o: ref/i32 during w) -> i32\n    origin v outlives w\n    let e: ref/i32 during w = y@follow@ref\n    let b: Bag<ref/i32 during w> = Bag.init(e)\n    let r: ref/i32 during w = run(b@ref, o)\n", "    ")] // con-req-i
     [InlineData("contract Tg<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n    func put(self: ref/Self, o: uniq/B, x: A)\nstruct S {a, b}\n    Self is Tg<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a) => ()\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{t}, m: ref/i32 during q, y: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, y@follow@ref)\n", "    ")] // cnd2-i
@@ -109,13 +107,12 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records($"{head}{indent}let t9 = r@follow\n{indent}y@follow = 5\n{indent}return t9\npublic func main() => ()\n"));
     }
 
-    // SPEC 15.6.4 (PLAN G2311): a held Closure is no Function entry of the callables a contract hands (TyCtxt.HandedFunctions reads those its
-    // environment holds in its place): a Field's Closure takes x of an abstract T, which its body cannot call. r keeps e by the Closure's own
-    // signature, as V may be i32 (the owner's O-981 (1); before it r kept nothing of e, hinstb).
+    // SPEC 15.6.4 (PLAN G2311): a member function takes x of an abstract T, which its body cannot call, though the instance shows a Function
+    // Type there. r keeps e by the member's own signature, as V may be i32 (the owner's O-981 (1); before it r kept nothing of e, hinstb).
     [Fact]
-    public void AClosureHandsNoCallableThatOnlyItsInstanceShows()
+    public void AMemberIsHandedNoCallableThatOnlyItsInstanceShows()
         => Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records("struct H<T, U> {z}\n    T is Owned\n    U is Owned\n" +
-            "    public let call = func [] (x: T, e: ref/i32 during z, o: ref/U during z) -> ref/U during z => o\n    public init() => ()\n" +
+            "    public func call(self: ref/Self, x: T, e: ref/i32 during z, o: ref/U during z) -> ref/U during z => o\n    public init() => ()\n" +
             "func g<V>(f: (ref/i32) -> ref/V, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n" +
             "    let h: H<(ref/i32) -> ref/V, V> during w = H.init()\n    let r = h.call(f@move, y@follow@ref, o)\n    y@follow = 5\n    return p(r)\npublic func main() => ()\n"));
 
@@ -312,8 +309,14 @@ public sealed partial class MirBorrowsTest
     // converse, `b outlives a`, so beside it no path that is left gives put what each proves (PLAN G2923). Several conformances
     // of D that differ by Origins alone (Nq, Ng) are as several paths, in any order, each owing the identity of its reference with the asked
     // one (8.2.3); G2 at the asked one frees the call. A supply that grows at each level (Gr<Bo<..>> by Dq) is read as far as the free path
-    // beside it (8.3.3).
+    // beside it (8.3.3). Beside `X is Mix<A, B>, D is Copy` the path by `D is Owned` counts also where the record's key, which knows no premise of
+    // g, leaves it open: one put serves both paths and is checked under each. KA and KB give one conformance to Kz<i32> (Two), so its paths are
+    // read together too.
     [Theory]
+    [InlineData("X is Mix<A, B>, D is Copy|D is Owned", "ref/i32 during w", false)] // refused before
+    [InlineData("X is Mix<A, B>, D is Copy|D is Owned, X is Mix<A, B>", "ref/i32 during w", true)]
+    [InlineData("D is Kz<i32>", "Two<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", false)] // refused before
+    [InlineData("D is Kz<i32>", "Tw2<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", true)]
     [InlineData("D is Copy, X is Mix<A, B>", "i32", true)]
     [InlineData("X is Mix<A, B>, D is Owned", "i32", true)]
     [InlineData("D is PrimitiveInteger, X is Mix<A, B>", "i32", true)]
@@ -357,6 +360,8 @@ public sealed partial class MirBorrowsTest
                 "struct In4<T, A, B, C>\n    Self is G1<A> when T is Mix<A, B>\n    Self is G2<C> when T is Mark\n    public let t: T\nstruct In5<T, A, B, C>\n    Self is G2<C> when T is Mark\n    Self is G1<A> when T is Mix<A, B>\n    public let t: T\n" +
                 "struct In1<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    public let t: T\nstruct In2<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    Self is N2 when T is Mark\n    public let t: T\n" +
                 "struct In6<T, A, B>\n    T is Mix<A, B>\n    Self is Tg<A, B>\n    public let t: T\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                "contract Kz<Z>\ncontract KA<Z>: Kz<Z>\ncontract KB<Z>: Kz<Z>\n" + string.Concat(new[] { ("Two", string.Empty), ("Tw2", ", Y is Mix<A, B>") }.Select(static x =>
+                    $"struct {x.Item1}<L, Y, A, B, U, R>\n    Self is KA<U> when L is Owned{x.Item2}\n    Self is KB<R> when Y is Mix<A, B>\n    public let d: Option<L>\n    public let y: Option<Y>\n")) +
                 "struct Wr<X, A, B, D>\n" + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) +
                 "    public let v: X\n    public let d: D\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
                 "struct S {a, b}\n    Self is Mark\n    Self is Mk<ref/i32 during a>\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    Self is Mx2<ref/i32 during a, ref/i32 during b>\n" +
@@ -364,7 +369,7 @@ public sealed partial class MirBorrowsTest
                 "    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func mk2(self: ref/Self) -> Option<ref/(ref/i32 during b) during a> => .None\n" +
                 "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
                 $"func g(s: ref/Wr<S{{t}}, ref/i32 during p, ref/i32 during q, {d}>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
-                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{u}", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.EndsWith(" w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{u}", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.Contains("during w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
                 "    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n";
             Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n")));
             Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
@@ -400,29 +405,37 @@ public sealed partial class MirBorrowsTest
     // SPEC 8.6.1, 8.6.3, 15.6.4 (PLAN G2676; `slotuse/f5/joint/{rv2/p/{rr-req,req-*},w4/p/b1-*}-i`, 91 for 7 before): the record holds what the evidence for
     // the requirement's own clause owes too, which each call of it proves and the comparison of its implementation assumes, by the clause or by
     // the Types that rest on it. Pair{t} is Keeper owes `a outlives b`, by which Hx's member gives e at R, so what `use` writes keeps c's
-    // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it.
+    // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it. So it does where a Type of the
+    // signature rests on the clause: Shelf<B> needs `B is Keeper`.
     [Theory]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look(e@move)")]
     [InlineData("func put(self: ref/Self, s: uniq/R, e: E)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @B) => s@follow = e", "x.put(s, e@move)")]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "inner(x, s, e@move, m@move)")]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "let f = X.look\n    s@follow = f(x, e@move)")]
-    [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A\n        origin u.a == a\n        origin u.b == b\n        return e", "s@follow = x.look(e@move, .None)")]
     [InlineData("func look<Q>(self: ref/Self, e: E) -> R\n        B is Keeper\n        Q is Mark", "look<Q>(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look<Mk>(e@move)")]
     [InlineData("func look<Q>(self: ref/Self, e: E) -> R\n        B is Keeper\n        Q is Of<B>", "look<Q>(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look<Zed<B>>(e@move)")]
     [InlineData("func look<Q>(self: ref/Self, e: E) -> R\n        B is Keeper\n        B is Of<Q>", "look<Q>(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look<i32>(e@move)")]
+    [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look(e@move, .None)")]
+    [InlineData("func put(self: ref/Self, s: uniq/R, e: E, q: Option<Shelf<B>>)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @A, q: Option<Shelf<Pair{u}>>)@O        s@follow = e", "x.put(s, e@move, .None)")]
+    [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "inner(x, s, e@move, m@move)")]
+    [InlineData("func look(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper", "look(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "let f = X.look\n    s@follow = f(x, e@move, .None)")]
+    [InlineData("func look(self: ref/Self, e: E) -> (R, Option<Shelf<B>>)\n        B is Keeper", "look(self: ref/Self, e: @A) -> (@A, Option<Shelf<Pair{u}>>)@O        return (e, .None)", "let t = x.look(e@move)\n    match t@move\n        (let n, let z) => s@follow = n@move")]
+    [InlineData("func look<Q>(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper\n        Q is Mark", "look<Q>(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look<Mk>(e@move, .None)")]
+    [InlineData("func look<Q>(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper\n        Q is Of<B>", "look<Q>(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look<Zed<B>>(e@move, .None)")]
+    [InlineData("func look<Q>(self: ref/Self, e: E, q: Option<Shelf<B>>) -> R\n        B is Keeper\n        B is Of<Q>", "look<Q>(self: ref/Self, e: @A, q: Option<Shelf<Pair{u}>>) -> @A@O        return e", "s@follow = x.look<i32>(e@move, .None)")]
     public void AHandedRequirementOwesWhatItsOwnClausesEvidenceDoes(string requirement, string member, string call)
     {
         foreach (var heir in new[] { false, true })
         {
             var use = "<X, E, B, R>(x: ref/X, s: uniq/R, e: E, m: Option<B>)\n    B is Keeper\n    B is Of<i32>\n    X is Ho<E, B, R>\n    ";
-            var relay = call.StartsWith("inner", StringComparison.Ordinal) ? $"func inner{use}s@follow = x.look(e@move)\n" : string.Empty;
+            var relay = call.StartsWith("inner", StringComparison.Ordinal) ? $"func inner{use}s@follow = x.look(e@move{(requirement.Contains("q: ", StringComparison.Ordinal) ? ", .None" : string.Empty)})\n" : string.Empty;
             var source = ("contract Mark\ncontract Of<Z>\ncontract Keeper\n    associate Kept\nstruct Mk\n    Self is Mark\nstruct Zed<T>\n    Self is Of<T>\nstruct Pair {a, b}\n    Self is Of<i32>\n    Self is Keeper\n    associate Kept is ref/(@A) during b\n    public init() => ()\n" +
                 $"struct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\ncontract Ho<E, B, R>\n    {requirement}\n" +
                 $"{(heir ? "open struct H0" : "struct Hx")} {{a, b}}\n    Self is Ho<@A, Pair{{t}}, @B>\n    origin t.a == a\n    origin t.b == b\n    public init() => ()\n    public func {member}\n" +
                 (heir ? "struct Hx {a, b} : H0{v}\n    origin v.a == a\n    origin v.b == b\n    public init(): base() => ()\n" : string.Empty) +
                 $"{relay}func use{use}{call}\n" +
                 "func k(c: uniq/Array<i32> during q, o: ref/i32 during w, p: Option<Pair{m}>, h: ref/Hx{s}) -> i32\n    origin q outlives w\n    origin m.a == q\n    origin m.b == w\n    origin s.a == q\n    origin s.b == w\n" +
-                "    var r: ref/i32 during w = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref/i32 during a").Replace("@B", "ref/i32 during b");
+                "    var r: ref/i32 during w = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref/i32 during a").Replace("@B", "ref/i32 during b").Replace("@O", "\n        origin u.a == a\n        origin u.b == b\n");
             Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n")));
             Assert.Equal((heir, string.Empty), (heir, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n")));
         }
@@ -569,7 +582,17 @@ public sealed partial class MirBorrowsTest
             var (work, closes) = (c.Binding.EvidencePathWork - use, c.Binding.EvidenceCloseWork - compared);
             output.WriteLine($"{by}, n {n}: {use} paths read by the uses, {work} by the keys, {closes} closures");
             Assert.InRange(work, 1, 24 * n);
-            Assert.InRange(use, 1, 20 * (n + 1) * (n + 1)); // The publication walks the cycle once for each of its conformances, twice (PLAN G2676).
+            if (by == "Mw")
+            {
+                // Each of the 2 (n + 1) columns, five paths a reading, is read once to find the circle, and with each of them held in turn all are read once (PLAN G2676, G3021); two more
+                // are read outside it.
+                Assert.Equal((20 * (n + 1) * (n + 1)) + (10 * (n + 1)) + 2, use);
+            }
+            else
+            {
+                Assert.InRange(use, 1, 20 * (n + 1) * (n + 1));
+            }
+
             Assert.InRange(closes, 0, 48 * n);
             if (n == 6)
             {

@@ -1085,7 +1085,7 @@ public sealed partial class Binding
         {
             foreach (var shorter in lenders)
             {
-                AddPremiseEdge(environment, longer, shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, longer, shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
     }
@@ -1164,7 +1164,8 @@ public sealed partial class Binding
     // which has no abstract part and no premise of a use, judged in `scope`, the declaration's: the published conditions of the conformances
     // it rests on. A least fixpoint over those atoms and conformances (EvidenceNode), each read once: which are out and which are free, then
     // the relations of all their ways; within these, the greatest one of what every path of a conformance proves (Share; PLAN G2923). So one
-    // that rests on itself (8.3.3) is neither out nor free and takes no relation away, and no order of paths or conformances decides. They
+    // that rests on itself (8.3.3) is neither out nor free, and no order of paths or conformances decides. One met again within its own supply owes
+    // nothing there (AtomWays), with which Share takes the relations of the circle away (g2677/rescope p/c2-i; open: PLAN G3021). They
     // are read by need, a level at a time: nothing is formed past one that is out or free, but what is kept. A supply that grows without an
     // end is read as the use's walk (EvidenceRows) reads one (EvidenceSupply); what is kept is read past it, as before. That walk is no
     // reading of a key: it selects by complete Types, takes an Unknown atom for no path and discharges by the premises and body of its use.
@@ -1277,7 +1278,9 @@ public sealed partial class Binding
             ConformanceArguments(agreed, asked!, x.Reference);
             return (x.Identity, x.Reference, Apart: agreed.FindAll(static y => !ReferenceEquals(y.Reference, y.Conformance)));
         });
-        foreach (var (identity, reference, apart) in matches.FindAll(static x => x.Apart.Count == 0) is { Count: > 0 } exact ? exact : matches)
+        var exact = matches.FindAll(static x => x.Apart.Count == 0);
+        node.One |= exact.Count > 1; // SPEC 8.6.1: of one bound reference here, so the paths of one conformance.
+        foreach (var (identity, reference, apart) in exact.Count > 0 ? exact : matches)
         {
             var met = supplies;
             while (met is not null && !(ReferenceEquals(met.Identity, identity) && subject.Height >= met.Height))
@@ -1298,7 +1301,7 @@ public sealed partial class Binding
                 AddOwed(way.Rows, b, a);
             }
 
-            foreach (var (supplied, ancestor) in new SupplyPremises(this, this.BoundContractReference(reference).Contract!, subject, owner))
+            foreach (var (supplied, ancestor, _) in new SupplyPremises(this, this.BoundContractReference(reference).Contract!, subject, owner))
             {
                 if (!ancestor)
                 {
@@ -1435,12 +1438,12 @@ public sealed partial class Binding
             {
                 if (atoms[j].Gives(rule) && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, longer, this.AtomNode(environment, atoms[j]), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
 
                 if (atoms[j] is { Input: >= 0, HiddenWritable: true, Carrier: { } carrier } && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.ReachedNode(environment, carrier), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, longer, this.ReachedNode(environment, carrier), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
             }
         }
@@ -1481,8 +1484,8 @@ public sealed partial class Binding
             if (IsJoined(atoms[i], binder))
             {
                 var node = this.AtomNode(environment, atoms[i]);
-                AddPremiseEdge(environment, node, joined, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
-                AddPremiseEdge(environment, joined, node, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, node, joined, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, joined, node, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
 
@@ -1666,7 +1669,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < projection.OriginArguments.Count; i++)
             {
-                AddPremiseEdge(environment, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
+                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
             }
 
             this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
@@ -1713,7 +1716,7 @@ public sealed partial class Binding
         var written = this.retentionErased ? OriginPremiseRule.Input : OriginPremiseRule.Handed;
         for (var i = 0; i < part.OriginArguments.Count; i++)
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, part.OriginArguments[i]), node, written, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, part.OriginArguments[i]), node, written, CaseSet(BorrowPattern.None, BorrowPattern.None));
         }
 
         var start = this.retentionHides.Count;
@@ -1724,7 +1727,7 @@ public sealed partial class Binding
 
         for (var i = start; i < this.retentionHides.Count; i++)
         {
-            AddPremiseEdge(environment, this.ReachedNode(environment, this.retentionHides[i]), node, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            AddPremiseEdge(environment.Closure, this.ReachedNode(environment, this.retentionHides[i]), node, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
         }
 
         this.retentionHides.RemoveRange(start, this.retentionHides.Count - start);
@@ -1796,21 +1799,21 @@ public sealed partial class Binding
                 i = AddOutlives(atoms[i].Origin, i, ends) ? i + 1 : i;
             }
 
-            var (value, _, lowers) = this.Table.Request(origin, CaseSet(inCase, BorrowPattern.All)); // per pattern: the case alone (rs-6g B3 (a))
+            var (value, lowers, inner) = this.RowInCase(origin, inCase); // per pattern: the case alone (rs-6g B3 (a))
             if (lowers)
             {
                 var (end, read) = this.StrongestEnd(origin, this.RegionBody(origin), inCase);
                 value = end is null ? null : this.ResolveReceiver(this.CompletedOrigin(this.FixedAtCall(end) ? read! : end));
             }
 
-            if ((value ?? (lowers ? null : this.SourcesValue(origin, inCase))) is { } longer)
+            if ((value ?? (inner ? this.SourcesValue(origin, inCase) : null)) is { } longer)
             {
                 atoms.Add(new(longer, BorrowPattern.None));
                 AddOutlives(longer, atoms.Count - 1, atoms.Count - 1);
                 if ((value is not null || runs) && !ReferenceEquals(longer, equal))
                 {
                     equal ??= longer;
-                    AddPremiseEdge(environment, this.PremiseNode(environment, longer), region, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, this.PremiseNode(environment, longer), region, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
             }
         }
@@ -1830,7 +1833,7 @@ public sealed partial class Binding
                 }
             }
 
-            AddPremiseEdge(environment, region, this.PremiseNode(environment, shorter), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            AddPremiseEdge(environment.Closure, region, this.PremiseNode(environment, shorter), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
             this.AddRegionMeet(environment, shorter);
             return true;
         }
@@ -1978,8 +1981,9 @@ public sealed partial class Binding
     // An atom (a BoundConstraint, judged in the BindingScope At), a conformance (a BoundConformance at the Type At) or a Type's clauses (the
     // BoundType, TypeClauses) in the evidence at a record's key (EvidenceAt), its Ways null until it is read, in the Supplies in which it was
     // first needed. SPEC 8.9.2: it is out where no way is left, free where one way owes nothing, open where the key neither proves nor refutes
-    // the atom or every way that is left rests on an open node; else its Rows are, of the ways that are left, the open ones only where no other
-    // is, what all owe for an atom, whose conformances a use takes any of, and what each proves for a conformance, whose paths one member serves.
+    // the atom or every way that is left rests on an open node; else its Rows are, of the ways that are left: what all owe for an atom, whose
+    // conformances a use takes any of, the open ones only where no other is, and what each proves for one conformance (One), whose paths one member
+    // serves and is checked under, the open ones too.
     // Kept: what its kept ways and its paths' own conditions owe, free or not. Decide, Gather and Share say whether they changed it: the first
     // two only ever add, and Share, after them, only takes away, so Gather joins what the paths of a conformance prove together.
     private sealed class EvidenceNode(object of, object at, EvidenceSupply? supplies)
@@ -2001,6 +2005,9 @@ public sealed partial class Binding
         internal bool Free { get; private set; }
 
         internal bool Open { get; set; }
+
+        // Whether its ways are the paths of one conformance (8.9.2).
+        internal bool One { get; set; } = of is BoundConformance;
 
         internal bool Decide()
         {
@@ -2029,22 +2036,22 @@ public sealed partial class Binding
 
             var owed = this.Owed();
             List<(BoundOrigin Longer, BoundOrigin Shorter)> all = [.. owed.SelectMany(static x => x)];
-            this.Rows.UnionWith(owed.Count > 1 && this.Of is BoundConformance ? provenByEach([all]) : all);
+            this.Rows.UnionWith(owed.Count > 1 && this.One ? provenByEach([all]) : all);
             return this.Rows.Count + this.Kept.Count > count;
         }
 
         internal bool Share(Func<List<List<(BoundOrigin Longer, BoundOrigin Shorter)>>, HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> provenByEach)
         {
             var (count, owed) = (this.Rows.Count, this.Owed());
-            this.Rows.IntersectWith(owed.Count > 1 && this.Of is BoundConformance ? provenByEach(owed) : owed.SelectMany(static x => x));
+            this.Rows.IntersectWith(owed.Count > 1 && this.One ? provenByEach(owed) : owed.SelectMany(static x => x));
             return this.Rows.Count < count;
         }
 
-        // What each way that counts owes: none of a free node, else those left, the open ones only where no other is.
+        // What each way that counts owes: none of a free node, else those left, an atom's open ones only where no other is.
         private List<List<(BoundOrigin Longer, BoundOrigin Shorter)>> Owed()
         {
             var left = this.Free ? [] : this.Ways!.FindAll(static x => !x.Out);
-            return (left.FindAll(static x => !x.Open) is { Count: > 0 } decided ? decided : left).ConvertAll(static x => x.Rows.Concat(x.Needs.Concat(x.Given).SelectMany(static y => y.Rows)).ToList());
+            return (!this.One && left.FindAll(static x => !x.Open) is { Count: > 0 } decided ? decided : left).ConvertAll(static x => x.Rows.Concat(x.Needs.Concat(x.Given).SelectMany(static y => y.Rows)).ToList());
         }
     }
 }

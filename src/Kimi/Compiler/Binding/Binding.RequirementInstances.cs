@@ -25,10 +25,11 @@ public sealed partial class Binding
             this.SelectConformance(self, reference, this.ConstraintScope(owner.Declaration), site, out _) is { } identity ? this.ReferenceAt(identity.Contract, self, self) : null;
     }
 
-    // SPEC 21.3.1: a witness's Origin in its requirement call's terms, the call's Origins and inputs over the requirement's binder; an
-    // owning input has no outer Origin slot, so its absence (null) stays.
-    internal BoundOrigin WitnessOrigin(BoundOrigin? origin, Koto requirement, ReadOnlySpan<BoundOrigin> origins, ReadOnlySpan<BoundOrigin> inputs)
-        => origin is null ? null! : this.SubstituteStoredOrigin(origin, requirement, origins, inputs);
+    // SPEC 21.3.1, 8.6.1: a witness's Origin in its requirement call's terms. Its comparison solved it over the requirement's binder and the
+    // conforming Type's own Origins (CompareCallableContracts), so the call's Origins and inputs and its Self's arguments image it, in one
+    // pass; an owning input has no outer Origin slot, so its absence (null) stays.
+    internal BoundOrigin WitnessOrigin(BoundOrigin? origin, Subst call)
+        => origin is null ? null! : this.Substitute(origin, this.SubstitutionOf(call) with { Declaring = call.Self });
 
     // SPEC 8.6.2, 9.6.1: a selected requirement call on a Self with no abstract part makes its witness's call, so the receiver of a
     // witness inherited through a base path borrows that base (the core's path; TyCtxt.Signature reads Witness's alike). The call keeps

@@ -204,7 +204,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,
-    // recorded by ErasesToFunction and RequireObjectErasure when the proof read a region with no answer yet while a body is bound), judged
+    // recorded by ErasesToFunction, RequireObjectErasure and FormFunctionItem when the proof read a region with no answer yet while a body is bound), judged
     // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
     // (RegionValue, CarriedIn's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
     // erasure's expected Type is each erasure the use published of it, a try's failure value's first, judged as the failure path's own
@@ -234,7 +234,7 @@ public sealed partial class Binding
         if (actual.Symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsRequirement: false, IsAnonymous: false } } item && ReferenceEquals(HirTables.Symbol(node), item) &&
             this.ProveItemArguments(actual, node) is not ConstraintProof.Proven and var unproven)
         {
-            this.RequireConstraint(node, unproven, this.capabilityMode);
+            this.RequireClauses(node, unproven, this.capabilityMode);
             return;
         }
 
@@ -433,7 +433,7 @@ public sealed partial class Binding
     private ConstraintProof ProveErasedOwned(BoundType actual, Koto node, ExecutableBody body, out OwnedFact owned)
     {
         this.failedCause = null;
-        var proof = this.ProveOwned(this.ErasureSubject(actual), node, out var rest);
+        var proof = this.ProveOwned(this.ErasureSubject(actual), QuerySite.Owing(node, node), out var rest);
         owned = proof == ConstraintProof.Proven ? default : this.OwnedMember(proof == ConstraintProof.Error ? this.HoldCause() : null, rest, node, body);
         return proof;
     }

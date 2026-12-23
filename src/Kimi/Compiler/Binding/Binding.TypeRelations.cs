@@ -246,7 +246,7 @@ public sealed partial class Binding
             return self;
         }
 
-        var slot = substitution.Slot(type.Symbol, out var slotArguments, out _);
+        var slot = substitution.Slot(type.Symbol, out var slotArguments);
         if (type.Kind == BoundTypeKind.SemanticsAdaptation && slot >= 0 && slot < slotArguments.Length && slotArguments[slot] is { } selection)
         {
             if (selection.Kind == BoundTypeKind.SemanticsAdaptation)

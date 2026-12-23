@@ -147,8 +147,11 @@ public readonly record struct BorrowPattern
     /// <summary>Gets a value indicating whether the pattern has no borrow.</summary>
     internal bool IsNone => this.binders == 0;
 
+    /// <summary>Gets the count of its binders.</summary>
+    internal int Count => BitOperations.PopCount(this.binders);
+
     /// <summary>Gets a value indicating whether the patterns within it (<see cref="Next"/>'s) are at most <see cref="PairBinder.CaseBound"/>.</summary>
-    internal bool WithinCaseBound => BitOperations.PopCount(this.binders) <= BitOperations.Log2(PairBinder.CaseBound);
+    internal bool WithinCaseBound => this.Count <= BitOperations.Log2(PairBinder.CaseBound);
 
     /// <summary>Gets the pattern of its lowest binder alone; <see cref="None"/> for <see cref="None"/>.</summary>
     internal BorrowPattern Lowest => new(this.binders & (~this.binders + 1));
@@ -194,12 +197,29 @@ public readonly record struct BorrowPattern
 /// <param name="Admitted">The admitted Semantics of the binder.</param>
 /// <param name="Bit">The binder's number in every Condition and case (SPEC 8.1.2, 15.6.5, 8.15.2; DECISIONS R7-M&lt;m&gt;):
 /// <c>Of(n)</c> for the n-th binder of its chain, outer first in slot order, whose admitted set in its own declaring scope mixes a borrow
-/// with another Semantics (<see cref="MixesBorrow"/>), n below 64; <see cref="BorrowPattern.All"/> for such a binder from the 65th on (no
+/// with another Semantics (<see cref="MixesBorrow"/>); <see cref="BorrowPattern.All"/> for such a binder past the 64 numbers of a chain, Others included (no
 /// number, the located limit of a definition with parts, <c>Binding.CheckCaseBound</c>); <see cref="BorrowPattern.None"/> for one that does
 /// not mix there. Written by <c>Binding.PairBinders</c> alone; one scope for every reader, so an enclosing scope's numbers are a prefix of an
-/// inner one's, and a comparison's own scope adds its binders after its use's (<c>Binding.PairSlotCondition</c>).</param>
-internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask Admitted, BorrowPattern Bit)
+/// inner one's, and a requirement's premises scope lists its own binders after the conforming declaration's.</param>
+/// <param name="Other">Its number in the cases where it is neither a borrow nor <c>owner</c> (<c>raw</c>, an object's), by the same rules, where its declared
+/// set admits <c>owner</c> and such a one; counted from 63 down, so that each Bit is the one it is without them.</param>
+internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask Admitted, BorrowPattern Bit, BorrowPattern Other)
 {
+    /// <summary>Gets the numbers that it has.</summary>
+    internal BorrowPattern Numbers => (this.Bit == BorrowPattern.All ? BorrowPattern.None : this.Bit) | (this.Other == BorrowPattern.All ? BorrowPattern.None : this.Other);
+
+    /// <summary>Whether an admitted set has a Semantics that is neither a borrow nor <c>owner</c>.</summary>
+    /// <param name="admitted">A binder's admitted set.</param>
+    /// <returns>True when it admits one.</returns>
+    internal static bool AdmitsOther(SemanticsMask admitted) => (admitted & ~(SemanticsMask.Borrow | SemanticsMask.Owner)) != 0;
+
+    /// <summary>Gets the numbers that are absent in its <c>owner</c> case alone (SPEC 8.15.2), the one answer to "is it <c>owner</c>" that a row, a
+    /// premise and a view read (<c>OriginRelation.FixedBinders</c>).</summary>
+    /// <param name="admitted">Its admitted set where the relation is judged, which mixes <c>owner</c>.</param>
+    /// <returns>The numbers; All where one of them is none.</returns>
+    internal BorrowPattern NotOwner(SemanticsMask admitted)
+        => ((admitted & SemanticsMask.Borrow) != 0 ? this.Bit : BorrowPattern.None) | (AdmitsOther(admitted) ? this.Other : BorrowPattern.None);
+
     /// <summary>The finite Semantics cases verified by the shared ownership engine, including object creation and acquisition
     /// (SPEC 8.14, 8.15, 13.6.2). Case substitution does not make an otherwise illegal pair-layer operation legal.</summary>
     internal const SemanticsMask Resolvable = SemanticsMask.All;
@@ -279,22 +299,25 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
 
     /// <summary>Gets the borrows of one Semantics case (SPEC 8.15.2), the one decoder of a whole case into its borrow pattern, which
     /// Binding's case enumeration and MIR's views read: an entry of Condition c is present in the case where <c>c.PresentIn</c> of it holds
-    /// (G944). A binder with no number (<see cref="Bit"/> All) adds none: no number is never another binder's bit.</summary>
+    /// (G944). A binder with no number (<see cref="Bit"/> All) adds none: no number is never another binder's bit. Others: the binders that are neither
+    /// a borrow nor <c>owner</c> there (<see cref="Other"/>), which MIR's views alone read.</summary>
     /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
     /// <param name="assignment">The case of each resolved binder, in order (<see cref="Case"/>); empty for no case.</param>
-    /// <returns>The binders that are borrows in the case.</returns>
-    internal static BorrowPattern Borrows(List<PairBinder> binders, ReadOnlySpan<PairCase> assignment)
+    /// <returns>The binders that are borrows in the case, and those that are neither one nor <c>owner</c>.</returns>
+    internal static (BorrowPattern Borrows, BorrowPattern Others) Borrows(List<PairBinder> binders, ReadOnlySpan<PairCase> assignment)
     {
-        var borrows = BorrowPattern.None;
+        var (borrows, others) = (BorrowPattern.None, BorrowPattern.None);
         for (int b = 0, j = 0; b < binders.Count && j < assignment.Length; b++)
         {
             if (binders[b].Resolved)
             {
-                borrows |= Binding.IsBorrow(assignment[j++].Semantics) && binders[b].Bit != BorrowPattern.All ? binders[b].Bit : BorrowPattern.None;
+                var semantics = assignment[j++].Semantics;
+                borrows |= Binding.IsBorrow(semantics) && binders[b].Bit != BorrowPattern.All ? binders[b].Bit : BorrowPattern.None;
+                others |= !Binding.IsBorrow(semantics) && semantics != SemanticsKind.Owner && binders[b].Other != BorrowPattern.All ? binders[b].Other : BorrowPattern.None;
             }
         }
 
-        return borrows;
+        return (borrows, others);
     }
 }
 

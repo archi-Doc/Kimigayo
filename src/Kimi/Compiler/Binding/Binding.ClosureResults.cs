@@ -18,7 +18,8 @@
 //   are rows A5 judges, R7-O1).
 // - Invariants: an admissible source stays, so its fit holds by the meet law; a region of the Closure's body is no source itself, and the
 //   fit of a value whose Type names it relates it to the published Origin (FittedPart; SPEC 15.8.2, 15.6.5; DECISIONS R7-M311);
-//   a Function Type component keeps its own per-call Origins; a source with no Origin is never fitted.
+//   the published Type names no region of the body, in a Function Type part either, whose own per-call inputs no rule here reads (PLAN G1971
+//   (1)): a body around the Closure relates no region of it. A source with no Origin is never fitted.
 // - Prohibitions: no record but a fit's; no judgment of a relation outside a fit; no second resolution of local regions.
 
 using Kimi.Compiler.Parsing;
@@ -36,9 +37,9 @@ public sealed partial class Binding
     // reader, which keeps X.
     private static readonly List<string> SolvedResultOrigins = [CallResultName];
 
-    // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin; a Function Type component
-    // keeps its own per-call Origins. A part's result depends on the part alone, so each distinct part is rewritten once per call
-    // (rewrittenParts; DECISIONS BU-19, PLAN G309).
+    // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin, at every position, a Function
+    // Type part's too, whose own per-call inputs stay (no source and no region of the body). A part's result depends on the part alone, so
+    // each distinct part is rewritten once per call (rewrittenParts; DECISIONS BU-19, PLAN G309).
     private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType type)
     {
         var (resolved, query) = (type, this.rewrittenParts.Begin(this.storageVersion));
@@ -56,7 +57,7 @@ public sealed partial class Binding
         return type;
     }
 
-    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M<m>): the per-call table. By the one variance of
+    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M529): the per-call table. By the one variance of
     // X's positions in the published Type (RegionPosition.Types: places of the Type, not premise sides), the bounds of a region X stands for
     // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C during X` is a `C during c`
     // there for every c); any bound at a contravariant one (O-1028 (B): a bound-free region; where a bound leads to no fixed or finite Origin
@@ -73,12 +74,12 @@ public sealed partial class Binding
         new(Upper: false, Source: true, Lower: true), // Invariant
     ];
 
-    // The facts of the regions of `body` that `type`, the result as resolved, names outside its Function Type parts (BoundsOf, joined): the
-    // regions AdmissibleSources publishes as the literal's fixed Origin.
+    // The facts of the regions of `body` that `type`, the result as resolved, names (BoundsOf, joined): the regions AdmissibleSources publishes
+    // as the literal's fixed Origin.
     private RegionBounds StandingBounds(BoundType type, ExecutableBody body)
     {
         var bounds = default(RegionBounds);
-        if (!type.CarriesAnyOrigin || type.Kind == BoundTypeKind.Function)
+        if (!type.CarriesAnyOrigin)
         {
             return bounds;
         }
@@ -128,7 +129,7 @@ public sealed partial class Binding
 
     private BoundType PublishedParts(FunctionKoto function, ExecutableBody body, BoundType type, uint query)
     {
-        if (!type.CarriesAnyOrigin || type.Kind == BoundTypeKind.Function)
+        if (!type.CarriesAnyOrigin)
         {
             return type;
         }
@@ -256,8 +257,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
-    // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. A source above a meet alone is none
-    // of its operands': the value's fit asks it (DECISIONS R7-M312).
+    // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. What the body itself puts above a
+    // meet alone is no source of its operands: the value's fit asks it (DECISIONS R7-M312); what a nested body supplies there is one (R7-M605).
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)
@@ -277,8 +278,9 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local
     // regions as its Type names them (FittedSource), fitted to the published result in the Closure's body, as an annotated result's
     // return is fitted; a failure is recorded at the returned value: the `return` statement, or an expression body. Every value's Type is
-    // formed before the first fit, whose rows bound the body's regions. `inferred` is the result as inferred, before publication: its inputs
-    // bring the arguments that each value's regions are read with (ArgumentOrigin).
+    // formed before the first fit. The fits ask their relations and bound no region of the body, whose relations are complete (completedBody;
+    // RecordLocalRegionBound; PLAN G1971). `inferred` is the result as inferred, before publication: its inputs bring the arguments that each
+    // value's regions are read with (ArgumentOrigin).
     private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published, BoundType inferred)
     {
         if (!this.resultContexts.TryGetValue(function, out var context))
@@ -286,10 +288,40 @@ public sealed partial class Binding
             return;
         }
 
-        var saved = this.EnterBody(body);
+        var (saved, completed) = (this.EnterBody(body), this.completedBody);
         var actuals = this.typeScratch.Rent(context.Sources.Count);
+        this.completedBody = body;
         try
         {
+            // SPEC 15.8.2: "every source of the region must outlive it, one supplied at a meet that meet", also one that a nested body supplies. Asked of a
+            // meet's operand at another position, it is not asked of the meet, which that relation proves. One asked of a position that is the located limit too
+            // rests on that failure (23.1.2): whether it is supplied beside that position's Origin is what the limit leaves open.
+            HashSet<BoundOrigin>? resting = null;
+            foreach (var (supply, value) in this.unnamedSupplies)
+            {
+                if (this.Rests(value))
+                {
+                    (resting ??= new()).Add(supply.Origin);
+                }
+            }
+
+            foreach (var (supply, value) in this.unnamedSupplies)
+            {
+                var asked = resting?.Contains(supply.Origin) is true;
+                for (var i = 0; !asked && i < value.Operands.Count; i++)
+                {
+                    asked = this.unnamedSupplies.Contains((supply, value.Operands[i]));
+                }
+
+                if (asked)
+                {
+                    continue;
+                }
+
+                this.FormBodyRelation(new(
+                    BindingObligationKind.OriginOutlives, context.SourceNodes.Find(static node => node is not null)!, BindingDeadline.BodyOrigins, null, supply.Origin, this.PublishedOrigin(function, body, value), Condition: supply.Condition));
+            }
+
             for (var i = 0; i < context.Sources.Count; i++)
             {
                 if (context.Sources[i] is { CarriesAnyOrigin: true } source)
@@ -309,7 +341,7 @@ public sealed partial class Binding
         finally
         {
             this.typeScratch.Return(actuals, clearArray: true);
-            this.formingBody = saved;
+            (this.formingBody, this.completedBody) = (saved, completed);
         }
     }
 

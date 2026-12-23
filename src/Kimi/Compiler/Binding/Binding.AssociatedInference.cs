@@ -423,8 +423,8 @@ public sealed partial class Binding
     private BoundRequirement? InferenceHoleOf(BoundConformancePath path, BoundType type)
         => this.OwnIdentityOf(path, type) is { } identity && this.InferenceHole(path, identity) ? identity : null;
 
-    // SPEC 8.5.1 Qualification: the identity of `path` that `type` projects from the conforming Type itself, or none (InferenceHoleOf's
-    // and TypeHole's one lookup).
+    // SPEC 8.5.1 Qualification: the identity of `path` that `type` projects from the conforming Type itself, or none (InferenceHoleOf's,
+    // TypeHole's and PublishConformanceConditions' one lookup).
     private BoundRequirement? OwnIdentityOf(BoundConformancePath path, BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(type.Components[0].Symbol, path.Type)
             ? this.AssociatedInPath(path.RootPath, type.Components[0], type.Symbol!, type.Components.Count == 2 ? type.Components[1] : null, path.Scope, path.Use)

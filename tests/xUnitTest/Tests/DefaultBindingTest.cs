@@ -301,7 +301,7 @@ public class DefaultBindingTest
     [InlineData("do_set", "func f(a: ref/i32, k: i32 = label w: do\n    func g(x: ref/i32 during q) -> i32 => 0\n    exit to w 0\n, z: ref/i32 during q) -> i32 => k", null, null)]
     [InlineData("set_sig", "struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n\nfunc f(a: ref/i32, k: i32 = label w: do\n    func g(x: ref/i32 during s.at) -> i32 => 0\n    exit to w 0\n, z: Cursor{s}) -> i32 => k", null, null)]
     [InlineData("set_free", "struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n\nfunc f(a: ref/i32, k: i32 = label w: do\n    let c: Cursor{s} = Cursor.init(a)\n    exit to w 0\n, z: ref/i32) -> i32 => k", null, null)]
-    [InlineData("shadow_val", "group G\n    let y = 7\n    func f(x: i32 = y, y: i32 = 1) -> i32 => x", null, null)]
+    [InlineData("shadow_val", "group G\n    let y: i32 = 7\n    func f(x: i32 = y, y: i32 = 1) -> i32 => x", null, null)]
     [InlineData("shadow_origin", "func h(z: ref/i32) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref/i32 during z) -> i32 => 0\n        exit to w 0\n    , z: ref/i32) -> i32 => k\n    return 0", null, null)]
     [InlineData("shadow_proj_inv", "struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n\nfunc h(z: ref/i32) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref/i32 during z.at) -> i32 => 0\n        exit to w 0\n    , z: Cursor) -> i32 => k\n    return 0", nameof(DiagnosticCode.InvalidOriginBinding_Kd), "z.at")]
     [InlineData("shadow_proj_valid", "struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n\nfunc h(z: Cursor) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref/i32 during z.at) -> i32 => 0\n        exit to w 0\n    , z: ref/i32) -> i32 => k\n    return 0", null, null)]
@@ -331,7 +331,7 @@ public class DefaultBindingTest
     [Fact]
     public void APrecedingParameterWinsOverAContainerMember()
     {
-        var c = MinimalEmissionTest.Analyze("group Defaults\n    let x = 7\n    func f(x: i32, y: i32 = x) => ()");
+        var c = MinimalEmissionTest.Analyze("group Defaults\n    let x: i32 = 7\n    func f(x: i32, y: i32 = x) => ()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var function = Assert.Single(c.Kotonoha.RootKoto.NestedContainers.Single().Members.OfType<FunctionKoto>());
         Assert.Same(c.Binding.ParameterSymbol(function, 0), function.Parameters[1].DefaultValue!.SymbolOf());
