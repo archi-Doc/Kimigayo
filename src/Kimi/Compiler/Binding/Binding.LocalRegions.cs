@@ -2859,7 +2859,12 @@ public sealed partial class Binding
                 var (atom, condition) = (entry.Origin, entry.Condition);
                 if (!this.InVariable(atom, variable))
                 {
-                    into[kept++] = entry;
+                    // SPEC 15.3.6: a `let` region that `body` reads as its value there stands beside that value (BoundEntries), which may be this variable itself:
+                    // it is no entry of its own in any case of the entry.
+                    if (ReferenceEquals(this.RegionValueIn(atom, body, borrows | condition), atom))
+                    {
+                        into[kept++] = entry;
+                    }
                 }
                 else if (this.caseMembers.GetValueOrDefault((atom, asked), -1) != set)
                 {
