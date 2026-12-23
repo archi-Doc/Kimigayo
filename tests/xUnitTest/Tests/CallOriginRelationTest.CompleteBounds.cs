@@ -14,6 +14,23 @@ public partial class CallOriginRelationTest
         "        public func added(self: ref/Self, right: ref/i32) -> i32 => 1\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n" +
         "        public func negated(self: ref/Self) -> i32 => 1\n";
 
+    // A callee whose result's x0 is bounded by what `e` gives: by one clause, by two, by its Type's own condition, by a borrow layer; `#` is a relation of f's.
+    private const string Waits = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+
+    private const string WaitsOneClause = Waits + "func pick(we: Option<ref/i32 during a0>, w: Option<i32>) -> (i32, Option<D during x0>)\n    origin a0 outlives x0\n    return (0, .None)\n" + WaitsUse;
+
+    private const string WaitsClauses = Waits + "func pick(we: Option<ref/i32 during a0>, w: Option<ref/i32 during m0>) -> (i32, Option<D during x0>)\n    origin a0 outlives m0\n    origin m0 outlives x0\n    return (0, .None)\n" + WaitsUse;
+
+    private const string WaitsType = Waits + "struct Tw {q, x}\n    origin q outlives x\n    public let a: Option<ref/i32 during q>\n    public let b: Option<ref/i32 during x>\nfunc pick(we: Option<ref/i32 during w.q>, wt: Option<Tw{w}>) -> (i32, Option<D during w.x>)\n    return (0, .None)\n" + WaitsUse;
+
+    private const string WaitsLayer = Waits + "func pick(we: Option<ref/i32 during a0>, w: Option<ref/(ref/i32 during a0) during x0>) -> (i32, Option<D during x0>)\n    return (0, .None)\n" + WaitsUse;
+
+    private const string WaitsUse = "func f(wy: ref/i32 during y, wz: ref/i32 during z) -> Option<ref/i32 during z>\n#    let b: Option<D{q}> = .None\n    let e: Option<ref/i32 during q.s> = .None\n    let t9 = pick(e, .None)\n    let t: Option<D{h}> = t9.1@move\n";
+
+    private const string WaitsCapture = "    let g: Option<ref/i32 during h.s> = .Some(wy)\n    let d = func [g] () -> Option<ref/i32 during q.s> => g\n    return d()\n";
+
+    private const string WaitsInput = "    let d = func [] (g: Option<ref/i32 during h.s>) -> Option<ref/i32 during q.s> => g\n    return d(.Some(wy))\n";
+
     private const string TwoFrom = "func two(first: ref/i32 during k, second: Option<ref/i32 during k>) -> ref/i32 during k\n    return match second\n        .Some(let v) => v\n        .None => first\n";
 
     private const string TwoCycle = "func cy(x: ref/i32 during q, w: Option<ref/i32 during q>, y: Option<ref/i32 during u>) -> ref/i32 during q\n    origin q outlives u\n    origin u outlives q\n    return x\n";
@@ -363,5 +380,26 @@ public partial class CallOriginRelationTest
         const string Asked = "contract C\n    associate Item is Owned\nfunc need<T>(t: T) -> i32\n    T is C\n    return 1\nfunc use(p: ref/i32 during static)\n    let z = need(S.init(p))\n";
         const string Declared = "struct S {a}\n    Self is C\n    associate C.Item is ref/i32 during a\n    let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n";
         CompilationTestHelper.AssertRecordsAtLines("item", Asked + Declared + Main, "UnprovenConstraint_Kd: Self is C");
+    }
+
+    // SPEC 15.3.6 ("read as the value the call fixed, also where that value is only what it is read as without a candidate"), 15.6.5 (PLAN G3167): x0's one bound is
+    // q.s, the region of a `let` local without a candidate, so h.s is q.s and what a Closure takes at h.s and gives at q.s keeps y: a captured slot, a struct, a `var`, a
+    // Closure in the Closure. Each is refused where the value leaves and valid with `origin y outlives z`; the capture rows were accepted, but for `clause`, and a Closure's
+    // own input at h.s was refused also with that relation.
+    [Theory]
+    [InlineData("clause", WaitsOneClause, WaitsCapture, "return d()")]
+    [InlineData("clauses", WaitsClauses, WaitsCapture, "return d()")]
+    [InlineData("type", WaitsType, WaitsCapture, "return d()")]
+    [InlineData("layer", WaitsLayer, WaitsCapture, "return d()")]
+    [InlineData("struct", WaitsClauses, "    let g: D{o} = D.init(wy)\n        origin o.s == h.s\n    let d = func [g@move] () -> ref/i32 during q.s => g.v\n    return .Some(d())\n", "return .Some(d())")]
+    [InlineData("var", WaitsClauses, "    var g: Option<ref/i32 during h.s> = .None\n    g = .Some(wy)\n    let d = func [g] () -> Option<ref/i32 during q.s> => g\n    return d()\n", "return d()")]
+    [InlineData("nested", WaitsClauses, "    let g: Option<ref/i32 during h.s> = .Some(wy)\n    let d = func [g] () -> Option<ref/i32 during q.s>\n        let i = func [g] () -> Option<ref/i32 during q.s> => g\n        return i()\n    return d()\n", "return d()")]
+    [InlineData("input-clauses", WaitsClauses, WaitsInput, "return d(.Some(wy))")]
+    [InlineData("input-type", WaitsType, WaitsInput, "return d(.Some(wy))")]
+    [InlineData("input-layer", WaitsLayer, WaitsInput, "return d(.Some(wy))")]
+    public void ACallsRegionBoundedByARegionWithoutACandidateIsThatRegion(string form, string head, string body, string refused)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, head.Replace("#", string.Empty, StringComparison.Ordinal) + body + Main, "UnprovenOriginRelation_Kd: " + refused);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", head.Replace("#", "    origin y outlives z\n", StringComparison.Ordinal) + body + Main, string.Empty);
     }
 }

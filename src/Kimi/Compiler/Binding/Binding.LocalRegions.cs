@@ -6614,25 +6614,27 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn (variables in a cycle being
     // one)"; "If no fixed or finite Origin ... or `static` is reached, the variable has no candidate"), 15.4.4, 15.6.4 step 3, 15.6.5
     // (PLAN G2334, G2369): the candidate of `region`, which its call has fixed, where it is known at the call's end, read off its recorded
-    // bounds, each region followed once. Three answers, each final, as no bound is recorded after any call has fixed its regions:
+    // bounds, each region followed once. Four answers, each final, as no bound is recorded after any call has fixed its regions:
     // - **Its value** (Complete, the meet): every end is complete: an Origin fixed in the body (FixedIn), or a region read as its published
     //   value (RegionValueIn: a `let` local's, an earlier call's) that is so fixed. A meet is read as its operands, and a region that a call
     //   has fixed (TakesNoLaterBound: this call or an earlier one) by its bounds in turn.
+    // - **What it is read as without one** (Complete, the meet): every end is a region of a `let` local without a candidate, or a value of
+    //   such regions (EachStands): "read as the value the call fixed, also where that value is only what it is read as without a candidate".
     // - **No candidate** (Complete, null): every end is a shared raw borrow's anchor that the region's own declaration forms (FormingPart,
     //   the exclusion's owner: 15.3.6 (E), O-848 (V)), which "has no upper bound of its own" (15.6.5), so the bounds reach nothing
     //   (CallRegionComplete reads this answer). Outside any `let` both parts are null and match, safely: an anchor formed in another
     //   statement reaches a call's region only through a local's region (a `let` one's published value, a `var` one), where the walk stops.
     // - **None yet** (not Complete): any other end: a `var`'s region, whose bounds its body still gives; a bound of some Semantics cases
     //   alone; a finite Origin of the body, whose Loan the region keeps; an exclusive anchor; an anchor another declaration formed, that
-    //   local's region, or a `let` region with no candidate or one whose published value is not fixed (O-798 (1): such a bound counts as
-    //   reached, so it takes part; O-822 (B)); a region its call has not fixed; also an anchor beside a complete end, as the value would
-    //   drop the anchor's Loan; and a cycle that reaches nothing else.
-    // Invariant: the value names Origins fixed in the body alone, so no Loan of the body, and is the meet of the region's sources in every
-    // case (SourcesValue). It is read off the recorded bounds, never the sources, whose walk passes through a `var`'s region. Its storage is
-    // its own (meetWork): no query it reads asks it again.
+    //   local's region (O-798 (1): such a bound counts as reached, so it takes part; O-822 (B)), or a `let` region with another value; a region
+    //   its call has not fixed; ends of two of the kinds above, as the value would drop an anchor's Loan or say of a region without a candidate
+    //   what only its own bounds say; and a cycle that reaches nothing else.
+    // Invariant: the value names Origins fixed in the body alone, or regions without a candidate alone, so no Loan of the body, and is the meet
+    // of the region's sources in every case (SourcesValue). It is read off the recorded bounds, never the sources, whose walk passes through a
+    // `var`'s region. Its storage is its own (meetWork): no query it reads asks it again.
     private (bool Complete, BoundOrigin? Value) CompleteMeet(BoundOrigin region)
     {
-        var (work, meet, anchored, former) = (this.meetWork, (BoundOrigin?)null, false, FormingPart(region));
+        var (work, meet, stands, anchored, former) = (this.meetWork, (BoundOrigin?)null, (BoundOrigin?)null, false, FormingPart(region));
         work.Clear();
         this.meetVisited.Clear();
         work.Add(region);
@@ -6652,6 +6654,10 @@ public sealed partial class Binding
             else if (work[at].Kind == OriginKind.Intersection)
             {
                 work.AddRange(work[at].Operands);
+            }
+            else if (origin.Kind != OriginKind.Anchor && this.EachStands(origin, region.Body, null))
+            {
+                stands = stands is null ? origin : this.Meet(stands, origin);
             }
             else if (!ReferenceEquals(origin, work[at]))
             {
@@ -6679,7 +6685,7 @@ public sealed partial class Binding
             }
         }
 
-        return anchored ? (meet is null, null) : (meet is not null, meet);
+        return stands is not null ? (meet is null && !anchored, stands) : anchored ? (meet is null, null) : (meet is not null, meet);
     }
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"):
