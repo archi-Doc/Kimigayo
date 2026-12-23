@@ -162,6 +162,16 @@ public sealed partial class Binding
 
         if (proven)
         {
+            var (varying, borrows) = (this.VaryingBinders(Definition(JudgedAt(scope))) ?? BorrowPattern.None, BorrowPattern.None);
+            do
+            {
+                if ((slot & varying).PresentIn(borrows))
+                {
+                    this.Take(resolved!, varying, borrows);
+                }
+            }
+            while (!(borrows = borrows.Next(varying)).IsNone);
+
             this.readsUnboundedRegion |= held;
             return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
         }
@@ -354,7 +364,7 @@ public sealed partial class Binding
     // or meets (a call's, or a `var` region of the body of `function`) has no candidate in the case (HasCandidateByRow), so that it cannot be
     // `static`, though the oracle reads every recorded bound as a source: an own relation gives none (the owner's O-984 (A)), nor do own raw
     // Borrows alone (the owner's O-822 (B)). Nor is it `static` where an own raw anchor is among the sources that take part in its value
-    // (ValueSources, in whatever case), which the oracle takes as above `static`: what is held during that anchor may give it a candidate
+    // (ValueSources, a `var` region's LocalRegionSources, in whatever case), which the oracle takes as above `static`: what is held during that anchor may give it a candidate
     // (HasCandidateByRow walks through it), and that candidate is no source here. One Owned reading for a region, open or solved (design
     // 4.4; F's ruling 14).
     private bool OpensWithoutCandidate(BoundOrigin origin, Koto? function, BorrowPattern condition)
@@ -372,7 +382,7 @@ public sealed partial class Binding
             return false;
         }
 
-        foreach (var source in this.ValueSources(origin))
+        foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : this.LocalRegionSources(origin))
         {
             if (NeverStatic(source.Origin, origin.Body))
             {

@@ -617,7 +617,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < count; i++)
             {
-                origins[i] ??= i < supplied?.Count ? supplied[i] : this.ConstructionRegion(call, i);
+                origins[i] ??= i < supplied?.Count ? supplied[i] : this.DeclaringSlotRegion(call, i);
             }
 
             return this.WithOrigins(type, null, origins.AsSpan(0, count));
@@ -733,7 +733,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < origins.Length; i++)
             {
-                rented[i] = Written(i) ? type.OriginArguments[i] : this.ConstructionRegion(call, i); // Apart from a Type argument's Origin of the slot's name.
+                rented[i] = Written(i) ? type.OriginArguments[i] : this.DeclaringSlotRegion(call, i); // Apart from a Type argument's Origin of the slot's name.
             }
 
             var formed = this.WithOrigins(type, null, rented.AsSpan(0, origins.Length));
@@ -783,11 +783,11 @@ public sealed partial class Binding
                     {
                         // SPEC 15.3.6: a value without a candidate proves no bound, and the meet leaves it out where it takes no part (CandidateMeet)
                         // beside a bound other than `static`: `bounds` holds `static` for a slot that nothing gives, standing for the slot's own region
-                        // (ConstructionRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
-                        // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
+                        // (DeclaringSlotRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
+                        // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Giving decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Candidateless(bounds[i], this.formingBody, null) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), condition, fixedBinders: fixedBinders)))
+                            ((this.Giving(bounds[i], this.formingBody, null) is null && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), condition, fixedBinders: fixedBinders)))
                         {
                             bounds[i] = this.CandidateMeet(bounds[i], bound, call);
                         }
@@ -806,7 +806,7 @@ public sealed partial class Binding
                     origins[i] = equal ? BoundOrigin.Static : bounds[i];
                     if (clause is not null)
                     {
-                        this.WrittenRegion(this.CallRegion(call, owner.Schema.Origins[i].Origin)).StaticClause = clause; // Its fits relate it.
+                        this.WrittenRegion(this.DeclaringSlotRegion(call, i)).StaticClause = clause; // Its fits relate it.
                     }
                 }
             }

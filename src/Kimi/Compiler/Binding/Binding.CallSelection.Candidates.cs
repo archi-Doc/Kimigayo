@@ -518,7 +518,7 @@ public sealed partial class Binding
             }
 
             solution.Fixed = this.FixCallSlots(solution);
-            origins.Slice(0, function.Origins.Count).Clear();
+            origins.Slice(0, solution.OriginCount).Clear();
             solution.InputSpan().Clear();
 
             for (var i = 0; i < CallOwnSlots(function).Count; i++)
@@ -880,8 +880,7 @@ public sealed partial class Binding
             // Fitted literals can add Origin evidence after the first contextual pass.
             // Publish only the final substituted parameter Types, never preliminary binders.
             if (solution.OriginInference is not null &&
-                !this.SolveCallOriginInference(
-                    solution.OriginInference, origins, inputs, [], declaringType, solution.Pairs, CarriesResultPremises(function) ? solution.FrameType(HirTables.Symbol(function)!.Type!) : null, select: true))
+                !this.SolveCallOriginInference(solution.OriginInference, origins, inputs, [], select: true))
             {
                 return CandidateApplicability.Inapplicable;
             }

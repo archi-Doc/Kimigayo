@@ -34,8 +34,8 @@ public partial class OriginProofScalingTest
         public static TheoryData<string, string, string, string> Values => new()
         {
             // A split ring (rs-f5/check.md): where s is ref, k0 and k1 make x.s and m one variable, whose candidate is a (m = a); where s is
-            // owner only x.s outlives m (k0), so m's upper bounds are a and x.s, a bound that is another variable staying it: their meet.
-            { "mid-ring-v", "m", "(Input0 and h)", "Input0" },
+            // owner only x.s outlives m (k0), and x.s, without a bound there, has no candidate and gives m none (SPEC 15.3.6 as revised for O-1106): a.
+            { "mid-ring-v", "m", "Input0", "Input0" },
             // The mixed row (rs-f5/coverage.md): y.s outlives q and q outlives y.s, so y.s is q in each case, covariant where s is owner,
             // invariant where s is ref.
             { "q14-pos-v", "b", "Input0", "Input0" },
@@ -83,7 +83,7 @@ public partial class OriginProofScalingTest
             { "lower-partner-v", "x1", "0" },
             { "cf-none-v", "h", "0" },
             { "mid-ring-v", "m", "0" },
-            { "p2a-none-t-i", "b", "0.1" },
+            { "p2a-none-t-v", "b", "0.1" },
             { "cr-src-v", "call", "0" },
             { "la-v", "Anchor0", string.Empty },
             { "la-v", "h", "0" },
@@ -118,7 +118,7 @@ public partial class OriginProofScalingTest
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
-            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "cnf-raw-v", "la2-v", "ca-two-v", "ca-pre-v", "ca-pub-v",
+            "p2a-none-t-v", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "cnf-raw-v", "la2-v", "ca-two-v", "ca-pre-v", "ca-pub-v",
         };
 
         [Theory]
@@ -178,8 +178,8 @@ public partial class OriginProofScalingTest
         }
 
         // RS-6b c2a (rescope-c2 §1.1; M's ruling 14.1): a request is a case set in CL's form (Fixed, Free), and a lower row's value is the
-        // strongest end at Fixed where every case of the set has one. floor-none-i (MirOriginsTest's AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo,
-        // I): m.s reads its lower bounds where s is owner and its upper bounds, q.s among them, where s is ref, so over the up-set of the
+        // strongest end at Fixed where every case of the set has one. floor-none-v (MirOriginsTest's AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo)
+        // with q.s bounded by hq.s, not known to outlive hm.s: m.s reads its lower bounds where s is owner and its upper bounds, q.s among them, where s is ref, so over the up-set of the
         // case with no borrow it has no value (the ref case has no strongest end), while over the owner class's case set, s fixed as no
         // borrow, it has the owner case's value, as the owner case alone does (SPEC 15.3.6, 8.15.2).
         [Fact]
@@ -188,8 +188,8 @@ public partial class OriginProofScalingTest
             var c = Carried("public func main() => ()\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
                 "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
                 "func f<s/T>(t0: ref/i32, hm: C, hd: D, hq: D) -> i32\n    s is owner or ref\n    origin hm.s outlives t0\n    origin hd.s outlives hm.s\n" +
-                "    origin hd.s outlives t0\n    origin hq.s outlives hm.s\n    origin hq.s outlives t0\n    var mk: C{m} = hm@move\n    var nk: D{n} = hd@move\n" +
-                "    var qk: Option<D{q}> = .None\n    let e1: Option<ref/(ref/i32 during n.s) during m.s> = .None\n    let e2: Option<s/(ref/i32 during m.s) during n.s> = .None\n" +
+                "    origin hd.s outlives t0\n    origin hq.s outlives t0\n    var mk: C{m} = hm@move\n    var nk: D{n} = hd@move\n" +
+                "    var qk: Option<D{q}> = .Some(hq@move)\n    let e1: Option<ref/(ref/i32 during n.s) during m.s> = .None\n    let e2: Option<s/(ref/i32 during m.s) during n.s> = .None\n" +
                 "    let e3: Option<ref/(ref/i32 during q.s) during n.s> = .None\n    let d = func [mk@move] (y: ref/i32 during m.s) -> ref/i32 during t0 => y\n    return 0\n");
             c.Bind();
             c.Binding.CheckStartup(OutputKind.Application);
@@ -350,7 +350,7 @@ public partial class OriginProofScalingTest
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
         // two, rs-6b/c1b/p/lr-inv-v and lr-up-v, rs-6b/q13-c2a/p/m5x2-v, g2191/impl/twins' cr-src-v, rs-6g/build-prep/p/cnf-v,
-        // rs-6g/impl/p595's two), each valid, rs-6b/rv4/p/m5x11-i, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read), and
+        // rs-6g/impl/p595's two), each valid, rs-6b/rv4/p/m5x11-i, and rs-6a/c3/p/lr-leak2-i, rejected (Read), rs-6b/c1b/labels.md's p2a-none-t-v (blind .92, set 1225-m-zl), and
         // rs-6g/build-prep/p/la2-v, valid.
         private static string Named(string program)
         {
@@ -371,7 +371,7 @@ public partial class OriginProofScalingTest
                 "split-ring3-v" => "func f<s/T>(p0: ref/i32, p1: ref/i32, p2: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    var a0 = p0\n    var a1 = a0\n" +
                     "    a1 = p1\n    var a2 = a1\n    a2 = p2\n    a0 = a2\n    var b = q\n    let k0: Option<ref/(ref/i32 during b) during a0> = .None\n" +
                     "    let k1: Option<s/(ref/i32 during a0) during b> = .None\n    return 0\n",
-                "p2a-none-t-i" => "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
+                "p2a-none-t-v" => "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
                     "func f<s/T, t/U>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" +
                     "    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n" +
                     "    let w: Option<s/(ref/i32 during b) during k.s> = .None\n    let w2: Option<t/(ref/i32 during x) during k.s> = .None\n" +

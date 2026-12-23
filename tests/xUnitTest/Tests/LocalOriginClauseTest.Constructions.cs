@@ -122,6 +122,11 @@ public partial class LocalOriginClauseTest
     private const string PairSlot = "func keep<V>(v: V) -> () => ()\nstruct S<s/T, U> {h}\n    s is owner or ref\n    public init(b: s/U during h, r: s/T during h) => ()\nfunc k(c: bool, n: ref/i64) -> ()\n";
 
     // Each row: its program without `main`, and its records.
+    private const string LetLow = "struct Hook {input}\n    public let call: Option<(ref/i32 during input) -> i32>\n    public init() => self.call = .None\n" +
+        "func make(t: ref/i32 during a) -> Hook{k}\n    origin k.input outlives a\n    return Hook.init()\nfunc pick(x: ref/i32, y: ref/i32) -> ref/i32 during x\n    origin y outlives x\n";
+
+    private const string LetLowEnd = "    func inner(w: ref/i32 during i.input) -> ref/i32 during x => w\n    return inner(y)\n";
+
     public static TheoryData<string, string, string> ConstructionRows => new()
     {
         // `b` is `(t and x)`: a temporary, a local beside a `var`, a payload, a Closure's body, a result, an argument, one equal slot, a
@@ -157,13 +162,18 @@ public partial class LocalOriginClauseTest
         { "loanloc-i", HoldsFirst + "func f(t: ref/i32) -> i32\n    var n: i32 = 1\n    let w = Sw.init(v: n@ref, w: t).w\n    n = 5\n    return w@follow\n", "ComparisonLoanConflict_Kd: n = 5" },
 
         // A raw Borrow has no bound, so its clause always holds, but what enters at `a` leaves at `b`: the chain x -> a -> b -> t is the
-        // result's (each -i accepted before; ancl and relopt with PLAN G1997's source of a raw Borrow). The holder alone stays valid.
+        // result's (each -i accepted before; ancl and relopt with PLAN G1997's source of a raw Borrow). The holder alone stays valid; a held
+        // one is refused at the result.
         { "anct-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", Unproven + "return Rel.init(v: u@follow@ref, w: b1).conv(x)" },
         { "anct-v", Rel + RawBorrow.Replace("{o}", "    origin x outlives t\n") + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", string.Empty },
         { "ancb-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
-        { "ancb-v", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", string.Empty },
-        { "ancl-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
-        { "relopt-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + ".Some(let r) => return r.conv(x)" },
+
+        // Valid, and refused until PLAN G834's a3-4 gives a method call its own slots (O-1109 A (B); the owner's O-1110 question 3 (A)): the receiver's exact
+        // slot makes x outlive the raw Borrow's region, which the clause relates to t. The same call of a free function is accepted (LocalRegionInferenceTest,
+        // conv-free-v).
+        { "ancb", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", Unproven + "return b1" },
+        { "ancl-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        return r.conv(x)\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
+        { "relopt-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + "let o = Option.Some(Rel.init(v: u@follow@ref, w: t))" },
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
         { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{r}\n    origin x outlives k\n    origin r.a == x\n    origin r.b == k\n    origin r.c == k\n    return Iv.init(v: x)\n", string.Empty },
@@ -172,22 +182,25 @@ public partial class LocalOriginClauseTest
         { "nonecp-v", Waiting + "func f(t: ref/i32) -> i32\n    let o = Wa.init(v: .None, w: t)\n    let c = func [o] () -> ref/i32 during t => o.w\n    return c()@follow\n", string.Empty },
 
         // A longer end that the premises prove is no operand (SPEC 15.2.2): `b` stays `t` for an identity, the owner's own Constraint's, a
-        // later call's and a conditional conformance's. `asraw`: no premise bounds a raw Borrow, so `b` is `(t and u)` and the identity is
-        // unproven, sound (named in DECISIONS R7-M321 with the next group's class).
+        // later call's and a conditional conformance's. `asraw-v`: a raw Borrow's region has no candidate and gives `b` nothing (SPEC 15.3.6;
+        // the owner's O-1106 no. 2), so `b` is `t` there too (unproven before, DECISIONS R7-M321).
         { "asret-v", Rel + "func f(x: ref/i32, t: ref/i32) -> ref/i32 during t\n    origin x outlives t\n    var r = Rel.init(v: x, w: t)\n    return r.w\n", string.Empty },
         { "as-v", Identity + "func f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    let r = As.init(v: x, w: t, c: Cur.init(item: t))\n    return r.w@follow\n", string.Empty },
         { "aswf-v", Identity + "func f(z: ref/(ref/i32 during x) during t, y: ref/i32 during t) -> i32\n    let r = As.init(v: z@follow, w: y, c: Cur.init(item: y))\n    return r.w@follow\n", string.Empty },
         { "asfn-v", Rel + Sourced + "func pair<T>(r: Rel{s}, c: T) -> i32\n    T is Source\n    T.(Source).Item is ref/i32 during s.b\n    return 0\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    return pair(Rel.init(v: x, w: t), Cur.init(item: t))\n", string.Empty },
         { "when-v", Rel + "contract Shown\nstruct Cur<T> {at}\n    Self is Shown when T is ref/i32 during at\n    public let item: T\n    public let o: ref/i32 during at\n    public init(item: T, o: ref/i32 during at)\n        self.item = item@move\n        self.o = o\nfunc show<S>(s: S) -> i32\n    S is Shown\n    return 0\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    let r = Rel.init(v: x, w: t)\n    return show(Cur.init(item: r.w, o: t))\n", string.Empty },
-        { "asraw", Identity + "func f(t: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let q = (*p)@ref\n        let r = As.init(v: q, w: t, c: Cur.init(item: t))\n        return r.w@follow\n", "UnprovenConstraint_Kd: let r = As.init(v: q, w: t, c: Cur.init(item: t))" },
+        { "asraw-v", Identity + "func f(t: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let q = (*p)@ref\n        let r = As.init(v: q, w: t, c: Cur.init(item: t))\n        return r.w@follow\n", string.Empty },
 
         // A Closure that carries the value: what entered a `var` of the Type at `a` does not leave at `b` (clo, clow; PLAN G1995 judges the
-        // holder). A raw Borrow's Origin is fixed in the Closure without a premise (SPEC 15.6.5), so its written result is unproven, sound
-        // and named (ancclo), as a function's and a Case's. A call's that no input gives is no bound in the construction's other slot (SPEC
-        // 15.3.6's exclusion, PLAN G2267; unproven before), so `b` is `t` and constclo's result holds.
+        // holder). A raw Borrow's region has no candidate and gives `b` nothing (SPEC 15.3.6), so `b` is `t` and the written result holds
+        // (ancclo-v, unproven before), while x, given at `a`, does not leave at `t` (ancclo-conv-i, ancclo-in-i). A call's that no input gives
+        // is no bound in the construction's other slot (SPEC 15.3.6's exclusion, PLAN G2267; unproven before), so `b` is `t` and constclo's
+        // result holds.
         { "clo-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () => mix(r)\n    return c()\n", Unproven + "return c()" },
         { "clow-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () -> ref/i32 during (t and x) => mix(r)\n    return c()\n", Unproven + "let c = func [r] () -> ref/i32 during (t and x) => mix(r)" },
-        { "ancclo", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r] () -> ref/i32 during t => low(r)\n        return c()\n", Unproven + "let c = func [r] () -> ref/i32 during t => low(r)" },
+        { "ancclo-v", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r] () -> ref/i32 during t => low(r)\n        return c()\n", string.Empty },
+        { "ancclo-conv-i", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r, x] () -> ref/i32 during t => r.conv(x)\n        return c()\n", Unproven + "let c = func [r, x] () -> ref/i32 during t => r.conv(x)" },
+        { "ancclo-in-i", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let z = r.conv(x)\n        let c = func [z] () -> ref/i32 during t => z\n        return c()\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
         { "constclo", Rel + Low + "func mkc() -> ref/i32 during s => $abort(\"n\")\nfunc f(t: ref/i32) -> ref/i32 during t\n    let r = Rel.init(v: mkc(), w: t)\n    let c = func [r] () -> ref/i32 during t => low(r)\n    return c()\n", string.Empty },
 
         // G2143: an input's well-formedness bounds the slot too, through another slot (two), a default (def), an Array layer (arr), a premise
@@ -351,10 +364,22 @@ public partial class LocalOriginClauseTest
         { "own-way-i", OwnClause.Replace("{r}", "z"), Unproven + "return Oc<ref/i32 during x>.init(self.p, self.p, q).r" },
 
         // A premise that only some Semantics cases state is no operand where those cases prove it (`s/T`'s own Origin outlives a and b, by f's
-        // inputs), the Type argument written (pwr) or inferred (pin). Regions that the local's own omitted slots supply stay regions (reg).
+        // inputs), the Type argument written (pwr) or inferred (pin). `reg-i`: a call of a common Function value, whose body is not visible,
+        // may hand out x's Borrow (SPEC 15.6.4), whatever regions the holder's two slots without a candidate have; `reg-lit-i`: a Closure's
+        // result holds it too, as the constructor's clause makes the two slots one region (SPEC 15.3.6; the owner's O-1137 (A)).
         { "pwr-v", "struct Two<T> {a, b}\n    public var x: ref/T during a\n    public var y: ref/T during b\n    public init(x: ref/T during a, y: ref/T during b)\n        self.x = x\n        self.y = y\nfunc f<s/T>(p: ref/(s/T), q: ref/(s/T)) -> ref/(s/T) during p\n    var t = Two<s/T>.init(x: p, y: q)\n    return t.x\n", string.Empty },
         { "pin-v", "struct Two<T> {a, b}\n    public var x: ref/T during a\n    public var y: ref/T during b\n    public init(x: ref/T during a, y: ref/T during b)\n        self.x = x\n        self.y = y\nfunc f<s/T>(p: ref/(s/T), q: ref/(s/T)) -> ref/(s/T) during p\n    var t = Two.init(x: p, y: q)\n    return t.x\n", string.Empty },
-        { "reg-v", "struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{w} = S.init(.None, .None)\n    let h = func [] (z: ref/i32 during w.a) -> Option<ref/i32 during w.b> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", string.Empty },
+        { "reg-i", "struct S {a, b}\n    origin b outlives a\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let f: (ref/i32 during a) -> Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>, f: (ref/i32 during a) -> Option<ref/i32 during b>)\n        self.p = p\n        self.f = f@move\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S = S.init(.None, .None, func [] (z) => .None)\n    let r = (s.f)(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
+        { "reg-lit-i", "struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{w} = S.init(.None, .None)\n    let h = func [] (z: ref/i32 during w.a) -> Option<ref/i32 during w.b> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
+
+        // The Type's own clause at a local is no bound of its regions: with none, w.b has no candidate and the Closure's result none of x's Borrow (15.3.6, "No candidate";
+        // 15.6.5). At a call's fresh regions the same clause is one (15.6.4 step 3), beside y's Borrow, so the result may hold x's.
+        { "reg-own-v", "struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{w} = $abort(\"no\")\n    let h = func [] (z: ref/i32 during w.a) -> Option<ref/i32 during w.b> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", string.Empty },
+        { "reg-call-i", "struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    let y: i32 = 4\n    var x: i32 = 3\n    let s: S<i32>{w} = S.init(.None, .Some(y@ref))\n    let h = func [] (z: ref/i32 during w.a) -> Option<ref/i32 during w.b> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
+
+        // A `let` region with a fixed lower bound and no candidate outlives that bound in a nested body (the owner's O-1135 (A)); not one that a later statement gives it.
+        { "low-let-v", LetLow + "    let h: Hook{i} = make(x)\n" + LetLowEnd, string.Empty },
+        { "low-late-i", LetLow + "    let h: Hook{i} = Hook.init()\n    let g: Hook during x = h@move\n" + LetLowEnd, Unproven + "func inner(w: ref/i32 during i.input) -> ref/i32 during x => w" },
     };
 
     [Theory]

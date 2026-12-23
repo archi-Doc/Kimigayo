@@ -38,7 +38,7 @@ public sealed partial class Binding
     // shortfall is a broken contract, never a dropped slot.
     private static void RequireOriginWidths(FunctionKoto function, int originSlots, int inputSlots)
     {
-        if ((originSlots | inputSlots) != 0 && (function.Origins.Count > originSlots || InputOriginCount(function) > inputSlots))
+        if ((originSlots | inputSlots) != 0 && (CallOriginCount(function) > originSlots || InputOriginCount(function) > inputSlots))
         {
             throw new InvalidOperationException($"`{HirTables.Symbol(function)?.Name}` has more Origin slots than its call measured (InternalInvariant; R7-P2 A9).");
         }
@@ -127,7 +127,7 @@ public sealed partial class Binding
             var function = row.Signature.Function!;
             shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
             shape.Generics = Math.Max(shape.Generics, FrameWidth(function));
-            shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
+            shape.Origins = Math.Max(shape.Origins, CallOriginCount(function));
             shape.InputOrigins = Math.Max(shape.InputOrigins, InputOriginCount(function));
             shape.SolveOrigins |= function.Origins.Count != 0 || (row.Symbol!.Type is { } resultPattern && resultPattern.CarriesOrigin);
             for (var p = 0; !shape.SolveOrigins && p < function.Parameters.Count; p++)

@@ -632,6 +632,25 @@ public partial class OriginRelationDiagnosticTest
             (x.Related is null ? string.Empty : " / " + string.Join(", ", x.Related.Select(y => $"{y.Role} {Text(source, y.Span)}"))))));
     }
 
+    // SPEC 15.6.1, 15.3.6, 23.1 (PLAN G834): a call's fit relates a clause `outlives static` where that clause made the fit's own Origin
+    // `static` (self). The callee's Origin parameter and its declaring Type's slot of one index are two Origins of the call: a clause over
+    // the one is no cause of a fit at the other, a method's (meth), a constructor's (own) and an enclosing Type's slot (enc).
+    [Theory]
+    [InlineData("self", "struct S {r}\n    origin r outlives static\n    public let v: ref/i32 during r\n    public init(v: ref/i32 during r) => self.v = v\nfunc f(k: ref/i32) -> i32\n    let s = S.init(k)\n    return 0\n", "k: relation origin r outlives static")]
+    [InlineData("meth", "struct CC {s}\n    Self is Copy\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func pick(self: Self, o: ref/i32 during s, w: ref/i32 during t) -> i32\n        origin t outlives static\n        return 0\nfunc f(d: CC during b, x: ref/i32 during a, w: ref/i32 during static) -> i32\n    return d.pick(x, w)\n", "x: ")]
+    [InlineData("own", "struct Echo {c}\n    public let f: (ref/i32 during c) -> ref/i32 during c\nstruct S {r}\n    origin r outlives static\n    public let v: ref/i32 during r\n    public init(v: ref/i32 during r, x: Echo during t, y: Echo during t) => self.v = v\nfunc f(k: ref/i32 during static, x: Echo during a, y: Echo during b) -> i32\n    let s = S.init(k, x@move, y@move)\n    return 0\n", "y@move: relation x@move")]
+    [InlineData("enc", "struct Echo {c}\n    public let f: (ref/i32 during c) -> ref/i32 during c\nstruct Ct {a}\n    public struct In {b}\n        origin b outlives static\n        public let v: ref/i32 during b\n        public init(v: ref/i32 during b, p: Echo during a, q: Echo during a) => self.v = v\nfunc f(k: ref/i32 during static, x: Echo during d, y: Echo during e) -> i32\n    let s = Ct.In.init(k, x@move, y@move)\n    return 0\n", "x@move:  | y@move: ")]
+    // nest, nestn: an enclosing function's Origin that a nested function's parameter names is a fixed Origin of it (SPEC 15.3.4), no
+    // Origin of the call: the clause over the nested function's own Origin of its index is no cause; without that clause, the same record.
+    [InlineData("nest", "func f(x: ref/i32 during a, one: ref/i32 during b, w: ref/i32 during static) -> i32\n    func g(p: ref/i32 during a, q: ref/i32 during t) -> i32\n        origin t outlives static\n        return 0\n    return g(one, w)\n", "one: ")]
+    [InlineData("nestn", "func f(x: ref/i32 during a, one: ref/i32 during b, w: ref/i32 during static) -> i32\n    func g(p: ref/i32 during a, q: ref/i32 during t) -> i32\n        return 0\n    return g(one, w)\n", "one: ")]
+    public void AFitRelatesOnlyTheClauseOfItsOwnOrigin(string form, string body, string records)
+    {
+        var source = body + Main;
+        var found = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{Text(source, x.Span)}: {string.Join(", ", (x.Related ?? []).Select(y => $"{y.Role} {Text(source, y.Span)}"))}");
+        Assert.Equal($"{form} {records}", form + " " + string.Join(" | ", found));
+    }
+
     /// <summary>Gets each declaration whose condition O-757 (A) publishes, an I twin that uses it, and the twin's records.</summary>
     public static TheoryData<string, string, string> PublishedConditions => new()
     {

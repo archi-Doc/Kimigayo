@@ -299,7 +299,7 @@ public sealed class MirFlowsTest
     [InlineData("call", "Call")]
     [InlineData("again", "Value Projection > Projection, Call, Value Projection > Inference")]
     [InlineData("itself", "Value - > -, Value j > k, Value j > j, Call, Value k > j")]
-    [InlineData("made", "Borrow Inference > - Inference, Value - Inference > - Inference, Value - Inference > Projection Inference, Call, Value Inference > Inference")]
+    [InlineData("made", "Borrow x > - x, Value - x > - x, Value - x > Projection Inference, Call, Value Inference > x")]
     [InlineData("same", "Borrow hidden! > s hidden!, Value s hidden! > s hidden!")]
     [InlineData("fits", "Value static > static, Value static > static, Fit static > , Borrow  > -, Value - > -, Value - > -, Value a > a, Call")]
     public void AFormsFlowsKeepTheirOrder(string name, string flows)

@@ -159,7 +159,7 @@ public sealed partial class Binding
     // SolveCallOrigins) (OriginInference.Opened: a waited or case-limited variable's and a Type slot's) and the clauses that made its
     // variables `static` (Statics: LocalRegion.StaticClause) become the region graph's records (RecordOpening), before its fits and
     // clauses are judged; a candidate that opened
-    // nothing has none (its state is rented clean). An opened variable whose typed bounds are all case limits has no E and no opening
+    // nothing has none (its state is rented clean). What the solve owes in some cases alone is a row at the call (Owed). An opened variable whose typed bounds are all case limits has no E and no opening
     // (Folded: they are left to its region), so that region is marked here (LocalRegion.Unevidenced; an opening beside E clears the mark):
     // the bounds recorded on it are the same as a region's whose arguments all waited.
     private void RecordOpenings(Koto call, in SlotSolution solution)
@@ -176,8 +176,14 @@ public sealed partial class Binding
                 this.RecordOpening(region, bound, condition, call);
             }
 
+            foreach (var (longer, shorter, condition) in inference.Owed)
+            {
+                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, call, BindingDeadline.BodyOrigins, null, longer, shorter) { Condition = condition });
+            }
+
             foreach (var (variable, clause) in inference.Statics)
             {
+                // A pair's outer Origin `o` too, no variable of the solve: a fit to it asks for its clause (CallFitRow's OuterOrigin).
                 if (clause is not null && ReferenceEquals(variable.Binder, inference.Binder))
                 {
                     this.WrittenRegion(this.CallRegion(call, variable)).StaticClause = clause;
@@ -403,12 +409,12 @@ public sealed partial class Binding
     // fitted input, its destination the completed parameter Type (CallFit), which FormBodyRelation forms and A5 judges; an `==` whose
     // fresh Origin `variable` (the parameter pattern's Origin there; EqualitySource) or else Type slot `slot` (SlotEqualitySource)
     // another input fixed carries that input (FixedBy; SPEC 15.6.1, Location; SPEC 10.8: the first invariant binding of a slot is its
-    // solution); a `variable` that a clause made `static` carries that clause, its call region's (LocalRegion.StaticClause; SPEC 15.3.6,
+    // solution); a `variable` that a clause made `static` carries that clause, its region's (CalleeRegion, LocalRegion.StaticClause; SPEC 15.3.6,
     // 23.1, the owner's O-835 (A)). The row is a fit's: neither Clause nor WellFormed (BindingObligation).
     private BindingObligation CallFitRow(in CallFit context, BoundOrigin longer, BoundOrigin shorter, bool equality, BoundOrigin? variable, BoundType? slot)
     {
         Koto? fixedBy = null;
-        if (variable is not null && this.Region(this.CallRegion(context.Call, variable))?.StaticClause is { } clause)
+        if (variable is not null && this.CalleeRegion(context.Call, context.Selected, variable) is { } region && this.Region(region)?.StaticClause is { } clause)
         {
             fixedBy = clause;
         }

@@ -989,6 +989,23 @@ public sealed partial class Binding
             => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
     }
 
+    // The clause of `type` that NextClause just read, `cursor` as it left it, as `pattern`, the same Type in a declaration's own terms,
+    // states it: one declaration, one position (a formation row the use selects no case of is skipped at both, since the pattern's argument
+    // for its binder is the use's own or what the call's binding replaces); none where the pattern states no clause (a slot). A pair-slot
+    // clause's counterpart is the pattern's row (R7-M422 S6): its longer end holds the owned atom whose image at the use the slot is an
+    // operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
+    private OriginRelation? StatedClause(BoundType pattern, BoundType type, in ClauseCursor cursor, Koto use, in CallableInstance comparison)
+    {
+        if (ClausesOf(pattern).Declaration is null)
+        {
+            return null;
+        }
+
+        var at = new ClauseCursor(cursor.Declaration, cursor.Next - 1, 0);
+        return this.NextClause(pattern, ref at, use, comparison, out var stated) && at.Next == cursor.Next ? stated
+            : throw new InvalidOperationException($"The pattern `{pattern}` does not state the clause of `{type}` at its position (InternalInvariant; O-757).");
+    }
+
     // SPEC 15.6.1, 15.2.3, 8.5.4 (O-757 (A); DECISIONS R7-M422; PLAN G2242): the one image of a relation published over a declaration (a
     // declared clause, a formation row, a conformance's condition) at an occurrence of it: a Type (OccurrenceOf), or a use of a callable,
     // whose clauses and published conditions (StateEvidence) its call, its comparison and a reading of its contract take under its

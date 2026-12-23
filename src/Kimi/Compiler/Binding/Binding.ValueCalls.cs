@@ -567,13 +567,14 @@ public sealed partial class Binding
         var rows = this.rowScratch.Rent(count);
         var childSlice = this.indexScratch.Rent(2);
         var childBase = this.childRows.Count;
+        var kept = this.inferenceScratch.Rent(1); // PLAN G1078: the call's one solve, returned once its rows are formed.
         Array.Clear(argumentOrigins, 0, inputCount);
         Array.Clear(origins, 0, originCount);
         try
         {
             // R3 (DECISIONS BU-104): the arguments' root rows at the known parameter Types and their child rows, composed once before the
             // parts' completion and judged after it (JudgePositionRows).
-            var solution = new SlotSolution { Binding = this, Call = call, Rows = rows.AsSpan(0, count), ChildSlice = ResetSlice(childSlice) };
+            var solution = new SlotSolution { Binding = this, Call = call, Rows = rows.AsSpan(0, count), ChildSlice = ResetSlice(childSlice), Kept = kept.AsSpan(0, 1) };
             var formed = true;
             this.AcquireValueCallArguments(call, scope, parameters, operations.AsSpan(0, count), instantiated.AsSpan(0, count), ref solution, ref formed);
 
@@ -649,30 +650,31 @@ public sealed partial class Binding
 
             // SPEC 15.6.1, 15.6.4 step 3: as at a selected call, each input's instantiated Type is well formed and each clause holds, also
             // where no input is per-call: a written input's well-formedness is its signature's premise, proven at each call (R4-M137).
-            // The value call's solve (SolveValueCallOrigins) is its own inference, not its solution's, so these checks read no solved
-            // Marked fact (G1128 R1.3 (i)'s residue, D-971): a check over a failed equality's variable does not rest here.
+            // Each reads the call's kept solve (SolveValueCallOrigins; none where the signature names no per-call Origin), as a selected
+            // call's does: a check over a failed equality's variable rests (Marked).
+            var solved = kept[0];
             var stores = this.MayStore(signature, receiver);
             for (var i = 0; i < count; i++)
             {
                 this.ChildGroup(solution, i, out var childStart, out var childEnd);
                 if (childStart != childEnd && operations[i] is { Source: { } whole, ParameterType: { } type })
                 {
-                    this.JudgePositionRows(whole, rows[i] with { Type = type }, solution, solved: null); // R4: by its rows.
+                    this.JudgePositionRows(whole, rows[i] with { Type = type }, solution, solved); // R4: by its rows.
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved: null);
+                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved);
                 }
 
                 if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
                 {
-                    this.SupplyInput(input, default, input, source, ownBinder as FunctionKoto, solved: null); // The whole input's, however its argument is judged.
+                    this.SupplyInput(input, default, input, source, ownBinder as FunctionKoto, solved); // The whole input's, however its argument is judged.
                 }
             }
 
             if (ownBinder is FunctionKoto definition)
             {
-                this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins), solved: null);
+                this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins), solved);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
@@ -682,7 +684,7 @@ public sealed partial class Binding
             }
 
             var result = this.ValueCallResult(
-                call, signature, ownBinder, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount), receiver, receiverOperation);
+                call, signature, ownBinder, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount), receiver, receiverOperation, solved);
             if (result is null)
             {
                 return null;
@@ -717,6 +719,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.ReturnInferences(kept, 1);
             this.rowScratch.Return(rows, clearArray: true);
             this.indexScratch.Return(childSlice);
             this.childRows.RemoveRange(childBase, this.childRows.Count - childBase);
@@ -838,7 +841,8 @@ public sealed partial class Binding
         ReadOnlySpan<BoundOrigin> origins,
         ReadOnlySpan<BoundOrigin> inputs,
         SemanticsKind receiver,
-        in BoundArgumentOperation acquisition)
+        in BoundArgumentOperation acquisition,
+        OriginInference? solved)
     {
         var result = signature.Components[1];
         var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && BoundClosure.Of(binder) is not null ? binder : null;

@@ -71,7 +71,7 @@ public sealed partial class Binding
             return false; // A pair's outer Origin `o` is bound by its Type argument, never solved by a call (SPEC 8.1.1).
         }
 
-        if (!origin.IsRigid && ReferenceEquals(origin.Binder, inference.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input)
+        if (IsOwnVariable(origin, inference.Binder))
         {
             if (origin.Kind == OriginKind.Parameter && discover)
             {
@@ -262,43 +262,22 @@ public sealed partial class Binding
     // SPEC 15.6.4 steps 1-4: a call's fresh Origins satisfy what its callee's result needs to be well formed, its layers' premises and its
     // Types' clauses, where a solution does, so a result over body-local borrows is bounded by every Origin it holds. Otherwise the call is
     // solved without them and the obligation at the selected call reports the relation; a premise never decides applicability (SPEC
-    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder: a function, or an enum
-    // (a Case construction, SolveCallOrigins), which carries none.
+    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The run holds
+    // them since before its opening (AddResultBounds), which may have answered one between two of the call's variables (TakeCallBounds,
+    // SPEC 15.3.6), so no solve of the run collects them again; a binder that carries none, an enum's, has none.
     // Their clauses stay in OriginInference.StaticClauses (AddPremiseClause) without the bounds: a clause fixes its ends whether or not the
-    // premise bounds the solve (SPEC 15.3.6), and one added again closes the same.
-    // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
-    // (a value call's, its Function Item's; a comparison's, its implementation's, under which its rows are read too, so each row has its
-    // bound); a call whose frame a slot leaves unformed passes none (the callee's own walk).
-    private bool SolveCallOriginInference(
-        OriginInference inference,
-        Span<BoundOrigin> origins,
-        Span<BoundOrigin> inputs,
-        Span<BoundOrigin> slotValues,
-        BoundType? declaringType,
-        in CallSubstitution pairs,
-        BoundType? frame,
-        bool select = false)
+    // premise bounds the solve (SPEC 15.3.6), and a variable they alone discovered stays without a bound, so open (SPEC 15.3.6).
+    private bool SolveCallOriginInference(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, bool select = false)
     {
-        if (inference.Binder is not FunctionKoto function || !CarriesResultPremises(function))
+        var at = inference.ResultPremiseFrom(0);
+        if (at >= 0 && this.SolveOriginInference(inference, origins, inputs, slotValues))
         {
-            return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
+            return true;
         }
 
-        this.RemoveResultBounds(function, inference, declaringType, pairs, frame); // Left by an earlier pass or the opening's (AddResultBounds).
-        var count = inference.Bounds.Count;
-        var variables = inference.Variables.Count;
-        this.AddResultBounds(function, inference, declaringType, pairs, frame);
-        if (inference.Bounds.Count != count)
+        for (; at >= 0; at = inference.ResultPremiseFrom(at))
         {
-            if (this.SolveOriginInference(inference, origins, inputs, slotValues))
-            {
-                return true;
-            }
-
-            this.RemoveResultBounds(function, inference, declaringType, pairs, frame);
-            // The result-only Origins they discovered; none where the opening's AddResultBounds discovered them first (SolveLate, the
-            // value call), which stay without a bound, so open (SPEC 15.3.6).
-            inference.Variables.RemoveRange(variables, inference.Variables.Count - variables);
+            inference.Bounds.RemoveAt(at);
         }
 
         return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
@@ -307,8 +286,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2 (PLAN G1945; DECISIONS R7-M358): the result premises of `function` as bounds of a call's solve (BoundsCallSolve,
     // BoundOrigins), among the run's bounds that its opening reads (CollectCaseLimits): a call adds them before it opens, as its inputs'
     // premises and declared relations, so an Origin that a result premise limits only in some cases opens for its case limits and each case
-    // reads its own (R7-M256); its solve adds them again (SolveCallOriginInference). A whole-contract comparison's solve reads them in that
-    // comparison (OriginInference.Comparison), as its proofs do (OweResult).
+    // reads its own (R7-M256), and one between two of its variables is asked as a written clause is (TakeCallBounds). A run adds them once;
+    // a whole-contract comparison's solve reads them in that comparison (OriginInference.Comparison), as its proofs do (OweResult).
     private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
         var type = HirTables.Symbol(function)!.Type!;
@@ -317,34 +296,13 @@ public sealed partial class Binding
             if (BoundsCallSolve(premise, frame))
             {
                 var bound = this.CallBound(premise, declaringType);
+                inference.Source = (0, inference.Binder, premise.Equality);
                 this.BoundOrigins(inference, bound, result: premise.Rule != OriginPremiseRule.Evidence, premise.Cases); // A conformance's condition shortens, as an input's, and never fails the solve.
                 AddPremiseClause(inference, premise, bound);
             }
         }
-    }
 
-    // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
-    // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays. Read as
-    // the solve read them (the same walk, BoundsCallSolve, CarriesInput, CallBound and flags), each by its ends and Condition: Add keeps
-    // bounds with the same ends apart by Condition, and widens one to a premise's cases.
-    private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
-    {
-        var type = HirTables.Symbol(function)!.Type!;
-        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
-        {
-            var (longer, longerOwn, shorter, shorterOwn) = this.CallBound(premise, declaringType);
-            var ends = (longer, shorter, !longerOwn || inference.NamesSlotVariable(longer) || this.AtomNamesVariable(inference, longer), !shorterOwn || inference.NamesSlotVariable(shorter));
-            var index = BoundsCallSolve(premise, frame) && !inference.CarriesInput(longer, shorter, premise.Cases) ? inference.IndexOf(ends) : -1;
-            while (index >= 0 && inference.Bounds[index].Condition != premise.Condition)
-            {
-                index = inference.IndexOf(ends, index + 1);
-            }
-
-            if (index >= 0 && inference.Bounds[index].Clause is null)
-            {
-                inference.Bounds.RemoveAt(index);
-            }
-        }
+        inference.Source = default;
     }
 
     // SPEC 15.3.7: the selected call's obligations for its substituted result (FormResultPremises), where its callee's definition assumes
@@ -366,14 +324,21 @@ public sealed partial class Binding
         var definition = CalleeDefinition(function);
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, null, WellFormedSubject.CallResult, AssumesResult(definition) ? definition : null, use, default))
         {
-            if (premise.Clause is { } clause)
-            {
-                this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }, stated: false);
-            }
-            else
-            {
-                this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
-            }
+            this.RequireCallPremise(premise, use);
+        }
+    }
+
+    // A premise a selected call owes of a Type it forms (a result's, FormResultPremises; a slot solution's, RequireFormation, which
+    // names no variable of the call): a clause (RequireClause) or a borrow layer's relation, its rows the Type's obligations.
+    private void RequireCallPremise(in WellFormedPremise premise, Koto use)
+    {
+        if (premise.Clause is { } clause)
+        {
+            this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }, stated: false);
+        }
+        else
+        {
+            this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
         }
     }
 
@@ -425,21 +390,13 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (premise.Clause is { } clause)
+            if (nested && premise.Clause is { } clause)
             {
-                var relation = new OriginRelation(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath };
-                if (nested)
-                {
-                    this.FormBodyRelation(ClauseRow(use, relation));
-                }
-                else
-                {
-                    this.RequireClause(use, relation, stated: false);
-                }
+                this.FormBodyRelation(ClauseRow(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath }));
             }
             else
             {
-                this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
+                this.RequireCallPremise(premise, use);
             }
         }
 
@@ -604,7 +561,7 @@ public sealed partial class Binding
                 DiscoverPremiseOrigin(solution, inference, origin.Operands[i]);
             }
 
-            if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, inference.Binder) && !inference.PremiseSolved.Contains(origin) &&
+            if (origin.Kind == OriginKind.Parameter && IsOwnVariable(origin, inference.Binder) && !inference.PremiseSolved.Contains(origin) &&
                 !solution.EvidenceNamed.Contains(origin.Slot))
             {
                 inference.Discover(origin, 0);
@@ -929,93 +886,94 @@ public sealed partial class Binding
         BoundType? expected,
         in CallSubstitution pairs)
     {
-        // PLAN G1078: the solve's state is its own (Kept, at the call: `use`), rented here and returned once its openings are recorded;
-        // the value call's later checks read none of it (its solution carries none, D-971). A function binder's signature is the solve's
-        // Signature, as a candidate's is (DECISIONS R7-M132).
-        var kept = this.inferenceScratch.Rent(1);
+        // PLAN G1078: the solve's state is the call's (Kept, at the call: `use`), which its rows read after it (BindValueCall). A function
+        // binder's signature is the solve's Signature, as a candidate's is (DECISIONS R7-M132).
         var function = binder as FunctionKoto;
-        var waited = solution with { Binder = binder, Signature = function is null ? default : new(function), Kept = kept.AsSpan(0, 1), FirstSolve = true };
-        try
+        var waited = solution with { Binder = binder, Signature = function is null ? default : new(function), FirstSolve = true };
+        var inference = waited.BeginInference();
+        for (var i = 0; i < actuals.Length; i++)
         {
-            var inference = waited.BeginInference();
-            for (var i = 0; i < actuals.Length; i++)
+            this.ChildGroup(solution, i, out var start, out var end);
+            if (start == end && actuals[i] is { } actual)
             {
-                this.ChildGroup(solution, i, out var start, out var end);
-                if (start == end && actuals[i] is { } actual)
+                CollectEvidence(parameters.Components[i], actual);
+            }
+            else if (solution.Rows[i].Part.Node is { } root)
+            {
+                // A default row has no node; a value call's row (clause (iv)), never a prepared part.
+                this.AddTemporaryBound(root, parameters.Components[i], inference, scope);
+            }
+
+            for (var j = start; j < end; j++)
+            {
+                if (this.IsEvidenceLeaf(solution, j, end) && this.childRows[j] is { Pattern: { } pattern, Part: var part } &&
+                    BoundTypeOf(Core(part)) is { } typed &&
+                    this.KindOf(part.Node!) == PartKind.Typed && (!IsErasure(typed, pattern) || this.IsOnePart(solution, j, start, end)) &&
+                    this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
-                    CollectEvidence(parameters.Components[i], actual);
+                    CollectEvidence(pattern, adapted);
                 }
-                else if (solution.Rows[i].Part.Node is { } root)
+                else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                 {
-                    // A default row has no node; a value call's row (clause (iv)), never a prepared part.
-                    this.AddTemporaryBound(root, parameters.Components[i], inference, scope);
+                    this.AddTemporaryBound(temporary.Node!, borrowed, inference, scope);
                 }
-
-                for (var j = start; j < end; j++)
-                {
-                    if (this.IsEvidenceLeaf(solution, j, end) && this.childRows[j] is { Pattern: { } pattern, Part: var part } &&
-                        BoundTypeOf(Core(part)) is { } typed &&
-                        this.KindOf(part.Node!) == PartKind.Typed && (!IsErasure(typed, pattern) || this.IsOnePart(solution, j, start, end)) &&
-                        this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
-                    {
-                        CollectEvidence(pattern, adapted);
-                    }
-                    else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
-                    {
-                        this.AddTemporaryBound(temporary.Node!, borrowed, inference, scope);
-                    }
-                }
-
-                this.CollectInputPremises(parameters.Components[i], parameters.Components[i], actuals[i], inference, use, default);
             }
 
-            if (expected is not null)
-            {
-                // SPEC 10.8, 15.3.6: the expected result is evidence as at a named call (ExpectedResultRead, CollectExpectedResult).
-                this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
-            }
-
-            this.CollectDeclaredRelations(inference, null, pairs); // Before the opening, as the result premises' after them (AddResultBounds).
-            if (function is not null && CarriesResultPremises(function))
-            {
-                this.AddResultBounds(function, inference, null, pairs, result);
-            }
-
-            // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
-            // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
-            // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its
-            // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a function binds Origin
-            // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots are fixed at its
-            // callee's reference, so only Origin parameters open.
-            if (function is not null)
-            {
-                waited.OpenWaited();
-                waited.OpenWaitedSlots();
-            }
-
-            _ = function is not null
-                ? this.SolveCallOriginInference(inference, origins, inputs, [], null, pairs, result, select: true) // The Function Item's binding.
-                : this.SolveOriginInference(inference, origins, inputs, [], select: true);
-            if (function is not null)
-            {
-                this.RecordOpenings(waited.Call, waited);
-            }
-
-            // SPEC 15.3.6, 15.6.4 step 1: an Origin without a candidate is a local region of the call, direct or indirect: a Function Item's,
-            // or a Function Type's per-call inputs, a Callable bound's or an erased value's (PLAN G410). Selected-call clauses are judged at
-            // their supplying arguments, never as applicability.
-            this.OpenUnsolvedOrigins(use, origins.AsSpan(0, function?.Origins.Count ?? 0), inputs.AsSpan(0, Math.Min(inputs.Length, InputOriginCount(binder))));
-
-            // SPEC 10.5.1, 10.5.2 (PLAN G537): a typed part's Type at its pattern: a Closure or Function Item at a Function Type by its known
-            // call signature, whose own per-call Origins this walk skips (`known:`). Unlike InferFrom, it does not instantiate them as the
-            // call's evidence variables: PLAN G2342's staged removal (c), until value calls mint them in this solve.
-            void CollectEvidence(BoundType pattern, BoundType actual) => this.CollectOriginInference(
-                pattern, this.SignatureAtFunction(pattern, actual), inference, use, known: IsErasure(actual, pattern) ? SignatureOwner(actual) : null);
+            this.CollectInputPremises(parameters.Components[i], parameters.Components[i], actuals[i], inference, use, default);
         }
-        finally
+
+        if (expected is not null)
         {
-            this.ReturnInferences(kept, 1);
+            // SPEC 10.8, 15.3.6: the expected result is evidence as at a named call (ExpectedResultRead, CollectExpectedResult).
+            this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
         }
+
+        this.CollectDeclaredRelations(inference, null, pairs); // Before the opening, as the result premises' after them (AddResultBounds).
+        if (function is not null && CarriesResultPremises(function))
+        {
+            this.AddResultBounds(function, inference, null, pairs, result);
+        }
+
+        // The rows of the variables that these relations name (OriginInference.Positions), as a named call's (CollectPositions): this value's
+        // signature, whose Type slots the callee's reference fixed.
+        inference.NamePositions();
+        for (var i = 0; i < parameters.Components.Count; i++)
+        {
+            this.PlacePositions(inference, parameters.Components[i], result: false);
+        }
+
+        this.PlacePositions(inference, result, result: true);
+
+        // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
+        // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
+        // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its
+        // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a function binds Origin
+        // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots are fixed at its
+        // callee's reference, so only Origin parameters open.
+        if (function is not null)
+        {
+            waited.OpenWaited();
+            waited.OpenWaitedSlots();
+        }
+
+        _ = function is not null
+            ? this.SolveCallOriginInference(inference, origins, inputs, [], select: true)
+            : this.SolveOriginInference(inference, origins, inputs, [], select: true);
+        if (function is not null)
+        {
+            this.RecordOpenings(waited.Call, waited);
+        }
+
+        // SPEC 15.3.6, 15.6.4 step 1: an Origin without a candidate is a local region of the call, direct or indirect: a Function Item's,
+        // or a Function Type's per-call inputs, a Callable bound's or an erased value's (PLAN G410). Selected-call clauses are judged at
+        // their supplying arguments, never as applicability.
+        this.OpenUnsolvedOrigins(use, origins.AsSpan(0, function?.Origins.Count ?? 0), inputs.AsSpan(0, Math.Min(inputs.Length, InputOriginCount(binder))));
+
+        // SPEC 10.5.1, 10.5.2 (PLAN G537): a typed part's Type at its pattern: a Closure or Function Item at a Function Type by its known
+        // call signature, whose own per-call Origins this walk skips (`known:`). Unlike InferFrom, it does not instantiate them as the
+        // call's evidence variables: PLAN G2342's staged removal (c), until value calls mint them in this solve.
+        void CollectEvidence(BoundType pattern, BoundType actual) => this.CollectOriginInference(
+            pattern, this.SignatureAtFunction(pattern, actual), inference, use, known: IsErasure(actual, pattern) ? SignatureOwner(actual) : null);
     }
 
     // A meet outlives an Origin exactly when each operand does, so each failing operand is its own chain (SPEC 15.6.1 Identity).

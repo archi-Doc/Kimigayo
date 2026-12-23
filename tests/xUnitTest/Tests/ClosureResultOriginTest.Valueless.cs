@@ -107,8 +107,8 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.8.2, 15.3.6 ("never replaced by `static`"): an Origin at `static` (q) that the body puts above a region without a candidate is no
     // value of it, so the result is not Owned at a contravariant or an invariant position (in, both, inv), over a `let` region or a raw
-    // Borrow's below (raw), through one more region (hop), and for the `let` region itself (self); an argument at `static` and a conversion to a
-    // Function Type at `static` hold (arg, fn), and a region that is `static` by a clause is (eq).
+    // Borrow's below (raw), through one more region (hop), and for the `let` region itself (self), nor is it converted to a Function Type at `static` (fn,
+    // blind I .88, set 1225-m-xh); an argument at `static` holds (arg), and a region that is `static` by a clause is (eq).
     [Theory]
     [InlineData("in-i", LetBelow, "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", false)]
     [InlineData("both-i", LetBelow, "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "hold(f@move())", false)]
@@ -117,13 +117,13 @@ public partial class ClosureResultOriginTest
     [InlineData("hop-i", LetBelow + "|var w0: Option<V{w}> = .None|let d: Option<ref/(ref/i32 during q) during w.s> = .None|let d2: Option<ref/(ref/i32 during w.s) during z.s> = .None", "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", false)]
     [InlineData("self-i", "let zk: Option<C{z}> = .None", "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", false)]
     [InlineData("arg-v", LetBelow, "func [] (y: ref/i32 during z.s) -> i32 => 0", "return f@move()(q)", true)]
-    [InlineData("fn-v", LetBelow, "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "let n: (ref/i32 during static) -> ref/i32 = f@move()", true)]
+    [InlineData("fn-i", LetBelow, "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "let n: (ref/i32 during static) -> ref/i32 = f@move()", false, "UnprovenOriginContract_Kd")]
     [InlineData("eq-v", "var zk: C{z} = hz@move|    origin z.s == q", "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", true)]
-    public void AStaticBoundAboveARegionWithoutACandidateIsNoValueOfIt(string form, string body, string result, string use, bool valid)
+    public void AStaticBoundAboveARegionWithoutACandidateIsNoValueOfIt(string form, string body, string result, string use, bool valid, string code = "UnprovenConstraint_Kd")
     {
         var head = ValuelessSlots + ValuelessMaker + "func g(hz: C, t: ref/i32, q: ref/i32, p: raw/i32) -> i32\n    origin t outlives hz.s\n    origin q outlives static\n    let f = func [hz@move, t, q, p] ()\n        ";
         var tail = "\n        let e: Option<ref/(ref/i32 during q) during z.s> = .None\n        return " + result + "\n    " + use + (valid && use[0] == 'r' ? "\n" : "\n    return 0\n") + "public func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace("|", "\n        ") + tail, valid ? string.Empty : "UnprovenConstraint_Kd: " + use);
+        CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace("|", "\n        ") + tail, valid ? string.Empty : $"{code}: {use}");
     }
 
     // SPEC 15.8.2, 15.3.5 (M's g1982 rulings 19, 20): the body holds with the fixed Origin at `static`, so it outlives every Origin, as `static`
@@ -167,13 +167,12 @@ public partial class ClosureResultOriginTest
     // handed on is called at the Type that its reader has, which names the fixed Origin (else: by or_make).
     // Refused in any case is a Closure that such a result gives, through which a callee stores a borrow of a, and then a write to a (keep; keep-end, with a
     // lower end): the comparison of its signature with the one asked for passes a's Loan to it (SPEC 15.6.4). mixed-i leaves the Origin of last out: that
-    // region and t.s are two fixed Origins of the inner body, and a capture supplies no premise about them (SPEC 15.6.5; PLAN G2896), so the body owes its two
-    // records too.
+    // region has t.s as its one bound and is read as t.s in the inner body, so the body owes nothing (blind VALID .82).
     [Theory]
     [InlineData("end-v", "func g(n: ref/i32) -> Option<Inv during n>\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
     [InlineData("else-v", "func or_make<T>(o: Option<T>, f: () -> T) -> T => match o@move\n    .Some(let v) => v@move\n    .None => f()\nfunc g(o: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v = or_make(o@move, mk)\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
     [InlineData("mixed-v", "func g() -> i32\n    var a: Array<i32> = [7, 8]\n    let z: i32 = 5\n    let mk = func [] ()\n        var t = mv()\n        let q0: Option<ref/i32 during t.s> = .None\n        var last: Option<ref/i32 during t.s> = q0\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    _ = c(a[0]@ref)\n    let r = match c(z@ref)\n        .Some(let o) => o@follow\n        .None => 0\n    return r\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
-    [InlineData("mixed-i", "func g() -> i32\n    var a: Array<i32> = [7, 8]\n    let z: i32 = 5\n    let mk = func [] ()\n        var t = mv()\n        let q0: Option<ref/i32 during t.s> = .None\n        var last: Option<ref/i32> = q0\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    _ = c(a[0]@ref)\n    let r = match c(z@ref)\n        .Some(let o) => o@follow\n        .None => 0\n    return r\n", "UnprovenOriginRelation_Kd: last = .Some(w) | UnprovenOriginRelation_Kd: return old | UnsatisfiedOriginRelation_Kd: var c = mk()")]
+    [InlineData("mixed-i", "func g() -> i32\n    var a: Array<i32> = [7, 8]\n    let z: i32 = 5\n    let mk = func [] ()\n        var t = mv()\n        let q0: Option<ref/i32 during t.s> = .None\n        var last: Option<ref/i32> = q0\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    _ = c(a[0]@ref)\n    let r = match c(z@ref)\n        .Some(let o) => o@follow\n        .None => 0\n    return r\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
     [InlineData("keep-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let mk = func [] ()\n        var t = mv()\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk() | ComparisonLoanConflict_Kd: a = [1, 2, 3, 4]")]
     [InlineData("keep-end-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let l: i32 = 9\n    let m = l@ref\n    let mk = func [m] ()\n        var t = mv()\n        let e: Option<ref/(ref/i32 during t.s) during m> = .None\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk() | ComparisonLoanConflict_Kd: a = [1, 2, 3, 4]")]
     public void ARegionOfAResultIsNoPerCallOriginYet(string form, string program, string records)
@@ -220,8 +219,8 @@ public partial class ClosureResultOriginTest
     [InlineData("cross-i", PubCell + PubLow, PubLowSig, "w@follow = a@follow", "return 0", PubNone, false)]
     [InlineData("val-i", PubCell + PubVal, PubValSig, "c@follow = a@follow", "return 0", PubNone, false)]
     [InlineData("one-i", PubCell + "|let q = func [vv@ref] (a: ref/i32 during v.s) -> ref/i32 during hb.s => a", "[vv@move] () -> i32", "return 0", "", PubNone, false, "let q = func [vv@ref] (a: ref/i32 during v.s) -> ref/i32 during hb.s => a")]
-    [InlineData("own-con-i", PubMeet + "(x and l.s)> = .None|var cc: Option<C during v.s> = .None", "[cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", "let g = f@move()|return g(y)", false)]
-    [InlineData("own-inv-i", PubMeet + "(x and l.s)> = .None", PubSig, "c@follow = a@follow", "return 0", PubCall, false)]
+    [InlineData("own-con-i", PubMeet + "(x and l.s)> = .None|var cc: Option<C during v.s> = .None", "[cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", "let g = f@move()|return g(y)", false, "return a | UnprovenOriginRelation_Kd: return g(y)")]
+    [InlineData("own-inv-i", PubMeet + "(x and l.s)> = .None", PubSig, "c@follow = a@follow", "return 0", PubCall, false, "c@follow = a@follow | UnprovenOriginRelation_Kd: var g = f@move()")]
     [InlineData("own-con-v", PubMeet + "(x and hb.s)> = .None|var cc: Option<C during v.s> = .None", "[cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s", "return a", "", "let g = f@move()|return g(x)", true)]
     [InlineData("own-inv-v", PubMeet + "(x and hb.s)> = .None", PubSig, "c@follow = a@follow", "return 0", "var g = f@move()|var c0: ref/i32 during hb.s = x|var x1 = x|let r = g(x1@uniq, c0@uniq)|return c0", true)]
     [InlineData("swap-v", PubCell, "[vv@move] (a: uniq/(ref/i32 during v.s), c: uniq/(ref/i32 during v.s)) -> i32", "c@follow = a@follow", "return 0", "let g = f@move()|var c0 = x|var x1 = x|let r = g(x1@uniq, c0@uniq)|return c0", true)]
@@ -250,7 +249,7 @@ public partial class ClosureResultOriginTest
     [InlineData("raw-v", PartMaker + "    let c = f()\n    return c(x)\n", "")]
     [InlineData("raw-idle-v", PartMaker + "    let c = f()\n    return x\n", "")]
     [InlineData("own-i", PartBody + PubCell + "\n        let t: (uniq/(ref/i32 during v.s), uniq/(ref/i32 during hb.s)) -> i32 = func " + PubSig + "\n            c@follow = a@follow\n            return 0\n        return t@move\n    var g = f@move()\n    var c0: ref/i32 during hb.s = x\n    var y1 = y\n    let r = g(y1@uniq, c0@uniq)\n    return c0\n", "UnprovenConstraint_Kd: let t: (uniq/(ref/i32 during v.s), uniq/(ref/i32 during hb.s)) -> i32 = func " + PubSig + " | UnprovenOriginRelation_Kd: c@follow = a@follow")]
-    [InlineData("leak-i", PartBody + "let ll: Option<V{l}> = .None\n        " + PubCell + "\n        let e: Option<ref/(ref/i32 during v.s) during (x and l.s)> = .None\n        var cc: Option<C during v.s> = .None\n        let t: (ref/i32 during v.s) -> i32 = func [] (a: ref/i32) -> i32 => 1\n        let h = func [cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s\n            return a\n        return (h@move, t@move)\n    var p = f@move()\n    let g = p.0@move\n    return g(y)\n", "UnprovenOriginRelation_Kd: return a")]
+    [InlineData("leak-i", PartBody + "let ll: Option<V{l}> = .None\n        " + PubCell + "\n        let e: Option<ref/(ref/i32 during v.s) during (x and l.s)> = .None\n        var cc: Option<C during v.s> = .None\n        let t: (ref/i32 during v.s) -> i32 = func [] (a: ref/i32) -> i32 => 1\n        let h = func [cc@move] (a: ref/i32 during v.s) -> ref/i32 during hb.s\n            return a\n        return (h@move, t@move)\n    var p = f@move()\n    let g = p.0@move\n    return g(y)\n", "UnprovenOriginRelation_Kd: return a | UnprovenOriginRelation_Kd: var p = f@move()")]
     public void AFunctionTypePartIsPublishedAsAnyOtherPart(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
@@ -298,7 +297,7 @@ public partial class ClosureResultOriginTest
     [InlineData("job-v", "func g(s: Option<Array<ref/i32 during static>>) -> () -> isize\n    let empty = func [] ()\n        let xs: Array<ref/i32> = []\n        return xs@move\n    let xs: Array<ref/i32> = match s@move\n        .Some(let v) => v@move\n        .None => empty()\n    let job: () -> isize = func [xs@move] () -> isize => xs.length\n    return job@move\n", "")]
     [InlineData("arg-v", "func g(a: ref/i32, x: ref/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x] ()\n        let n: Option<ref/i32> = .None\n        return D.init(p: n, q: .Some(x))\n    let t = mk()\n    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n    return k(a)\n", "")]
     [InlineData("inner-v", "func g(x: ref/i32 during a) -> ref/i32 during a\n    let mk = func [] ()\n        let e: Array<ref/i32> = []\n        return e@move\n    var r: Array<ref/i32> = mk()\n    let ks: Array<i32> = [1, 2]\n    for i in ks => r.append(x)\n    let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]\n    return k(1)\n", "")]
-    [InlineData("inner-lim", "func g(x: ref/i32 during a) -> ref/i32 during a\n    let mk = func [] ()\n        let e: Array<ref/i32> = []\n        return e@move\n    var r = mk()\n    let ks: Array<i32> = [1, 2]\n    for i in ks => r.append(x)\n    let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]\n    return k(1)\n", "Unsupported_Kd: let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]")]
+    [InlineData("inner-lim", "func g(x: ref/i32 during a) -> ref/i32 during a\n    let mk = func [] ()\n        let e: Array<ref/i32> = []\n        return e@move\n    var r = mk()\n    let ks: Array<i32> = [1, 2]\n    for i in ks => r.append(x)\n    let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]\n    return k(1)\n", "")]
     [InlineData("only-i", "func g()\n    let mk = func [] () => V.init()\n    var v: V{m} = mk()\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
     [InlineData("call-i", "func g()\n    let mk = func [] () => V.init()\n    hold(mk())\n", "UnprovenConstraint_Kd: hold(mk())")]
     public void ACallSolvesTheRegionOfACovariantResult(string form, string program, string records)

@@ -334,8 +334,8 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2, 15.3.5, 15.3.6, 15.4.4 (PLAN G2664): the Type of a `var` local that states none, over a returned Closure: at each place where
     // the definition of the Closure names one Origin in its environment and in its signature, the local's Type has one Origin, the regions it opens
     // for the Closure's Origin arguments and the Origins of its own body (A, B, ... in the order of the signature, then the environment); a `let`
-    // local's regions have their values, which are one there. A Closure in the environment has its own arguments (nested: C is the region of the
-    // maker's local that held it, which the outer signature does not name). A place of the environment that the signature reads at another
+    // local's regions have their values, which are one there. A Closure in the environment has the Type of the value that was captured, "its Origins
+    // included" (SPEC 7.7.2), whatever local held it, so its arguments are what the outer signature names too (nested: B is t.s in both). A place of the environment that the signature reads at another
     // variance alone (contra) is a region of its own: the signature gives nothing of the cell away, and the argument may outlive it.
     [Theory]
     [InlineData("var", HeldRegion + HeldHead + HeldMaker + "    var c = mk()\n    _ = c(s0)\n" + HeldTail, "A&B A&B | A&B")]
@@ -343,7 +343,7 @@ public partial class ClosureResultOriginTest
     [InlineData("tuple", HeldRegion + HeldHead + HeldMaker + "    var c = (1, mk())\n    _ = c.1(s0)\n" + HeldTail, "A&B A&B | A&B")]
     [InlineData("covariant", HeldCovariant, "A | A")]
     [InlineData("parameters", HeldParameters, "A B A B | B A")]
-    [InlineData("nested", HeldNested, "A&B A&B | C A&C")]
+    [InlineData("nested", HeldNested, "A&B A&B | B A&B")]
     [InlineData("method", HeldMethod, "A&B A&B | A&B")]
     [InlineData("contra", HeldContra, "A&B | C")]
     public void AReturnedClosuresEnvironmentAndSignatureReadOneOrigin(string form, string source, string places)

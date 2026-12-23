@@ -54,8 +54,9 @@ namespace Kimi.Compiler;
 // LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
 // writes and no candidate reads; PLAN G2420), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
 // candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
-// gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists, reachStanding), and the
-// upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds). A solver call's
+// gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists), and the
+// upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds), and what the entries of a region's value give it
+// by them (givenRows: region to its list, null where each gives itself; GivenEntries). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). A region with no answer yet (NoAnswerYet) has no row: its reads keep that gate inside them.
 // Validity (RS-4b c3b): one table in every context, whose key names all that a row reads there, so a nested body's rows hold while its
@@ -101,15 +102,15 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers, BoundOrigin? Raw)> requestRows = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), (BoundOrigin? End, BoundOrigin? Read)> strongestRows = new();
 
-    // The exclusion's check rows (above; Exclusion.cs, LeavesOut).
+    // Whether a region's candidate leaves out part of a bound of it (above; Exclusion.cs, LeavesOut).
     private readonly Dictionary<(BoundOrigin Member, BorrowPattern Borrows), bool> leftRows = new();
 
     // The existence rows and the upper bounds a candidate reads by them (above; Exclusion.cs, HasCandidateBy, TakenBounds).
     private readonly Dictionary<(BoundOrigin Region, bool Lowers, BorrowPattern Borrows), bool> reachRows = new();
     private readonly Dictionary<BoundOrigin, List<RegionBound>> takenRows = new();
 
-    // StandingCandidate by operand and case, kept as strongestRows.
-    private readonly Dictionary<(BoundOrigin Operand, BorrowPattern Borrows), BoundOrigin?> standingRows = new();
+    // What the entries of a region's value give it (above; Exclusion.cs, GivenEntries).
+    private readonly Dictionary<BoundOrigin, List<RegionEntry>?> givenRows = new();
 
     // The published positions' reads (PositionValue, per origin, body, variance, Held and weakest cases; PublishedEnd, per region of a body and case).
     private readonly Dictionary<(BoundOrigin Origin, ExecutableBody Body, OriginVariance At, bool Held, BorrowPattern Binders, bool Zero), (BoundOrigin? Value, bool Exact, bool Differs)> positionValues = new();
@@ -154,11 +155,13 @@ public sealed partial class Binding
     // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf, BeginOutlivesRun, StrongestEnd, a position's read,
     // HasCandidateBy, TakenBounds) and where a close reads its set (FixWaiting): where
     // the table does not hold, each store with no read of it open is cleared, capacity kept (the walk with no walk open, the existence walk
-    // with no question open, the kept outlives variables with no run open beyond them), and the stores take the current key where all were
-    // cleared; under an open close, whose variables are no kept ones, where none is kept: its rows read those variables as they stand at the key.
+    // with no question open, its binders with no list of cases open, the kept outlives variables with no run open beyond them), and the
+    // stores take the current key where all were cleared; under an open close, whose variables are no kept ones, where none is kept: its
+    // rows read those variables as they stand at the key.
     // The existence rows, TakenBounds' lists and the existence walk stay where only the waiting steps moved and they read no Waiting.
     private void KeepTable()
     {
+        Debug.Assert(this.callRows.Count == 0, "No row of the table is read or written while a call's rows are indexed: its key does not name them (InternalInvariant; ReachRow).");
         var key = this.TableKey;
         if (this.tableAt == key)
         {
@@ -180,9 +183,12 @@ public sealed partial class Binding
 
         if (!reach && this.reachOpen == 0)
         {
-            (reach, this.reachAsked, this.reachWaits, this.reachWalkVisits) = (true, 0, false, this.reachVisits);
-            this.reachExists.Clear();
-            this.reachStanding.Clear();
+            (reach, this.reachWaits) = (true, false);
+            this.EndExistence();
+            if (this.casesOpen == 0)
+            {
+                this.reachExists.Binders = BorrowPattern.None;
+            }
         }
 
         var walk = this.endStack.Count == 0;
@@ -228,12 +234,12 @@ public sealed partial class Binding
         act.On(this.requestRows);
         act.On(this.strongestRows);
         act.On(this.leftRows);
-        act.On(this.standingRows);
         act.On(this.floorRows);
         act.On(this.valueInReads);
         act.On(this.binderRows);
         act.On(this.positionValues);
         act.On(this.publishedRows);
+        act.On(this.givenRows);
     }
 
     // DEBUG: whether `check` holds over `state`, a check's own reads unseen by what counts or reports the compiler's: no counter counts them, since
@@ -365,7 +371,7 @@ public sealed partial class Binding
     // `borrows`, reads that variable in its own request or fill at the borrows `least`: a candidate region with an answer, whose clip of
     // `least` to its pair binders is `borrows`.
     private bool ReadsSetAt(BoundOrigin member, BorrowPattern least, BorrowPattern borrows)
-        => this.ReadsVarPath(member, this.Region(member)) && (least & this.ScopeNumbers(member.Binder!)) == borrows;
+        => this.ReadsVarPath(member, this.Region(member)) && (least & this.PairMask(member)) == borrows;
 
     // The floor of `region` in the request whose least case has the borrows `least` (T5): CandidateEntries' entries, reading and `Opposite`
     // (the meet, none for a lower reading, whose other end is the request's Ceiling), a row where the table holds, else a scratch range.
@@ -569,8 +575,18 @@ public sealed partial class Binding
         BorrowPattern Mask() => mask ??= this.PairMask(origin);
     }
 
-    // The numbers of an Origin's pair binders (ScopeNumbers of its binder; none without one).
-    private BorrowPattern PairMask(BoundOrigin origin) => origin.Binder is { } binder ? this.ScopeNumbers(binder) : BorrowPattern.None;
+    // The one answer to which numbers of pair binders a reading of `origin` can depend on, total over the keys of the region rows: its binder's (ScopeNumbers), a
+    // meet's, which has no binder, its operands', and none for any other Origin without one.
+    private BorrowPattern PairMask(BoundOrigin origin)
+    {
+        var mask = origin.Binder is { } binder ? this.ScopeNumbers(binder) : BorrowPattern.None;
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            mask |= this.PairMask(origin.Operands[i]);
+        }
+
+        return mask;
+    }
 
     // The bits of a request's Free set `free` that change `region`'s row (RegionTable.Binders; no walk where no pair binder is among them),
     // the one rule of which cases above its least one a request reads (RS-6g c1): a row that depends on no binder above its least case has
@@ -607,7 +623,7 @@ public sealed partial class Binding
             try
             {
                 this.OutlivesCycles(origin, body);
-                var (variable, mask) = (this.regionVariables[origin], this.ScopeNumbers(origin.Binder!));
+                var (variable, mask) = (this.regionVariables[origin], this.PairMask(origin));
                 if (!this.outlivesVariables[variable].Lowers && mask.IsNone)
                 {
                     return this.BoundConditions(variable) & mask;
@@ -628,6 +644,11 @@ public sealed partial class Binding
 
         var binders = BorrowPattern.None;
         var (column, first) = (region.Published.IsEmpty && this.SourcesAreValue(origin), into.Count);
+        foreach (var entry in this.ValueSources(origin))
+        {
+            binders |= entry.Condition | entry.Absent; // SPEC 15.3.6: the cases in which a region that an entry names has a candidate (KeepGiving).
+        }
+
         foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
             binders |= entry.Condition | entry.Absent; // RS-7f c2, R-4: an exact row's binders are its E

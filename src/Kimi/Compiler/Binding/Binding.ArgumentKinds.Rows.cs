@@ -60,6 +60,9 @@ public sealed partial class Binding
     private static int OriginNameIndex(Koto binder, BoundOrigin origin)
         => CallSlotCount(binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(binder) : 0) + origin.Slot;
 
+    // The width of a set over those indices.
+    private static int OriginNameCount(Koto binder) => CallSlotCount(binder) + CallOriginCount(binder) + InputOriginCount(binder);
+
     // Whether retained row `j` of a slice ending at `end` has no child row: the next row is not its child (pre-order).
     private bool IsLeaf(int sliceStart, int j, int end)
         => j + 1 >= end || this.childRows[j + 1].Parent != j - sliceStart;
@@ -284,7 +287,7 @@ public sealed partial class Binding
             }
         }
 
-        for (var x = CallSlotCount(solution.Binder) + CallOriginCount(solution.Binder) + InputOriginCount(solution.Binder) - 1; x >= 0; x--)
+        for (var x = OriginNameCount(solution.Binder) - 1; x >= 0; x--)
         {
             if (!waiting.Contains(x))
             {
@@ -370,7 +373,7 @@ public sealed partial class Binding
         }
     }
 
-    // The callee's own Origin parameters and per-call inputs `origin` names (a meet's operands included), at OriginNameIndex.
+    // The callee's own variables (IsOwnVariable) that `origin` names (a meet's operands included), at OriginNameIndex.
     private void AddOriginNames(BoundOrigin? origin, in SlotSolution solution, ref SlotSet names)
     {
         if (origin is null)
@@ -378,7 +381,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (origin.Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(origin.Binder, solution.Binder))
+        if (IsOwnVariable(origin, solution.Binder))
         {
             names.Add(OriginNameIndex(solution.Binder, origin));
         }

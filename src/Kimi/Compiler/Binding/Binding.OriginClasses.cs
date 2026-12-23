@@ -51,6 +51,9 @@ public sealed partial class Binding
     // CarriedRegions' path (PathRegions), one range per walk from its start, as walks nest (AdmittedEntry, a region's value); reused.
     private readonly List<BoundOrigin> walkPath = new();
 
+    // The regions that a Constraint proof takes, each with the case it is taken in (Take; read and emptied at Final's end, MarkTaken).
+    private readonly List<(BoundOrigin Region, BorrowPattern Varying, BorrowPattern Borrows)> taken = new();
+
     // The C1-F4 view's row 6 (2a0-D section 3): an atom of a body that B's evaluation reaches, B's Closure's evaluating body and so on
     // outward, by the body that formed it or its slot's role (RootOf); in the declaration judge's frame, any body's atom (BU-89).
     internal static bool EnclosingAtom(BoundOrigin atom, ExecutableBody body)
@@ -308,11 +311,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("No candidate"), 15.6.5: whether `origin`, or an operand of it, is a `let` region with a value in some other case and none
     // in the case whose borrows are `borrows`, where the lower bounds of its row that stand there are regions: they share a reading cycle with
-    // it (CaseStrongest), and what its row forms from them is not published (LetEntries), so it stands there as itself and a failing
+    // it (CaseStrongest), and what its row forms from two such ends is not published (one is: RecordedLower), so it stands there as itself and a failing
     // relation over it is not decided (A5's located limit). A fixed bound, a region of a body around its own among them (RegionIn), shares no cycle: with one
     // that gives nothing the row forms nothing.
-    // Temporary: goes when the reading of a region without a candidate is published per case (PLAN G834-b, ReadInCase); its rows are
-    // accepted then.
+    // Temporary: goes when what a row forms from more than one such end is published too (PLAN G834-b, ReadInCase).
     internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows)
     {
         for (var k = 0; k < origin.Operands.Count; k++)
@@ -566,8 +568,8 @@ public sealed partial class Binding
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue); each region once, with
     // the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2), its requests the pattern alone, as StaticOrigin's are: the regions own entries name there, under
-    // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
-    // owner's O-730 (A)); a lower row's candidate is replaced above a case, and an exact row's value differs above it (RS-7f c2, R-2), so a
+    // their Conditions, then those that are one variable with each there, those that its candidate in that case names and those on the path to
+    // it (PathRegions, each case variable once in a pattern; the owner's O-730 (A)); a lower row's candidate is replaced above a case, and an exact row's value differs above it (RS-7f c2, R-2), so a
     // walk's cases are no up-set: each value is read over the pattern's own case (CaseSet(borrows, varying): the varying binders outside
     // its borrows no borrow).
     private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(BoundClosure plan, Parsing.Koto function)
@@ -586,41 +588,65 @@ public sealed partial class Binding
             Carry(carried, entry.Origin, PatternsAbove(varying, entry.Condition) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
 
-        var (borrows, pattern, path, start) = (BorrowPattern.None, 1UL, this.walkPath, this.walkPath.Count);
-        do
+        var (borrows, pattern, path, start, scratch) = (BorrowPattern.None, 1UL, this.walkPath, this.walkPath.Count, this.RentRegionScratch());
+        try
         {
-            for (at = 0; at < carried.Count; at++)
+            do
             {
-                var (region, cases) = carried[at];
-                if ((cases & pattern) == 0)
+                for (at = 0; at < carried.Count; at++)
                 {
-                    continue;
-                }
-
-                path.RemoveRange(start, path.Count - start);
-                this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
-                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, varying));
-                for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
-                {
-                    var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                    if (RegionVariable(atom))
+                    var (region, cases) = carried[at];
+                    if ((cases & pattern) == 0)
                     {
-                        Carry(carried, atom, pattern, ref at);
+                        continue;
+                    }
+
+                    path.RemoveRange(start, path.Count - start);
+                    this.ReadWith(region, varying, borrows, scratch.Reads, path);
+                    for (var i = start; i < path.Count; i++)
+                    {
+                        if (RegionVariable(path[i]))
+                        {
+                            Carry(carried, path[i], pattern, ref at);
+                        }
                     }
                 }
 
-                for (var i = start; i < path.Count; i++)
-                {
-                    Carry(carried, path[i], pattern, ref at);
-                }
+                pattern <<= 1;
             }
-
-            pattern <<= 1;
+            while (!(borrows = borrows.Next(varying)).IsNone);
         }
-        while (!(borrows = borrows.Next(varying)).IsNone);
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
         path.RemoveRange(start, path.Count - start);
         plan.WalkVersion = this.regionVersion;
         this.OriginProofMetrics?.CarriedWalk();
         return carried;
+    }
+
+    // SPEC 15.6.5, 8.15.2: what is read with `region` where it is read as its value in the case whose borrows are `borrows` of `varying`, appended to `into`:
+    // each operand of that value, then the regions that are one variable with it there and those on the path to its candidate (PathRegions). The one step
+    // of a Closure's walk (CarriedRegions) and of a proof's (MarkTaken). A region in `asked` is one variable with one read before: the same is read with it.
+    private void ReadWith(BoundOrigin region, BorrowPattern varying, BorrowPattern borrows, HashSet<RegionEntry> asked, List<BoundOrigin> into)
+    {
+        var there = varying.IsNone ? BorrowPattern.All : borrows;
+        if (asked.Contains(new(region, there)))
+        {
+            return;
+        }
+
+        // SPEC 15.3.6 ("No candidate"): a region without a candidate in the case (HasCandidate) is read as what its upper bounds form as recorded, and what that names is
+        // read with it; one solved from its lower bounds is not read as a region without a candidate, so nothing is read in turn from it.
+        var (value, _, lowers) = varying.IsNone ? this.RegionValue(region, null) : this.Table.Request(region, CaseSet(borrows, varying));
+        value = value is not null && lowers && this.ReadsVarPath(region, this.Region(region)) && !this.HasCandidate(region, there, lowers) ? null : value;
+        for (var i = 0; value is not null && i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
+        {
+            into.Add(value.Kind == OriginKind.Intersection ? value.Operands[i] : value);
+        }
+
+        this.PathRegions(region, there, lowers, asked, into);
     }
 }

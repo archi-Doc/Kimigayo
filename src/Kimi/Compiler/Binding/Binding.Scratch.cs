@@ -111,7 +111,7 @@ public sealed partial class Binding
 
     // A set of the region solver's scratch (above): Nodes, Open, Path and Index, the binders walk's (RegionBinders); Work, the call's
     // Origins (the walk's edges, a fill's work list, Choices' operand's own ends); Sets, GatheredEnds' linked sets; Reads, the
-    // entries a call has read (EntriesInTurn's regions by joined Condition); Atoms, Own, Met and Choices, Choices' ends as sets of the
+    // entries a call has read (EntriesInTurn's regions by joined Condition; PathRegions' by the case asked); Atoms, Own, Met and Choices, Choices' ends as sets of the
     // numbers Index gives: each atom with its own ends' range of Own, the ends met, the ends still to read, the next one last; Apart,
     // Joined's proofs by the atoms' numbers. In AddBodyRelations' ways, Work holds the Origins entered, Open each one's way (Down or Up)
     // and Index the ways each was entered on.

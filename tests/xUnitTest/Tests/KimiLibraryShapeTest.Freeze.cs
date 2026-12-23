@@ -32,6 +32,7 @@ public partial class KimiLibraryShapeTest
         ["OrdinalSet.low"] = "a word of an ordinal bit set, selected by its width",
         ["BorrowPattern.borrows"] = "a borrow pattern's word (RS-1: an obligation's, a dedup key's, a region bound's or entry's Condition, a region row's binders), selected by its width",
         ["BorrowPattern.others"] = "a borrow pattern's second word, of its binders that are neither a borrow nor owner",
+        ["LocalRegion.Taken"] = "the cases of a region's row that a proof took as its value (SPEC 15.6.5), a set by their patterns, selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",

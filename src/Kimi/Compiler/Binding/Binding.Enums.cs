@@ -450,7 +450,7 @@ public sealed partial class Binding
         var owner = target.Owner;
         var inferred = reference is MemberAccessKoto qualified && this.inferredConstructionTargets.Contains(qualified.Left);
         var slots = HirTables.Symbol(declaration)!.Schema!.GenericSlots.Count;
-        var originCount = HirTables.Symbol(declaration)!.Schema!.Origins.Count;
+        var originCount = CallOriginCount(declaration);
         var frame = this.infer.Rent(slots, use, scope);
         var origins = this.originScratch.Rent(originCount);
         var operations = this.argumentOperationScratch.Rent(count);
@@ -594,7 +594,7 @@ public sealed partial class Binding
 
             if (forms)
             {
-                this.FormOwnClauses(result, use, stated: true); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
+            this.FormOwnClauses(result, use, stated: true); // SPEC 15.6.4 step 3: the Enum's own clauses.
             }
 
             if (call is not null)

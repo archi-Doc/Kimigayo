@@ -962,7 +962,7 @@ public sealed partial class Binding
         // The spans are parameters: a local function cannot capture a span.
         void Match(BoundOrigin parameter, BoundOrigin value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
         {
-            if (ReferenceEquals(parameter.Binder, binder) && parameter.Kind is OriginKind.Parameter or OriginKind.Input && !this.matchedPairs.Quantifies(value))
+            if (IsOwnVariable(parameter, binder) && !this.matchedPairs.Quantifies(value))
             {
                 var target = parameter.Kind == OriginKind.Parameter ? origins : inputs;
                 if ((uint)parameter.Slot < (uint)target.Length && target[parameter.Slot] is null)
@@ -1035,7 +1035,7 @@ public sealed partial class Binding
                 this.MatchInputOrigin(pattern.Operands[i], actual, binder, origins, inputs, known);
             }
         }
-        else if (ReferenceEquals(pattern.Binder, binder) && pattern.Kind is OriginKind.Parameter or OriginKind.Input)
+        else if (IsOwnVariable(pattern, binder))
         {
             // Anonymous aggregate input slots are recorded while parameter Types bind, so a
             // pattern can outrun the width the caller reserved. Skip what cannot be carried.

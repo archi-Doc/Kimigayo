@@ -22,6 +22,20 @@ public partial class ResultPremiseTest
 
     private const string Chain = nameof(DiagnosticCode.UnprovenOriginRelation_Kd) + ": ";
 
+    // A Conv whose two regions idc leaves open, and a value V that a leak would read after its drop.
+    private const string Convs = "struct V\n    public var n: i32\n    public init(n: i32) => self.n = n\n    drop => self.n = 91\nstruct C {s}\n    public let call: Option<(ref/V during s) -> i32>\n    public init() => self.call = .None\n" +
+        "struct Conv {i, o}\n    public let call: (ref/V during i) -> ref/V during o\n    public init(call: (ref/V during i) -> ref/V during o) => self.call = call@move\n" +
+        "func idc() -> Conv{k}\n    origin k.i outlives k.o\n    return Conv.init(func [] (y: ref/V) -> ref/V during y => y)\n";
+
+    private const string SinkTw = Convs + "struct Tw {q, x}\n    origin q outlives x\n    public let a: Option<ref/V during q>\n    public let b: Option<ref/V during x>\n" +
+        "func sink(wz: ref/V during q0, wa: ref/i32 during a0, wb: Conv{h}) -> Option<Tw{w}>\n    origin w.q == q0\n    origin w.x == a0\n    origin h.o == a0\n    return .None\n";
+
+    private const string TakeTw = SinkTw + "func f(wz: ref/V during z, wa: ref/i32 during a) -> Option<ref/V during a>\n#    let gc = idc()\n    let k = sink(wz, wa, gc@move)\n    match k\n        .Some(let t) => return t.b\n        .None => return .None\n";
+
+    private const string SinkRes = Convs + "struct Res<T> {i, o}\n    public let t: Option<T>\n    public let call: (ref/V during i) -> ref/V during o\n    public init(call: (ref/V during i) -> ref/V during o)\n        self.t = .None\n        self.call = call@move\n" +
+        "func sink(wz: ref/V during q0, wb: Conv{h}, wd: C{m}) -> Res<ref/(ref/V during q0) during a0>{r}\n    origin h.o == a0\n    origin a0 outlives m.s\n    origin r.i == a0\n    origin r.o == m.s\n    let c = idc()\n    return Res.init(c.call@move)\n" +
+        "func f(wz: ref/V during z, wy: ref/V during y, wd: C{c}) -> ref/V during c.s\n    origin z outlives c.s\n#    let gc = idc()\n    let k = sink(wz, gc@move, wd@move)\n    let g = k.call@ref\n    return g@follow(wy)\n";
+
     private const string SourceItem = "contract Source\n    associate Item\n";
 
     // PLAN G2863: Sq's Item is its Type argument, S2's its first, Sx's a Borrow of its Origin; Keep's one input holds the Type that a Constraint names.
@@ -249,6 +263,18 @@ public partial class ResultPremiseTest
     [InlineData("abstract-forward", SourceItem + PickItem + TakeAt + OuterU + "    origin o outlives e\n" + ItemIdentity + "    let w = pick(s, y)\n    take(w@move, x, y)\n")]
     public void ACallOwesNoMoreOfItsTypes(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, string.Empty);
+
+    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2973; O-761 (a)): a relation of the solve with an end that has no value, here a region of the Conv that idc left open, is a chain that A5 judges, and the
+    // result's premises still bound the call. clause: Tw's `q outlives x` shortens a0 to (z and a), so the call is well formed (-v) and what its result holds does not last a (-i), but where z
+    // does (-w). layer: `ref/(ref/V during q0) during a0` shortens a0 to z, so g takes only what outlives z.
+    [Theory]
+    [InlineData("clause-v", SinkTw + "func f(wz: ref/V during z, wa: ref/i32 during a) -> i32\n    let gc = idc()\n    let k = sink(wz, wa, gc@move)\n    return 7\n", "", "")]
+    [InlineData("clause-i", TakeTw, "", Chain + ".Some(let t) => return t.b")]
+    [InlineData("clause-w", TakeTw, "    origin z outlives a\n", "")]
+    [InlineData("layer-i", SinkRes, "    origin y outlives c.s\n", Chain + "return g@follow(wy)")]
+    [InlineData("layer-v", SinkRes, "    origin y outlives z\n", "")]
+    public void ARelationWithAnOpenEndDropsNoResultPremise(string form, string program, string relation, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", relation, StringComparison.Ordinal) + Main, records);
 
     // PLAN G2422: a read over an abstract subject owes OwnedOrigins(U.(Source).Item) outlives e at the receiver's region, whose published value
     // the judge reads, each with its record, and is valid with `origin o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
