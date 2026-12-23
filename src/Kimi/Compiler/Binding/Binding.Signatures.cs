@@ -152,9 +152,11 @@ public sealed partial class Binding
     // `b`, each as its side reads it (RequirementPart, ContractType) and here in its class's form in the conformance scope `scope`
     // (ClassForm), whose identity premises are the condition's, the declaration's and the requirement's: under `T is B`, `x: T`
     // implements `x: B`. Read by MatchesRequirement, by CompareCallableContracts and by a stored Field's bridge (MatchPropertyOperation's
-    // storage arms, the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask.
+    // storage arms, the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask;
+    // Types that are identical as given form nothing.
     private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
-        => this.FormedRelation(this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _), aBinder, bBinder, scope, site);
+        => SignatureEquals(a, b, aBinder, bBinder) ? ConstraintProof.Proven
+            : this.FormedRelation(this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _), aBinder, bBinder, scope, site);
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): SignatureRelation of two formed Types at the
     // conformance's use `site`, SignatureEquals' walk in three values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
