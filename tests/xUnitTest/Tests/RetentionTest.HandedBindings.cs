@@ -178,7 +178,9 @@ public sealed partial class RetentionTest
     public void AHandHasOneVerdictWhateverItsCallee(string program) => InBothOrders(Behind + program, OverBox);
 
     // The price of part 2, the owner's answer: the contract shows a value that fills the place, so a harmless body has the same header, and the other argument
-    // at its written Origin is not counted yet. Each is refused where the owner answers (A) (`g2648/owner-q-ja.md`); the leaking body of the first is `s-dir-i`.
+    // at its written Origin was not counted. Rule R (SPEC 15.6.4; DECISIONS Q34) is his answer (A): "the signature and the Type arguments of the call alone say
+    // where Loans go", so each argument at the Origin that k takes is kept; the leaking body of the first is `s-dir-i`. The last three were valid as
+    // "what no body can hand on" (uqpast, f-copy, a Sealed Target), which is not asked either.
     [Theory]
     [InlineData(Behind + "func f<T, K>(x: ref/T during t, y: ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K => k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)] // s-dir-l
     [InlineData(Behind + "func f<T, K>(x: ref/T during t, y: ref/Array<i64> during u, k: (ref/Array<i64> during t) -> K) -> K\n    origin u outlives t\n    return k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)] // a-long-l
@@ -202,8 +204,17 @@ public sealed partial class RetentionTest
     [InlineData(Behind + "func f<T, K, s/U>(x: ref/T during t, u: s/U, y: s/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K\n    s is ref or uniq\n    return k(y@follow@ref)\n" + OfBox + "    let n: i32 = 1\n    let r = f(b@follow@ref, n@ref, o, same)\n", OverBox)] // a borrow in every case
     [InlineData(Behind + "func f<T, K, s/U>(x: ref/T during t, y: ref/Array<i64> during p, u: s/U, w: Option<s/(ref/i32 during p) during t>, k: (ref/Array<i64> during t) -> K) -> K\n    s is owner or ref\n    origin p outlives t\n    return k(y)\n" + OfBox + "    let n: i32 = 1\n    let r = f(b@follow@ref, o, n@ref, .None, same)\n", OverBox)] // the premise in every case, by a clause
     [InlineData(Behind + "func f<T, K, s/U, r/V>(x: ref/T during t, y: ref/Array<i64> during p, u: s/U, v: r/V, w: Option<s/(r/(ref/i32 during p) during m) during t>, k: (ref/Array<i64> during t) -> K) -> K\n    s is ref\n    r is owner or ref\n    return k(y)\n" + OfBox + "    let n: i32 = 1\n    let r = f(b@follow@ref, o, n@ref, n@ref, .None, same)\n", OverBox)] // in each case, by another way
+    [InlineData(
+        Behind + "struct Ux {q}\n    public let u: uniq/Array<i64> during q\n    public init(u: uniq/Array<i64> during q) => self.u = u@move\nfunc sameu(x: uniq/Array<i64> during q) -> uniq/Array<i64> during q => x@move\n" +
+            "func f<T, K>(x: ref/T during t, y: uniq/Array<i64> during t, k: (uniq/Array<i64> during t) -> K) -> K => k(y@move)\nfunc g(b: uniq/Array<i64>, y: uniq/Array<i64>)\n    let h = Ux.init(b@follow@uniq)\n    let r = f(h@ref, y, sameu)\n",
+        "b@follow = [1]")] // uqpast
+    [InlineData(
+        Behind + "func one(n: i64) -> ref/Array<i64> during q => $abort(\"one\")\nfunc f<T, K>(x: ref/T during t, make: (T) -> ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K\n    T is Copy\n" +
+            "    return k(make(x@follow))\nfunc g(b: uniq/i64, nb: i64)\n    let r = f(b@follow@ref, one, same)\n",
+        OverBox)] // f-copy: the body Copies x, and no part of the result holds an i64
+    [InlineData(Behind + "struct Cl\n    public init() => ()\nfunc f<K>(m: objref/Cl during t, y: ref/Array<i64> during t, " + Lend + "k(y)\nfunc g(b: uniq/(obj/Cl), nb: obj/Cl, o: ref/Array<i64>)\n    let r = f(b@follow@objref, o, same)\n", OverBox)] // a Sealed Target shows its whole object
     public void AShownValueThatFillsThePlaceKeepsTheOtherArgumentFree(string program, string write)
-        => Assert.Equal(string.Empty, Ordered(program, write, program.Contains("    var r", StringComparison.Ordinal) ? "see(r@ref)" : "see(r)", "    "));
+        => InBothOrders(program, write);
 
     // A written storage always shows its own old value, as a lent place does, so its places are part 2's as well: c writes what f gives into what s0 holds
     // and gives back what stood there; r, y's borrow, is used up before the write. `g2464/review/p/c-uslice-v`.
@@ -217,22 +228,12 @@ public sealed partial class RetentionTest
             "y@follow = [5]",
             "    "));
 
-    // What no body can hand on is not kept: an argument of its own Origin, an exclusive borrow that x shows only past its own shared layer (SPEC 15.6.4: "a
-    // shared borrow cannot supply an exclusive borrow through that path"), a result that can hold no part of it, a hand that keeps nothing.
+    // What no body can hand on is not kept: an argument of its own Origin, a hand that keeps nothing.
     [Theory]
     [InlineData("func f<T, K>(x: ref/T, y: ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K => k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)]
     [InlineData("func f<T, K>(x: ref/T during u, y: ref/i64 during t, k: (ref/Array<i64> during t) -> K) -> Option<K> => .None\n" + "func g(b: uniq/Box, nb: Box, n: ref/i64)\n    let r = f(b@follow@ref, n, same)\n", OverBox)]
-    [InlineData(
-        "struct Ux {q}\n    public let u: uniq/Array<i64> during q\n    public init(u: uniq/Array<i64> during q) => self.u = u@move\nfunc sameu(x: uniq/Array<i64> during q) -> uniq/Array<i64> during q => x@move\n" +
-            "func f<T, K>(x: ref/T during t, y: uniq/Array<i64> during t, k: (uniq/Array<i64> during t) -> K) -> K => k(y@move)\nfunc g(b: uniq/Array<i64>, y: uniq/Array<i64>)\n    let h = Ux.init(b@follow@uniq)\n    let r = f(h@ref, y, sameu)\n",
-        "b@follow = [1]")] // uqpast
     [InlineData("func f<T, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\nfunc size(x: ref/Array<i64>) -> isize => x@follow.length\n" + OfBox + "    let n = f(b@follow@ref, size)\n    let r = n@ref\n", OverBox)]
     [InlineData("contract Sink\n    func visit(self: uniq/Self, x: ref/Array<i64>)\nfunc f<T, V>(x: ref/T, v: uniq/V)\n    V is Sink\n    v@follow.visit(Fx.peek(x))\nfunc g<V>(b: uniq/Box, nb: Box, v: V)\n    V is Sink\n    var r = v@move\n    f(b@follow@ref, r@uniq)\n", OverBox)] // visit
-    [InlineData(
-        "func one(n: i64) -> ref/Array<i64> during q => $abort(\"one\")\nfunc f<T, K>(x: ref/T during t, make: (T) -> ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K\n    T is Copy\n" +
-            "    return k(make(x@follow))\nfunc g(b: uniq/i64, nb: i64)\n    let r = f(b@follow@ref, one, same)\n",
-        OverBox)] // f-copy: the body Copies x, and no part of the result holds an i64
-    [InlineData("struct Cl\n    public init() => ()\nfunc f<K>(m: objref/Cl during t, y: ref/Array<i64> during t, " + Lend + "k(y)\nfunc g(b: uniq/(obj/Cl), nb: obj/Cl, o: ref/Array<i64>)\n    let r = f(b@follow@objref, o, same)\n", OverBox)] // a Sealed Target shows its whole object
     [InlineData(Hiding + "func f<K>(m: objref/Op, y: ref/Array<i64> during t, " + Lend + "k(y)\nfunc g(b: uniq/(obj/Op), nb: obj/Op, o: ref/Array<i64>)\n    let r = f(b@follow@objref, o, same)\n", OverBox)] // an open one at an Origin of its own
     public void WhatNoBodyCanHandOnIsNotKept(string program, string write)
         => Assert.Equal(string.Empty, Ordered(Behind + program, write, program.Contains("    var r", StringComparison.Ordinal) ? "see(r@ref)" : "see(r)", "    "));
