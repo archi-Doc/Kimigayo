@@ -88,7 +88,7 @@ public sealed partial class Binding
         {
             this.OutlivesCycles(region, body);
             var (variable, k) = (this.regionVariables[region], borrows & this.EveryBorrow(region.Binder!));
-            if (!this.CaseLowers(this.CaseSet(region, variable, body, borrows), variable, body) ||
+            if (!this.CaseLowers(this.CaseSet(region, variable, body, k), variable, body) ||
                 this.StrongestEnd(region, body, k) is not ({ } candidate, _))
             {
                 return;
