@@ -142,7 +142,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
-    // without a value. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
+    // that some case leaves without a value; one that a case has already stands there. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
     // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
     private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
@@ -151,8 +151,13 @@ public sealed partial class Binding
         {
             foreach (var region in regions.Work)
             {
-                if (this.Region(region) is { Published.IsEmpty: true } open)
+                if (this.Region(region) is { } open && !this.StandInEach(open.Published, this.BodyFunction(this.formingBody), RegionCases.Every))
                 {
+                    foreach (var entry in open.Published)
+                    {
+                        this.callGiven.Add((this.callNodes.Count, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded }));
+                    }
+
                     this.AddCallNode(region, open.Row, false, true);
                 }
             }
@@ -201,49 +206,50 @@ public sealed partial class Binding
 
         CallEnd Recorded(BoundOrigin origin) => new(this.ResolveReceiver(this.CompletedOrigin(origin)));
 
-        // An upper bound that has a value already which names one of these regions bounds as that value, case by case and operand by operand ("`(a and b) outlives c` exactly
-        // when ..."): the classes and their reading cycles then hold what it names, so that no two values name each other.
+        // An upper bound that an earlier solve of the call gave a value naming one of these regions (Later) bounds as that value, in each case that has it and operand by
+        // operand: the classes and their reading cycles then hold what it names, and no two values name each other.
         void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases)
         {
-            var read = false;
+            var (names, numbers, borrows) = (false, BorrowPattern.None, BorrowPattern.None);
             for (var i = 0; i < AtomCount(longer.Origin); i++)
             {
-                read |= NamesOpen(AtomAt(longer.Origin, i));
-            }
-
-            for (var i = 0; read && i < AtomCount(longer.Origin); i++)
-            {
-                var atom = AtomAt(longer.Origin, i);
-                if (!NamesOpen(atom))
+                foreach (var entry in Value(AtomAt(longer.Origin, i)))
                 {
-                    this.Relate(new(atom), shorter, cases, false);
-                    continue;
-                }
-
-                foreach (var entry in this.Region(atom)!.Published)
-                {
-                    this.Relate(new(entry.Origin), shorter, cases.And(entry.Cases), false);
+                    names |= this.NamesCall(entry.Origin);
+                    numbers |= entry.Cases.Numbers;
                 }
             }
 
-            if (!read)
+            if (!names)
             {
                 this.Relate(longer, shorter, cases, false);
+                return;
             }
-        }
 
-        bool NamesOpen(BoundOrigin atom)
-        {
-            foreach (var entry in ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [])
+            do
             {
-                if (this.NamesCall(entry.Origin))
+                for (var i = 0; i < AtomCount(longer.Origin); i++)
                 {
-                    return true;
+                    var (at, valued) = (cases.And(RegionCases.Exact(borrows, numbers)), false);
+                    foreach (var entry in Value(AtomAt(longer.Origin, i)))
+                    {
+                        if (entry.Cases.In(borrows))
+                        {
+                            this.Relate(new(entry.Origin), shorter, at, false);
+                            valued = true;
+                        }
+                    }
+
+                    if (!valued)
+                    {
+                        this.Relate(new(AtomAt(longer.Origin, i)), shorter, at, false);
+                    }
                 }
             }
-
-            return false;
+            while (!(borrows = borrows.Next(numbers)).IsNone);
         }
+
+        ReadOnlySpan<RegionEntry> Value(BoundOrigin atom) => ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [];
     }
 
     // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
