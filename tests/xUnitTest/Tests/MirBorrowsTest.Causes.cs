@@ -142,6 +142,8 @@ public sealed partial class MirBorrowsTest
             "    var t: (ref/i32 during a, ref/i32 during a) = (p0, p0)\n    var u = x@ref\n    t.0 = u\n    slot@follow = t.1\n",
         ["rc-flow"] = "func fI(slot: uniq/(ref/i32 during a), p0: ref/i32 during a)\n    var x = 1\n    var v = p0\n    v = x@ref\n    let keep = v\n" +
             "    v = p0\n    let pair = (v, keep)\n    slot@follow = pair.0\n",
+        ["rc-flow-keep"] = "func fI(slot: uniq/(ref/i32 during a), p0: ref/i32 during a)\n    var x = 1\n    var v = p0\n    v = x@ref\n    let keep = v\n" +
+            "    v = p0\n    let pair = (v, keep)\n    slot@follow = pair.1\n",
         ["r2-b1a-v"] = "func b1a(p: uniq/((ref/i32 during a, ref/i32 during a)), q: uniq/i32 during a)\n    let local = 1\n    var l = local@ref\n" +
             "    p@follow = (l, q@follow@ref)\n    q@follow = 2\n",
         ["r2-b1b-v"] = "func b1b(p: uniq/(ref/i32 during a), q: uniq/i32 during b)\n    var u = q@follow@ref\n    p@follow = u\n    q@follow = 2\n",
@@ -319,17 +321,19 @@ public sealed partial class MirBorrowsTest
     [InlineData("g526-agg-arg", "g: let v: i32 = 1 <- h@move")]
     [InlineData("r3-b1c", "fC: var x = 1 <- r")]
     [InlineData("rc-fT-v", "fT: var x = 1 <- u")]
-    [InlineData("rc-flow", "fI: var x = 1 <- pair.0")]
+    [InlineData("rc-flow-keep", "fI: var x = 1 <- pair.1")]
+    [InlineData("m-twice-v", "tw: var x = 1 <- pair.0")] // pair.0 has the first Loan alone (SPEC 15.6: a part carries by its own Type; PLAN G3195), here and in the two below.
+    [InlineData("same-root-v", "sr: var x = F.init() <- pair.0")]
+    [InlineData("m-pair-v", "pr: var x = 1 <- pair.0")]
     [InlineData("content-through-e", "contentViaE: let local = 1 <- h")]
     [InlineData("inv-var-gen", "g: T <- p@move")]
     public void AConflictCausedOnlyByRefutedRelationsIsDerived(string name, string expected)
         => Assert.Equal(expected, string.Join(" | ", Caused(CausedSources[name])));
 
     // SPEC 15.6.5, 23.1.2 (DECISIONS R4-M132): a conflict some carrier keeps otherwise stays independent: a local live past the write (SPEC's
-    // `keep`), a guard's candidate stored where its Origin is not Fixed, a local a call writes that is read later, a part read of a holder whose
-    // Origins share a slot (m-twice-v, same-root-v, m-pair-v's y: by SPEC 15.6 pair.0 has the first Loan alone, a loss: PLAN G3195), a call result read by part,
+    // `keep`), a guard's candidate stored where its Origin is not Fixed, a local a call writes that is read later, a call result read by part,
     // a conflict with no Refuted relation, a report of one key both derived and direct (one direct problem, R4-M96 per report), a relation
-    // that holds beside a refused one (r2-b1a-v); a repair loses the conflict.
+    // that holds beside a refused one (r2-b1a-v); a repair loses the conflict, and there is none where the part read has no Loan on x (rc-flow).
     [Theory]
     [InlineData("m-write", "w: x = 1")]
     [InlineData("m-write-var", "w: x = 1")]
@@ -337,9 +341,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("m-write3", "w3: x = 2")]
     [InlineData("m-scope", "f: let local = 1")]
     [InlineData("m-scope-use", "f: let local = 1")]
-    [InlineData("m-twice-v", "tw: var x = 1")]
-    [InlineData("same-root-v", "sr: var x = F.init()")]
-    [InlineData("m-pair-v", "pr: var y = 2 | pr: var x = 1 <- pair.0")] // y's record is no conflict by SPEC 15.6 (pair.0 has x's Loan alone): pair's two Origins share a slot (PLAN G3195).
+    [InlineData("rc-flow", "")]
     [InlineData("r3-b1d-v", "")]
     [InlineData("r2-b1a-v", "b1a: q@follow = 2 | b1a: let local = 1 <- (l, q@follow@ref)")] // q@follow = 2 is independent: q's Loan is in a by a relation that holds.
     [InlineData("r2-b1b-v", "b1b: q@follow = 2")]
@@ -402,8 +404,9 @@ public sealed partial class MirBorrowsTest
         // at the returned value since PLAN G1115, AConflictCausedOnlyByRefutedRelationsIsDerived), and rv-g-param-i's at x's storage end
         // (PLAN G1549), chain-through-e's since B1a, and g786-four-causes-safe's four (g786-four-causes and chain-retention lost theirs with
         // B1a's S2-h2/h3). 12 more by rule R: the eight rows moved from AConflictAnotherCarrierKeepsStaysIndependent, 6d75d7b343f0 among them,
-        // r2-b1a-v, m-pair-v, chain-retention and store-every-origin's second.
-        Assert.Equal(62, causes);
+        // r2-b1a-v, m-pair-v, chain-retention and store-every-origin's second. A holder's parts told apart (PLAN G3195): m-twice-v and same-root-v, and
+        // rc-flow-keep in rc-flow's place.
+        Assert.Equal(64, causes);
     }
 
     // PLAN G824: pair-views-slot's one run covers both views (no view decides a check: m and w lie behind references, so no Drop has a

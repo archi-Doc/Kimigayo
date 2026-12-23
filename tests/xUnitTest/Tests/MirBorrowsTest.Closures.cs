@@ -436,14 +436,14 @@ public sealed partial class MirBorrowsTest
     // temporary receiver (temporaryBad, movedTemporaryBad) conflict while it lives, as does a write of what a read through the receiver
     // reaches (envReadBad); a Reborrow through a captured `uniq` is contained in ρ too (reborrowBad, sharedThroughUniqBad), while one under a
     // Consuming receiver keeps the capture's Origin (consumingOk, consumingTypedOk) and its parent Loans (consumingBad); a moved-out capture
-    // is the capture's value (movedOk), carrying every Loan of the owned receiver (movedBad). Each valid twin uses the result first (envOk,
+    // is the capture's value (movedOk), carrying the Loans of that capture (movedBad) and none of another's (movedApartOk; SPEC 15.6). Each valid twin uses the result first (envOk,
     // reborrowOk, sharedThroughUniqOk, movedTemporaryOk); a nested Closure called in its maker's body (nestedCallOk) and a returned Closure
     // left uncalled (returnedOk) are valid.
     [Fact]
     public void AClosureCallsResultOverItsEnvironmentFollowsItsReceiver()
         => Assert.Equal(
             ["envMoveBad: get", "envTwiceBad: bump", "envReadBad: y = 5", "reborrowBad: c", "sharedThroughUniqBad: c", "consumingBad: x = 5",
-                "movedBad: y = 5", "temporaryBad: (", "movedTemporaryBad: c@move"],
+                "movedBad: x = 5", "temporaryBad: (", "movedTemporaryBad: c@move"],
             Problems("""
                 func drop1(s: string) => ()
                 func envOk()
@@ -536,6 +536,15 @@ public sealed partial class MirBorrowsTest
                     let a = c@move()
                     a@follow = 3
                 func movedBad()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    let u = x@uniq
+                    let r = y@ref
+                    let c = func [u, r] () => u@move
+                    let a = c@move()
+                    x = 5
+                    a@follow = 3
+                func movedApartOk()
                     var x: i32 = 1
                     var y: i32 = 2
                     let u = x@uniq
