@@ -57,6 +57,10 @@ public sealed partial class Binding
     // through a subject or a nested result ends (PublishConformanceConditions).
     private readonly List<(AssociatedBinding Binding, BoundType? Inputs)> namedBindings = new();
 
+    // The projections whose subjects name a projection, met before any premise of the pass's paths, each with the inputs that its request assumes
+    // (PublishConformanceConditions).
+    private readonly List<(BoundConformancePath Path, BoundType Projection, BoundType? Inputs)> restingSubjects = new();
+
     // The uses whose open paths leave different conditions (AddEvidenceRows): which one a use owes is not known (ProduceFailures).
     private readonly List<Koto> undecidedUses = new();
 
@@ -225,6 +229,7 @@ public sealed partial class Binding
         }
 
         var publishes = false; // Assigned after the walk, so an owe during it is held as any before it.
+        var related = false; // Whether a formed subject can have a row: a Type of some path has a premise, or names a projection of the library's.
         this.evidenceParts.Clear();
         foreach (var path in this.impls.InPass.Paths)
         {
@@ -259,19 +264,20 @@ public sealed partial class Binding
                 }
             }
 
-            var root = path.RootPath;
-            for (var i = 0; i < this.namedBindings.Count; i++)
-            {
-                var (binding, inputs) = this.namedBindings[i];
-                foreach (var candidate in binding.Candidates)
-                {
-                    PublishWellFormed(path, this.ContractType(candidate, root.Scope, this.ConformanceSelf(root), normalize: false), new(inputs, null, null));
-                }
-            }
-
-            this.namedBindings.Clear();
+            PublishNamed(path);
         }
 
+        // A formed subject has a row only where the Type as written has a premise over the projection in it, or where a binding it stands for
+        // has one, which that binding's path published above, or the library's pass, for a projection of a library Contract. So a pass that
+        // meets neither forms none: each asks the gate again (GateCalls), once a level of a doubling binding.
+        for (var i = 0; related && i < this.restingSubjects.Count; i++)
+        {
+            var (path, projection, inputs) = this.restingSubjects[i];
+            PublishSubject(path, projection, new(inputs, null, null));
+            PublishNamed(path);
+        }
+
+        this.restingSubjects.Clear();
         if (publishes)
         {
             this.PublishEvidence();
@@ -327,12 +333,15 @@ public sealed partial class Binding
             PublishParts(path, type, signature);
             foreach (var projection in this.outsideProjections)
             {
-                var (subject, formed) = (projection.Components[0], this.ContractType(projection.Components[0], path.Scope));
-                PublishParts(path, subject, signature);
-                PublishParts(path, formed, signature);
-                if (ReferenceEquals(formed, this.ConformanceSelf(path)) && this.OwnIdentityOf(path, projection) is { } named)
+                PublishParts(path, projection.Components[0], signature);
+                related |= projection.Symbol!.Declaration.Kotonoha.Syntax.IsLibrary;
+                if (related || !projection.Components[0].NamesAssociatedProjection)
                 {
-                    NameBinding(path, named, signature);
+                    PublishSubject(path, projection, signature);
+                }
+                else
+                {
+                    this.restingSubjects.Add((path, projection, signature.Expected));
                 }
             }
 
@@ -375,6 +384,31 @@ public sealed partial class Binding
             PublishWellFormed(path, type.Components[1], inner);
         }
 
+        void PublishSubject(BoundConformancePath path, BoundType projection, in CallableInstance signature)
+        {
+            var formed = this.ContractType(projection.Components[0], path.Scope);
+            PublishParts(path, formed, signature);
+            if (ReferenceEquals(formed, this.ConformanceSelf(path)) && this.OwnIdentityOf(path, projection) is { } named)
+            {
+                NameBinding(path, named, signature);
+            }
+        }
+
+        void PublishNamed(BoundConformancePath path)
+        {
+            var root = path.RootPath;
+            for (var i = 0; i < this.namedBindings.Count; i++)
+            {
+                var (binding, inputs) = this.namedBindings[i];
+                foreach (var candidate in binding.Candidates)
+                {
+                    PublishWellFormed(path, this.ContractType(candidate, root.Scope, this.ConformanceSelf(root), normalize: false), new(inputs, null, null));
+                }
+            }
+
+            this.namedBindings.Clear();
+        }
+
         void NameBinding(BoundConformancePath path, BoundRequirement associated, in CallableInstance signature)
         {
             if (this.AssociatedBindingOf(path.RootPath, associated) is { } binding && !this.namedBindings.Contains((binding, signature.Expected)))
@@ -397,6 +431,7 @@ public sealed partial class Binding
 
         void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in CallableInstance signature)
         {
+            related = true;
             var row = new OriginRelation(longer, shorter, false, path.Use, condition, OriginPremiseRule.Evidence);
             if (FormationRow(longer, shorter, path.Type.Declaration!) is true && !QuantifiedBy(longer, path.Use) && !QuantifiedBy(shorter, path.Use) && !path.OriginConditions.Contains(row) &&
                 !this.ProvesOriginOutlives(longer, shorter, path.Use, default, signature, condition))
