@@ -603,8 +603,45 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.True(origins.ReachWalks.Nodes <= (count + 4) * count, $"{origins.ReachWalks.Nodes} nodes met");
     }
 
-    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement; in a new version of the
-    // program stage 2 makes its rows again in the storage of the last one's.
+    // SPEC 15.6.5 (PLAN G3008): what stage 2 has read of a nested body holds until an edit, of the body itself or of a contract that it calls
+    // (MirContracts.Read, TyCtxt.Edits), so what is built after one is what the edited program forms, however often it was built before.
+    [Theory]
+    [InlineData("q", "p", "ref/i32 during s")]
+    [InlineData("ref/i32 during s", "ref/i32 during r", "give(p, q)")]
+    public void ANestedBodyIsReadAgainAfterAnEdit(string apart, string related, string other)
+    {
+        var inside = apart == "q";
+        var (c, f) = Built(Source(apart));
+        var contracts = new MirContracts(c.Types);
+        Assert.Equal(string.Empty, Formed(contracts.Formed(c.BuildMir(), Defined(c.BuildMir(), f, "-"))));
+        foreach (var form in new[] { related, apart, related })
+        {
+            var edited = Edited(c);
+            var donor = Edited(Built(Source(form)).C);
+            Assert.True(KotoHelper.Replace(edited.Parent!, edited, ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext))));
+            for (var build = 0; build < 2; build++)
+            {
+                Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+                var program = c.BuildMir();
+                f = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" });
+                Assert.Equal(form == related ? "b>c" : string.Empty, Formed(contracts.Formed(program, Defined(program, f, "-"))));
+            }
+        }
+
+        string Source(string form)
+            => $"func give(x: ref/i32 during r, y: ref/i32 during s) -> {(inside ? other : form)} => $abort(\"x\")\n" +
+                "func f(p: ref/i32 during b, q: ref/i32 during c)\n    origin b outlives c\n" +
+                $"    let g = func [p, q] () -> ref/i32 during c => {(inside ? form : other)}\n    _ = g()\n";
+
+        Koto Edited(Compilation compilation)
+        {
+            var functions = KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<FunctionKoto>();
+            return inside ? functions.Single(static x => x.IsAnonymous).ExpressionBody! : functions.Single(static x => x.Name == "give").ReturnType!;
+        }
+    }
+
+    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement; stage 2 also in a new
+    // version of the program, which no edit made.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmFlowAllocatesNothing()
