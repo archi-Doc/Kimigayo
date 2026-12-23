@@ -86,10 +86,49 @@ public partial class CallOriginRelationTest
     public void AVariableTiedToAMarkedOneIsFixedOrShortenedByIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // DECISIONS Q13, R7-M617 (PLAN's class-4 row, O-665 (2)): where the partners' equality really fails (`t.b == y` with `x outlives t.b`
-    // and the argument p), the fits report it and each clause over the class reports it again, at its partners: three records where
-    // 42b629733 has one. The count is pinned until the solve publishes which partners its fits tie.
+    // SPEC 15.3.6, 15.6.1, 23.1.2 (PLAN G3104): three places of one Origin v, two of them at Origins that the premises decide, `a` and `b`, one at a
+    // region of the body, r. `a == b` fails, so v is marked in every order of the places, and `v outlives c` is owed of both: a record at the
+    // first argument, which names v, beside the equality's own at the second of e1 and e2. x1 and x2: the same through a `let` region, which
+    // the body reads as its value. Labels: `artifacts/units/joint3/o1128-read/p12/eq-r-*` (Back's), the others their author's. Fail first with
+    // the places asked against the first alone: (r, e1, e2) and (r, x1, x2) lose the record at the first argument.
+    [Theory]
+    [InlineData("r", "e1", "e2", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:27")]
+    [InlineData("e1", "r", "e2", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:27")]
+    [InlineData("e1", "e2", "r", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:19")]
+    [InlineData("r", "x1", "x2", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:27")]
+    [InlineData("r", "e1", "e2", "    origin a == b\n", "")]
+    [InlineData("e1", "e2", "r", "    origin a == b\n", "")]
+    [InlineData("r", "x1", "x2", "    origin a == b\n", "")]
+    public void AFailedEqualityIsFoundInEveryOrderOfItsPlaces(string first, string second, string third, string given, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
+            "func putq(s: uniq/(ref/i32 during v), t: uniq/(ref/i32 during v), u: uniq/(ref/i32 during v), x: uniq/(ref/i32 during q)) -> ()\n    origin v outlives q\n    ()\n" +
+            $"func caller(a: ref/i32, b: ref/i32, c: ref/i32) -> ()\n{given}    origin a outlives c\n    var r = a\n    var e1: ref/i32 during a = a\n    var e2: ref/i32 during b = b\n" +
+            $"    let la = a\n    let lb = b\n    var x1: ref/i32 during la = a\n    var x2: ref/i32 during lb = b\n    var e3: ref/i32 during c = c\n    putq({first}@uniq, {second}@uniq, {third}@uniq, e3@uniq)\n" + Main)
+            .Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+
+    // SPEC 15.6.1, 15.3.7, 15.6.5 (PLAN G3104, G3122): a comparison whose Origin `a` stands at a region of the body, m0, and at `q`. Their equality
+    // bounds the region and is no failed one, so `a` still bounds what the implementation relates to it: `p0`, which the required input fixes
+    // (cm), and the result's Origin, `d` below it (co-d) or `a` itself (co-a). Labels: blind, batch 1225cw (the programs of
+    // `artifacts/units/g3094/rvc/{p3,p4}`, with a Droppable type). Fail first on eb27ba6c00: each -v is an UnprovenOriginContract_Kd there.
+    public static TheoryData<string, string, string> ComparisonsOverARegionsPlace => new()
+    {
+        { "cm-Rq-i", "func put(x: ref/i32 during p0, y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ()\n    origin p0 outlives a\n    y0@follow = x\n    y1@follow = x\nfunc k(b: ref/i32 during p, o: uniq/(ref/i32 during q), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    var m0: ref/i32 = c\n    let f: (ref/i32 during p, uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> () = put\n    f(b, m0@uniq, o)\n", "UnprovenOriginContract_Kd: let f: (ref/i32 during p, uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> () = put" },
+        { "cm-Rq-v", "func put(x: ref/i32 during p0, y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ()\n    origin p0 outlives a\n    y0@follow = x\n    y1@follow = x\nfunc k(b: ref/i32 during p, o: uniq/(ref/i32 during q), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin p outlives q\n    var m0: ref/i32 = c\n    let f: (ref/i32 during p, uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> () = put\n    f(b, m0@uniq, o)\n", string.Empty },
+        { "co-d-Rq-i", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during d\n    origin a outlives d\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", "UnprovenOriginContract_Kd: let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take" },
+        { "co-d-Rq-v", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during d\n    origin a outlives d\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    origin q outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", string.Empty },
+        { "co-a-Rq-i", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during a\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", "UnprovenOriginContract_Kd: let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take" },
+        { "co-a-Rq-v", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during a\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    origin q outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ComparisonsOverARegionsPlace))]
+    public void AComparisonOverARegionsPlaceKeepsItsBounds(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // DECISIONS Q13, R7-M617 (PLAN's class-4 row, O-665 (2); PLAN G3122): `t.b == y` with `x outlives t.b` and the argument p. t.b's partners
+    // are the caller's `q` and, at `.None`, a meet with a region of the body, so no equality fails at the call and `p outlives q` is reported
+    // once, as on 42b629733 (three records while a mark stood over such a meet).
     [Fact]
     public void AFailedEqualityIsReportedAtEachClauseOverItsClass()
-        => Assert.Equal(3, DiagnosticCorpus.Check("contract Src\n    associate It\nstruct Hz {h}\n    Self is Src\n    associate Src.It is i32\n    public let z: ref/i32 during h\nstruct D3 {b}\n    public let f: ((Hz during b).(Src).It) -> i32\nfunc g(s: Option<D3{t}>, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    origin t.b == y\n    origin x outlives t.b\n    return x\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    return g(.None, p, q)\n" + Main).Diagnostics.Count(static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd)));
+        => Assert.Equal(1, DiagnosticCorpus.Check("contract Src\n    associate It\nstruct Hz {h}\n    Self is Src\n    associate Src.It is i32\n    public let z: ref/i32 during h\nstruct D3 {b}\n    public let f: ((Hz during b).(Src).It) -> i32\nfunc g(s: Option<D3{t}>, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    origin t.b == y\n    origin x outlives t.b\n    return x\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    return g(.None, p, q)\n" + Main).Diagnostics.Count(static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd)));
 }
