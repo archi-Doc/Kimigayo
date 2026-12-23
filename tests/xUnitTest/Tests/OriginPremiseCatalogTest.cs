@@ -356,10 +356,11 @@ public partial class OriginPremiseCatalogTest
         Assert.Equal((BoundTypeKind.Closure, (BoundOrigin?)null), (owned.Kind, owned.Origin));
     }
 
-    // SPEC 15.2.3 (PLAN G2264): an input's, a result's and a local Place's layer over an unresolved projection is one edge, from the atom of
-    // what the projection stores. A row keeps that atom where the local's omitted layer is a region, whose bound it is (`regions`; PLAN
-    // G2422), and none does beside a fixed end: the premises state it, or its parts' rows stand for it. P's own owned atom (O-757 C1, PLAN
-    // G2134) is another atom, whose rows are C1's.
+    // SPEC 15.2.3, 15.6.1 (PLAN G2264): an input's and a result's layer over an unresolved projection is one edge, from the atom of what the
+    // projection stores. A local's is no premise ("Clauses and well-formedness a body must establish are obligations, never premises"): where its
+    // omitted layer is a region, a row keeps that atom, as the region's bound (`regions`; PLAN G2422), and there is no edge, for no input here has such
+    // a layer beside it. None keeps it beside a fixed end: the premises state it, or its parts' rows stand for it. P's own owned atom (O-757 C1,
+    // PLAN G2134) is another atom, whose rows are C1's.
     [Theory]
     [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    return t\n", 0)]
     [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref/i32 during b, y: ref/i32) -> Option<ref/P.(K).X(y) during b>\n    P is K\n    return .None\n", 0)]
@@ -369,7 +370,7 @@ public partial class OriginPremiseCatalogTest
         program = "contract K\n    associate X(step)\n" + program + Main;
         var (codes, metrics, _) = Check(program);
         Assert.Empty(codes);
-        Assert.NotEqual(0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)));
+        Assert.Equal(regions == 0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)) > 0);
         var rows = MinimalEmissionTest.Analyze(program).Binding.Obligations.Where(static x => x.Longer?.Projection is not null || x.Shorter?.Projection is not null).ToArray();
         Assert.Equal(regions, rows.Length);
         Assert.All(rows, static x => Assert.True(x.Shorter!.Binder is VariableKoto, $"{x.Longer} outlives {x.Shorter}"));
