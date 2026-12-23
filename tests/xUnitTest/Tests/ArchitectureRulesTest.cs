@@ -736,10 +736,11 @@ public class ArchitectureRulesTest
     // FormationPublished (rule W), that fact's only writer. PLAN G2242: `Binding.ConformanceConditions.cs`'s one is PublishEvidence, the only
     // writer of FormationEvidence.
     // PLAN G2498: `Binding.OriginDeclarations.cs` rises to 29 by StateDomains, the one producer of the relations that a signature's applied
-    // associated Types state, formed beside its clauses.
+    // associated Types state, formed beside its clauses. PLAN G2813 (init-regions): `Binding.LocalOrigins.cs` falls to 9, as the initializer's
+    // close forms no met value (the two replacement writes of one went): every Origin it infers is a region or rests on a failed Type.
     // PLAN G2857: SubstituteOriginEqualities also writes the ends of the clauses that CloseEqualities moved to the use, and names its
     // formation once (29 -> 28).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).

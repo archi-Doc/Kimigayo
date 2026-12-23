@@ -760,7 +760,7 @@ public sealed partial class Binding
                 ReadOnlySpan<BoundType?> column = default;
                 var borrows = !binders[i].Bit.IsNone && binders[i].Bit.PresentIn(given);
                 var owner = !(binders[i].Numbers & row.FixedBinders).IsNone;
-                var slot = borrows || owner ? occurrence.Slot(binders[i].Target, out column, out _) : -1;
+                var slot = borrows || owner ? occurrence.Slot(binders[i].Target, out column) : -1;
                 if (slot < 0 && !owner)
                 {
                     continue;

@@ -156,19 +156,6 @@ public sealed partial class Binding
     // It is never `static` itself: Owned of a value that names it is never proven (NeverStatic).
     internal static bool FixedByResult(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.FunctionKoto { IsAnonymous: true } };
 
-    // SPEC 15.8.2, 15.3.6 (PLAN G2896): whether `origin` is, or names as a meet's operand, the Origin that the inferred result of `body`, a Closure's,
-    // publishes for the regions of that body. It is published from them, so it is no bound of them (RecordLocalRegionBound).
-    internal static bool PublishedBy(BoundOrigin origin, ExecutableBody body)
-    {
-        var published = FixedByResult(origin) && DeclaredBy(origin, body);
-        for (var i = 0; !published && i < origin.Operands.Count; i++)
-        {
-            published = PublishedBy(origin.Operands[i], body);
-        }
-
-        return published;
-    }
-
     // SPEC 15.3.6's solver rule for `static` (OriginPremiseRule.Top): whether `origin` outlives every Origin wherever it is read: `static`, or a
     // Closure result's fixed Origin (FixedByResult). No Loan is held at either, so the retention's walks ask this too.
     internal static bool IsTop(BoundOrigin origin) => origin.Kind == OriginKind.Static || FixedByResult(origin);
@@ -312,6 +299,56 @@ public sealed partial class Binding
         }
 
         return IsCallRegion(origin) && !IsSlotVariable(origin) && this.Region(origin) is not { FixedBy: not RegionFixing.None };
+    }
+
+    // SPEC 15.3.6 ("No candidate"), 15.6.5: whether `origin`, or an operand of it, is a `let` region with a value in some other case and none
+    // in the case whose borrows are `borrows`, where the lower bounds of its row that stand there are regions: they share a reading cycle with
+    // it (CaseStrongest), and what its row forms from them is not published (LetEntries), so it stands there as itself and a failing
+    // relation over it is not decided (A5's located limit). A fixed bound shares no cycle: with one that gives nothing the row forms nothing.
+    // Temporary: goes when the reading of a region without a candidate is published per case (PLAN G834-b, ReadInCase); its rows are
+    // accepted then.
+    internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows)
+    {
+        for (var k = 0; k < origin.Operands.Count; k++)
+        {
+            if (this.StandsUnread(origin.Operands[k], borrows))
+            {
+                return true;
+            }
+        }
+
+        if (!SlotRegion(origin) || this.Region(origin) is not { Published.IsEmpty: false } region)
+        {
+            return false;
+        }
+
+        foreach (var entry in region.Published)
+        {
+            if (this.EntryIn(entry, borrows))
+            {
+                return false;
+            }
+        }
+
+        var stands = false;
+        foreach (var bound in region.Targets)
+        {
+            if (this.EntryIn(bound, borrows))
+            {
+                stands = SlotRegion(bound.Origin);
+                for (var k = 0; k < bound.Origin.Operands.Count; k++)
+                {
+                    stands |= SlotRegion(bound.Origin.Operands[k]);
+                }
+
+                if (!stands)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return stands;
     }
 
     // SPEC 15.6.5 (its Closure sentence and last clause; DECISIONS R7-O2 A1), 7.7.2, 8.15.2, 15.3.6 (O-466 (b); D-993's bullet: a region
@@ -522,7 +559,9 @@ public sealed partial class Binding
     // the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
     // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
-    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set.
+    // owner's O-730 (A)); a lower row's candidate is replaced above a case, and an exact row's value differs above it (RS-7f c2, R-2), so a
+    // walk's cases are no up-set: each value is read over the pattern's own case (CaseSet(borrows, varying): the varying binders outside
+    // its borrows no borrow).
     private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
         if (plan.WalkVersion == this.regionVersion)
@@ -552,7 +591,7 @@ public sealed partial class Binding
 
                 path.RemoveRange(start, path.Count - start);
                 this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
-                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, BorrowPattern.None));
+                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, varying));
                 for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;

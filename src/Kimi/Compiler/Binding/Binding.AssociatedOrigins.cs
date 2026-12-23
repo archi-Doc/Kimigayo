@@ -287,7 +287,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.FormOwnClauses(projection, application);
+        this.FormOwnClauses(projection, application, stated: true);
         if (this.AppliedFormation(projection, scope) is { } formation)
         {
             Form(formation);
@@ -295,7 +295,7 @@ public sealed partial class Binding
 
         void Form(BoundType type)
         {
-            this.FormOwnClauses(type, application);
+            this.FormOwnClauses(type, application, stated: true);
             this.RetainLayerOutlives(type, application, OriginDischarge.Judgment);
             for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
             {

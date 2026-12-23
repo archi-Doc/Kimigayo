@@ -138,7 +138,7 @@ public sealed partial class Binding
             {
                 if (SpecifiedFamilyAt(at) is not null)
                 {
-                    this.FormEvidence([row], at);
+                    this.FormEvidence([row], at, stated: false);
                 }
                 else if (path.InheritedFrom is null && path.Use.BindingFailure == BindingFailure.None && !this.ProvesPlaced(path, at, row))
                 {
