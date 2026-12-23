@@ -91,6 +91,10 @@ public partial class OriginProofScalingTest
             { "lr-inv-v", "(Input3 and kk)", string.Empty },
             { "adapt-poke-v", "slot@", string.Empty },
             { "let-pub-v", "x1", string.Empty },
+            // A published value that names a `var` region of its body, which stands there by its name and is read in turn (SPEC 15.3.6): that region's, x.r's
+            // (v.r has the bound z where s is ref). The premise graph of x.r's row interns nx's region, whose pairs are written by its entries' own numbers
+            // (AddRegionPairs); by its Binders the two would ask each other (CheckFaulted_Kd).
+            { "let-var-v", "nx", "0" },
             // D-1's pair (rs-6g/build-prep/labels.md §1): la-v with a second binder t and the anchor's third source u3 under t. A raw anchor
             // is no row read by its sources (SourcesAreValue; rs-7 ruling 44.3, DECISIONS R7-M376), so its Binders are none, as
             // la-v's; h's name s and t, under which the body orders the anchor (as la-v's h).
@@ -119,6 +123,7 @@ public partial class OriginProofScalingTest
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
             "p2a-none-t-v", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "cnf-raw-v", "la2-v", "ca-two-v", "ca-pre-v", "ca-pub-v",
+            "let-var-v",
         };
 
         [Theory]
@@ -351,7 +356,7 @@ public partial class OriginProofScalingTest
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
         // two, rs-6b/c1b/p/lr-inv-v and lr-up-v, rs-6b/q13-c2a/p/m5x2-v, g2191/impl/twins' cr-src-v, rs-6g/build-prep/p/cnf-v,
         // rs-6g/impl/p595's two), each valid, rs-6b/rv4/p/m5x11-i, and rs-6a/c3/p/lr-leak2-i, rejected (Read), rs-6b/c1b/labels.md's p2a-none-t-v (blind .92, set 1225-m-zl), and
-        // rs-6g/build-prep/p/la2-v, valid.
+        // rs-6g/build-prep/p/la2-v, valid; let-var-v is g2199/u1/review/f/cpmix-0022-clet-v made small, y and z ordered.
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
@@ -364,6 +369,11 @@ public partial class OriginProofScalingTest
                     "    var wz: ref/i32 = z\n    let az: Option<ref/(ref/i32 during x.r) during wz> = .None\n    return 0\n",
                 "let-pub-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives b\n" +
                     "    let x1: Option<C{x}> = .None\n        origin x.r outlives a\n" + lower + "    return 0\n",
+                "let-var-v" => c + "func f<s/T>(y: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives y\n    let ml: Option<C{l}> = .None\n" +
+                    "    var mv: Option<C{v}> = .None\n    var mq: Option<C{q}> = .None\n    var mx: Option<C{x}> = .None\n" +
+                    "    let e1: Option<ref/(ref/i32 during v.r) during y> = .None\n    let e2: Option<ref/(ref/i32 during q.r) during (v.r and x.r)> = .None\n" +
+                    "    let e3: Option<ref/(ref/i32 during x.r) during (q.r and l.r)> = .None\n    let e4: Option<s/(ref/i32 during v.r) during z> = .None\n" +
+                    "    let nx = mx@move\n    let d = func [nx@move] () -> i32 => 0\n    return 0\n",
                 "mid-ring-v" => "func f<s/T>(a: ref/i32, t0: ref/i32, p2: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives t0\n    var m: ref/i32 = a\n" +
                     "    var h: Option<D{x}> = .None\n    let k0: Option<ref/(ref/i32 during x.s) during m> = .None\n    let k1: Option<s/(ref/i32 during m) during x.s> = .None\n" +
                     "    let d = func [h@move] (w: Option<ref/(ref/i32 during p2) during x.s>) -> i32\n        let q: Option<s/(ref/i32 during p2) during t0> = .None\n" +

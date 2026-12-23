@@ -408,8 +408,7 @@ public sealed partial class Binding
     // span outlives the key.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
-        var row = this.Region(region);
-        var sources = row is { Published.IsEmpty: false } ? row.Published : this.SourcesAreValue(region) ? this.LocalRegionSources(region) : [];
+        var sources = this.RecordedValue(region);
         if (sources.IsEmpty || (sources.Length == 1 && sources[0].Origin.Kind != OriginKind.Intersection))
         {
             return sources;
@@ -417,6 +416,10 @@ public sealed partial class Binding
 
         return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
+
+    // The entries of the value of `region` as its row records them, before what each gives it is read (ValueSources): a published value's, else a call's region's sources.
+    private ReadOnlySpan<RegionEntry> RecordedValue(BoundOrigin region)
+        => this.Region(region) is { Published.IsEmpty: false } row ? row.Published : this.SourcesAreValue(region) ? this.LocalRegionSources(region) : [];
 
     // SourcesValue's entries, in whatever case each stands: what the value of `origin` is the meet of, else what its values may hold.
     private ReadOnlySpan<RegionEntry> SourceEntries(BoundOrigin origin)
