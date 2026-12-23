@@ -2359,52 +2359,32 @@ public sealed partial class Binding
         }
 
         // BU-241 as R7-M<m> amends it: what a check over `end`, the callee's (`image` at the call), reads in `ends`, so that none reads a
-        // stand-in: the image where `end` reads no marked variable; for a marked variable the fixed partners of its equality class
-        // (WalkClass), each of which a valid call's solution of every variable of the class equals, or, where the class has none (a variable marked through a bound that reads a marked one, which that
-        // one's value, a partner of it, bounds), its image. False for a meet that reads a marked variable.
-        internal bool Ends(BoundOrigin? end, BoundOrigin image, List<BoundOrigin> ends)
+        // stand-in: for a marked variable the fixed partners of its equality class (WalkClass), each of which a valid call's solution of every
+        // variable of the class equals; else the image, which holds at each marked variable its class's value, one of those partners (Fixed),
+        // or, where the class has none, what its bounds give (a variable marked through a bound that reads a marked one). So a meet, never
+        // split at a shorter end nor in an equality (SPEC 15.3.6), is read whole at the partners' value, and the fits owe that they are equal.
+        internal void Ends(BoundOrigin? end, BoundOrigin image, List<BoundOrigin> ends)
         {
             ends.Clear();
-            if (end is null || !this.ReadsMarked(end))
-            {
-                ends.Add(image);
-                return true;
-            }
-
-            if (this.MarkedVariable(end) is not { } variable)
-            {
-                return false;
-            }
-
-            if (!this.AddPartners(variable, ends))
+            if (end is null || this.MarkedVariable(end) is not { } variable || !this.AddPartners(variable, ends))
             {
                 ends.Add(image);
             }
-
-            return true;
         }
 
         // Ends for the longer end of `end outlives s`, which a meet states of each of its operands (SPEC 15.3.6: `(a and b) outlives c` exactly
         // when `a outlives c` and `b outlives c`): a meet that reads a marked variable gives its image, which holds every operand's value,
         // and each marked operand's partners, one of which is that value (Fixed, Representative), or none (Ends).
-        internal bool LongerEnds(BoundOrigin? end, BoundOrigin image, List<BoundOrigin> ends)
+        internal void LongerEnds(BoundOrigin? end, BoundOrigin image, List<BoundOrigin> ends)
         {
-            if (end is not { Kind: OriginKind.Intersection } || !this.ReadsMarked(end))
-            {
-                return this.Ends(end, image, ends);
-            }
-
-            ends.Clear();
-            ends.Add(image);
-            for (var i = 0; i < end.Operands.Count; i++)
+            this.Ends(end, image, ends);
+            for (var i = 0; end is { Kind: OriginKind.Intersection } && i < end.Operands.Count; i++)
             {
                 if (this.MarkedVariable(end.Operands[i]) is { } variable)
                 {
                     this.AddPartners(variable, ends);
                 }
             }
-
-            return true;
         }
 
         // The Origin at which an equality fixes `variable`, its value whatever its other bounds are, each of which is then judged at it (SPEC

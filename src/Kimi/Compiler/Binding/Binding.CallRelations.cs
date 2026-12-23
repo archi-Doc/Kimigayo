@@ -247,7 +247,7 @@ public sealed partial class Binding
     // whatever the regions (Implies). No mark covers it: what ties a partner to the rest is itself such a check or the fits' `==`, so a
     // check resting on the mark is owed nowhere where A5 satisfies that `==` through a free region (a condition that bounds no solve,
     // O-831 (B)). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
-    // 15.3.6), or in an equality, one that reads a mark is a located limit.
+    // 15.3.6), or in an equality, whole at its image (Ends).
     private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
@@ -257,14 +257,14 @@ public sealed partial class Binding
         }
 
         var (longers, shorters) = (this.markedLongers, this.markedShorters);
-        if (!(row.Equality ? solved.Ends(longer, row.Longer!, longers) : solved.LongerEnds(longer, row.Longer!, longers)) || !solved.Ends(shorter, row.Shorter!, shorters))
+        solved.Ends(shorter, row.Shorter!, shorters);
+        if (row.Equality)
         {
-            this.Fail(row.Use, BindingFailure.Unsupported);
-            return;
+            solved.Ends(longer, row.Longer!, longers);
         }
-
-        if (!row.Equality)
+        else
         {
+            solved.LongerEnds(longer, row.Longer!, longers);
             DropImplied(longers, static (kept, dropped) => HeldAlone(dropped, kept)); // `kept outlives s` gives it for any longer end.
             DropImplied(shorters, static (kept, dropped) => HeldAlone(kept, dropped)); // `l outlives kept` gives it for any shorter one.
         }
