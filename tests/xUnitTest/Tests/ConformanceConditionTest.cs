@@ -365,6 +365,7 @@ public class ConformanceConditionTest
     [InlineData("an operator", S + Op + "    Self is Addable<i32> when T is K\n        public func added(self: ref/Self, right: ref/i32) -> i32 => 0\n", OnOp, "    return s + 1\n", "s + 1")]
     [InlineData("a composed comparison", S + Op + "    Self is Equatable when T is K\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n", "s: ref/(Op<S{t}>, i32)", "    let w = s@follow == s@follow\n    return 0\n", "s@follow == s@follow")]
     [InlineData("an index", S + Op + "    Self is Indexable<i32> when T is K\n        public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self\n            return $abort(\"no\")\n", OnOp, "    let w = s[0]\n    return 0\n", "s[0]")]
+    [InlineData("an index by a specification that writes a projection", K + "struct S {a, b}\n    Self is K\n    Self is Indexable<i32>\n    associate Indexable<i32>.Element is Self.(K).Item\n" + Fields + Members + "    public func index(self: ref/Self, key: ref/i32) -> ref/Option<ref/(ref/i32 during a) during a> during self => $abort(\"no\")\n", OnS, "    let w = s[0]@ref\n    return 0\n", "s[0]")] // PLAN G3032: no Type of the implementation's result names the condition
     [InlineData("a formatting write", S + Op + "    Self is Utf8Format when T is K\n        public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => .Ok(())\n", OnOp, "    Console.writeLine(\"\\(s@follow)\")\n    return 0\n", "\"\\(s@follow)\"")]
     [InlineData("a premise that the reference supplies", S + G + "contract Use<E>\n    E is K\n    func tag(self: ref/Self) -> i32\nstruct Us {a, b}\n    Self is Use<S{v}>\n    origin v.a == a\n    origin v.b == b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public func tag(self: ref/Self) -> i32 => 0\nfunc h<T, E>(t: ref/T, e: ref/E) -> i32\n    T is Use<E>\n    return g(e)\n", OnS + ", u: ref/Us{w}", "    origin w.a == p\n    origin w.b == q\n    return h(u, s)\n", "h(u, s)")] // Use<E> has no associated Type of its own
     [InlineData("a requirement on an associated Type", S + G + "contract E\n    associate Elem is K\n    func el(self: ref/Self) -> ref/Self.Elem\nstruct Hd {c, d}\n    Self is E\n    associate E.Elem is S{r}\n        origin r.a == c\n        origin r.b == d\n    public let s: S{r}\n        origin r.a == c\n        origin r.b == d\n    public func el(self: ref/Self) -> ref/S{r}\n        origin r.a == c\n        origin r.b == d\n        return self.s@ref\nfunc ge<T>(t: ref/T) -> i32\n    T is E\n    return g(t.el())\n", OnS + ", h: ref/Hd{w}", "    origin w.c == p\n    origin w.d == q\n    return ge(h)\n", "ge(h)")]
@@ -450,6 +451,29 @@ public class ConformanceConditionTest
                 "func go(xa: ref/i32 during a, xb: ref/i32 during b, xc: ref/i32 during c, xd: ref/i32 during d) -> i32\n" + string.Concat(given.Split("; ", StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    origin {x}\n")) +
                 $"{Open}    let z = Op.init(p, S.init(xa, xb), S.init(x{y[0]}, x{y[1]}))\n    return need(z@ref)\n";
             OriginRelationDiagnosticTest.AssertRecords($"{ca} / {cb} at {origins}, {given}", source, records, null);
+        }
+    }
+
+    // SPEC 4.7.1 step 3, 8.6.1 (PLAN G3032): an index uses the conformance of each call that it selects, so one that only reads owes nothing of
+    // UniqIndexable, whose indexUniq it does not run, whether that member stands in the conditional block or beside it. On dev ba6f3a4d3 a
+    // read owed the block's member, and no use the conformance.
+    [Theory]
+    [InlineData("a read", "    return s[0]\n", "")]
+    [InlineData("a shared borrow", "    let r = s[0]@ref\n    return r@follow\n", "")]
+    [InlineData("a write", "    s[0] = 1\n    return 0\n", "UnprovenOriginRelation_Kd s[0]")]
+    [InlineData("a compound assignment", "    s[0] += 1\n    return 0\n", "UnprovenOriginRelation_Kd s[0]")]
+    [InlineData("an exclusive borrow", "    let e = s[0]@uniq\n    e@follow = 1\n    return 0\n", "UnprovenOriginRelation_Kd s[0]")]
+    [InlineData("a read, then a write", "    let a = s[0]\n    s[0] = 1\n    return a\n", "UnprovenOriginRelation_Kd s[0]")]
+    public void AnIndexOwesTheConditionsOfTheCallItSelects(string form, string body, string records)
+    {
+        const string Member = "public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n";
+        foreach (var inside in new[] { false, true })
+        {
+            var source = S + "struct Op<T> {o}\n    Self is Indexable<i32>\n" + (inside ? string.Empty : "    Self is UniqIndexable<i32> when T is K\n") +
+                "    associate Indexable<i32>.Element is i32\n    public var n: i32\n    public let v: ref/T during o\n    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n" +
+                (inside ? "    Self is UniqIndexable<i32> when T is K\n        " + Member : "    " + Member) +
+                "func k(p: ref/i32, q: ref/i32, s: uniq/Op<S{t}>) -> i32\n    origin t.a == p\n    origin t.b == q\n" + body;
+            OriginRelationDiagnosticTest.AssertRecords($"{form}, inside the block: {inside}", source, records, null);
         }
     }
 

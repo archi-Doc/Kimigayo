@@ -29,9 +29,10 @@ public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbo
 /// <summary>A call's target as its selection reads it (DECISIONS R7-M203): the function group's head, the declaring Type its creator
 /// selected it in (a view's receiver Type, a formatting target's; null where lookup's tables decide it, Binding.CallDeclaringType), the
 /// call's receiver (a member access's Value-side qualifier, a view's or a `for` entry's input), and <paramref name="Unrestricted"/>:
-/// whether the target is a built-in operation's helper, fixed by that operation's rule by identity and named by no use, so that access,
-/// which judges a use of a Name (SPEC 9.4), does not judge it: the range functions (4.6.2), a view's position functions (4.7.1 item 1,
-/// position normalization) and an object creation's factory (13.6.2, 22.1). A pinned call's explicit Type arguments and requirement
+/// whether the target is fixed by a form's rule by identity and named by no use, so that access, which judges a use of a Name (SPEC 9.4),
+/// does not judge it: a built-in operation's helper, which is a range function (4.6.2), a view's position function (4.7.1 item 1, position
+/// normalization) or an object creation's factory (13.6.2, 22.1), and the member or requirement of the conformance that an index selects
+/// (4.7.1), which the conformance requires accessible throughout its domain (8.6.3). A pinned call's explicit Type arguments and requirement
 /// group are its pin's too (DECISIONS R7-M210): <paramref name="TypeArguments"/> (a range key's Type, a range form's operand
 /// Types, a view's key, a factory's source, a Never write's Unit; empty for a written call, whose are its GenericsKoto's) and
 /// <paramref name="Requirements"/> (a selected requirement's group at its Contract and Self; null for a written call, whose group is
@@ -42,6 +43,15 @@ internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? Dec
     /// interpolation's capacity (isize), buffer and writer borrows, <c>$tryWrite</c>'s writer borrow and its acquisition's Unit; null for a
     /// call without a prepared position. Its creator writes it with the pin every pass.</summary>
     internal BoundType? PreparedType { get; init; }
+
+    /// <summary>Gets the base path from the receiver's Type to the one that declares the target (SPEC 9.6.1): a written member access's
+    /// lookup's, a conformance's member's; null for the receiver's own member.</summary>
+    internal BoundMemberPath? BasePath { get; init; }
+
+    /// <summary>Gets the conformance that the call of a conformance's member rests on (SPEC 4.7.1): its Self and the bound Contract
+    /// reference. The target is then that member alone (Binding.ConformanceMember), never its name's other overloads. Null for every other
+    /// call; a requirement call's is its plan's (CallPlan.Rests).</summary>
+    internal (BoundType Self, BindingSymbol Contract)? Rests { get; init; }
 }
 
 /// <summary>The default of parameter <paramref name="Index"/> of a function (DefaultDecl, plan 5.6.2): one template per declaration and
@@ -178,6 +188,11 @@ public sealed class CallPlan
     // takes Type arguments, else the Contract itself. Every instance dispatches through the conformance to that reference
     // (SPEC 8.6.1). Null for calls of other functions.
     internal BindingSymbol? RequirementContract { get; set; }
+
+    // SPEC 4.7.1, 8.6.4: the conformance the call rests on, its Self and the bound Contract reference, which its use proves at Final
+    // (Binding.CheckCallObligation): a requirement call's selected reference, or the one its creator pinned a conformance's member by.
+    internal (BoundType Self, BindingSymbol Contract)? Rests
+        => this is { RequirementContract: { } contract, ConformingType: { } self } ? (self, contract) : this.Pin?.Rests;
 
     // A virtual call's semantic selection only; neither a body certificate nor a physical slot index. Target is the original slot.
     internal Binding.VirtualSlot VirtualSlot => new((FunctionKoto)this.Target.Declaration, this.VirtualSlotType!);
