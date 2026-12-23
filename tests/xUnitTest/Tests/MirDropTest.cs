@@ -742,7 +742,7 @@ public sealed partial class MirDropTest
     public class AllocationTests(ITestOutputHelper output)
     {
         // V16 (plan "New V-checks"): A2 is linear in the body: N 16/32/64 locals each initialized on one branch need N flags, and the cold analysis
-        // of the body (fresh components, as MirInitTest's) allocates linearly. MirBuildTest.AWarmRebuildAllocatesItsNestedGraphsAlone covers the warm
+        // of the body (fresh components, as MirInitTest's) allocates linearly. MirBuildTest.WarmRebuildAllocatesNothing covers the warm
         // re-analysis.
         [Fact]
         public void DropFlagsScaleLinearly()
