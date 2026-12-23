@@ -5716,8 +5716,7 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("No candidate": "Where its row has bounds and none gives anything, it is read as what the row forms from them as recorded, if it forms one, as if
     // that were its candidate"): what `member`, a `let` region of `variable` that reads its lower bounds in the case of `set` and has no candidate there
     // (CaseStrongest), is read as: the one of its lower bounds as recorded that is proven to outlive every other (StrongestEnd). Null where one that does not
-    // wait gives a candidate something (Giving), and where the strongest names a waiting `let` region. One that is read in turn as this one alone is none of them
-    // (`a outlives a`); one that another bound ends too is.
+    // wait gives a candidate something (Giving), and where the strongest names a waiting `let` region, which is read as this one in turn.
     private BoundOrigin? RecordedLower(BoundOrigin member, int variable, Koto? body, int set)
     {
         var (borrows, bounds, start) = (this.caseSets[set].Borrows, this.valueAtoms, this.valueAtoms.Count);
@@ -5728,10 +5727,7 @@ public sealed partial class Binding
             if (bounds[i].In(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read)
             {
                 none = !this.NamesVariable(read, variable) && (this.NamesWaiting(read) || this.Giving(read, member.Body, borrows) is null);
-                if (!this.InVariable(this.Waiting(read) && !VarRegion(read) ? this.InTurn(read, body, borrows) : read, variable))
-                {
-                    ends[count++] = read;
-                }
+                ends[count++] = read;
             }
         }
 
