@@ -312,7 +312,9 @@ public sealed partial class Binding
 
                 for (var node = 0; node < this.callSolved; node++)
                 {
+                    // Of a class without a value each variable is still the one region ("equal and solved as one").
                     var value = this.CallCandidate(this.callClassOf[node]);
+                    value = value == default && this.callClasses[this.callClassOf[node]].Region is { } one && !ReferenceEquals(one, this.callNodes[node].Region) ? new(one) { Recorded = true } : value;
                     this.callValues.Add(value with { Later = NamesLater(value.Origin) });
                 }
             }
@@ -679,16 +681,24 @@ public sealed partial class Binding
     private BoundOrigin? CallPartner(CallClass row)
     {
         this.callPartners.Clear();
-        for (var i = 0; row.Lowers.Count != 0 && i < row.Bounds; i++)
+        for (var i = 0; i < row.Bounds; i++)
         {
-            var end = row.Uppers[i];
-            if (!end.Projects && !this.NamesCall(end.Origin) && row.Lowers.Contains(end))
+            var above = Partner(row.Uppers[i]);
+            for (var j = 0; above is not null && j < row.Lowers.Count; j++)
             {
-                this.callPartners.Add(end.Origin);
+                if (ReferenceEquals(above, Partner(row.Lowers[j])))
+                {
+                    this.callPartners.Add(row.Uppers[i].Origin);
+                    above = null;
+                }
             }
         }
 
         return this.EqualityValue(this.callPartners);
+
+        // An end that no variable stands in, as the body reads it in the case: a `let` slot is there the Origin that its declaration fixed.
+        BoundOrigin? Partner(CallEnd end)
+            => end.Projects || this.NamesCall(end.Origin) ? null : this.RegionValueIn(end.Origin, this.BodyFunction(this.formingBody), this.callAt.Fixed);
     }
 
     // SPEC 15.3.6 ("the meet of all upper bounds"; "What a bound gives"): what the upper bounds of the class `at` give it in the case, null for nothing, and only then
@@ -767,7 +777,7 @@ public sealed partial class Binding
     // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`.
     private (BoundOrigin? Value, bool Waits) CallLower(int at)
     {
-        var (row, ends, start, outer) = (this.callClasses[at], this.valueAtoms, this.valueAtoms.Count, this.callWaits);
+        var (region, body, ends, start, outer) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.callWaits);
         var scratch = this.RentRegionScratch();
         this.callWaits = false;
         try
@@ -782,17 +792,10 @@ public sealed partial class Binding
 
             if (meets)
             {
-                this.Choices(row.Region!, this.BodyFunction(this.formingBody), this.callAt.Fixed, ends, start);
+                this.Choices(region, body, this.callAt.Fixed, ends, start);
             }
 
-            var lowers = this.originScratch.Rent(ends.Count - start);
-            for (var i = start; i < ends.Count; i++)
-            {
-                lowers[i - start] = ends[i].Origin;
-            }
-
-            var value = this.StrongestLowerBound(lowers.AsSpan(0, ends.Count - start), this.callUse!, default, this.callAt, out _);
-            this.originScratch.Return(lowers, clearArray: true);
+            var value = this.StrongestOf(start, region, body, this.callAt).End;
             return (value, this.callWaits && value is not { Kind: OriginKind.Static });
         }
         finally
@@ -879,11 +882,18 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
+        // Of a class met on the way that stands at no contravariant position, an Origin of the caller is the expected result's bound: "a relation of its result's
+        // destination" gives the call's other regions none.
         void AddLowers(int of)
         {
-            foreach (var lower in this.callClasses[of].Lowers)
+            var row = this.callClasses[of];
+            var result = of != at && row.Row.At(borrows) is not (OriginVariance.Contravariant or OriginVariance.Invariant);
+            foreach (var lower in row.Lowers)
             {
-                work.Add(this.CaseEnd(lower, at));
+                if (!result || lower.Projects || this.NamesCall(lower.Origin))
+                {
+                    work.Add(this.CaseEnd(lower, at));
+                }
             }
         }
     }
@@ -1004,7 +1014,7 @@ public sealed partial class Binding
             }
 
             var solved = one;
-            var kept = waits && inference.Reopens && inference.Kept(region) >= 0;
+            var kept = inference.Reopens && inference.Kept(region) >= 0;
             for (var i = inference.Opened.Count - 1; !kept && i >= 0; i--)
             {
                 if (ReferenceEquals(inference.Opened[i].Region, region))
