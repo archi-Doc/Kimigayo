@@ -100,6 +100,10 @@ public class ConformanceConditionTest
     private const string Ev = "struct Cv {s}\n    Self is Kk\n    associate Kk.X is Option<ref/(ref/i32 during s) during static>\n    public let p: Option<ref/i32 during s>\nstruct Ev<T>\n    T is Kk\n    public let v: Option<T>\nstruct Eu<T>\n    T is Kk\n    public let v: Option<T>\n" +
         "contract Pa\n    associate L\ncontract Ca<E>: Pa\n    E is Kk\n    associate Pa.L is ";
 
+    // B is C by a condition over an Origin of a family (Fam) or of a requirement (Req), which X's own conformance at B proves and at D may not.
+    private const string Fam = "contract C\n    associate El(step) is Ke<Self>\nopen struct B\n    Self is C\n    associate C.El(step) is X during step\n    public init() => ()\n";
+    private const string Req = "contract C\n    func getu<U, V>(self: ref/Self, u: ref/U, v: ref/V, x: ref/i32 during q) -> i32\n        U is X during q\n        V is Self\nopen struct B\n    Self is C\n    public init() => ()\n    public func getu<U, V>(self: ref/Self, u: ref/U, v: ref/V, x: ref/i32 during q) -> i32\n        U is Ke<V>\n        return 0\n";
+
     // A Type whose binding needs `T outlives static`, and a Type whose subject names that binding.
     private const string Dd = "struct Dd<T>\n    Self is Hh\n    associate Hh.Ih is ref/T during static\n";
     private const string Dl = "Zh<Dd<ref/i32 during a>.(Hh).Ih>.(Kk).X\n";
@@ -1790,10 +1794,28 @@ public class ConformanceConditionTest
         AssertOwedAtTheHeir(form, declarations);
     }
 
+    // SPEC 8.6.2, 8.5.4, 15.6.1 (PLAN G3096; `g3096/p/f1-*`): an heir whose mapping fails a condition at its placed conditions has no path for any reader, a written Type of a
+    // Field or in a body included: the pass judges its paths again once it has published the conditions (SettlePublishedConformances).
+    [Theory]
+    [InlineData("a Field", Fam, "struct Hf\n    public let z: Option<Zq<D>>\n", "UnsatisfiedConstraint_Kd Zq<D>; UnsatisfiedConstraint_Kd let z: Option<Zq<D>>")]
+    [InlineData("a Field of the heir's heir, which owes nothing itself", Fam, "struct Hf\n    public let z: Option<Zq<Dd>>\n", "UnsatisfiedConstraint_Kd Zq<Dd>; UnsatisfiedConstraint_Kd let z: Option<Zq<Dd>>")]
+    [InlineData("a Case in a body", Fam, "func u() -> ()\n    let z = Ze<D>.E\n", "UnsatisfiedConstraint_Kd Ze<D>")]
+    [InlineData("a Function Item", Fam, "func u(d: ref/D) -> i32\n    let f = us<D>\n    return f(d)\n", "UnsatisfiedConstraint_Kd us<D>")]
+    [InlineData("a Field, by a requirement's Origin", Req, "struct Hf\n    public let z: Option<Zq<D>>\n", "UnsatisfiedConstraint_Kd Zq<D>; UnsatisfiedConstraint_Kd let z: Option<Zq<D>>")]
+    public void AnHeirWithoutItsConditionsHasNoPathForAnyReader(string form, string contract, string use, string records)
+    {
+        foreach (var binding in new[] { "Option<ref/(ref/i32 during s) during static>", "i32" })
+        {
+            var source = $"contract Ke<Q>\n    associate W\nstruct X {{s}}\n    Self is Ke<B>\n    associate Ke<B>.W is i32\n    Self is Ke<D>\n    associate Ke<D>.W is {binding}\n    Self is Ke<Dd>\n    associate Ke<Dd>.W is i32\n    public let r: Option<ref/i32 during s>\n{contract}open struct D : B\n    public init() : base() => ()\nstruct Dd : D\n    public init() : base() => ()\n" +
+                $"struct Zq<T>\n    T is C\n    public let t: Option<T>\n    public init() => self.t = .None\nenum Ze<T>\n    T is C\n    E\nfunc us<T>(t: ref/T) -> i32\n    T is C\n    return 0\n{use}";
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {binding}", source, binding == "i32" ? string.Empty : records, null);
+        }
+    }
+
     // SPEC 8.6.2, 8.6.1 (`g2677/rescope/build2/p/heir-d-*`): what its implementation uses is judged there too: at D, `U is Mark` rests on MA and MB alike, whose
     // conditions leave c unproven, so D has no path and only its use has a record.
     [Theory]
-    [InlineData("", "UnsatisfiedConstraint_Kd need(d)")]
+    [InlineData("", "NoApplicableOverload_Kd need(d)")]
     [InlineData("        origin c outlives static\n", "")]
     public void AnInheritedConformanceNeedsItsImplementationsEvidenceAtTheHeir(string given, string records)
     {

@@ -640,15 +640,7 @@ public sealed partial class Binding
             // bodies stays proven, and only an unproven one is judged again: the sources' are the program part (ImplTable's store rule).
             // From here a program path's answer is its verdict (conformancesDecided).
             this.conformancesDecided = true;
-            foreach (var identity in this.impls.Identities.Program)
-            {
-                identity.IsVerified = false;
-            }
-
-            foreach (var path in this.impls.Paths.Program)
-            {
-                path.IsVerified = false;
-            }
+            this.WithdrawConformances();
         }
 
         this.PublishSourceStates();
@@ -668,6 +660,31 @@ public sealed partial class Binding
                 var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
                 this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
             }
+        }
+    }
+
+    // SPEC 8.5.4, 8.6.1, 8.6.2 (PLAN G3096): a pass that publishes conditions judges every program path again with them, before anything reads a verdict:
+    // the first run knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
+    private void SettlePublishedConformances(BindingMode mode)
+    {
+        if (this.publishesConditions == true)
+        {
+            this.WithdrawConformances();
+            this.ClearCapabilityResults();
+            this.ValidateConformances(mode, false);
+        }
+    }
+
+    private void WithdrawConformances()
+    {
+        foreach (var identity in this.impls.Identities.Program)
+        {
+            identity.IsVerified = false;
+        }
+
+        foreach (var path in this.impls.Paths.Program)
+        {
+            path.IsVerified = false;
         }
     }
 
