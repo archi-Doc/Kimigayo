@@ -25,6 +25,18 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    private const string RelatingDrops = """
+        struct Both {x, y, o, p}
+            origin y outlives x
+            let a: uniq/(ref/i32 during x) during o
+            let b: uniq/(ref/i32 during y) during p
+            public init(a: uniq/(ref/i32 during x) during o, b: uniq/(ref/i32 during y) during p)
+                self.a = a@move
+                self.b = b@move
+            drop => self.a@follow = self.b@follow
+
+        """;
+
     // Per hidden part of `v`, the positions of `v` that it stands at: a projection, which the whole need not show, at those of its root.
     [Theory]
     [InlineData("T", "T: 0")]
@@ -46,43 +58,26 @@ public sealed partial class MirBorrowsTest
     public void APartThatNothingPlacesStandsEverywhere()
         => Assert.Equal("I.Item: 0 1", Standing("Two<T, ref/i32 during a>", static (_, _, other) => [other]));
 
-    // SPEC 15.6: what a `drop` relates lasts where the part leads to a storage that outlives it (`x` and `y` of Two pointers); what the part has by value,
-    // the shared borrow of One, ends with it.
+    // SPEC 15.6.4, 16.3: a `drop` writes what stands at y to x, as its Type's premise allows; each call that gives such a value has that premise, so it has tied
+    // the two at its result, and the graph of the `drop` ties nothing.
     [Theory]
-    [InlineData("Both", "0.1>0.0")]
-    [InlineData("One", "")]
-    public void ADropsRelationsLast(string type, string ties)
+    [InlineData("init", "Both.init(a@move, b@move)")]
+    [InlineData("made", "made(a@move, b@move)")]
+    public void WhatADropRelatesItsValuesGiverHasTied(string callee, string call)
     {
-        const string shapes = """
-            struct Both {x, y, o, p}
-                origin y outlives x
-                let a: uniq/(ref/i32 during x) during o
-                let b: uniq/(ref/i32 during y) during p
-                public init(a: uniq/(ref/i32 during x) during o, b: uniq/(ref/i32 during y) during p)
-                    self.a = a@move
-                    self.b = b@move
-                drop => self.a@follow = self.b@follow
-            struct One {x, y, o}
-                origin y outlives x
-                let a: uniq/(ref/i32 during x) during o
-                let b: ref/i32 during y
-                public init(a: uniq/(ref/i32 during x) during o, b: ref/i32 during y)
-                    self.a = a@move
-                    self.b = b
-                drop => self.a@follow = self.b
+        const string made = """
+            func made(a: uniq/(ref/i32 during k) during o, b: uniq/(ref/i32 during l) during p) -> Both{s}
+                origin s.x == k
+                origin s.y == l
+                origin s.o == o
+                origin s.p == p
+                return Both.init(a@move, b@move)
+            func f(a: uniq/(ref/i32 during k) during o, b: uniq/(ref/i32 during l) during p)
+                origin l outlives k
 
             """;
-        var c = MirBuildTest.Compile($"{shapes}func f(v: {type}{{s}}) => ()\npublic func main() => ()\n");
-        var program = c.BuildMir();
-        Assert.Empty(c.Binding.Issues);
-        var (body, stratum, found) = (Body(program, "f"), new Stratum(c.Types), string.Empty);
-        stratum.Run(program, body, () =>
-        {
-            var whole = c.Types.Numbered(stratum.TypeOf(body, 1)!);
-            var flow = stratum.Borrows.Flow(stratum.Borrows.FormFlow(AdtDef.DestructorSymbol(whole), whole, whole, default));
-            found = string.Join(' ', flow.Tied.ToArray().Select(static x => $"{x.LeftInput}.{x.LeftPosition}>{x.RightInput}.{x.RightPosition}"));
-        });
-        Assert.Equal(ties, found);
+        var graph = CallGraph($"{RelatingDrops}{made}    let d = {call}\n", x => x.Symbol?.Name == callee);
+        Assert.Contains("-1.1>-1.0", graph.Ties.Split(' '));
     }
 
     // The positions of a call are its contract's: per input, then of the result, the node of each, the operand's positions that stand there, `+` for an exit
@@ -112,6 +107,54 @@ public sealed partial class MirBorrowsTest
     {
         var graph = CallGraph($"func f(v: Slice<{element}> during k)\n    _ = v[0..1]\n", static x => x is { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.RawSlice });
         Assert.Equal((positions, edges), (graph.Positions, graph.Edges));
+    }
+
+    // A graph is formed again in each view and in each version of the program, in the storage that the first ones took: a call that ties, one of a callable
+    // that this body does not see, one with a stored meet, a `drop`.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmGraphAllocatesNothing()
+    {
+        const string callees = """
+            struct Met {a, b}
+                let r: ref/i32 during (a and b)
+                public init(r: ref/i32 during (a and b)) => self.r = r
+            func g<T>(x: uniq/Array<T>, v: T) => ()
+            func m(w: uniq/Met{r}, v: ref/i32) => ()
+            func f(h: (ref/i32 during a) -> ref/i32 during a, x: uniq/Array<ref/i32 during a>, v: ref/i32 during a, d: Both{s}, w: uniq/Met{r})
+                g(x, v)
+                _ = h(v)
+                m(w, v)
+            public func main() => ()
+
+            """;
+        var c = MirBuildTest.Compile(RelatingDrops + callees);
+        var program = c.BuildMir();
+        Assert.Empty(c.Binding.Issues);
+        var (body, stratum, graphs, bytes) = (Body(program, "f"), new Stratum(c.Types), 0, -1L);
+        stratum.Run(program, body, () =>
+        {
+            var whole = c.Types.Numbered(stratum.TypeOf(body, 4)!);
+            void Form()
+            {
+                program.Version++;
+                stratum.Borrows.BeginGraphs();
+                _ = stratum.Borrows.FormFlow(AdtDef.DestructorSymbol(whole), whole, whole, default);
+                graphs = 1;
+                foreach (ref readonly var block in body.Blocks)
+                {
+                    if (block.Terminator.Kind == MirTerminatorKind.Call)
+                    {
+                        _ = stratum.Borrows.FormFlow(block.Terminator, body.Subject(block.Terminator.Source));
+                        graphs++;
+                    }
+                }
+            }
+
+            Form();
+            bytes = AllocationMeasurement.Measure(Form);
+        });
+        Assert.Equal((4, 0L), (graphs, bytes));
     }
 
     // The graph of f's first call of a callee: per input, then of the result, its positions; its edges; what it ties.

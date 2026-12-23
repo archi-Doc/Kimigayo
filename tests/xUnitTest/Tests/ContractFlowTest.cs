@@ -555,7 +555,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.True(origins.ReachWalks.Nodes <= (count + 4) * count, $"{origins.ReachWalks.Nodes} nodes met");
     }
 
-    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement.
+    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement; in a new version of the
+    // program stage 2 makes its rows again in the storage of the last one's.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmFlowAllocatesNothing()
@@ -566,6 +567,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         void Run()
         {
             nodes = 0;
+            program.Version++;
             foreach (var (target, subst) in calls)
             {
                 nodes += contracts.Flow(program, c.Types.Premises(target, subst, body.Key.Decl, [])).Premises.Origins.Length;

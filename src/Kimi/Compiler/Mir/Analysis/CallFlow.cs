@@ -50,7 +50,8 @@ internal readonly ref struct CallFlow
     /// holds and is no edge.</summary>
     internal ReadOnlySpan<(short From, short To)> Edges { get; }
 
-    /// <summary>Gets the relations that last, each directed; none of a default copy, since the call that it is a copy for has them.</summary>
+    /// <summary>Gets the relations that last, each directed. A default copy's graph has none, since the call that it is a copy for has them, nor has
+    /// a `drop`'s, since the call that gave the value has.</summary>
     internal ReadOnlySpan<FlowTie> Tied { get; }
 
     /// <summary>Gets the node at each position of an input's Type, as the contract has it, or of the result's (<see cref="ContractFlow.Result"/>).</summary>
