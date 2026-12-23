@@ -265,18 +265,18 @@ public partial class PairAnnotationBindingTest
     // DECISIONS BU-44 (SPEC 15.3.5, 6.1.3): a slot's binders are pair-slot ordinals with no width limit, so a binder keeps its cases at any
     // ordinal, as in the narrow Holder above: after 64 Type parameters (`types`, which take none) and after 64 pair slots (`pairs`, each
     // `is owner`), a User's slot over an instance of its owner case is Phantom, so it is invariant and does not shorten, and over one of its
-    // uniq case it does; a raw Field states a slot Phantom in its owner case and check keeps no Loan of it; so through a nested
-    // declaration's inherited 65th binder, a nested instance's mapping of a 65th binder to a narrow one, and an outer 65th binder that a
-    // narrow nested slot maps to.
+    // uniq case it does; a raw Field states no slot that is Phantom in its owner case, though a value carries the slot's Loans there too (SPEC
+    // 15.6; DECISIONS Q34); so through a nested declaration's inherited 65th binder, a nested instance's mapping of a 65th binder to a narrow
+    // one, and an outer 65th binder that a narrow nested slot maps to.
     [Theory]
     [InlineData(WideHolder + "struct User {a}\n    let h: Holder<{A}i32>" + ShortenOne, "types", "UnprovenOriginRelation_Kd: x@move")]
     [InlineData(WideHolder + "struct User {a, q}\n    origin q outlives a\n    let h: Holder<{A}uniq/i32 during q>" + ShortenTwo, "types", "")]
     [InlineData(WideHolder + "    public let p: raw/i32 during a", "types", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(WideHolder + WideLoan, "types", "")]
+    [InlineData(WideHolder + WideLoan, "types", "ComparisonLoanConflict_Kd: y = 3")]
     [InlineData(WideHolder + "struct User {a}\n    let h: Holder<{A}i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
     [InlineData(WideHolder + "struct User {a, q}\n    origin q outlives a\n    let h: Holder<{A}uniq/i32 during q>" + ShortenTwo, "pairs", "")]
     [InlineData(WideHolder + "    public let p: raw/i32 during a", "pairs", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(WideHolder + WideLoan, "pairs", "")]
+    [InlineData(WideHolder + WideLoan, "pairs", "ComparisonLoanConflict_Kd: y = 3")]
     [InlineData(WideOuter + "struct User {a}\n    let h: Outer<{A}i32>.Inner" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
     [InlineData(WideOuter + "struct User {a, q}\n    origin q outlives a\n    let h: Outer<{A}uniq/i32 during q>.Inner" + ShortenTwo, "pairs", "")]
     [InlineData(WideHolder + WideNested + "struct User {a}\n    let h: N<i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
