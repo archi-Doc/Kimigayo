@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -35,6 +36,10 @@ public sealed partial class Binding
     // Origins omitted in a local initializer's own Type expressions (SPEC 15.4.4), inferred while that initializer binds. They
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
+
+    // The calls' regions whose published value names an Origin that an open initializer infers (ValueNamesOmitted): added by PublishCallValue, taken by the
+    // hand-over of the local that resolves it (HandOmittedBounds).
+    private readonly List<BoundOrigin> omittedValues = new();
 
     // PlaceInitializerOrigins' walk, made once.
     private WrittenTypeWalk? writtenTypeWalk;
@@ -335,11 +340,21 @@ public sealed partial class Binding
     // declarations are resolved: each end read as they resolve it (DeclaredAtUse, as a row's end is read at its use), then handed to the
     // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this. The row at each of those other ends, a meet's at
     // each of its operands (LocalRegion.MeetTargets), names the omitted Origin too, and is rewritten so: the candidate of a `var` that a branch borrows at the annotation's Type reads the slot there.
+    // So is the value that a call within the initializer has published, which names it by its own name (omittedValues; SPEC 15.6.4 step 3): a nested body reads the value alone.
     private void HandOmittedBounds(VariableKoto owner)
     {
         this.initializerOrigins.TryGetValue(owner, out var initializer);
         Hand(initializer, null);
         Hand(this.originDeclarations.GetValueOrDefault(owner), initializer);
+
+        for (var i = this.omittedValues.Count - 1; i >= 0; i--)
+        {
+            HandValue(this.omittedValues[i]);
+            if (!this.ValueNamesOmitted(this.omittedValues[i]))
+            {
+                this.omittedValues.RemoveAt(i);
+            }
+        }
 
         void Hand(OriginDeclaration? declaration, OriginDeclaration? handed)
         {
@@ -372,6 +387,23 @@ public sealed partial class Binding
             }
         }
 
+        // The value published for `region`, each entry's Origin as the two declarations resolve it.
+        void HandValue(BoundOrigin region)
+        {
+            var (row, entries, start) = (this.Region(region)!, this.valueAtoms, this.valueAtoms.Count);
+            var givesNothing = row.GivesNothing;
+            foreach (var entry in row.Published)
+            {
+                this.MeetEntry(entries, start, entry with { Origin = this.DeclaredAtUse(entry.Origin, owner) }, row.Body);
+            }
+
+            ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
+            row.Publish(published, this.MovingCases(region, row, this.EveryEntry(published)!));
+            row.GivesNothing = givesNothing;
+            this.regionVersion++;
+            entries.RemoveRange(start, entries.Count - start);
+        }
+
         // The row at `end`, or at each operand of a meet.
         void ReadAt(BoundOrigin end)
         {
@@ -402,6 +434,26 @@ public sealed partial class Binding
                 row.MeetParents[i] = bound with { Origin = this.DeclaredAtUse(bound.Origin, owner), Beside = bound.Beside is null ? null : this.DeclaredAtUse(bound.Beside, owner) };
             }
         }
+    }
+
+    // SPEC 15.3.6, 15.4.4, 15.6.4: whether the value published for `region`, a call's, names an Origin that an initializer still infers (InitializerForms).
+    private bool ValueNamesOmitted(BoundOrigin region)
+    {
+        foreach (var entry in this.Region(region)!.Published)
+        {
+            var (atoms, named) = (entry.Origin.Operands, this.InitializerForms(entry.Origin));
+            for (var i = 0; !named && i < atoms.Count; i++)
+            {
+                named = this.InitializerForms(atoms[i]);
+            }
+
+            if (named)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The `initializerOrigins` family's one accessor (DECISIONS BU-220): a kept family, the Origins a local's initializer omits

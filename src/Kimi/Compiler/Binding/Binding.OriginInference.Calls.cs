@@ -268,6 +268,10 @@ public sealed partial class Binding
             (row.Body, row.Equality, row.GivesNothing) = (body, true, !gives);
             this.valuesByCase |= CasedValue(row);
             this.regionValues++;
+            if (this.ValueNamesOmitted(region))
+            {
+                this.omittedValues.Add(region);
+            }
         }
 
         entries.RemoveRange(start, entries.Count - start);
