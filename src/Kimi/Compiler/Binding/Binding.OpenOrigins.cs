@@ -307,8 +307,9 @@ public sealed partial class Binding
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the
     // region is fixed at its call, which published its value (FixCallRegions, CompleteMeet). **No candidate** (true, no published value):
     // at covariant positions alone, the region is open with no recorded upper bound, so no later use bounds it (below); one whose bounds reach
-    // nothing has a published value, what it is read as (LocalRegion.GivesNothing). **None yet**
-    // (false): an open region at an invariant or a contravariant position, which later uses bound, or with a recorded upper bound; and a
+    // nothing has a published value, what it is read as (LocalRegion.GivesNothing). At contravariant positions alone, it is open with no
+    // recorded lower bound: a later use relates it as the shorter end, an upper bound, which no contravariant candidate reads. **None yet**
+    // (false): an open region at an invariant position, which later uses bound, or with a recorded bound that its candidate reads; and a
     // region fixed at its call whose bounds are not complete, an exclusive raw borrow of another declaration among them: a reader takes the
     // safe answer, undecided. The answer is a function of final rows (no bound is recorded after the call), so it is read, not stored.
     // No candidate: its binder node is bound and its bound Type names the
@@ -333,9 +334,12 @@ public sealed partial class Binding
         }
 
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
-        return IsCallRegion(region) && result is not null &&
-            row is not { FixedBy: RegionFixing.Call } && !this.HasRecordedBound(region) &&
-            this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
+        return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null, this) switch
+        {
+            OriginVariance.Covariant => !this.HasRecordedBound(region),
+            OriginVariance.Contravariant => row is not { BelowCount: not 0 },
+            _ => false,
+        };
     }
 
     // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call
