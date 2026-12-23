@@ -389,10 +389,12 @@ public sealed partial class Binding
         var (_, owner, use, _, _) = parts[0];
         var at = new EvidenceUse(this.ConstraintScope(use), use);
         List<BoundConstraint> atoms = [];
+        List<BoundType> formed = []; // Of `parts` nothing is read once the walk has begun: a proof may state another signature, whose parts take the list (StateEvidence).
         foreach (var (_, _, _, part, proven) in parts)
         {
             if (proven is null)
             {
+                formed.Add(part);
                 this.AddFormationAtoms(atoms, part);
             }
             else
@@ -402,12 +404,9 @@ public sealed partial class Binding
         }
 
         var evidence = this.EvidenceOf(atoms, at);
-        foreach (var (_, _, _, part, proven) in parts)
+        foreach (var part in formed)
         {
-            if (proven is null)
-            {
-                this.AddStatedEvidence(evidence, part, at);
-            }
+            this.AddStatedEvidence(evidence, part, at);
         }
 
         List<(OriginRelation Row, bool Own)> rows = [];
