@@ -688,7 +688,7 @@ public sealed partial class Binding
     // without a candidate or a finite Origin whose bound excludes only `static`", so a raw Borrow's, shared or exclusive, or a `let` region whose
     // declaration fixed no candidate. Those relations order it (OrderedInBody). SPEC 8.15.2 (RS-7f c2, R-6 (c)): a `let` region's "without a
     // candidate" is a fact of the case whose borrows are `borrows` (FixedWithNoCandidate); null: in some case (the union, R-6 (f)). A call's
-    // region with a value by case is none: where it has no Origin it is read as the `let` region it names (CompleteMeet), which is ordered itself.
+    // region with a value by case is none: where it has no Origin it is read as the `let` region it names (PublishCallValue), which is ordered itself.
     private bool OrderedByBody(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -875,8 +875,15 @@ public sealed partial class Binding
     // (LeadsUp, as EndsIn leaves it out), so that every value read for them lies past the cycle in the partition, whose edges follow each operand
     // that this member reads on (ReadingCycle: the two change together; an end that the walk does not keep names no region of the body). With none
     // its meet is no bound ("a meet with an operand that has no choice gives none"). Any other operand gives itself, read in turn by its value (LongerRead).
+    // A variable of the call being solved, which has no row yet, answers for itself (CallChoices).
     private bool OwnEnds(BoundOrigin operand, BoundOrigin region, Koto? body, BorrowPattern borrows, List<BoundOrigin> own)
     {
+        if (this.callIndex.TryGetValue(operand, out var variable) && this.callIndex.TryGetValue(region, out var solved))
+        {
+            this.CallChoices(variable, solved, own);
+            return true;
+        }
+
         if (!this.OnRegionCycle(operand, region, body, borrows) && !this.Stands(operand, region.Body, borrows) &&
             !(FollowedIn(operand, region.Body) && this.ReadsVarPath(operand, this.Region(operand)) && !this.HasCandidate(operand, borrows)))
         {

@@ -1845,7 +1845,7 @@ public class ClosureEnvironmentOriginTest
 
     // SPEC 15.6.5 ("in a nested body it is a fixed Origin equal to that candidate", each region it names read in turn), 15.3.6 (RS-7f c2,
     // R-7 and D1-D3, landing L3): a nested body reads an enclosing `let` region with a value per Semantics case as equal to that value in
-    // each case (AddRegionPairs at its interning; Table.Binders, which reads an enclosing paired row by its own row, is E's one owner), so a
+    // each case (AddRegionPairs at its interning; ValueNumbers, the numbers by which a published value differs, is E's one owner), so a
     // failing chain at it is its own record, not the located limit: ir-turn and b5-up-i (LIM before), the 16 g-*-clo2-* (all I by the
     // Middle's labels, the six named -v included; LIM before, no RS-6b cover assert in Debug), and tw-nf-v, tw-nc-v accepted (UOR before).
     // tw-n-clo-out-i is c2-1's guard. tw-ex-two-i, tw-ord-two-i (blind .85): where s is ref u.s has two unordered lower bounds, so no candidate, and nothing

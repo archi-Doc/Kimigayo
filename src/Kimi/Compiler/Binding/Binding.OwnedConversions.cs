@@ -503,7 +503,7 @@ public sealed partial class Binding
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
             var (member, written, _, _) = parts[p];
-            var origin = written is null ? null : this.SuppliedAtUse(written, use, BorrowPattern.None);
+            var origin = written is null ? null : this.SuppliedAtUse(written, use, RegionCases.Every);
             var leaf = this.RefutedLeaf(parts[p], origin, rest.Scope, use, body, ref final);
             if (first.Member < 0 || member < first.Member)
             {
@@ -565,7 +565,7 @@ public sealed partial class Binding
                     {
                         var next = parts[frame.Next++];
                         (type, slot) = (next.Type, next.Slot);
-                        origin = next.Origin is { } written ? this.SuppliedAtUse(written, use, BorrowPattern.None) : null;
+                        origin = next.Origin is { } written ? this.SuppliedAtUse(written, use, RegionCases.Every) : null;
                         break;
                     }
                 }
@@ -595,7 +595,7 @@ public sealed partial class Binding
             return true;
         }
 
-        final |= this.formingBody.IsBody && this.RegionLeaf(this.OriginAtUse(origin, use, BorrowPattern.None), this.formingBody);
+        final |= this.formingBody.IsBody && this.RegionLeaf(this.OriginAtUse(origin, use, RegionCases.Every), this.formingBody);
         return false;
     }
 

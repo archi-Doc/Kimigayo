@@ -105,7 +105,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("What a bound gives"), 15.6.5: `bound`, an upper bound in `body` of a slot whose value is the meet `meet`, on the row of each region of the body that the meet is or names
-    // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoBoundFrom), as each region that its declaration or its call fixed, has none.
+    // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoLaterBound), as each region that its declaration or its call fixed, has none.
     private void RecordOperands(in RegionBound bound, BoundOrigin meet, ExecutableBody body)
     {
         var (ends, start, entries, first) = (this.endCases, this.endCases.Count, this.caseEntries, this.caseEntries.Count);
@@ -113,7 +113,7 @@ public sealed partial class Binding
         for (var i = start; i < ends.Count; i++)
         {
             var (end, beside, cases) = ends[i];
-            if (!FollowedIn(end, body) || ReferenceEquals(end, bound.Origin) || this.TakesNoBoundFrom(end, bound.Origin))
+            if (!FollowedIn(end, body) || ReferenceEquals(end, bound.Origin) || this.TakesNoLaterBound(end))
             {
                 continue;
             }

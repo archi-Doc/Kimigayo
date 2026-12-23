@@ -93,8 +93,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 15.3.6 (RS-7f c2, R-7; design r6 §1, §2; B's N1; M's A1 ruling): the per-case equality of a `let` region `origin` that
     // `closure` interned as `node`, at its interning, so that a pair is never late. Its value M_k (ReadInCase) is read in each case k of
-    // its binders (Table.Binders, the one owner of the bits its per-case value depends on, in turn; BindersCover checks M_k against it), and
-    // equal M_k share one stamp: E is the bits of those binders on which M_k differs, and for each case k of E, M_k is written both ways under
+    // the numbers that it differs by (ValueNumbers, which NumbersCover checks M_k against; never Table.Binders, whose own graph, PremiseCases, interns this region), and
+    // equal M_k share one stamp: E is the bits of those numbers on which M_k differs, and for each case k of E, M_k is written both ways under
     // Exact(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
     // reads, never facts. None where M_k is the region itself (no candidate in k: a fixed Origin with no premise from it). In the region's own
     // body, none where the body's own bounds relate them both ways at k (StatedByRow: the body's chains read those bounds and R5 turns them into the
@@ -107,32 +107,34 @@ public sealed partial class Binding
             return;
         }
 
-        var (values, start, binders, k) = (this.regionPairValues, this.regionPairValues.Count, this.Table.Binders(origin), BorrowPattern.None);
-        if (!binders.WithinCaseBound)
+        var (values, start, numbers, k) = (this.regionPairValues, this.regionPairValues.Count, this.ValueNumbers(origin), BorrowPattern.None);
+        if (!numbers.WithinCaseBound)
         {
             return; // the definition failed CheckCaseBound
         }
+
+        Debug.Assert(this.Unseen((origin, numbers), static (b, s) => b.NumbersCover(s.origin, s.numbers)), "ValueNumbers names every number by which a published region's value differs by case (InternalInvariant; SPEC 15.6.5, 8.15.2).");
 
         do
         {
             values.Add(this.ReadInCase(origin, row.Body, k));
         }
-        while (!(k = k.Next(binders)).IsNone);
+        while (!(k = k.Next(numbers)).IsNone);
 
         var every = BorrowPattern.None;
-        for (var bit = binders; !bit.IsNone; bit = bit.Less(bit.Lowest))
+        for (var bit = numbers; !bit.IsNone; bit = bit.Less(bit.Lowest))
         {
-            for (var i = start; i < values.Count; i++, k = k.Next(binders))
+            for (var i = start; i < values.Count; i++, k = k.Next(numbers))
             {
                 var with = k | bit.Lowest;
-                every |= with.IsCase && !ReferenceEquals(values[i], values[start + CaseIndex(with, binders)]) ? bit.Lowest : BorrowPattern.None;
+                every |= with.IsCase && !ReferenceEquals(values[i], values[start + CaseIndex(with, numbers)]) ? bit.Lowest : BorrowPattern.None;
             }
         }
 
         var own = RegionIn(origin, closure.Body);
         do
         {
-            var value = values[start + CaseIndex(k, binders)];
+            var value = values[start + CaseIndex(k, numbers)];
             if (!ReferenceEquals(value, origin) && !(own && StatedByRow(row.Published, k)))
             {
                 var (other, cases) = (closure.Node(value, out _), RegionCases.Exact(k, every));
@@ -338,7 +340,7 @@ public sealed partial class Binding
             return true;
         }
 
-        (longer, shorter) = (this.OriginAtUse(longer, use, borrows), this.OriginAtUse(shorter, use, borrows));
+        (longer, shorter) = (this.OriginAtUse(longer, use, new(borrows)), this.OriginAtUse(shorter, use, new(borrows)));
         if (!ByBody(longer) && !ByBody(shorter))
         {
             return false;
@@ -745,7 +747,7 @@ public sealed partial class Binding
         if (!environment.Resolved.TryGetValue(origin, out var resolved))
         {
             resolved = this.ResolvedAtUse(environment, origin);
-            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
+            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, RegionCases.Every)
                 : environment.Closure.Body is { IsBody: true } body && this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None) is var read &&
                     this.ReadsOneAbove(resolved, this.BodyFunction(body), read, RegionCases.Every) // RS-7f c2, R-6 (d)
                     ? this.CompletedOrigin(read)

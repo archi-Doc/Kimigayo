@@ -37,7 +37,7 @@ public sealed partial class Binding
     {
         var slice = this.OriginRows(body);
         var use = this.compilation.SyntaxOf(site);
-        var atom = this.OriginAtUse(origin, use, BorrowPattern.None);
+        var atom = this.OriginAtUse(origin, use, RegionCases.Every);
         Debug.Assert(InMeetOrder(atom), "A meet's operands are in Meet's order: every meet is Meet's, and one built outside it bypasses the owner (PLAN G2066).");
         return this.InternAtom(slice, atom, use, PartOf(atom, slice));
     }

@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 // ReadOnlySpan over the row's write-once entries (CandidateEntries' fill), each case's value outliving the present meet of them, with the
 // reading and the floor's meet (none for a lower reading); Binders(region) the binders At(region, ·) depends on, and for an Origin its
 // readers read by its sources (SourcesAreValue: a call's region) the binders its sources' meet
-// (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
+// (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' numbers (ValueNumbers) and the Binders of each `var` region
+// of the body that one names, which stands there by its name and is read in turn (15.3.6); a row reading its upper bounds, its run's Split
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
 // every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the graph of its comparisons holds
 // in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each region it reads in turn (the
@@ -27,8 +28,9 @@ namespace Kimi.Compiler;
 // is proven (C-a, rs-6g ruling 03:0x item 4), PremiseCases of the graph that compares them, whose ends add no bits of their own (RowBinders);
 // none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet; with, for each
 // enclosing body's `let` region with a published row that a row names (a published entry's atom, an end its walk gathers), that region's
-// own Binders, never walked (the per-case value R-7 writes reads it in turn, SPEC 15.6.5; M's RS-7f c2 A1 ruling): the Conditions
-// that computing At(region, ·) and R-7's value (ReadInCase) test for presence, closed over what they read in turn; a case-free read
+// own Binders, never walked (its per-case pairs are read in turn, SPEC 15.6.5; M's RS-7f c2 A1 ruling): the Conditions
+// that computing At(region, ·) and R-7's value (ReadInCase) test for presence, closed over what they read in turn, so no interning of a premise
+// graph asks Binders, whose PremiseCases interns: R-7's value depends on ValueNumbers alone (AddRegionPairs); a case-free read
 // and a read whose cases Binders does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and
 // BindersCover checks it; PLAN G2191, R7-M376), a row of
 // the table per region per key (T6, binderRows; RS-6b c2a rv4 R2), its value the per-read closure's: each stored row equals that closure
@@ -148,6 +150,10 @@ public sealed partial class Binding
         ? new(this.regionVersion, this.regionValues, this.completedDefaults, this.formingBody, this.originStateVersion, this.regionSteps, this.waitingSteps)
         : new(this.regionVersion, this.regionValues, this.completedDefaults, default, 0, 0, 0);
 
+    // DEBUG (BindersCover, NumbersCover): whether two reads are one Origin, a meet by its operands.
+    private static bool SameRead(BoundOrigin? a, BoundOrigin? b)
+        => ReferenceEquals(a, b) || (a is { Kind: OriginKind.Intersection } && b is { Kind: OriginKind.Intersection } && a.Operands.SequenceEqual(b.Operands));
+
     // The one test of every read and write of the table's rows (above).
     private bool TableHolds() => this.tableAt == this.TableKey;
 
@@ -160,7 +166,6 @@ public sealed partial class Binding
     // The existence rows, TakenBounds' lists and the existence walk stay where only the waiting steps moved and they read no Waiting.
     private void KeepTable()
     {
-        Debug.Assert(this.callRows.Count == 0, "No row of the table is read or written while a call's rows are indexed: its key does not name them (InternalInvariant; ReachRow).");
         var key = this.TableKey;
         if (this.tableAt == key)
         {
@@ -594,7 +599,8 @@ public sealed partial class Binding
         => cases.Beside(this.PairMask(region)).IsNone ? BorrowPattern.None : cases.Beside(this.RegionBinders(region));
 
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
-    // is read from: a published value, its entries' Conditions, its atoms of an enclosing body, and each atom of a call's region, appended to `into`; a row reading its upper
+    // is read from: a published value, its entries' numbers (ValueNumbers), and the atoms that stand in an entry by their name and are read in turn, appended to `into`:
+    // each of a call's region, one of an enclosing body and a `var`'s region of this body; a row reading its upper
     // bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
     // review B1), none without pair binders; any other such row, as a row that may read its lower bounds, since a meet's reader may read its
@@ -641,22 +647,15 @@ public sealed partial class Binding
             }
         }
 
-        var binders = BorrowPattern.None;
-        var (column, first) = (this.SourcesAreValue(origin), into.Count); // as RegionValue's arm asks, published or not: its one value is proven by premises (OneValueAbove)
-        foreach (var entry in this.ValueSources(origin))
+        var (column, first, binders) = (this.SourcesAreValue(origin), into.Count, this.ValueNumbers(origin)); // column: as RegionValue's arm asks, published or not: its one value is proven by premises (OneValueAbove)
+        foreach (var entry in this.RecordedValue(origin))
         {
-            binders |= entry.Cases.Numbers; // SPEC 15.3.6: the cases in which a region that an entry names has a candidate (KeepGiving).
-        }
-
-        foreach (var entry in column && region.Published.IsEmpty ? this.LocalRegionSources(origin) : region.Published)
-        {
-            binders |= entry.Cases.Numbers; // RS-7f c2, R-4: an exact row's binders are its E
             for (var i = 0; i < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); i++)
             {
-                // A published entry's atom of an enclosing body is read in turn (M's A1 ruling: the walk reads its own row); one of this
-                // body is composed into the entries (ValueEntries), its Conditions joined.
+                // A published entry's atom of an enclosing body is read in turn (M's A1 ruling: the walk reads its own row), and so is a `var`'s region
+                // of this body (SPEC 15.3.6); any other of this body is composed into the entries (ValueEntries), its numbers joined.
                 var atom = entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[i] : entry.Origin;
-                if (column || EnclosingAtom(atom, origin.Body))
+                if (column || EnclosingAtom(atom, origin.Body) || this.OwnVarRegion(atom, this.RegionBody(origin)))
                 {
                     into.Add(atom);
                 }
@@ -666,26 +665,58 @@ public sealed partial class Binding
         return column && !binders.IsNone ? binders | (this.PremiseCases(origin, into, first) & this.PairMask(origin)) : binders;
     }
 
+    // SPEC 15.3.6, 15.6.5, 8.15.2: the numbers by which what `origin` is, a published value or a call's region, differs by case, read by its entries in its
+    // own body (ReadInCase, SourcesValue): those of the entries, and of the value of each region that an entry names and that body reads as its value (EntryConditions):
+    // such an entry stands only where that region has none (EntryIn), and a meet that holds it is read in turn (RegionValueIn). Any other Origin that an entry
+    // names stands by its name in every case, a `var`'s region of the body too, so its numbers are none of them. None for a region without a value.
+    // Must not: ask a premise graph, whose interning reads it (AddRegionPairs).
+    private BorrowPattern ValueNumbers(BoundOrigin origin)
+    {
+        var (numbers, body) = (BorrowPattern.None, this.Region(origin)?.Body);
+        foreach (var entry in this.ValueSources(origin))
+        {
+            numbers |= entry.Cases.Numbers | this.EntryConditions(entry.Origin, body); // with the cases in which a region that an entry names gives something (KeepGiving)
+        }
+
+        foreach (var entry in this.RecordedValue(origin))
+        {
+            numbers |= entry.Cases.Numbers; // RS-7f c2, R-4: an exact row's numbers are its E
+        }
+
+        return numbers;
+    }
+
     // DEBUG (M's rulings 5.2 and rs-6a 6.2): Binders' check, recomputed over the request's cases: in each case k within the region's pair
     // binders its value over the up-set of k, and over k alone, is its value at k's borrows on `binders`, and so is R-7's value of a paired
-    // region (ReadInCase, M's A1 ruling), so none differs on a binder outside them, which lie within the pair binders.
+    // region (NumbersCover, M's A1 ruling), so none differs on a binder outside them, which lie within the pair binders.
     private bool BindersCover(BoundOrigin origin, BorrowPattern binders)
     {
-        var (mask, k, paired) = (this.PairMask(origin), BorrowPattern.None, this.PairedRegion(origin) ? this.Region(origin) : null);
+        var (mask, k) = (this.PairMask(origin), BorrowPattern.None);
         do
         {
-            if (!Same(this.Table.At(origin, new(k)), this.Table.At(origin, new(k & binders))) ||
-                !Same(this.OperandAt(origin, k), this.OperandAt(origin, k & binders)) ||
-                (paired is not null && !Same(this.ReadInCase(origin, paired.Body, k), this.ReadInCase(origin, paired.Body, k & binders))))
+            if (!SameRead(this.Table.At(origin, new(k)), this.Table.At(origin, new(k & binders))) || !SameRead(this.OperandAt(origin, k), this.OperandAt(origin, k & binders)))
             {
                 return false;
             }
         }
         while (!(k = k.Next(mask)).IsNone);
-        return binders.Less(mask).IsNone;
+        return binders.Less(mask).IsNone && (!this.PairedRegion(origin) || this.NumbersCover(origin, binders));
+    }
 
-        static bool Same(BoundOrigin? a, BoundOrigin? b)
-            => ReferenceEquals(a, b) || (a is { Kind: OriginKind.Intersection } && b is { Kind: OriginKind.Intersection } && a.Operands.SequenceEqual(b.Operands));
+    // DEBUG: whether R-7's value of the paired region `origin` (ReadInCase) in each case within its pair binders is its value at the case's part of `numbers`,
+    // which lie within them.
+    private bool NumbersCover(BoundOrigin origin, BorrowPattern numbers)
+    {
+        var (mask, body, k) = (this.PairMask(origin), this.Region(origin)!.Body, BorrowPattern.None);
+        do
+        {
+            if (!SameRead(this.ReadInCase(origin, body, k), this.ReadInCase(origin, body, k & numbers)))
+            {
+                return false;
+            }
+        }
+        while (!(k = k.Next(mask)).IsNone);
+        return numbers.Less(mask).IsNone;
     }
 
     // The reads of the region table (the contract above; design §1.4): a published value as the value, a row of the call-fixed column

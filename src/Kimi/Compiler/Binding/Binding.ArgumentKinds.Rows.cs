@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   argument's own position, and the child rows of an argument, the positions of its composition (ChildPositions, AddChildPosition),
 //   composed once per candidate at its first solve (RetainChildRows, the probe's state) and retained, which every later solve of the
 //   candidate (CollectPositionPremises) and its selected call's judgment (JudgePositionRows) read, each leaf at its own sub-Type; both
-//   readers stay here until U5's shared relation judge. Its evidence leaves (IsEvidenceLeaf) are read by EvidenceNames and by a value
+//   readers stay here until U5's shared relation judge. Its evidence leaves (IsEvidenceLeaf) are read by a value
 //   call's solve (SolveValueCallOrigins, PLAN G504), an erasure pair's only where it is its place's one part (IsOnePart, PLAN G537); the
 //   variables its rows name, by CollectPositionNames (J2, PLAN G936), and whether a candidate has a position without evidence at all
 //   (HasWaitingPosition, the same rows).
@@ -68,7 +68,7 @@ public sealed partial class Binding
         => j + 1 >= end || this.childRows[j + 1].Parent != j - sliceStart;
 
     // Whether retained row `j` of a group ending at `end` is an evidence position, a leaf with a Type of its own (R4', DECISIONS BU-104):
-    // the one reading of an evidence leaf, for EvidenceNames and a value call's solve (SolveValueCallOrigins).
+    // the one reading of an evidence leaf, for a value call's solve (SolveValueCallOrigins).
     private bool IsEvidenceLeaf(in SlotSolution solution, int j, int end)
         => this.IsLeaf(solution.ChildSlice[0], j, end) && this.childRows[j].Contribution == Contribution.Evidence;
 
@@ -151,20 +151,11 @@ public sealed partial class Binding
     // bounds the candidate's solve: each leaf row of its arguments and the receiver, at its own sub-Type under this solve's solution,
     // walked at its pattern, once the slots are solved, so a slot's solution that replaced an argument's Origin bounds the per-call Origin
     // of the layer above it (15.3.6: the meet of all upper bounds); its selected call requires those its argument's own Type does not
-    // satisfy (JudgeSelectedCall, JudgePositionRows). The first Signature row begins the solve's inference, and its callee Origins that no
-    // evidence names become premise-solved variables (DiscoverPremiseOrigins).
+    // satisfy (JudgeSelectedCall, JudgePositionRows). The first Signature row begins the solve's inference, and its callee Origins
+    // become variables (DiscoverPremiseOrigins).
     private void CollectPositionPremises(ref SlotSolution solution)
     {
         this.RetainChildRows(ref solution);
-        solution.EvidenceNamed = this.RentSlotSet(CallOriginCount(solution.Binder));
-        for (var slot = 0; slot < CallOriginCount(solution.Binder); slot++)
-        {
-            if (this.EvidenceNames(solution, slot))
-            {
-                solution.EvidenceNamed.Add(slot);
-            }
-        }
-
         for (var i = 0; i < solution.Rows.Length; i++)
         {
             this.ChildGroup(solution, i, out var start, out var end);
@@ -196,7 +187,7 @@ public sealed partial class Binding
     // J2 (PLAN G936, G1127 R2): whether the candidate has a position without evidence, of the rows CollectPositionNames reads: a
     // Signature root without child rows or a Signature leaf row (BU-104 R4: a root with child rows is read through them), so a join
     // argument whose sources wait (an Evidence root over Signature leaves) has one. SlotSolution.Waited's gate: a candidate without one
-    // opens only its case-limited variables (CollectCaseLimits).
+    // opens nothing.
     private bool HasWaitingPosition(in SlotSolution solution)
     {
         for (var i = 0; i < solution.Rows.Length; i++)
@@ -224,13 +215,11 @@ public sealed partial class Binding
     // CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), by what each
     // position contributes, in one walk of the retained rows: a position without evidence (a Signature leaf row, or a Signature root
     // without child rows) names every variable it holds into `waiting` (EveryPosition); an evidence position (an Evidence leaf row, an
-    // Evidence root without child rows, the receiver: EvidenceNames' reading) names into `covariant` a Type slot where the bound it gives
+    // Evidence root without child rows, the receiver) names into `covariant` a Type slot where the bound it gives
     // is an upper bound (SPEC 15.3.6's direction; SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
     // elsewhere: BindsCovariantly, the slot's polarity gate, holds vacuously where no binding was made. An Origin parameter or input needs
     // no such name: its polarity in the solve decides (`Openable`), and what bounds it there, evidence, a premise or a clause, is an
-    // upper bound beside the waiting part's (PLAN G441). A variable whose limits only some Semantics cases require the solve would fold
-    // into one value (OriginInference.CaseLimited; PLAN G1801 (13)) is named into `waiting` after this walk, by CollectCaseLimits, which
-    // reads it: the solve does not hold that bound in every case, as it does not hold a waiting part's. `blocked` is O-368 (a)'s set,
+    // upper bound beside the waiting part's (PLAN G441). `blocked` is O-368 (a)'s set,
     // narrowed to J2's variables (those a position without evidence names; G944). A variable in `waiting` and not in `blocked`, a Type
     // slot in `covariant` too (WaitedNames, the one opening
     // rule), is one that a bound the solve does not see in every case bounds as well as those it holds, which the candidate opens as a
@@ -273,8 +262,7 @@ public sealed partial class Binding
         // O-368 (a): a variable that a Constraint of the callee reads and a position without evidence names (J2's) is judged by its proof
         // from premises (SPEC 8.3, 10.1 step 5), which reads no bound its region takes after selection, so it keeps the evidence's binding
         // (`T is Owned`, `F is Callable<() -> T>`). The Constraints are the lists step five proves for the candidate (CandidateClauses): its
-        // own and, at a constructor, its owner Type's. A case-limited variable no such position names is not blocked (G944): step five
-        // proves its Constraints in each Semantics case at its region's value there (CheckCaseConstraints).
+        // own and, at a constructor, its owner Type's.
         for (var list = 0; list < 2; list++)
         {
             var clauses = CandidateClauses(solution.Binder, solution.SlotOwner, list);
@@ -403,7 +391,7 @@ public sealed partial class Binding
         if (row.Contribution == Contribution.Signature)
         {
             inference = solution.BeginInference();
-            this.DiscoverPremiseOrigins(solution, inference, type);
+            DiscoverPremiseOrigins(inference, type);
         }
         else if (inference is null || FailureOf(Core(row.Part)) != BindingFailure.None)
         {

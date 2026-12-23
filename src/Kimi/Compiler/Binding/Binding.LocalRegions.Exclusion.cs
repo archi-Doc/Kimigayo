@@ -10,10 +10,9 @@ namespace Kimi.Compiler;
 // - Responsibility: the one answer to whether a region has a candidate in a Semantics case, by either side of its row (HasCandidateBy; both sides of the
 //   row, HasCandidateByRow), and what a bound gives by it: an upper one (Giving), a lower one (Gives), two of a solve (CandidateMeet), a variable's list
 //   (KeepGiving: a case variable's bounds, CaseTaking; the entries of a region's value, ValueSources). By the same answer the upper bounds that a candidate
-//   reads (TakenBounds: an own relation's only beside a candidate, PLAN G2483), and, for one call's own variables in its solve, the cases in which each has a
-//   candidate (CallTakingCases, O-1048 (D′)), over the call's rows (IndexCallRows) through one row source with the region table's (ReachRow).
+//   reads (TakenBounds: an own relation's only beside a candidate, PLAN G2483).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), what a met node is (NodeOf, Stands: Chains.cs), a published value's entries, a
-//   call's region's answer while a body is being bound (CallRegionComplete), and for a call's variables its solve's bounds by side, input premises and rows.
+//   call's region's answer while a body is being bound (CallRegionComplete).
 // - Outputs: the bounds that form a candidate, a meet above without the operands that give nothing; whether a region's reading in a case leaves a bound out
 //   or shortens it (ReadsShorter; leftRows); whether a region has a candidate (reachRows, with the walk that answered it, reachExists, which KeepTable
 //   clears with the rows where no question of it is open, reachOpen). They read a close's waiting only through Waiting, which says what they read
@@ -28,9 +27,6 @@ namespace Kimi.Compiler;
 //   whether a region has a candidate.
 public sealed partial class Binding
 {
-    private readonly Dictionary<BoundOrigin, LocalRegion?> callRows = new(ReferenceEqualityComparer.Instance); // IndexCallRows: the call's variables' rows (null: waited), while TakeCallBounds asks.
-    private readonly List<LocalRegion> callRowPool = new(); // IndexCallRows' rows, reused.
-    private readonly ReachWalk callWalk = new(); // CallTakingCases' walk over them: its nodes name the callee's own Origins, the same for each call of it, so it ends with the rows (EndCallRows).
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private readonly List<BoundOrigin?> givingWork = new(); // KeepGiving's answers, a range per list, as a bound's read may form another.
     private readonly List<RegionEntry> givenWork = new(); // GivenEntries' lists while they are formed, a range each, as givingWork.
@@ -41,7 +37,6 @@ public sealed partial class Binding
     private bool reachWaits; // Whether a question read Waiting since the existence rows were cleared: a waiting step then ends them (KeepTable).
     private int reachVisits; // Waiting's reads by open questions of a member a run makes and undoes (Waiting): a question that made one stores no answer.
     private int reachWalkVisits; // reachVisits where the walk was last cleared: a walk past it holds nodes no row may read.
-    private BorrowPattern callEvery; // IndexCallRows: the definition's varying binders, the cases CallTakingCases asks.
 
     // A question LeastCases asks in each case: one of HasCandidateBy's answers, by value, so that no case allocates.
     private interface ICaseAnswer
@@ -251,10 +246,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: the meet of a variable's upper bounds read so far, `candidate`, and one more whole bound `bound`, in a solve of the body being bound, as
-    // what each gives (Giving); as recorded where neither gives anything ("No candidate"). The order of the bounds does not matter. A contract comparison
-    // (15.3.7) has no `former`: it is solved over the regions as they are named (PLAN G2962).
-    private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound, Koto? former)
-        => (former is null ? candidate : this.Giving(candidate, this.formingBody, null), former is null ? bound : this.Giving(bound, this.formingBody, null)) switch
+    // what each gives (Giving); as recorded where neither gives anything ("No candidate"). The order of the bounds does not matter.
+    private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound)
+        => (this.Giving(candidate, this.formingBody, null), this.Giving(bound, this.formingBody, null)) switch
         {
             ({ } first, { } second) => this.Meet(first, second),
             (var first, var second) => first ?? second ?? this.Meet(candidate, bound),
@@ -408,8 +402,7 @@ public sealed partial class Binding
     // span outlives the key.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
-        var row = this.Region(region);
-        var sources = row is { Published.IsEmpty: false } ? row.Published : this.SourcesAreValue(region) ? this.LocalRegionSources(region) : [];
+        var sources = this.RecordedValue(region);
         if (sources.IsEmpty || (sources.Length == 1 && sources[0].Origin.Kind != OriginKind.Intersection))
         {
             return sources;
@@ -417,6 +410,10 @@ public sealed partial class Binding
 
         return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
+
+    // The entries of the value of `region` as its row records them, before what each gives it is read (ValueSources): a published value's, else a call's region's sources.
+    private ReadOnlySpan<RegionEntry> RecordedValue(BoundOrigin region)
+        => this.Region(region) is { Published.IsEmpty: false } row ? row.Published : this.SourcesAreValue(region) ? this.LocalRegionSources(region) : [];
 
     // SourcesValue's entries, in whatever case each stands: what the value of `origin` is the meet of, else what its values may hold.
     private ReadOnlySpan<RegionEntry> SourceEntries(BoundOrigin origin)
@@ -473,188 +470,6 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 8.1.2 (the owner's O-1048 (D′)): TakeCallBounds' rows of the call's variables, one row source of the walk beside the region table
-    // (ReachRow): each variable's upper bounds (the bounds whose shorter end it is, its input premises), its lower bounds (the bounds whose longer end it
-    // is), each with its Condition, and its row in each case, the call's instantiated signature's (OriginInference.RowOf); none (null) for a variable the
-    // waiting set names (`waited`, J2's), whose bounds come after the opening, so that it gives something (Meets).
-    private void IndexCallRows(OriginInference inference, WaitedNames? waited)
-    {
-        Debug.Assert(this.callRows.Count == 0 && this.callWalk.IsEmpty, "One call's rows are indexed at a time, and no node of another call's walk answers for them (InternalInvariant; EndCallRows).");
-        this.callEvery = this.VaryingBinders(Definition(inference.Use)) ?? BorrowPattern.None;
-        var rows = this.callRows;
-        foreach (var variable in inference.Variables)
-        {
-            if (rows.ContainsKey(variable.Origin))
-            {
-                continue;
-            }
-
-            if (waited?.Waiting.Contains(OriginNameIndex(inference.Binder, variable.Origin)) == true)
-            {
-                rows.Add(variable.Origin, null);
-                continue;
-            }
-
-            var row = this.callRowPool.Count > rows.Count ? this.callRowPool[rows.Count] : new LocalRegion();
-            if (this.callRowPool.Count == rows.Count)
-            {
-                this.callRowPool.Add(row);
-            }
-
-            row.Parents.Clear();
-            row.Targets.Clear();
-            row.Row = default;
-            rows.Add(variable.Origin, row);
-        }
-
-        // SPEC 15.3.6 ("Lower bounds in an executable body": every fixed Origin that "the body's relations lead to from it"): a use of the result gives a
-        // variable that the result names (OriginInference.Positions' Later) lower ends that are not known at the call, and so each variable that leads to
-        // it. In those cases (Row.Covariant until the rows are placed below) a contravariant one is read by both sides of its row, as an invariant one is,
-        // so an upper bound that it has in the case gives something too.
-        var led = false;
-        foreach (var (variable, _, later) in inference.Positions)
-        {
-            led |= Lead(variable, later);
-        }
-
-        while (led)
-        {
-            led = false;
-            for (var i = inference.Bounds.Count - 1; i >= 0; i--)
-            {
-                led |= inference.Bounds[i] is { LongerVariable: true, ShorterVariable: true } bound && Lead(bound.Longer, Later(bound.Shorter));
-            }
-        }
-
-        foreach (var (variable, row) in rows)
-        {
-            if (row is not null)
-            {
-                var (later, own) = (row.Row.Covariant, inference.RowOf(variable));
-                row.Row = own.Contravariant == default ? own : own.Join(new(later.Zero ? own.Contravariant : later, default));
-            }
-        }
-
-        foreach (var bound in inference.Bounds)
-        {
-            if (bound.ShorterVariable && OriginInference.UpperBounded(bound) is { } upper && rows.GetValueOrDefault(upper) is { } shorter)
-            {
-                shorter.Parents.Add(new(End(bound.Longer, bound.LongerVariable), inference.Use, new(bound.Condition)));
-            }
-
-            if (bound.LongerVariable && OriginInference.LowerBounded(bound) is { } lower && rows.GetValueOrDefault(lower) is { } longer)
-            {
-                longer.Targets.Add(new(End(bound.Shorter, bound.ShorterVariable), new(bound.Condition)));
-            }
-        }
-
-        foreach (var premise in inference.WellFormed)
-        {
-            if (rows.GetValueOrDefault(premise.Shorter) is { } shorter)
-            {
-                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, new(premise.Cases.Fixed)));
-            }
-        }
-
-        // The cases in which `end`, or an operand of it, leads to what the result names, and those added to it: whether one is new.
-        PositionCases Later(BoundOrigin end)
-        {
-            var later = rows.GetValueOrDefault(end)?.Row.Covariant ?? default;
-            for (var i = 0; i < end.Operands.Count; i++)
-            {
-                later = later.Join(Later(end.Operands[i]));
-            }
-
-            return later;
-        }
-
-        bool Lead(BoundOrigin end, PositionCases later)
-        {
-            var (row, more) = (rows.GetValueOrDefault(end), false);
-            if (row is not null && row.Row.Join(new(later, default)) is var joined && joined != row.Row)
-            {
-                (row.Row, more) = (joined, true);
-            }
-
-            for (var i = 0; i < end.Operands.Count; i++)
-            {
-                more |= Lead(end.Operands[i], later);
-            }
-
-            return more;
-        }
-
-        // The other end of a bound as the walk reads it. An own end is an Origin of the use; in a recursive call it may be the object that is the
-        // callee's variable too (BoundOrigins), told apart by its flag alone. There it is a fixed Origin of the body, so it reaches: read as
-        // `static`, a meet that holds one too.
-        BoundOrigin End(BoundOrigin end, bool variable) => variable || !NamesRow(end) ? end : BoundOrigin.Static;
-
-        bool NamesRow(BoundOrigin end)
-        {
-            for (var i = 0; i < end.Operands.Count; i++)
-            {
-                if (NamesRow(end.Operands[i]))
-                {
-                    return true;
-                }
-            }
-
-            return rows.ContainsKey(end);
-        }
-    }
-
-    // The end of TakeCallBounds' questions, however it leaves: the call's rows leave the walk's row source (ReachRow reads the region table alone again), and
-    // what the walk read of them ends with them.
-    private void EndCallRows()
-    {
-        this.callRows.Clear();
-        this.callWalk.Clear();
-    }
-
-    // The row the reach walk reads for `origin`: a variable of the call TakeCallBounds asks about, its row from the call's solve
-    // (IndexCallRows); else the region table's. While a call's rows are indexed each read is one step of its questions (CallReachSteps:
-    // once per row Expand reads and per case CallTakingCases asks), so a question's cost is a count.
-    private LocalRegion? ReachRow(BoundOrigin origin)
-    {
-        if (this.callRows.Count == 0)
-        {
-            return this.Region(origin);
-        }
-
-        this.OriginProofMetrics?.CallReachStep();
-        return this.callRows.TryGetValue(origin, out var row) ? row : this.Region(origin);
-    }
-
-    // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′)): the Semantics cases in which `variable`, one of a call's own variables, has a candidate by its own row
-    // in the call's rows (IndexCallRows), so gives something to the candidate of another that a relation of the call puts it beside, appended to `taking` as
-    // their least cases (Conditions: None, every case; none, no case), asked in each case of the definition's varying binders alone (beyond the case bound
-    // one case is read). One that the waiting set names (its row null) gives in every case: its bounds come after the opening. It forms candidates only:
-    // what each case's check judges is the solve's.
-    private void CallTakingCases(BoundOrigin variable, List<BorrowPattern> taking)
-    {
-        var (cases, first) = (BorrowPattern.None, taking.Count);
-        do
-        {
-            var least = false;
-            this.OriginProofMetrics?.CallReachStep();
-            for (var i = first; !least && i < taking.Count; i++)
-            {
-                least = taking[i].PresentIn(cases);
-            }
-
-            if (!least)
-            {
-                var question = this.callWalk.Add(1);
-                this.Meets(this.callWalk, question, variable, false, cases, this.formingBody);
-                if (this.Answer(this.callWalk, question))
-                {
-                    taking.Add(cases);
-                }
-            }
-        }
-        while (!(cases = cases.Next(this.callEvery)).IsNone);
-    }
-
     // The existence walk's question to be asked, its walk kept while it is open (KeepTable), and its answer. A walk ended here leaves its binders: the answers
     // kept (reachRows) depend on them (LeastCases), and KeepTable ends both.
     private int OpenQuestion()
@@ -697,13 +512,13 @@ public sealed partial class Binding
     private void Expand(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, BorrowPattern Borrows, ExecutableBody Body) met)
     {
         this.OriginProofMetrics?.CandidateStep();
-        if (this.ReachRow(met.Origin) is not { } row)
+        if (this.Region(met.Origin) is not { } row)
         {
             return;
         }
 
         var position = row.Row.At(met.Borrows);
-        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin) || this.callRows.ContainsKey(met.Origin));
+        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin));
         var lowers = met.Below || either || position == OriginVariance.Contravariant;
         for (var i = lowers && (met.Below || !either) ? row.Parents.Count : 0; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
@@ -769,26 +584,12 @@ public sealed partial class Binding
 
     // What `atom`, met in the case by `node` of `walk`, below a region read by its lower bounds (`below`) or to be read by its own row, is to it (NodeOf): an
     // end reaches it; so does an Origin that rests on a failure, whose record stands alone (23.1.2), and one whose bounds are not all known, a `var` region
-    // whose body still gives it bounds, a variable of the call that waits (IndexCallRows) or an Origin that an open initializer infers (InitializerForms):
+    // whose body still gives it bounds, or an Origin that an open initializer infers (InitializerForms):
     // its reader keeps it. A region with a published value in the case is that value (15.4.4), whatever a later use adds. One without a candidate that its
     // declaration fixed so gives nothing, and below leads on as an inner node (15.6.5). Any other is read by its own bounds (Expand), a region fixed at its
     // call below by its sources too (FloorEnd).
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, BorrowPattern borrows, ExecutableBody body)
     {
-        if (this.callRows.TryGetValue(atom, out var call))
-        {
-            if (call is null)
-            {
-                walk.Reach(node);
-            }
-            else
-            {
-                walk.Wait(walk.Region(atom, below, borrows, body), node);
-            }
-
-            return;
-        }
-
         var (row, valued) = (this.Region(atom), false);
         if (!below && row is { GivesNothing: true } && RegionIn(atom, body))
         {
@@ -1080,8 +881,6 @@ public sealed partial class Binding
 
         // The binders of the relations and positions met, present in their case or not: a walk of a case with no other of them a borrow reads the same.
         internal BorrowPattern Binders { get; set; }
-
-        internal bool IsEmpty => this.nodes.Count == 0 && this.regions.Count == 0 && this.open.Count == 0;
 
         internal bool Reached(int node) => this.nodes[node].Reached;
 

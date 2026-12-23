@@ -101,7 +101,7 @@ public sealed partial class Binding
     // an end that rests. A resting shorter end holds whole (`x outlives a` proves `x outlives (a and b)`); a meet at the longer end
     // outlives an Origin exactly when each operand does, so a resting operand's conjunct holds and every other operand's is `leaf`'s.
     // The one split of its readers, each with its own leaf: the fit (FitOrigin) and the contract
-    // comparison's decisions, an implementation's claims (ClaimHolds), the Origin inference's bounds (SolveOriginInference) and the
+    // comparison's decisions, an implementation's claims (ClaimHolds), a comparison's solve (SolveComparison) and the
     // Owned judgment's Origin (StaticOrigin's StaticLeaf).
     private bool HoldsResting<T>(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in T leaf)
         where T : struct, IOriginConjunct

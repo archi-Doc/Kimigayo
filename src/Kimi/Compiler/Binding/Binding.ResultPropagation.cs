@@ -711,7 +711,7 @@ public sealed partial class Binding
         }
 
         this.FixCallRegions(core, HirTables.TypeOf(core), null, [], []);
-        own = this.CandidateOfPart(bound, core, whole);
+        own = this.CandidateOfPart(bound, core);
         this.resultTypes.Clear();
         this.resultTypes.Add(place);
         this.resultTypes.Add(own);

@@ -789,7 +789,7 @@ public sealed partial class Binding
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
                             ((this.Giving(bounds[i], this.formingBody, null) is null && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), cases)))
                         {
-                            bounds[i] = this.CandidateMeet(bounds[i], bound, call);
+                            bounds[i] = this.CandidateMeet(bounds[i], bound);
                         }
                     }
                 }

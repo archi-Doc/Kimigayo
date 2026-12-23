@@ -1494,7 +1494,7 @@ public sealed partial class Binding
             return this.DeclaredAtUse(end, owner);
         }
 
-        var read = this.OriginAtUse(end, body, BorrowPattern.None);
+        var read = this.OriginAtUse(end, body, RegionCases.Every);
         valued |= this.regionValues != 0 && !ReferenceEquals(read, this.SlotAtUse(end, body));
         return read;
     }
