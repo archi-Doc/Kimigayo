@@ -1960,9 +1960,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4, 5.7, 5.2 (PLAN G415; DECISIONS BU-91): an owning raw layer's pointee is stored content of the holding value, so a borrow
     // `at` forms within the storage a receiver holds through a `during self` raw layer, punned to another Type than its pointee's, keeps
     // the receiver's Loan: each errs at the free while the result lives (punRefUse also at `b@uniq`; punStoreUse through a stored local,
-    // punHolderAssign in the holder's own Tuple). V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an
-    // owning raw layer's pointee): a raw layer stating no Origin (IntBuf, unpunned, and PunNo, punned) holds no storage of the receiver, so
-    // the borrow formed there keeps nothing and intUse and punNoUse are valid. Fails on dev a788e14d5: the pun forms are valid.
+    // punHolderAssign in the holder's own Tuple). Rule R (SPEC 15.6.4, the signature alone; DECISIONS Q34): `at`'s result has self's
+    // Origin (15.4.3 rule 1), so it carries the receiver's Loan whatever `at` borrows, and a raw layer stating no Origin (IntBuf, unpunned,
+    // and PunNo, punned) is no exception: intUse and punNoUse err too. Fails on dev a788e14d5: the pun forms are valid.
     [Fact]
     public void ABorrowFormedInPunnedRawStorageKeepsItsInput()
     {
@@ -2054,8 +2054,9 @@ public sealed partial class MirBorrowsTest
             """;
         Assert.Equal(
             [
-                "punUse: b.free() CallActivationConflict_Kd", "punRefUse: b@uniq", "punRefUse: ub.free() CallActivationConflict_Kd",
-                "punStoreUse: b.free() CallActivationConflict_Kd", "punHolderAssign: h.0.free() CallActivationConflict_Kd",
+                "intUse: b.free() CallActivationConflict_Kd", "punUse: b.free() CallActivationConflict_Kd", "punRefUse: b@uniq",
+                "punRefUse: ub.free() CallActivationConflict_Kd", "punStoreUse: b.free() CallActivationConflict_Kd",
+                "punHolderAssign: h.0.free() CallActivationConflict_Kd", "punNoUse: b.free() CallActivationConflict_Kd",
             ],
             Problems(Source));
     }
@@ -2401,10 +2402,9 @@ public sealed partial class MirBorrowsTest
     // read (UnsatisfiedOriginRelation_Kd), and h is still a node through the Array element's Borrow layer.
     [InlineData("p1rOwnStepShLoanBad", "var z: i32 = 2|let r = s@ref|var h: raw/(ref/i32) = r@follow@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "r@follow@follow UnsatisfiedOriginRelation_Kd", "s: uniq/(raw/(ref/i32 during o))")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("p1rOwnStepParamBad", "var z: i32 = 2|var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "s@follow UnsatisfiedOriginRelation_Kd", "s: ref/(raw/(ref/i32 during o))")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    // P1-d's row: a Deep holder d with Φ_W beside h. s's slot is {Φ_E} (a `ref/` parameter), so E is reached only by h's own pointer with
-    // its layer's record, and d's left-out step would write E with all it carries: p1St2(t@uniq)'s limit, a record added on a program dev
-    // rejects (dev wrote E past h through s's Φ_W).
-    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd|p1St2(t@uniq) OwnershipDepthLimit_Kd", "s: ref/(raw/(ref/i32 during o)), w: uniq/i32 during k")] // The two limits stay; `var h`, `var arr` and `var d` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    // P1-d's row: a holder d past the bound beside h. p1St2 relates none of its Origins, so the call passes nothing and records nothing (SPEC
+    // 15.6.4). d's record is its destruction's, which passes the bound of the destruction walk: a Resource limit (IMPL 21.3.2).
+    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd", "s: ref/(raw/(ref/i32 during o)), w: uniq/i32 during k")] // `var h`, `var arr` and `var d` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     public void AStoreWritesUnownedStorageOnlyPastWhatNoSharedLayerReaches(string id, string lines, string expected, string parameters = "")
         => Assert.Equal(OwnStepExpected(id, expected), P1Problems(id, parameters, lines));
 
@@ -2487,8 +2487,9 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6 Holders (raw C plan A3a, design §1.4; M raw-c rulings 23 O1, 60 item 2 and 77): what a call's W writes into a holder (an
     // exclusive Loan of it the call takes: MirBorrows.Calls' Deliver, route 1) carries Φ_N, which a value read from the holder carries
-    // on, so a write through a reference read from it reaches E where it names no direct Loan. guard2 and guard3 are I: a callee or a
-    // stored handle may write `.Some(s@uniq)` into o where A5 reads no store, and s is used after y = 2; they keep 14:5. A body's own
+    // on, so a write through a reference read from it reaches E where it names no direct Loan. By rule R (SPEC 15.6.4, "Without a
+    // relation, nothing is passed"; DECISIONS Q34) guard2 is valid: neither keepO nor fill relates o's Origins to s's, though a body could
+    // write `.Some(s@uniq)` into o; guard3 is I (14:5): setSome's `a` makes them equal, and s is used after y = 2. A body's own
     // store into an exposed holder carries no Φ_N from A3a (Flow's union went, ruling 77), so noneWrite2 (o is `.None`: a dead arm) and
     // scalarCarry2 (t.1 is `.None`) are valid and accepted (V, FIRST A3a; their records were false errors); noneWriteSome and noneCall
     // stay accepted.
@@ -2497,7 +2498,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("noneWriteSome", "")]
     [InlineData("noneCall", "")]
     [InlineData("scalarCarry2", "")]
-    [InlineData("guard2", "14:5")]
+    [InlineData("guard2", "")]
     [InlineData("guard3", "14:5")]
     public void AHolderACallMayWriteCarriesPhiN(string form, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawPointerForms[form])}]");

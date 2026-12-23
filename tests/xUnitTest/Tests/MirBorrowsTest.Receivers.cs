@@ -93,9 +93,8 @@ public sealed partial class MirBorrowsTest
     // environment (madeBad, madeLayerBad), and a region that only a later input's premise names, below a raw layer (rawInputBad) or the
     // callee's own maker's input names (rawMadeBad), and a held Item of a nested function, whose maker's input relates its Origins (itemBad).
     // Since PLAN G2045: a member of a Type whose clause makes its two Origins one, over the instance (initBad), an enclosing Type's clause
-    // (outerBad), and the instance's own well-formedness, a Type argument's clause (argClauseBad, SPEC 15.3.6), and an Item that a Closure
-    // made, neither a Closure nor held, whose maker's input relates the contract's
-    // regions only through a local's values (itemValueBad). The raw input of rawInputBad and rawMadeBad (and of their valid twins) names b0,
+    // (outerBad), and an Item that a Closure made, neither a Closure nor held, whose maker's input relates the contract's
+    // regions only through a local's values (itemValueBad: a local's region is one with its candidate for a nested body, SPEC 15.6.4, 15.6.5). The raw input of rawInputBad and rawMadeBad (and of their valid twins) names b0,
     // not the `var` region b whose value b0 is: with `during b` the call's premise at `null` (PLAN G2044) bounds b, which then is no longer
     // b0, and their Closures are refused (PLAN G2052, whose repair restores `during b`). Until then rawFwdBad keeps G2037's later input's
     // regions read at their values guarded with `during b`: its wrapper Closure takes the raw input as a parameter, so the inner call's
@@ -107,7 +106,7 @@ public sealed partial class MirBorrowsTest
                 "layerNestBad: own = 8", "caseBad: own = 8", "writtenBad: own = 8", "uniqBad: own = 8", "storeBad: own = 8", "heldBad: own = 8",
                 "rawBad: own = 8", "patternBad: own = 8", "forBad: own = 8", "forRefBad: own = 8", "ownBad: own = 8", "ownMethodBad: own = 8",
                 "madeBad: own = 8", "madeLayerBad: own = 8", "rawInputBad: own = 8", ": own = 8", "rawMadeBad: own = 8", "itemBad: own = 8", "initBad: own = 8",
-                "outerBad: own = 8", "argClauseBad: own = 8",
+                "outerBad: own = 8",
                 "itemValueBad: own = 8", "countBad: own = 8"],
             Problems(Receivers + """
                 func equalBad(y: ref/i32) -> i32
@@ -357,16 +356,6 @@ public sealed partial class MirBorrowsTest
                     let w = s.f(own@ref)
                     own = 8
                     return w@follow
-                func argClauseBad(y: ref/i32) -> i32
-                    let t = Same.init(p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
-                    let s = Over.init(t: t, p: p, q: q)
-                    var own: i32 = 7
-                    let w = s.f(own@ref)
-                    own = 8
-                    let last = w
-                    return own
                 func itemValueBad(y: ref/i32) -> i32
                     let t = Over.init(t: 1, p: .None, q: .None)
                     let p: Option<ref/i32 during t.a> = .None
@@ -399,7 +388,9 @@ public sealed partial class MirBorrowsTest
     // the other way (by a Closure in a Closure too, and by one that another made), a parameter without the captured Origin (countOk), an argument of no captured Origin, and a generic callee, which sees the Closure as an
     // abstract Type: it relates none of its other arguments. A held Item of a local's instance whose Type argument relates its Origins the
     // other way (argItemOk: Up, `b outlives a`) keeps nothing (PLAN G2045), nor does an Item that a Closure made whose maker's input relates
-    // them the other way through a local's values (itemValueOk).
+    // them the other way through a local's values (itemValueOk), nor a method's result where only a Type argument's clause makes that argument's
+    // own Origins one: the instance's a and b are Origins of their own, which the bounds of p and q do not relate, for a relation between a
+    // value's own Origins, and one that a local's declaration states, passes no Loan (argClauseOk; 15.6, rule R, PLAN G3008).
     [Fact]
     public void AClosureCallKeepsNothingItsEnvironmentDoesNotRelate()
         => Assert.Empty(
@@ -543,6 +534,16 @@ public sealed partial class MirBorrowsTest
                     let n = (s.f(own@ref))@follow
                     own = 8
                     return s.f(y)@follow + n
+                func argClauseOk(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let p: Option<ref/i32 during t.a> = .None
+                    let q: Option<ref/i32 during t.b> = .None
+                    let s = Over.init(t: t, p: p, q: q)
+                    var own: i32 = 7
+                    let w = s.f(own@ref)
+                    own = 8
+                    let last = w
+                    return own
                 func itemValueOk(y: ref/i32) -> i32
                     let t = Over.init(t: 1, p: .None, q: .None)
                     let p: Option<ref/i32 during t.a> = .None

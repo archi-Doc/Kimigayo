@@ -194,6 +194,9 @@ public readonly record struct BorrowPattern
     /// <returns>The binders of this one only.</returns>
     internal BorrowPattern Less(BorrowPattern other) => new(this.borrows & ~other.borrows, this.others & ~other.others);
 
+    /// <summary>Gets its binders' numbers, both of each: which cases stand above a case turns on the one that it has as on the other.</summary>
+    internal BorrowPattern Whole => new(this.borrows | this.others, this.borrows | this.others);
+
     /// <summary>Gets the numbers of its binders that have both in it, one or the other in each case.</summary>
     internal BorrowPattern Pairs => new(this.borrows & this.others, this.borrows & this.others);
 
@@ -201,7 +204,7 @@ public readonly record struct BorrowPattern
     /// that it fixes.</summary>
     /// <param name="numbers">The numbers that vary.</param>
     /// <returns>The numbers left, which a walk (<see cref="Next"/>) joins with this pattern to cases alone.</returns>
-    internal BorrowPattern Beside(BorrowPattern numbers) => numbers.Less(this | new BorrowPattern(this.others, this.borrows));
+    internal BorrowPattern Beside(BorrowPattern numbers) => numbers.Less(this.Whole);
 
     /// <summary>Gets the next Semantics case (<see cref="IsCase"/>) within <paramref name="within"/> in the one ascending order, from <see cref="None"/> to the
     /// last one, whose successor is <see cref="None"/> again; this pattern is one of them. The one place where cases are formed: every walk over them is by it

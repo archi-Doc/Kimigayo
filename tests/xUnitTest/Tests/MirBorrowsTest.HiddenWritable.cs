@@ -18,6 +18,9 @@ namespace XunitTest;
 // walk of the part (C-386's F2): a by-value associated projection whose Contract argument holds a raw layer, with no callable handed,
 // keeps nothing (SPEC 15.6.4: a raw layer the abstract Type does not show adds no reach of its own; the proj*Ok rows, rejected on
 // aefb3194d), and with a writer of the projection handed keeps the child, or the raw pointer by rule 3 (the proj*FnBad twins).
+// Rule R (SPEC 15.6, 15.6.4; DECISIONS Q34) asks the signature alone: a T that `set` has behind `uniq/` takes the child's Loan, whatever lies
+// between, and `other`, an argument that holds T by value, gets it, "one that gets the Loan is enough" (byVUniqRefFnOk, projRawArgCopyFnBad).
+// A callable that takes `uniq/i32` at an Origin of each call takes nothing (byVUniqRefCallOk).
 // A stated holder whose state comes from a `ref/` parameter alone reaches what its slot addresses for reads only (SPEC 5.2.1
 // condition 3: a pointer read past a shared layer, and every pointer derived from it, has no write authority; 15.6.4's reads-only
 // sentence; 5.7 Authority: HG's `a`, bound by `peer`, caps and grants nothing; HG states no part tied to no argument, whose use is PLAN's A5/MIR
@@ -92,6 +95,7 @@ public sealed partial class MirBorrowsTest
         ["anyNoContentOk"] = "struct HN {a}\n    public var n: i32\n    public var peer: ref/i32 during a\n    public init(peer: ref/i32 during a)\n        self.n = 0\n        self.peer = peer\nfunc f(h: uniq/(HN during o), y: uniq/i32 during o) => ()\nfunc anyNoContentOk(value: uniq/i32 during o, p: ref/i32 during o) -> ()\n    var v = value@move\n    let child: uniq/i32 during o = v\n    var h = HN.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
         ["anyDeclaredRawBad"] = "struct HA {a}\n    public var data: raw/i32\n    public var peer: ref/i32 during a\n    public init(peer: ref/i32 during a)\n        self.data = null\n        self.peer = peer\nfunc f(h: uniq/(HA during o), y: uniq/i32 during o) => ()\nfunc anyDeclaredRawBad(value: uniq/i32 during o, p: ref/i32 during o) -> ()\n    var v = value@move\n    let child: uniq/i32 during o = v\n    var h = HA.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
         ["byVUniqRefFnOk"] = "func f<T, E>(x: T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ()) -> ()\n    return\nfunc byVUniqRefFnOk<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, uniq/i32 during o) -> ()) -> ()\n    var v = value@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(other@move, child@move, ka, ku, set@move)\n    v@follow = 5\n",
+        ["byVUniqRefCallOk"] = "func f<T>(x: T, y: uniq/i32, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, uniq/i32) -> ()) -> ()\n    return\nfunc byVUniqRefCallOk<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, uniq/i32) -> ()) -> ()\n    var v = value@move\n    let child: uniq/i32 = v\n    f<T>(other@move, child@move, ka, ku, set@move)\n    v@follow = 5\n",
         ["byVUniqUniqFnBad"] = "func f<T, E>(x: T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(uniq/T during a) during u, E) -> ()) -> ()\n    return\nfunc byVUniqUniqFnBad<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(uniq/T during a) during u, uniq/i32 during o) -> ()) -> ()\n    var v = value@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(other@move, child@move, ka, ku, set@move)\n    v@follow = 5\n",
         ["uniqTUniqUniqFnBad"] = "func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(uniq/T during a) during u, E) -> ()) -> ()\n    return\nfunc uniqTUniqUniqFnBad<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(uniq/T during a) during u, uniq/i32 during o) -> ()) -> ()\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ka, ku, set@move)\n    v@follow = 5\n",
         ["projRawArgOk"] = "contract HoldsR<E>\n    associate Box\nfunc f<T>(x: T.Box, y: uniq/i32 during q) -> ()\n    T is HoldsR<raw/u8>\n    return\nfunc projRawArgOk<T>(value: uniq/i32 during o, other: T.Box) -> ()\n    T is HoldsR<raw/u8>\n    var v = value@move\n    let child: uniq/i32 during o = v\n    f<T>(other@move, child@move)\n    v@follow = 5\n",
@@ -162,7 +166,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("anyRefHolderOk", "")]
     [InlineData("anyNoContentOk", "")]
     [InlineData("anyDeclaredRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
-    [InlineData("byVUniqRefFnOk", "")]
+    [InlineData("byVUniqRefFnOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
+    [InlineData("byVUniqRefCallOk", "")]
     [InlineData("byVUniqUniqFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("uniqTUniqUniqFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("projRawArgOk", "")]
@@ -171,7 +176,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("projPlainArgOk", "")]
     [InlineData("projRawArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("projRawArgRawFnBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
-    [InlineData("projRawArgCopyFnBad", "")] // V by SPEC 3.5 and 15.6.4 route 2 (nothing is written behind a Copy part, and `other` is passed by value), PLAN G2560
+    [InlineData("projRawArgCopyFnBad", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R (that nothing is written behind a Copy part, PLAN G2560, is not asked)
     [InlineData("projPlainArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     public void AWriterOfWhatAPartHidesKeepsTheArgumentThere(string row, string expected)
         => Assert.Equal(expected, Records(HiddenWritableRows[row] + "public func main() => ()\n"));
@@ -181,20 +186,25 @@ public sealed partial class MirBorrowsTest
     // second fact beside what the Type hides above (Binding.Writes reads both): past an owning handle (rc, arc) in such storage a fresh
     // handle brings a new payload (uniqTUniqRcFnBad: `set: (uniq/(rc/T) during u, E)` may store a fresh rc/T holding the child, so *x,
     // storage of f's kept T, can keep it), and so past a nested handle, a Field, a Tuple element, an Array element, an object borrow's
-    // payload, a raw layer stating no Origin, a generic owning handle and a requirement of a Contract premise; never past a borrow,
-    // whose referent is no storage the call makes (uniqTUniqRefFnOk, ownRcBorrowOk, rvRcUniqOk), a shared layer before the handle
-    // (ownThroughSharedOk, ownContractRefRcOk), a handle the writer takes by value (ownByValueOk), a payload of another Type
+    // payload, a raw layer stating no Origin, a generic owning handle and a requirement of a Contract premise; never past a shared layer
+    // before the handle (ownThroughSharedOk, ownContractRefRcOk), a handle the writer takes by value (ownByValueOk), a payload of another Type
     // (ownOtherPayloadOk). Rows: the design's 17 (G935/own/labels.txt) and the reviewer's twins (C1-C3), labelled from SPEC before any output.
     // Fail on f7e5308d3 (G935 merged with G963): every invalid row but ownObjBad and ownGenericPosBad is accepted, and
     // rvCallableArcBad2 and rvFnArcRawBad on dev too.
     // The handed writer's Own lies where the record's Own lies (T's R2.2, design-t 13.1): past the first exclusive layer met through parts
     // held by value, a Tuple's element in either position, an Option's payload or a Field's `uniq/U` (rvTupSecondUniqRcBad, rvOptUniqRcBad,
-    // rvFieldUniqRcBad: a fresh `rc/T` there holds the child), never past a borrow or a shared layer (rvTupUniqRefOk, rvTupRefRcOk).
+    // rvFieldUniqRcBad: a fresh `rc/T` there holds the child), never past a shared layer that comes first (rvTupRefRcOk).
+    // Rule R (SPEC 15.6, 15.6.4; DECISIONS Q34): "the signature and the Type arguments of the call alone say where Loans go", never whether
+    // a body could keep the child there. Each Origin of `set`'s signature outlives each other, T's among them, unless a shared layer comes
+    // before any exclusive one on every way to it; so a T behind `uniq/` takes the child's Loan also past a borrow or a handle below it
+    // (uniqTUniqRefFnOk, uniqTUniqObjRefFnOk, ownRcBorrowOk, rvRcUniqOk, rvNestRcArcRefOk, rvRefRcOk, rvArrayRefOk, rvTupUniqRefOk), and *x
+    // has it. A callable that takes `uniq/i32` at an Origin of each call, where E named the body's own, takes nothing (uniqTUniqRefCallOk).
     private static readonly Dictionary<string, string> FreshValueRows = new()
     {
         ["uniqTUniqRcFnBad"] = "func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/T) during u, E) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc uniqTUniqRcFnBad<T>(value: uniq/i32 during o, other: T, ku: ref/i32 during u, set: (uniq/(rc/T) during u, uniq/i32 during o) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ku, set@move)\n    v@follow = 5\n",
         ["uniqTUniqArcFnBad"] = "func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(arc/T) during u, E) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc uniqTUniqArcFnBad<T>(value: uniq/i32 during o, other: T, ku: ref/i32 during u, set: (uniq/(arc/T) during u, uniq/i32 during o) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ku, set@move)\n    v@follow = 5\n",
         ["uniqTUniqRefFnOk"] = "func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ()) -> ()\n    return\nfunc uniqTUniqRefFnOk<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, uniq/i32 during o) -> ()) -> ()\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ka, ku, set@move)\n    v@follow = 5\n",
+        ["uniqTUniqRefCallOk"] = "func f<T>(x: uniq/T, y: uniq/i32, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, uniq/i32) -> ()) -> ()\n    return\nfunc uniqTUniqRefCallOk<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, uniq/i32) -> ()) -> ()\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 = v\n    f<T>(s@uniq, child@move, ka, ku, set@move)\n    v@follow = 5\n",
         ["uniqTUniqObjRefFnOk"] = "func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(objref/T during a) during u, E) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc uniqTUniqObjRefFnOk<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(objref/T during a) during u, uniq/i32 during o) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ka, ku, set@move)\n    v@follow = 5\n",
         ["ownNestedRcBad"] = "struct Bx<U>\n    public var item: U\nfunc f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<rc/T>) during u, E) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc ownNestedRcBad<T>(value: uniq/i32 during o, other: T, ku: ref/i32 during u, set: (uniq/(rc/Bx<rc/T>) during u, uniq/i32 during o) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ku, set@move)\n    v@follow = 5\n",
         ["ownOtherPayloadOk"] = "func f<T, S, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/S) during u, E) -> ()) -> ()\n    T is ObjectPayload\n    S is ObjectPayload\n    return\nfunc ownOtherPayloadOk<T, S>(value: uniq/i32 during o, other: T, ku: ref/i32 during u, set: (uniq/(rc/S) during u, uniq/i32 during o) -> ()) -> ()\n    T is ObjectPayload\n    S is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, S, uniq/i32 during o>(s@uniq, child@move, ku, set@move)\n    v@follow = 5\n",
@@ -232,11 +242,12 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("uniqTUniqRcFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("uniqTUniqArcFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
-    [InlineData("uniqTUniqRefFnOk", "")]
-    [InlineData("uniqTUniqObjRefFnOk", "")]
+    [InlineData("uniqTUniqRefFnOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
+    [InlineData("uniqTUniqRefCallOk", "")]
+    [InlineData("uniqTUniqObjRefFnOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("ownNestedRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownOtherPayloadOk", "")]
-    [InlineData("ownRcBorrowOk", "")]
+    [InlineData("ownRcBorrowOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("ownRcBxBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownThroughSharedOk", "")]
     [InlineData("ownThroughUniqUniqBad", "ComparisonLoanConflict_Kd v@follow = 5")]
@@ -249,17 +260,17 @@ public sealed partial class MirBorrowsTest
     [InlineData("ownContractRefRcOk", "")]
 
     [InlineData("rvRcRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
-    [InlineData("rvRcUniqOk", "")]
-    [InlineData("rvNestRcArcRefOk", "")]
-    [InlineData("rvRefRcOk", "")]
-    [InlineData("rvArrayRefOk", "")]
+    [InlineData("rvRcUniqOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
+    [InlineData("rvNestRcArcRefOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
+    [InlineData("rvRefRcOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
+    [InlineData("rvArrayRefOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("rvNestRcArcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvArrayRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvTupUniqRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvTupSecondUniqRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvOptUniqRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvFieldUniqRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
-    [InlineData("rvTupUniqRefOk", "")]
+    [InlineData("rvTupUniqRefOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("rvTupRefRcOk", "")]
     [InlineData("rvPairOwnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvObjUniqBxArcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
