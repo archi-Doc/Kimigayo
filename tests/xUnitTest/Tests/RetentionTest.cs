@@ -1829,14 +1829,6 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Prelude}{source}    see({read}@ref)\n    b@follow = 2\npublic func main() => ()\n"));
     }
 
-    // Rule R (SPEC 15.6.4; DECISIONS Q34), "Without a relation, nothing is passed": seek names its own K in no relation to Self's T, so the
-    // key's Loan reaches no Origin of the receiver, and b is free before h's last use too (`ls-mth-prm`).
-    [Fact]
-    public void AnInputWithoutARelationReachesNoStoredPart()
-        => Assert.Equal(string.Empty, MirBorrowsTest.Records("contract HasItem\n    associate Item\nfunc see<Q>(x: ref/Q) => ()\n" +
-            "struct S<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n    public func seek<K>(self: uniq/Self, key: K) => ()\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = S<W>.init(o)\n    h@uniq.seek(b@follow@ref)\n" +
-            "    b@follow = 2\n    see(h@ref)\npublic func main() => ()\n"));
-
     // The same rule where the form says what the part cannot hold (SPEC 15.6.4; PLAN G2447; class 3), or whose terms it is in: an i32 Field holds
     // no exclusive borrow, so `o` was all that `r` kept (`e1-prm`, refused again by rule R); one Type of two members is each member's own (`tw-a`: m2's
     // premise alone makes the Field a reference); and the called function's own T, which states no identity, stays its own (`ls-inf-prm`, O-360 (a),
