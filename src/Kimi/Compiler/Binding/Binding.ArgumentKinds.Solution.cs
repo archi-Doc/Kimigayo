@@ -346,36 +346,6 @@ public sealed partial class Binding
             }
         }
 
-        // The slots of `pattern` that no evidence bound take the Type its position's parts take alone (PlaceAlone), at the position or,
-        // where its parts are literals of the pattern's shape, at their places; false where the two disagree.
-        private readonly bool MeetAlone(int start, BoundType pattern)
-        {
-            var binding = this.Binding;
-            var end = binding.positionParts.Count;
-            var target = binding.LiteralInputType(pattern);
-            if (this.FrameType(target) is not null)
-            {
-                return true;
-            }
-
-            var places = target.Kind == BoundTypeKind.Parameter ? 0 : binding.ChildPositions(start, end);
-            if (places == 0)
-            {
-                return binding.PlaceAlone(start, this.Scope, this.Call) is not { } own || IntegerAtWrapping(target, own) ||
-                    binding.Infer(target, own, this.Solve, this.Frame, lengths: true);
-            }
-
-            var agrees = true;
-            for (var i = 0; agrees && i < places; i++)
-            {
-                var child = binding.positionParts.Count;
-                agrees = this.MeetAlone(child, binding.AddChildPosition(start, end, i, target) ?? target);
-                binding.ClosePosition(child);
-            }
-
-            return agrees;
-        }
-
         // SPEC 15.3.6, 10.8: a Callable proof that fails only because a slot holds the open region of an argument's own per-call Origin,
         // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. An
         // instantiation at a required input over a fixed Origin is the call's solve's (PLAN G2342: its evidence variables are valued there).
@@ -702,6 +672,36 @@ public sealed partial class Binding
         // The binder's input Origins: none when the call solves no Origins (its input scratch is empty), else every input of the binder,
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
+
+        // The slots of `pattern` that no evidence bound take the Type its position's parts take alone (PlaceAlone), at the position or,
+        // where its parts are literals of the pattern's shape, at their places; false where the two disagree.
+        private readonly bool MeetAlone(int start, BoundType pattern)
+        {
+            var binding = this.Binding;
+            var end = binding.positionParts.Count;
+            var target = binding.LiteralInputType(pattern);
+            if (this.FrameType(target) is not null)
+            {
+                return true;
+            }
+
+            var places = target.Kind == BoundTypeKind.Parameter ? 0 : binding.ChildPositions(start, end);
+            if (places == 0)
+            {
+                return binding.PlaceAlone(start, this.Scope, this.Call) is not { } own || IntegerAtWrapping(target, own) ||
+                    binding.Infer(target, own, this.Solve, this.Frame, lengths: true);
+            }
+
+            var agrees = true;
+            for (var i = 0; agrees && i < places; i++)
+            {
+                var child = binding.positionParts.Count;
+                agrees = this.MeetAlone(child, binding.AddChildPosition(start, end, i, target) ?? target);
+                binding.ClosePosition(child);
+            }
+
+            return agrees;
+        }
 
         // Whether the callable value converts to the common Function Type: a function group by one of its functions (SPEC 7.7.4).
         private readonly bool FitsCallable(Koto node, BoundType type)
