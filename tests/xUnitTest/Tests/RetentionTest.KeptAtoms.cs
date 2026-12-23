@@ -34,34 +34,73 @@ public sealed partial class RetentionTest
 
     private const string PutsInput = "public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: D) => o@follow = x\n";
 
+    private const string TakesAndPuts = "F is Callable<(uniq/B, A) -> ()>";
+
+    private const string ByCallable = "struct Wr<F, A, B>\n    Self is Tg<A, B> when " + TakesAndPuts;
+
+    private const string KeepItem = Wraps + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement;
+
+    private const string KeepClause = WrapsUnder + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement;
+
+    private const string ByMaker = KeepsInput + Taker + "struct Wr<F, A, B>\n    Self is Tg<A, B> when F is Callable<{0}>\n        public func put(self: ref/Self, o: uniq/B, x: A)\n{1}" + Wraps + ByElement +
+        "    let mk = func [] {2}    let s = mkw(mk@move, z, m)\n" + PutsElement;
+
+    private const string TwoPaths = "contract C0<A, B>: Tg<A, B>\ncontract C1<A, B>: Tg<A, B>\n";
+
     [Theory]
-    [InlineData(Taker, ByIdentity, "    Self is Tg<D, ref/i32 during b> when D is ref/i32 during b\n        " + PutsInput, "")] // io-one: a path's identity
-    [InlineData(Taker, ByIdentity, "    D is ref/i32 during b\n    Self is Tg<D, ref/i32 during b>\n", "    " + PutsInput)] // io-str: the Type's own clause
-    [InlineData(KeepsInput + Taker, "struct Wr<F, A, B>\n    Self is Tg<A, B> when F is Callable<(uniq/B, A) -> ()>\n        " + PutsByF + Wraps + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement)] // ca-itm: an Item with a clause
+    [InlineData(Taker + ByIdentity, "    Self is Tg<D, ref/i32 during b> when D is ref/i32 during b\n        " + PutsInput, "")] // io-one: a path's identity
+    [InlineData(Taker + ByIdentity, "    D is ref/i32 during b\n    Self is Tg<D, ref/i32 during b>\n", "    " + PutsInput)] // io-str: the Type's own clause
+    [InlineData(KeepsInput + Taker + ByCallable + "\n        " + PutsByF + KeepItem)] // ca-itm: an Item with a clause
     [InlineData(
-        Taker,
-        "struct Wr<F, A, B>\n    Self is Tg<A, B> when F is Callable<(uniq/B, A) -> ()>\n        " + PutsByF + Wraps + ByElement +
+        Taker + ByCallable + "\n        " + PutsByF + Wraps + ByElement +
             "    let h = func [] (o: uniq/(ref/i32 during q), x: ref/i32 during p) => o@follow = x\n    let s = mkw(h@move, z, m)\n" + PutsElement)] // ca-clp: a Closure of exactly the required signature
-    [InlineData(KeepsInput + Taker, "struct Wr<F, A, B>\n    F is Callable<(uniq/B, A) -> ()>\n    Self is Tg<A, B>\n" + WrapsUnder + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement, "F is Callable<(uniq/B, A) -> ()>")] // ca-str
-    [InlineData(KeepsInput + Taker, "struct Wr<F, A, B>\n    F is Callable<(uniq/B, A) -> ()> and Copy\n    Self is Tg<A, B>\n" + WrapsUnder + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement, "F is Callable<(uniq/B, A) -> ()> and Copy")] // cmp-sta
-    [InlineData(KeepsInput + Taker, "struct Wr<F, A, B>\n    Self is Tg<A, B> when F is Callable<(uniq/B, A) -> ()> and Copy\n        " + PutsByF + Wraps + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement)] // ca-and: an operand
-    [InlineData(KeepsInput + Taker, "struct Wr<F, A, B>\n    Self is Tg<A, B> when F is Callable<(uniq/B, A) -> ()>, A is Copy\n        " + PutsByF + Wraps + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement)] // cmp-cpy: beside an atom of no evidence
+    [InlineData(KeepsInput + Taker + "struct Wr<F, A, B>\n    " + TakesAndPuts + "\n    Self is Tg<A, B>\n" + KeepClause, TakesAndPuts)] // ca-str: the Type's own clause
+    [InlineData(KeepsInput + Taker + "struct Wr<F, A, B>\n    " + TakesAndPuts + " and Copy\n    Self is Tg<A, B>\n" + KeepClause, TakesAndPuts + " and Copy")] // cmp-sta
     [InlineData(
-        "contract Cv<A, B>\n    func conv(self: ref/Self, x: A, w: B) -> B\n",
-        "struct Wr<F, A, B>\n    Self is Cv<A, B> when F is Callable<(A) -> B>\n        public func conv(self: ref/Self, x: A, w: B) -> B => self.f(x@move)\n" + Wraps +
+        KeepsInput + Taker + "struct Ou<F, A, B>\n    " + TakesAndPuts + "\n    public init() => ()\n    public struct Wr\n        Self is Tg<A, B>\n        public let f: F\n        public init(f: F) => self.f = f@move\n        " + PutsByF +
+            "func mkw<F, A, B>(f: F, a: A, b: B) -> Ou<F, A, B>.Wr\n    " + TakesAndPuts + "\n    return Ou<F, A, B>.Wr.init(f@move)\n" + ByElement + "    let s = mkw(keep, z, m)\n" + PutsElement)] // ou-ca: an outer Type's clause
+    [InlineData(KeepsInput + Taker + ByCallable + " and Copy\n        " + PutsByF + KeepItem)] // ca-and: an operand
+    [InlineData(KeepsInput + Taker + ByCallable + ", A is Copy\n        " + PutsByF + KeepItem)] // cmp-cpy: beside an atom of no evidence
+    [InlineData(ByMaker, "() -> ((uniq/B, A) -> ())", "            let k = self.f()\n            k(o@move, x@move)\n", "() -> ((uniq/(ref/i32 during q), ref/i32 during p) -> ()) => keep\n")] // rfn: a Function value that the callable gives
+    [InlineData(
+        ByMaker,
+        "() -> (() -> ((uniq/B, A) -> ()))",
+        "            let k = self.f()()\n            k(o@move, x@move)\n",
+        "() -> (() -> ((uniq/(ref/i32 during q), ref/i32 during p) -> ())) => func [] () -> ((uniq/(ref/i32 during q), ref/i32 during p) -> ()) => keep\n")] // rfnn: two levels
+    [InlineData(
+        ByMaker,
+        "(uniq/Option<(uniq/B, A) -> ()>) -> ()",
+        "            var e: Option<(uniq/B, A) -> ()> = .None\n            self.f(e@uniq)\n            match e@move\n                .Some(let k) => k(o@move, x@move)\n                .None => ()\n",
+        "(e: uniq/Option<(uniq/(ref/i32 during q), ref/i32 during p) -> ()>) -> ()\n        let k: (uniq/(ref/i32 during q), ref/i32 during p) -> () = keep\n        e@follow = .Some(k@move)\n")] // rfu: one that it writes into a lent slot
+    [InlineData(KeepsInput + Taker + TwoPaths + "struct Wr<F, A, B>\n    Self is C0<A, B> when " + TakesAndPuts + "\n        " + PutsByF + "    Self is C1<A, B> when " + TakesAndPuts + " and Copy\n" + KeepItem)] // tp-ent: both paths state it
+    [InlineData(
+        "contract Cv<A, B>\n    func conv(self: ref/Self, x: A, w: B) -> B\nstruct Wr<F, A, B>\n    Self is Cv<A, B> when F is Callable<(A) -> B>\n        public func conv(self: ref/Self, x: A, w: B) -> B => self.f(x@move)\n" + Wraps +
             "func give<V, P, Q>(h: ref/V, x: P, w: Q) -> Q\n    V is Cv<P, Q>\n    return h.conv(x@move, w@move)\n" + ByElement +
             "    let h = func [] (x: ref/i32 during p) -> ref/i32 during q => x\n    let s = mkw(h@move, z, m)\n    let r: ref/i32 during q = give(s@ref, c@follow[0]@ref, m)\n")] // rs-clo: a result
     [InlineData(
-        "func same<T>(o: uniq/T during s, y: ref/T during t) -> uniq/T during (s and t) => o\ncontract Tl<A, B>\n    func put(self: ref/Self, o: uniq/B, w: ref/A, x: A)\n",
-        "struct Wr<F, A, B>\n    Self is Tl<A, B> when F is Callable<(uniq/B, ref/A) -> uniq/A>\n        public func put(self: ref/Self, o: uniq/B, w: ref/A, x: A) => self.f(o@move, w)@follow = x@move\n" + Wraps +
+        "func same<T>(o: uniq/T during s, y: ref/T during t) -> uniq/T during (s and t) => o\ncontract Tl<A, B>\n    func put(self: ref/Self, o: uniq/B, w: ref/A, x: A)\n" +
+            "struct Wr<F, A, B>\n    Self is Tl<A, B> when F is Callable<(uniq/B, ref/A) -> uniq/A>\n        public func put(self: ref/Self, o: uniq/B, w: ref/A, x: A) => self.f(o@move, w)@follow = x@move\n" + Wraps +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, w: ref/P, x: P)\n    V is Tl<P, Q>\n    h.put(o@move, w, x@move)\n" + ByElement +
             "    origin q outlives p\n    let s = mkw(same<ref/i32 during q>, z, m)\n    let zz: ref/i32 during p = z\n    var r: ref/i32 during q = m\n    give(s@ref, r@uniq, zz@ref, c@follow[0]@ref)\n")] // cmp-lnd: a place it lends (O-838 (A))
-    public void ARecordKeepsWhatTheIdentitiesAndCallablesOfItsConformanceKeep(string declarations, string program, params string[] parts)
+    public void ARecordKeepsWhatTheIdentitiesAndCallablesOfItsConformanceKeep(string program, params string[] parts)
     {
-        var source = declarations + parts.Select((part, i) => (part, i)).Aggregate(program, (text, x) => text.Replace($"{{{x.i}}}", x.part, StringComparison.Ordinal));
+        var source = parts.Select((part, i) => (part, i)).Aggregate(program, (text, x) => text.Replace($"{{{x.i}}}", x.part, StringComparison.Ordinal));
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2]", MirBorrowsTest.Records(source + "    c@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records(source + "    let n = r@follow\n    c@follow = [1, 2]\n    return n\npublic func main() => ()\n"));
     }
+
+    // SPEC 8.9.2: of several paths to one conformance one without the condition suffices, so an atom that only the other states says nothing.
+    [Theory]
+    [InlineData(
+        Taker + TwoPaths + "struct Wr<F, A, B>\n    Self is C0<A, B> when " + TakesAndPuts + "\n    Self is C1<A, B> when F is Copy\n    public let a: Option<A>\n    public let b: Option<B>\n    public init(f: F)\n        self.a = .None\n        self.b = .None\n" +
+            "    public func put(self: ref/Self, o: uniq/B, x: A) => ()\nfunc mkw<F, A, B>(f: F, a: A, b: B) -> Wr<F, A, B> => Wr.init(f@move)\n" +
+            "func g(z: ref/i32 during p, m: ref/i32 during q, c: uniq/Array<i32> during p) -> i32\n    let s = mkw(3, z, m)\n" + PutsElement)] // tp-ca: a Callable
+    [InlineData(
+        Taker + TwoPaths + "struct Wd<D, E> {b}\n    Self is C0<D, ref/i32 during b> when D is ref/i32 during b\n    Self is C1<D, ref/i32 during b> when E is Copy\n    public let d: Option<D>\n    public let e: Option<E>\n    public let w: Option<ref/i32 during b>\n" +
+            "    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: D) => ()\nfunc g(s: ref/Wd<ref/i32 during p, i32>{t}, m: ref/i32 during q, c: uniq/Array<i32> during p) -> i32\n    origin t.b == q\n" +
+            "    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow[0]@ref)\n")] // tp-id: an identity
+    public void AnAtomOfOnePathAmongSeveralKeepsNothing(string program)
+        => Assert.Equal(string.Empty, MirBorrowsTest.Records(program + "    c@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
     // SPEC 15.6.4: a callable whose signature has no output to keep an input in keeps nothing, so the storage may be written while r lives.
     [Theory]
