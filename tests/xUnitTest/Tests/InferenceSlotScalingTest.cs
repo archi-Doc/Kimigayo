@@ -509,6 +509,17 @@ public class InferenceSlotScalingTest
         Assert.True(relation[0] < relation[1] && relation[2] - relation[1] == 2 * (relation[1] - relation[0]), string.Join(' ', relation));
     }
 
+    // SPEC 10.5.1, 14.9.2 step 3: the same of places with two parts of one Type: each of the 2d + 1 nested calls is asked at the Type its
+    // outer call gives it, and each but the outermost `pick2` and the `idf(1)` at its place once at the Type it has alone: 4d. In Debug the
+    // row also holds that no part is asked while its call's snapshot is open (InferCtxt; SlotSolution.AloneType).
+    [Fact]
+    public void PartsOfOneTypeAreQueriedOnceMoreAtTheTypeTheyHaveAlone()
+    {
+        var queries = new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\nfunc pick2<T>(x: [2 of T]) -> T => $abort(\"no\")\n" +
+            $"func take(x: i64) -> () => ()\nfunc k() -> i32\n    take({string.Concat(Enumerable.Repeat("pick2([", d))}idf(1){string.Concat(Enumerable.Repeat(", idf(1)])", d))})\n    return 0\n()").Binding.InferenceMetrics.Queries);
+        Assert.Equal(new[] { 10L, 20L, 40L }.Select(static d => 4 * d), queries);
+    }
+
     [Fact]
     public void WrappingOverloadsGiveTheirPartsDistinctTypesUpToTheLimit()
     {

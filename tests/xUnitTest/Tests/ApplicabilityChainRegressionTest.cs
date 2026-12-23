@@ -245,6 +245,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(OwnTypeDeclarations + "func pairUp<A, B>(x: A, y: (A, B), z: B) -> i32 => 0\nlet r = pairUp(mkZero(), (identity(1), identity(\"s\")), mkZero())")]
     [InlineData(OwnTypeDeclarations + "func app<T>(x: T, g: (T) -> T, y: T) -> i32 => 0\nlet r = app(mkZero(), func (x) => x, identity(1))")]
     [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc over(value: i32) -> i32 => value\nfunc over(value: i64) -> i64 => value\nlet k: i32 = same(identity(1), over(1))")]
+
+    // A call takes a Type alone only where it checks there: `Array<i32>` is no Copy, so the other argument types `cp([1])` (SPEC 10.5.1).
+    [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc cp<T>(value: T) -> T\n    T is Copy\n    return value\nlet k: [1 of i32] = same(identity(identity(cp([1]))), identity([1 of 5]))")]
     public void LiteralDefaultsBindBeforeANestedCallTakesItsOwnType(string source)
         => Assert.True(DiagnosticCorpus.Check(source).Accepted);
 
@@ -255,6 +258,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("none", OwnTypeDeclarations + "let r = consume([mkZero(), mkZero()])", "UnboundTypeArgument_Kd: let r = consume([mkZero(), mkZero()])")]
     [InlineData("meet", OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nlet k = same(identity(1), identity(\"s\"))", "NoApplicableOverload_Kd: let k = same(identity(1), identity(\"s\"))")]
     [InlineData("over", OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc over(value: i32) -> i32 => value\nfunc over(value: i64) -> i64 => value\nlet k = same(identity(1.5), over(1))", "NoApplicableOverload_Kd: let k = same(identity(1.5), over(1))")]
+    [InlineData("fit", OwnTypeDeclarations + "let a = [identity(99999999999999999999)]", "InvalidNumericLiteral_Kd: let a = [identity(99999999999999999999)]")]
     public void ASlotThatNoNestedCallBindsAloneIsAnError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 

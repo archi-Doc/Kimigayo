@@ -6,6 +6,10 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // SPEC 14.9.2 step 3: the Types that places of a waiting call's arguments take alone, each with its place's pattern, asked before they
+    // are matched (SlotSolution.AloneType); each reader removes its own range, since asking a part may ask its own arguments.
+    private readonly List<(BoundType Pattern, BoundType Alone)> aloneTypes = new();
+
     // The solution of the call's `candidate`-th candidate from its evaluation: its frame, mapping, Origin strides and root rows, and the
     // call's scope, Self, explicit Type arguments and the candidate's requirement reference. Its Origin views cover the candidate's
     // slots (RequireOriginWidths).
@@ -321,21 +325,28 @@ public sealed partial class Binding
         }
 
         // SPEC 14.9.2 step 3, 10.2.1: the Type the waiting call has when it is resolved with no expected result, where the Types its
-        // arguments' literals and waiting calls take alone bind its result's slots (MeetAlone); null where one stays open or does not
+        // arguments' literals and waiting calls take alone (AskAlone) bind its result's slots; null where one stays open or does not
         // agree. A structure: an Origin it names is the callee's, which only the call's own solve gives. A query: the frame is left as
-        // it was.
+        // it was. Every place is asked before the snapshot opens (InferCtxt: a frame is seeded and returned only with no snapshot open):
+        // a part's answer may be a selection of its own, which rents frames.
         internal readonly BoundType? AloneType()
         {
             var binding = this.Binding;
+            var asked = binding.aloneTypes.Count;
+            for (var i = 0; i < this.Mapping.Length; i++)
+            {
+                var start = binding.OpenPosition(PartAt(this.Call, i));
+                this.AskAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!, asked);
+                binding.ClosePosition(start);
+            }
+
             var trial = binding.infer.Snapshot();
             try
             {
-                for (var i = 0; i < this.Mapping.Length; i++)
+                for (var i = asked; i < binding.aloneTypes.Count; i++)
                 {
-                    var start = binding.OpenPosition(PartAt(this.Call, i));
-                    var agrees = this.MeetAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!);
-                    binding.ClosePosition(start);
-                    if (!agrees)
+                    var (pattern, alone) = binding.aloneTypes[i];
+                    if (this.FrameType(pattern) is null && !binding.Infer(pattern, alone, this.Solve, this.Frame, lengths: true))
                     {
                         return null;
                     }
@@ -347,6 +358,7 @@ public sealed partial class Binding
             finally
             {
                 binding.infer.Rollback(trial);
+                binding.aloneTypes.RemoveRange(asked, binding.aloneTypes.Count - asked);
             }
         }
 
@@ -677,34 +689,39 @@ public sealed partial class Binding
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
 
-        // The slots of `pattern` that no evidence bound take the Type its position's parts take alone (PlaceAlone), at the position or,
-        // where its parts are literals of the pattern's shape, at their places; false where the two disagree.
-        private readonly bool MeetAlone(int start, BoundType pattern)
+        // Asks the parts at the open position from `start` on for the Type they take alone (PlaceAlone; aloneTypes) where no evidence fixed
+        // `pattern`, at the position or, where they are literals of the pattern's shape, at their places. A pattern that a place before it
+        // answered (from `asked` on) is fixed by that answer, so it is not asked again. No frame is written.
+        private readonly void AskAlone(int start, BoundType pattern, int asked)
         {
             var binding = this.Binding;
             var end = binding.positionParts.Count;
             var target = binding.LiteralInputType(pattern);
             if (this.FrameType(target) is not null)
             {
-                return true;
+                return;
+            }
+
+            for (var i = asked; i < binding.aloneTypes.Count; i++)
+            {
+                if (binding.SameStructuralPart(binding.aloneTypes[i].Pattern, target))
+                {
+                    return;
+                }
             }
 
             var places = target.Kind == BoundTypeKind.Parameter ? 0 : binding.ChildPositions(start, end);
-            if (places == 0)
+            if (places == 0 && binding.PlaceAlone(start, this.Scope, this.Call) is { } alone && !IntegerAtWrapping(target, alone))
             {
-                return binding.PlaceAlone(start, this.Scope, this.Call) is not { } own || IntegerAtWrapping(target, own) ||
-                    binding.Infer(target, own, this.Solve, this.Frame, lengths: true);
+                binding.aloneTypes.Add((target, alone));
             }
 
-            var agrees = true;
-            for (var i = 0; agrees && i < places; i++)
+            for (var i = 0; i < places; i++)
             {
                 var child = binding.positionParts.Count;
-                agrees = this.MeetAlone(child, binding.AddChildPosition(start, end, i, target) ?? target);
+                this.AskAlone(child, binding.AddChildPosition(start, end, i, target) ?? target, asked);
                 binding.ClosePosition(child);
             }
-
-            return agrees;
         }
 
         // Whether the callable value converts to the common Function Type: a function group by one of its functions (SPEC 7.7.4).
