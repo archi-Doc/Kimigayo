@@ -1413,8 +1413,10 @@ public sealed partial class Binding
             return false;
         }
 
-        // Whether an invariant variable's own equality fails: two of its fixed equality partners (the pairs of bounds Representative
-        // reads) are not proven equal. Its other bounds (a clause, a covariant binding, a premise) are checks of their own.
+        // Whether an invariant variable's own equality fails: a fixed equality partner is not proven equal to the first, at which the variable is
+        // held (Partner), and the premises decide that relation, which the partner's fit forms and records, in the cases that have the partner's
+        // place (Condition, SPEC 8.15.2). A body chain is no failure here (IsBodyChain): A5 may accept its row, and a mark would drop, without a
+        // record, what the call asks and supplies. The variable's other bounds (a clause, a covariant binding, a premise) are checks of their own.
         bool EqualityFails(BoundOrigin variable)
         {
             BoundOrigin? first = null;
@@ -1427,7 +1429,8 @@ public sealed partial class Binding
                     {
                         first = bound.Shorter;
                     }
-                    else if (!this.ProvesOriginOutlives(first, bound.Shorter, use, this.formingBody, inference.Comparison) || !this.ProvesOriginOutlives(bound.Shorter, first, use, this.formingBody, inference.Comparison))
+                    else if (!this.IsBodyChain(first, bound.Shorter, use, bound.Condition) &&
+                        (!this.ProvesOriginOutlives(first, bound.Shorter, use, this.formingBody, inference.Comparison, bound.Condition) || !this.ProvesOriginOutlives(bound.Shorter, first, use, this.formingBody, inference.Comparison, bound.Condition)))
                     {
                         return true;
                     }
@@ -2038,7 +2041,7 @@ public sealed partial class Binding
         internal Dictionary<BoundOrigin, Koto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
 
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
-        // equality failed (two fixed equality partners not proven equal; its record is the partners' `==`, formed by the fits) and every
+        // equality failed (two fixed equality partners not proven equal by the premises that decide it; its record is the partners' `==`, formed by the fits) and every
         // variable whose bounds or premises read a marked one. The held value of a marked variable is read by no check: each check of the
         // selected call or construction that reads one rests on it (rule W, SPEC 23.1.2), its clauses (FormCallClauses) and its inputs'
         // premises (RequireInputPremises). The result's fit at its destination and a construction Type's clause proof read the substituted
