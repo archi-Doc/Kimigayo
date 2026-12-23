@@ -45,6 +45,10 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
         "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
 
+    private const string Gives = "Callable<ref, () -> R>\n";
+
+    private const string Holder = "    public var f: F\n    public init(f: F, n: Option<R>) => self.f = f@move\n    public func get(self: ref/Self) -> R\n        $abort(\"x\")\n";
+
     private const string Stores =
         "struct Nest {x, y}\n    public let at: Meet{q}\n        origin q.m == x\n        origin q.n == y\n    public init(at: Meet{q})\n        origin q.m == x\n        origin q.n == y\n        self.at = at@move\n" +
         "struct Deep {x, y, o}\n    public let at: Meet{q}\n        origin q.m == (x and y)\n        origin q.n == o\n    public init(at: Meet{q})\n        origin q.m == (x and y)\n        origin q.n == o\n        self.at = at@move\n" +
@@ -335,6 +339,25 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
         Assert.Equal(row, $"{Edges(flow, flow.Leads)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+    }
+
+    // SPEC 15.6.4, 8.8.2, 8.9.2: what runs for a requirement at a known Self may call what the premises of its conformance's scope state, which the
+    // requirement does not: here to give what a Closure captured, #0, in its result, #2 (#1 is the same argument in the Type). The premises are a condition of the path, of a base's path or of
+    // the evidence that a condition rests on. One member serves every path, so where one of two states no callable it calls none.
+    [Theory]
+    [InlineData("struct W<F, R>\n    Self is Src<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("open struct B<E, G>\n    Self is Src<E> when G is Callable<ref, () -> E>\n    public init() => ()\n    public func get(self: ref/Self) -> E\n        $abort(\"x\")\n" +
+        "struct W<F, R>: B<R, F>\n    public var f: F\n    public init(f: F, n: Option<R>): base() => self.f = f@move\n", "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R>\n" + Holder, "W.init(h@move, n)", "#1>#2")]
+    public void WhatRunsMayCallWhatItsConformanceStates(string declarations, string made, string edges)
+    {
+        var (c, body) = Built($"contract Src<R>\n    func get(self: ref/Self) -> R\ncontract Left<R>: Src<R>\ncontract Right<R>: Src<R>\n{declarations}func g<S, R>(s: ref/S, n: Option<R>) -> R\n    S is Src<R>\n    return s.get()\n" +
+            $"func f(y: ref/i32 during b, n: Option<ref/i32 during a>)\n    origin b outlives a\n    let h = func [y] () -> ref/i32 during a => y\n    let w = {made}\n    _ = g(w@ref, n)\n");
+        var flow = Called(c, body);
+        var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
+        Assert.Equal(edges, Edges(flow, (from, to) => stage.Edge(from, to) && !flow.Leads(from, to)) + Groups(flow, stage.Unseen));
     }
 
     // SPEC 15.6: a Loan that enters at a meet at which a declared Type stores a part enters each slot that the part stands at: where the Type is in

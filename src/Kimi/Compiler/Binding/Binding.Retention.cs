@@ -71,7 +71,7 @@ public sealed partial class Binding
 
     // EvidenceAt's answers, which a requirement's own record and each record that is handed the requirement ask (AddEvidence), at their
     // state (RetentionState), kept as they are (ForgetRecords).
-    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves)> retentionEvidence = new();
+    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves, List<List<EvidencePath>> ByPath)> retentionEvidence = new();
 
     // The walked signature as its declaration writes it (DeclareSignature): its inputs, then its result, each the declared counterpart
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
@@ -336,6 +336,16 @@ public sealed partial class Binding
         List<HandedCallable> handed,
         List<(BoundType? Type, PairCase[] Cases)> subjects,
         PairCase[] cases)
+        => this.HandedSignatures(use, this.ConstraintScope(use), signature, handed, subjects, cases);
+
+    // HandedSignatures under the premises of `scope`: those at `use`, or a conformance path's scope, which adds its conditions to its Type's.
+    internal bool HandedSignatures(
+        Koto use,
+        BindingScope scope,
+        ReadOnlySpan<BoundType> signature,
+        List<HandedCallable> handed,
+        List<(BoundType? Type, PairCase[] Cases)> subjects,
+        PairCase[] cases)
     {
         handed.Clear();
         subjects.Clear();
@@ -349,7 +359,6 @@ public sealed partial class Binding
         }
 
         var own = this.retentionWalk.Count;
-        var scope = this.ConstraintScope(use);
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Constraints is not { } constraints)
@@ -412,7 +421,7 @@ public sealed partial class Binding
             }
         }
 
-        this.DeclaredParts(use, signature, handed, subjects, cases);
+        this.DeclaredParts(scope, signature, handed, subjects, cases);
         return true;
     }
 
@@ -599,9 +608,9 @@ public sealed partial class Binding
     // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each holds (TyCtxt.HandedFunctions,
     // its parts past HandedBound subjects), each once in the list, in the callee's terms, which TyCtxt instantiates (HandedInstances). A
     // callable's own signature is no part of it.
-    private void DeclaredParts(Koto use, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    private void DeclaredParts(BindingScope scope, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
     {
-        var views = HasTypeIdentity(this.ConstraintScope(use));
+        var views = HasTypeIdentity(scope);
         var bounds = handed.Count;
         foreach (var type in signature)
         {
@@ -987,17 +996,27 @@ public sealed partial class Binding
     // Contract reference, a tuple operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
     private void AddEvidence(OriginPremiseEnvironment environment, Subst requirement, OriginPremiseRule rule)
     {
+        var evidence = this.EvidenceOf(requirement);
+        evidence.Selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
+        foreach (var (longer, shorter) in evidence.Owed)
+        {
+            this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
+        }
+    }
+
+    // Per conformance that gives a requirement's atom at a known Self, its paths, each with the premises that what runs may rest on (EvidenceAt).
+    internal List<List<EvidencePath>> EvidencePaths(Subst requirement) => this.EvidenceOf(requirement).ByPath;
+
+    // EvidenceAt's answer for a requirement's atom, once per retention state.
+    private (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves, List<List<EvidencePath>> ByPath) EvidenceOf(Subst requirement)
+    {
         var key = (Atom: this.EvidenceAtom(requirement), Scope: this.ConstraintScope(requirement.Target.Declaration), this.RetentionState);
         if (!this.retentionEvidence.TryGetValue(key, out var evidence))
         {
             this.retentionEvidence.Add(key, evidence = this.EvidenceAt(key.Atom, key.Scope));
         }
 
-        evidence.Selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
-        foreach (var (longer, shorter) in evidence.Owed)
-        {
-            this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
-        }
+        return evidence;
     }
 
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
@@ -1149,10 +1168,10 @@ public sealed partial class Binding
     // are read by need, a level at a time: nothing is formed past one that is out or free, but what is kept. A supply that grows without an
     // end is read as the use's walk (EvidenceRows) reads one (EvidenceSupply); what is kept is read past it, as before. That walk is no
     // reading of a key: it selects by complete Types, takes an Unknown atom for no path and discharges by the premises and body of its use.
-    // Selves: the Types whose conformances are kept.
+    // Selves: the Types whose conformances are kept. ByPath: the paths of each conformance that gives the atom, all that are not out, also where one is free.
     // Temporary, until PLAN G2677's second unit, which can remove them now that a Type publishes what its formation takes (PLAN G2242): the
     // kept ways (EvidenceWay.Kept, HasEvidence), what the record read before the fold, which stay assumed beside a free one.
-    private (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves) EvidenceAt(BoundConstraint atom, BindingScope scope)
+    private (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves, List<List<EvidencePath>> ByPath) EvidenceAt(BoundConstraint atom, BindingScope scope)
     {
         Dictionary<(object Of, object At), EvidenceNode> nodes = [];
         var root = Node(atom, scope, null);
@@ -1168,7 +1187,9 @@ public sealed partial class Binding
 
         Settle(x => x.Gather(this.ProvenByEach));
         Settle(x => x.Share(this.ProvenByEach));
-        return ([.. root.Kept, .. root.Rows], [.. kept.Where(static x => x.Of is BoundConformance).Select(static x => (BoundType)x.At)]);
+        var given = root.Ways!.Where(static x => !x.Out).SelectMany(static x => x.Needs).Where(static x => x.Of is BoundConformance).Distinct();
+        return ([.. root.Kept, .. root.Rows], [.. kept.Where(static x => x.Of is BoundConformance).Select(static x => (BoundType)x.At)],
+            [.. given.Select(x => (x.Ways ??= Ways(x, x.Supplies)).FindAll(static y => !y.Out).ConvertAll(static y => y.Path!.Value))]);
 
         EvidenceNode Node(object of, object at, EvidenceSupply? supplies)
         {
@@ -1312,13 +1333,17 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.PathConditions(path, self, scope, self.Symbol.Declaration, default) is not { } conditions || this.DeclaredPathAt(path, self) is not { Type: var declared })
+            if (this.PathConditions(path, self, scope, self.Symbol.Declaration, default) is not { } conditions || this.DeclaredPathAt(path, self) is not { Path: var stating, Type: var declared })
             {
-                ways.Add(new([], [node], Kept: false));
+                ways.Add(new([], [node], Kept: false) { Path = new(path.Scope, null) });
                 continue;
             }
 
-            EvidenceWay way = new([], [.. conditions.Premises.Select(x => at(x, scope))], conditions.Premises.TrueForAll(this.HasEvidence)) { Given = [this.TypeClauses(self, at), this.TypeClauses(declared, at)] };
+            EvidenceWay way = new([], [.. conditions.Premises.Select(x => at(x, scope))], conditions.Premises.TrueForAll(this.HasEvidence))
+            {
+                Given = [this.TypeClauses(self, at), this.TypeClauses(declared, at)],
+                Path = new(stating.Scope, declared),
+            };
             List<OriginRelation> rows = [.. conditions.Rows, .. entailed.Where(x => ReferenceEquals(x.RootPath, path.RootPath)).SelectMany(x => this.PathConditions(x, self, scope, self.Symbol.Declaration, default)?.Rows ?? [])];
             rows.ForEach(x => AddOwed(way.Rows, x.Longer, x.Shorter));
             ways.Add(way);
@@ -1946,11 +1971,16 @@ public sealed partial class Binding
         internal PairCase[] Cases => this.cases ?? throw new InvalidOperationException("A retention walk read the view's cases outside a computation (InternalInvariant).");
     }
 
+    // SPEC 8.8.2: a path as the one that declares it (DeclaredPathAt): its conformance scope and the Type there; null where that does not form.
+    internal readonly record struct EvidencePath(BindingScope Scope, BoundType? Type);
+
     // One way that gives a node: the relations that it owes and the nodes that it needs; Kept: what needs it is read whatever is free; Given:
-    // what holds with it and never decides whether it is left (TypeClauses).
+    // what holds with it and never decides whether it is left (TypeClauses); Path: that of a conformance.
     private readonly record struct EvidenceWay(HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Rows, List<EvidenceNode> Needs, bool Kept)
     {
         internal List<EvidenceNode> Given { get; init; } = [];
+
+        internal EvidencePath? Path { get; init; }
 
         internal bool Out => this.Needs.Exists(static x => x.Out);
 

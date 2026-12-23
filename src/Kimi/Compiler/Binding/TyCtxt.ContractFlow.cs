@@ -35,8 +35,8 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<RetentionKey, ContractFlow> contracts = new();
     private readonly Dictionary<Subst, Subst?> numberedInstances = new(ReferenceEqualityComparer.Instance);
 
-    // Per declared Type, the callables that its Constraints state, in its own terms (null: one of them does not substitute).
-    private readonly Dictionary<BindingSymbol, Binding.HandedCallable[]?> statedCallables = new(ReferenceEqualityComparer.Instance);
+    // Per declared Type's scope, and per conformance path's, the callables that its Constraints state, in the Type's own terms (null: one of them does not substitute).
+    private readonly Dictionary<BindingScope, Binding.HandedCallable[]?> statedCallables = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Gets a Type with a placeholder at each of its positions: the same shape, whose positions are told apart by their Origins.</summary>
     /// <param name="type">A Type after Bind.</param>
@@ -367,6 +367,11 @@ internal sealed partial class TyCtxt
                 if (stated && this.HandedInstances(types, view))
                 {
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
+                    if (declaration.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
+                    {
+                        this.AddRunning(types, view);
+                    }
+
                     var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
@@ -416,7 +421,7 @@ internal sealed partial class TyCtxt
         Array.ForEach(types, type => this.AddBounded(type, bounded));
         foreach (var part in bounded)
         {
-            this.AddStated(part, view);
+            this.AddStated(part, binding.ConstraintScope(part.Symbol!.Declaration), view);
         }
 
         if (callee is { } itself)
@@ -448,21 +453,16 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 15.6.4 (rule R, the law of a Type): what a declared Type's own Constraints state of its arguments, a body that is given a value of it
-    // may do through the Type's members and its destruction: its Callable bounds and its Contract facts' requirements at those arguments.
-    private void AddStated(BoundType type, Binding.RetentionView view)
+    // may do through the Type's members and its destruction: its Callable bounds and its Contract facts' requirements at those arguments. `scope`: the
+    // Type's own, or that of a path of its conformance.
+    private void AddStated(BoundType type, BindingScope scope, Binding.RetentionView view)
     {
         if (this.Positions(type).IsEmpty)
         {
             return;
         }
 
-        if (!this.statedCallables.TryGetValue(type.Symbol!, out var stated))
-        {
-            var found = new List<Binding.HandedCallable>();
-            stated = binding.HandedSignatures(type.Symbol!.Declaration, [], found, [], []) ? [.. found] : null;
-            this.statedCallables.Add(type.Symbol!, stated);
-        }
-
+        var stated = this.Stated(type, scope);
         var instance = this.Intern(type.Symbol!, null, null, (BoundType[])type.Components, type.LengthArguments, type.OriginArguments.ToArray(), []);
         foreach (var callable in stated ?? [])
         {
@@ -483,6 +483,43 @@ internal sealed partial class TyCtxt
         {
             this.retentionSubjects.Add((type, view.Cases));
         }
+    }
+
+    // The callables that the premises of `scope`, a declared Type's or a path's of its conformance, state (HandedSignatures), once per scope.
+    private Binding.HandedCallable[]? Stated(BoundType type, BindingScope scope)
+    {
+        if (!this.statedCallables.TryGetValue(scope, out var stated))
+        {
+            var found = new List<Binding.HandedCallable>();
+            stated = binding.HandedSignatures(type.Symbol!.Declaration, scope, [], found, [], []) ? [.. found] : null;
+            this.statedCallables.Add(scope, stated);
+        }
+
+        return stated;
+    }
+
+    // SPEC 15.6.4, 8.8.2: what runs for a requirement at a known Self was checked in the scope of its conformance, whose premises the requirement does not
+    // state: the callables of the Type's Constraints and of the conditions of its paths. One member serves every path (8.9.2), so it calls what a
+    // condition states only where every path states a callable beside its Type's; then what any of them states counts.
+    private void AddRunning(Subst requirement, Binding.RetentionView view)
+    {
+        foreach (var paths in binding.EvidencePaths(requirement))
+        {
+            var conditions = paths.TrueForAll(path => path.Type is not { } type || this.Stated(type, path.Scope)?.Except(this.Stated(type, Own(type)) ?? []).Any() != false);
+            foreach (var path in paths)
+            {
+                if (path.Type is { } type)
+                {
+                    this.AddStated(type, conditions ? path.Scope : Own(type), view);
+                }
+                else
+                {
+                    this.retentionSubjects.Add((requirement.Self!, view.Cases)); // Past the height limit it has no content.
+                }
+            }
+        }
+
+        BindingScope Own(BoundType type) => binding.ConstraintScope(type.Symbol!.Declaration);
     }
 
     // A Subst whose values are numbered one after another, its Types, its Self and its declaring Type, without its Origins: those stay the
