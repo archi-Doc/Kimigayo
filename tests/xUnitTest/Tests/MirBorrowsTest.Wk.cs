@@ -547,9 +547,9 @@ public sealed partial class MirBorrowsTest
     // abstract local's life before the write (WkEnded).
     // Rule R (SPEC 15.6; DECISIONS Q34): `var slot = other@move` makes slot's T and the parameter's one, for "the Origins of an abstract Type
     // stand at no such position", a covariant one, where the store passes the Loans of the moment alone, and a write through `slot@uniq` begins
-    // no Origin anew. So each Ok twin that fills slot so conflicts: T's Loans are live to the end of the body. In the five requirements and
-    // callableBound the proof of the Constraint leads there too (15.6.4, "the arguments of a Contract reference, and the comparison of a
-    // callable's signature with the one asked for"). virtual's `t` is a call's own and is not used after the write; reqBounded passes nothing.
+    // no Origin anew. So each Ok twin that fills slot so conflicts: T's Loans are live to the end of the body. The premise that names the body's
+    // own `o` passes none ("nor does one that a premise of the body gives a call by naming an Origin of the body"). virtual's `t` is a call's own
+    // and is not used after the write; reqBounded passes nothing.
     [Theory]
     [InlineData("reqArg", "betaGBad: v@follow = 5 1|betaGOk: v@follow = 5 1")] // Fails on dev by design: betaGBad valid (G279's acceptance).
     [InlineData("resultG", "resultGBad: v@follow = 5 1")] // Fails on dev by design: resultGBad valid.

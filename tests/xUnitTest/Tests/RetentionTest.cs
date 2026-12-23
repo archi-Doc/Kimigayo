@@ -1861,16 +1861,13 @@ public sealed partial class RetentionTest
     // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2447): a Closure's signature is read in its use's view as an erased callable's is, so a parameter W that
     // the enclosing premise makes an exclusive reference takes the borrow (`cp-val-par`; fail-before, 2 for 1 native). The storage behind x0
     // is the caller's, so the borrow of b lives as long as c: only the program without the write is accepted.
-    // Rule R (SPEC 15.6, 15.6.2; DECISIONS Q34): W is `uniq/(ref/i32 during c) during c`, one name for both layers, so the Reborrow of x that f takes is
-    // in the Origin of what x holds, and x, used after it, carries an exclusive Loan of itself: the read through x conflicts, with the write or
-    // without it.
     [Fact]
     public void AClosuresSignatureIsReadInItsUsesView()
     {
         const string Program = "func g<W>(x0: W, b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is uniq/(ref/i32 during c) during c\n    var x = x0@move\n" +
             "    let f = func (s: W, v: ref/i32 during c) -> () => s@follow = v\n    f(x@follow@uniq, b@follow@ref)\n";
-        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2; ComparisonLoanConflict_Kd x@follow@follow", MirBorrowsTest.Records($"{Program}    b@follow = 2\n    return x@follow@follow\npublic func main() => ()\n"));
-        Assert.Equal("ComparisonLoanConflict_Kd x@follow@follow", MirBorrowsTest.Records($"{Program}    return x@follow@follow\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{Program}    b@follow = 2\n    return x@follow@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    return x@follow@follow\npublic func main() => ()\n"));
     }
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1; `artifacts/units/g2521/`): the identities that a callee states give its instance's abstract
@@ -1979,6 +1976,9 @@ public sealed partial class RetentionTest
     // SPEC 15.6 Holders, 15.6.4 (PLAN G2515): the equal Origins of an identity tie no result to an argument (TieLeavesOut): `x` is a shared
     // borrow of an i32, so `s` may write storage that no argument names, where the borrow of `m[0]` stays (`ut-pj`, refused before this rule
     // too; accepted where the untie test follows the new equalities, 77 for 5 native).
+    // Rule R (SPEC 15.6; DECISIONS Q34): use's `E.(HasItem).Item is Sk during b` names use's own b, and such a premise bounds the call's own
+    // Origin, as the b of s's Type bounds s's: "that bound passes no Loan". m's Loan is at an Origin of s's own, and s is not used after `eat`: the
+    // write is valid. The native's later read is unsafe code's (5.2.2, condition 5 of 5.2.1).
     [Fact]
     public void AnIdentityTiesNothing()
     {
@@ -1986,12 +1986,13 @@ public sealed partial class RetentionTest
             "    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\n" +
             "func eat<T>(t: T) => ()\nfunc mk<D>(x: ref/i32 during a, d: ref/D) -> D.(HasItem).Item\n    D is HasItem\n    D.(HasItem).Item is Sk during a\n    return $abort(\"x\")\n" +
             "func use<E>(x: ref/i32 during b, m: uniq/Array<i32> during b, d: ref/E)\n    E is HasItem\n    E.(HasItem).Item is Sk during b\n    var s: Sk during b = mk(x, d)\n    s.put(m[0]@ref)\n    eat(s@move)\n";
-        Assert.Equal("CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}public func main() => ()\n"));
     }
 
     // The same for an abstract part (PLAN G2411): what `D` may be is kept (StatesOrigins) and ties nothing, whatever an identity of its
     // projection relates, so the borrow of `m[0]` stays (refused before this rule too; accepted where an owned atom's occurrence ties).
+    // By rule R both are valid, as above.
     [Fact]
     public void AnAbstractPartTiesNothing()
     {
@@ -1999,7 +2000,7 @@ public sealed partial class RetentionTest
             "    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\n" +
             "func eat<T>(t: T) => ()\nfunc mk<D>(d: ref/D, n: i32) -> Sk during a\n    D is HasItem\n    D.(HasItem).Item is Sk during a\n    return $abort(\"x\")\n" +
             "func use<E>(m: uniq/Array<i32> during b, d: ref/E)\n    E is HasItem\n    E.(HasItem).Item is Sk during b\n    var s: Sk during b = mk(d, 1)\n    s.put(m[0]@ref)\n    eat(s@move)\n";
-        Assert.Equal("CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}public func main() => ()\n"));
     }
 
