@@ -79,48 +79,12 @@ internal sealed partial class MirOrigins
         return this.FixedOrigins(type, site, views) > 0;
     }
 
-    // The Origins a part holds, each Fixed, or -1 where one is not or the part is one the body does not know: a raw layer, a Type an
-    // instance decides (BoundType.IsAbstract; in a case Type a Type parameter or a projection, its pair layers being replaced) or a
-    // Callable (a Function, Closure or Function Item Type); a part met before counts none.
-    private int FixedOrigins(BoundType? type, SourceRef site, ulong views)
-    {
-        var callable = type?.Kind is BoundTypeKind.Function or BoundTypeKind.Closure or BoundTypeKind.FunctionItem;
-        if (type is null || type.IsPointer || type.IsAbstract || callable)
-        {
-            return -1;
-        }
-
-        if (!this.parts.Add(type))
-        {
-            return 0;
-        }
-
-        var count = 0;
-        if (type.Origin is { } origin)
-        {
-            count = this.IsFixed(origin, site, views) ? 1 : -1;
-        }
-
-        for (var i = 0; count >= 0 && i < type.OriginArguments.Count; i++)
-        {
-            count = this.IsFixed(type.OriginArguments[i], site, views) ? count + 1 : -1;
-        }
-
-        for (var i = 0; count >= 0 && i < type.Components.Count; i++)
-        {
-            var inner = this.FixedOrigins(type.Components[i], site, views);
-            count = inner < 0 ? -1 : count + inner;
-        }
-
-        return count;
-    }
-
     // Whether an atom is Fixed in every class of the views, by its kind there (ClassKind), or equal to a Fixed one there: an Inferred atom,
     // or an exclusive raw borrow's, Finite but for its bound (AtStatic), that Pin has marked in that class. No view fails, with no class read
     // (the contract: no atom is Fixed under no view). Invariant (RS-6b, M's rulings 4.1 and 5.1): every view of a non-empty request is
     // classified (Judge classifies each view it is given, and a run's views are among them), so the classes cover them; asserted, never a
     // fallback.
-    private bool IsFixed(BoundOrigin origin, SourceRef site, ulong views)
+    internal bool IsFixed(BoundOrigin origin, SourceRef site, ulong views)
     {
         if (views == 0)
         {
@@ -161,6 +125,42 @@ internal sealed partial class MirOrigins
 
             return all;
         }
+    }
+
+    // The Origins a part holds, each Fixed, or -1 where one is not or the part is one the body does not know: a raw layer, a Type an
+    // instance decides (BoundType.IsAbstract; in a case Type a Type parameter or a projection, its pair layers being replaced) or a
+    // Callable (a Function, Closure or Function Item Type); a part met before counts none.
+    private int FixedOrigins(BoundType? type, SourceRef site, ulong views)
+    {
+        var callable = type?.Kind is BoundTypeKind.Function or BoundTypeKind.Closure or BoundTypeKind.FunctionItem;
+        if (type is null || type.IsPointer || type.IsAbstract || callable)
+        {
+            return -1;
+        }
+
+        if (!this.parts.Add(type))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        if (type.Origin is { } origin)
+        {
+            count = this.IsFixed(origin, site, views) ? 1 : -1;
+        }
+
+        for (var i = 0; count >= 0 && i < type.OriginArguments.Count; i++)
+        {
+            count = this.IsFixed(type.OriginArguments[i], site, views) ? count + 1 : -1;
+        }
+
+        for (var i = 0; count >= 0 && i < type.Components.Count; i++)
+        {
+            var inner = this.FixedOrigins(type.Components[i], site, views);
+            count = inner < 0 ? -1 : count + inner;
+        }
+
+        return count;
     }
 
     // Once per class and Judge: the nodes its edges make equal to a Fixed node F, on a cycle through F and no other Fixed node (SPEC 15.6.1,

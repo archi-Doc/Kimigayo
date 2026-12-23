@@ -246,21 +246,7 @@ internal sealed partial class MirBorrows
     // abstract, keeps none of the argument there (SPEC 8.13.2); any other implementation gives what the instance lets it.
     private int Handed(in MirTerminator call, int position, int output, int value)
         => this.InputMarks(value) != 0 && call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { } callee } && position < call.Count
-            && this.Kept(types.OwnRetains(callee), callee, MirCallee.Slot(callee, position), output) == Refused ? this.Unmarked(value) : value;
-
-    // How a declared contract's record keeps an input at an output: Permitted as a value, Refused nowhere; both where it depends on a pair or
-    // a limit, or is what a read through the input carries, which the record does not tell from an Origin alone.
-    private byte Kept(CallRetention record, BindingSymbol function, int input, int output)
-    {
-        var (kinds, paired) = record.IsLimit || record.IsDeep ? (RetentionKind.None, true) : record.At(input, output);
-        var read = (kinds & RetentionKind.Content) != 0 && !(types.StatedSignature(function, input) is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } && Binding.HoldsNoLoan(to));
-        if ((kinds & (RetentionKind.Value | RetentionKind.Chain)) != 0)
-        {
-            return Permitted;
-        }
-
-        return paired || read ? Undecided : Refused;
-    }
+            && this.Kept(callee, MirCallee.Slot(callee, position), output) == Refused ? this.Unmarked(value) : value;
 
     // Whether a Place is a part of a local's storage or of what the local refers to: not of a parameter the body never assigns, whose markers
     // name it alone (a store into what it refers to loosens E).
@@ -486,8 +472,7 @@ internal sealed partial class MirBorrows
         }
         else if ((answer & Refused) != 0)
         {
-            // The original's contract past the depth limit decides nothing here (DECISIONS R7-M306): that limit's own record.
-            this.Limit(subject, this.bound!.Abstract is { IsUnsupported: false, IsLimit: true } or { IsDeep: true } ? MirOutcome.Deep : MirOutcome.Limit);
+            this.Limit(subject, this.BoundState == FlowState.Deep ? MirOutcome.Deep : MirOutcome.Limit); // The depth limit's own record (R7-M306).
         }
     }
 
@@ -540,7 +525,7 @@ internal sealed partial class MirBorrows
         return false;
     }
 
-    private byte Holding(int k, int output) => this.Kept(this.bound!.Abstract, this.bound.Original, this.InputSlot(this.markedLocals[k]), output);
+    private byte Holding(int k, int output) => this.Kept(this.bound!.Original, this.InputSlot(this.markedLocals[k]), output);
 
     // Every part of marked input k, and every borrow formed through it, of the part's instance Type.
     private byte Asked(int k, StatedPart to)
