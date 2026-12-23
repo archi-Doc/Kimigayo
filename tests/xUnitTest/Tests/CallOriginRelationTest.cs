@@ -106,6 +106,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "func pairc2(b: uniq/(ref/i32 during o), a: uniq/(ref/i32 during o), c: uniq/(ref/i32 during k)) -> i32\n    origin k outlives o\n    return 0\n" +
         "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/(ref/i32 during x), q: uniq/(ref/i32 during y), r: uniq/(ref/i32 during w)) -> i32\n";
 
+    // PLAN G3122's callees: an Origin `q` invariant at two places, the first of which takes `x` by a clause (put), an input's premise (putw) or a clause through another
+    // Origin (putr); same relates the places alone. Their caller has two slots whose Origins are regions of its body, y and z, and one during o, e.
+    private const string Places = "func put(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q)) -> ()\n    origin p outlives q\n    s@follow = x\n" +
+        "func putw(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) -> () => s@follow = x\n" +
+        "func putr(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q), u: uniq/(ref/i32 during r)) -> ()\n    origin p outlives r\n    origin r outlives q\n    u@follow = x\n" +
+        "func same(s: uniq/(ref/i32 during q), t: uniq/(ref/i32 during q)) -> () => ()\n" +
+        "func putc<v/T>(x: ref/i32 during p, s: uniq/(ref/i32 during q), t: Option<uniq/(v/T during q) during r>) -> ()\n    v is owner or ref\n    origin p outlives q\n    s@follow = x\n" +
+        "func each<F, A, B>(f: ref/F, a: A, b: B) -> ()\n    F is Callable<(A, B) -> ()>\n    f(a@move, b@move)\n" +
+        "func caller(b: ref/i32, o: ref/i32) -> ref/i32 during o\n    var y = o\n    var z = o\n    var e: ref/i32 during o = o\n";
+
+    // A second caller, whose second place stands only where v is ref, and there n1 and n2 prove `a == c`.
+    private const string Cased = "    return o\nfunc cased<v/T>(b: ref/i32, y: uniq/(ref/i32 during a), y2: Option<uniq/(v/T during c) during r>, n1: Option<v/(ref/i32 during a) during c>, " +
+        "n2: Option<v/(ref/i32 during c) during a>) -> ()\n    v is owner or ref";
+
     // PLAN G1078 (SPEC 8.6.1, 8.6.4): pairk's and pairc's shapes as a requirement of a generic Contract, which a caller bound twice
     // reaches as one declaration under two candidates; its `n: i32` selects Swap<i32>'s, the other is rejected after its evidence.
     private const string SwapK = "contract Swap<X>\n    func sw(a: uniq/(ref/i32 during o), b: uniq/(ref/(ref/i32 during k) during o), v: X) -> ()\n\n" +
@@ -997,6 +1011,30 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    origin x == y\n    origin w outlives x\n    T.sw(p, q, n)\n", "clean")]
     public void AFailedEqualityIsTheRecordItsReadersRestOn(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
+    // SPEC 15.6.1, 15.6.5, 23.1.2 (PLAN G3122): an equality with a region of the body at an end is no failed one at the call: it bounds the region, A5 judges it with every
+    // bound recorded and accepts it here, so the call owes its clauses and premises, over either place. Taken as failed, they were dropped with no record, and safe code
+    // read a freed value (O0 and O2). In a comparison it is the located limit that a region's row has there (PLAN G1100), in either order, never an unproven contract. Nor is one
+    // that is proven in the cases that have its place (Cased; SPEC 8.15.2): it leaves no record, so the clause is asked.
+    [Theory]
+    [InlineData("    put(b, y@uniq, z@uniq)\n    return y\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(b, y@uniq, z@uniq)\n    return z\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(b, y@uniq, z@uniq)\n    return o\n", "clean")]
+    [InlineData("    put(o, y@uniq, z@uniq)\n    return y\n", "clean")]
+    [InlineData("    putw(b, y@uniq, z@uniq, .None)\n    return y\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    putw(o, y@uniq, z@uniq, .None)\n    return y\n", "clean")]
+    [InlineData("    var u = o\n    putr(b, y@uniq, z@uniq, u@uniq)\n    return u\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    var u = o\n    putr(o, y@uniq, z@uniq, u@uniq)\n    return u\n", "clean")]
+    [InlineData("    put(b, e@uniq, z@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(b, z@uniq, e@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("    put(o, z@uniq, e@uniq)\n    return z\n", "clean")]
+    [InlineData("    each(same@ref, e@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData("    each(same@ref, z@uniq, e@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData("    each(same@ref, y@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData(Cased + "\n    putc(b, y, y2@move)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(Cased + "\n    origin b outlives a\n    putc(b, y, y2@move)\n", "clean")]
+    public void AnEqualityThatARegionTakesIsNoFailure(string call, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Places + call));
 
     // SPEC 10.8 (as revised; the owner's O-450 (a), O-451 (a)), 15.3.5, 15.3.6 (G1128): a slot's Origins are variables of the call's one
     // solve, each bounded by every binding at its composed polarity, so a slot bound at contravariant positions takes 15.3.6's lower

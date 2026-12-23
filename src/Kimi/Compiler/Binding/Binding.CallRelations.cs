@@ -244,9 +244,8 @@ public sealed partial class Binding
     // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is. Over a mark it reads no stand-in:
     // each end reads what stands in its place (OriginInference.Ends: the fixed partners of the marked variable's equality class, any of
     // which a valid call's solution equals), and the check is owed at the strongest of them (DropImplied), each pair but one that holds
-    // whatever the regions (Implies). No mark covers it: what ties a partner to the rest is itself such a check or the fits' `==`, so a
-    // check resting on the mark is owed nowhere where A5 satisfies that `==` through a free region (a condition that bounds no solve,
-    // O-831 (B)). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
+    // whatever the regions (Implies). No mark covers it: a check that fails whatever becomes of the equality is a failure of its own
+    // (SPEC 23.1.2). A meet at the longer end is read operand by operand (LongerEnds); at the shorter end, which is never split (SPEC
     // 15.3.6), or in an equality, whole at its image (Ends).
     private void OweOverMarks(OriginInference? solved, BoundOrigin? longer, BoundOrigin? shorter, in BindingObligation row)
     {

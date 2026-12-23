@@ -5,20 +5,21 @@ using Xunit;
 
 namespace XunitTest;
 
-// A selected call's checks over a variable its solve marked (DECISIONS BU-241 as R7-M<m> amends it; PLAN G2242).
+// A selected call's checks over an Origin at two places whose Origins are not proven equal (DECISIONS R7-M616, R7-M617; PLAN G3094, G3104, G3122). Where a region of the
+// body is one of them the equality is A5's and fails at no solve, so the variable has its class's one value and no mark: the three tables. Where the premises leave the equality
+// unproven it is a record and a mark, and each check over it is owed at the partners: AFailedEqualityIsFoundInEveryOrderOfItsPlaces and ACheckOverAMeetIsOwedAtAMarkedOperandsPartners.
 public partial class CallOriginRelationTest
 {
     private const string MarkedHead = "contract Src\n    associate It\n    associate Jt\nstruct Host<T> {h}\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref/T during h\n    public let z: ref/i32 during h\ncontract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\n";
 
     // SPEC 15.6.4 step 3, 15.6.1, 8.6.1, 15.3.6, 23.1.2 (the owner's O-831 (B); PLAN G2242): g's body assumes `T outlives t.b` (what the
     // formation of its parameter `Option<D<T>{t}>` uses as evidence) and `t.b == y`, so `g(.None, bx@ref, q)` with T := `Box during p` owes
-    // `p outlives q`. Its solve marks t.b (its partners `q` and the `.None` argument's meet with a free call region are not proven equal), and
-    // the condition bounds no solve, so the call owes it at t.b's equality class's partners, not at the stand-in, and never rests on the
-    // mark: through c3's projection (gen-base) and c2's formation root (dv, `Need<Host<T> during b>`), through a variable marked by a bound
-    // that reads t.b (propz: z's image, no limit), and a Type's own premise past which Bounding read (propwf). Labels: blind readers
-    // (`artifacts/units/g2242/c3/leak/blind`, `fix/blind`, `fix/review/blind2`); gen-base-i prints a dead local natively on 42b629733
-    // (`g2242/c3/leak/table.md`); dv-i, propz-i and propwf-i are blind I with no native run. Fail first on 42b629733: gen-base-i, dv-i
-    // and propz-i are accepted there; propwf-i is refused there too.
+    // `p outlives q`. t.b stands at `q` and, in the `.None` argument's Type, at a meet with a region of the body, whose equality A5 takes;
+    // the condition bounds no solve, so the call owes it over t.b's value: through c3's projection (gen-base) and c2's formation root (dv,
+    // `Need<Host<T> during b>`), through a variable that t.b bounds (propz), and a Type's own premise past which Bounding read (propwf).
+    // Labels: blind readers (`artifacts/units/g2242/c3/leak/blind`, `fix/blind`, `fix/review/blind2`); gen-base-i prints a dead local
+    // natively on 42b629733 (`g2242/c3/leak/table.md`); dv-i, propz-i and propwf-i are blind I with no native run. Fail first on 42b629733:
+    // gen-base-i, dv-i and propz-i are accepted there; propwf-i is refused there too.
     public static TheoryData<string, string, string> ChecksOverAMarkedVariable => new()
     {
         { "gen-base-i", MarkedHead + "struct D<T> {b}\n    public let f: ((Host<T> during b).(Src).It) -> i32\nfunc g<T>(s: Option<D<T>{t}>, x: ref/T, y: ref/i32) -> ref/i32 during y\n    T is Into\n    origin t.b == y\n    return x.into(.None, y)\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let bx: Box during p = Box.init(p)\n    return g(.None, bx@ref, q)\n", "UnprovenOriginRelation_Kd: return g(.None, bx@ref, q)" },
@@ -36,12 +37,12 @@ public partial class CallOriginRelationTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.3.6 (`(a and b) outlives c` exactly when `a outlives c` and `b outlives c`), 15.6.4 step 3, 15.6.1 (PLAN G3094): a call's check
-    // whose longer end is a meet with the marked operand `a`, named at two invariant places whose regions are not proven equal, is owed of each
-    // operand, `a` at its partners: a formation premise's (`H`'s and `Cu`'s Field relates the whole Type argument to `b`: fl, lp) and a
-    // clause's (cl-l, lc). lp and lc give p's Borrow back as q's where nothing states `p outlives q`. A meet at the shorter end is never split
-    // (sh, cl-s), nor one in an equality (em): it is read whole, `a` at its class's value (PLAN G3104). Labels: lp-m-i and lc-m-i blind I
-    // (.92, .93; `artifacts/units/joint3/cursor`), the others their author's. Fail first: a located limit on ab8cd44d81 (all nine);
-    // 11f279d73 accepts all but em-i, and sh-i reads freed storage natively there.
+    // whose longer end is a meet with `a`, which stands at two regions of the body or at one and `q`, is owed of each operand: a formation
+    // premise's (`H`'s and `Cu`'s Field relates the whole Type argument to `b`: fl, lp) and a clause's (cl-l, lc). lp and lc give p's Borrow
+    // back as q's where nothing states `p outlives q`. A meet at the shorter end is never split (sh, cl-s), nor one in an equality (em): it is
+    // read whole, `a` at its class's value (PLAN G3104). Labels: lp-m-i and lc-m-i blind I (.92, .93; `artifacts/units/joint3/cursor`), the
+    // others their author's. Fail first: a located limit on ab8cd44d81 (all nine); 11f279d73 accepts all but em-i, and sh-i reads freed
+    // storage natively there. An operand that is marked: ACheckOverAMeetIsOwedAtAMarkedOperandsPartners.
     public static TheoryData<string, string, string> ChecksOverAMeetWithAMarkedOperand => new()
     {
         { "fl-aak-v", "struct H<T> {c}\n    public let r: ref/T during c\n    public init(r: ref/T during c) => self.r = r\nfunc tch(c: uniq/(H<(ref/i32 during a, ref/i32 during a, ref/i32 during k)> during b)) => ()\nfunc f()\n    let q: i32 = 3\n    let z: i32 = 4\n    let t = (q@ref, z@ref, z@ref)\n    var h = H.init(t@ref)\n    tch(h@uniq)\n", string.Empty },
@@ -59,6 +60,19 @@ public partial class CallOriginRelationTest
     [MemberData(nameof(ChecksOverAMeetWithAMarkedOperand))]
     public void ACheckOverAMeetReadsEachMarkedOperandsEqualityClass(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (PLAN G3094): `a` stands at p and at r, two Origins of the caller, so `r == p` is a record and marks it. What `H`'s Field needs at
+    // `.None`, `(a and k) outlives b`, is owed of m and, in a's place, of both p and r; with these three stated the equality's record is the only one. Labels: their author's, a
+    // reader's (`artifacts/units/g3094/rvc/p12/lp-i`, `lp-b-i`). Fail first on bb9527d06: the first has the equality's record alone there.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd 7:10 | UnprovenOriginRelation_Kd 7:13 | UnprovenOriginRelation_Kd 7:13 | UnprovenOriginRelation_Kd 7:13")]
+    [InlineData("    origin p outlives q\n    origin r outlives q\n    origin m outlives q\n", "UnprovenOriginRelation_Kd 10:10")]
+    public void ACheckOverAMeetIsOwedAtAMarkedOperandsPartners(string given, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
+            "struct H<T> {c}\n    public let r: ref/T during c\n    public init(r: ref/T during c) => self.r = r\n" +
+            "func g(x: uniq/(ref/i32 during a), z: uniq/(ref/i32 during a), w: Option<H<(ref/i32 during a, ref/i32 during k)> during b>, v: ref/i32 during k, y: uniq/(ref/i32 during b))\n    ()\n" +
+            $"func k(s: uniq/(ref/i32 during p), t: uniq/(ref/i32 during r), v: ref/i32 during m, y: uniq/(ref/i32 during q))\n{given}    g(s, t, .None, v, y)\n" + Main)
+            .Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
     // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"; the candidate is the meet of every
     // upper bound), 15.6.1 (PLAN G3104): m is tied each way to `a`, which two arguments fix, so m is a's partner and the argument at m is judged
@@ -92,10 +106,49 @@ public partial class CallOriginRelationTest
     public void AVariableTiedToAMarkedOneIsFixedOrShortenedByIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // DECISIONS Q13, R7-M<m> (PLAN's class-4 row, O-665 (2)): where the partners' equality really fails (`t.b == y` with `x outlives t.b`
-    // and the argument p), the fits report it and each clause over the class reports it again, at its partners: three records where
-    // 42b629733 has one. The count is pinned until the solve publishes which partners its fits tie.
+    // SPEC 15.3.6, 15.6.1, 23.1.2 (PLAN G3104): three places of one Origin v, two of them at Origins that the premises decide, `a` and `b`, one at a
+    // region of the body, r. `a == b` fails, so v is marked in every order of the places, and `v outlives c` is owed of both: a record at the
+    // first argument, which names v, beside the equality's own at the second of e1 and e2. x1 and x2: the same through a `let` region, which
+    // the body reads as its value. Labels: `artifacts/units/joint3/o1128-read/p12/eq-r-*` (Back's), the others their author's. Fail first with
+    // the places asked against the first alone: (r, e1, e2) and (r, x1, x2) lose the record at the first argument.
+    [Theory]
+    [InlineData("r", "e1", "e2", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:27")]
+    [InlineData("e1", "r", "e2", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:27")]
+    [InlineData("e1", "e2", "r", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:19")]
+    [InlineData("r", "x1", "x2", "", "UnprovenOriginRelation_Kd 14:10 | UnprovenOriginRelation_Kd 14:27")]
+    [InlineData("r", "e1", "e2", "    origin a == b\n", "")]
+    [InlineData("e1", "e2", "r", "    origin a == b\n", "")]
+    [InlineData("r", "x1", "x2", "    origin a == b\n", "")]
+    public void AFailedEqualityIsFoundInEveryOrderOfItsPlaces(string first, string second, string third, string given, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
+            "func putq(s: uniq/(ref/i32 during v), t: uniq/(ref/i32 during v), u: uniq/(ref/i32 during v), x: uniq/(ref/i32 during q)) -> ()\n    origin v outlives q\n    ()\n" +
+            $"func caller(a: ref/i32, b: ref/i32, c: ref/i32) -> ()\n{given}    origin a outlives c\n    var r = a\n    var e1: ref/i32 during a = a\n    var e2: ref/i32 during b = b\n" +
+            $"    let la = a\n    let lb = b\n    var x1: ref/i32 during la = a\n    var x2: ref/i32 during lb = b\n    var e3: ref/i32 during c = c\n    putq({first}@uniq, {second}@uniq, {third}@uniq, e3@uniq)\n" + Main)
+            .Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+
+    // SPEC 15.6.1, 15.3.7, 15.6.5 (PLAN G3104, G3122): a comparison whose Origin `a` stands at a region of the body, m0, and at `q`. Their equality
+    // bounds the region and is no failed one, so `a` still bounds what the implementation relates to it: `p0`, which the required input fixes
+    // (cm), and the result's Origin, `d` below it (co-d) or `a` itself (co-a). Labels: blind, batch 1225cw (the programs of
+    // `artifacts/units/g3094/rvc/{p3,p4}`, with a Droppable type). Fail first on eb27ba6c00: each -v is an UnprovenOriginContract_Kd there.
+    public static TheoryData<string, string, string> ComparisonsOverARegionsPlace => new()
+    {
+        { "cm-Rq-i", "func put(x: ref/i32 during p0, y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ()\n    origin p0 outlives a\n    y0@follow = x\n    y1@follow = x\nfunc k(b: ref/i32 during p, o: uniq/(ref/i32 during q), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    var m0: ref/i32 = c\n    let f: (ref/i32 during p, uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> () = put\n    f(b, m0@uniq, o)\n", "UnprovenOriginContract_Kd: let f: (ref/i32 during p, uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> () = put" },
+        { "cm-Rq-v", "func put(x: ref/i32 during p0, y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ()\n    origin p0 outlives a\n    y0@follow = x\n    y1@follow = x\nfunc k(b: ref/i32 during p, o: uniq/(ref/i32 during q), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin p outlives q\n    var m0: ref/i32 = c\n    let f: (ref/i32 during p, uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> () = put\n    f(b, m0@uniq, o)\n", string.Empty },
+        { "co-d-Rq-i", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during d\n    origin a outlives d\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", "UnprovenOriginContract_Kd: let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take" },
+        { "co-d-Rq-v", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during d\n    origin a outlives d\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    origin q outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", string.Empty },
+        { "co-a-Rq-i", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during a\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", "UnprovenOriginContract_Kd: let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take" },
+        { "co-a-Rq-v", "func take(y0: uniq/(ref/i32 during a), y1: uniq/(ref/i32 during a)) -> ref/i32 during a\n    return y1@follow\nfunc k(o: uniq/(ref/i32 during q), w: uniq/(ref/i32 during w0), c: ref/i32 during k0) -> ()\n    origin k0 outlives q\n    origin k0 outlives w0\n    origin q outlives w0\n    var m0: ref/i32 = c\n    let f: (uniq/(ref/i32 during m0), uniq/(ref/i32 during q)) -> ref/i32 during w0 = take\n    w@follow = f(m0@uniq, o)\n", string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ComparisonsOverARegionsPlace))]
+    public void AComparisonOverARegionsPlaceKeepsItsBounds(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // DECISIONS Q13, R7-M<m> (PLAN's class-4 row, O-665 (2); PLAN G3122): `t.b == y` with `x outlives t.b` and the argument p. t.b's partners
+    // are the caller's `q` and, at `.None`, a meet with a region of the body, so no equality fails at the call and `p outlives q` is reported
+    // once, as on 42b629733 (three records while a mark stood over such a meet).
     [Fact]
     public void AFailedEqualityIsReportedAtEachClauseOverItsClass()
-        => Assert.Equal(3, DiagnosticCorpus.Check("contract Src\n    associate It\nstruct Hz {h}\n    Self is Src\n    associate Src.It is i32\n    public let z: ref/i32 during h\nstruct D3 {b}\n    public let f: ((Hz during b).(Src).It) -> i32\nfunc g(s: Option<D3{t}>, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    origin t.b == y\n    origin x outlives t.b\n    return x\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    return g(.None, p, q)\n" + Main).Diagnostics.Count(static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd)));
+        => Assert.Equal(1, DiagnosticCorpus.Check("contract Src\n    associate It\nstruct Hz {h}\n    Self is Src\n    associate Src.It is i32\n    public let z: ref/i32 during h\nstruct D3 {b}\n    public let f: ((Hz during b).(Src).It) -> i32\nfunc g(s: Option<D3{t}>, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    origin t.b == y\n    origin x outlives t.b\n    return x\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    return g(.None, p, q)\n" + Main).Diagnostics.Count(static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd)));
 }
