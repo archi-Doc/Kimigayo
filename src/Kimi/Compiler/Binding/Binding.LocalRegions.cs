@@ -6236,6 +6236,23 @@ public sealed partial class Binding
         return this.MeetOf(others.AsSpan(0, count));
     }
 
+    // SPEC 15.8.2, 15.6.4: what a callee may supply by the premise `row` of a parameter, a row's or one that the argument proves (RequireInputPremises): no bound (RecordSupply).
+    private void RecordContractSupply(in BindingObligation row)
+    {
+        if (!row.Body.IsBody)
+        {
+            return;
+        }
+
+        var condition = this.InBody(row.Condition, row.Use, row.Body);
+        var (longer, shorter) = (this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
+        this.RecordSupply(longer, shorter, condition, row.Body, stated: false);
+        if (row.Equality)
+        {
+            this.RecordSupply(shorter, longer, condition, row.Body, stated: false);
+        }
+    }
+
     // SPEC 15.8.2 (a source of a region is what a nested body "may supply .. at the region or at a meet that names it"), 15.6.5 (its relation "gives a
     // region of a body around it no bound"): `source`, which `body` supplies at `target`, for each region or raw anchor of a body around it that `target`
     // is or, a meet, names. The nested body may prove the relation from a captured Type's well-formedness and a candidate that it reads as a region's

@@ -82,7 +82,7 @@ public sealed partial class Binding
 
         foreach (var row in rows)
         {
-            if (row is { Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
+            if (row is { SupplyOnly: false, Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
             {
                 AddPremiseEdge(environment.Closure, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, CaseSet(row.Condition, BorrowPattern.None));
             }
@@ -277,6 +277,22 @@ public sealed partial class Binding
                 use,
                 comparison) with { Part = part };
 
+    // Whether the comparison of `actual` with `required` whose row sink is `rows` publishes supplies to it (CallableInstance.Supplies): a value that is no Closure is called in
+    // shared mode, as a nested Function Type is, and a call of a Closure needs its own mode.
+    private bool Supplies(BoundType required, List<BindingObligation>? rows, BoundType? actual)
+        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref);
+
+    // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a callable that a body converts or hands on relates by this comparison is a source in that body, also where
+    // the comparison's premises prove it, so that no row asks it: each relation that holds is published to the comparison's row sink, marked (SupplyOnly), where the
+    // required contract may store at all (CallableInstance.Supplies).
+    private void PublishSupply(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    {
+        if (comparison is { Supplies: true, Rows: { } rows } && !ReferenceEquals(longer, shorter))
+        {
+            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Condition: condition) { Compared = true, SupplyOnly = true });
+        }
+    }
+
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses (`declaration`) under its solution
     // (`origins`, `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M516) or proven from the premises at
     // `use`; the first that is neither, with its substituted ends and its syntax, or null.
@@ -297,6 +313,8 @@ public sealed partial class Binding
                     return failure;
                 }
             }
+
+            this.PublishSupply(a, b, relation.Equality, use, comparison, BorrowPattern.None);
         }
 
         return limit;
@@ -368,6 +386,8 @@ public sealed partial class Binding
                         return failure;
                     }
                 }
+
+                this.PublishSupply(longer, shorter, equality: false, use, comparison, premise.Condition);
             }
         }
 
@@ -453,6 +473,15 @@ public sealed partial class Binding
             if (Decides(this.OweInput(inputs.Components[i], required.Components[i], i, use, comparison), comparison, ref limit) is { } owed)
             {
                 return owed;
+            }
+
+            if (comparison.Supplies && inputs.Components[i].FormsRelation)
+            {
+                // The implementation's body assumes each premise of its input, also one that the required input's own Type proves, which OweInput spares.
+                foreach (var premise in new WellFormedPremises(this, inputs.Components[i], default, inputs.Components[i], null, WellFormedSubject.Input, null, use, comparison))
+                {
+                    this.PublishSupply(premise.Value, premise.Substituted, premise.Equality, use, comparison, premise.Condition);
+                }
             }
         }
 
