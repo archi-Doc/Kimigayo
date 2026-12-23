@@ -1195,7 +1195,9 @@ public sealed partial class Binding
     //   and                      that of both operands
     //   an identity              the Origins at each same place are one, as each use proves them (OriginsAgree; SPEC 8.2.3)
     //   Callable                 what a callable that is handed over with this signature may keep (HandedCallableOf, AddErasedSignature: DECISIONS
-    //                            R4-M52): the callable's own premises, which the comparison does not name
+    //                            R4-M52): the callable's own premises, which the comparison does not name. A limit of the key, not the language's
+    //                            rule: Self fixes the callable, whose body may keep less (O-1082 (A)), but a computation is open here, so its own
+    //                            record cannot be asked for (PLAN G3171)
     //   Contract                 nothing itself: its evidence owes (AssumeEvidence)
     //   Semantics, or, not       nothing: no Origin; no premise of a body (AddConstraintPremises)
     // A kind keeps nothing only where it is named here.

@@ -6,7 +6,8 @@ namespace XunitTest;
 
 /// <summary>What a record at a known Self keeps of the identities and the Callables that the conformance's use proved (SPEC 15.6.4: "what the conditions of
 /// its `when` clause state and supply"; 8.6.1, 8.8.1, 8.2.3; PLAN G3147): an identity may stand by two `outlives`, and a callable's body rests on the premises
-/// of its own scope, which its signature does not name. Each row is read in both orders: the write before the last use is the error, after it none.
+/// of its own scope, which its signature does not name. Each row is read in both orders: the write before the last use is the error, after it none. Blind labels:
+/// `artifacts/units/blind-gx-1223/labels.md`; its group 3 names nine VALID programs that the key refuses (a limit: PLAN G3171), of which none is a row here.
 /// Fail-before on bb9527d06: every invalid program accepted; run natively on dev, each reads freed storage (91 for 7 at O0 and O2).</summary>
 public sealed partial class RetentionTest
 {
