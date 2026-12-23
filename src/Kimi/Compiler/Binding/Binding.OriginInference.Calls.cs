@@ -340,7 +340,9 @@ public sealed partial class Binding
 
     // SPEC 8.15.2: the numbers of `varying`, the definition's, that can move a value of the call: those of its relations and positions, those by which a region of
     // the body that an end names differs, by its value or, while a `var` holds that back, by its recorded bounds in turn, and, where some class compares two ends, those of
-    // the premises that may order them. A call that touches no binder has one case.
+    // the premises that may order two of them, or of what is read in their place in turn (OriginPremiseClosure.CasesBetween). A premise that leads from none of them to another
+    // moves no value, so a call that no binder touches has one case, whatever its definition states. An end that is still the callee's expression (CallEnd.Projects) stands in no
+    // graph before its case is read, so there each number that the graph holds counts.
     private BorrowPattern CallNumbers(BorrowPattern varying)
     {
         if (varying.IsNone || this.callNodes.Count == 0)
@@ -348,7 +350,7 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        var (numbers, compares, scratch) = (BorrowPattern.None, 0, this.RentRegionScratch());
+        var (numbers, compares, projects, scratch) = (BorrowPattern.None, 0, false, this.RentRegionScratch());
         var (ends, body) = (scratch.Work, this.BodyFunction(this.formingBody));
         try
         {
@@ -366,34 +368,47 @@ public sealed partial class Binding
             {
                 numbers |= relation.Cases.Numbers;
                 compares += relation.Premise || !relation.Cases.IsEvery ? 2 : this.NamesCall(relation.Longer.Origin) ? 1 : 0;
-                AddEnds(relation.Longer.Origin);
-                AddEnds(relation.Shorter.Origin);
+                AddEnds(relation.Longer);
+                AddEnds(relation.Shorter);
             }
 
-            var own = ends.Count;
             for (var i = 0; i < ends.Count; i++)
             {
                 numbers |= this.EntryConditions(ends[i], body);
-                if (RegionIn(ends[i], this.formingBody) && this.Region(ends[i]) is { Published.IsEmpty: true } row)
+                if (!RegionIn(ends[i], this.formingBody) || this.Region(ends[i]) is not { } row)
+                {
+                    continue;
+                }
+
+                foreach (var entry in row.Published)
+                {
+                    AddEnds(new(entry.Origin));
+                }
+
+                if (row.Published.IsEmpty)
                 {
                     foreach (var bound in row.Parents)
                     {
                         numbers |= bound.Cases.Numbers;
-                        AddEnds(bound.Origin);
+                        AddEnds(new(bound.Origin));
                     }
 
                     for (var below = 0; below < row.BelowCount; below++)
                     {
                         numbers |= row.Below(below).Cases.Numbers;
-                        AddEnds(row.Below(below).Origin);
+                        AddEnds(new(row.Below(below).Origin));
                     }
                 }
             }
 
-            if (compares > 1 && !varying.Less(numbers).IsNone)
+            if (compares > 1 && (projects || ends.Count > 1) && !varying.Less(numbers).IsNone)
             {
-                ends.RemoveRange(own, ends.Count - own);
-                numbers |= this.PremiseCases(this.callNodes[0].Region, ends, 0);
+                var graph = this.PremiseGraph(this.callNodes[0].Region, ends, 0);
+                numbers |= graph is null ? varying : projects ? graph.Closure.Cases : graph.Closure.CasesBetween(ends);
+                if (graph is not null)
+                {
+                    this.ReturnPremises(graph);
+                }
             }
 
             return numbers & varying;
@@ -403,13 +418,16 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        void AddEnds(BoundOrigin end)
+        // The ends of a premise that `end` may be: its atoms as a proof request reads them (OriginAtUse), but a region by its name, whose values are ends too.
+        void AddEnds(CallEnd end)
         {
-            for (var i = 0; i < AtomCount(end); i++)
+            projects |= end.Projects;
+            var origin = end.Projects ? end.Origin : this.SlotAtUse(end.Origin, this.callUse!);
+            for (var i = 0; i < AtomCount(origin); i++)
             {
-                if (!this.callIndex.ContainsKey(AtomAt(end, i)) && scratch.Index.TryAdd(AtomAt(end, i), 0))
+                if (!this.callIndex.ContainsKey(AtomAt(origin, i)) && scratch.Index.TryAdd(AtomAt(origin, i), 0))
                 {
-                    ends.Add(AtomAt(end, i));
+                    ends.Add(AtomAt(origin, i));
                 }
             }
         }
