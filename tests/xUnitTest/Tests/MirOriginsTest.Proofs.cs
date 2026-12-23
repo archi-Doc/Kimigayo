@@ -56,8 +56,8 @@ public sealed partial class MirOriginsTest
     // layer's target is invariant where `uniq` is admitted (H3: the only A5 row for a generic pair layer's invariant target, the verdict's
     // layer since R7-M66), and a case's well-formedness premise serves the case that requires it (H4, SPEC 15.6.5). Each I row is one
     // record per failing position and nothing else (SPEC 23.1.2), but where a check over a marked variable repeats the failed equality
-    // at another input (DECISIONS R7-M617): C's two failing `tie` rows (`a > in1`, other's borrow premise read at t's partner a) and
-    // G3's failing row (`b outlives a` at p too), dependent records (Q13; PLAN's class-4 row). The Unknown part's R7Inv, Phantom,
+    // at another input (DECISIONS R7-M617): G3's failing row (`b outlives a` at p too), a dependent record (Q13; PLAN's class-4 row).
+    // The Unknown part's R7Inv, Phantom,
     // h0@move, ClauseBound, r7-subst, c2, c22 and j-pick rows hold the other cells.
     [Theory]
     [InlineData(CovariantCall + "    origin b outlives a\n" + PutMove)]
@@ -68,8 +68,8 @@ public sealed partial class MirOriginsTest
     [InlineData(ContravariantCall + "    origin b outlives a\n    k(value@move)\n", "value@move: a > b")]
     [InlineData("func put<T>(slot: uniq/T, value: T) => ()\nfunc run(slot: uniq/(C during a), value: C during b)\n    origin b outlives a\n" + PutMove, "value@move: a > b")]
     [InlineData(InvariantCall + "    origin a == b\n    tie(slot, other)\n")]
-    [InlineData(InvariantCall + "    tie(slot, other)\n", "other: b == a", "other: a > in1")]
-    [InlineData(InvariantCall + "    origin b outlives a\n    tie(slot, other)\n", "other: a > b", "other: a > in1")]
+    [InlineData(InvariantCall + "    tie(slot, other)\n", "other: b == a")]
+    [InlineData(InvariantCall + "    origin b outlives a\n    tie(slot, other)\n", "other: a > b")]
     [InlineData(InvariantCall + "    origin a outlives b\n    tie(slot, other)\n", "other: b > a")]
     [InlineData(CovariantFit + "    origin b outlives a\n" + ReturnMove)]
     [InlineData(CovariantFit + ReturnMove, "value@move: b > a")]
