@@ -98,7 +98,7 @@ public sealed partial class Binding
     // The one currency rule: a stamp is current when it equals its counter's value or is Frozen. A counter that could reach a Frozen
     // value skips it: the run counter's uint image (BeginRun) and the slot work counter (SolveSlotProperties); the edit counter
     // (ulong) and the region version (one run's bounds) stay far below theirs. Every stamp compared with a counter is read here: a
-    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable) and a
+    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a bound Contract reference's shape (BoundContractReference), a VTable (FillVTable) and a
     // local region (LocalRegionSources). Not ImplTable's objects, current by their own store's Pass, and not an
     // slot property work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
     internal static bool Current(ulong stamp, ulong counter) => stamp == counter || stamp == Frozen;
@@ -265,6 +265,8 @@ public sealed partial class Binding
             this.FreezeStorage(symbol.Adt);
         }
 
+        this.FreezeBoundContracts();
+
         this.Library.Layer.Impls.Freeze();
         HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
@@ -414,9 +416,9 @@ public sealed partial class Binding
         // The call regions of the part's bodies fixed at their calls, per body (Binding.LocalRegions.cs: FixAtCall, CallRegionsFixedIn).
         internal Dictionary<ExecutableBody, List<BoundOrigin>> CallFixedRegions { get; } = new();
 
-        // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made and reset (ResetContracts) by its
-        // pass, so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's
-        // part, and a program pass makes, resets and rebuilds its own (PLAN G949 S1-1, E3; census O15).
+        // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made by its
+        // pass and formed again where its stamp is stale (BoundContract.Version), so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's
+        // part, and a program pass makes and rebuilds its own (PLAN G949 S1-1, E3; census O15).
         internal Dictionary<BoundType, BindingSymbol> BoundContracts { get; } = new(ReferenceEqualityComparer.Instance);
 
         // The pass's Contract shapes and the effect bounds they declare (Binding.EffectDeclarations.cs).

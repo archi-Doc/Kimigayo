@@ -6,12 +6,12 @@ namespace Kimi.Compiler;
 
 // Owns a Type's reading in a scope (ContractType): a Contract's Self replaced by the conforming Type and completed associated identities
 // normalized, without member selection, each distinct part once per call (contractParts); the image of a conformance's requirement
-// (RequirementPart); a declaration's Contract reference instantiated for a conforming Type (InstantiatedContract), and a declared
-// conformance identity's reference read at a receiver (ConformanceInstance).
+// (RequirementPart); a Type or Contract reference that a Contract's declaration writes, instantiated for a conforming Type
+// (InstantiatedType, InstantiatedContract), and a declared conformance identity's reference read at a receiver (ConformanceInstance).
 // A reading substitutes no bound Contract reference and no scope names one (DeclaredImage's rule (b); PLAN G2607): the conforming
 // declaration's T, or the caller's, and the Contract's are one Type (`Self is G<B>.K` in `struct G<T>`), so only the maker of a declared
 // Type's image, which knows whose terms it is written in, applies the reference, once: DeclaredImage, through RequirementPart for a
-// conformance, and InstantiatedContract for a reference (SPEC 8.6.4, 9.7.1).
+// conformance, and InstantiatedType for a Contract's declaration (SPEC 8.6.4, 9.7.1).
 // Reads the conformance tables and the scope's facts. No answer names the conformance paths it resolved through: a component summary
 // reads a binding's node (DECISIONS R7-M233). A projection it leaves unresolved resting on a record, where its Member arm's closed
 // selection rested (a head's premise error, a nested read's or a blocking rival's rest, or past PremiseClosureLimit) or the projection's
@@ -188,12 +188,24 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.4, 8.3.2: a Contract reference written in a Contract's declaration (a clause's Contract, an ancestor) for the conforming Type
-    // `self`, itself where unchanged. With a bound `reference` (the premise supply's, a conformance's), the Self the declaration writes
-    // is `self` and its parameters are the reference's arguments in one pass, so neither maps a part of the other: a Self that an argument
-    // carries from the premise's context stays the context's (DECISIONS R4-M166), and a parameter that `self` names stays the conforming
-    // declaration's. The declaration's own reference (`MT<A>` written in MT) is bound like any other (PLAN G837). W4: `completion` meets the reference's substitution's
-    // and the image's (ContractTypeAnswer); a Contract without a Type is its own image and meets nothing.
+    // SPEC 8.4, 8.3.2: a Type that a Contract's declaration writes (a clause's, the reference of a clause's Contract or of an ancestor) for
+    // the conforming Type `self`. With a bound `reference` (the premise supply's, a conformance's), the Self the declaration writes is
+    // `self` and its parameters are the reference's arguments in one pass, so neither maps a part of the other: a Self that an argument
+    // carries from the premise's context stays the context's (DECISIONS R4-M166; PLAN G402), and a parameter that `self` names stays the
+    // conforming declaration's. Its image is at `self` already: whoever reads it later only forms it, with no Self. The declaration's own
+    // reference (`MT<A>` written in MT) is bound like any other (PLAN G837). W4: `completion` meets the reference's substitution's and the
+    // image's (ContractTypeAnswer).
+    private BoundType InstantiatedType(BoundType type, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
+    {
+        var substituted = completion;
+        var written = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted, self);
+        var (image, formed) = this.ContractTypeAnswer(written, scope, reference is null ? self : null, normalize);
+        completion = Meet(completion, Meet(substituted, formed));
+        return image;
+    }
+
+    // InstantiatedType for a Contract reference (a clause's Contract, an ancestor), itself where unchanged; a Contract without a Type is its
+    // own image and meets nothing.
     private BindingSymbol InstantiatedContract(BindingSymbol contract, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
     {
         if (contract.Type is not { } type)
@@ -201,11 +213,8 @@ public sealed partial class Binding
             return contract;
         }
 
-        var substituted = completion;
-        var written = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted, self);
-        var (image, formed) = this.ContractTypeAnswer(written, scope, reference is null ? self : null, normalize);
-        completion = Meet(completion, Meet(substituted, formed));
-        image = this.types.Unrested(image); // an interned reference is read in every scope: it holds no rested projection (O-690 (a))
+        // An interned reference is read in every scope: it holds no rested projection (O-690 (a)).
+        var image = this.types.Unrested(this.InstantiatedType(type, scope, self, normalize, reference, ref completion));
         return ReferenceEquals(image, type) ? contract : this.BoundContractReference(image);
     }
 
