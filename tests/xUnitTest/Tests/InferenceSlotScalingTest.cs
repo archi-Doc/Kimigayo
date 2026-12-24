@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -46,7 +47,7 @@ public class InferenceSlotScalingTest
         var values = string.Join(", ", Enumerable.Repeat("0", 65));
         var c = MinimalEmissionTest.Analyze($"func accept<T>({parameters}, action: (T) -> i32) => ()\naccept({values}, func (x) => 0)");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.UnboundTypeArgument);
+        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.UnboundTypeArgument);
     }
 
     // PLAN G647 (SPEC 10.2): a Type parameter is inferred from an argument of n ref layers, composed in the body so that no Origin is
@@ -100,7 +101,7 @@ public class InferenceSlotScalingTest
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(9, c.Binding.SplitCaseRuns);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == (call ? BindingFailure.NoApplicableCandidate : BindingFailure.TypeMismatch));
+        Assert.Contains(c.Binding.Issues, x => x.Failure == (call ? BindingRequirement.NoApplicableCandidate : BindingRequirement.TypeMismatch));
 
         string List(Func<int, string> item) => string.Join(", ", all.Select(item));
     }
@@ -565,7 +566,7 @@ public class InferenceSlotScalingTest
         long[] queries = [.. Enumerable.Range(1, 10).Select(d => Bound(WrappedChain(d)).Binding.InferenceMetrics.Queries)];
         Assert.Equal(Enumerable.Range(1, 10).Select(d => (3L << d) - 3 + (d * (d - 1) / 2) + d - 1), queries);
         var refused = MinimalEmissionTest.Analyze(WrappedChain(11));
-        Assert.Contains(refused.Binding.Issues, x => x.Failure == BindingFailure.ResolutionWorkLimit);
+        Assert.Contains(refused.Binding.Issues, x => x.Failure == BindingRequirement.ResolutionWorkLimit);
     }
 
     // G379 (a)'s C3 (SPEC 10.5.1, 10.1 step 5): a chain of nested Tuple literals with an erasure at its innermost element, which step 5 reads

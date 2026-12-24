@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -44,7 +45,7 @@ public sealed partial class Binding
         var verdict = this.CheckAdaptationCase(conversion, scope, source, target, operation, []);
         if (verdict != true)
         {
-            return verdict is null ? this.Record(conversion, BindingFailure.Unsupported, []) : this.CompleteUntyped(conversion);
+            return verdict is null ? this.Record(conversion, BindingRequirement.Unsupported, []) : this.CompleteUntyped(conversion);
         }
 
         return this.BindObjectCreationCall(conversion, scope, source, target);
@@ -55,7 +56,7 @@ public sealed partial class Binding
         var id = ObjectFactoryId(target.Semantics);
         if (this.Library.GetSymbol(id) is not { } factory)
         {
-            return this.Record(conversion, BindingFailure.Internal, []);
+            return this.Record(conversion, BindingRequirement.Internal, []);
         }
 
         var call = HirTables.CreationStorage(conversion);

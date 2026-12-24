@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -85,7 +86,7 @@ public sealed partial class Binding
             }
             else if (this.IsUnjudged(obligation))
             {
-                this.Record(obligation.Use, BindingFailure.Internal, []);
+                this.Record(obligation.Use, BindingRequirement.Internal, []);
             }
         }
     }
@@ -99,7 +100,7 @@ public sealed partial class Binding
         var proof = this.ProveConstraint(clause.Constraint, this.ConstraintScope(use), use);
         if (proof == ConstraintProof.Proven)
         {
-            this.Record(use, BindingFailure.Unsupported, []);
+            this.Record(use, BindingRequirement.Unsupported, []);
         }
         else if (proof == ConstraintProof.Unknown)
         {

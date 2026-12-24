@@ -47,7 +47,7 @@ public sealed partial class Binding
     private List<LibraryImport> libraryImports;
     private List<BindingObligation> obligations;
     private HashSet<ObligationKey> obligationSet;
-    private List<(Koto Node, BindingState Before, BindingState State, BindingFailure Failure)> foreignFailures;
+    private List<(Koto Node, BindingState Before, BindingState State)> foreignFailures;
     private bool running;
 
     // The edit counter: Invalidate alone advances it, never a pass, so an edit column (StampedColumn following EditCounter) holds across
@@ -436,11 +436,11 @@ public sealed partial class Binding
 
     // BindBodies' walk into a container, part of the pass order: its members, nested Types, generated function and implicit constructor.
     // SPEC 23.1.2 (DECISIONS G52-1): each is its own declaration, and the container's verdict reads no binding result of them, so they are
-    // bound with its consultation frame suspended: none is its prerequisite, and one that rests on a syntax recovery leaves the container's
+    // bound with its site suspended: none is its prerequisite, and one that rests on a syntax recovery leaves the container's
     // own record. Its generic parameters, bases and Constraints stay in the frame (BindNodeCore), since its own checks read them.
     private void BindContainedDeclarations(DeclarationContainerKoto container, BindingScope scope)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
             for (var i = 0; i < container.Members.Count; i++)
@@ -466,7 +466,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
     }
 

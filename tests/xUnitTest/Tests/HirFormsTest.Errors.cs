@@ -3,6 +3,7 @@
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 using static XunitTest.HirColumnsTest;
 
@@ -113,7 +114,7 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         var node = Reachable(c.Kotonoha).First(x => x.ToString()!.StartsWith(text, StringComparison.Ordinal));
         Assert.NotEqual(BindingState.Resolved, node.StateOf());
-        Assert.Equal(BindingFailure.None, node.FailureOf());
+        Assert.Equal(BindingRequirement.None, node.FailureOf());
         Assert.Equal(op, HirTables.Op(node).ToString());
         var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
         Assert.True(kept is null || kept == string.Join(" ", keeps.Select(static x => x.ToString())), string.Join(" ", keeps.Select(static x => x.ToString())));
@@ -281,10 +282,10 @@ public sealed partial class HirFormsTest
     {
         var c = MinimalEmissionTest.Analyze(DerivedInputs + body);
         HirTables.Publish(c);
-        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
         var nodes = Reachable(c.Kotonoha).Where(x => x.ToString() == text && HirTables.Op(x) is not HirOp.Syntax).ToArray();
         Assert.NotEmpty(nodes);
-        Assert.All(nodes, x => Assert.Equal((false, BindingFailure.None, new HirAdjust(Enum.Parse<HirAcquire>(acquire), Enum.Parse<HirAdaptation>(adaptation))), (HirTables.Op(x) == HirOp.Error, x.FailureOf(), HirTables.AdjustOf(x))));
+        Assert.All(nodes, x => Assert.Equal((false, BindingRequirement.None, new HirAdjust(Enum.Parse<HirAcquire>(acquire), Enum.Parse<HirAdaptation>(adaptation))), (HirTables.Op(x) == HirOp.Error, x.FailureOf(), HirTables.AdjustOf(x))));
     }
 
     // SPEC 23.1.2 (DECISIONS R4-M109, amending R4-M88 Rule 2; superseded for call positions only, ACallPositionsInputKeepsItsConsumersAdjust):
@@ -302,7 +303,7 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         var nodes = Reachable(c.Kotonoha).Where(x => x.ToString() == text && HirTables.Op(x) is not HirOp.Syntax).ToArray();
         var error = Assert.Single(nodes, static x => HirTables.Op(x) == HirOp.Error);
-        Assert.Equal((BindingFailure.Unsupported, new HirAdjust(HirAcquire.Temporary, HirAdaptation.None)), (error.FailureOf(), HirTables.AdjustOf(error)));
+        Assert.Equal((BindingRequirement.Unsupported, new HirAdjust(HirAcquire.Temporary, HirAdaptation.None)), (error.FailureOf(), HirTables.AdjustOf(error)));
     }
 
     // SPEC 13.7.1, 23.1.2 (DECISIONS R5-M195): a plain write Binding rejected for its value's fit after admitting its destination keeps
@@ -329,7 +330,7 @@ public sealed partial class HirFormsTest
         var c = MinimalEmissionTest.Analyze(source);
         HirTables.Publish(c);
         var write = Reachable(c.Kotonoha).OfType<BinaryKoto>().First(x => x.ToString() == text);
-        Assert.NotEqual(BindingFailure.None, write.FailureOf());
+        Assert.NotEqual(BindingRequirement.None, write.FailureOf());
         var value = HirTables.AdjustOf(write.Right);
         Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.Op(write.Left)} {HirTables.Op(write.Right)} {value.Acquire}/{value.Adaptation}");
     }
@@ -356,8 +357,8 @@ public sealed partial class HirFormsTest
         var c = MinimalEmissionTest.Analyze(source);
         HirTables.Publish(c);
         var write = Reachable(c.Kotonoha).OfType<BinaryKoto>().First(x => x.ToString() == text);
-        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(write)} {write.FailureOf() != BindingFailure.None}");
-        Assert.True(!HirTables.UndecidedPlacement(write) || c.Binding.FailureCauses(write) is not null, text);
+        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(c.Binding, write)} {write.FailureOf() != BindingRequirement.None}");
+        Assert.True(!HirTables.UndecidedPlacement(c.Binding, write) || c.Binding.FailureCauses(write) is not null, text);
     }
 
     // SPEC 23.1.2 (PLAN G122; DECISIONS Z16's gap row): a char literal the lexer could not read has no value (the lexer's published
@@ -510,7 +511,7 @@ public sealed partial class HirFormsTest
     [InlineData("func f() -> i32\n    var x: i32\n    missing(x + missing2)\n    return 1\n", "x + missing2", "x missing2")]
     [InlineData("func f() -> i32\n    var x: i32\n    let t = (x, missing)\n    return 1\n", "(x, missing)", "x missing")]
     [InlineData("func f() -> i32\n    var x: i32\n    let a = [x, missing]\n    return 1\n", "[x, missing]", "x missing")]
-    [InlineData("enum E\n    case A(i32, i32)\nfunc f() -> i32\n    var x: i32\n    let e = E.A(x, missing)\n    return 1\n", "E.A(x, missing)", "x missing")]
+    [InlineData("enum E\n    A(i32, i32)\nfunc f() -> i32\n    var x: i32\n    let e = E.A(x, missing)\n    return 1\n", "E.A(x, missing)", "x missing")]
     [InlineData("func f() -> string\n    var x: i32\n    return \"\\(x) \\(missing)\"\n", "\"", "\"\" x \" \" missing \"\"")]
     [InlineData(
         "func f()\n    var y: Option<i32> = .Some(1)\n    let r = y@uniq\n    let z = match y\n        .Some(_) => 1\n    r@follow = .None\n",
@@ -701,7 +702,7 @@ public sealed partial class HirFormsTest
     {
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         HirTables.Publish(c);
-        var facts = Reachable(c.Kotonoha).Where(static x => x.SyntaxOwner is { } table && HirTables.In(table).Ops is { } ops && x.SyntaxId < ops.Length && Binding.FailureFact(x, HirTables.Op(x))).ToArray();
+        var facts = Reachable(c.Kotonoha).Where(x => x.SyntaxOwner is { } table && HirTables.In(table).Ops is { } ops && x.SyntaxId < ops.Length && c.Binding.FailureFact(x, HirTables.Op(x))).ToArray();
         Assert.All(facts, x => Assert.NotNull(c.Binding.RestingCauses(x)));
         Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         Assert.True(fact.Length == 0 ? facts.Length == 0 : facts.Any(x => x.ToString()!.StartsWith(fact, StringComparison.Ordinal)), string.Join(", ", facts.Select(static x => x.ToString())));

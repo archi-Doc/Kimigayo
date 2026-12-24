@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -36,5 +37,5 @@ public sealed partial class Binding
     // AdaptInput's object receiver row's.
     private bool LendsObjectReceiver(Koto source, BindingScope scope, SemanticsMask objects, bool exclusive)
         => (!exclusive || this.ExclusivelyAcquirable(source)) &&
-            ((objects & SemanticsMask.Object) == 0 || this.OwnedLending(source, scope, exclusive, false, receiver: true, fixedExpectation: false) == BindingFailure.None);
+            ((objects & SemanticsMask.Object) == 0 || this.OwnedLending(source, scope, exclusive, false, receiver: true, fixedExpectation: false) == BindingRequirement.None);
 }

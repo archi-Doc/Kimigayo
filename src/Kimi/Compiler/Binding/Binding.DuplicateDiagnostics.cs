@@ -20,7 +20,7 @@ public sealed partial class Binding
     // The pass's working order of groups: every declaration FailDuplicate joined to a group, in the order it first joined one, which
     // CompleteDuplicateGroups walks; a library declaration, whose row is the pass's foreign entry's, is walked too. Precedent:
     // PassPart.Nodes (the pass's nodes in binding order, which CountStates walks while reading each node's columns) and
-    // PassPart.ForeignFailures (in first-failure order); its reset is the ResetPrerequisites lists' (restStore, consulted).
+    // PassPart.ForeignFailures (in first-failure order); its reset is the ResetPrerequisites list's (restStore).
     // - Owner: DuplicateDiagnostics.
     // - Reset: ResetPrerequisites' Clear, its capacity kept, so a warm rebind allocates nothing; the rows read absent by the pass stamp,
     //   so both are empty at a pass's start.
@@ -29,7 +29,7 @@ public sealed partial class Binding
 
     private static int CompareDeclarations(Koto left, Koto right)
     {
-        var requirement = DiagnosticRequirement.Binding(BindingFailure.Duplicate);
+        var requirement = DiagnosticRequirement.Binding(BindingRequirement.Duplicate);
         var x = left.KeyOf(requirement);
         var y = right.KeyOf(requirement);
         var order = (x.Source < 0 ? int.MaxValue : x.Source).CompareTo(y.Source < 0 ? int.MaxValue : y.Source);
@@ -137,12 +137,12 @@ public sealed partial class Binding
         {
             if (this[node].Parent is not null)
             {
-                _ = binding.Fail(node, BindingFailure.Duplicate, unresolved);
+                binding.Invalidated();
                 return;
             }
 
             ReadOnlySpan<ProblemFact> facts = [new(ProblemFactKind.Related, SourceRef.Of(node), 0)];
-            _ = unresolved ? binding.RecordNumberedPending(node, BindingFailure.Duplicate, facts) : binding.RecordNumbered(node, BindingFailure.Duplicate, facts);
+            _ = unresolved ? binding.RecordNumberedPending(node, BindingRequirement.Duplicate, facts) : binding.RecordNumbered(node, BindingRequirement.Duplicate, facts);
             this[node] = (node, null, binding.report.Count - 1);
             binding.duplicateOrder.Add(node);
         }

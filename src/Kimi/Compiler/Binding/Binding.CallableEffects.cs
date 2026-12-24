@@ -243,7 +243,7 @@ public sealed partial class Binding
             // every proof, so a negative answer over cut rows is refused at its use; the read decides no obligation (A4's, after the pass).
             var frame = this.BeginSite(at);
             this.CallableUseAnswer(found);
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
         }
     }
 

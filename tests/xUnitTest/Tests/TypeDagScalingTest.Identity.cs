@@ -72,14 +72,14 @@ public partial class TypeDagScalingTest
 
     // R7-C3 (F's C2 rulings 250 (1), 252, 255; SPEC 8.2.3): the premise fixpoint fails a chain of n premises before the bodies, one more
     // each round (written last premise first, the worst order: n rounds), so each premise's projection reads its failed side when its
-    // record is made: the premise error at the declaration and one record at each projection, never an Unknown judged before its premise
+    // record is made: the premise error at the declaration, on which each projection rests (23.1.2), never an Unknown judged before its premise
     // failed (d221bee0a: 2 InvalidConstraint_Kd and n - 1 UnprovenConstraint_Kd). check timed at n = 30, 60, 120: 2.7 to 5.0 s on both
     // sides, startup included (design §13.6).
     [Theory]
     [InlineData(30)]
     [InlineData(120)]
     public void APremiseChainFailsWithinTheFixpoint(int n)
-        => Assert.Equal($"{n + 1}*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(PremiseChainSource(n)));
+        => Assert.Equal("1*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(PremiseChainSource(n)));
 
     // e2-7 (G1406-43; SPEC 8.3.3, 23.1.2; ContractSolver W6): the chain above with a second use after its closures, `h(u)` needing
     // `T1 is K` where T1 is T0.(K).X: it reads T1's closure filing, whose frame read the failed `T0 is K` (T(G)'s build applies each
@@ -91,7 +91,7 @@ public partial class TypeDagScalingTest
     {
         var source = PremiseChainSource(n).Replace("    associate X\n", "    associate X\nfunc h<A>(a: ref/A) -> i32\n    A is K\n    return 0\n")
             .Replace("(t: ref/T0)", "(t: ref/T0, u: ref/T1)").Replace("    return 0\npublic", "    let r = h(u)\n    return 0\npublic");
-        Assert.Equal($"{n + 1}*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(source));
+        Assert.Equal("1*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(source));
     }
 
     // R7-C2c2 c2-5b2's perf fix (F's CC-66 B2; ContractSolver W6, W7): the chain above reads its failed premises, each read final, so

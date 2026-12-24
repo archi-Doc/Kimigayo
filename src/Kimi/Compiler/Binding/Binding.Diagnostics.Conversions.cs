@@ -103,15 +103,15 @@ public sealed partial class Binding
     {
         if (failure.IsCondition)
         {
-            _ = this.RecordErasure(node, BindingFailure.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
+            _ = this.RecordErasure(node, BindingRequirement.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
         }
         else if (failure.Kind == ComparisonFailureKind.Limit)
         {
-            _ = this.RecordErasure(node, BindingFailure.Unsupported, []);
+            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []);
         }
         else if (failure.Kind != ComparisonFailureKind.Shape)
         {
-            this.Record(node, BindingFailure.Internal, []);
+            this.Record(node, BindingRequirement.Internal, []);
         }
     }
 
@@ -157,7 +157,7 @@ public sealed partial class Binding
         var inherited = this.FactOf(index, ProblemFactKind.Actual);
         var member = kind switch
         {
-            OwnedMemberKind.Capture => BoundClosure.Of(subjectType)!.Captures[n].Environment.Name,
+            OwnedMemberKind.Capture => ClosureDef.Of(subjectType)!.Captures[n].Environment.Name,
             OwnedMemberKind.TypeArgument => $"{Ordinal(n + 1)} Type argument",
             OwnedMemberKind.InheritedTypeArgument => $"inherited Type argument `{DiagnosticTypeName(this.report.Value(inherited!.Value))}`",
             _ => $"inherited Origin `{this.report.OriginSide(inherited!.Value).Name}`",

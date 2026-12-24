@@ -14,9 +14,12 @@ public class InheritedReceiverBindingTest
     [InlineData("public")]
     public void DerivedAccessDoesNotPermitHidingAnAccessibleBaseName(string access)
     {
-        var c = CompilationTestHelper.ParseSuccess($"open struct Base\n    public func f(x: i32) -> i32 => x\nstruct D: Base\n    {access} func f(x: string) -> i32 => 1\nfunc use() -> i32 => D.f(1)");
+        var source = $"open struct Base\n    public func f(x: i32) -> i32 => x\nstruct D: Base\n    {access} func f(x: string) -> i32 => 1\nfunc use() -> i32 => D.f(1)";
+        var c = CompilationTestHelper.ParseSuccess(source);
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node is StructKoto { Name: "D" } && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        BindingReportTest.AssertAnInheritedNameIsRepeated(c, c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "D"));
+        c.Binding.ReportDiagnostics();
+        Assert.Equal($"DuplicateBinding_Kd@4:{access.Length + 11} <- 2:17", TestDiagnostics.ErrorSites(c, source));
     }
 
     [Theory]

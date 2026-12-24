@@ -23,6 +23,7 @@
 // Must not: judge a relation, decode a slot for MIR, or keep a broken contract for a later reader.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -204,7 +205,7 @@ public sealed partial class Binding
 
         this.originRowsVersion = this.storageVersion; // Once the walk passed its checks (BU-102).
 
-        bool FailedPlace(BoundOrigin end) => IsPlaceRegion(end) && this.RecordedFailure(end.Binder!) != BindingFailure.None; // 23.1.2: the row rests on the root's record.
+        bool FailedPlace(BoundOrigin end) => IsPlaceRegion(end) && this.RecordedFailure(end.Binder!) != BindingRequirement.None; // 23.1.2: the row rests on the root's record.
     }
 
     // PLAN G492-a (ii), the owner's O-363 (a): a row that names a region of its own body that has a value as the region (a comparison's row

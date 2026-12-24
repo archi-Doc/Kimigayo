@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -356,22 +357,22 @@ public sealed partial class Binding
     // its published outcome (JoinOutcome.Conflict or Dependent) or its own failure; a Tuple, array, fill or dictionary literal by its own
     // failure only, its parts being judged at their positions; any other part unbound, not a part waiting for its call (IsCheckedCall),
     // with a cause Binding recorded (HasFailureCauses: a failure, a recovery or a failed prerequisite), and a part bound with a Type that
-    // failed with its own BindingFailure, recorded or derived (Invalid), is failed.
+    // failed with its own BindingRequirement, recorded or derived (Invalid), is failed.
     private bool PartFailed(Koto part)
     {
         if (DeliveredOperand(part) is { } operand)
         {
-            return part.BindingFailure != BindingFailure.None || this.PartFailed(operand);
+            return this.RecordedFailure(part) != BindingRequirement.None || this.PartFailed(operand);
         }
 
         if (this.resultContexts.TryGetValue(part, out var context))
         {
-            return part.BindingFailure != BindingFailure.None || context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
+            return this.RecordedFailure(part) != BindingRequirement.None || context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
         }
 
         if (LiteralPartCount(part) >= 0)
         {
-            return part.BindingFailure != BindingFailure.None || IsRecovery(part, out _);
+            return this.RecordedFailure(part) != BindingRequirement.None || IsRecovery(part, out _);
         }
 
         return HirTables.TypeOf(part) is null ? !this.IsCheckedCall(part) && this.HasFailureCauses(part) : HirTables.State(part) == BindingState.Invalid;
@@ -382,7 +383,7 @@ public sealed partial class Binding
     // unresolved input of a rest walk, IsUnresolvedPrerequisite); any other part itself (its own record or the record it rests on).
     private Koto RestInput(Koto part)
     {
-        if (part.BindingFailure != BindingFailure.None)
+        if (this.RecordedFailure(part) != BindingRequirement.None)
         {
             return part;
         }
@@ -786,7 +787,7 @@ public sealed partial class Binding
                 {
                     if (this.ErasePart(source, own, type))
                     {
-                        this.Record(source, BindingFailure.Internal, []); // TryPropagate failed this erasure: one holding here leaves the join on no record.
+                        this.Record(source, BindingRequirement.Internal, []); // TryPropagate failed this erasure: one holding here leaves the join on no record.
                     }
                 }
                 else

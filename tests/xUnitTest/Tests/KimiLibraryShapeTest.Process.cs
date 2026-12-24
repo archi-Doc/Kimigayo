@@ -230,7 +230,7 @@ public partial class KimiLibraryShapeTest
 
             ref readonly var row = ref HirTables.PlanOf(node);
             text.Append(node.SyntaxId).Append(" ^").Append(node.Parent?.SyntaxId).Append(' ').Append(CompilationTestHelper.Location(node)).Append('+')
-                .Append(node.Span.Length).Append(' ').Append(node.Akind).Append(' ').Append(HirTables.State(node)).Append('/').Append(HirTables.Failure(node))
+                .Append(node.Span.Length).Append(' ').Append(node.Akind).Append(' ').Append(HirTables.State(node))
                 .Append(" m=").Append(Value(HirTables.Meaning(node), 2)).Append(" s=").Append(Value(HirTables.Symbol(node), 2)).Append(" l=")
                 .Append(HirTables.LookupOf(node)).Append(" e=").Append(Value(HirTables.ErasedType(node), 2)).Append(" op=").Append(HirTables.Op(node))
                 .Append(' ').Append(HirTables.ResOf(node)).Append(' ').Append(HirTables.CompletionOf(node)).Append(" a=").Append(Value(HirTables.AdjustOf(node), 2))

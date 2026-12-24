@@ -3,6 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -693,12 +694,12 @@ public sealed partial class Binding
             {
                 return this.Record(
                     call,
-                    BindingFailure.MissingOrigin,
+                    BindingRequirement.MissingOrigin,
                     [new(ProblemFactKind.Related, this.FactSite(argument), 1), new(ProblemFactKind.Related, this.FactSite(selected), 2), new(ProblemFactKind.Reason, SourceRef.Of(call), g)]);
             }
         }
 
-        return this.Record(call, BindingFailure.MissingOrigin, [new(ProblemFactKind.Related, this.FactSite(argument), 1)]);
+        return this.Record(call, BindingRequirement.MissingOrigin, [new(ProblemFactKind.Related, this.FactSite(argument), 1)]);
     }
 
     // SPEC 15.3.6, 10.8: `type` with each evidence variable of `source` for its k-th per-call input (EvidenceOf; PLAN G2342)

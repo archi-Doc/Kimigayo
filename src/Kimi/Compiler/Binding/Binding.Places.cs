@@ -3,6 +3,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -145,7 +146,7 @@ public sealed partial class Binding
                 var end = this.RegionValueAtUse(place.Below(i).Origin, root, RegionCases.Every);
                 if (!HasLocalRegion(end) && !this.ProvesOriginOutlives(taken!, end, root, this.formingBody, default))
                 {
-                    this.Record(root, BindingFailure.Unsupported, []);
+                    this.Record(root, BindingRequirement.Unsupported, []);
                     row.Asked = false;
                 }
             }

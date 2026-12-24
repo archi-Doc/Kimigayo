@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -116,7 +117,7 @@ public class NumericConversionEmissionTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidLiteral);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidLiteral);
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -169,7 +170,7 @@ public class NumericConversionEmissionTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidLiteral);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidLiteral);
         c.Binding.ReportDiagnostics();
         var error = Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error);
         Assert.Equal("InvalidNumericLiteral_Kd", error.Code);

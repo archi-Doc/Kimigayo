@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -64,5 +65,5 @@ public sealed partial class Binding
     }
 
     private BoundType? RecordNoInit(NoInitKoto directive, NoInitProblem problem)
-        => this.Record(directive, BindingFailure.NoInit, [new(ProblemFactKind.Reason, SourceRef.Of(directive), (long)problem)]);
+        => this.Record(directive, BindingRequirement.NoInit, [new(ProblemFactKind.Reason, SourceRef.Of(directive), (long)problem)]);
 }

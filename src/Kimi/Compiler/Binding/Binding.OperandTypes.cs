@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -193,5 +194,5 @@ public sealed partial class Binding
     // SPEC 13.3.4: a decision made from operands that gave the other no Type (one waited, or is Never, which fits the other) is made once
     // more with the Types they have since.
     private OperatorApplicability CompleteDecision(Koto operation, BoundType? left, BoundType? right, BindingScope scope, OperatorApplicability decision)
-        => decision.Failure == BindingFailure.None && decision.ExpectedOperand is null ? this.OperatorApplicabilityOf(operation, left, right, scope) : decision;
+        => decision.Failure == BindingRequirement.None && decision.ExpectedOperand is null ? this.OperatorApplicabilityOf(operation, left, right, scope) : decision;
 }

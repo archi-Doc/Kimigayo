@@ -41,7 +41,6 @@ public sealed partial class Binding
                 state = CandidateApplicability.Inapplicable;
                 (row, this.refusedOnSplit, this.failedCause, this.trialPending) = (first.Row, first.OnSplit, first.Cause, null);
                 first.Operations.AsSpan(0, operations.Length).CopyTo(operations);
-                this.consulted.RemoveRange(first.Consulted, this.consulted.Count - first.Consulted);
             }
 
             // Only a candidate whose other inputs, result and Constraints fit can explain the absent spelling (LastAcquisition).
@@ -89,7 +88,7 @@ public sealed partial class Binding
         {
             var kept = this.argumentOperationScratch.Rent(operations.Length);
             operations.CopyTo(kept);
-            refused = new(row, kept, this.refusedOnSplit, this.failedCause, this.consulted.Count);
+            refused = new(row, kept, this.refusedOnSplit, this.failedCause);
         }
     }
 
@@ -491,6 +490,7 @@ public sealed partial class Binding
             row.ConstraintFailure = null;
             row.PremiseUnknown = false;
             row.Deferred = false;
+            row.HeadFits = false;
             if (function.IsConstructor && declaringType is null)
             {
                 return CandidateApplicability.Inapplicable; // No declaring Type to seed the slots from.
@@ -554,6 +554,7 @@ public sealed partial class Binding
                 this.Refuse(ref refused, row, operations);
             }
 
+            row.HeadFits = refused is null && argumentMap.Valid && receiverSlot < 0; // A receiver is adapted after the arguments' evidence.
             var contextualInputs = false;
             var contextualCallables = false;
             var waitingCallables = false;
@@ -663,6 +664,7 @@ public sealed partial class Binding
                 }
 
                 operations[^1] = new(receiver, HirTables.TypeOf(receiver!), requiredReceiver, kind, quality, receiverPath, receiverSlot, AdaptedType: adaptedReceiver);
+                row.HeadFits = true;
             }
 
             var ordinaryPasses = contextualInputs ? 2 : 1;

@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -199,7 +200,7 @@ public sealed partial class Binding
             // restated parameter matched at the original's position (SPEC 8.13.1).
             if (function.GenericArguments.Count == 0 || HasParameterAttributes(function))
             {
-                this.RecordPending(function, BindingFailure.Unsupported, []);
+                this.RecordPending(function, BindingRequirement.Unsupported, []);
                 continue;
             }
 
@@ -208,7 +209,7 @@ public sealed partial class Binding
             // and its `!` boundary (ParseParameterList).
             if (function.TypeConstraints.Count != 0 || HasParameterDefaults(function))
             {
-                this.Record(function, BindingFailure.IncompatibleImplementation, []);
+                this.Record(function, BindingRequirement.IncompatibleImplementation, []);
                 continue;
             }
 
@@ -263,7 +264,7 @@ public sealed partial class Binding
             // receiver's record (a second `self`, or one of another form) may stand at the function.
             if (!closed || failedLength is not null)
             {
-                this.RecordNumbered(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
+                this.RecordNumbered(function, BindingRequirement.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
                 continue;
             }
 
@@ -323,7 +324,7 @@ public sealed partial class Binding
                 // SPEC 8.13.1: no target, an input-structure mismatch and multiple targets are distinct diagnostics.
                 if (!RestsOn(function, failed))
                 {
-                    this.Record(function, matches > 1 ? BindingFailure.Ambiguous : candidates == 0 ? BindingFailure.MissingSpecializationTarget : BindingFailure.SpecializationInputMismatch, []);
+                    this.Record(function, matches > 1 ? BindingRequirement.Ambiguous : candidates == 0 ? BindingRequirement.MissingSpecializationTarget : BindingRequirement.SpecializationInputMismatch, []);
                 }
 
                 continue;
@@ -335,7 +336,7 @@ public sealed partial class Binding
             // function to its original first (TyCtxt.Original), so a specialization has it. Any other Attribute is not inherited yet.
             if (HasUninheritedAttributes(definition) || HasParameterAttributes(definition))
             {
-                this.RecordPending(function, BindingFailure.Unsupported, []);
+                this.RecordPending(function, BindingRequirement.Unsupported, []);
                 continue;
             }
 
@@ -349,7 +350,7 @@ public sealed partial class Binding
                 // comparison's CallableUnknown), so an Unknown of another cause at such an argument is the limit too (still rejected,
                 // without its Proof evidence) until the proof names its cause or the Constraint becomes a premise (G863's remainder).
                 _ = this.TakeUnknownFact();
-                this.Record(function, BindingFailure.Unsupported, []);
+                this.Record(function, BindingRequirement.Unsupported, []);
                 continue;
             }
 
@@ -387,7 +388,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.Record(function, BindingFailure.IncompatibleImplementation, []);
+                    this.Record(function, BindingRequirement.IncompatibleImplementation, []);
                 }
 
                 continue;

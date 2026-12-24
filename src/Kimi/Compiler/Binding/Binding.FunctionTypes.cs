@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -170,19 +171,14 @@ public sealed partial class Binding
         return failure.Depth == 0 ? null : member;
     }
 
-    // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
-    // its erasure reported for an unformed split (ErasesToFunction).
-    private static bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
-        => node.BindingFailure == BindingFailure.Unsupported && IsErasure(actual, expected);
-
     // SPEC 7.7.4: whether a value of `actual` at `expected` is an erasure's pair, a Closure or Function Item at a Function Type, whatever
     // its judgment (ErasesToFunction).
     private static bool IsErasure(BoundType actual, BoundType expected)
         => actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && expected.Kind == BoundTypeKind.Function;
 
-    // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (BoundClosure.Receiver, classified with its body);
+    // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (ClosureDef.Receiver, classified with its body);
     // an Item, or a Closure with no signature, has none.
-    private static bool SharedReceiver(BoundType actual) => (BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
+    private static bool SharedReceiver(BoundType actual) => (ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
 
     // SPEC 7.7.4, 17.3: the plan of a try at `use` whose failure path erases its error (ErrorFit (Move, Erasure)), a failure value with
     // no node. The failure path's own check judges that erasure with FailureType withheld, published once it passes (CheckErrorFit at
@@ -191,6 +187,11 @@ public sealed partial class Binding
     // JudgeErasedOwned read it.
     private static TryPlan? ErasingFailurePath(Koto use)
         => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure } plan ? plan : null;
+
+    // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
+    // its erasure reported for an unformed split (ErasesToFunction).
+    private bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
+        => this.RecordedFailure(node) == BindingRequirement.Unsupported && IsErasure(actual, expected);
 
     // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
     // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
@@ -225,7 +226,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
             if (!this.FailErasedOwned(node, actual, expected))
             {
-                _ = this.RecordErasure(node, BindingFailure.Unsupported, [], unresolved: true);
+                _ = this.RecordErasure(node, BindingRequirement.Unsupported, [], unresolved: true);
             }
 
             failure = ComparisonFailure.Shape;
@@ -283,7 +284,7 @@ public sealed partial class Binding
 
         if (independence == ConstraintProof.Error)
         {
-            _ = this.RecordErasure(node, BindingFailure.Unsupported, []); // A retention past its limits decides nothing: the located limit.
+            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []); // A retention past its limits decides nothing: the located limit.
         }
 
         if (part == ErasurePart.Condition && fits)
@@ -316,17 +317,17 @@ public sealed partial class Binding
 
     // SPEC 7.7.4, 17.3, 23.1.2 (DECISIONS BU-107, R7-M227): the one recorder of an erasure's value-side failure at its use: a limit
     // (Unsupported; no facts, `unresolved` for an unformed split), a failed condition (OriginContract; its OriginRecord), the Owned part
-    // (its constraint family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; no facts). Where the use's value
+    // (its constraint family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; its cause). Where the use's value
     // is the erased value it fails the use, on which every consumer rests, by its family's rule, and answers true (FailDerived lists
     // the use). A try's failure value has no node: while its failure path's own check judges the error's erasure (ErasingFailurePath,
     // FailureType withheld), the try keeps its value, which comes from its operand alone (SPEC 17.3), the failure path fails in its
     // stead (its erasure withdrawn, ErrorFit), and the record is beside the try, a limit located there, a derived failure none.
-    private bool RecordErasure(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
+    private bool RecordErasure(Koto use, BindingRequirement failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
     {
         if (ErasingFailurePath(use) is { FailureType: null } plan)
         {
             plan.ErrorFit = default;
-            if (failure != BindingFailure.InvalidConstraint)
+            if (failure != BindingRequirement.InvalidConstraint)
             {
                 this.RecordBeside(use, failure, facts.IsEmpty ? [LocatedFact(use, use.Span)] : facts);
             }
@@ -334,7 +335,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (failure == BindingFailure.OriginContract)
+        if (failure == BindingRequirement.OriginContract)
         {
             this.RecordNumbered(use, failure, facts); // RecordOrigin's record: its node's failure, then the record numbered from 0.
         }
@@ -385,7 +386,7 @@ public sealed partial class Binding
     // fit (a declaration, a join, a store, a return) is identity and the conversion's comparison has one judge; otherwise its own.
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
-        if (node.BindingFailure == BindingFailure.OriginContract || RestsOnErasure(node, actual, expected) ||
+        if (this.RecordedFailure(node) == BindingRequirement.OriginContract || this.RestsOnErasure(node, actual, expected) ||
             (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
         {
             return null;
