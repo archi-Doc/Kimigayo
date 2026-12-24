@@ -39,7 +39,8 @@ public sealed partial class Binding
     public BoundConformance? GetConformanceDefinition(BoundType type, BindingSymbol contract)
         => type.Symbol is { } symbol ? this.ConformanceOf(symbol, contract) : null;
 
-    /// <summary>Proves use-site availability and returns a definition-verified evidence path.</summary>
+    /// <summary>Proves a declared conformance's use-site availability and returns a definition-verified evidence path. A conformance that
+    /// no declaration states (SPEC 13.3.3, 13.4.1, 22.1) has no path and is Unknown here: <see cref="Prove(BoundConstraint, Koto)"/> judges it.</summary>
     /// <param name="type">The actual Type, including its generic arguments.</param>
     /// <param name="contract">The required Contract identity.</param>
     /// <param name="context">The use site supplying lexical proof assumptions.</param>
@@ -571,19 +572,42 @@ public sealed partial class Binding
 
         this.ConformanceInput(ref type, ref contract, scope);
 
-        // SPEC 8.7.4: a proven PrimitiveInteger supplies PrimitiveIntegerSupplies; Wrapping<T> over it has the comparison
-        // conformances of its argument but is never a Position (SPEC 3.1.1). Its Utf8Format is the witness table's WrappingFormat
-        // row, for an abstract T too (Binding.WitnessGroup, R8-S2d1), which ResolveConformance below proves.
+        // SPEC 8.7.4: a proven PrimitiveInteger supplies PrimitiveIntegerSupplies. Wrapping<T>'s comparison and Utf8Format conformances are
+        // built-in rows, for an abstract T too, which ConformanceEvidence reads; it is never a Position (SPEC 3.1.1).
         var premise = contract.LibraryDeclaration is { } supplied && Array.IndexOf(PrimitiveIntegerSupplies, supplied) >= 0 && this.IsGenericInteger(type, scope, site);
-        premise |= contract.LibraryDeclaration is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable && this.IsGenericWrapping(type, scope, site);
 
         // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, the refinement row's one predicate).
         premise = premise || this.PremiseRefines(type, contract, scope);
 
         // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity). The
         // closed world hides no Failed premise that speaks to the proposition (R7-C3, F's C2 ruling 278: the one rule at this exit too).
-        var verdict = PremiseJoin(premise, this.ResolveConformance(type, contract, scope, site, out _));
+        var verdict = PremiseJoin(premise, this.ConformanceEvidence(type, contract, scope, site));
         return this.SpokenConformance(type, contract, scope, verdict);
+    }
+
+    // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
+    // declared conformances (ResolveConformance). The first is the built-in row (ImplTable.Builtin, read by BuiltinConformance; SPEC 13.3.3,
+    // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and a primitive's fixed environment: its conformances are its
+    // intrinsic capabilities and its rows, and no declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as
+    // an Absent row is; Never has no row (SPEC 3.1.3).
+    private ConstraintProof ConformanceEvidence(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
+    {
+        if (this.contractHeadersReady)
+        {
+            var row = this.BuiltinConformance(type, contract, scope, site).Kind;
+            if (row != ImplTable.BuiltinKind.None ||
+                (this.capabilityMode == BindingMode.Final && type.Kind == BoundTypeKind.Primitive && contract.Intrinsic == IntrinsicKind.None))
+            {
+                return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : row switch
+                {
+                    ImplTable.BuiltinKind.None or ImplTable.BuiltinKind.Absent => ConstraintProof.Refuted,
+                    ImplTable.BuiltinKind.Composed => this.ComparisonProof(type, contract, scope, site, operators: false, out _),
+                    _ => ConstraintProof.Proven,
+                };
+            }
+        }
+
+        return this.ResolveConformance(type, contract, scope, site, out _);
     }
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)

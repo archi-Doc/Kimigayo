@@ -70,10 +70,7 @@ public sealed partial class Binding
             : this.ProvesClosedContract(type, this.Library.PositionRange, scope, site) ? this.Library.PositionRange : null;
 
     private bool ProvesClosedContract(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-        => this.ClosedContractProof(type, contract, scope, site) == ConstraintProof.Proven;
-
-    private ConstraintProof ClosedContractProof(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, site);
+        => this.ProveConstraint(type, contract, scope, site) == ConstraintProof.Proven;
 
     // SPEC 10.2.2: a parameter whose Type is a read Type under the declaration's Constraints (a Type parameter implying
     // Position, PositionRange or PrimitiveInteger, or Wrapping<T> over such a parameter) binds the terminal referent of safe

@@ -11,7 +11,7 @@ using Kimi.Compiler.Parsing;
 //   the store decision: an identity or path is held by its Type symbol's module (SPEC 8.6.1: a conformance is declared only in its
 //   Type's own declaration), a library Type's in the base store (LibraryLayer.Impls), any other in the compilation's overlay, which is
 //   the one composition point; the pass stamps that replace the reset; the overlay's end-of-Bind sweep and pool; the built-in rows
-//   (Builtin, R7-V2c), the closed table of the conformances no declaration states, which ResolveConformance proves,
+//   (Builtin, R7-V2c), the closed table of the conformances no declaration states, which Binding.ConformanceEvidence proves,
 //   ResolveRequirementWitness selects and Binding.SelectedBindings reads as a projection's head (O-639 (e) A3).
 // - Inputs: Register's Type, Contract, root, declaration, scope and premises, from the two registrars (Self clauses and conditional
 //   blocks, Binding.Contracts.Registration; inherited paths, Binding.InheritedConformances); Begin's pass counter and the pass's modules
@@ -58,12 +58,12 @@ using Kimi.Compiler.Parsing;
 //   prefixes).
 // - Prohibitions: no verification (Binding.ContractMatching, Binding.InheritedConformances), availability at a use
 //   (Binding.ResolveConformance), Self-clause rule or diagnostic here; no reader composes the two stores. A built-in row proves
-//   nothing (a Composed row's parts and an arithmetic reference's argument are ResolveConformance's, Binding.BuiltinConformance) and
-//   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ResolveConformance and
+//   nothing (a Composed row's parts and an arithmetic reference's argument are Binding.ConformanceEvidence's and BuiltinConformance's) and
+//   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ConformanceEvidence and
 //   ResolveRequirementWitness read no other statement of a built-in conformance. Outside the table stay the intrinsic Contracts (SPEC
 //   8.7.1: Copy, Owned, Callable, Sealed, ObjectPayload and PrimitiveInteger; IntrinsicContract.Of and the capability engine), SPEC
 //   8.7.4's premise supplies to an abstract Type (ProveConformance's PrimitiveIntegerSupplies, member lookup's Position; its arithmetic
-//   Contracts are PrimitiveInteger's refinement parents, its library header, so no row) and the primitive refutation (R7-C9's).
+//   Contracts are PrimitiveInteger's refinement parents, its library header, so no row) and a primitive's refutation (ConformanceEvidence).
 namespace Kimi.Compiler;
 
 /// <summary>The conformance declaration table: one identity per Type and Contract and one path per declaring clause and root.</summary>
@@ -153,8 +153,8 @@ internal sealed class ImplTable
         /// runs the built-in target.</summary>
         Composed,
 
-        /// <summary>A <c>Wrapping&lt;T&gt;</c>'s arithmetic over a Type parameter or projection T (SPEC 13.3.3): it holds by its head, since
-        /// <c>T is PrimitiveInteger</c> is its formation (SPEC 3.1.1), proven where it is written; an instance runs its own row.</summary>
+        /// <summary>A <c>Wrapping&lt;T&gt;</c>'s arithmetic or comparison over a Type parameter or projection T (SPEC 3.1.1, 13.3.3): it holds
+        /// by its head, since <c>T is PrimitiveInteger</c> is its formation, proven where it is written; an instance runs its own row.</summary>
         Entailed,
 
         /// <summary>The table states it does not hold: a scalar's or Unit's Comparable (SPEC 13.4.1).</summary>
@@ -188,11 +188,11 @@ internal sealed class ImplTable
     // SPEC 13.3.3, 13.4.1, 4.6.1, 8.7.5, 22.1, 22.10.2 (R7-V2c): the built-in rows, a closed table over a Type and a Contract
     // declaration's identity (the keying invariant in the contract above): a conformance no declaration states, one row per Type and
     // Contract. Arithmetic: each numeric Type to each arithmetic Contract it supports (TyCtxt.HasBuiltinArithmetic), whose bound
-    // reference is `C<Self>` (no Left row); a `Wrapping<T>`'s six over a Type parameter or projection T, by its head (`T is
-    // PrimitiveInteger` is its formation, SPEC 3.1.1; T's own five are PrimitiveInteger's refinement parents, SPEC 8.7.4). Comparison: by the one composition rule
-    // (Binding.ComparisonKindOf), the operator table's Types and the composed Tuple and safe reference layer, Absent under Comparable where
-    // only Equatable runs. Library: the witness table (Binding.WitnessGroup). The rows are disjoint. A new built-in conformance adds a row
-    // here, never an arm at a reader.
+    // reference is `C<Self>` (no Left row). Comparison: by the one composition rule (Binding.ComparisonKindOf), the operator table's Types
+    // and the composed Tuple and safe reference layer, Absent under Comparable where only Equatable runs. A `Wrapping<T>` over a Type
+    // parameter or projection T has its six arithmetic and its two comparison rows by its head: `T is PrimitiveInteger` is its formation
+    // (SPEC 3.1.1); T's own are PrimitiveInteger's refinement parents and supplies (SPEC 8.7.4). Library: the witness table
+    // (Binding.WitnessGroup). The rows are disjoint. A new built-in conformance adds a row here, never an arm at a reader.
     internal static BuiltinRow Builtin(BoundType? self, BindingSymbol? contract)
     {
         if (self is null || contract is null || HirTables.Symbol(contract.Declaration)?.LibraryDeclaration is not { } id)
@@ -200,12 +200,16 @@ internal sealed class ImplTable
             return default;
         }
 
+        if (self is { Kind: BoundTypeKind.Constructed, Components: [{ IsProofDecided: true }], Symbol.LibraryDeclaration: KimiDeclarationId.Wrapping } &&
+            !KimiLibraryCatalog.IsLeftContract(id) &&
+            (KimiLibraryCatalog.IsArithmeticContract(id) || id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable))
+        {
+            return new(BuiltinKind.Entailed, id);
+        }
+
         if (KimiLibraryCatalog.IsArithmeticContract(id))
         {
-            return TyCtxt.HasBuiltinArithmetic(self, id) ? new(BuiltinKind.Target, id)
-                : KimiLibraryCatalog.IsLeftContract(id) ? default
-                : self is { Kind: BoundTypeKind.Constructed, Components: [{ IsProofDecided: true }], Symbol.LibraryDeclaration: KimiDeclarationId.Wrapping }
-                    ? new(BuiltinKind.Entailed, id) : default;
+            return TyCtxt.HasBuiltinArithmetic(self, id) ? new(BuiltinKind.Target, id) : default;
         }
 
         if (id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable)
