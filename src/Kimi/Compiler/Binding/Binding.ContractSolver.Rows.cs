@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -530,10 +531,10 @@ public sealed partial class Binding
     private void RefuseCut(BindingScope scope)
     {
         this.LinkCuts++;
-        this.RefuseProof(scope, BindingFailure.AnalysisLimit);
+        this.RefuseProof(scope, BindingRequirement.AnalysisLimit);
         if (this.producing)
         {
-            RefusalOf(scope, BindingFailure.AnalysisLimit)!.Record();
+            RefusalOf(scope, BindingRequirement.AnalysisLimit)!.Record();
         }
     }
 

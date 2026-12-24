@@ -845,7 +845,7 @@ public sealed partial class Binding
             if (this.Query == 0)
             {
                 var outer = (this.closure, this.stated);
-                if (BoundClosure.Of(at.Whole) is { Signature: not null, EnvironmentType: { } definition })
+                if (ClosureDef.Of(at.Whole) is { Signature: not null, EnvironmentType: { } definition })
                 {
                     (this.closure, this.stated) = (at, definition);
                 }

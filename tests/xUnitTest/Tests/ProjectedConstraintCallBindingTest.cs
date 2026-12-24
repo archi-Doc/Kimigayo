@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -39,7 +40,7 @@ public class ProjectedConstraintCallBindingTest
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         AssertCall(c, false);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NoApplicableCandidate);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NoApplicableCandidate);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
         AssertCall(restored, false);
@@ -57,8 +58,8 @@ public class ProjectedConstraintCallBindingTest
         var c = MinimalEmissionTest.Analyze(Source(requirement, argument));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidConstraint);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NoApplicableCandidate);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NoApplicableCandidate);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
     }

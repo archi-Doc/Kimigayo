@@ -60,7 +60,7 @@ public class CallConstraintFailureTest
     // result. PLAN G464 (SPEC 15.6.4 step 3, 23.1.2; DECISIONS Q13, dependent): a call no longer forms its instantiated inputs, so the
     // named call `f(s)`, whose input names the failed S, records nothing of its own.
     [Theory]
-    [InlineData(FailedAtCallAndReference, "2*UnsatisfiedConstraint_Kd")]
+    [InlineData(FailedAtCallAndReference, "1*UnsatisfiedConstraint_Kd")]
     [InlineData(FailedAtMatching, "1*NoApplicableOverload_Kd 3*UnsatisfiedConstraint_Kd")]
     [InlineData(FailedWithACycle, "1*NoApplicableOverload_Kd 3*UnsatisfiedConstraint_Kd")]
     public void AFailedSignatureIsComputedAtEachRead(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));

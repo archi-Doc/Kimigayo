@@ -2,6 +2,7 @@
 
 using Kimi;
 using Kimi.Compiler;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -419,7 +420,7 @@ public partial class OriginRelationDiagnosticTest
     public void AContractsFirstRecordIsItsNodesSlotProblem(string form, string body, string records)
     {
         AssertRecords(form, body, records, null);
-        var issue = Assert.Single(MirBuildTest.Compile(body + Main).Binding.Issues, static x => x.Failure == BindingFailure.OriginContract);
+        var issue = Assert.Single(MirBuildTest.Compile(body + Main).Binding.Issues, static x => x.Failure == BindingRequirement.OriginContract);
         Assert.Equal(DiagnosticCode.UnprovenOriginContract_Kd, issue.Code);
         Assert.True(issue.Problem >= 0);
     }

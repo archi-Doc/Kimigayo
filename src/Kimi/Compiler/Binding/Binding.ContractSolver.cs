@@ -211,14 +211,14 @@
 //     and cyc1 in both orders; twelve probes) and the Unit's classes: no record and no test differs under either mutation. The
 //     difference exists (under `admit`, ClosedConformancePrerequisiteBindingTest's cap10 with X before R answers `T is Copy` from
 //     the stale rows after R settled; n3b likewise in both orders), but no record moves: Supply's one-level eager derivation answers
-//     the same proposition. That shadow covers PremiseRefines' answers alone; the derivation goes at C3, and from then on the
+//     the same proposition. That shadow covers PremiseRefines' answers alone; the derivation goes with PLAN G3285, and from then on the
 //     admission alone keeps such rows out. Under `w8` no admission changes: a walk that reads a Contract Pending also reads the
 //     derived facts the eager derivation filed from it, not found and so Provisional by W6.
 //   - FirstRows' admission (`nofirstadmit`: its rows kept whatever the walk's Completion): the merge review's six twins (d3a, d3ar,
 //     d3av, d3b, d3br, d3bv) and the refresh's 56 acceptance programs: no difference, and the admission unobserved: the invalid
 //     twins never reach a Provisional FirstRows walk (an environment naming a failed Contract is Invalid, and the walk skips it).
 //     FirstRows' readers (ExactAssumption, the Callable and effect-bound readers, HandedSignatures) read `Available` rows directly,
-//     with no shadow, so a Pending read inside a round by one of them is the case left open; its row is owed with C3's.
+//     with no shadow, so a Pending read inside a round by one of them is the case left open; its row is owed with PLAN G3285's.
 // - Lifetime: the entry's, the publication, in the capability phase (KeepsAcrossRequests, the one phase fact); before it one
 //   outermost request (a Contract's clauses are still being bound, so not even a head depth outlives it).
 // - Inputs outside the key, and what covers a change to each inside a publication: Contract clause storage (HeadDepth,
@@ -267,8 +267,8 @@ public sealed partial class Binding
     private int readingFormations;
     private int readingStores;
 
-    // The premises a request reads: the scope its consumer holds. C3 adds the definition whose collection is active and the
-    // inadmissible bindings here, in ViewOf (BU-29); a source's state and its check under way stay on the source (SourceStates, BU-59).
+    // The premises a request reads: the scope its consumer holds. A source's state and its check under way stay on the source
+    // (SourceStates, BU-59).
     internal readonly record struct EvidenceView(BindingScope Premises);
 
     // A link's kept rows (ViewIndex.Rows): the rows, the first proof limit their walk wrote, and whether that walk was sited (KeepRows): then
@@ -1200,7 +1200,8 @@ public sealed partial class Binding
 
     // A Contract premise is available when the Contract and each ancestor (the deduplicated transitive closure) are valid sources: its
     // declaration context and its published source state (Binding.SourceStates). W6: the meet of the states it read (W8); a failed or
-    // unresolved context is Provisional. A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
+    // unresolved context is Provisional. A failed source supplies no evidence, so neither read of it is the cause of an Error that the valid
+    // facts give (SPEC 23.1.2). A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
     // and a table that keeps its answer keeps the limit too (the class header's Not replayed; R7-C2c2 c2-5b2).
     private bool AvailableContractPremise(BindingSymbol contract, out Completion completion)
     {
@@ -1209,13 +1210,14 @@ public sealed partial class Binding
         for (var i = -1; i < (ancestors?.Count ?? 0); i++)
         {
             var source = i < 0 ? contract : ancestors![i];
-            if (this.InvalidDeclarationContext(source.Declaration) || UnresolvedTypeDeclarationContext(source.Declaration))
+            var error = this.ScopeReads.Error;
+            var (state, read) = (ConstraintProof.Error, Completion.Provisional);
+            if (!this.InvalidDeclarationContext(source.Declaration) && !UnresolvedTypeDeclarationContext(source.Declaration))
             {
-                completion = Completion.Provisional;
-                return false;
+                state = this.ReadSourceState(source, QuerySite.Nested, out read); // The solver answers inside the proof that asks it.
             }
 
-            var state = this.ReadSourceState(source, QuerySite.Nested, out var read); // The solver answers inside the proof that asks it.
+            this.ScopeReads.Error = error;
             completion = Meet(completion, read);
             if (state != ConstraintProof.Proven)
             {

@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -16,12 +17,12 @@ public sealed partial class Binding
         // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)). Where it is not ready,
         // the demand cannot form the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no
         // record and no read, the local stays unbound, and its statement binds it.
-        var frame = this.BeginConsultation(variable);
+        var frame = this.BeginSite(variable);
         var body = this.FormingBodyOf(variable);
         var environment = this.BodyEnvironment(body, out _);
         if (environment == DeclState.NotStarted)
         {
-            this.DropConsultation(frame);
+            this.EndSite(frame);
             return null;
         }
 
@@ -39,8 +40,7 @@ public sealed partial class Binding
             (this.formingBody, this.bindingLaterClauses) = (saved, later);
         }
 
-        this.EndConsultation(variable, frame);
-        this.Consulted(variable);
+        this.EndSite(frame);
         return type;
     }
 
@@ -58,7 +58,7 @@ public sealed partial class Binding
     // header's, SPEC 11.4, 11.6), so they are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
     private void BindPropertyParts(PropertyKoto property, BindingScope scope)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
             for (var i = 0; i < property.Accessors.Count; i++)
@@ -68,7 +68,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
     }
 
@@ -93,7 +93,7 @@ public sealed partial class Binding
         // The Variable kind's re-entry rule (Binding.DeclQuery; SPEC 9): pending, withdrawn where the interrupted binding completes the declaration.
         if (this.BeginQuery(symbol, DeclQueryKind.Variable) == DeclState.Running)
         {
-            return this.RecordPending(variable, BindingFailure.Cycle, []);
+            return this.RecordPending(variable, BindingRequirement.Cycle, []);
         }
 
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
@@ -218,10 +218,10 @@ public sealed partial class Binding
             this.BindPropertyParts(property, scope); // A stored one's are bound with the bodies (BindStoredParts, PLAN G2426).
         }
 
-        if (symbol.Type is null && variable.BindingFailure == BindingFailure.None)
+        if (symbol.Type is null && this.RecordedFailure(variable) == BindingRequirement.None)
         {
             // SPEC 23.1.2: the variable reads its written Type (a Property's is bound with its header), else its initializer.
-            this.RecordPending(variable, BindingFailure.MissingType, this.FailedInput(variable.TypeKoto ?? variable.InitializerKoto) is { } input ? [input] : []);
+            this.RecordPending(variable, BindingRequirement.MissingType, this.FailedInput(variable.TypeKoto ?? variable.InitializerKoto) is { } input ? [input] : []);
         }
 
         return rests ? null : symbol.Type is { } formed ? Complete(variable, formed) : this.CompleteUntyped(variable, variable.TypeKoto, variable.InitializerKoto);

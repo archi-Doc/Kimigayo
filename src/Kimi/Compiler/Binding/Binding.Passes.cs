@@ -384,7 +384,7 @@ public sealed partial class Binding
     // (EnterPass); a previous-run list (PreviousPatternNodes, PreviousCandidateScopes) is read through the running pass's part
     // (this.pass.Part). ForeignFailures lists the nodes of a module the pass does not bind that it wrote or recorded a problem
     // beside, each with its state before
-    // and the state and failure the pass recorded in place of the node's columns (the recorder, Binding.Diagnostics.Prerequisites.cs):
+    // and the state the pass recorded in place of the node's column (the recorder, Binding.Diagnostics.Prerequisites.cs):
     // their records and counts are the failing pass's (CountStates). Counts is the pass's contribution to the Bind's Result
     // (ComposeResult), not a tally of the part's nodes, which only the views count: a program pass's own nodes plus each foreign node's
     // final state less its earlier one.
@@ -458,8 +458,8 @@ public sealed partial class Binding
         internal Dictionary<SourceDocument, List<AliasImport>> AliasesByDocument { get; } = new();
 
         // The nodes outside the pass's modules that the pass wrote, in the order it first wrote them: each with its state before (its own
-        // pass's), and the state and failure the pass recorded, which the recorder reads in place of its columns (RecordedState).
-        internal List<(Koto Node, BindingState Before, BindingState State, BindingFailure Failure)> ForeignFailures { get; } = new();
+        // pass's), and the state the pass recorded, which the recorder reads in place of its column (RecordedState).
+        internal List<(Koto Node, BindingState Before, BindingState State)> ForeignFailures { get; } = new();
 
         // The facts the failures of ForeignFailures carry, at their entries' indexes: a pass family's row, stamped by the pass as every
         // pass family's (the list and these rows end with the pass).

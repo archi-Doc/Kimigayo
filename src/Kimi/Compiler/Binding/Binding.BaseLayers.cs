@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -113,7 +114,7 @@ public sealed partial class Binding
 
         var frame = this.BeginSite(clause);
         shape.DirectBase = this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0).Symbol;
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         if (this.QueryRecord(symbol, DeclQueryKind.DirectBase) is null && shape.DirectBase?.Declaration is not StructKoto)
         {
             this.FailQuery(symbol, DeclQueryKind.DirectBase);
@@ -148,14 +149,14 @@ public sealed partial class Binding
     // Binds a base clause on demand: it is its declaration's, never the demander's prerequisite.
     private BoundType? BindBase(StructKoto structure, Koto clause)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
             return this.BindType(clause, this.scopes[structure]);
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
     }
 
@@ -185,7 +186,7 @@ public sealed partial class Binding
 
             if (moved && (state == KnownBase.Corrected || this.answerCounted))
             {
-                this.RecordPending(structure.BaseClause!, BindingFailure.Unsupported, []); // Pending: of an Invalid clause storage holds no base (Substitute), and names still read its Type.
+                this.RecordPending(structure.BaseClause!, BindingRequirement.Unsupported, []); // Pending: of an Invalid clause storage holds no base (Substitute), and names still read its Type.
                 continue;
             }
 

@@ -10,13 +10,13 @@
 //   Closure Type's call signature as its value reads it:
 //   its definition's under its closure context, each definition argument replaced by the Type's; ClosureDefinitionSignature, the
 //   definition's under the context, which a call declares (CallPlan.DeclaredSignature) and retention reads; SlotOf,
-//   the position of a definition's slot in its signature, published once (BoundClosure.Slots); ClosureArgumentOccurrence, that position
+//   the position of a definition's slot in its signature, published once (ClosureDef.Slots); ClosureArgumentOccurrence, that position
 //   for an argument of a Closure Type
 //   (RegionPosition; a meet in the Type's arguments, ArgumentImage, which a call's Debug check reads too); StatedImage, what an Origin that the definition states is in the
 //   environment of a Closure Type whose arguments a local opens (LocalOpening.Stated);
 //   CloseNestedTypes, the nested definitions' Types an instance makes closed, each holding that instance as its context
 //   (BoundType.InstanceContext: a function's instance, or TyCtxt.HeldContext of the enclosing Container's instance).
-// - Inputs: the definition (BoundClosure.Of), its published signature and its Type (EnvironmentType); for the closing step, the
+// - Inputs: the definition (ClosureDef.Of), its published signature and its Type (EnvironmentType); for the closing step, the
 //   declaration whose instance a nested definition holds (TyCtxt.EnclosingDeclaration).
 // - Outputs: interned Types and Origin arguments; the definition's Slots.
 // - Invariants: a definition naming no enclosing Closure's atom has no argument, so a flat Closure's Type is unchanged; a Type's
@@ -35,7 +35,7 @@ public sealed partial class Binding
 {
     // SPEC 15.8.2, 6.1.3: a Closure Type's call signature as its value reads it: its definition's under the Type's closure context, each of
     // the definition's Origin arguments replaced by the Type's (DECISIONS R4-M159), so a Closure returned from its maker's call reads the
-    // Origins that call bound; the definition is the one the Type names (BoundClosure.Of), whatever its literal's creation outcome
+    // Origins that call bound; the definition is the one the Type names (ClosureDef.Of), whatever its literal's creation outcome
     // (DECISIONS R5-M63, R4-M152).
     internal BoundType? ClosureSignature(BoundType type)
     {
@@ -46,7 +46,7 @@ public sealed partial class Binding
         }
 
         // A Type's arguments are positionally its definition's images (R4-M159); a Type with arguments its definition lacks is a broken contract.
-        if (BoundClosure.Of(type)!.EnvironmentType is not { } definition || definition.OriginArguments.Count != type.OriginArguments.Count)
+        if (ClosureDef.Of(type)!.EnvironmentType is not { } definition || definition.OriginArguments.Count != type.OriginArguments.Count)
         {
             throw new InvalidOperationException($"Closure Type `{type}` has Origin arguments its definition does not declare (InternalInvariant; R4-M159).");
         }
@@ -68,9 +68,9 @@ public sealed partial class Binding
     // (TyCtxt.ReadableInstance, DECISIONS R4-M139; CallPlan.DeclaredSignature; retention reads a call in the definition's world), a held
     // context with its instance's Origins (O-560 (a)); null where it is not readable.
     internal BoundType? ClosureDefinitionSignature(BoundType type)
-        => BoundClosure.Of(type) is not { } closure ? null
+        => ClosureDef.Of(type) is not { } closure ? null
             : closure.Signature is not { } signature ? throw new InvalidOperationException(
-                "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (BoundClosure.Of).")
+                "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (ClosureDef.Of).")
             : type.InstanceContext is { } context ? this.types.ReadableInstance(signature, context) : signature;
 
     // A Closure Type with another context (DECISIONS BU-60: the Type instance a held context holds, which substitution rewrites), every
@@ -93,9 +93,9 @@ public sealed partial class Binding
     // in the Type's arguments (ArgumentImage), so the published root's walk meets its own Origins.
     private RegionPosition ClosureArgumentOccurrence(BoundType type, int index)
     {
-        if (BoundClosure.Of(type) is not { Signature: not null, EnvironmentType: { } definition } closure || index >= definition.OriginArguments.Count)
+        if (ClosureDef.Of(type) is not { Signature: not null, EnvironmentType: { } definition } closure || index >= definition.OriginArguments.Count)
         {
-            return new(OriginVariance.Invariant, new(true, null), Types: VarianceSet.Of(OriginVariance.Invariant)); // a failed slot (BoundClosure.Of): judged in every case
+            return new(OriginVariance.Invariant, new(true, null), Types: VarianceSet.Of(OriginVariance.Invariant)); // a failed slot (ClosureDef.Of): judged in every case
         }
 
         var position = this.SlotOf(closure, index);
@@ -123,12 +123,12 @@ public sealed partial class Binding
         return position with { Meets = meets };
     }
 
-    // SPEC 15.3.5 (R7-D3 A): the position of `slot` (BoundClosure.Slots' numbering) in the call signature of the published definition `closure`:
+    // SPEC 15.3.5 (R7-D3 A): the position of `slot` (ClosureDef.Slots' numbering) in the call signature of the published definition `closure`:
     // its occurrences there (OccurrenceOf; those through a Closure Type that the signature names by that definition's own slots) and the
     // premises that the signature's inputs supply (PremisePosition). The one reader and writer of Slots, so a chain of Closures is walked once
     // per link, not once per read and link; a position over a conformance's given conditions is not kept. Precondition: the definition has a
     // Signature.
-    private RegionPosition SlotOf(BoundClosure closure, int slot)
+    private RegionPosition SlotOf(ClosureDef closure, int slot)
     {
         if (slot < closure.Slots.Length && closure.Slots[slot].Version == this.positionsVersion)
         {
@@ -344,13 +344,13 @@ public sealed partial class Binding
             }
 
             var context = type.InstanceContext;
-            var closure = BoundClosure.Of(type);
+            var closure = ClosureDef.Of(type);
             if ((closure is not null || type.Kind == BoundTypeKind.FunctionItem) && type.Symbol is { } symbol)
             {
                 switch (this.types.EnclosingDeclaration(symbol))
                 {
                     case { Declaration: FunctionKoto } function when instance is not null && this.types.Instantiates(symbol) && this.types.HolderInstance(instance, function) is { } held:
-                        if (closure is not null && this.types.Apply((closure.Signature ?? throw new InvalidOperationException("A Closure value's definition has no Signature (InternalInvariant; BoundClosure.Of).")).Components[1], held).Type is null)
+                        if (closure is not null && this.types.Apply((closure.Signature ?? throw new InvalidOperationException("A Closure value's definition has no Signature (InternalInvariant; ClosureDef.Of).")).Components[1], held).Type is null)
                         {
                             return null;
                         }
@@ -392,7 +392,7 @@ public sealed partial class Binding
     {
         public BoundOrigin? Of(BoundOrigin atom)
         {
-            var definition = BoundClosure.Of(closure.Whole)!;
+            var definition = ClosureDef.Of(closure.Whole)!;
             var atoms = binding.PartsOf(definition.EnvironmentType!).Origins;
             for (var i = 0; i < atoms.Count; i++)
             {

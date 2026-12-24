@@ -4,8 +4,8 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Where a contract shows no value that can fill a place (PLAN G2648, part 1; DECISIONS R7-M480). Temporary: the owner's answer to part 2
-// removes this file with its calls and StatedPlace.Cased, and every place that a callee declares as a borrow is then asked as the call binds it.
+// Where a contract shows no value that can fill a place (PLAN G2648, part 1; DECISIONS R7-M480). Temporary: a part of the old
+// record of retention, which A5 no longer follows (rule R, DECISIONS R7-M634); this file goes with that record, its calls and StatedPlace.Cased (PLAN G3008).
 // Responsibility: which places ask the bound reading (Links, Bring: Unfilled). At a place that a shown value fills, the body may hand on that value and
 //   do no harm, so the bound reading there has a price in ordinary programs; at one that none fills, a body that hands something on there hands on
 //   what only the code behind it can have formed.

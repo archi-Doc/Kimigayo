@@ -493,13 +493,12 @@ public sealed partial class KimiLibrary
     }
 
     // SPEC 22.1: the catalog's symbols in catalog order, each bound to the declaration its `#Lang` marks, then a symbol of each unnamed
-    // declaration (FindImplementations) in source order, in the scope of the container that declares it: the root's, else one scope per
-    // container whose parent is its declaring container's (indexing later gives a member's symbol its container's ordinary member scope).
+    // declaration (FindImplementations) in source order, in the scope of the container that declares it: the root's, else the
+    // container's one scope (KeptScopes), formed here as indexing's GetScope forms it, its parent its declaring container's.
     // A symbol carries its declaration's `#CallerLocation` and its disposition (DefinitionOf).
     private void RegisterCatalog(Koto?[] declarations, List<Koto> unnamed)
     {
         var entries = KimiLibraryCatalog.Entries;
-        var scopes = new Dictionary<Koto, BindingScope>(ReferenceEqualityComparer.Instance) { [this.Kotonoha.RootKoto] = this.Scope };
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var entry = ref entries[i];
@@ -542,13 +541,14 @@ public sealed partial class KimiLibrary
 
         BindingScope ScopeOf(DeclarationContainerKoto container)
         {
-            if (!scopes.TryGetValue(container, out var scope))
+            if (ReferenceEquals(container, this.Kotonoha.RootKoto))
             {
-                scope = new(container, container) { Parent = ScopeOf(DeclaringContainer(container)) };
-                scopes.Add(container, scope);
+                return this.Scope;
             }
 
-            return scope;
+            // A column's slot is not held over another write (Binding.KeptScope).
+            var parent = ScopeOf(DeclaringContainer(container));
+            return Binding.KeptScopes.Slot(container) ??= new(container, container) { Parent = parent };
         }
     }
 
