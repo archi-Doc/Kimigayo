@@ -281,8 +281,8 @@ public sealed partial class Binding
             {
                 var (operand, cases, first) = (read.Kind == OriginKind.Intersection ? read.Operands[k] : read, this.leastCases, this.leastCases.Count);
 
-                // No case is later than that of a reader of every case (BorrowPattern.All).
-                if (at != BorrowPattern.All && !this.Gives(operand, body, at))
+                // A pattern with both numbers of a binder, a reader's of every case, is no case, and none is later than it.
+                if (at.IsCase && !this.Gives(operand, body, at))
                 {
                     this.LeastCases(operand, at, new GivesIn(operand, body), cases);
                     gives |= cases.Count > first;
