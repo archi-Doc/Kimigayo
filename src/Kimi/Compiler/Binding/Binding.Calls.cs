@@ -214,6 +214,13 @@ public sealed partial class Binding
 
         if (group is null)
         {
+            if (ReferenceEquals(recorded, callee) && this.RecordedFailure(callee) == BindingFailure.None)
+            {
+                // SPEC 12.5.2, 23.1.2 rule W (R7-E5 b2-sel): a callee bound as a value with no failure of its own rests on a reported record
+                // (ValueRecorded; `(missing)(1)`): the call reads that failed input, so it rests on it; nothing is written at the callee.
+                return this.CompleteDependent(call, callee);
+            }
+
             this.FailMissing(callee, scope, BindingFailure.MissingName, this.RequirementRead(callee), recorded);
             return Complete(call, null);
         }
@@ -230,11 +237,11 @@ public sealed partial class Binding
         return this.SelectFromGroup(call, callee, generic, this.CallTargetOf(callee, group), candidates, unknownArgument, scope, expected);
     }
 
-    // SPEC 23.1.2 (DECISIONS R7-M231's `recorded`, R7-M240's c2-call line): what a callee bound as a value recorded, by its bind's
-    // outcome: none when it resolved (`(x)(1)`: its failure is its own, which FailUnselected records at the callee with dev's code until
-    // PLAN G1537's NotCallable at the call), else the callee (its own failure, or a rest: the Transitional half).
-    [Transitional("R7", Reason = "A callee that only rests (a rest and no failure, `(missing)(1)`) passes itself, which keeps dev's fact-less Fail at it, until R7-E5 b2-sel rests the call on the callee (Rest(call, callee); E5-6 R3-B2, C4-7).")]
-    private Koto? ValueRecorded(Koto callee) => this.RecordedState(callee) == BindingState.Resolved ? null : callee;
+    // SPEC 23.1.2 (DECISIONS R7-M231's `recorded`, R7-M240's c2-call and b2-sel lines): what a callee bound as a value recorded, by its
+    // bind's outcome: the callee when it did not resolve and its own record, or a record it rests on, is reported (FailureReported: its own
+    // failure, FailUnselected's drop; else a rest, on which BindCallCore rests the call); none otherwise (`(x)(1)` resolved, or a chain with
+    // no record: the miss is the callee's own, which FailUnselected records with dev's code until PLAN G1537's NotCallable at the call).
+    private Koto? ValueRecorded(Koto callee) => this.RecordedState(callee) != BindingState.Resolved && this.FailureReported(callee) ? callee : null;
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
     // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, a pinned one at a null pin Symbol, above).

@@ -450,6 +450,10 @@ public class QualificationRequiredTest
     [InlineData("open struct B\n    public init() => ()\nstruct C: B\n    public init(): base() => ()\n    func m(self) -> i32 => base(1)\n", "", "InvalidBaseCall_Kd base", "")] // bref
     [InlineData("struct A\n    public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb1 (SPEC 12.5.2's T(args): the Value role finds no A, 9.2; design-g1817)
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public init() => ()\ngroup G2\n    public struct A\n        public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb (opened Types join stage 5 in their own namespace, 18.2.1: no ambiguity; p4 is the Type role's)
+    [InlineData("func f() -> i32\n    return (missing)(other)\n", "", "UnresolvedBinding_Kd missing; UnresolvedBinding_Kd other", "")] // ind (R7-E5 b2-sel's twins: ind to icr)
+    [InlineData("func f() -> i32\n    return (1 +)(2)\n", "", "ExpectedSyntax_Kd )", "")] // rec
+    [InlineData("func f() -> i32\n    return ([])(1)\n", "", "UnresolvedBinding_Kd []", "")] // c46
+    [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", "", "UnresolvedBinding_Kd Missing", "")] // icr (SPEC 9.5: the inferred Case reads its failed expected Type)
     [InlineData("alias Nowhere\nfunc f() -> i32 => foo\n", "", "UnresolvedBinding_Kd Nowhere", "")] // s2m
     [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
     [InlineData("struct C:\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r
