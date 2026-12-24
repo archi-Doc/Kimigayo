@@ -175,7 +175,7 @@ public sealed partial class Binding
         // the first binding of one, an occurrence or a use's pull, demands the header (Binding.DeclQuery's Signature): NotStarted binds it;
         // Running (inside it, the common case) and Done return at once. The header is its declaration's, never the consulting Type's
         // prerequisite (SPEC 23.1.2), so the demand runs with the consultation frame suspended. After a Running or Done demand
-        // syntax.BoundType is null: the first test above returned a known Type, and its closure-header exception's syntax has an
+        // `syntax` holds no Type: the first test above returned a known Type, and its closure-header exception's syntax has an
         // anonymous Origin owner, which this test excludes.
         if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
             OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)

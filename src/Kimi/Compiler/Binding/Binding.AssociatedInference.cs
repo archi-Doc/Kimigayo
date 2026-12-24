@@ -801,7 +801,7 @@ public sealed partial class Binding
         internal bool TryGetValue(BindingSymbol type, [NotNullWhen(true)] out AssociatedInference? batch)
             => (batch = Own(type.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.AssociatedInference.Get(type.Declaration.SyntaxId) : null, type)) is not null;
 
-        // A declaration's row is its Type symbol's, the one a path names (a container's BoundSymbol): any other symbol of the declaration
+        // A declaration's row is its Type symbol's, the one a path names (a container's symbol row): any other symbol of the declaration
         // reaching it is a broken contract (DECISIONS BU-220's symbol rule).
         private static AssociatedInference? Own(AssociatedInference? batch, BindingSymbol type)
             => batch is null || ReferenceEquals(batch.Type, type) ? batch

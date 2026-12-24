@@ -119,7 +119,7 @@ public sealed partial class Binding
             {
                 return this.TargetCases(type, scope, default) == SemanticsMask.Owner ||
                     this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven ||
-                    this.ProveSealed(type, scope, site) == ConstraintProof.Proven ||
+                    this.RequestCapability(type, this.Library.Sealed, scope, site) == ConstraintProof.Proven ||
                     this.RequestCapability(type, this.Library.PrimitiveInteger, scope, site) == ConstraintProof.Proven
                     ? SemanticsMask.Owner : this.AdmittedSemantics(type, scope);
             }

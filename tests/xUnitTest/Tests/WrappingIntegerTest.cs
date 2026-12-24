@@ -30,7 +30,7 @@ public class WrappingIntegerTest
     [MemberData(nameof(Integers))]
     public void EveryWrappingTypeIsTheInternedScalarOfItsArgument(string integer)
     {
-        var source = $"let a: Wrapping<{integer}> = 1\nlet b: Wrapping<{integer}> = a + 1\nlet c = a@{integer}\nlet d: {integer} = 2\nlet e = d@Wrapping<{integer}>\n" +
+        var source = $"func ask<T>(value: T)\n    T is PrimitiveInteger\n    ()\nlet a: Wrapping<{integer}> = 1\nlet b: Wrapping<{integer}> = a + 1\nlet c = a@{integer}\nlet d: {integer} = 2\nlet e = d@Wrapping<{integer}>\n" +
             "let eq = a == b\nlet lt = a < b\nlet r = a@ref\nlet f: Wrapping<" + integer + "> = r\nlet g = a & b\nlet h = a << 1\nlet n = -a\nlet m: Wrapping<" + integer + "> = -(1)";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -50,7 +50,8 @@ public class WrappingIntegerTest
         Assert.Equal(primitive.Width, wrapping.Width);
         Assert.Equal(primitive.IsSigned, wrapping.IsSigned);
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(wrapping, a));
-        Assert.Equal(ConstraintProof.Refuted, c.Binding.ProvePrimitiveInteger(wrapping, a));
+        var ask = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "ask");
+        Assert.Equal(ConstraintProof.Refuted, c.Binding.Prove(((IsKoto)ask.TypeConstraints[0]).ConstraintOf()!, ask, [wrapping], a));
         Assert.Same(wrapping, variables["b"].NameKoto.TypeOf());
         Assert.Same(primitive, variables["c"].NameKoto.TypeOf());
         Assert.Same(wrapping, variables["e"].NameKoto.TypeOf());
