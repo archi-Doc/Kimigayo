@@ -1305,61 +1305,55 @@ public sealed partial class Binding
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not (FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto }))
+            if (this.nodes[n] is FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto })
             {
-                continue;
+                this.ExpandScopeContractPremises(this.scopes[this.nodes[n]]);
             }
-
-            var scope = this.scopes[this.nodes[n]];
-            if (scope.Owner is ContractKoto contract)
-            {
-                // SPEC 8.7.3: inside a Contract, an inherited Self clause holds for its Self, as one declared directly does. Its frame is
-                // a separate one at the same element as ExpandScopeContractPremises' (the Contract, PLAN G651 a2).
-                var site = this.OpenQuerySite(contract);
-                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
-                this.CloseQuerySite(site);
-            }
-
-            this.ExpandScopeContractPremises(scope);
         }
     }
 
+    // The one former of a scope's supply (SPEC 8.3.2): in a Contract's scope `Self is C` first (SPEC 8.7.3: inside a Contract, an inherited
+    // Self clause holds for its Self, as one declared directly does), then each Contract fact of the scope. PLAN G651 a2 (C1, BU-161;
+    // IMPL 21.3.2): it forms the premises in a site frame at the scope's owner where none is open (a caller's frame keeps them), so a Type
+    // past the limit formed there is refused at the owner.
     private void ExpandScopeContractPremises(BindingScope scope)
     {
-        if (scope.Constraints is not { } environment || environment.Facts.Count == 0)
-        {
-            return;
-        }
-
-        var count = environment.Facts.Count;
-        if (this.contractFactScratch.Length < count)
-        {
-            this.contractFactScratch = new BoundConstraint[Math.Max(count, Math.Max(16, this.contractFactScratch.Length * 2))];
-        }
-
-        // Expansion performs no proof or nested scope expansion, so one owned buffer suffices. PLAN G651 a2 (C1, BU-161; IMPL 21.3.2): it
-        // forms the premises in a site frame at the scope's owner where none is open (a caller's frame keeps them), so a Type past the
-        // limit formed there is refused at the owner.
-        var facts = this.contractFactScratch;
-        environment.Facts.CopyTo(facts);
+        var count = 0;
         var site = this.OpenQuerySite(scope.Owner);
         try
         {
+            if (scope.Owner is ContractKoto contract)
+            {
+                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
+            }
+
+            if (scope.Constraints is not { Facts.Count: > 0 } environment)
+            {
+                return;
+            }
+
+            count = environment.Facts.Count;
+            if (this.contractFactScratch.Length < count)
+            {
+                this.contractFactScratch = new BoundConstraint[Math.Max(count, Math.Max(16, this.contractFactScratch.Length * 2))];
+            }
+
+            environment.Facts.CopyTo(this.contractFactScratch); // One owned buffer: expansion performs no proof or nested scope expansion.
             for (var i = 0; i < count; i++)
             {
-                if (facts[i] is { Kind: ConstraintKind.Contract, Contract.Contract: { } shape, Subject: { } subject })
+                if (this.contractFactScratch[i] is { Kind: ConstraintKind.Contract, Contract.Contract: { } shape, Subject: { } subject })
                 {
                     this.AddContractPremises(shape, subject, scope);
                 }
             }
+
+            environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.Declares)
         }
         finally
         {
-            Array.Clear(facts, 0, count);
+            Array.Clear(this.contractFactScratch, 0, count);
             this.CloseQuerySite(site);
         }
-
-        environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.Declares)
     }
 
     private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope)
