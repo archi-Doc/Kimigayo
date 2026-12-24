@@ -40,15 +40,6 @@ public sealed partial class Binding
     /// <returns>The proof result; unresolved Origins remain Unknown.</returns>
     public ConstraintProof ProveOwned(BoundType type, Koto context) => this.ProveOwned(type, context, out _);
 
-    /// <summary>Queries compiler-intrinsic PrimitiveInteger (SPEC 8.7.4) under lexical Constraints. Its reader, WrappingIntegerTest,
-    /// observes through it that a wrapping integer Type satisfies no PrimitiveInteger (SPEC 3.1.1); no program of that class reaches
-    /// the Contract with one.</summary>
-    /// <param name="type">The complete Type.</param>
-    /// <param name="context">The use site providing assumptions.</param>
-    /// <returns>The proof result; a proven Type is an owner integer scalar in every instance.</returns>
-    public ConstraintProof ProvePrimitiveInteger(BoundType type, Koto context)
-        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.PrimitiveInteger)), this.ConstraintScope(context), context);
-
     /// <summary>Queries complete owner Core evidence without inspecting stored fields.</summary>
     /// <param name="type">The normalized complete Type.</param>
     /// <param name="context">The use site providing assumptions.</param>
@@ -62,11 +53,11 @@ public sealed partial class Binding
     // (OpenCapabilityOwner; PLAN G651 U2b, C8 ruling 30), which fails no node: the work answers Unknown with no record, as the round
     // bound's (R7-M38; a lint's, MIR's or the editor's question is no judgment); a formation opened inside it owns its own refusal, which
     // its readers outside the work answer to their own owners, and the instance collector's own formations keep R7-T1's answer.
-    internal ConstraintProof ProveCopy(BoundType type, BindingScope scope, QuerySite site) => this.ProveIntrinsic(type, this.Library.Copy, scope, site);
+    internal ConstraintProof ProveCopy(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Copy, scope, site);
 
-    internal ConstraintProof ProveOwned(BoundType type, BindingScope scope, QuerySite site) => this.ProveIntrinsic(type, this.Library.Owned, scope, site);
+    internal ConstraintProof ProveOwned(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Owned, scope, site);
 
-    internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.RequestCapability(type, this.Library.Sealed, scope, site);
+    internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Sealed, scope, site);
 
     // SPEC 3.5.2, 8.7.2, 8.7.3: what a set of outer Semantics, other than owner alone, states of an intrinsic capability of a layer
     // whatever its target: a shared or raw layer Copies and an exclusive or object layer does not; a Sealed or ObjectPayload Type has
@@ -292,11 +283,7 @@ public sealed partial class Binding
     // SymbolicCapability, whose Origin is Owned where its value is `static` in the cases that have the slot; None, every case, otherwise. The
     // same Type at another slot is another question.
     private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot)
-        => (this.InternConstraint(new(ConstraintKind.Contract, member, contract: intrinsic)), scope, derivation, slot);
-
-    // The proof of an intrinsic Contract's proposition over a Type under a scope's premises (ProveCopy, ProveOwned).
-    private ConstraintProof ProveIntrinsic(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-        => this.ProveConstraint(this.Proposition(type, contract), scope, site);
+        => (this.Proposition(member, intrinsic), scope, derivation, slot);
 
     // A capability request from `site` (QuerySite; PLAN G651 a1): the outermost request drains the engine (a judgment's, or a
     // proposition's atom inside its proof, JudgeConstraintAtom: QuerySite.Nested), a request inside a work's evaluation is the work's
@@ -924,7 +911,7 @@ public sealed partial class Binding
             this.ScopeReads.Origin = null;
             var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope, work.Slot) : ConstraintProof.Proven)
                 : argument ? this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested)
-                : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, part, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+                : this.ProveConstraint(part, work.Intrinsic, work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(parts.Member, proof, this.ScopeReads.Origin, saved, part);
         }
@@ -1058,7 +1045,7 @@ public sealed partial class Binding
         {
             var type = this.StoredType(shape.Types[i], work.Type);
             var proof = this.FailedStoredType(shape.Types[i], type) is { } failed ? this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null)
-                : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+                : type is null ? ConstraintProof.Unknown : this.ProveConstraint(type, work.Intrinsic, work.Scope, QuerySite.Nested);
             if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && this.HoldsHolder(type))
             {
                 proof = ConstraintProof.Refuted; // SPEC 5.7: a `during self` layer makes its Type non-Copy.

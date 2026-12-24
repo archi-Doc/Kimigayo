@@ -1097,6 +1097,21 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     public void ASlotsOriginsAreVariablesOfTheCallsSolve(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
+    // SPEC 15.3.6 ("No candidate"), 15.3.5, 10.8: E's Origin stands at a contravariant place, so p and q, which nothing orders, give T's Origin no
+    // value. It has none; it does not wait for one: a, which T's Type bounds in `ref/T during a`, is r, and F's Constraint holds. A result that needs
+    // T's Origin to be p fails alone.
+    [Theory]
+    [InlineData("slot-none-v", "i32", "0", "i32", "")]
+    [InlineData("slot-out-i", "T", "y@move", "E during p", "UnprovenOriginRelation_Kd: return mk(x, y@move, f@move)")]
+    public void ASlotsOriginWithoutAValueWaitsForNone(string form, string result, string value, string returned, string records)
+    {
+        var source =
+            "struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+            $"func mk<T, F>(x: ref/T during a, y: T, f: F) -> {result}\n    F is (ref/i32 during a) -> i32\n    return {value}\n" +
+            $"func h(x: ref/(E during p) during r, y: E during q, f: (ref/i32 during r) -> i32) -> {returned}\n    return mk(x, y@move, f@move)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
     // SPEC 15.6.1 ("equal to several fixed Origins, those must be equal"), 15.3.6's invariant row: q, which cell's region and cp's fixed w bound
     // from both sides, is w whatever the argument order, and the region, equal to it, is checked against it (own), so a nested body reads j.s
     // as w. With cell's argument first q was that region, and each -v but pc and pcc was UnprovenOriginRelation_Kd. Two fixed Origins that

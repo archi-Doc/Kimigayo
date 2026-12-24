@@ -156,6 +156,19 @@ public partial class CallOriginRelationTest
     public void AFailedEqualityIsReportedAtEachClauseOverItsClass()
         => Assert.Equal(1, DiagnosticCorpus.Check("contract Src\n    associate It\nstruct Hz {h}\n    Self is Src\n    associate Src.It is i32\n    public let z: ref/i32 during h\nstruct D3 {b}\n    public let f: ((Hz during b).(Src).It) -> i32\nfunc g(s: Option<D3{t}>, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    origin t.b == y\n    origin x outlives t.b\n    return x\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    return g(.None, p, q)\n" + Main).Diagnostics.Count(static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd)));
 
+    // SPEC 10.8, 15.3.6, 23.1.2 (R7-M617): x and y owe `a == b` for T's Origin, v and w `a == e` for V's. q is one with T's, so the clause is owed at a and at b, and never
+    // at e, though both slots take the value a. Labels: `artifacts/units/r7-start/rv-q1522.md` (F1, F2).
+    [Theory]
+    [InlineData("v, w", "    origin o outlives a\n    origin o outlives b\n", "2*UnprovenOriginRelation_Kd")]
+    [InlineData("w, v", "    origin o outlives a\n    origin o outlives b\n", "2*UnprovenOriginRelation_Kd")]
+    [InlineData("v, w", "    origin o outlives a\n", "3*UnprovenOriginRelation_Kd")]
+    public void AClauseIsOwedAtItsOwnClassesPartnersWhereTwoSlotsTakeOneValue(string second, string given, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            "func st<T, V>(f: (uniq/(ref/i32 during q), T) -> (), x: T, y: T, v: uniq/V, w: uniq/V, q0: Option<ref/i32 during q>, z: ref/i32 during g) -> ()\n    origin g outlives q\n    return ()\n" +
+            "func h2(a: uniq/(ref/i32 during k), b: uniq/(ref/i32 during k)) -> () => ()\n" +
+            "func k(e2: ref/i32 during o, x: uniq/(ref/i32 during a), y: uniq/(ref/i32 during b), v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during e)) -> ()\n" +
+            $"{given}    st(h2, x, y, {second}, .None, e2)\n" + Main));
+
     // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"; "The proven equality"), 8.15.2: a class has one candidate in each case, from the bounds of
     // all its members there. class: `m.s == x0`, a where s is a borrow and c.s where not. cycle: n and m are one, p.s by the argument that waits. static: `h.o == static` fixes h.o and leaves a0 to
     // its bounds, z where s is an owner; static-class: `a0 == static` fixes the class, and wa needs `a outlives static` where s is a borrow.

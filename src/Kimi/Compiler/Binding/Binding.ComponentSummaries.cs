@@ -120,7 +120,7 @@ public sealed partial class Binding
             this.ScopeReads.Origin = null;
             var projection = this.StoredType(summary.Parts[i], work.Type);
             var proof = projection is null ? ConstraintProof.Unknown
-                : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, projection, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+                : this.ProveConstraint(projection, work.Intrinsic, work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(part++, proof, this.ScopeReads.Origin, saved, projection);
         }

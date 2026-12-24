@@ -28,13 +28,10 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     }
 
     /// <summary>The member state of one Declaration Container body, shared by its directive targets and arms (SPEC 19.4).</summary>
-    /// <param name="parseTypeConstraints">Whether ordinary type constraints are accepted.</param>
     /// <param name="parseDeclarationContainers">Whether nested Declaration Containers are accepted.</param>
     /// <param name="acceptsTypeConstraints">Whether this fragment may still define the container's Constraints.</param>
-    private struct MemberParseState(bool parseTypeConstraints, bool parseDeclarationContainers, bool acceptsTypeConstraints)
+    private struct MemberParseState(bool parseDeclarationContainers, bool acceptsTypeConstraints)
     {
-        public readonly bool ParseTypeConstraints = parseTypeConstraints;
-
         public readonly bool ParseDeclarationContainers = parseDeclarationContainers;
 
         public readonly bool AcceptsTypeConstraints = acceptsTypeConstraints;
@@ -68,7 +65,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     /// <summary>Gets a value indicating whether the declaration takes an <c>OriginHeader</c> (SPEC F.6.1).</summary>
     public virtual bool TakesOriginHeader => false;
 
-    /// <summary>Gets a value indicating whether the body takes a <c>ConstraintClause</c> as an item (SPEC F.6.1, F.6.2).</summary>
+    /// <summary>Gets a value indicating whether the body states Constraints on its own parameters or Self (SPEC 6.1, F.6.1, F.6.2); a group has none.</summary>
     public virtual bool TakesConstraints => false;
 
     private List<Koto>? kotoList;
@@ -666,7 +663,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         var list = new MemberItems(
             this,
             new MemberParseState(
-                this.TakesConstraints,
                 parseDeclarationContainers,
                 this.TakesConstraints && this.typeConstraints is not { Count: > 0 } && OriginClauses.Get(this).Count == 0));
         reader.Depth++; // The members lie one level below their container (DECISIONS BU-112).
@@ -1073,7 +1069,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             return;
         }
 
-        if (state.ParseTypeConstraints && Parser.IsTypeConstraintStart(ref reader))
+        if (this.TakesConstraints && Parser.IsTypeConstraintStart(ref reader))
         {
             Parser.ReportPendingAttributes(ref reader);
             Parser.RejectAccessWord(ref reader);
