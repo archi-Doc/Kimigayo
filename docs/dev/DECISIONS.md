@@ -22933,7 +22933,7 @@ Closure row of `MirCases.Branch`).
     the error's fit, the ordinary TypeMismatch_Kd; the payload, the use's fit at the try, TryPayloadMismatch_Kd. The failure path's
     records are beside the try (RecordBeside), since the normal value depends on the operand alone; a failed erasure of the error
     records its own part beside the try (RecordErasure) and rejects the failure path. A check reading a failed input of
-    the same try records nothing. TryFailure, InvalidTry_Kd's adapter row, reads the check from the problem's Reason fact (`TryCheck`),
+    the same try records nothing. TryFailure, InvalidTry_Kd's adapter row, reads the check from the problem's Reason fact (`TryCheck`; amended by R7-M240, b1-2: each check has its own requirement, rendered by `ReportTry`),
     not the node's kind or a report-time re-read.
   - MIR: `MirBuilder.Try` holds the operand as the Subject, tests its Case once, moves the payload (and the error) into immutable Var
     locals, each path in a Lexical scope of its own, uses the success value through Acquire, reads the error by its ErrorFit or, of
@@ -23448,6 +23448,19 @@ Closure row of `MirCases.Branch`).
     parameter-shape check's callers choose the recorder over one facts builder each (`AcquisitionRecord`, `ParameterShapeFacts`), and the
     constraint family (FailClauseRecord, RecordCallableConstraint, FailUnprovenConstraint, the RecordConstraint pair) passes its record's
     `BindingState`, required, to the adder unchanged; no wrapper branches on it. Keys, codes, facts and states are dev's.
+    **b1-2 (Q-1535).** A requirement's code is its row's `Code` column in `DiagnosticRequirement.tinyhand` (a row without one is a load
+    anomaly; an Origin relation's record states its own); a failed node's code is its slot record's, else its row's (`SlotCode`).
+    `CodeOf`'s switch, its two reads of the node and its catch-all are gone. By the owner's O-563 (a) `Binding.TryOperand`,
+    `Binding.TryReturnTarget`, `Binding.TryPayload` and `Binding.DefaultArgumentMove` are requirements, each with its one code; the
+    check records the requirement it found broken. The error's fit (R7-M227's ErrorFit) is an ordinary `Binding.TypeMismatch`, shown at
+    the try. A value that does not fit its use breaks `ValueMismatch`'s requirement, a try's payload its own; a try's payload rests on a
+    failed input by an ordinary mismatch's rule (`RestsMismatch`: a declaration that keeps its context over its premise error, a
+    recovery, a reached limit; never a failed specification, which decides no head), and names it as its Cause only then.
+    `BindingFailure` 90 -> 94 with `None`. **Moves** (rejected programs only): the four rows' requirement in the records' keys; beside
+    an input that a try's payload rests on, the record of another check of the same try, which that input hid before
+    (`InvalidTryReturn_Kd`, the error's fit), a dependent one where the return target is `T` itself and each premise alone makes it an
+    Option or a Result (PLAN G3260); `PrerequisiteUnavailable_Kd` goes at a `let` over `a[try x@move]` whose payload fails, since that
+    failure is reported.
   - **b2 (one unit per family, R or B with its moves named).** A check's bare `Fail` becomes its record: `Record`/`RecordPending` with its
     own facts, or `Rest` where it reads a failed input directly (rule W, E5-43); each family's ReportIssue arm becomes its ReportProblem row,
     keyed by the record's facts. **b2-case (B; Q-1127, D-1735; design-b2case r1 accepted by F's E5-61 item 1 with the review's C1-C3):**
