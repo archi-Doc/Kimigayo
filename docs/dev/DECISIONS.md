@@ -14934,8 +14934,18 @@ R8-M* and R9-M* by the stage of the recording unit.
     the provider's instance (`T.(HasNum).N is MyNum` gives `Addable<T.(HasNum).N>`), the row `PremiseRefines` proved. Deleted: its
     walk over the scope chain's `Facts` (`AvailableConstraintFact`) and the premise path's ancestors in their Contract's terms
     (`Addable<Self>`, which fit no counterpart); the declared conformances keep their declaration's ancestors (SPEC 8.6).
-    `ArithmeticNumericDomain` asks whether any subject has a Left premise, so it reads no `PremiseRows` and stays a site-4 walker
-    (C2C3-4 (a)). Moves (Q13, class 3): valid programs whose refined arithmetic Contract is supplied at a projection are accepted
+    `ArithmeticNumericDomain` is gone (R7-C2 c3-3 b1a, Q-1524): SPEC 13.3.4's evidence is the right operand's, so a left without a
+    route of its own is asked at the right's rows (`ApplicablePremises`), where `SelectArithmetic` selects among them. Moves: accepted,
+    by a blind word each, a left that is the counterpart by an identity premise (8.2.3) or in structure with its Origins proven
+    (15.6.5; not asked where the left is a literal written in place: PLAN G3250); records on rejected programs by Q13: +1
+    `UnprovenConstraint_Kd` or `OperatorNotDefined_Kd` beside a failed or missing right operand (a compound one too),
+    `TypeMismatch_Kd` for `UnprovenConstraint_Kd` where the newly routed operator's result is wrong, `ArithmeticSelection_Kd` to the
+    built-in table's record where only another Type's Left premise names the left. **b1b (912765120f):** the value role of a pair's
+    target is asked by the kind of the Type: an associated projection denotes a complete Type (SPEC 8.5.1) and needs no evidence; the
+    pair's own target `T` alone asks ObjectPayload, its pair's Semantics or an identity (8.1.1). The object role asks as before; its
+    loop goes with b2 and c2. Moves: `s/T.(P).X` where every case of `s` is owner, raw, ref or uniq is accepted (blind words .88 to
+    .96, .65 to .87 for three `during` forms that dev accepts over a Type parameter too); nothing else.
+    Moves (Q13, class 3): valid programs whose refined arithmetic Contract is supplied at a projection are accepted
     (they were ArithmeticSelection_Kd NoFit: ar-proj, ar-proj2, ar-mul-ref2), and so is one conformance reached through an
     identity premise (al-lit, `U is V`: it was ArithmeticSelection_Kd with two fitting conformances); a NoFit relates the row's
     instance (ar-proj-n: `Addable<T.N>`, not `Addable<Self>`).
@@ -17230,8 +17240,8 @@ Closure row of `MirCases.Branch`).
     that defeats every row fails the operation, never its fit; a Never counterpart fits. A Never left proves no direction (SPEC
     13.3.4 Literals, 3.1.3): the left verdict is OperatorNotDefined_Kd at the operation, and `CompleteBinary`'s tail, its former
     second copy, is Internal. A user provider's routes stay `TryArithmetic`'s, decided first; its deferral over a resting operand
-    keeps only the string restriction for a left that may take a Contract route (its own, or the right's through a numeric domain:
-    a Left premise of this operation's Contract), and any other left keeps its verdict. A PrimitiveInteger proof that is Error read
+    keeps only the string restriction for a left that may take a Contract route (its own, or the right's:
+    a Left premise of this operation's Contract, SPEC 13.3.4), and any other left keeps its verdict. A PrimitiveInteger proof that is Error read
     a failed premise or Type context whose record is reported (SPEC 8.2.3, 23.1.2, rule W): every single-requirement operator decision
     (`OperatorRequirement`: `+ - * /`, `% & | ^`, `<< >>`, `++ --`, Wrapping's and Negatable's `-`, the shift count, a non-composite
     Equatable or Comparable) takes the cause the proof left (`TakeFailedCause`) and carries it as the decision's field
