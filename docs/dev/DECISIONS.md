@@ -7197,6 +7197,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     lookup keeps a mismatching declaration for the former's record, and it would need a `PathEnd` entry); a distinct "unapplied
     declaration" representation (option C: no path produces one any more); a further `BuildContract` patch (the owner's O-151).
   - Amended by R7-M469: a question by declaration (`ConformancesTo`, `OnlyConformanceTo`, `RefinesDeclaration`, `PremiseRefinesDeclaration`) takes the declaration's node, never a symbol, in place of the prohibition's `SatisfiesDeclaration`, `ConformanceByDeclaration` and `IsRefinement` over a library Contract.
+  - Amended by R7-M240 (c2-org, W3): a null reference always holds its outcome; the parent adds no record.
 - **BU-157 `Never` is the Kimi declaration; `TyCtxt.Intern` gives its symbol the intrinsic Type (PLAN G704)** (2026-11-11; Front,
   Binding; Major; F's rulings 1 and 3; the Back's consent C-217; the owner's O-141 (a), verbatim "(a) Land, name them", and O-147
   (c), verbatim 「O-147はcにします。内部エラーを残さないでください。作業が収束しなかったら、連絡してください。」) SPEC 3.1.3, 22.1.
@@ -16322,7 +16323,7 @@ Closure row of `MirCases.Branch`).
       its block's own premise error (ruling 297 (b)); a duplicate that is not its slot's entry has no premises at all.
       Superseded in part by R7-M243's B3 line (G1141-B3): the containing condition keeps no slot read.
     - **Dependence until R7-E5.** A site whose check reads the node's own earlier failure or a failed part keeps the slot's first
-      failure: Contracts' invalid Contract over a failed refinement or its own cycle, a refinement whose reference formed nothing
+      failure: Contracts' invalid Contract over a failed refinement or its own cycle, a refinement whose reference formed nothing (ended by R7-M240's W3: the reference holds its outcome)
       (BindContractReference's arity or Origin record), AssociatedTypes' specification over its Name's recorded ambiguity,
       AssociatedFormation's repeat of BindSpecification's formation rule (SPEC 8.5), ConstraintValidation's unsatisfied Contract
       over an ancestor's invalid context and unsatisfied use over its own rejected registration; ConstraintValidation's
@@ -19558,6 +19559,7 @@ Closure row of `MirCases.Branch`).
     per Reason (a new packing whose continuation needs a presence rule); Count rows as parameter ordinals (a second meaning of
     Count, R7-M62); a requirement role per case (no row needs it); a cap on binders or a continuation Reason (one Reason per
     binder needs neither); a Record at L11's meet (an added record or a Defect); showing role 2 (a message change).
+  - Its `Fail` arm that read a failed input whose record is reported (BoundContracts) ended with R7-M240's c2-org line (W3).
 - **R7-M120 R7-O1's close: the relation judge's readers, its names and ratchets, and the Origin state version** (Middle, 2026-11-27;
   R7-O1 c and f, Q-818; Major, behaviour-preserving: diagnostic snapshot 0, semantic HIR+MIR 0, generated gate 0; design
   `artifacts/units/r7o1-cf/design.md`) SPEC 15.6.1, 15.6.5.
@@ -23451,7 +23453,10 @@ Closure row of `MirCases.Branch`).
     projection whose input names no Origin candidate, or that selects none (an undeclared slot, a Type without slots, a scalar Origin, a value
     without a Type and without a reported source); an Origin that is not visible there. Its tail rests on a failed operand or on a named
     value's failed Type source, and writes nothing else. An alias whose parent slot no binding set names records its own failure (SPEC
-    18.2.1). A further failing static slot and a Contract reference over a failed container are its second half (W3).
+    18.2.1). A further failing static slot is N3's.
+    **Its second half (F; Q-1536, W3).** `BindContractReference` consults in a frame of its own (`FormContractReference`): a null
+    answer has left the reference's outcome at its node, a record of its own or a rest on its failed parts, and a reader asks the node
+    (`FailureReported`).
   - **b1 (R; Q-1125, D-1731; design-b1 r1.2 accepted by F's E5-48, E5-50, E5-51 and E5-53).** A check fails a node through `Record` (Invalid)
     or `RecordPending` (Unresolved), each site by its own verdict (B6's census: pending is per site), at condition 0; `RecordNumbered` and
     `RecordNumberedPending` number a requirement found again with other facts (BindingReport.Condition); `RecordAtOrdinal` takes a part's
@@ -23508,6 +23513,14 @@ Closure row of `MirCases.Branch`).
     ..)`. Rejected: a guard at a site that keeps such a record away (a second copy of the slot's rule).
     **b2-int (R; Q-1544).** Each of the 31 checks that find Binding's own contract broken, with no failed input to explain it, records its own
     `InternalInvariant_Kd` instead of a slot without a problem. Rejected: a `RecordInternal` wrapper; a guard at the sites.
+    **b2-unsup-1 (F; Q-1548).** The limits of calls, selections and conversions (23 lines) record their own Unsupported problem,
+    without facts: each reads only what resolved (rule W). `ReportProblem`'s Unsupported row renders every Unsupported problem at
+    `UnsupportedSpan`, the one rule of place (the recorded part, else a function's signature, else the node), which `ReportIssue`'s arm
+    also asks until the family's last unit deletes it; an identity premise's limit at a function is therefore at its signature, no
+    longer over the whole function. A tuple element whose receiver's failure is reported rests on it, as an indexing does. Rejected: a
+    Span fact at the node itself (the node's own span).
+    **b2-rest 1 (F; Q-1546).** A reached implementation limit is a problem of its node like every failure; its record names the bound
+    by the Reason fact, the premises' closure without one.
   - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
     Four declaration checks read a published input in place of the node's first failure (rule W; SPEC 23.1.2). (1) An override's result
     comparison (`CheckVirtualOverrideSignature` returns its verdict) and Origin completion record nothing over a failed premise of the
