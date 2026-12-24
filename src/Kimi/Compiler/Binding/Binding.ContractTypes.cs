@@ -442,6 +442,7 @@ public sealed partial class Binding
 
                 if (rest is not null)
                 {
+                    this.scopeAnswers++;
                     this.contractRests.TryAdd((result, q.Scope), this.ConstraintScope(rest).FailedCause(rest));
                 }
 

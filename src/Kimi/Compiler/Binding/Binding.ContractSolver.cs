@@ -376,8 +376,8 @@ public sealed partial class Binding
     }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, and the scopes of the pass view's base paths (a path's, its head's,
-    // which CompleteHeads filled before, its requirements' premises and its overlaps'), denote their current view, so a later pass's
-    // read of one of their view serials writes nothing.
+    // which CompleteHeads filled before, and its requirements' premises), denote their current view, so a later pass's read of one of
+    // their view serials writes nothing.
     private void SettleViewSerials()
     {
         foreach (var scope in this.scopes.Values.In(this.pass))
@@ -393,11 +393,6 @@ public sealed partial class Binding
             for (var i = 0; path.WitnessScopes is { } witnesses && i < witnesses.Count; i++)
             {
                 SerialOf(witnesses[i].Premises);
-            }
-
-            for (var i = 0; path.OverlapScopes is { } overlaps && i < overlaps.Count; i++)
-            {
-                SerialOf(overlaps[i].Scope);
             }
         }
     }

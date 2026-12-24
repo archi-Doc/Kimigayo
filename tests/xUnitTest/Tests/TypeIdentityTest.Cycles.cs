@@ -718,6 +718,16 @@ public partial class TypeIdentityTest
     private static readonly string Ov3 = "contract Inner\n    associate Z\n" + Pq + "contract C\n    associate Item\ncontract D: C\nstruct Box<T>\n    var v: i32\n" + Ov3SelfC + "\n" +
         "        associate C.Item is T.(Pq).Up.(Inner).Z\n" + Ov3SelfD + "\n        associate C.Item is T.(Pq).Next.(Pq).Up.(Inner).Z\npublic func main() => ()\n";
 
+    private static readonly string Ov3Same = Ov3.Replace("T.(Pq).Next.(Pq).Up.(Inner).Z", "T.(Pq).Up.(Inner).Z", StringComparison.Ordinal);
+
+    private static readonly string Ov3Sup = "contract K\n    associate E\ncontract Ki: K\n    Self.(K).E is i32\ncontract Ks: K\n    Self.(K).E is string\n" +
+        Ov3Same.Replace(Ov3SelfC, Ov3SelfC + ", T is Ki", StringComparison.Ordinal).Replace(Ov3SelfD, Ov3SelfD + ", T is Ks", StringComparison.Ordinal);
+
+    private static readonly string Ov3Pair2 = string.Concat(new[] { Ov3SelfC, Ov3SelfD }.Select(static x => x.Replace(" when", "2 when", StringComparison.Ordinal) + "\n        associate C2.Item is T.(Pq).Up.(Inner).Z\n"));
+
+    private static readonly string Ov3Two = Ov3Same.Replace("contract C\n", "contract C2\n    associate Item\ncontract D2: C2\ncontract C\n", StringComparison.Ordinal)
+        .Replace("public func main", Ov3Pair2 + "public func main", StringComparison.Ordinal);
+
     // PLAN G881b, F's ruling 216 (SPEC 8.3.3 Limits: the limit "is reported once ... at the declaration that reaches it"; 8.2.1,
     // 7.5): the declaration whose premise closure reaches the bound is the nearest one with a Constraint region, so a refused use in
     // an `if`, `do`, `while` or `for` body, a match arm or a Closure (none states premises: a Closure's body is an ExecutableBody,
@@ -760,15 +770,19 @@ public partial class TypeIdentityTest
     // the agreement's refusal is at C's path `Self is C`, the declaration that reaches it. ov3-own: C's specification names no associate
     // of Inner, an independent failure whose record stays (23.1.2); `Self is C` rests on that specification and keeps no
     // InvalidAssociatedType_Kd of its own (PLAN G1405 with G1386's unit; Q13 rule W: one dependent record), and the agreement's refusal
-    // reaches that already-failed `Self is C` (rule W), so the specification's record is the program's one.
+    // reaches that already-failed `Self is C` (rule W), so the specification's record is the program's one. ov3-sup: the two conditions also
+    // supply facts that cannot both hold (Ki's E is i32, Ks's string), and the conditions' proofs still reach the bound. ov3-two: a second
+    // such pair, of another Contract, reaches it too: the pairs' agreement is the Type's (8.9.2), so the program has the Type's one refusal.
     public static TheoryData<string, string, string> RefusedDeclarationReadRows => new()
     {
         { "ov3", Ov3, "IncompatibleContractImplementation_Kd: " + Ov3SelfC.Trim() + " | IncompatibleContractImplementation_Kd: " + Ov3SelfD.Trim() },
-        { "ov3-same", Ov3.Replace("T.(Pq).Next.(Pq).Up.(Inner).Z", "T.(Pq).Up.(Inner).Z", StringComparison.Ordinal), "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
+        { "ov3-same", Ov3Same, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
         {
             "ov3-own", Ov3.Replace("(Inner).Z\n    Self is D", "(Inner).Zz\n    Self is D", StringComparison.Ordinal),
             "UnresolvedBinding_Kd: associate C.Item is T.(Pq).Up.(Inner).Zz"
         },
+        { "ov3-sup", Ov3Sup, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() + ", T is Ki" },
+        { "ov3-two", Ov3Two, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
     };
 
     [Theory]

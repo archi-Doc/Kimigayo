@@ -376,9 +376,6 @@ public sealed class BoundConformancePath : ICheckCause
     // Binding.PropertyMatching: a non-standard Property operation's input and Origin bindings (OperationOrigins).
     internal List<(BoundAccessor Requirement, BoundOrigin[] Inputs, BoundOrigin[] Origins)>? PropertyWitnessOrigins { get; set; }
 
-    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (OverlapScope).
-    internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
-
     // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, one per right path and associated
     // requirement (each agreement's own reading of the pair's joint head, JointHeadScope; O-639 (e) A1a, A1c). The path's own head is its
     // scope's (HeadScope(Scope)), so Reuse, which replaces Scope, replaces it too.
@@ -502,7 +499,6 @@ public sealed class BoundConformancePath : ICheckCause
         this.FunctionWitnesses?.Clear();
         this.WitnessScopes?.Clear();
         this.PropertyWitnessOrigins?.Clear();
-        this.OverlapScopes?.Clear();
         this.JointHeadScopes?.Clear();
         this.KeyHeads?.Clear();
         this.InferenceConsumers?.Clear();

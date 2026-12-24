@@ -1431,8 +1431,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     }
 }
 
-// A scope's link (Parent, the Constraints object, ConformancePath) is written only through its setters, each counting a change in
-// LinkVersion, which the view's serial reads (ContractSolver.ViewOf).
+// A scope's link (Parent, the Constraints object, ConformancePath, and what Lend changes) is written only through its setters, each
+// counting a change in LinkVersion, which the view's serial reads (ContractSolver.ViewOf).
 internal sealed class BindingScope(Koto owner)
 {
     private readonly bool declares;
@@ -1450,7 +1450,7 @@ internal sealed class BindingScope(Koto owner)
         this.declares = true;
     }
 
-    internal Koto Owner { get; } = owner;
+    internal Koto Owner { get; private set => this.Link(ref field, value); } = owner;
 
     // SPEC 8.2.1, 8.3.3: the declaration whose premise closure the requests made in this scope extend, the one that reaches a limit of
     // that closure, published where the scope is formed, never found by a walk: a scope formed for a constrained declaration's own
@@ -1460,7 +1460,7 @@ internal sealed class BindingScope(Koto owner)
     // `for` body, a match arm and an anonymous function (its body an ExecutableBody, SPEC F.9.1, with no generic parameters, 7.7.1)
     // state no premises, and a conformance path's or a function requirement's premises extend the declaration's whose premises they
     // extend (ImplTable.Register: a conditional conformance's, else the Type's). A scope never linked is a chain's root, its own.
-    internal Koto Declaration { get; private set; } = owner;
+    internal Koto Declaration { get; private set => this.Link(ref field, value); } = owner;
 
     internal BindingScope? Parent
     {
@@ -1574,6 +1574,16 @@ internal sealed class BindingScope(Koto owner)
         return made;
     }
 
+    /// <summary>Lends a scope formed for a declaration's own premises to other questions (Binding.LendScope): emptied and linked to no
+    /// parent, each change counted, so a table that checks the view's serial reads nothing that it held for the last ones.</summary>
+    /// <param name="owner">The questions' owner (Owner).</param>
+    /// <param name="declaration">The declaration whose premise closure they extend (Declaration).</param>
+    internal void Lend(Koto owner, Koto declaration)
+    {
+        (this.Owner, this.Declaration, this.Parent) = (owner, declaration, null);
+        this.Reset();
+    }
+
     internal void Reset()
     {
         this.Types.Clear();
@@ -1588,8 +1598,8 @@ internal sealed class BindingScope(Koto owner)
         this.HeldClauseCount = 0;
     }
 
-    private void Link<T>(ref T? field, T? value)
-        where T : class
+    private void Link<T>(ref T field, T value)
+        where T : class?
     {
         if (!ReferenceEquals(field, value))
         {
