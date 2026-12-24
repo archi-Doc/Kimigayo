@@ -12608,7 +12608,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Acceptance movers: `e1` and `e2` (BU-136's `Entry` and `entry-i-two`) are invalid by SPEC 11.6, a corrected label (Q13), now `CyclicBinding_Kd` at `var tag`; `c3` (valid by SPEC 3.5.2 and 10.1: the refuted candidate is inapplicable) is accepted; the class 1 programs `c5`, `a5`, `k1`, `p1r`, `x1`-`x7`, `t1`, `t2`, `c1` and `p1` are rejected; `v4` and `q1` (an argument no premise names) stay accepted. Records, Q13: `c2` is `NoApplicableOverload_Kd` at the call (its typed and local twins' record, PLAN G381); `e3` adds the cycle beside its call's record; a Copy opt-in's proof and a Property reading the failed one record their own `UnprovenConstraint_Kd` (`c1`, `c5`, `x6`, `p1r`; PLAN G1181's remainder: those readers read the Type only).
   - Supersedes in part BU-136: its acceptance movers' "`Entry` (valid by 10.1 and 8.3.3, ruling 2, a corrected label, with `entry-i-two` valid ...)". The reason that no longer holds: 10.1 and 8.3.3 leave the obligation pending only once the initializer is typed, and SPEC 11.6 rejects that typing first, since it needs Owned of `Entry`, a fact about a Type that contains `tag`.
   - Temporary: the walk, its gate and `headerParts` are removed when the proof's stored-Type reads demand the Signature query during the headers (R7-D2 d2 / C2 b, PLAN G381's removal; G1220-1 B3).
-  - Rejected: a per-kind clause for the ref, raw and uniq layers (Copy's leaf decides them, O4); changing `TypeMemo` (C6); a change of `ReenterHeader` for an annotated header's re-entry (`r2` shows it recorded on dev: R4 dropped); walking every header's requests (an annotated Property's or a function's own requests would demand headers they do not depend on, `f6`, `f7`: the gate, C4); reading a stored associated projection through the component summary during the headers (it maps projections only once capabilities are ready; open issue PLAN G1220b, G1220-1 B2).
+  - Rejected: a per-kind clause for the ref, raw and uniq layers (Copy's leaf decides them, O4); changing `TypeMemo` (C6); a change of `ReenterHeader` for an annotated header's re-entry (`r2` shows it recorded on dev: R4 dropped); walking every header's requests (an annotated Property's or a function's own requests would demand headers they do not depend on, `f6`, `f7`: the gate, C4); reading a stored associated projection through the component summary during the headers (it maps projections only once capabilities are ready; PLAN G1220b, closed by R7-M580; G1220-1 B2).
   - Superseded by R7-M641 in its part of a header that infers a Type.
 - **BU-268 Literal defaults bind a pair binder at a fixed-target exact source before the call step's own Types (PLAN G1266)**
   (Front, 2026-11-26; G1266; Major; independent design review ACCEPT WITH CONDITIONS, F's rulings G1266-1 and G1266-2; the owner's
@@ -18839,7 +18839,7 @@ Closure row of `MirCases.Branch`).
     artifacts\benchmarks\rp8w-W-362c-*): this entry's per-binding inference makes cold Bind on Hello 1.028 times A's alone (A'/A
     1.001) with cold bytes +1,104 (warm +0); with Q-773 and Q-774 the window read 1.047-1.051 (about +3 us of 60 us). Every other
     Bind row is within; O2 PASS, code differs in 0.
-  - **Discovery reads the premises** (O-639 (e) AD-D, PLAN G1795, Q-<id>, W-<n>, 8fdef4428; design `artifacts/units/o639-e/design-ad.md` §10,
+  - **Discovery reads the premises** (O-639 (e) AD-D, PLAN G1795, Q-1146, W-517, 8fdef4428; design `artifacts/units/o639-e/design-ad.md` §10,
     F's OE-25, OE-27, OE-29, OE-56, OE-58): the written Types of every Constraint clause of a definition's declaration and its enclosing
     declarations, of each path's conditional block (its conformance clause and conditions) and of each Contract their Contract atoms name
     that holds an identity clause, with its ancestors'; each named definition is a Head, each projection on an inferring definition a read
@@ -30569,6 +30569,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     number); the indexer skipping the word and list (a row for one form, the target split between indexer and binder); a Type on the
     GenericsKoto (a formed-looking `wrap<U>` to Type readers); no survey Type for an operation target (valid joins change Type against
     dev); a dedicated operation-target Koto kind (a walker row everywhere for the same two facts).
+- **R9-M40 The moved folders keep the code rules, and R9's deletions have their zero rows (R9-X1a, R9-X1b)** (Middle, 2026-12-24;
+  plan §10.3; behavior-preserving) `MirKeepsTheCodeRules` (R7-M130) is `FolderKeepsTheCodeRules`, one row each for Mir, Build and
+  Documentation; Build's seven places are rewritten, the manifest's input as a fifth section writer (R9-M6). `DeletedByR9` holds the
+  names F1, F2, F4 and B1 deleted at 0 in `src` and `tests`; `[CodeRuleException]` has a zero row in `src`; `IItemList` and `ParseType`
+  stay at their sites (one item loop, one Type grammar entry). `R9-Bx` in code and tests is R9-M14. The unread
+  `DocumentationMarkdownLimitException.MaximumDepth` is deleted. Rejected: rows for Parsing or the Backend (members over a limit: PLAN G594).
 - **R7-M267 R7-I2 e1: a collecting literal is the root of its whole, formed at its places by Places' one formation; a whole literal
   at a classified position waits for its places; a join's common Type meets Origins as a place's variables (PLAN G1737, G1858, G1859,
   G858's `let` forms, G394/G443's whole-literal forms and Origins half)** (2026-12-08; Back seat for Front (R7-I2 e; F reviews and
