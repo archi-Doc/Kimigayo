@@ -269,10 +269,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.10, 10.5: the one call signature of a callable value. Distinct Callable signatures on one F are call candidates
-    // (`several`); with them there is no single signature S. A Closure Type's signature and receiver are its definition's
-    // (BoundClosure.Of), whatever its literal's creation outcome (DECISIONS R5-M63, R4-M152). `read` is the premise rows' reading
-    // (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses nothing (G1406-64). `instance`: a Function Item's
-    // signature under its binding before that view's class form, which its call's result premises read (WellFormedPremises' input contract).
+    // (`several`); with them there is no single signature S, nor with one found over a cut supply (LinkRowLimit). A Closure Type's
+    // signature and receiver are its definition's (BoundClosure.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
+    // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
+    // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its
+    // call's result premises read (WellFormedPremises' input contract).
     private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read, out BoundType? instance)
     {
         several = false;
@@ -311,7 +312,7 @@ public sealed partial class Binding
         // depth and whatever its spelling (ContractSolver's FirstRows).
         signature = null!;
         receiver = SemanticsKind.Owner;
-        var start = this.premiseRows.Count;
+        var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
         read = this.FirstRows(owner, scope, this.premiseRows);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
@@ -339,6 +340,7 @@ public sealed partial class Binding
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        several |= signature is not null && this.LinkCuts != cuts; // SPEC 8.3.3: that it is the only one rests on the rows past the cut
         return !several && signature is not null;
     }
 
@@ -631,7 +633,7 @@ public sealed partial class Binding
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
                     if (failure.Kind == ComparisonFailureKind.Shape && !erasure && this.RestedFit(at, parameter, failure) is null)
                     {
-                        this.Record(call, BindingFailure.NoApplicableCandidate, []);
+                        this.Record(call, BindingFailure.NoApplicableCandidate, []); // One record, however many parts misfit.
                     }
                     else
                     {
@@ -805,7 +807,7 @@ public sealed partial class Binding
         if (!this.AdaptInput(source, FixedPattern.Open(parameter), actual, scope, null, null, out var adapted, out var quality, out var kind, deferAcquisition: true) ||
             (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source)))
         {
-            this.Record(call, BindingFailure.NoApplicableCandidate, []);
+            this.Record(call, BindingFailure.NoApplicableCandidate, []); // One record, however many parts misfit.
             formed = false;
             return;
         }

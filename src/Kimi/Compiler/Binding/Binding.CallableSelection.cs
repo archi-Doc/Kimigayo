@@ -269,7 +269,8 @@ public sealed partial class Binding
             }
 
             return own || (!rests && !found) ? this.Record(call, BindingFailure.NoApplicableCandidate, [])
-                : failed is not null ? this.CompleteDependent(call, failed) : this.RecordPending(call, BindingFailure.Unsupported, []);
+                : failed is not null ? this.CompleteDependent(call, failed)
+                : this.RecordPending(call, BindingFailure.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
         }
         finally
         {
