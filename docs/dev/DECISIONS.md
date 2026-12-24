@@ -24066,6 +24066,7 @@ Closure row of `MirCases.Branch`).
     current SPEC accepts); a verdict enum beside `Invalid` and `IsVerified` (two states for one fact); a published round number per
     binding (r5's `EstablishedRound`: a schedule of its own beside Finality's held relation).
   - Its unifier has a file of its own since R7-C9 F1 (1a9dfb3477): `Binding.Unification.cs`, moved unchanged.
+  - Its two walks ask one judgment since R7-C9 F5 (R7-M644).
 - **R7-M251 A Closure's published slot whose region has no single exact Origin across Semantics cases is the located limit (the owner's O-653 (A), O-656 (A); PLAN G1801, G1812)** (Middle with the Front; 2026-12-05; Major, an acceptance narrowing; Q-1107, D-1702; design `artifacts/units/r5-case-c/design.md` r4, its recheck ACCEPT WITH CONDITIONS, the re-scope read `rescope.md` (SPLIT) and M's rulings 1-5; b3b69bfbf) SPEC 8.15.2, 15.3.6, 15.6.5, 15.8.2, 23.1. Builds on R7-M249 and R7-M247.
   - **Rule.** RegionPosition's Pairs (OriginDeclarations' walk: `PairOccurrences`, the pair layers whose outer slot the occurrences are,
     one per binder by its target symbol; (amended by R7-M265: every occurrence's weakest case; no Many, no Unread)) give each region of a Closure's body its occurrences' weakest cases, numbered by the body (WeakestCases: 0 where an
@@ -41606,3 +41607,14 @@ current plan's prefix (R7-M* during R7).
   - Rule: `PlaceType` meets its typed parts' common Type with the Type its literals form there (`SelectCommonType`, the one former, as `PlaceWaited` does outside a call); the skeleton is the typed parts' Type before the standing one, which may be a lower bound (10.8). So a slot that takes both whole is bound by both, whether or not J2 opens it: a Function Type's slot, one that a Constraint reads (O-368 (a)), one that a contravariant binding bounds.
   - Interim: where the two differ at a contravariant Origin and neither fits the other, the typed parts' Type stands, as before; removed by R7-I2 d's S4 (PLAN G3264).
   - Rejected: opening such slots by J2 (PLAN G942: it cures no Constraint-read slot, and the relation is known before selection); a located limit at the contravariant difference (it loses accepted programs); leaving wholes out of J2's opening (nothing is deleted).
+- **R7-M644 One judgment decides whether two paths agree** (2026-12-24; Middle; R7-C9 F5, Q-1533, 797740443c; Major) SPEC 8.9.2, 8.3.3 Limits. Beside R7-M250.
+  - The two walks (within a reference, across two) had a copy each, in different orders, so the order of two clauses decided some
+    programs (ord-2, ord-7). `PathsAgree` decides both: associated Types first, whatever the conditions; mappings under both whole
+    conditions, with what makes the references one. A condition that rests on a failed input leaves the mappings undecided, never the
+    associated Types.
+  - A Refuted that rests on a cut table is the limit's record (`KeyRefused`), the heads' own table included; the paths' bindings join
+    that table after the heads' question (`SeedBindings`), so a sibling key's limit hides no certain difference. M's ruling 222: ov3
+    now fails earlier, by its bindings in the joint head scope, and no longer reaches the premise-closure limit; `ov3-same` keeps that
+    rule tested.
+  - Moves: 116 VALID programs open (`ord-2`, `ord-7`, `x-w0-x`, `x-wT-x`, 112 of the grid), none is lost, no INVALID one is accepted.
+  - Rejected: comparing the associated Types only where the conditions are free of errors (hides an independent difference, 23.1.2).
