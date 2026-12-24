@@ -192,9 +192,9 @@ public sealed partial class Binding
 
     private void BindHeader(BindingSymbol symbol)
     {
-        // Resolving is the variable binding's own Running flag (interim until R7-D2 d4, Binding.DeclQuery). While an associated-inference
-        // request is open no header is bound: its runs read the headers bound before it (R7-C4 design R4, ruling 6 (ii)).
-        if (this.inferenceRequest >= 0 || symbol.Declaration is FunctionKoto { IsAnonymous: true } || symbol.Resolving)
+        // While an associated-inference request is open no header is bound: its runs read the headers bound before it (R7-C4 design R4,
+        // ruling 6 (ii)).
+        if (this.inferenceRequest >= 0 || symbol.Declaration is FunctionKoto { IsAnonymous: true })
         {
             // An anonymous header belongs to its fixed expression context, including on a later binding pass.
             return;

@@ -362,7 +362,7 @@ public sealed partial class KimiLibrary
     }
 
     // IMPL 21.3.4: the declarations whose implementation Attributes the registration reads, from the syntax by the Attribute's Kind (the
-    // Attribute's own BindingState is not read): each the library marks `#Lang("Name")`, by KimiDeclarationId, and in source order each
+    // Attribute's own state is not read): each the library marks `#Lang("Name")`, by KimiDeclarationId, and in source order each
     // other carrying `#Intrinsic` or `#CallerLocation`. A Name that is no lang item, a second declaration of one Name or a `#Lang` without
     // its one string is a defect of the compiler build, whose embedded library KimiLibraryShapeTest checks.
     private static void FindImplementations(DeclarationContainerKoto container, Koto?[] declarations, List<Koto> unnamed)
