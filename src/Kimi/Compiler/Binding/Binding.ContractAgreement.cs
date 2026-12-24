@@ -885,7 +885,7 @@ public sealed partial class Binding
             IdentityClasses? keyRead = null;
             if (!ReferenceEquals(key.Contract, other.Contract) && (!Meets() || !this.HeadIdentityProven(key.Contract.Type!, other.Contract.Type!, joint!, out keyRead)))
             {
-                if (Meets() && this.KeyRefused(joint!, keyRead ?? heads, ref limit))
+                if (Meets() && this.KeyRefused(joint!, keyRead, ref limit))
                 {
                     (found, proof) = (true, ConstraintProof.Unknown); // the counterpart is unknown past the limit: never "no counterpart" (8.3.3)
                 }
@@ -948,7 +948,8 @@ public sealed partial class Binding
     // ValidateBoundConformanceAgreement). Its callers are AssociatedTypeAgrees (the key match, the bindings, a missing counterpart), so a held
     // agreement entry's judge refuses through it too, and AssociatedTypesAgree's count: no Refuted is given without it. `read`: the
     // comparison's reading, or the heads' table (HeadsNeverMeet) where the comparison read none, so no Refuted rests on heads that meet
-    // only as far as a cut table says. `limit`: the first such reading.
+    // only as far as a cut table says; the key match passes its own reading alone, since a requirement whose known heads differ is no
+    // counterpart and forms no Refuted (a missing counterpart does, and asks the heads). `limit`: the first such reading.
     private bool KeyRefused(BindingScope joint, IdentityClasses? read, ref (BindingScope Joint, IdentityClasses Read)? limit)
     {
         var frame = this.SuspendConsultation();

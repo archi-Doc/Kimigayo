@@ -85,6 +85,11 @@ public partial class TypeIdentityTest
 
     private const string PastLimit = "B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>.(C).X";
 
+    // Two clauses, each under the bound, whose joint head alone passes it: the chains join through Z.
+    private const string JoinHead = LimChain + "contract Q<U>\n    associate Y\ncontract K: Q<i32>, Q<u8>\ncontract D1: K\ncontract D2: K\nstruct S<A, Z>\n";
+    private const string JoinD1 = "    Self is D1 when Z is C, A is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<Z>>>>>>>>>>>>>>>>>.(C).X\n        associate Q<i32>.Y is i32\n        associate Q<u8>.Y is u8\n";
+    private const string JoinD2 = "    Self is D2 when Z is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>\n        associate Q<i32>.Y is i32\n        associate Q<u8>.Y is u8\n";
+
     // A1b's align rows (SPEC 8.5.1, 8.5.5): Qv through P1v and P2v over two Types' inferred Items, Vv's `i32` and Ww's `u8`.
     private const string PendingQv = "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n    func x(self: ref/Self) -> Self.X\ncontract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\nstruct Vv\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\nstruct Ww\n    Self is HasItem\n    public func item(self: ref/Self) -> u8 => 0\n";
 
@@ -430,6 +435,10 @@ public partial class TypeIdentityTest
     [InlineData("A1a", "lim-meet", LimChain + "contract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    Self is D1 when A is " + PastLimit + "\n        associate K.Y is string\n    Self is D2 when A is u8\n        associate K.Y is u8\n", "AnalysisLimit_Kd: struct S<A> | AnalysisLimit_Kd: Self is D1 when A is " + PastLimit)]
     [InlineData("A1a", "lim-meet-i", LimChain + "contract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    Self is D1 when A is " + PastLimit + "\n        associate K.Y is string\n    Self is D2 when A is i32\n        associate K.Y is u8\n", "AnalysisLimit_Kd: struct S<A> | AnalysisLimit_Kd: Self is D1 when A is " + PastLimit)]
     [InlineData("A1a", "lim-meet-ac", LimChain + "contract It<T>\n    associate Y\ncontract J1<T>: It<T>\ncontract J2<T>: It<T>\nstruct S<A, Z>\n    Self is J1<A> when A is " + PastLimit + "\n        associate It<A>.Y is string\n    Self is J2<Z> when A is u8\n        associate It<Z>.Y is u8\n", "AnalysisLimit_Kd: struct S<A, Z> | AnalysisLimit_Kd: Self is J1<A> when A is " + PastLimit)]
+    // dia-join17: every binding's counterpart is one object, and `Q<u8>.Y` is certainly none of `Q<i32>.Y`'s, so no difference rests on the
+    // cut heads and the limit decides nothing.
+    [InlineData("A1a", "dia-join17", JoinHead + JoinD1 + JoinD2, "")]
+    [InlineData("A1a", "dia-join17-x", JoinHead + JoinD2 + JoinD1, "")]
     [InlineData("A1a", "sem-w", PathC + "struct H<s/T>\n    s is ref or uniq\n    Self is D1 when s is ref\n        associate C.X is i32\n    Self is D2 when s is uniq\n        associate C.X is string\n", "")]
     [InlineData("A1a", "sem-w-m", PathC + "struct H<s/T>\n    s is ref or uniq\n    Self is D1 when s is ref\n        associate C.X is i32\n    Self is D2 when s is ref\n        associate C.X is string\n", "IncompatibleContractImplementation_Kd: Self is D1 when s is ref | IncompatibleContractImplementation_Kd: Self is D2 when s is ref")]
     [InlineData("A1a", "mix-c", PathC + "struct S<A, B>\n    A is not (i32 and Copy)\n    Self is D1 when B is i32 and Copy\n        associate C.X is string\n    Self is D2 when A is B\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when B is i32 and Copy | IncompatibleContractImplementation_Kd: Self is D2 when A is B")]
