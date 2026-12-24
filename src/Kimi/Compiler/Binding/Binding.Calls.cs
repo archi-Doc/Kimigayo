@@ -753,10 +753,12 @@ public sealed partial class Binding
         }
 
         var argumentCount = PartCount(call);
+        var guess = GuessedPart(call);
         for (var i = 0; i < evaluation.Count; i++)
         {
             var operations = evaluation.OperationsOf(i);
             var receiver = operations[argumentCount];
+            guess ??= this.GuessedArgument(call, evaluated[i].ArgumentMap, operations[..argumentCount]);
             (Koto, BoundType, BoundType?)? pair = null;
             var flags = CandidateFlags.None;
             for (var a = 0; pair is null && a < argumentCount; a++)
@@ -782,12 +784,34 @@ public sealed partial class Binding
             this.CandidateFacts((FunctionKoto)evaluated[i].Symbol!.Declaration, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
         }
 
-        if (GuessedPart(call) is { } guess)
+        if (guess is not null)
         {
             this.candidateFacts.Add(this.Cause(guess)); // No candidate takes the arguments as they were read.
         }
 
         return this.FailWaitingSelection(call, failure);
+    }
+
+    // SPEC 10.1, 23.1.2: what the one argument that a candidate did not take was guessed over (GuessedInput), null for a written one, for
+    // several, of which a written one may misfit by itself, and for a candidate that the argument list does not fit, which no argument's
+    // Type decides.
+    private Koto? GuessedArgument(InvocationKoto call, in CallArgumentMap map, ReadOnlySpan<BoundArgumentOperation> operations)
+    {
+        Koto? refused = null;
+        for (var i = 0; map.Valid && i < operations.Length; i++)
+        {
+            if (!operations[i].Made)
+            {
+                if (refused is not null)
+                {
+                    return null;
+                }
+
+                refused = PartAt(call, i).Node;
+            }
+        }
+
+        return refused is null ? null : this.GuessedInput(PartCore(refused));
     }
 
     // SPEC 15.6.1, 15.6.4 step 3, 23.1.2 (DECISIONS BU-51, BU-96): the selected candidate's Origin relations, never part of its

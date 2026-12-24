@@ -187,12 +187,13 @@ public sealed class BindingReportTest
     // Contract reference, a value call or Case construction over a Field whose Type fails only at the Definition deadline, a use's proof over
     // a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or an argument the parser guessed, and
     // an interpolated write over its writer, a construction over its Struct's base clause, whose Constraints are judged after it (SPEC
-    // 6.3.6), a member of an omitted parameter's value whose Type the failed call does not give, and an associated Type missing in a
-    // Contract whose parent failed, or whose parent's arguments did where the parent has the name (SPEC 8.4.3). What a whole declaration
-    // answers stays: a Case's arity beside a failed payload Type (SPEC 6.5.2), and a name that a parent does not have beside its failed
-    // arguments, or a Struct or an enum beside its failed Constraint; a qualifier that formed no Type was not searched. An omitted capture
-    // list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of associated Types the first record stands (SPEC
-    // 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
+    // 6.3.6), a member of an omitted parameter's value whose Type the failed call does not give, an associated Type missing in a Contract
+    // whose parent failed, or whose parent's arguments did where the parent has the name (SPEC 8.4.3), and a join or a call over an `if`
+    // or `match` whose condition or subject the parser supplied (SPEC 14.7, 14.8). What a whole declaration answers stays: a Case's arity
+    // beside a failed payload Type (SPEC 6.5.2), and a name that a parent does not have beside its failed arguments, or a Struct or an
+    // enum beside its failed Constraint; a qualifier that formed no Type was not searched. A written argument's misfit and the argument
+    // count stay beside such an `if`. An omitted capture list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of
+    // associated Types the first record stands (SPEC 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
     [Theory]
     [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
     [InlineData("func f()\n    var y = 1\n    missing(y, func (a) => a)\n", "1*UnresolvedBinding_Kd")]
@@ -217,6 +218,10 @@ public sealed class BindingReportTest
     [InlineData("contract P<T>: Missing\n    func m(self: ref/Self) -> i32\nfunc u<T>(x: T) -> T.X\n    T is P<i32>\n    return x\n", "2*InvalidConstraint_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("struct N\n    public var v: i32 = 0\ngroup G\n    public struct Box<T>\n        T is Equatable\n        public init() => ()\nstruct Box<T>\n    T is Equatable\n    public init() => ()\nenum E<T>\n    T is Equatable\n    A(T)\nfunc f() -> ()\n    let a = Box<N>.nope()\n    let b = G.Box<N>.nope()\n    let c = E<N>.Nope(1)\n    let d = Box<N>.nope\n    let e = E<N>.Nope\n", "5*UnresolvedBinding_Kd 5*UnsatisfiedConstraint_Kd")]
     [InlineData("struct Box<T>\n    public init() => ()\nfunc f() -> ()\n    let a = Box<Missing>.nope()\n    let b = Box<Missing>.nope\n", "2*UnresolvedBinding_Kd")]
+    [InlineData("func f(a: i32, b: bool, c: bool) -> ()\n    let x = if => a else => b\n    let y = if c => a else if => b else => a\n", "2*ExpectedSyntax_Kd")]
+    [InlineData("func f(a: i32, b: bool) -> ()\n    let x = match\n        1 => a\n        _ => b\n", "1*MissingSyntax_Kd")]
+    [InlineData("func g(x: i32) -> () => ()\nfunc f(b: bool) -> ()\n    g(if => b else => b)\n", "1*ExpectedSyntax_Kd")]
+    [InlineData("func g(x: i32, y: i32) -> () => ()\nfunc f(a: i32) -> ()\n    g(\"s\", if => a else => a)\n    g(a, a, if => a else => a)\n", "2*ExpectedSyntax_Kd 2*NoApplicableOverload_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 

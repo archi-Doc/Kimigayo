@@ -596,6 +596,28 @@ public sealed partial class Binding
         return whole is ArrayLiteralKoto { FillLength: { } length } ? this.FailedRead(length) : null;
     }
 
+    // SPEC 14.7, 14.8, 23.1.2: the condition of an `if` or the subject of a `match` that the parser supplied or recovered in, null for any
+    // other node: what the branches or arms are is then its guess, so a check that reads their Types rests on that node.
+    private Koto? GuessedInput(Koto form)
+    {
+        if (form is MatchKoto match)
+        {
+            return Recovered(match.Expression) ? match.Expression : null;
+        }
+
+        for (var i = 0; form is IfKoto choice && i < choice.Branches.Count; i++)
+        {
+            if (Recovered(choice.Branches[i].Condition))
+            {
+                return choice.Branches[i].Condition;
+            }
+        }
+
+        return null;
+
+        bool Recovered(Koto input) => this.RestHolding(input, static (binding, cause) => IsRecovery(cause, out _)) is not null;
+    }
+
     // Whether `parent` is a group around `place` or a Place whose path's next step is `place` (NextPathStep, the one enumeration of a
     // path's forms).
     private bool BuiltOn(Koto parent, Koto place)

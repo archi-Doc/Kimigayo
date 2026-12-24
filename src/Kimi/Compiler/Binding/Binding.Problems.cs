@@ -133,10 +133,8 @@ public sealed partial class Binding
         var site = this.FactSite(at);
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
         var wanted = this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected);
-        // SPEC 8.2.3: a premise error is never reported again at uses. Where the parser recovered in an `if`'s condition, what its branches
-        // are is its guess.
-        premise ??= (node as IfKoto)?.Branches.FirstOrDefault(branch => this.RestsMismatch(branch.Condition))?.Condition;
-        var input = premise is not null && this.RestsMismatch(premise) ? this.FailedInput(premise) : null;
+        // SPEC 8.2.3: a premise error is never reported again at uses, nor is a guessed form's mismatch (GuessedInput).
+        var input = premise is not null && this.RestsMismatch(premise) ? this.FailedInput(premise) : this.GuessedInput(node) is { } guess ? this.Cause(guess) : null;
         return this.RecordNumbered(node, ValueMismatch(node), input is { } named ? [read, wanted, named] : [read, wanted]);
     }
 
