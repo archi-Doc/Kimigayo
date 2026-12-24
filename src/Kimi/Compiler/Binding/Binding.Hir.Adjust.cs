@@ -209,7 +209,7 @@ public sealed partial class Binding
                 uses.Use((node as TestVerificationKoto)?.Message);
                 break;
             case MatchKoto match:
-                var plan = BoundMatch.Of(this, match);
+                var plan = PatternPlan.Of(this, match);
                 Subject(match.Expression, plan, ref uses);
                 Bindings(plan, ref uses);
                 for (var i = 0; i < match.Arms.Count; i++)
@@ -220,7 +220,7 @@ public sealed partial class Binding
 
                 break;
             case ForKoto loop:
-                var iteration = BoundMatch.Of(this, loop);
+                var iteration = PatternPlan.Of(this, loop);
                 Subject(loop.Iterable, iteration, ref uses);
                 Bindings(iteration, ref uses);
                 break;
@@ -400,7 +400,7 @@ public sealed partial class Binding
         {
             ConversionKoto conversion => ReferenceEquals(conversion.Left, child) && this.BorrowsExclusively(conversion),
             ForKoto loop => ReferenceEquals(loop.Iterable, child) && HirTables.Mode(loop) == SubjectMode.Exclusive,
-            MatchKoto match => ReferenceEquals(match.Expression, child) && BoundMatch.Of(this, match) is { Mode: SubjectMode.Exclusive },
+            MatchKoto match => ReferenceEquals(match.Expression, child) && PatternPlan.Of(this, match) is { Mode: SubjectMode.Exclusive },
             _ => !IsGroup(parent) && IsWriteTarget(child, out _),
         };
 

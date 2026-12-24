@@ -23,11 +23,11 @@ public class InheritedNameBindingTest
         var c = MinimalEmissionTest.Analyze("open struct Base\n    " + parent + "\nstruct S: Base\n    " + child);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
         Assert.False(c.Bind().IsComplete);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.Contains(restored.Binding.Issues, x => ReferenceEquals(x.Node, Type(restored)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(restored.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(restored)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     // SPEC 6.2.2, 9.6: a lookup that reaches a struct whose clause another lookup is binding is no inheritance cycle (R7-N2c).
@@ -83,7 +83,7 @@ public class InheritedNameBindingTest
     {
         var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    protected var f: T\nopen struct Middle<U>: Base<U>\nstruct S: Middle<i32>\n    func f() => ()");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public class InheritedNameBindingTest
         var c = MinimalEmissionTest.Analyze("contract C\n" + declarations);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class InheritedNameBindingTest
         Assert.True(c.Binding.Result.IsComplete);
         c.Kotonoha.AddSource(new SourceDocument("fragment.kimi", "struct S\n    private func f(x: i32) => ()"));
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -699,7 +700,7 @@ public sealed partial class Binding
         // write is MergeEntry's no-op. A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
         // LeavesBodyRows above, DECISIONS R4-M222, R7-M516): one LeavesBodyRows declined (exempt, no body relation, refused by O-400 (b)'s
         // gate, or a query with no sink) is never recorded here. The bound exists in the Semantics cases its fit requires (`condition`,
-        // SPEC 15.6.5), as a row's does: RecordLocalRegionBound tests it in the body (InBody). The candidate's CaseValue and LowerEnds test
+        // SPEC 15.6.5), as a row's does: RecordLocalRegionBound tests it in the body (InBody). The candidate's CaseValue and CaseStrongest test
         // it (BorrowPattern.PresentIn), LocalRegionSources carries it as a source's minimal Condition, and the body oracle judges it under
         // `k | C` (R7-M186). The fit leaves the row too (fitLeavesRows) where an end is an inner node of the body's chains, one not fixed in
         // the body: the premises prove a raw anchor above every Origin, not the Origins that the body's own relations put above the
@@ -756,7 +757,7 @@ public sealed partial class Binding
     // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
-        if (comparison.Rows is not { } rows)
+        if (comparison.Rows is not { } rows || comparison.MeetOperand)
         {
             return false;
         }
@@ -837,7 +838,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Record(row.Use, BindingFailure.Unsupported, []);
+        this.Record(row.Use, BindingRequirement.Unsupported, []);
         return false;
     }
 

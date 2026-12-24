@@ -46,5 +46,5 @@ internal sealed class BoundIteration
 
     internal IdentifierNameKoto Item { get; }
 
-    internal BoundMatch Decomposition { get; } = new();
+    internal PatternPlan Decomposition { get; } = new();
 }

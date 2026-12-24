@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -16,7 +17,7 @@ public class BaseProjectionAccessBindingTest
         var c = MinimalEmissionTest.Analyze($"public open struct Base\n{contractAccess} contract C\n    associate Element\n{sourceAccess} struct Source\n    Self is C\n    associate C.Element is Base\npublic struct Api: Source.(C).Element");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -83,7 +84,7 @@ public class BaseProjectionAccessBindingTest
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(KotoHelper.Replace(api, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(BindingFailure.Access, api.FailureOf());
+        Assert.Equal(BindingRequirement.Access, api.FailureOf());
     }
 
     [Trait("Purpose", "Allocation")]
@@ -110,7 +111,7 @@ public class BaseProjectionAccessBindingTest
         Assert.True(c.Binding.Result.IsComplete == valid, MinimalEmissionTest.Describe(c));
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
             Assert.False(c.Generate(TextWriter.Null));
         }
 

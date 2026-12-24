@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -49,7 +50,7 @@ public class ContractConstraintSubjectBindingTest
         var c = MinimalEmissionTest.Analyze(Head + "public contract R\n    " + clause);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint);
         Assert.Equal(BindingState.Invalid, Contract(c).StateOf());
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
@@ -61,7 +62,7 @@ public class ContractConstraintSubjectBindingTest
     {
         var c = MinimalEmissionTest.Analyze(Head + "public contract R\n    Source.(Origin).Item is string\npublic struct Impl\n    Self is R");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint);
         var implementation = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Impl");
         Assert.False(c.Binding.GetConformanceDefinition(implementation.TypeOf()!, Contract(c).SymbolOf()!)?.IsVerified);
     }
@@ -74,7 +75,7 @@ public class ContractConstraintSubjectBindingTest
         var c = MinimalEmissionTest.Analyze(
             Head + "public " + kind + " R<T>\n    Source.(Origin).Item is string" + (kind == "enum" ? "\n    A" : string.Empty));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint);
     }
 
     [Fact]

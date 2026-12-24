@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -165,7 +166,7 @@ public sealed partial class Binding
 
         if (target is not MemberAccessKoto node)
         {
-            return this.Record(target, BindingFailure.Unsupported, []);
+            return this.Record(target, BindingRequirement.Unsupported, []);
         }
 
         this.propertyUpdateInputs[node] = destination;
@@ -245,7 +246,7 @@ public sealed partial class Binding
         {
             if (!(receiverUnsupported && receiver is not null && HirTables.TypeOf(receiver) is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))
             {
-                this.RecordPending(node, BindingFailure.Unsupported, this.FailedInput(accessor.Property.Declaration) is { } property ? [property] : []);
+                this.RecordPending(node, BindingRequirement.Unsupported, this.FailedInput(accessor.Property.Declaration) is { } property ? [property] : []);
             }
 
             return false;
@@ -288,12 +289,12 @@ public sealed partial class Binding
             }
             else if (proof != ConstraintProof.Proven)
             {
-                _ = proof == ConstraintProof.Unknown ? this.RecordPending(node, BindingFailure.Unsupported, []) : this.RecordConstraint(node, BindingFailure.UnprovenConstraint, [], BindingState.Invalid);
+                _ = proof == ConstraintProof.Unknown ? this.RecordPending(node, BindingRequirement.Unsupported, []) : this.RecordConstraint(node, BindingRequirement.UnprovenConstraint, [], BindingState.Invalid);
                 return false;
             }
             else if (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
             {
-                this.RecordPending(node, BindingFailure.Unsupported, []);
+                this.RecordPending(node, BindingRequirement.Unsupported, []);
                 return false;
             }
 
@@ -359,7 +360,7 @@ public sealed partial class Binding
 
             if (this.LacksImage(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount)))
             {
-                this.RecordPending(node, BindingFailure.Unsupported, []);
+                this.RecordPending(node, BindingRequirement.Unsupported, []);
                 return false;
             }
 

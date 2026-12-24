@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Kimi.Compiler.Parsing;
 using Kimi.Compiler.Target;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -332,7 +333,7 @@ internal readonly record struct RegionCases(BorrowPattern Fixed, BorrowPattern A
 /// the admitted set lies within the Semantics for which the specification defines an operation per case.</summary>
 /// <param name="Target">The pair's SemanticsTarget symbol, whose <c>WholeType</c> is <c>W</c>.</param>
 /// <param name="Admitted">The admitted Semantics of the binder.</param>
-/// <param name="Bit">The binder's number in every Condition and case (SPEC 8.1.2, 15.6.5, 8.15.2; DECISIONS R7-M&lt;m&gt;):
+/// <param name="Bit">The binder's number in every Condition and case (SPEC 8.1.2, 15.6.5, 8.15.2; DECISIONS R7-M348):
 /// <c>Of(n)</c> for the n-th binder of its chain, outer first in slot order, whose admitted set in its own declaring scope mixes a borrow
 /// with another Semantics (<see cref="MixesBorrow"/>); <see cref="BorrowPattern.All"/> for such a binder past the 64 numbers of a chain, Others included (no
 /// number, the located limit of a definition with parts, <c>Binding.CheckCaseBound</c>); <see cref="BorrowPattern.None"/> for one that does
@@ -490,158 +491,7 @@ internal readonly record struct PairCase(BindingSymbol Target, SemanticsKind Sem
         => Of(assignment, target) is { } assigned ? assigned.ToMask() : admitted;
 }
 
-internal enum BindingFailure : byte
-{
-    None,
-    MissingName,
-    MissingType,
-    QualificationRequired,
-    Ambiguous,
-    Duplicate,
-    TypeMismatch,
-    NotCallable,
-    NoApplicableCandidate,
-    Cycle,
-    Unsupported,
-    CaseLimit,
-    TypeHeightLimit,
-    AnalysisLimit,
-    ResolutionWorkLimit,
-    InvalidAssignment,
-    InvalidLiteral,
-    Access,
-    Capture,
-    InvalidOrigin,
-    MissingOrigin,
-    InvalidTypeFormation,
-    InvalidConstraint,
-    InvalidSelfClause,
-    NotObjectPayload,
-    UnprovenConstraint,
-    UnsatisfiedConstraint,
-    MissingImplementation,
-    IncompatibleImplementation,
-    InvalidAssociatedType,
-    AssociatedInference,
-    InvalidPattern,
-    NonExhaustiveMatch,
-    InvalidTestDefinition,
-    InvalidLayoutAttribute,
-    ConflictingLayout,
-    InvalidLibraryImport,
-    MissingNativeRequirement,
-    InvalidImportSignature,
-    ConflictingImportSignature,
-    ConflictingRuntimeSymbol,
-    ConflictingImportSupply,
-    DirectCallFunctionValue,
-    UnavailableReservedImport,
-    SplitCLayoutStorage,
-    InvalidInlineLayout,
-
-    // SPEC 15.1.5 lending rule: a bare Non-Copy Place needs @move, and a directly owned Place needs @uniq.
-    TransferRequired,
-    ExclusiveBorrowRequired,
-
-    // SPEC 15.1.6: a value assigned to a pattern or for binding that is a reference into a Shared or Exclusive Subject.
-    SharedBindingAssignment,
-    ExclusiveBindingAssignment,
-
-    // SPEC 3.4, 15.1.5: the layer of a Place's path that denies the requested capability.
-    SharedPathAccess,
-    ExclusivePathTake,
-
-    // SPEC 5.7 (J4): an exclusive borrow of an owning raw layer's Place, on every path and in an unsafe context too.
-    OwningLayerBorrow,
-
-    // SPEC 7.3: one receiver shape per function group fixed by member lookup.
-    ReceiverShapeMismatch,
-
-    // SPEC 11.3: an accessor receiver has the shape of its operation, ref/Self for an instance get and uniq/Self for an instance set.
-    AccessorReceiverShape,
-
-    // SPEC 7.4: the functions of one Name acquire corresponding parameters of overlapping Types in one mode.
-    ParameterShapeMismatch,
-
-    // SPEC 10.5: a reference without a fixed expected call signature needs every Type parameter bound explicitly.
-    UnboundTypeArgument,
-
-    /// <summary>Independent call evidence does not establish a required acquisition correlation.</summary>
-    UnprovenAcquisitionCorrelation,
-
-    /// <summary>Fixing inferred constructor arguments changes or cannot verify selection.</summary>
-    ConstructorSelectionChanged,
-
-    /// <summary>A virtual or override declaration violates slot eligibility.</summary>
-    VirtualDeclaration,
-    MissingOverrideTarget,
-    AmbiguousOverrideTarget,
-    OverrideContractMismatch,
-    DuplicateOverride,
-    UnprovenOverrideCondition,
-    BaseCall,
-
-    // SPEC 7.3: value.method without invocation forms no bound-method value.
-    BoundMethodValue,
-
-    // SPEC 15.6.1: a fit whose structural part holds and whose Origin part is Refuted or not proven.
-    OriginRelation,
-
-    // SPEC 10.7, 15.6.1: a common Function conversion whose signatures match structurally and whose Origin contract is not proven.
-    OriginContract,
-
-    // SPEC 13.5.3: a bare owning shorthand is not an operation, and @copy requires a proven-Copy operand.
-    BareOwningShorthand,
-    NonCopyOperand,
-
-    // SPEC 13.2, 13.3.1: an arithmetic, bitwise, shift or sign operand is numeric; bool, Unit, char and
-    // string have no such operators. %, the bitwise and shift operators also need an integer or
-    // wrapping integer operand, and a shift count an integer Type.
-    NonNumericOperand,
-    NonIntegerOperand,
-    OperatorNotDefined,
-    InvalidShiftCount,
-
-    // SPEC 13.5.4-4: @wrap converts integer and wrapping integer values only; @bits pairs a floating-point Type with a
-    // same-width integer Type and needs both Types fixed.
-    InvalidWrapConversion,
-    InvalidBitConversion,
-    GenericBitConversion,
-
-    MissingSpecializationTarget,
-    SpecializationInputMismatch,
-    DuplicateDictionaryKey,
-
-    // SPEC 8.7: the conforming Types of an intrinsic or closed Contract are fixed by the language.
-    ClosedContractConformance,
-    ArithmeticConformance,
-    ArithmeticSelection,
-    ArithmeticDirection,
-
-    // SPEC 4.7.1: element indexing needs an Indexable conformance, and range indexing applies only to the sequence Types.
-    NotIndexable,
-
-    // SPEC 8.11.1, 8.11.4: an effect item that declares no bound.
-    InvalidEffectBound,
-
-    // SPEC 4.3.1: an initialized local annotation obtains every written hole from consistent initializer evidence.
-    ArrayAnnotationInference,
-    NoInit,
-
-    // SPEC 21.3.2: a state that valid input never reaches, such as a library declaration the catalog guarantees; a compiler fault.
-    Internal,
-
-    // SPEC 17.3 (the owner's O-563 (a)): a try's checks, each its own requirement: its operand, its failure path's return target, and the
-    // fit of its normal value into its use. The error's fit into F is an ordinary TypeMismatch.
-    TryOperand,
-    TryReturnTarget,
-    TryPayload,
-
-    // SPEC 7.2.3 (O-563 (a)): a default's bare Move of a preceding argument.
-    DefaultArgumentMove,
-}
-
-// The analysis limits under BindingFailure.AnalysisLimit (OQ1's one shared record AnalysisLimit_Kd; the owner's O-484 (3 ii); SPEC 8.3.3
+// The analysis limits under BindingRequirement.AnalysisLimit (OQ1's one shared record AnalysisLimit_Kd; the owner's O-484 (3 ii); SPEC 8.3.3
 // Limits): each a row of Binding.AnalysisLimitOf, its bound and the text naming it.
 internal enum AnalysisBound : byte
 {
@@ -1262,7 +1112,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this Type is abstract or has an abstract part, whose Loans its Origins do not show.</summary>
     internal bool HasAbstractPart => this.hasAbstractPart;
 
-    /// <summary>Gets the root of this Type's owned atom (Binding.OwnedOrigin; SPEC 15.2.3; DECISIONS R7-M&lt;r&gt;): this Type for a Type
+    /// <summary>Gets the root of this Type's owned atom (Binding.OwnedOrigin; SPEC 15.2.3; DECISIONS R7-M423): this Type for a Type
     /// parameter, a pair target or a Contract's Self; a projection's subject's root (never its Contract reference's); else the first root
     /// among the Components in order; null where none is. Computed once at construction from the Components' roots, so a chain or a
     /// shared part is walked once per interned Type, never per reader.</summary>
@@ -1276,7 +1126,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// Read where the code behind a call may know what the call does not (Binding.Fits, TyCtxt.ErasedCallee; PLAN G2295, G2615).</summary>
     internal bool VariesByInstance => this.variesByInstance;
 
-    /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-&lt;n&gt;) over its parts as Binding.PartsOf reads them, its held
+    /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-302) over its parts as Binding.PartsOf reads them, its held
     /// row's included: <see cref="ConstraintDependence.ContractSelf"/> for a Contract's Self; <see cref="ConstraintDependence.Inputs"/> for
     /// another Type parameter, a target projection, a Semantics application or adaptation, a length expression or non-constant length
     /// argument, and a non-static Origin. Computed once at construction; an associated projection is
@@ -1633,14 +1483,13 @@ public enum AcquisitionJudgment : byte
     Refuted,
 }
 
-/// <summary>A final unresolved or invalid node, retaining its original source context.</summary>
+/// <summary>A published problem of a node, or a startup failure, retaining the node's original source context.</summary>
 public readonly record struct BindingIssue(Koto Node, DiagnosticCode Code)
 {
     /// <summary>Gets the failure that the code reports; its requirement identifies the problem.</summary>
-    internal BindingFailure Failure { get; init; }
+    internal BindingRequirement Failure { get; init; }
 
-    /// <summary>Gets the index of the issue's problem in the pass's report, or -1.</summary>
-    [Transitional("R7", Reason = "The bridge from the test surface to Binding's records until Binding.Issues is their list (R7-E5).")]
+    /// <summary>Gets the problem's index in the pass's report, or -1 for a startup issue.</summary>
     internal int Problem { get; init; } = -1;
 }
 

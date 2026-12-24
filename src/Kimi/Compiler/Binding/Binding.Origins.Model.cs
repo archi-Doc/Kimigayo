@@ -676,6 +676,10 @@ internal readonly struct CallableInstance
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
 
+    // SPEC 15.3.6: whether the request tries one operand of a meet at the shorter end (Binding.ComparedFit): it leaves no row (Binding.LeavesBodyRows),
+    // since the row would be the whole meet's, and keeps the sink, whose rows are premises of each request of the comparison (Binding.AssumeOwed).
+    internal bool MeetOperand { get; init; }
+
     // SPEC 15.8.2: whether the comparison publishes to Rows, marked, what holds too, a supply of the body that hands on or converts the callable (Binding.PublishSupply,
     // Binding.MayStore); a nested comparison carries it.
     internal bool Supplies { get; init; }

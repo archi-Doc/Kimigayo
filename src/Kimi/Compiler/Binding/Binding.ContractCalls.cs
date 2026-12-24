@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -47,7 +48,7 @@ public sealed partial class Binding
             }
             else if (expected != current)
             {
-                this.Record(member, BindingFailure.ReceiverShapeMismatch, []);
+                this.Record(member, BindingRequirement.ReceiverShapeMismatch, []);
                 group.Active = false;
                 return null;
             }

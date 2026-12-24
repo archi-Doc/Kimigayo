@@ -2,7 +2,7 @@
 
 // Owns construction and validation of one MIR body per definition or closure.
 // Input: syntax children, published HIR/plans, declaration views, TyCtxt; the compilation's Binding as the reader the plan entries take
-// (CallPlan.Of, ExpansionPlan.Of, BoundMatch.Of, BoundEnumConstruction.Of, PairBinder.Collect, AdtDef.ReceiverType), and one Binding view,
+// (CallPlan.Of, ExpansionPlan.Of, PatternPlan.Of, BoundEnumConstruction.Of, PairBinder.Collect, AdtDef.ReceiverType), and one Binding view,
 // the guessed completion nodes of a require's failure body (Binding.GuessedCompletionNodes, DECISIONS R5-M186). Output: a validated
 // MirProgram: the bodies of a root range built eagerly, and any other body a lookup of the open version demands (Demand, PLAN G951), each
 // with its program pass where it is built.
@@ -196,7 +196,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         {
             case null or BindingSymbolKind.Function: // A module's top-level statements have no symbol (SPEC 22.4.1).
                 var function = (FunctionKoto)node;
-                var closure = BoundClosure.Of(function) is not null; // A Closure's definition (DECISIONS R5-M79).
+                var closure = ClosureDef.Of(function) is not null; // A Closure's definition (DECISIONS R5-M79).
                 MirBodyKind kind;
                 if (closure)
                 {
@@ -254,7 +254,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
 
             foreach (var decl in HirTables.In(table).Defaults!)
             {
-                if (BoundClosure.Of(decl.Function) is null && !this.visited.ContainsKey(decl))
+                if (ClosureDef.Of(decl.Function) is null && !this.visited.ContainsKey(decl))
                 {
                     this.Visit(decl);
                 }
@@ -440,7 +440,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         {
             this.locals[special] = this.ArgumentAt(special.Type, special.Name, declaration, parameters, MirLocalRole.Receiver, -1);
         }
-        else if (key.Kind == MirBodyKind.Closure && BoundClosure.Of((FunctionKoto)declaration) is { EnvironmentType: { } environment } plan)
+        else if (key.Kind == MirBodyKind.Closure && ClosureDef.Of((FunctionKoto)declaration) is { EnvironmentType: { } environment } plan)
         {
             this.receiver = this.Argument(
                 plan.Receiver == SemanticsKind.Owner ? environment : compilation.Types.Reference(plan.Receiver, environment),

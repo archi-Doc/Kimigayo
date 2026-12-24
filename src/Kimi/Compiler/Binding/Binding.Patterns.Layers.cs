@@ -25,7 +25,7 @@ namespace Kimi.Compiler;
 //   selected and judge it.
 public sealed partial class Binding
 {
-    private BoundType SelectLayers(BoundMatch plan, BoundType matched, bool structural, BindingScope scope, ref PatternReach reach, out int layers)
+    private BoundType SelectLayers(PatternPlan plan, BoundType matched, bool structural, BindingScope scope, ref PatternReach reach, out int layers)
     {
         var type = matched;
         layers = 0;

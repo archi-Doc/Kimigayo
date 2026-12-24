@@ -16,7 +16,7 @@ public sealed partial class Binding
     private bool assuming; // The coinductive step is evaluating (AssumeResidual).
     private bool assumptionVoid; // It read a work never evaluated.
     private int assumptionDepth; // ObligationDepth when its evaluation began: an assumption is not read through a newer obligation.
-    private int assumedReads; // The assumptions read in the running coinductive step (ProvisionalReads' temporary carrier; removal: R7-C2e2 e2-5b).
+    private int assumedReads; // The assumptions read in the running coinductive step (ProvisionalReads' temporary carrier; removal: PLAN G3284).
     private CapabilityWork? capabilityConsumer;
     private bool capabilitiesReady;
     private BindingMode capabilityMode;
@@ -47,7 +47,7 @@ public sealed partial class Binding
     public ConstraintProof ProveSealed(BoundType type, Koto context) => this.ProveSealed(type, this.ConstraintScope(context), context);
 
     // The Copy, Owned, Sealed and Transferable queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
-    // (QuerySite): during the pass a judgment's query runs in its caller's consultation frame, or in a site frame at its node where none
+    // (QuerySite): during the pass a judgment's query runs in its caller's site, or in a site frame at its node where none
     // is open (BeginProof), so what its proof forms past the height limit is refused at that site (Binding.TypeHeight). MIR's query is
     // QuerySite.AfterPass: after the pass a capability work's evaluation is the innermost after-run owner of a height refusal in it
     // (OpenCapabilityOwner; PLAN G651 U2b, C8 ruling 30), which fails no node: the work answers Unknown with no record, as the round
@@ -470,7 +470,7 @@ public sealed partial class Binding
     // answer's dependence: BeginAnswer, EndAnswer). An answer computed while the count grows, or that depends on an open obligation,
     // rests on one of them; any other rests on settled verdicts alone and holds at any deeper obligation (Formation's nested reads). A whole
     // request inside the computation leaves it unchanged: its step's reads end with the step. Temporary carrier with assumedReads;
-    // removal: R7-C2e2 e2-5b, with e2-3's Completion on the answer, which then says whether an answer rests on a provisional verdict
+    // removal: PLAN G3284, with Completion on the answer, which then says whether an answer rests on a provisional verdict
     // (Formation's Settled and unsettledReads go with it).
     private int ProvisionalReads => this.assuming ? this.assumedReads : 0;
 
@@ -837,7 +837,7 @@ public sealed partial class Binding
             {
                 // SPEC 23.1.2 (R7-C6 a, F's C8 rulings 25 and 29): the failed opt-in keeps its own record, on which this Error rests (the
                 // proof channel's cause): a judgment reading the Type's Copy rests on a limit's record (ProofRestsOnLimit); after a
-                // Language failure its readers keep their records as before (RestsOnRecoveryOrLimit).
+                // Language failure its readers' records name the opt-in and are derived.
                 return this.ReadVerdict(ConstraintProof.Error, declaration.Failed, null);
             }
 
@@ -1034,8 +1034,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
-    // Type failed, the one test of Copy's derivation (StoredCapability) and a component summary's walk (WalkStored): its syntax when Invalid,
+    // SPEC 3.5.2, 8.6.3, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a read of a written Type rests on where that Type failed, the
+    // one test of Copy's derivation (StoredCapability), a component summary's walk (WalkStored) and a requirement's match over an
+    // implementation's parameter (MatchesRequirement; no Type to read): its syntax when Invalid,
     // or when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record, `S<Missing>`:
     // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved; else the failed operand context its Type names
     // (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass may still resolve it; a

@@ -130,6 +130,11 @@ public sealed partial class Binding
     // and the judged proposition (Constraint), then the trial's contract (OriginRecord, sited at its At).
     private BoundType? RecordCallableConstraint(Koto use, in CallableConstraintFact fact, BindingState state)
     {
+        if (this.HoldsJudgedProposition(use, fact.Proposition))
+        {
+            return null; // A clause judged again, as FailClauseRecord's.
+        }
+
         var site = this.FactSite(fact.Clause);
         ReadOnlySpan<ProblemFact> facts =
         [

@@ -289,7 +289,7 @@ internal sealed partial class TyCtxt
     // body name. A Closure whose definition Binding did not bind is read as it is, a dependent of Binding's rejection.
     internal BoundType? ClosureEnvironment(BoundType closure)
     {
-        if (BoundClosure.Of(closure)?.EnvironmentType is not { } environment)
+        if (ClosureDef.Of(closure)?.EnvironmentType is not { } environment)
         {
             return closure;
         }
@@ -305,7 +305,7 @@ internal sealed partial class TyCtxt
     // receiver input (SPEC 7.7.3, 15.8.2, PLAN G13).
     internal SemanticsKind ClosureReceiverIn(BoundType closure)
     {
-        var definition = BoundClosure.Of(closure)!;
+        var definition = ClosureDef.Of(closure)!;
         if (definition.CaseFreeReceiver != SemanticsKind.Ref)
         {
             return definition.CaseFreeReceiver;
@@ -501,7 +501,7 @@ internal sealed partial class TyCtxt
 
     // The Closure Type a Value callee is without its acquisition layer (Binding.CallableCore), with a bound definition; null for any other.
     private static BoundType? Closure(BoundType callee)
-        => Binding.CallableCore(callee) is { } closure && BoundClosure.Of(closure) is { EnvironmentType: not null } ? closure : null;
+        => Binding.CallableCore(callee) is { } closure && ClosureDef.Of(closure) is { EnvironmentType: not null } ? closure : null;
 
     // The Binder of the Origins that a callee which hands its body an erased callable chooses for it (Binding.ErasedCallee's Host).
     private static Koto Host(BindingSymbol definition) => Binding.OriginBinder((FunctionKoto)definition.Declaration);
@@ -856,7 +856,7 @@ internal sealed partial class TyCtxt
     // The captures that a Closure's definition states beside its declared signature (Declared), in its enclosing declaration's terms; none for a
     // function, or where it did not bind.
     private BoundType[] DefinitionEnvironment(FunctionKoto owner)
-        => BoundClosure.Of(owner) is { EnvironmentType: { } type } && this.ClosureEnvironment(type) is { } environment ? [environment] : [];
+        => ClosureDef.Of(owner) is { EnvironmentType: { } type } && this.ClosureEnvironment(type) is { } environment ? [environment] : [];
 
     // SPEC 8.2.3, 8.15.1 (PLAN G986, G2278, G2606): a premise of a scope is asked only of a Type written in that scope's terms, an image's
     // the scope that wrote the arguments (Binding.DeclaredImage states the rule and makes the image). A container's `T` is one Type in all
@@ -1208,7 +1208,7 @@ internal sealed partial class TyCtxt
         }
 
         target = null;
-        var held = BoundClosure.Of(type)?.EnvironmentType is not null;
+        var held = ClosureDef.Of(type)?.EnvironmentType is not null;
         parts = held ? null : type;
         stored = this.StoredParts(type, out parent);
         return held || type.Kind == BoundTypeKind.Function;

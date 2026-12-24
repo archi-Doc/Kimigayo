@@ -18,7 +18,7 @@ internal sealed partial class MirBuilder
     // settled (HasFacts' Match row): an Invalid position is a leaf, an untested link, and every other position is buildable.
     private void Match(MirPlace destination, MatchKoto match, bool input)
     {
-        var plan = BoundMatch.Of(compilation.Binding, match)!;
+        var plan = PatternPlan.Of(compilation.Binding, match)!;
 
         var scope = this.OpenScope(block: false);
         var subject = this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, match.Expression);
@@ -64,7 +64,7 @@ internal sealed partial class MirBuilder
     }
 
     // SPEC 15.1.6, 17.3: the Subject acquired once into its Subject Place, held at the Type its construct gives: a match's or a for loop's
-    // plan's borrow (a bare Place borrowed in place), else the Type its binding read (BoundMatch.SubjectType), which a late rest of the
+    // plan's borrow (a bare Place borrowed in place), else the Type its binding read (PatternPlan.SubjectType), which a late rest of the
     // expression leaves, as a local keeps its Type over a late-rested initializer: the value is then derived (Assign, rule W); a try's
     // operand Type (TryPlan.Operand). None for a Subject that failed at binding, whose Patterns are resting leaves with no access and
     // whose guards read nothing of it (Guard).
@@ -79,7 +79,7 @@ internal sealed partial class MirBuilder
     // at their cleanup on every path (an EndBorrow before its StorageDead). Keep the Subject protected until then, then read the arm's
     // Place where it has a Type (Typed: a failed Subject's has none, and its resting Pattern reads nothing) and branch while the bool's
     // storage remains live for Enter in each successor.
-    private MirPlace Guard(Koto condition, int whenFalse, int whenTrue, BoundMatch plan, int pattern, int start)
+    private MirPlace Guard(Koto condition, int whenFalse, int whenTrue, PatternPlan plan, int pattern, int start)
     {
         var tested = this.OpenScope(block: false);
         var test = this.Hold(BoundType.Boolean, condition);
@@ -111,7 +111,7 @@ internal sealed partial class MirBuilder
     // SPEC 14.8.1: a position's tests on the Place it selects, after its implicit follows: a Literal's comparison of the value (a string's
     // inspected through a shared borrow, SPEC 13.4), a Case's discriminant, then its payloads or a Tuple's elements, outside inward and left
     // to right; a mismatch goes on to the next arm. Whether it tested anything.
-    private bool Pattern(BoundMatch plan, int index, MirPlace place, int start, int next)
+    private bool Pattern(PatternPlan plan, int index, MirPlace place, int start, int next)
     {
         var position = plan.Positions[index];
         var tested = false;
@@ -197,7 +197,7 @@ internal sealed partial class MirBuilder
     // acquires it: Copied, moved, by case, or borrowed in the mode its path grants; a for loop's are its iteration bindings (SPEC 14.6.1).
     // A failed one (Failed: a binding a failed late recheck left unacquired; BU-251's Invalid leaf aside) takes a value derived from that
     // failure, as Operand gives (BU-103, BU-110, R4-M179): no acquisition is lowered, and the match rests on that record.
-    private void Bind(BoundMatch plan, int pattern, int start)
+    private void Bind(PatternPlan plan, int pattern, int start)
     {
         for (var i = pattern; i < plan.Positions[pattern].End; i++)
         {

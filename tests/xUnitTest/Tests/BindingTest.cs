@@ -4,6 +4,7 @@ using System.Reflection;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -647,15 +648,15 @@ public class BindingTest
         Assert.NotEmpty(program);
         Assert.DoesNotContain(c.Diagnostics.Finalize().Diagnostics, static x => x.Code == nameof(DiagnosticCode.TypeMismatch_Kd));
         Koto node = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
-        var fail = typeof(Binding).GetMethod("Fail", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        fail.Invoke(c.Binding, [node, BindingFailure.TypeMismatch, false]);
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
-        fail.Invoke(c.Binding, [node, BindingFailure.TypeMismatch, false]);
+        var fail = typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        fail.Invoke(c.Binding, [node, BindingRequirement.TypeMismatch, false]);
+        Assert.Equal((BindingState.Resolved, BindingRequirement.TypeMismatch), (node.StateOf(c), node.FailureOf(c))); // Its column keeps its own pass's state.
+        fail.Invoke(c.Binding, [node, BindingRequirement.TypeMismatch, false]);
         c.Binding.ClearFailure(node); // A check's retry (ClearFailure), then the node failed again in the same pass.
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
-        fail.Invoke(c.Binding, [node, BindingFailure.TypeMismatch, false]);
+        Assert.Equal((BindingState.Resolved, BindingRequirement.None), (node.StateOf(c), node.FailureOf(c)));
+        fail.Invoke(c.Binding, [node, BindingRequirement.TypeMismatch, false]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Equal((node, BindingState.Resolved, BindingState.Invalid, BindingFailure.TypeMismatch), Assert.Single(own.ForeignFailures));
+        Assert.Equal((node, BindingState.Resolved, BindingState.Invalid), Assert.Single(own.ForeignFailures));
         Assert.Empty(c.Library.Layer.Part.ForeignFailures);
         for (var check = 0; check < 2; check++)
         {
@@ -663,7 +664,7 @@ public class BindingTest
             Assert.Equal(program.Append(node), c.Binding.Issues.Select(static x => x.Node));
             c.Binding.ReportDiagnostics();
             Assert.Single(c.Diagnostics.Finalize().Diagnostics, static x => x.Code == nameof(DiagnosticCode.TypeMismatch_Kd));
-            Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+            Assert.Equal((BindingState.Resolved, BindingRequirement.TypeMismatch), (node.StateOf(c), node.FailureOf(c)));
         }
 
         var other = CompilationTestHelper.Parse("let y = 1\n");
@@ -687,7 +688,7 @@ public class BindingTest
         var c = CompilationTestHelper.Parse("struct Item\n    var count: i32 = 1\n    func read(self: ref/Self) -> i32 => count\n");
         Assert.False(c.Bind().IsComplete);
         var stops = typeof(Binding).GetField("qualificationStops", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Koto failed = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IdentifierNameKoto>().Single(x => x.FailureOf(c) == BindingFailure.QualificationRequired);
+        Koto failed = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IdentifierNameKoto>().Single(x => x.FailureOf(c) == BindingRequirement.QualificationRequired);
         object?[] read = [(failed, false), null];
         Assert.True((bool)stops.GetType().GetMethod("TryGetValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(stops, read)!);
         var stop = (Binding.QualificationFact)read[1]!;
@@ -697,10 +698,10 @@ public class BindingTest
         Assert.Contains("wrote the frozen library table", refused.Message);
         var rejection = new Binding.EffectBoundRejection(Binding.EffectRejection.NotContract, node);
         typeof(Binding).GetMethod("RejectEffectBound", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [node, rejection]);
-        typeof(Binding).GetMethod("Fail", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(BindingFailure), typeof(bool)])!.Invoke(c.Binding, [node, BindingFailure.InvalidEffectBound, false]);
+        typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [node, BindingRequirement.InvalidEffectBound, false]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Equal((node, BindingFailure.InvalidEffectBound), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+        Assert.Equal((node, BindingState.Invalid), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].State));
+        Assert.Equal((BindingState.Resolved, BindingRequirement.InvalidEffectBound), (node.StateOf(c), node.FailureOf(c)));
         var rows = typeof(Binding).GetField("effectBoundRejections", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         object?[] kept = [node, null];
         Assert.True((bool)rows.GetType().GetMethod("TryGetValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(rows, kept)!);
@@ -708,12 +709,12 @@ public class BindingTest
         Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.EffectBoundRejections.Used);
         Assert.Empty(c.Library.Layer.Part.ForeignFailures); // So the library part's ForeignFacts has no row a reader reaches.
         c.Binding.CheckBound();
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.InvalidEffectBound);
+        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingRequirement.InvalidEffectBound);
     }
 
     // R7-N5 E (B4's precedent, AFactALibraryNodesFailureCarriesIsRecordedWithIt): a node's dependence row is stored by the recorder's
     // decision, so a library node the program pass rests (CompleteDependent's foreign branch: the rest is the node's entry) keeps its
-    // consultation range in the part's foreign row, which the family's reader reads; no library column is written (HirTables.Of refuses
+    // range of rests in the part's foreign row, which the family's reader reads; no library column is written (HirTables.Of refuses
     // the frozen table, where dev's Dictionary took the row). No program rests one today, so the row rests one through the private writer
     // after a Final Bind, on the program's failed Type name, and the publication's walk reads the range through the entry: the node's one
     // cause is that name's record.
@@ -722,14 +723,14 @@ public class BindingTest
     {
         var c = CompilationTestHelper.Parse("let x: Missing = 1\n");
         Assert.False(c.Bind().IsComplete);
-        var cause = c.Binding.Issues.Select(static x => x.Node).First(x => x.FailureOf(c) != BindingFailure.None);
+        var cause = c.Binding.Issues.Select(static x => x.Node).First(x => x.FailureOf(c) != BindingRequirement.None);
         Koto node = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         typeof(Binding).GetMethod("CompleteDependent", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [node, cause]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         var entry = Assert.Single(own.ForeignFailures);
-        Assert.Equal((node, BindingState.Resolved, BindingFailure.None), (entry.Node, entry.Before, entry.Failure));
+        Assert.Equal((node, BindingState.Resolved), (entry.Node, entry.Before));
         Assert.NotEqual(BindingState.Resolved, entry.State);
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+        Assert.Equal((BindingState.Resolved, BindingRequirement.None), (node.StateOf(c), node.FailureOf(c)));
         var rows = typeof(Binding).GetField("rests", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         var range = ((int Start, int Count))rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rows, [node])!;
         var store = (System.Collections.IList)typeof(Binding).GetField("restStore", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
@@ -765,8 +766,8 @@ public class BindingTest
         row.SetValue(rows, (first.Parent, (Koto?)declaration, first.Problem), [library]);
         row.SetValue(rows, ((Koto?)library, (Koto?)null, later.Problem), [declaration]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Equal((library, BindingFailure.Duplicate), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (library.StateOf(c), library.FailureOf(c)));
+        Assert.Equal((library, BindingState.Invalid), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].State));
+        Assert.Equal((BindingState.Resolved, BindingRequirement.Duplicate), (library.StateOf(c), library.FailureOf(c)));
         Assert.Equal((library, declaration, first.Problem), ((Koto?, Koto?, int))row.GetValue(rows, [library])!);
         Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.DuplicateDeclarations.Used);
         var order = (List<Koto>)typeof(Binding).GetField("duplicateOrder", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
@@ -777,8 +778,8 @@ public class BindingTest
         typeof(Binding).GetMethod("CompleteDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 2]); // Every rank, DeclarationRank to BodyRank.
         c.Binding.CheckBound();
         var issues = c.Binding.Issues.Concat(c.Binding.DerivedIssues).ToArray();
-        Assert.Contains(issues, x => ReferenceEquals(x.Node, library) && x.Failure == BindingFailure.Duplicate);
-        Assert.Contains(issues, x => ReferenceEquals(x.Node, declaration) && x.Failure == BindingFailure.Duplicate);
+        Assert.Contains(issues, x => ReferenceEquals(x.Node, library) && x.Failure == BindingRequirement.Duplicate);
+        Assert.Contains(issues, x => ReferenceEquals(x.Node, declaration) && x.Failure == BindingRequirement.Duplicate);
     }
 
     // R7-E2 E2-1 (PLAN G1083, D-850): a fact-less family-1 problem a program pass records at a frozen library node goes through Core's one
@@ -792,11 +793,11 @@ public class BindingTest
         Assert.False(c.Bind().IsComplete);
         Koto node = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        record(node, BindingFailure.InvalidInlineLayout, []);
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+            .CreateDelegate<Func<Koto, BindingRequirement, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingRequirement.InvalidInlineLayout, []);
+        Assert.Equal((BindingState.Resolved, BindingRequirement.InvalidInlineLayout), (node.StateOf(c), node.FailureOf(c)));
         c.Binding.CheckBound();
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.InvalidInlineLayout && x.Problem >= 0);
+        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingRequirement.InvalidInlineLayout && x.Problem >= 0);
         c.Binding.ReportDiagnostics();
         Assert.Single(c.Diagnostics.Finalize().Diagnostics, static x => x.Code == nameof(DiagnosticCode.InvalidInlineLayout_Kd));
         var other = CompilationTestHelper.Parse("let y = 1\n");
@@ -815,8 +816,8 @@ public class BindingTest
         Koto node = library.OfType<GenericsKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         Koto declaration = library.OfType<StructKoto>().First(static x => x.GenericParameterNodes.Count != 0);
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        record(node, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Related, SourceRef.Of(declaration), 0), new(ProblemFactKind.Count, SourceRef.Of(node), 1), new(ProblemFactKind.Count, SourceRef.Of(node), 2)]);
+            .CreateDelegate<Func<Koto, BindingRequirement, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingRequirement.InvalidTypeFormation, [new(ProblemFactKind.Related, SourceRef.Of(declaration), 0), new(ProblemFactKind.Count, SourceRef.Of(node), 1), new(ProblemFactKind.Count, SourceRef.Of(node), 2)]);
         AssertTheProgramsOneRecord(c, node, DiagnosticCode.InvalidTypeFormation_Kd);
     }
 
@@ -825,18 +826,18 @@ public class BindingTest
     // records it through the recorder after a Final Bind, with facts at library declarations of the kinds the row reads.
     // ConstructorAbsence.NoConstructor is 18, OwnedMemberKind.TypeArgument 1 and OwnedMemberKind.SharedLending 4, private rows.
     [Theory]
-    [InlineData("ambiguity", (byte)BindingFailure.Ambiguous, DiagnosticCode.AmbiguousBinding_Kd)] // two candidates, their instances, a count
-    [InlineData("agreement", (byte)BindingFailure.InvalidAssociatedType, DiagnosticCode.InvalidAssociatedType_Kd)] // two instances, each binding the associated Type
-    [InlineData("mappings", (byte)BindingFailure.IncompatibleImplementation, DiagnosticCode.IncompatibleContractImplementation_Kd)] // two instances' mappings
-    [InlineData("inference", (byte)BindingFailure.AssociatedInference, DiagnosticCode.AssociatedTypeInferenceFailed_Kd)] // its reason, the associated Type and its instance
-    [InlineData("premise", (byte)BindingFailure.IncompatibleImplementation, DiagnosticCode.IncompatibleContractImplementation_Kd)] // the bounded clause, the requirement
-    [InlineData("clause", (byte)BindingFailure.UnsatisfiedConstraint, DiagnosticCode.UnsatisfiedConstraint_Kd)] // the clause, its proposition, a called declaration
-    [InlineData("absence", (byte)BindingFailure.MissingName, DiagnosticCode.UnresolvedBinding_Kd)] // its reason, the construction and its constructed Type
-    [InlineData("access", (byte)BindingFailure.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration, the part that shows it (E2-4a)
-    [InlineData("access-use", (byte)BindingFailure.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration alone (E2-4a)
-    [InlineData("owned", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `S is Owned`, its 1st Type argument's member row (E4e)
-    [InlineData("lending", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `R is Owned`, SPEC 15.5's reason row, the lending input (G2348)
-    [InlineData("callable", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // the clause, its proposition, the trial's contract (E4e)
+    [InlineData("ambiguity", (byte)BindingRequirement.Ambiguous, DiagnosticCode.AmbiguousBinding_Kd)] // two candidates, their instances, a count
+    [InlineData("agreement", (byte)BindingRequirement.InvalidAssociatedType, DiagnosticCode.InvalidAssociatedType_Kd)] // two instances, each binding the associated Type
+    [InlineData("mappings", (byte)BindingRequirement.IncompatibleImplementation, DiagnosticCode.IncompatibleContractImplementation_Kd)] // two instances' mappings
+    [InlineData("inference", (byte)BindingRequirement.AssociatedInference, DiagnosticCode.AssociatedTypeInferenceFailed_Kd)] // its reason, the associated Type and its instance
+    [InlineData("premise", (byte)BindingRequirement.IncompatibleImplementation, DiagnosticCode.IncompatibleContractImplementation_Kd)] // the bounded clause, the requirement
+    [InlineData("clause", (byte)BindingRequirement.UnsatisfiedConstraint, DiagnosticCode.UnsatisfiedConstraint_Kd)] // the clause, its proposition, a called declaration
+    [InlineData("absence", (byte)BindingRequirement.MissingName, DiagnosticCode.UnresolvedBinding_Kd)] // its reason, the construction and its constructed Type
+    [InlineData("access", (byte)BindingRequirement.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration, the part that shows it (E2-4a)
+    [InlineData("access-use", (byte)BindingRequirement.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration alone (E2-4a)
+    [InlineData("owned", (byte)BindingRequirement.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `S is Owned`, its 1st Type argument's member row (E4e)
+    [InlineData("lending", (byte)BindingRequirement.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `R is Owned`, SPEC 15.5's reason row, the lending input (G2348)
+    [InlineData("callable", (byte)BindingRequirement.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // the clause, its proposition, the trial's contract (E4e)
     public void ALibraryNodesFactRecordIsTheProgramsRecord(string family, byte failure, DiagnosticCode code)
     {
         var c = CompilationTestHelper.Parse("let x: i32 = true\n"); // A failed Bind whose own record shares no row's code.
@@ -868,8 +869,8 @@ public class BindingTest
             _ => throw new ArgumentOutOfRangeException(nameof(family)),
         };
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        record(node, (BindingFailure)failure, facts);
+            .CreateDelegate<Func<Koto, BindingRequirement, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, (BindingRequirement)failure, facts);
         AssertTheProgramsOneRecord(c, node, code);
 
         static ProblemFact Related(Koto at, long role = 0) => new(ProblemFactKind.Related, SourceRef.Of(at), role);
@@ -886,8 +887,8 @@ public class BindingTest
         Assert.False(c.Bind().IsComplete);
         Koto node = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<IsKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        record(node, BindingFailure.InvalidConstraint, []);
+            .CreateDelegate<Func<Koto, BindingRequirement, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingRequirement.InvalidConstraint, []);
         AssertTheProgramsOneRecord(c, node, DiagnosticCode.InvalidConstraint_Kd);
     }
 
@@ -905,12 +906,12 @@ public class BindingTest
         Koto clause = library.OfType<IsKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         var condition = 8L; // OverrideFailureCause.Condition
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        record(node, BindingFailure.UnprovenOverrideCondition, [new(ProblemFactKind.Reason, SourceRef.Of(node), condition | ((long)ConstraintProof.Unknown << 8)), new(ProblemFactKind.Related, SourceRef.Of(functions[1]), 1), new(ProblemFactKind.Related, SourceRef.Of(clause), 0)]);
+            .CreateDelegate<Func<Koto, BindingRequirement, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingRequirement.UnprovenOverrideCondition, [new(ProblemFactKind.Reason, SourceRef.Of(node), condition | ((long)ConstraintProof.Unknown << 8)), new(ProblemFactKind.Related, SourceRef.Of(functions[1]), 1), new(ProblemFactKind.Related, SourceRef.Of(clause), 0)]);
         AssertTheProgramsOneRecord(c, node, DiagnosticCode.UnprovenOverrideCondition_Kd);
     }
 
-    // R7-E2 E2-1 (P1 (a); SPEC 23.1.2, rule W): each problem of a failed node is direct or derived by its own requirement (CollectProblem).
+    // R7-E2 E2-1 (P1 (a); SPEC 23.1.2, rule W): each problem of a failed node is direct or derived by its own requirement (CollectIssues).
     // A Type's member whose qualifier is missing (`Missing.Inner`) is derived from that unresolved input; a further missing Name there
     // rests on the same recorded input, so it is a derived issue under its own requirement, suppressed while its cause publishes, and a
     // further problem that no recorded input explains stays direct. No check records any of them today (since R7-N1 e3, F's ruling N1-13
@@ -924,16 +925,16 @@ public class BindingTest
         var node = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single();
         var unresolved = CompilationTestHelper.BindingErrors(c).Count(static x => x.Code == nameof(DiagnosticCode.UnresolvedBinding_Kd));
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        ProblemFact qualifier = new(ProblemFactKind.Cause, SourceRef.Of(node.Left), -1); // A Stated row's one input (SPEC 23.1.2).
-        record(node, BindingFailure.MissingType, [qualifier]);
-        record(node, BindingFailure.MissingName, [qualifier]);
-        record(node, BindingFailure.InvalidInlineLayout, []);
+            .CreateDelegate<Func<Koto, BindingRequirement, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        ProblemFact qualifier = new(ProblemFactKind.Cause, SourceRef.Of(node.Left), -1); // The one input that the record names (SPEC 23.1.2).
+        record(node, BindingRequirement.MissingType, [qualifier]);
+        record(node, BindingRequirement.MissingName, [qualifier]);
+        record(node, BindingRequirement.InvalidInlineLayout, []);
         c.Binding.CheckBound();
-        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.MissingType && x.Problem >= 0);
-        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.MissingName && x.Problem >= 0);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.InvalidInlineLayout && x.Problem >= 0);
-        Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure != BindingFailure.InvalidInlineLayout);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingRequirement.MissingType && x.Problem >= 0);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingRequirement.MissingName && x.Problem >= 0);
+        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingRequirement.InvalidInlineLayout && x.Problem >= 0);
+        Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure != BindingRequirement.InvalidInlineLayout);
         var errors = CompilationTestHelper.BindingErrors(c);
         Assert.Equal(unresolved, errors.Count(static x => x.Code == nameof(DiagnosticCode.UnresolvedBinding_Kd)));
         Assert.Single(errors, static x => x.Code == nameof(DiagnosticCode.InvalidInlineLayout_Kd));

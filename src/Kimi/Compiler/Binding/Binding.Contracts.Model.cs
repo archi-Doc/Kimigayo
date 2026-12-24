@@ -87,6 +87,22 @@ public sealed class BoundContract
     /// <returns>True if this Contract declares it.</returns>
     internal bool Declares(BoundRequirement identity) => ReferenceEquals(identity.Contract, this.Symbol);
 
+    /// <summary>Tests whether this Contract has an associated Type <paramref name="name"/>, its own or an inherited one.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>True if its table has one.</returns>
+    internal bool HasAssociated(string name)
+    {
+        for (var i = 0; i < this.AssociatedStorage.Count; i++)
+        {
+            if (this.AssociatedStorage[i].Symbol.Name == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Gets the first requirement this Contract declares itself, the one its built-in target executes (Equatable's equals);
     /// null for a Contract that declares none.</summary>
     /// <returns>The requirement's declaration identity.</returns>

@@ -2,6 +2,7 @@
 
 using System.Text;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -1240,7 +1241,7 @@ public sealed partial class Binding
         if (this.SplitVaries(argument, use) && this.ReadsSlotSplit(declaration, slot) && this.limitArguments.Add((argument, use.Scope)))
         {
             var at = this.VerdictUse(use.Node);
-            this.RecordBeside(at, BindingFailure.Unsupported, [LocatedFact(at, at.Span)]);
+            this.RecordBeside(at, BindingRequirement.Unsupported, [LocatedFact(at, at.Span)]);
         }
     }
 

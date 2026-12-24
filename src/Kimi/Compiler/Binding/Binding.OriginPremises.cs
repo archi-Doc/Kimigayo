@@ -1428,7 +1428,7 @@ public sealed partial class Binding
     // The bindings are the components EnvironmentType interns, read here because PublishClosure forms EnvironmentType from them only after
     // the receiver is classified and the result published. Before classification ρ is pending (DECISIONS R4-M133), so a relation naming
     // it is a row (DECISIONS R7-M66) and no edge is needed; a Borrow of a binding, `env_i`, resolves to ρ at its use (PremiseNode).
-    private void AddReceiverPremises(OriginPremiseEnvironment environment, FunctionKoto literal, BoundClosure closure)
+    private void AddReceiverPremises(OriginPremiseEnvironment environment, FunctionKoto literal, ClosureDef closure)
     {
         var receiver = closure.Classified && closure.Receiver != SemanticsKind.Owner
             ? this.PremiseNode(environment, this.OriginAtom(literal, OriginKind.Projection, ClosureValueSlot)) : -1;
@@ -1670,19 +1670,29 @@ public sealed partial class Binding
 
     // PLAN G778, G1082: a premise session, open while a judge that makes many requests runs (the declaration judge, a well-formedness
     // enumeration, an Origin inference, a whole-contract Callable comparison: ContractFits, CompareCallableContracts): its environments by
-    // key, the storage they reuse, and whether it is open. An environment lives until the session closes, never across passes, and is
-    // rebuilt when the Origin state changed; a reuse checks the region graph (BeginRequest), which a Closure's classification moves
-    // (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a re-binding's reset of a
-    // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
-    // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use) and the comparison's required signature and
-    // its binder, enclosing comparisons' required signatures, requirement and literal (identity keys, the enclosing
-    // ones level by level, scanned from the latest) and whether it is the requirement's alone (CallableInstance.RequirementOnly: at one
-    // use it shares every other column with its full comparison; PLAN G2819), taken from Pool in order and emptied at Close, which ends
-    // the session; Pool holds at most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
+    // key, the storage they reuse, and whether it is open. An environment lives until Kept later ones are formed or the session closes,
+    // never across passes, and is rebuilt when the Origin state changed; a reuse checks the region graph (BeginRequest), which a Closure's
+    // classification moves (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a
+    // re-binding's reset of a Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949
+    // S1-e's call-scratch rule; F's ruling 187): each found by its key, the anchor (a comparison request's use) and the comparison's required
+    // signature and its binder, enclosing comparisons' required signatures, requirement and literal (identity keys, the enclosing
+    // ones level by level) and whether it is the requirement's alone (CallableInstance.RequirementOnly: at one use it shares every other
+    // column with its full comparison; PLAN G2819), taken from Pool in order, and emptied where it gives way or at Close, which ends
+    // the session. An environment is a function of its key, whichever request forms it (a comparison's requests carry its one row sink), so one
+    // formed again answers as the first did; it takes the region graph as it stands, so a graph that moved without a change of Origin state is
+    // found only at an environment still held. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
-        // The key of each environment the session took from Pool, in Pool's order.
+        // The most environments a session holds. None in use gives way: only a request inside no other takes one (BeginRequest). The number
+        // decides work and storage, never an answer: what a judge comes back to after sixteen others is formed again, for a comparison that its
+        // nested ones interrupt at most once in sixteen formations, each of which reads its premises too, and for the declaration judge once
+        // for each anchor (its layers' rows, then its clauses').
+        private const int Kept = 16;
+
+        // The key of each environment the session holds, in Pool's order.
         private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, ComparedRequirement Requirement, FunctionKoto? Literal, bool RequirementOnly)> keys = new();
+
+        private int formed; // The environments the session formed, one that gave way and was formed again included.
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -1691,7 +1701,7 @@ public sealed partial class Binding
         // Whether the session holds an environment (OriginPremiseStorage's Retains: only while it is open).
         internal bool Holds => this.keys.Count != 0;
 
-        // The environment at `anchor` in `comparison`, taken from Pool at its first request in the session.
+        // The environment at `anchor` in `comparison`, taken from Pool where the session holds none: the earliest formed gives way past Kept.
         internal OriginPremiseEnvironment Environment(Koto anchor, in CallableInstance comparison)
         {
             for (var i = this.keys.Count - 1; i >= 0; i--)
@@ -1705,13 +1715,22 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.Pool.Count == this.keys.Count)
+            var at = this.formed++ % Kept;
+            if (at < this.keys.Count)
             {
-                this.Pool.Add(new(shared: true));
+                this.Pool[at].Clear();
+            }
+            else
+            {
+                this.keys.Add(default);
+                if (at == this.Pool.Count)
+                {
+                    this.Pool.Add(new(shared: true));
+                }
             }
 
-            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Requirement, comparison.Literal, comparison.RequirementOnly));
-            return this.Pool[this.keys.Count - 1];
+            this.keys[at] = (anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Requirement, comparison.Literal, comparison.RequirementOnly);
+            return this.Pool[at];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain
             // only through each level's Required and its binder, the signature's own or the requirement's, and each nested comparison builds its own chain (CallableInstance.Enclosing).
@@ -1737,6 +1756,7 @@ public sealed partial class Binding
             }
 
             this.keys.Clear();
+            this.formed = 0;
             this.Open = false;
         }
     }

@@ -513,20 +513,23 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.6.2 (PLAN G602): a reversed chain of clauses through inherited conformances (L_i: S_i.(HasBase).Parent, S_i's Parent L_(i-1),
-    // declared from the far end) binds with no stack failure, and the InheritedConformances query's clause readings beyond those of the
-    // same chain written nominally are linear in its length.
+    // declared from the far end) binds with no stack failure in the runs of the same chain written nominally (two: D's own base is learned,
+    // DECISIONS Q38), and the last run takes that chain's clause readings of the InheritedConformances query, linear in its length.
     [Fact]
     public void InheritedConformanceDemandsAreLinearInTheChain()
     {
-        var work = new[] { 64, 128, 256 }.Select(static levels => Work(levels, true) - Work(levels, false)).ToArray();
-        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 64, string.Join(' ', work));
+        var lengths = new[] { 64, 128, 256 };
+        var work = lengths.Select(static levels => Work(levels, true)).ToArray();
+        Assert.Equal(lengths.Select(static levels => Work(levels, false)), work);
+        Assert.All(work, static x => Assert.Equal(2, x.Runs));
+        Assert.True(work[0].Readings > 0 && work[2].Readings - work[1].Readings <= (2 * (work[1].Readings - work[0].Readings)) + 64, string.Join(' ', work));
 
-        static int Work(int levels, bool projected)
+        static (int Readings, int Runs) Work(int levels, bool projected)
         {
             var chain = string.Concat(Enumerable.Range(1, levels).Reverse().Select(i => (projected ? $"open struct L{i}: S{i}.(HasBase).Parent\n" : $"open struct L{i}: L{i - 1}\n") + $"    public init(): base() => ()\nstruct S{i}\n    Self is HasBase\n    associate HasBase.Parent is L{i - 1}\n"));
             var c = CompilationTestHelper.ParseSuccess($"contract HasBase\n    associate Parent\nopen struct Root\n    public func r(self) -> i32 => 1\n    public init() => ()\nstruct D: L{levels}.(HasBase).Parent\n    public init(): base() => ()\nfunc f(d: ref/D) -> i32 => d.r()\n{chain}open struct L0\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init() => ()\n");
             Assert.True(c.Bind().IsComplete);
-            return c.Binding.InheritedConformanceWork;
+            return (c.Binding.InheritedConformanceWork, BaseInputFormationBindingTest.Runs(c)); // The readings first: the runs bind again.
         }
     }
 

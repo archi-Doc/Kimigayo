@@ -4,6 +4,7 @@ using System.Text;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -389,7 +390,7 @@ public class LibraryImportTargetBindingTest
                     Assert.Empty(imports);
                     var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
                     Assert.Equal(BindingState.Invalid, type.StateOf());
-                    Assert.Equal(BindingFailure.None, type.FailureOf());
+                    Assert.Equal(BindingRequirement.None, type.FailureOf());
                     var cause = Assert.IsType<AttributeKoto>(c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
                     var error = Assert.Single(errors);
                     Assert.Equal("InvalidTestDefinition_Kd", error.Code);

@@ -63,7 +63,7 @@ internal sealed partial class TyCtxt
         Formed,
 
         /// <summary>A step does not complete (BU-36's contract substitution that does not complete), or Binding.TypeHeight refused a
-        /// Type no formation of this query owns, recording it itself (the consultation's node during the run; after it, the innermost
+        /// Type no formation of this query owns, recording it itself (the site's node during the run; after it, the innermost
         /// after-run owner's: a site's mark, the collector frame's broken contract its run throws after the close (R7-T1), or with no owner
         /// the throw (PLAN G651 U2b R13.1)). A capability work's evaluation is such an owner too: a refusal in it is the work's Unknown,
         /// with no record (C8 ruling 30), so a formation whose normalization rests on it may be Incomplete with no record. Its readers read
@@ -159,10 +159,10 @@ internal sealed partial class TyCtxt
     // Origins, O-560 (a)); a closure no instance closed is in the identity of the declaration whose instance it holds
     // (EnclosingDeclaration), a function or a Type, else in its own, as a generic container's group static is, whose group has no
     // instance (R5-M82, X33 (a)), so the instance collector reports it as the EnclosingInstance gap (R5-M157). The closure is the Type's
-    // definition (BoundClosure.Of; DECISIONS R5-M63, R4-M152).
+    // definition (ClosureDef.Of; DECISIONS R5-M63, R4-M152).
     internal Subst? SubstOfClosure(BoundType closure)
     {
-        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || BoundClosure.Of(literal) is null)
+        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || ClosureDef.Of(literal) is null)
         {
             return null;
         }

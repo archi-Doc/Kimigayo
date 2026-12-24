@@ -102,8 +102,8 @@ public sealed partial class Binding
 
     // The associated Type `name` of `type`, its search out (the declaring reference, a miss's reading); an ambiguity is recorded at
     // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64). SPEC 23.1.1,
-    // 23.1.2: a miss whose search read a failed premise that would have supplied the name read it: the use reads the unsupported form
-    // that premise rests on (Failed), so the writer's record rests on that limit.
+    // 23.1.2: a miss whose search read a failed premise or parent that would have supplied the name read it: the use reads the unsupported
+    // form that premise rests on, or that parent (Failed), so the writer's record rests on its record.
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out AssociatedSearch search)
     {
         search = this.SearchAssociatedUse(type, scope, name, qualifier, use);
@@ -113,9 +113,9 @@ public sealed partial class Binding
             return null;
         }
 
-        if (search is { Found: null, Failed: { } form })
+        if (search is { Found: null, Failed: { } failed })
         {
-            this.ReadForFailure(use, form);
+            this.ReadForFailure(use, failed);
         }
 
         return search.Found;
@@ -130,7 +130,7 @@ public sealed partial class Binding
         var b = this.FactSite(second.Symbol.Declaration);
         this.Record(
             use,
-            BindingFailure.Ambiguous,
+            BindingRequirement.Ambiguous,
             [
                 new(ProblemFactKind.Related, a, 0),
                 new(ProblemFactKind.Instance, a, this.report.Keep(first.Contract.Type!)),
@@ -193,7 +193,8 @@ public sealed partial class Binding
                 Read(own, contract.Type!, null);
             }
 
-            classes = this.AddSuppliedAssociated(type, scope, name, start, out failed);
+            classes = this.AddSuppliedAssociated(type, scope, name, start, out var supplier);
+            failed ??= supplier;
             if (type.Symbol is { } symbol && this.ConformancesOf(symbol) is { } conformances)
             {
                 for (var i = 0; i < conformances.Count; i++)
@@ -223,6 +224,7 @@ public sealed partial class Binding
         // The identities of a declaration's table at `occurrence`, an occurrence of that declaration.
         void Read(BoundContract table, BoundType occurrence, BoundConformance? supplier)
         {
+            failed ??= this.FailedParent(table.Symbol, name);
             for (var i = 0; i < table.AssociatedTypes.Count; i++)
             {
                 if (table.AssociatedTypes[i] is var key && key.Symbol.Name == name &&
@@ -250,9 +252,9 @@ public sealed partial class Binding
     // SPEC 8.3.2, 8.4.3, 8.5.2, 8.9.2, 9.6: the associated Types named `name` of the Contracts the premises supply for `type`, each non-Alias
     // row of Enumerate's rows (the use is judged), each giving those its own Contract declares: an inherited one is read on its ancestor's
     // row, which ContractSupply supplies at the subject, as RequirementMember reads members (R7-M30). Appended to the search's range from
-    // `start`; the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the unsupported form that a
-    // failed premise read (an Error row, R7-C3) rests on, where that premise would have supplied `name` (FailedSupplier), read by a use's miss
-    // (FindAssociated).
+    // `start`; the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the failed parent of a
+    // row's Contract (FailedParent), or the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise
+    // would have supplied `name` (FailedSupplier), read by a use's miss (FindAssociated).
     private IdentityClasses? AddSuppliedAssociated(BoundType type, BindingScope scope, string name, int start, out Koto? failed)
     {
         failed = null;
@@ -262,6 +264,7 @@ public sealed partial class Binding
         {
             if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
             {
+                failed ??= this.FailedParent(shape.Symbol, name);
                 for (var j = 0; j < shape.AssociatedTypes.Count; j++)
                 {
                     if (shape.AssociatedTypes[j].Symbol.Name == name && shape.Declares(shape.AssociatedTypes[j]))
@@ -300,21 +303,8 @@ public sealed partial class Binding
         {
             BinaryKoto { Akind: KotoKind.And } conjunction => Supplier(conjunction.Left) ?? Supplier(conjunction.Right),
             ParenthesizedKoto parentheses => Supplier(parentheses.Operand),
-            _ => HirTables.Symbol(node)?.Contract is { } shape && Names(shape, name) ? this.UnsupportedPart(node) : null,
+            _ => HirTables.Symbol(node)?.Contract is { } shape && shape.HasAssociated(name) ? this.UnsupportedPart(node) : null,
         };
-
-        static bool Names(BoundContract shape, string name)
-        {
-            for (var i = 0; i < shape.AssociatedTypes.Count; i++)
-            {
-                if (shape.AssociatedTypes[i].Symbol.Name == name)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     // SPEC 8.5.1, 8.6.1: paths with equal bindings count once, so two candidates of one declaration whose references, each at the receiver, are
@@ -416,7 +406,7 @@ public sealed partial class Binding
                 }
 
                 recorded = qualified;
-                return this.FailMissing(qualified, scope, BindingFailure.MissingType, null, reference);
+                return this.FailMissing(qualified, scope, BindingRequirement.MissingType, null, reference);
             }
 
             qualifier = contract;
@@ -448,7 +438,7 @@ public sealed partial class Binding
         if (this.ProjectsThroughItsOwnClause(syntax, type, scope))
         {
             recorded = syntax;
-            return this.RecordPending(syntax, BindingFailure.Cycle, []);
+            return this.RecordPending(syntax, BindingRequirement.Cycle, []);
         }
 
         var associated = this.FindAssociated(type, scope, name, qualifier, syntax, out var search);
@@ -487,7 +477,7 @@ public sealed partial class Binding
         if (this.UnappliedFamily(associated.Declaration, applyingOrigins))
         {
             recorded = syntax;
-            return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
+            return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
         }
 
         var evidence = ProjectionEvidence(in search, qualifier);
@@ -581,7 +571,7 @@ public sealed partial class Binding
         => this.bindingConstraintTypes || applyingOrigins ? projection : this.StatedType(projection, scope);
 
     // One associated search (SearchAssociatedUse): the match, its declaring reference at the receiver, a second distinct match, the match's
-    // conformance, the classes its premise rows were read in and the form a failed premise rests on; a struct's or an enum's clause reads the
+    // conformance, the classes its premise rows were read in and the failed input a miss read; a struct's or an enum's clause reads the
     // classes alone.
     private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes, Koto? Failed)
     {
@@ -644,11 +634,11 @@ public sealed partial class Binding
         var recovered = IsRecovery(clause, out _) || IsRecovery(clause.Left, out _);
         if (recovered)
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // The head failed (SPEC F.6.2): the specification is judged no further.
+            this.Record(clause, BindingRequirement.InvalidConstraint, this.FailedInput(clause.Left) is { } head ? [head] : []); // The head failed (SPEC F.6.2): the specification is judged no further.
         }
         else if (clause.FormationType is not null)
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
+            this.Record(clause, BindingRequirement.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
             return null;
         }
 
@@ -672,7 +662,7 @@ public sealed partial class Binding
 
         if (parameters.Length != 0 && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.RecordPending(clause, BindingFailure.Unsupported, []);
+            this.RecordPending(clause, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -710,13 +700,13 @@ public sealed partial class Binding
                     return null;
                 }
 
-                return this.Record(clause, BindingFailure.InvalidAssociatedType, this.FailedInput(written) is { } input ? [input] : []); // SPEC 23.1.2
+                return this.Record(clause, BindingRequirement.InvalidAssociatedType, this.FailedInput(written) is { } input ? [input] : []); // SPEC 23.1.2
             }
 
             qualifier = owner.Declaration is ContractKoto ? this.NamedAncestor(owner.Contract!, bound, scope, clause, out _) : bound;
             if (qualifier is null)
             {
-                return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+                return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
             }
 
             CompleteQualifier(member.Left, selection, qualifier);
@@ -783,15 +773,14 @@ public sealed partial class Binding
         if (associated is null)
         {
             // SPEC 23.1.2: FindAssociated may have recorded the Name's ambiguity at this clause first (SPEC 8.5.2) and found nothing, which
-            // this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe q1). A miss
-            // over cut rows is the limit's (SPEC 8.3.3).
-            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.Fail(clause, BindingFailure.InvalidAssociatedType);
+            // this verdict reads (probe q1). A miss over cut rows is the limit's (SPEC 8.3.3).
+            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.RecordFirst(clause, BindingRequirement.InvalidAssociatedType);
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
         if (parameters.Length != (applied?.ArgumentNodes.Count ?? 0))
         {
-            return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+            return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
         }
 
         // SPEC 8.5.1, 8.5.5, 8.6.1: the projection carries the named group's representative's reference (`Iter<S.(HasItem).Item>` for a
@@ -840,7 +829,7 @@ public sealed partial class Binding
 
         if (first < 0)
         {
-            this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
+            this.Record(clause, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
             return null;
         }
 
@@ -855,7 +844,7 @@ public sealed partial class Binding
             // SPEC 8.8.1 (AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's test reads the
             // identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue (A1b's D row): held
             // block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
-            this.Record(clause, BindingFailure.Unsupported, []);
+            this.Record(clause, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -930,7 +919,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Record(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported, []);
+        this.Record(clause, named is null ? BindingRequirement.InvalidAssociatedType : BindingRequirement.Unsupported, []);
         return null;
     }
 
@@ -1111,7 +1100,7 @@ public sealed partial class Binding
                 {
                     if (ReferenceEquals(use, held.Clause))
                     {
-                        this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
+                        this.RecordNumbered(use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
                         return true;
                     }
 
@@ -1203,7 +1192,7 @@ public sealed partial class Binding
 
                     if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && !this.IsPathAssociated(path, identity))
                     {
-                        this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
+                        this.Record(clause, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
                     }
 
                     Collect(constraint, path);
@@ -1236,14 +1225,14 @@ public sealed partial class Binding
                 var associated = shape.AssociatedTypes[j];
                 // The conformance is the site of a Type its associated binding would form past the height limit (Binding.TypeHeight.cs), the
                 // stored written Type's included (O-639 (e) U3).
-                var frame = this.BeginConsultation(path.Declaration);
+                var frame = this.BeginSite(path.Declaration);
                 if (this.ResolveAssociated(path, associated).Type is { } result && !this.PendingAssociatedType(result) &&
                     this.StoredBinding(path, associated, result) is { } stored)
                 {
                     path.AssociatedStorage[associated] = stored;
                 }
 
-                this.EndConsultation(path.Declaration, frame);
+                this.EndSite(frame);
             }
         }
 
@@ -1543,7 +1532,7 @@ public sealed partial class Binding
     }
 
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
-    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A4.
+    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until PLAN G3325 (c).
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
 
@@ -1554,7 +1543,7 @@ public sealed partial class Binding
     // answer) is stored as its published value, the fixed head-scope representative (binding.Inferred; O-639 (e) AD); a binding held
     // clauses name, the held arm's atom as written, is stored as resolved. An inherited path's is WrittenBinding's alone, its source's
     // binding at the base clause's instance, and none where that has no Type: a refused instance is no ground, never the resolved Type
-    // (O-639 (e) A2; DECISIONS R7-M253). Its callers hold the conformance's frame (a consultation frame or a query site), the site of a
+    // (O-639 (e) A2; DECISIONS R7-M253). Its callers hold the conformance's frame (a query site), the site of a
     // height refusal of the written image (Binding.TypeHeight.cs), and store only a Type. The agreement checks compare the stored Types in
     // the pair's joint head scope (AssociatedTypesAgree); the selection reads FormedBinding, and CheckConformance's access test reads the
     // binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
