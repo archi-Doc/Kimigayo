@@ -444,7 +444,7 @@ public sealed partial class Binding
         var count = call is null ? 0 : PartCount(call);
         if (!this.CaseTakes(reference, symbol, call))
         {
-            return this.Fail(use, BindingFailure.TypeMismatch);
+            return this.Record(use, BindingFailure.TypeMismatch, []);
         }
 
         var owner = target.Owner;
@@ -472,7 +472,7 @@ public sealed partial class Binding
         {
             if (!this.FixConstructionSlots(target, inferred, expected, frame, origins))
             {
-                return this.Fail(use, BindingFailure.TypeMismatch);
+                return this.Record(use, BindingFailure.TypeMismatch, []);
             }
 
             // SPEC 6.5.2 step 2, 9.7.1, 10.8: the slots the qualifier and the expected Type fix before any evidence; each payload's adaptation
@@ -814,14 +814,14 @@ public sealed partial class Binding
         if (!inferred)
         {
             this.wholes.RemoveRange(wholes, this.wholes.Count - wholes);
-            this.Fail(use, BindingFailure.TypeMismatch);
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
             return false;
         }
 
         // A payload join that differs only in Origins (SlotSolution.OriginsAlone) keeps the Type mismatch: PLAN open issue (P7-F15 3).
         if (!solution.BindWholes(wholes, late) || solution.OriginsAlone)
         {
-            this.Fail(use, BindingFailure.TypeMismatch);
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
             return false;
         }
 
@@ -865,7 +865,7 @@ public sealed partial class Binding
 
             if (fit is CandidateApplicability.Inapplicable or CandidateApplicability.Pending)
             {
-                this.Fail(use, BindingFailure.TypeMismatch);
+                this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
                 return false;
             }
 
