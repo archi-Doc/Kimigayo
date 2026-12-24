@@ -1023,7 +1023,7 @@ public sealed partial class Binding
     private bool RestsOnReported(Koto node, Koto? part)
     {
         this.PushPrerequisites(node, part, this.derivationInputs);
-        return this.InputsReported(node);
+        return this.InputsReported(node, this.report.Count);
     }
 
     // PLAN G1141 (G1141-in): a Stated row's derived test, the one place of its rule (AGENTS Diagnostics over the problem's own inputs,
@@ -1037,35 +1037,56 @@ public sealed partial class Binding
             return true;
         }
 
-        this.InputsOf(issue, this.derivationInputs);
-        return this.InputsReported(node);
+        this.InputsOf(issue.Node, issue.Problem, this.derivationInputs);
+        return this.InputsReported(node, issue.Problem);
     }
 
-    // Whether an input pending in derivationInputs, which this empties, has its own record, or the record it rests on, reported
-    // (FailureReported), by walks that never return to `node`, the record judged.
-    private bool InputsReported(Koto node)
+    // Whether an input pending in derivationInputs, which this empties, has its own record, or the record it rests on, reported: a
+    // recovery's, one recorded before `problem`, or a later one that names no input. A later one that names inputs is asked for them: one
+    // that failed by reading `node`, the record judged, is none of its inputs, so a cycle's first record stands and the others rest on it.
+    private bool InputsReported(Koto node, int problem)
     {
         var inputs = this.derivationInputs;
+        var visits = this.prerequisiteVisits;
+        visits.Add(node);
         var reported = false;
         while (inputs.TryPop(out var input))
         {
-            this.prerequisiteVisits.Add(node); // A walk back to the record itself reaches no input of it.
-            reported = reported || this.FailureReported(input);
-            this.prerequisiteVisits.Clear(); // The walk ends, also where FailureReported answered without one (its mark of `node` goes).
+            if (!visits.Add(input))
+            {
+                continue;
+            }
+
+            var failed = this.RecordedFailure(input) != BindingFailure.None;
+            var own = failed ? this.SlotProblem(input) : -1;
+            if (IsRecovery(input, out _) || (failed && (own < problem || this.report.Causes(own).IsEmpty)))
+            {
+                reported = true;
+                inputs.Clear();
+            }
+            else if (failed)
+            {
+                this.InputsOf(input, own, inputs);
+            }
+            else
+            {
+                this.PushPrerequisites(input, this.UnresolvedPart(input), inputs);
+            }
         }
 
+        visits.Clear();
         return reported;
     }
 
     // PLAN G1141 (G1141-in): a Stated problem's inputs, pushed so that they pop in fact order: the nodes its check named as Cause facts,
     // each a failed node it read, never its own node. Read for Stated rows only: a Node row's Cause may explain its record rather than
     // be its input (R7-M62), and a Declared row's, Duplicate's later, is read by the render alone.
-    private void InputsOf(in BindingIssue issue, Stack<Koto> inputs)
+    private void InputsOf(Koto node, int problem, Stack<Koto> inputs)
     {
-        ReadOnlySpan<ProblemFact> causes = issue.Problem < 0 ? [] : this.report.Causes(issue.Problem);
+        ReadOnlySpan<ProblemFact> causes = problem < 0 ? [] : this.report.Causes(problem);
         for (var i = causes.Length - 1; i >= 0; i--)
         {
-            if (this.compilation.SyntaxOf(causes[i].Site) is { } input && !ReferenceEquals(input, issue.Node))
+            if (this.compilation.SyntaxOf(causes[i].Site) is { } input && !ReferenceEquals(input, node))
             {
                 inputs.Push(input);
             }
@@ -1093,7 +1114,7 @@ public sealed partial class Binding
             return [own];
         }
 
-        this.InputsOf(issue, this.prerequisitePending);
+        this.InputsOf(issue.Node, issue.Problem, this.prerequisitePending);
         return Published(this.AddPendingKeys(issue.Node));
     }
 
@@ -1121,8 +1142,8 @@ public sealed partial class Binding
 
             var key = IsRecovery(cause, out var syntax) ? syntax
                 : this.RecordedFailure(cause) is var failure && failure != BindingFailure.None ? cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(failure))
-                : this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending) ? (DiagnosticKey?)null
-                : DiagnosticKey.Unresolved;
+                : this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending) || !this.IsUnresolvedPrerequisite(cause) ? (DiagnosticKey?)null
+                : DiagnosticKey.Unresolved; // A named input that did not fail explains nothing.
             if (key is { } found && !keys.Contains(found))
             {
                 keys.Add(found);
