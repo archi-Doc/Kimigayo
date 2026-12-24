@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
 // A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
-// BindType: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
+// BindType, BindContractReference: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
 // RequireConstraintInFrame or RequireCallVerdicts' EndConsultation after it), which records the use it judges; a site frame
 // (BeginSite(element) around a pass element whose reads explain no outcome, ResumeConsultation after it: it keeps no reads and sets only
 // the running site, runningSite (R7-E5 c4-site, D-QS); where none runs, OpenQuerySite's at a judgment's proof query or at a pass element
