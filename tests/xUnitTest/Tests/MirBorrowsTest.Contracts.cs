@@ -195,6 +195,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("let t = (id(a@uniq), 1)\n    t.0@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("let u = id(a@uniq)\n    var s = y@follow@ref\n    var r = s@uniq\n    let l = r@uniq\n    u@follow = l", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("id(b@uniq)@follow = k", "")]
+    [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var r4 = s4@uniq\n    var u = id(r4@uniq)\n    if c\n        u = id(r2@uniq)\n    else\n        u@follow = r3@move\n    u@follow = s5@uniq\n    y@follow = 5\n    let d = r2@follow@follow", "")]
     [InlineData("let u = id(a@uniq)\n    if c\n        u@follow = k\n        return 0", "")]
     public void AStoreGoesToAllThatItsStorageLeadsToThroughWrittenLayers(string store, string records)
         => Assert.Equal(records, Records($$"""
