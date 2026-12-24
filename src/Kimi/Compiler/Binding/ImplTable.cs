@@ -51,7 +51,7 @@ using Kimi.Compiler.Parsing;
 //   nothing (a Composed row's parts and an arithmetic reference's argument are Binding.ConformanceEvidence's and BuiltinConformance's) and
 //   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ConformanceEvidence and
 //   ResolveRequirementWitness read no other statement of a built-in conformance. Outside the table stay the intrinsic Contracts (SPEC
-//   8.7.1: Copy, Owned, Callable, Sealed, ObjectPayload and PrimitiveInteger; IntrinsicContract.Of and the capability engine), SPEC
+//   8.7.1: Copy, Owned, Transferable, Callable, Sealed, ObjectPayload and PrimitiveInteger; IntrinsicContract.Of and the capability engine), SPEC
 //   8.7.4's premise supplies to an abstract Type (ProveConformance's PrimitiveIntegerSupplies, member lookup's Position; its arithmetic
 //   Contracts are PrimitiveInteger's refinement parents, its library header, so no row) and a primitive's refutation (ConformanceEvidence).
 namespace Kimi.Compiler;

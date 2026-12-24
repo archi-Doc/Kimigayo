@@ -67,10 +67,6 @@ public sealed partial class Binding
     private BoundType? FromEndOffsetType(BoundType? type)
         => type is { Kind: BoundTypeKind.Constructed, Components.Count: 1 } && ReferenceEquals(type.Symbol, this.Library.FromEnd) ? type.Components[0] : null;
 
-    // Whether the Type is one that prefix ^ or range syntax constructs, so a literal-only expression may fit it.
-    private bool IsSyntaxPositionType(BoundType type)
-        => type.Kind == BoundTypeKind.Constructed && (ReferenceEquals(type.Symbol, this.Library.FromEnd) || ReferenceEquals(type.Symbol, this.Library.Range) || ReferenceEquals(type.Symbol, this.Library.ClosedRange));
-
     // SPEC 12.3: the default Type of a literal-only `^a` or range: i32 boundaries and offsets, Start and End for omitted ones.
     private BoundType? LiteralPositionDefault(Koto node) => node switch
     {

@@ -456,7 +456,7 @@ public partial class KimiLibraryShapeTest
     // every local region of the layer's part has its sources formed. Before B1, after the empty program's Bind, 4 of 5 bound references
     // had no effect bounds, 595 of 1,187 library scopes and 123 of 171 path scopes a view SerialOf would write, and all 19 regions had no
     // sources (Version -1); before w1 (i) the declared Contracts no node of the library pass holds (the `#Lang` markers Copy, Owned,
-    // Sealed, ObjectPayload and PrimitiveInteger) had none, which Analyze then formed.
+    // Sealed, ObjectPayload, Transferable and PrimitiveInteger) had none, which Analyze then formed.
     [Fact]
     public void TheLibraryPassLeavesNoLazyFactOnTheLibrary()
     {
@@ -569,8 +569,8 @@ public partial class KimiLibraryShapeTest
     // (LibraryLayer.TypeCount, set by the freeze), is the empty program's in every compilation, and every Type a library object holds
     // (each reachable from the layer's roots, the library's ErasedTypes and Meanings columns too) has an id at most L, after the first
     // and a second Bind of each of c2's programs and after a Provisional first Bind: no pass after the freeze makes a library fact. No
-    // late Contract Self threatens it (ruling 171): the six marker Contracts that have no Self (Copy, Owned, Callable, Sealed,
-    // ObjectPayload and PrimitiveInteger, `#Lang` Contracts without a member) are in no pass's nodes, and every ContractSelfType caller
+    // late Contract Self threatens it (ruling 171): the seven marker Contracts that have no Self (Copy, Owned, Callable, Sealed,
+    // ObjectPayload, Transferable and PrimitiveInteger, `#Lang` Contracts without a member) are in no pass's nodes, and every ContractSelfType caller
     // acts inside a Contract's own declaration or members, so no pass, the program's or the library's, makes theirs.
     [Theory]
     [MemberData(nameof(ReferencePrograms))]
@@ -955,7 +955,7 @@ public partial class KimiLibraryShapeTest
         void Same(string step) => SameLayer($"{program} after {step}", EmptyProgramGuardedLayer.Value, LibraryLayer.Dump(c, MemoStamps), c.Library.Layer.TypeCount);
     }
 
-    // The library's scopes, and every scope of a library path (its own, its requirements' premises, its overlaps'), whose view SerialOf
+    // The library's scopes, and every scope of a library path (its own, its requirements' premises), whose view SerialOf
     // would still write: the owners of those whose chain state is not the view state they hold (k4; PLAN G949 Stage 2 U2b's s20b).
     private static string[] UnsettledLibraryScopes(Compilation c)
     {
@@ -974,7 +974,6 @@ public partial class KimiLibraryShapeTest
         {
             scopes.Add(path.Scope);
             scopes.AddRange((path.WitnessScopes ?? []).Select(static x => x.Premises));
-            scopes.AddRange((path.OverlapScopes ?? []).Select(static x => x.Scope));
         }
 
         Assert.NotEmpty(scopes);

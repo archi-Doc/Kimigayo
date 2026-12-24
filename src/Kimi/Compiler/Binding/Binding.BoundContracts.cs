@@ -153,7 +153,15 @@ public sealed partial class Binding
             this.EndSite(frame);
         }
 
-        return reference is null ? null : this.BoundContractReference(reference);
+        if (reference is null)
+        {
+            return null;
+        }
+
+        var site = this.OpenQuerySite(syntax); // IMPL 21.3.2: an ancestor's image past the height limit is refused at the written reference.
+        var bound = this.BoundContractReference(reference);
+        this.CloseQuerySite(site);
+        return bound;
     }
 
     // The Type of a written Contract reference whose arity holds, completed on its syntax levels; null where a part of it failed at that

@@ -7,11 +7,11 @@
 // the first walk's rows (FirstRows, R7-C2c2 c2-3b: a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
 // of a Callable premise and of a requirement call, AvailableCallableEffects and AvailableEffectBounds; SPEC 8.3.2's Exact assumption
 // over the leaf rows for every atom and its negation, ExactAssumption, which Supply reads (c2-5b, c2-5b2); the callables a contract hands its body, retention's
-// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until C3 the eager derivation
+// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
 // too (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises over a Contract premise's supply, ContractSupply)
 // and the availability of a fact (AvailableConstraintFact).
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
-// - Outputs: Evidence (Positive, Negative; Invalid, temporary until C3: the chain's Invalid environment, the cause it names);
+// - Outputs: Evidence (Positive, Negative; Invalid, temporary until the phase of repairs: the chain's Invalid environment, the cause it names);
 //   Enumerate's rows, the least set of Contracts `subject is R` closed under: (1) a direct Contract fact of the view stating
 //   the subject or a Type of its identity class, as written and, where its reading can differ from it (a projection in one of its
 //   Types or an identity premise in the view: NormalizeProofConstraint's own test, per fact; R7-C2c2 c2-5c), as the view reads it
@@ -88,21 +88,26 @@
 //   the walks of the root's Dec members (row (5), β), a lower key of its own round table restarting it, at most
 //   PremiseClosureLimit rounds and restarts together, one budget that never resets (an entry spends a
 //   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
-//   Limited closure is filed for the publication as a Complete one is. Each reading reads one table, R(A) (Binding.TypeIdentity's
+//   Limited closure is filed for the publication as a Complete one is. A link of any walk holds at most LinkRowLimit rows (a Contract
+//   over its own argument, `A is K<Self, Option<B>>`, supplies without end): past it every supply of the request ends, the request walks
+//   once more over the listed facts alone, and the walk refuses its declaration at once, whatever its reader finds, inside a proof or a
+//   candidate trial too (RefuseCut). It is Limited: a reader of rows gets the Limited twin of its table
+//   (CutClasses), so it writes no Language record for a miss, a closure is filed Limited, and nothing formed over the walk is kept
+//   (LinkCuts). Each reading reads one table, R(A) (Binding.TypeIdentity's
 //   ReadingOf: the grounds, the use supply and its asked closures' pair rows and E's rows, G1406-16 B1 as amended by R7-C2c3 Dec), Limited
 //   when an asked closure is: a judgment it leaves unproven is refused (RefuseProof: AnalysisLimit, Resource, at the use whose check
 //   asked, else at the scope's owner), one other evidence proves stands, and a query after the pass keeps Unknown; a kept entry is a
 //   closed root's, and it answers. What it proves reads the use supply bound before it, so it can depend on spelling and the order of
-//   checks: a known limit against SPEC 8.3.3 (STATUS) until R7-C3 removes the syntax-triggered supply (O-413 (a)). A nested request,
-//   walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
+//   checks: a known limit against SPEC 8.3.3 (STATUS, R7-M44) until the phase of repairs removes the syntax-triggered supply (O-1167). A
+//   nested request, walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which
 //   only Reading calls (J1's canonical reading of a fact, the owner's O-1029 (A)), and of a leaf row's atom, which only the reader
 //   normalizes (ExactAssumption: as the proposition's intake reads it, NormalizeProofConstraint);
 //   Enumerate's walk and what it calls never
 //   reach ProveConformance, ProveConstraint, ResolveAssociated, NormalizeProof*, ClassForm or RequestCapability
 //   (ArchitectureRulesTest); no mode or bool parameter; no answer kept across requests but a Complete reading and the kept rows,
-//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets. From C3
-//   (C1 §5), broken until then by the eager derivation moved here: no Binding writes, syntax-triggered supply, DerivedFacts or
+//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets. From the phase
+//   of repairs (O-1167; C1 §5), broken until then by the eager derivation moved here: no Binding writes, syntax-triggered supply, DerivedFacts or
 //   fallback scan.
 //
 // The view and its closure (DECISIONS R7-C2e1). ViewOf names the state of a scope's chain: the serial changes when an environment's
@@ -376,8 +381,8 @@ public sealed partial class Binding
     }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, and the scopes of the pass view's base paths (a path's, its head's,
-    // which CompleteHeads filled before, its requirements' premises and its overlaps'), denote their current view, so a later pass's
-    // read of one of their view serials writes nothing.
+    // which CompleteHeads filled before, and its requirements' premises), denote their current view, so a later pass's read of one of
+    // their view serials writes nothing.
     private void SettleViewSerials()
     {
         foreach (var scope in this.scopes.Values.In(this.pass))
@@ -393,11 +398,6 @@ public sealed partial class Binding
             for (var i = 0; path.WitnessScopes is { } witnesses && i < witnesses.Count; i++)
             {
                 SerialOf(witnesses[i].Premises);
-            }
-
-            for (var i = 0; path.OverlapScopes is { } overlaps && i < overlaps.Count; i++)
-            {
-                SerialOf(overlaps[i].Scope);
             }
         }
     }
@@ -436,9 +436,10 @@ public sealed partial class Binding
         }
 
         this.readingFormations++;
+        var cuts = this.LinkCuts;
         var reading = this.NormalizeProofConstraint(fact, scope, out var completion);
         serial = SerialOf(scope);
-        if (completion == Completion.Complete && serial == before)
+        if (completion == Completion.Complete && serial == before && this.LinkCuts == cuts)
         {
             this.readings[key] = (before, reading);
             this.readingStores++;
@@ -619,7 +620,7 @@ public sealed partial class Binding
 
                 if (!this.enumerateMemo.TryGetValue((link, view, serial), out var rows))
                 {
-                    if (index.Walks.TryGetValue(link, out var walk))
+                    if (!this.enumerateCut && index.Walks.TryGetValue(link, out var walk))
                     {
                         (rows, var limit) = index.Rows[link]; // a closure's kept whole walk from the link (e2-7 (ii))
                         this.ScopeReads.Limit ??= limit;
@@ -742,7 +743,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < rows.Count; i++)
         {
-            this.AddSupplyRows(rows, rows[i], subject, subject, view); // Row (2) at the link itself, over its rows as they grow.
+            this.AddSupplyRows(rows, rows[i], subject, subject, view); // Row (2) at the link itself, over its rows as they grow, to LinkRowLimit.
         }
 
         return rows;
@@ -758,7 +759,8 @@ public sealed partial class Binding
     // failure, rule W).
     private void AddSupplyRows(List<PremiseRow> rows, PremiseRow source, BoundType root, BoundType subject, EvidenceView view)
     {
-        if (source.Symbol?.Contract is not { } shape)
+        this.enumerateCut |= rows.Count > LinkRowLimit; // before the leaf test: the own loop's last call sees the link's last row
+        if (this.enumerateCut || source.Symbol?.Contract is not { } shape)
         {
             return;
         }
@@ -1307,61 +1309,55 @@ public sealed partial class Binding
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not (FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto }))
+            if (this.nodes[n] is FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto })
             {
-                continue;
+                this.ExpandScopeContractPremises(this.scopes[this.nodes[n]]);
             }
-
-            var scope = this.scopes[this.nodes[n]];
-            if (scope.Owner is ContractKoto contract)
-            {
-                // SPEC 8.7.3: inside a Contract, an inherited Self clause holds for its Self, as one declared directly does. Its frame is
-                // a separate one at the same element as ExpandScopeContractPremises' (the Contract, PLAN G651 a2).
-                var site = this.OpenQuerySite(contract);
-                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
-                this.CloseQuerySite(site);
-            }
-
-            this.ExpandScopeContractPremises(scope);
         }
     }
 
+    // The one former of a scope's supply (SPEC 8.3.2): in a Contract's scope `Self is C` first (SPEC 8.7.3: inside a Contract, an inherited
+    // Self clause holds for its Self, as one declared directly does), then each Contract fact of the scope. PLAN G651 a2 (C1, BU-161;
+    // IMPL 21.3.2): it forms the premises in a site frame at the scope's owner where none is open (a caller's frame keeps them), so a Type
+    // past the limit formed there is refused at the owner.
     private void ExpandScopeContractPremises(BindingScope scope)
     {
-        if (scope.Constraints is not { } environment || environment.Facts.Count == 0)
-        {
-            return;
-        }
-
-        var count = environment.Facts.Count;
-        if (this.contractFactScratch.Length < count)
-        {
-            this.contractFactScratch = new BoundConstraint[Math.Max(count, Math.Max(16, this.contractFactScratch.Length * 2))];
-        }
-
-        // Expansion performs no proof or nested scope expansion, so one owned buffer suffices. PLAN G651 a2 (C1, BU-161; IMPL 21.3.2): it
-        // forms the premises in a site frame at the scope's owner where none is open (a caller's frame keeps them), so a Type past the
-        // limit formed there is refused at the owner.
-        var facts = this.contractFactScratch;
-        environment.Facts.CopyTo(facts);
+        var count = 0;
         var site = this.OpenQuerySite(scope.Owner);
         try
         {
+            if (scope.Owner is ContractKoto contract)
+            {
+                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
+            }
+
+            if (scope.Constraints is not { Facts.Count: > 0 } environment)
+            {
+                return;
+            }
+
+            count = environment.Facts.Count;
+            if (this.contractFactScratch.Length < count)
+            {
+                this.contractFactScratch = new BoundConstraint[Math.Max(count, Math.Max(16, this.contractFactScratch.Length * 2))];
+            }
+
+            environment.Facts.CopyTo(this.contractFactScratch); // One owned buffer: expansion performs no proof or nested scope expansion.
             for (var i = 0; i < count; i++)
             {
-                if (facts[i] is { Kind: ConstraintKind.Contract, Contract.Contract: { } shape, Subject: { } subject })
+                if (this.contractFactScratch[i] is { Kind: ConstraintKind.Contract, Contract.Contract: { } shape, Subject: { } subject })
                 {
                     this.AddContractPremises(shape, subject, scope);
                 }
             }
+
+            environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.Declares)
         }
         finally
         {
-            Array.Clear(facts, 0, count);
+            Array.Clear(this.contractFactScratch, 0, count);
             this.CloseQuerySite(site);
         }
-
-        environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.Declares)
     }
 
     private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope)

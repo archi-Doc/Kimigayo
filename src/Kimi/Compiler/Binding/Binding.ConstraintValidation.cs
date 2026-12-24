@@ -252,7 +252,7 @@ public sealed partial class Binding
             this.ClearCapabilityResults();
             this.ValidateBaseDeclarations(mode);
             this.ValidateProperties(mode);
-            this.ValidateConformances(mode, true);
+            this.ValidateConformances(mode);
         }
 
         this.ClearCapabilityResults();
@@ -304,7 +304,6 @@ public sealed partial class Binding
         this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
         var state = HirTables.State(scope.Owner);
         var contradictions = this.ValidateArithmeticDirections(scope);
-        changed |= state != HirTables.State(scope.Owner);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
         // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
         var site = this.OpenQuerySite(scope.Owner);
@@ -328,6 +327,7 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
+        changed |= state != HirTables.State(scope.Owner); // a direction's record, or the limit a judgment's walk reached (RefuseCut)
         this.validationStep = null;
         return changed;
     }
@@ -1115,11 +1115,6 @@ public sealed partial class Binding
         else if (proof == ConstraintProof.Refuted)
         {
             this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
-            return true;
-        }
-        else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final && this.EarlyInferredBody)
-        {
-            this.Record(use, BindingFailure.Unsupported, []); // The closed gate's located limit (EarlyInferredBody).
             return true;
         }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)

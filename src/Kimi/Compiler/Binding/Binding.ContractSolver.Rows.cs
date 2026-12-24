@@ -52,6 +52,7 @@ public sealed partial class Binding
     private int enumerateDepth;
     private int enumerateWalking;
     private bool enumerateMoved; // PLAN G881b: a link of the round closed with rows that are not its last round's
+    private bool enumerateCut; // a link of the walk passed LinkRowLimit, so every supply of the walk has ended (AddSupplyRows)
     private int enumerateJoined; // O-533 (a): the closure's rows that joined two classes as they were added (RowJoins), emptied with the rows
 
     // The outermost request's own scratch value (the class header's Kept rows): the meet of its walk's availability reads (WalkAvailable),
@@ -67,6 +68,13 @@ public sealed partial class Binding
     /// <summary>The budget of one root's closure, its rounds past a root's first walk and its re-rootings together, and its rows, this many per Type of the root and of its declaration's grounds (SPEC 8.3.3 Limits; the class header's Closure; O-532 (b)).</summary>
     internal const int PremiseClosureLimit = 32;
 
+    /// <summary>The rows one link of a walk holds before every supply of its request ends (SPEC 8.3.3 Limits; the class header's Closure).</summary>
+    internal const int LinkRowLimit = 1 << 11;
+
+    // The cut supplies met in this compilation (RefuseCut). A former that takes it before and after its own requests learns whether one was
+    // cut: what it formed is then not kept, and its answer is Limited.
+    internal int LinkCuts { get; private set; }
+
     // R7-C2c2 c2-2: the extension rounds of this compilation (the scaling rows' measure of the loop's bound).
     internal int IdentityRounds { get; private set; }
 
@@ -80,9 +88,10 @@ public sealed partial class Binding
     internal long IdentityMateWork { get; private set; }
 
     // The request boundary's one test of a walk's Completion (G1406-30): whether the outermost walk read only what is final in the
-    // publication (every availability read it made was Complete, W6 and W8). Its readers keep what the walk formed past the request:
-    // the keepers' rows (PremiseRefines and FirstRows, KeepRows) and a closure's filing (CloseRoot, FileClosure's serial).
-    private bool WalkComplete => this.enumerateCompletion == Completion.Complete;
+    // publication (every availability read it made was Complete, W6 and W8) and no link of it was cut. Its readers keep what the walk
+    // formed past the request: the keepers' rows (PremiseRefines and FirstRows, KeepRows) and a closure's filing (CloseRoot,
+    // FileClosure's serial).
+    private bool WalkComplete => this.enumerateCompletion == Completion.Complete && !this.enumerateCut;
 
     // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`. A row's Contract reference and
     // `contract`'s are one Contract where the request's classes make their Types one Type (SPEC 8.2.3, 8.3.1: `Two<T.A, T.B>` is
@@ -296,6 +305,7 @@ public sealed partial class Binding
         try
         {
             var view = this.ViewOf(scope);
+            var cuts = this.LinkCuts;
             var enclosing = this.EnterRequest(null);
             var grounds = this.GroundsEntry(scope, view, serial);
             var own = this.enumerateIndexPool.Count != 0 ? this.enumerateIndexPool.Pop() : new(); // a later round's entry (ExtendRound)
@@ -319,6 +329,12 @@ public sealed partial class Binding
                     if (ReferenceEquals(round.Entry, grounds) && grounds.Kept && this.WalkComplete && rows is { } walked)
                     {
                         grounds.KeepWalk(at, walked, limit, this.enumerateIdentities); // e2-7 (ii): the root's whole walk over T(G)
+                    }
+
+                    if (this.LinkCuts != cuts)
+                    {
+                        closure.Spent = PremiseClosureLimit + 1; // a cut walk's closure is Limited (LinkRowLimit)
+                        break;
                     }
                 }
 
@@ -423,12 +439,14 @@ public sealed partial class Binding
     // that deferred none is exact, so a request through no cycle walks once. Each round visits the same links in the same order and
     // each link's rows are monotone in what it reads, so a link's rows only grow from round to round and the last round is the least
     // fixpoint of the links' equations: its rows are a function of (link, view) and are kept as a single walk's (KeepRows). Bound:
-    // the (link, row) pairs of the request plus one. Also returns the walk's own first proof limit (W6, SetAsideLimit; the class
-    // header's Not replayed), which KeepRows keeps with the rows.
+    // the (link, row) pairs of the request plus one, at most LinkRowLimit rows a link: past it the walk is cut (AddSupplyRows) and
+    // starts once more over the listed facts, whose rows end by themselves. Also returns the walk's own first proof limit (W6,
+    // SetAsideLimit; the class header's Not replayed), which KeepRows keeps with the rows.
     private (List<PremiseRow>? Rows, List<PremiseRow>? KeyRows, ICheckCause? Limit) EnumerateClosed(BoundType subject, BoundType key, EvidenceView view, ViewIndex index, int deciding)
     {
         var outer = this.SetAsideLimit();
         var decided = this.enumerateMates.Count; // a nested walk's mates are above it and gone when it returns
+        var (cut, identities, joined) = (this.enumerateCut, this.enumerateIdentities.Count, this.enumerateJoined);
         while (true)
         {
             this.enumerateMoved = false;
@@ -448,6 +466,28 @@ public sealed partial class Binding
                 this.Enumerate(this.enumerateDeferred[d], view, index);
             }
 
+            if (this.enumerateCut != cut)
+            {
+                // A link passed LinkRowLimit: the request walks once more over the listed facts alone, its rows and identity rows so far
+                // dropped, so they are a function of the premises and not of the link that passed it first.
+                cut = true;
+                this.enumerateMemo.Clear();
+                this.enumerateSeed.Clear();
+                for (var r = identities; r < this.enumerateIdentities.Count; r++)
+                {
+                    var row = this.enumerateIdentities[r];
+                    this.enumerateIdentityKeys.Remove((row.Fact.Subject!, row.Fact.RequiredType!, row.Source!));
+                }
+
+                this.enumerateIdentities.RemoveRange(identities, this.enumerateIdentities.Count - identities);
+                this.enumerateJoined = joined;
+                this.enumerateJoinKeys.Clear();
+                this.enumerateJoins.Clear();
+                this.ScopeReads.Limit = null;
+                this.RefuseCut(view.Premises);
+                continue;
+            }
+
             if (this.enumerateDeferred.Count == 0 || !this.enumerateMoved)
             {
                 this.enumerateSeed.Clear();
@@ -458,6 +498,21 @@ public sealed partial class Binding
             (this.enumerateSeed, this.enumerateMemo) = (this.enumerateMemo, this.enumerateSeed);
             this.enumerateMemo.Clear();
             this.EnumerateRounds++;
+        }
+    }
+
+    // SPEC 8.3.3 Limits ("reported once ... at the declaration that reaches it"): the one refusal of a supply cut at LinkRowLimit, by the
+    // walk that is cut (EnumerateClosed). It is the declaration's and no answer's, so it is recorded at once, at the request's site, while
+    // the pass produces: whatever the reader found (the only candidate), inside a proof that ends Proven (the missing rows may contradict
+    // it, SPEC 8.3.2) and inside a candidate trial, whoever wins (a losing candidate's Constraint is queried too). So the pass of an
+    // accepted program met no cut. An Unknown of the proof in progress, and a call whose trial met it, rest on the record.
+    private void RefuseCut(BindingScope scope)
+    {
+        this.LinkCuts++;
+        this.RefuseProof(scope, BindingFailure.AnalysisLimit);
+        if (this.producing)
+        {
+            RefusalOf(scope, BindingFailure.AnalysisLimit)!.Record();
         }
     }
 
@@ -516,6 +571,7 @@ public sealed partial class Binding
             return classes;
         }
 
+        var cuts = this.LinkCuts;
         var (index, prepared, enclosing) = this.EnterRows(subject, view, serial, classes, final);
         try
         {
@@ -533,7 +589,7 @@ public sealed partial class Binding
             this.LeaveRows(enclosing);
         }
 
-        return classes;
+        return this.LinkCuts == cuts ? classes : this.CutClasses(scope, HasTypeIdentity(scope) ? [subject] : []); // rows missing: Limited
 
         static void Append(List<PremiseRow> into, int start, List<PremiseRow>? rows)
         {
@@ -671,6 +727,7 @@ public sealed partial class Binding
         this.enumerateIdentities.Clear();
         this.enumerateIdentityKeys.Clear();
         this.enumerateJoined = 0;
+        this.enumerateCut = false;
         this.enumerateCompletion = Completion.Complete;
     }
 

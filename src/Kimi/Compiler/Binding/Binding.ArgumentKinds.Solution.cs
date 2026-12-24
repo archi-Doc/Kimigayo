@@ -621,7 +621,7 @@ public sealed partial class Binding
             };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
-            // The trial's alone until R7-C2 (b) (PLAN G375).
+            // The trial's alone until PLAN G375.
             proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.

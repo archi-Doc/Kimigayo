@@ -13,7 +13,7 @@ public sealed partial class Binding
     // so its work is forgotten after its outermost request (ForgetDependentCapabilities) and its asker judges it once the body is bound
     // (JudgeErasedOwned). Its second source (SPEC 8.3.3 "held pending"; R7-E3 E3e ruling 20): a program path's Unknown read before the
     // pass's final conformance decision (ResolveConformance; conformancesDecided), a verdict that waits on the bound bodies' validations
-    // (ValidateConformances' final reset), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
+    // (ValidateConformances' start), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
     private const int BodyBinding = -1;
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
@@ -480,32 +480,25 @@ public sealed partial class Binding
             return this.ErrorFrom(failed);
         }
 
-        this.BeginProof(site);
+        this.BeginProof(site); // The conditions are a clause list, judged clause by clause as any other (JudgeClause; G351a).
         var result = ConstraintProof.Proven;
         ClauseFact? conditions = null;
         for (var i = 0; i < premises.Operands.Length; i++)
         {
             var condition = (IsKoto)premises.Operands[i];
-            var bound = this.SubstitutedPremise(condition, type, scope);
-            var limit = this.ScopeReads.Limit;
-            var proof = bound is null ? ConstraintProof.Unknown : this.ProveConstraint(bound, scope, QuerySite.Nested);
-            if (proof != ConstraintProof.Proven)
-            {
-                var onLimit = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                conditions = FirstAtVerdict(conditions, new(condition, bound, proof, onLimit));
-            }
-
-            result = CombineProof(result, proof, true);
+            var judged = this.JudgeClause(condition, HirTables.Constraint(condition), this.SubstitutedPremise(condition, type, scope), scope);
+            conditions = FirstAtVerdict(conditions, judged with { Order = i });
+            result = CombineProof(result, judged.Outcome, true);
         }
 
         var verdict = this.EndProof(result);
-        this.LeaveClause(conditions, result); // The conditions are a clause list (G351a).
+        this.LeaveClause(conditions, result);
         return verdict;
     }
 
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
-    // proves it and an inferred header's walk follows it (DemandPremiseHeaders). A Type's clause writes no Contract's Self, so one in it here
-    // is of `type`'s arguments, the Self of the Contract around `scope`, never `type` (PLAN G2956).
+    // proves it. A Type's clause writes no Contract's Self, so one in it here is of `type`'s arguments, the Self of the Contract around `scope`,
+    // never `type` (PLAN G2956).
     private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope)
         => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, null) : null;
 }

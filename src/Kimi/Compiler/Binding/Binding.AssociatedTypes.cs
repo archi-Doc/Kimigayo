@@ -1239,6 +1239,8 @@ public sealed partial class Binding
 
         void CollectShape(BoundContract shape, BoundConformancePath path)
         {
+            // The conformance is the site here too (IMPL 21.3.2): a clause's Type under its Contract's reference can pass the height limit.
+            var site = this.OpenQuerySite(path.Declaration);
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
                 if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint)
@@ -1246,6 +1248,8 @@ public sealed partial class Binding
                     Collect(constraint, path, shape.Symbol);
                 }
             }
+
+            this.CloseQuerySite(site);
         }
 
         void Collect(BoundConstraint constraint, BoundConformancePath path, BindingSymbol? context = null)

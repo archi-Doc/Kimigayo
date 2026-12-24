@@ -121,6 +121,26 @@ internal static class CompilationTestHelper
         return [.. TestDiagnostics.Of(c).Where(static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error)];
     }
 
+    // What `type is Transferable` (SPEC 15.2.4) answers under `premises`, U a Type parameter where they name it, as a call that requires it
+    // publishes it: no Error, a refuted or an unproven Constraint, or the one located limit the proof rests on. An argument of Type Never
+    // binds no Type parameter, so that Type is written.
+    internal static ConstraintProof Transferable(string declarations, string type, string premises = "")
+    {
+        var generic = premises.Contains('U', StringComparison.Ordinal) ? "<U>" : string.Empty;
+        var c = ParseSuccess($"{declarations}func needTransferable<T>(x: T)\n    T is Transferable\n    ()\n" +
+            $"func ask{generic}(x: {type})\n    {(premises.Length == 0 ? string.Empty : premises + "\n    ")}needTransferable{(type == "Never" ? "<Never>" : string.Empty)}(x@move)\n");
+        var complete = c.Bind().IsComplete;
+        var records = BindingErrors(c);
+        Assert.Equal(complete, records.Length == 0);
+        return complete ? ConstraintProof.Proven : Assert.Single(records).Code switch
+        {
+            "NoApplicableOverload_Kd" => ConstraintProof.Refuted, // The only candidate's refuted Constraint (SPEC 10.8).
+            "UnprovenConstraint_Kd" => ConstraintProof.Unknown,
+            "Unsupported_Kd" => ConstraintProof.Error,
+            var code => throw new InvalidOperationException(code),
+        };
+    }
+
     // The Errors a check publishes for an analyzed program: Binding's (its HIR lints included), the startup check's and the analysis's
     // (SPEC 23.1.2). The MIR must exist, so a caller that did not analyze fails instead of passing vacuously.
     internal static TestDiagnostic[] PublishedErrors(Compilation c)

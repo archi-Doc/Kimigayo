@@ -49,7 +49,7 @@ public sealed partial class Binding
 
             // A question, not the argument's lookup (R7-N1e2-1R): whether its spelling also names a Type, in a Type position's row.
             // It publishes nothing: the argument is then looked up once, as a length (a value) or by its BindType.
-            if (isLength && this.ProbePath(argumentName, scope, UseRow(argumentName), 0) is not null)
+            if (isLength && this.ProbePath(argumentName, scope, UseRow(argumentName), 0).Symbol is not null)
             {
                 var typeSlot = false;
                 var lengthSlot = false;
@@ -353,10 +353,8 @@ public sealed partial class Binding
             if (selection == CallSelection.Unproven)
             {
                 // SPEC 8.3.3: an Unknown premise that can affect the selection defers it. Omitted header Types rest on the call. The located
-                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides. Before
-                // the proof gate, the closed gate's located limit, final (EarlyInferredBody).
-                return this.EarlyInferredBody ? this.Record(call, BindingFailure.Unsupported, [])
-                    : evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
+                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides.
+                return evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
                     : evaluation.PendingCount == 1 && evaluation.CallableLimits == 0 && evaluation.ConstraintFailure is { } constraint ? this.FailPendingConstraint(call, constraint)
                     : evaluation.PendingCount == 1 && evaluation.PendingJudgment is { } judgment ? this.FailPendingJudgment(call, judgment)
                     : evaluation.PendingCount != 0 && evaluation.CallableLimits == evaluation.PendingCount ? this.FailWaitingSelection(call, BindingFailure.Unsupported)

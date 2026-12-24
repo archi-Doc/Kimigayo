@@ -64,7 +64,7 @@ public sealed partial class Binding
     private static (long Limit, string? Bound) AnalysisLimitOf(AnalysisBound bound)
         => bound switch
         {
-            AnalysisBound.PremiseClosure => (PremiseClosureLimit, "rounds of the premises' closure (a request's extension rounds, or one associated-Type binding's uses along a chain of completed bindings)"),
+            AnalysisBound.PremiseClosure => (PremiseClosureLimit, $"rounds of the premises' closure, or {LinkRowLimit} premises supplied at one Type"),
             AnalysisBound.InferenceStates => (InferenceStateLimit, "held states of one component of associated-Type inference"),
             AnalysisBound.PassPairs => (PassPairLimit, "pass pairs and their follow tests of one decision on expanding recursion among Contracts"),
             _ => throw new InvalidOperationException("An analysis bound without a row of AnalysisLimitOf (InternalInvariant)."),
@@ -160,18 +160,13 @@ public sealed partial class Binding
         }
     }
 
-    // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived), and the pass's siteless height
-    // refusal: ReportDiagnostics over the composed views, and the library's freeze over the library pass's own lists while its
-    // explanation tables stand (PLAN G949 Stage 2 U2a, C1). Generic, so a composed view is read without boxing.
+    // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived): ReportDiagnostics over the
+    // composed views, and the library's freeze over the library pass's own lists while its explanation tables stand (PLAN G949 Stage 2
+    // U2a, C1). Generic, so a composed view is read without boxing.
     private void ReportFailures<TIssues, TDerived>(TIssues issues, TDerived derivedIssues)
         where TIssues : IReadOnlyList<BindingIssue>
         where TDerived : IReadOnlyList<BindingIssue>
     {
-        if (this.sitelessHeightRefusal)
-        {
-            this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.Input); // Binding.TypeHeight.cs
-        }
-
         for (var i = 0; i < issues.Count; i++)
         {
             this.ReportIssue(issues[i]);

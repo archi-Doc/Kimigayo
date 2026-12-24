@@ -858,9 +858,9 @@ public sealed partial class RecursiveContractTest
     // definition, never a closed declaration obligation (V where it is Proven or supplied, I at the formation that refutes it or leaves
     // it Unknown). `or` and `not` are one condition; 8.3.1's `and` split gives each conjunct its role, so a closed conjunct stays the
     // declaration's obligation, never its own premise (mx-st-u). A closed obligation is judged at its declaration, and a use rests on
-    // it (cp-n). A Contract's own premise that feeds itself at a closed subject reaches the implementation limit at the Contract (ex-v,
-    // bl-cyc: 8.3.3's limit report; PLAN G1672). A declaration's premise refuted for every binding (sc-v2, st-x, both-v) waits on
-    // PLAN G1671.
+    // it (cp-n). A Contract's own premise that feeds itself at a closed subject ends at the row limit (Binding.LinkRowLimit, 8.3.3 Limits),
+    // the Contract's record: ex-v has it alone (its Language records wait on PLAN G1672), and bl-cyc's Struct keeps its own. A declaration's
+    // premise refuted for every binding (ex-v, sc-v2, st-x, both-v) waits on PLAN G1671.
     [InlineData("G1418", "cl-v1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
     [InlineData("G1418", "cl-n1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is D<i32>")]
     [InlineData("G1418", "or-v", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
@@ -889,8 +889,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "both-u-i", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is D<S>")]
     [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: contract D<U> <- Q is F2<Self, U>")]
     [InlineData("G1418", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
-    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "TypeHeightLimit_Kd: contract D<U>")]
-    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "TypeHeightLimit_Kd: contract D<U>")] // The second is the first's dependent, until InvalidConstraint's row is Stated.
+    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "AnalysisLimit_Kd: contract D<U>")]
+    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "AnalysisLimit_Kd: contract D<U>")]
     [InlineData("G1418", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
     [InlineData("G1418", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
 
@@ -1008,6 +1008,14 @@ public sealed partial class RecursiveContractTest
         var records = await Task.Run(() => CompilationTestHelper.RecordsAtLines(Conditions + contract + Clauses + probe + "    needs<T.(K).Y>(value)\n()"), TestContext.Current.CancellationToken);
         Assert.True(!records.Any(static x => x.StartsWith("InternalInvariant_Kd", StringComparison.Ordinal)) && (!invalid || records.Length != 0), $"{form}: [{string.Join(" | ", records)}]");
     }
+
+    // SPEC 8.3.3 (R7-C2c3): an identity on the associate beside SPEC's Nested keeps the records of its expanding recursion, and the row limit
+    // of a supply without end (Binding.LinkRowLimit) adds none; its flat twin is valid.
+    [Theory]
+    [InlineData("recursive-nested-i", "contract Nested<A>\n    associate Inner is Nested<Option<A>>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "InvalidConstraint_Kd: contract Nested<A>")]
+    [InlineData("recursive-nested-v", "contract Nested<A>\n    associate Inner is Nested<A>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "")]
+    public void AnIdentityOnAnExpandingAssociateAddsNoLimit(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
     // SPEC 8.3.3 Finality: neither the order of the premises nor the order of the declarations changes a result. Each row is one program
     // in two orders whose view is prepared under a parameter identity; normalizing a fact there asks a capability (o-capability: the

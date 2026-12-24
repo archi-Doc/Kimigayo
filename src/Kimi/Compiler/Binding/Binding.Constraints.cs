@@ -489,7 +489,7 @@ public sealed partial class Binding
         this.PublishSourceStates();
         this.PrepareAssociatedBindings();
         // SPEC 8.3.3: after PrepareAssociatedBindings, where the arguments' normalization exists ("normalized under K's premises"). Uses read
-        // the failure through the failed-context read, the states through ValidateConformances' publication.
+        // the failure through the failed-context read, the states through VerifyConformances' publication.
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess(0);
@@ -636,7 +636,7 @@ public sealed partial class Binding
     // PLAN G2497's residue (review-f R1 to R3): whether a read of a document-local function's unbound clause comes before the clause's pass
     // (BindsConstraint's: 2 for a clause after the conformances, its DeferredConstraint row) began for its function in its step
     // (constraintPasses). Only a body that a second-half Constraint demands reads such a clause, a second-half function's: the read is its
-    // reader's located limit (CheckConstraints). A clause whose pass began is in binding (a cycle keeps its path). Once its function's
+    // reader's located limit (UnboundClause). A clause whose pass began is in binding (a cycle keeps its path). Once its function's
     // clauses are bound, only a recovery clause or one that failed with its own record is unbound: any other is a broken contract.
     private bool UnreachedClause(FunctionKoto function, IsKoto clause)
     {
@@ -673,7 +673,7 @@ public sealed partial class Binding
         => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
             ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
 
-    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; kept: R7-M640): the
+    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; kept: R7-M640, Q39): the
     // Semantics premises of every clause list the passes bind, a conditional conformance's premise list included, bind before any other
     // clause, so an admitted set read during clause binding (PairSlotCases) holds them whatever the clause order. Every other clause's
     // order is decided on the way, so W reads each NamesContract row before any clause binds; semanticsBound marks the end. A recovery

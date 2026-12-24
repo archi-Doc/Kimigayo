@@ -181,14 +181,14 @@ public sealed partial class Binding
                         enclosing.OriginSets?.ContainsKey(name.IdentifierName) == true ||
                         this.originDeclarations.GetValueOrDefault(enclosing.Owner)?.Set(name.IdentifierName) is not null)
                     {
-                        this.Record(node, BindingFailure.Duplicate, []);
+                        this.RecordNumbered(node, BindingFailure.Duplicate, []);
                     }
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(name.IdentifierName, origin))
                 {
-                    this.Record(node, BindingFailure.Duplicate, []);
+                    this.RecordNumbered(node, BindingFailure.Duplicate, []);
                 }
 
                 Complete(syntax, BoundType.Unit);

@@ -8,10 +8,9 @@ namespace Kimi.Compiler;
 // Owns the failure of a common Function conversion whose subject is not proven Owned (SPEC 7.7.4, 15.2.3), a Constraint failure: one
 // on a failed part (an Error's cause, or the failed operand context of a subject no work judged) is derived from it (SPEC 23.1.2,
 // DECISIONS BU-75), else the record explains the member of the subject's OwnedOrigins through which a non-static Origin enters (RecordOwned's
-// facts), chosen where the erasure decides (OwnedMember), at the converted value (DECISIONS BU-107). Before the capability
-// engine judges (an inferred Field's header), a subject no work judged is the located limit. A call's applicability reads the same
-// fact for its erased arguments at every argument position, a Tuple or array literal's elements included (ErasedArgumentsEnvironment,
-// SPEC 10.1 step 5, 10.5.1). Limit (SPEC 10.5.1's last paragraph): a join ranks as one value and records no positions (SPEC 10.4 step
+// facts), chosen where the erasure decides (OwnedMember), at the converted value (DECISIONS BU-107). A
+// call's applicability reads the same fact for its erased arguments at every argument position, a Tuple or array literal's elements
+// included (ErasedArgumentsEnvironment, SPEC 10.1 step 5, 10.5.1). Limit (SPEC 10.5.1's last paragraph): a join ranks as one value and records no positions (SPEC 10.4 step
 // 1), so step 5 sees none of its parts' erasures; each part's erasure is judged after selection, at its value.
 // Input: the erasure's Owned proof with its rest (the subject's work, whose parts the capability engine records at every path,
 // CapabilityWork.Part; R4-M161), each leaf Origin judged by the relation judge at the use (JudgeOriginRelation with `static` as the
@@ -45,8 +44,8 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 7.7.4: the erasure decided which part failed and which member explains it (ErasesToFunction), which records an Owned
     // failure here at the converted value; a recorded mismatch of a Closure or Item against a Function Type always follows its erasure, so
-    // a missing outcome is a broken contract. A consumer reporting the same value, or a second binding of it (an inferred Field's
-    // initializer in PrepareStorage), judges it again; RecordConstraint keeps the use's first failure (R7-M95: the use's slot is not this
+    // a missing outcome is a broken contract. A consumer reporting the same value, or a second binding of it, judges it
+    // again; RecordConstraint keeps the use's first failure (R7-M95: the use's slot is not this
     // check's input). An Owned failure that no work judged returned on its subject's failed operand context (RequestCapability). The
     // member is a capture of a closure or a bound Type argument of an Item.
     private bool FailOwnedConversion(BoundType implementation, BoundType required, Koto at, Koto use)
@@ -273,20 +272,18 @@ public sealed partial class Binding
     // that names that part (Cause), so it is derived: a subject's failed operand context (InvalidOperandContext), Invalid at once, or a held
     // cause's node, which fails only by Binding.Check's Final prologue (a Type node at the Definition deadline, a binding's
     // specification or clause at its formation or verification, a limit's Use when the prologue fails it), after the erasure ran in body
-    // binding; the node is read at failure, since a summary re-solved in a later epoch may hold another cause by then. Without a part,
-    // before the capability engine judges (an inferred Field's header, which binds its initializer before every capability), the subject was
-    // not judged: the use is the located Unsupported_Kd until Owned is judged during header binding (DECISIONS BU-107; R7-D2 d with
-    // C2/C6). After, an unjudged subject is one in an unresolved context: a broken contract (InternalInvariant_Kd) at once, which fails
-    // `use` with no recovery. The others are recorded through RecordErasure (beside a try, the limit located there, the derived failure
-    // with no record, and neither listed).
+    // binding; the node is read at failure, since a summary re-solved in a later epoch may hold another cause by then. Without a part the
+    // subject is in an unresolved context: a broken contract (InternalInvariant_Kd) at once, which fails `use` with no recovery, since every
+    // erasure binds after the capabilities answer (a header binds no body but the initializer of a length's static, where it may be a
+    // constant: names and arithmetic at an integer Type, MayBeConstant). The other is recorded through RecordErasure (beside a try, with no
+    // record and not listed).
     private void FailDerived(Koto use, Koto? part)
     {
-        var failure = part is not null ? BindingFailure.InvalidConstraint : this.capabilitiesReady ? BindingFailure.Internal : BindingFailure.Unsupported;
-        if (failure == BindingFailure.Internal)
+        if (part is null)
         {
-            this.Record(use, failure, []);
+            this.Record(use, BindingFailure.Internal, []);
         }
-        else if (this.RecordErasure(use, failure, part is null ? [] : [this.Cause(part)]) && part is not null)
+        else if (this.RecordErasure(use, BindingFailure.InvalidConstraint, [this.Cause(part)]))
         {
             (this.derivedUses ??= []).Add((use, part));
         }
@@ -426,8 +423,8 @@ public sealed partial class Binding
     // requirement Item's Contract-reference Origin arguments included, then a nested definition's inherited arguments (InheritedArguments,
     // SPEC 6.1.3). Its call signature, and an enclosing function's Origin that a nested function's signature names (InheritedEnvironment),
     // are the required Function Type's to state, never a part of the proof. A callable without parts has the empty environment, Unit,
-    // which no work needs to judge, also before the engine judges (an inferred Field's header, SPEC 11.6). A nested definition whose
-    // inherited arguments are not readable is its own subject: its Owned proof answers the located limit (StructuralCapability).
+    // which no work needs to judge. A nested definition whose inherited arguments are not readable is its own subject: its Owned proof
+    // answers the located limit (StructuralCapability).
     private BoundType ErasureSubject(BoundType callable)
     {
         if (callable.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || this.InheritedArguments(callable) is not { } inherited)
