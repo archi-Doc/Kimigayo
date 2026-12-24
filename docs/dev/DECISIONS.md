@@ -41850,3 +41850,21 @@ current plan's prefix (R7-M* during R7).
     - A Closure of an argument that no candidate selects gains its own independent records in a declaration whose header is a
       cycle (`l-unselected-i`, `c1-unselected-closure-i`, `a13`).
   - `earlyEvidence` stays: a constant's qualifier may form a Type before the publication (`S<ref/i32 during static>.D.m`).
+- **R7-M650 Every Binding record but a failed proof's names the failed inputs that its check read (R7-E5 c2-rw 1 to 4)** (Front,
+  2026-12-24; Q-1560) SPEC 8.5.5, 23.1.2 (rule W). Amends R7-M243: the requirement table holds one Node row, `InvalidConstraint`;
+  `Duplicate` stays Declared and every other row is Stated.
+  - **Rule.** A check that fails because it read a failed input names it: `FailedInput(part)` where the part has failed by then,
+    `Cause(part)` where a later check judges it (a projection use, a specification, a base clause that an omitted base selection
+    rests on). A check that read no failed input names none, and its record is direct, whatever its node read besides.
+  - **Identity.** A cause is no part of a problem's identity. Two reports of one key that differ in their causes alone are one
+    problem with the causes joined; one without a cause makes it direct (R4-M132's rule of the MIR, `ProblemFact.MergeCauses`).
+  - **Cycles.** Of records that name each other the first stands and the others rest on it (`InputsReported`).
+  - **A proof over a failed declaration** answers Error with that declaration as its cause (`ErrorFrom`), so its use rests on it.
+  - **No silent failure.** A Case construction and a value call record their misfit at the check, so each failure that can name an
+    input has its problem (4b).
+  - **Rejected.** To keep deriving a Stated record from its node's reads: an independent record is lost where its check read
+    neither (PLAN G1141). To compare causes as facts: the order in which two checks of one key ran would decide a broken contract.
+  - **Moves (Q13; no program moves between accepted and rejected).** Independent records come back: a limit beside a failed part
+    that its check does not read (a dispatch limit, an omitted capture list), the first `InvalidAssociatedType_Kd` of a cycle of
+    associated Types. Dependent ones go: an `InvalidConstraint_Kd` at a use over a failed declaration, a `TypeMismatch_Kd` of a
+    Case construction over an invalid enum and of an interpolated write over its failed writer.
