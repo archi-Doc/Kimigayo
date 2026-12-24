@@ -438,7 +438,7 @@ public sealed partial class Binding
     }
 
     private Koto? UnresolvedPart(Koto node)
-        => this.FirstRest(node, RestRole.Part) is { } part && this.IsUnresolvedPrerequisite(part) ? part : null;
+        => this.UnresolvedRest(node, RestRole.Part);
 
     // A dependent takes Complete's state for no Type; a node of a module the pass does not bind takes it in its entry and keeps its
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
@@ -630,7 +630,7 @@ public sealed partial class Binding
     private void AddPrerequisite(Koto node, Koto part)
     {
         // A recovery part explains the failure even when a Type was formed for it (a length slot binds as isize).
-        if (IsRecovery(part, out _) || (this.RecordedState(part) != BindingState.Resolved && this.FirstRest(node, RestRole.Part) is null))
+        if (IsRecovery(part, out _) || (this.RecordedState(part) != BindingState.Resolved && !this.HasRest(node, RestRole.Part)))
         {
             this.Rest(node, RestRole.Part, part);
         }
@@ -665,7 +665,7 @@ public sealed partial class Binding
     /// <param name="part">The part its failure rests on when that part fails.</param>
     private void AddPendingPrerequisite(Koto node, Koto part)
     {
-        if (this.FirstRest(node, RestRole.Part) is null)
+        if (!this.HasRest(node, RestRole.Part))
         {
             this.Rest(node, RestRole.Part, part);
         }
@@ -956,32 +956,38 @@ public sealed partial class Binding
         this.rests[node] = (row, this.restStore.Count - row);
     }
 
-    // Whether a node has a rest of `role`: a temporary's rest on a read in BindAndAdaptNode, a conformance's use resting on its part or
-    // its proof's reads (VerifyConformance).
-    private bool HasRest(Koto node, RestRole role) => this.FirstRest(node, role) is not null;
-
-    // The rest of a role that a verdict names, or null for none: the first that is unresolved, else the first, which a later check may fail
-    // (the base clause that a construction's omitted base selection rests on). A verdict's one part (UnresolvedPart; a part write replaces
-    // the row's part, and a writer that keeps the first writes only to a row without one), or a miss's read, the failed declaration its
-    // lookup searched (PublishUse, SelectMember, FindAssociated).
-    private Koto? FirstRest(Koto node, RestRole role)
+    // Whether a node has a rest of `role`, whatever its input's state: a temporary's rest on a read in BindAndAdaptNode, a conformance's use
+    // resting on its part or its proof's reads (VerifyConformance), a row that keeps its first part (AddPrerequisite, AddPendingPrerequisite).
+    private bool HasRest(Koto node, RestRole role)
     {
-        Koto? first = null;
         var (start, count) = this.rests[node];
         for (var i = start; i < start + count; i++)
         {
-            if (this.restStore[i] is var rest && rest.Role == role)
+            if (this.restStore[i].Role == role)
             {
-                if (this.IsUnresolvedRest(node, rest))
-                {
-                    return rest.Input;
-                }
-
-                first ??= rest.Input;
+                return true;
             }
         }
 
-        return first;
+        return false;
+    }
+
+    // The first unresolved rest of a role, the one that a verdict names, or null for none: its part (UnresolvedPart), or a miss's read, the
+    // failed declaration its lookup searched (PublishUse, SelectMember, FindAssociated). A read that ended well is no input of a miss, also
+    // where a later check fails it: a Struct has no `nope` whatever its Type arguments are. An input that a later check judges is stated by
+    // the lookup itself (`recorded`, FailUnselected).
+    private Koto? UnresolvedRest(Koto node, RestRole role)
+    {
+        var (start, count) = this.rests[node];
+        for (var i = start; i < start + count; i++)
+        {
+            if (this.restStore[i] is var rest && rest.Role == role && this.IsUnresolvedRest(node, rest))
+            {
+                return rest.Input;
+            }
+        }
+
+        return null;
     }
 
     // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier reads off, as dev's range removal did; its

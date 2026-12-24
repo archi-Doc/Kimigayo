@@ -441,7 +441,8 @@
     Description="exactly one declaration or operation applies"
     Code="AmbiguousBinding_Kd"
 
-// No site names an input, since each compares only what declarations declare (E2-3b's census): FailDuplicate's six pairwise sites (Scopes, Aliases, Contracts.Registration twice,
+// A site names no input, since it compares only what declarations declare (E2-3b's census), but a struct's over its member's repeated name (MemberLookup), which
+// names the member: FailDuplicate's six pairwise sites (Scopes, Aliases, Contracts.Registration twice,
 // Signatures, Specializations; FailDuplicate records them), a Semantics parameter's name (Indexing), a nested container's
 // name and a value member's name over an inherited member (MemberLookup), a repeated special receiver (Structs'
 // IndexSpecialReceiver), `Kimi` and a module's conflicting names (Modules), a capture list's repeat (CaptureDiagnostics), an Origin

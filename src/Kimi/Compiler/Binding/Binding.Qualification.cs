@@ -202,9 +202,9 @@ public sealed partial class Binding
     // a site with no failure whose lookup recorded at another node with a reported record (FailureReported: its own, or one it rests on)
     // reads that failed input, so it rests on it (Complete's state; no slot); a site that
     // itself only rests (a projection's miss over a limit's refusal, ReadIdentityLimit) keeps that rest. Any other miss is recorded and
-    // names the one input it read (R7-E5 c4-node): of the lookup's statement (Member's receiver or projection) and the site's own read
-    // (FirstRest) or part, the first that failed (FailedRead), else the first, whose record may be decided later. A failed use keeps
-    // its first failure.
+    // names the one input it read (R7-E5 c4-node): of the lookup's statement (Member's receiver or projection) and the site's own
+    // unresolved read (UnresolvedRest) or part, the first that failed (FailedRead), else the first, whose record may be decided later. A
+    // failed use keeps its first failure.
     private BoundType? FailUnselected(Koto name, BindingRequirement missing, Koto? recorded)
     {
         if (this.KeepsFirst(name))
@@ -227,7 +227,7 @@ public sealed partial class Binding
         if (stop is not { } qualification)
         {
             var stated = ReferenceEquals(recorded, name) ? null : recorded;
-            var read = this.FirstRest(name, RestRole.Read) ?? this.UnresolvedPart(name);
+            var read = this.UnresolvedRest(name, RestRole.Read) ?? this.UnresolvedPart(name);
             var input = this.FailedRead(stated) ?? this.FailedRead(read) ?? stated ?? read;
             return this.RecordPending(name, missing, input is null ? [] : [this.Cause(input)]);
         }
