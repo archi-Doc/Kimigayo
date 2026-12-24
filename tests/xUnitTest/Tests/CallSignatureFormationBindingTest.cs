@@ -115,12 +115,12 @@ public class CallSignatureFormationBindingTest
     }
 
     // SPEC 5.7, 23.1.2 (PLAN G375): a signature's Type fails with S's inline layout, before the bodies, so neither a call of `mk` nor its Function
-    // Item in a body reads an answer kept from before that failure.
+    // Item in a body reads an answer kept from before that failure: each rests on the failed declaration, whose record is the one record.
     [Theory]
     [InlineData("let b = mk(2)\n        let c: string = b")]
     [InlineData("let g: (i32) -> S = mk")]
     public void NoSignatureAnswerIsKeptBeforeTheInlineLayoutsFailure(string use)
-        => Assert.Equal("1*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd", DiagnosticCorpus.RecordProfile("public struct S\n    public var next: S\npublic group Api\n    public func mk(x: i32) -> S => $abort(\"no\")\n    public func other() -> i32\n        " + use + "\n        return 1\n"));
+        => Assert.Equal("1*InvalidInlineLayout_Kd", DiagnosticCorpus.RecordProfile("public struct S\n    public var next: S\npublic group Api\n    public func mk(x: i32) -> S => $abort(\"no\")\n    public func other() -> i32\n        " + use + "\n        return 1\n"));
 
     private static InvocationKoto Call(Compilation c)
         => Assert.IsType<InvocationKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single(x => x.Name == "call").ExpressionBody);

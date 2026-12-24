@@ -184,8 +184,8 @@ public sealed class BindingReportTest
     // SPEC 23.1.2 (R7-E5 c2-rw): a check names the failed input that it read, so its record goes where that input's is reported: a loop's
     // limit over its ambiguous entry call (SPEC 14.6.2), an omitted parameter Type over the failed call that expects its closure, an
     // Expected-target conversion over its target's limit, a join over a branch that the parser supplied, a specification over its failed
-    // Contract reference, and a value call or Case construction over a Field whose Type fails only at the Definition deadline. An omitted
-    // capture list's limit reads no failed input, so it stays (SPEC 7.7.2). Of a cycle of associated Types the first record stands (SPEC
+    // Contract reference, a value call or Case construction over a Field whose Type fails only at the Definition deadline, and a use's proof
+    // over a failed declaration. An omitted capture list's limit reads no failed input, so it stays (SPEC 7.7.2). Of a cycle of associated Types the first record stands (SPEC
     // 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
     [Theory]
     [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
@@ -197,6 +197,7 @@ public sealed class BindingReportTest
     [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run(g: (string) -> i32) -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    return g(h.other)\n", "1*MissingOriginBinding_Kd")]
     [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run() -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    let o: Option<string> = .Some(h.other, 1)\n    return 0\n", "1*MissingOriginBinding_Kd")]
     [InlineData("contract C\n    associate X\nstruct S\n    Self is C\n    associate C.X is S.(C).X\n", "1*InvalidAssociatedType_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n        associate C.X is A\nfunc needD<V>(v: ref/V) -> ()\n    V is D\nfunc f<U>(u: ref/U) -> ()\n    Box<U>.(C).X is D\n    needD(u)\n", "1*InvalidConstraint_Kd")]
     [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd 5*InvalidConstraint_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));

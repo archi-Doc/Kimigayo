@@ -192,6 +192,11 @@ public sealed partial class Binding
         return ConstraintProof.Error;
     }
 
+    // An Error answer that rests on the failed node `failed`: the node's one cause (BindingScope.FailedCause) joins the open proof, or is
+    // left in the channel where no proof is open (SPEC 23.1.2). A failed declaration that an open proof reads joins it at the read
+    // (ReadFailedDeclaration).
+    private ConstraintProof ErrorFrom(Koto failed) => this.JoinOrSettle(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null);
+
     // The cause the answer of the proof scope in progress rests on: an Unknown's limit, an Error's cause (EndProof).
     private ICheckCause? ProofCause(ConstraintProof proof)
         => proof switch { ConstraintProof.Unknown => this.ScopeReads.Limit, ConstraintProof.Error => this.ScopeReads.Error, _ => null };
