@@ -5681,11 +5681,11 @@ public sealed partial class Binding
     // `let` region whose case-free ends differ, PublishWaiting; a Closure's published slot that Differs, OperandAt, or whose place has no
     // single Origin for its groups, LocalRegions.Types' At, DECISIONS R7-M276):
     // the located Unsupported_Kd at its binder (a local's or a parameter's declaration, or the call forming an open region), recorded once
-    // (Fail keeps a node's first failure), and the region's Unbound image, which rests on that failure (UnboundCause), so a published
+    // (an equal problem is its first), and the region's Unbound image, which rests on that failure (UnboundCause), so a published
     // position over it is the image (ClosureResults' PublishedOrigin; R7-M277) and no relation read through it is reported beside it,
     // except where a source the Closure's body formed was left out at that position: the position is then the Closure's call result
     // atom, the left-out source's judged end, whose relation to the image is read through it (PLAN G1920).
-    // Binding's records are collected (CountStates) and published before A5 runs (Compilation.Check), so a Fail called from A5 is never
+    // Binding's records are collected (CountStates) and published before A5 runs (Compilation.Check), so a record made from A5 is never
     // reported while its image changes the answer: the oracle must not call it.
     // The after-pass rule, decided here once for every reader (M's ruling 12; RefuseProof's): it records while the pass produces
     // its failures (producing); a query after the pass (a lint, MIR, emission, the editor) fails no node (Binding.Check), so the image
@@ -5696,7 +5696,7 @@ public sealed partial class Binding
     {
         if (this.producing)
         {
-            this.Fail(region.Binder!, BindingFailure.Unsupported);
+            this.Record(region.Binder!, BindingFailure.Unsupported, []);
         }
 
         return this.OriginAtom(region.Binder!, OriginKind.Unbound, region.Slot);

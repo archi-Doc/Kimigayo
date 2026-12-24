@@ -467,7 +467,7 @@ public sealed partial class Binding
     {
         if (failure.Kind == ComparisonFailureKind.Limit)
         {
-            return this.Fail(node, BindingFailure.Unsupported);
+            return this.Record(node, BindingFailure.Unsupported, []);
         }
 
         if (!failure.IsCondition && this.RecordedFailure(node) == BindingFailure.None)
@@ -507,8 +507,7 @@ public sealed partial class Binding
     {
         if (failure == BindingFailure.Unsupported)
         {
-            this.RecordLocated(node, node.Span);
-            return null;
+            return this.Record(node, BindingFailure.Unsupported, []); // Located at the write, as every limit at it: one record.
         }
 
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
