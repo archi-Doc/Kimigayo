@@ -219,6 +219,17 @@ public partial class CallableOriginForwardingTest
     public void PartsOfOneSlotDropNoOuterCandidate(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
+    // SPEC 10.1, 10.8, 15.3.6, 15.6.1 (PLAN G379 (b)): a Callable proof that fails by a slot's per-call Origin alone is Unknown, so its candidate
+    // applies: a lone one is refused after selection, at the call (callable-i), and beside another it leaves the call ambiguous
+    // (callable-two-i). Every row answered so before.
+    [Theory]
+    [InlineData("callable-i", "func take<T, F>(f: F) -> i32\n    F is Callable<(ref/i32) -> T>\n    return 0\nfunc pick(n: ref/i32) -> ref/i32 => n\nfunc host() -> i32\n    return take(pick)\npublic func main() => ()\n", "MissingOriginBinding_Kd 6:12")]
+    [InlineData("callable-v", "func take<T, F>(f: F) -> i32\n    F is Callable<(ref/i32) -> T>\n    return 0\nfunc pick(n: ref/i32) -> i32 => 0\nfunc host() -> i32\n    return take(pick)\npublic func main() => ()\n", "")]
+    [InlineData("callable-two-i", "func take<T, F>(f: F, n: i32) -> i32\n    F is Callable<(ref/i32) -> T>\n    return 0\nfunc take<F>(f: F, n: i64) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return 1\nfunc pick(n: ref/i32) -> ref/i32 => n\nfunc host() -> i32\n    return take(pick, 1)\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
+    [InlineData("callable-two-v", "func take<T, F>(f: F, n: i32) -> i32\n    F is Callable<(ref/i32) -> T>\n    return 0\nfunc take<F>(f: F, n: i64) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return 1\nfunc pick(n: ref/i32) -> ref/i32 => n\nfunc host() -> i32\n    return take(pick, 1@i64)\npublic func main() => ()\n", "")]
+    public void APerCallOriginOfASlotDropsNoCallableCandidate(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
+
     // SPEC 10.7: a per-call implementation fits a required input written over a fixed Origin by instantiating its call-time Origin.
     [Fact]
     public void APerCallImplementationFitsAFixedInput()

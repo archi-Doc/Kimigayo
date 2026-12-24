@@ -960,6 +960,8 @@ public sealed partial class Binding
             this.premiseReadsSplit = proof == ConstraintProof.Unknown && (splitDecided || this.SelectsUnformed(frame.Selectors[..CallSlotCount(function)]));
 
             var failure = ClauseFailure(this.TakeTrialClause(call), HirTables.Symbol(function)); // The trial's clause fact, before a later proof's.
+            // This decides no selection (SPEC 10.1, 15.6.1; PLAN G379 (b)): a Callable's Origin part is Unknown, never Refuted (JudgeConstraintAtom),
+            // and Unknown applies. The stand-in gives the selected call its record: a slot of it misses an Origin.
             if (proof is ConstraintProof.Refuted or ConstraintProof.Unknown && !waitingCallables && solution.PerCallCallables(operations))
             {
                 proof = ConstraintProof.Proven;
