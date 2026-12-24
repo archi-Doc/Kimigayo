@@ -377,7 +377,7 @@ public sealed partial class Binding
         var context = new CallFit(call, selected, signature, operations, argumentCount, at, parameter);
         if (!NeverFits(adapted) && !walk.Fits(adapted, expected))
         {
-            this.Fail(at, BindingFailure.Internal);
+            this.Record(at, BindingFailure.Internal, []);
         }
         else if (parts.Count > start)
         {

@@ -97,7 +97,7 @@ public sealed partial class Binding
             return this.OwnFrame(use, fact?.Epoch) ? fact : null;
         }
 
-        this.Fail(use, BindingFailure.Internal);
+        this.Record(use, BindingFailure.Internal, []);
         return null;
     }
 
@@ -184,7 +184,7 @@ public sealed partial class Binding
         }
 
         List<ProblemFact>? named = null;
-        var code = this.CodeOf(use, failure);
+        var code = DiagnosticRequirements.Code(failure);
         for (var i = this.consultationStart; i < this.consulted.Count; i++)
         {
             if (!this.IsUnresolvedPrerequisite(this.consulted[i]))

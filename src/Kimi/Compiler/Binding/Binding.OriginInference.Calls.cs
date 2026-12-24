@@ -20,7 +20,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly List<CallNode> callNodes = new(); // What the open solve values: the call's variables, in Variables' order, then the slot variables an earlier solve settled.
+    private readonly List<CallNode> callNodes = new(); // What the open solve values: the call's variables, in Variables' order, then the regions an earlier run opened.
     private readonly Dictionary<BoundOrigin, int> callIndex = new(ReferenceEqualityComparer.Instance); // Each node by its region.
     private readonly List<CallOutlives> callOutlives = new();
     private readonly List<(int Node, RegionCases Cases, CallValue Value)> callGiven = new(); // Values that stand before the solve, each in its cases; the first of a class that has one.
@@ -1365,7 +1365,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(inference.Opened[i].Region, region))
                 {
-                    inference.Opened.RemoveAt(i); // An earlier solve's.
+                    inference.Opened.RemoveAt(i); // An earlier run's.
                 }
             }
 
@@ -1523,6 +1523,7 @@ public sealed partial class Binding
         inference.Marked.Clear();
         inference.Apart.Clear();
         inference.Fixed.Clear();
+        inference.Partners.Clear();
         foreach (var (variable, polarity) in inference.Variables)
         {
             if (polarity == 3 && !inference.Statics.ContainsKey(variable))
@@ -1607,7 +1608,7 @@ public sealed partial class Binding
         return region is null ? meet ?? exact : exact ?? region;
     }
 
-    // Writes OriginInference.Fixed from the variables whose partners are apart, each class once.
+    // Writes OriginInference.Fixed and Partners from the variables whose partners are apart, each class once.
     private void FixClasses(OriginInference inference)
     {
         foreach (var variable in inference.Apart)
@@ -1618,7 +1619,13 @@ public sealed partial class Binding
                 var value = this.EqualityValue(inference.ClassPartners);
                 foreach (var member in inference.ClassMembers)
                 {
-                    inference.Fixed.TryAdd(member, value);
+                    if (inference.Fixed.TryAdd(member, value))
+                    {
+                        foreach (var partner in inference.ClassPartners)
+                        {
+                            inference.Partners.Add((member, partner));
+                        }
+                    }
                 }
             }
         }

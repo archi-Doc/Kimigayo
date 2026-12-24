@@ -104,7 +104,7 @@ public sealed partial class Binding
             return this.ComparisonProof(self, contract, scope, site, operators: true, out judged);
         }
 
-        judged = this.InternConstraint(new(ConstraintKind.Contract, self, contract: contract));
+        judged = this.Proposition(self, contract);
         return this.ProveConstraint(judged, scope, site);
     }
 

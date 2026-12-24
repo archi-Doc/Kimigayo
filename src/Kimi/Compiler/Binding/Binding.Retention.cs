@@ -1469,7 +1469,7 @@ public sealed partial class Binding
 
         for (var stating = scope; stating is { Owner: DeclarationContainerKoto { IsRoot: false } }; stating = stating.Parent)
         {
-            way.Given.AddRange((stating.Constraints?.DirectFacts ?? []).Select(x => at(this.ContractConstraint(this.StoredConstraint(x, type), scope, type), scope)));
+            way.Given.AddRange((stating.Constraints?.DirectFacts ?? []).Select(x => at(this.ContractConstraint(this.StoredConstraint(x, type), scope, null), scope)));
         }
 
         return node;

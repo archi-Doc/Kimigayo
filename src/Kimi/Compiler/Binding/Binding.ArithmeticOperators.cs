@@ -23,36 +23,6 @@ public sealed partial class Binding
     private bool HasArithmeticPremise(BoundType type, KimiDeclarationId id, BindingScope scope)
         => this.Library.GetSymbol(id) is { } contract && this.PremiseRefinesDeclaration(type, contract.Declaration, scope);
 
-    private bool ArithmeticNumericDomain(BoundType type, KotoKind operation, BindingScope scope, QuerySite site)
-    {
-        if (this.BuiltinNumeric(type, scope, site))
-        {
-            return true;
-        }
-
-        // SPEC 13.3.3, 13.3.4: a Left premise of this operation's Contract over the Type publishes its numeric eligibility for this
-        // operation without enumerating concrete numeric Types; directly applicable evidence is per operation, so another's publishes none.
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current.Constraints is not { } environment)
-            {
-                continue;
-            }
-
-            foreach (var fact in environment.Facts)
-            {
-                if (fact.Kind == ConstraintKind.Contract && fact.Contract is { Type.Components: [var counterpart] } contract &&
-                    ArithmeticContractSyntax.Identity(contract) == ArithmeticContract(operation, true) && AssociatedIdentityMatches(type, counterpart) &&
-                    this.AvailableConstraintFact(environment, fact, out _))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
     // Asks each operand once (BindOperand). Candidate trials inspect only their structure or literal syntax. The right operand's own Type
     // leaves as `right` (none for one that waits, or another operator) for an update's built-in decision (BindBinary).
     private bool TryArithmetic(BinaryKoto binary, BindingScope scope, out BoundType? result, out BoundType? right)
@@ -106,23 +76,25 @@ public sealed partial class Binding
 
         // SPEC 13.3.4: a user provider fixes its route; otherwise only directly applicable evidence for the pair does.
         var ordinary = evidence > 0 || (leftCore is not null && UserArithmeticProvider(leftCore));
-        var domain = leftCore is not null && this.ArithmeticNumericDomain(leftCore, operation, scope, binary);
+        var numeric = leftCore is not null && this.BuiltinNumeric(leftCore, scope, binary);
         if ((left is null && !this.Deferred(binary.Left)) || (right is null && !this.Deferred(binary.Right)))
         {
             // Missing inputs defer provider selection, while successful operand facts retain independent prohibitions. SPEC 13.3.4: a left
-            // that may take a Contract route, its own or the right's (ordinary, a numeric domain), keeps only the string restriction; any
-            // other left takes no row whatever the right is, so its verdict stands.
-            var decision = ordinary || domain ? ArithmeticPairApplicability(left, leftCore, right, rightCore)
+            // that may take a Contract route by its own Type (ordinary, or built-in numeric: the table's left column) keeps only the string
+            // restriction. Any other left takes no row by its Type, so its verdict stands: a Left premise naming it is the right's evidence.
+            var decision = ordinary || numeric ? ArithmeticPairApplicability(left, leftCore, right, rightCore)
                 : this.OperatorApplicabilityOf(binary, left, right, scope);
             result = decision.Failure == BindingFailure.None ? Complete(binary, null)
                 : this.FailOperator(binary, binary, decision);
             return true;
         }
 
-        // SPEC 13.3.4: a pair that takes neither Contract route is the built-in table's (BindBinary), a non-numeric left beside a right
-        // provider included (no provider).
-        var reverse = (domain || (left is null && NumericLiteralDefault(binary.Left) is not null)) && rightCore is not null &&
-            (UserArithmeticProvider(rightCore) || this.ApplicablePremises(rightCore, binary.Left, leftCore, ArithmeticContract(operation, true), scope, binary) > 0);
+        // SPEC 13.3.4: the right's Left Contract. A provider on the right needs a built-in numeric or a numeric literal-only left (the
+        // table's third row); any typed left takes it by directly applicable evidence, asked at the right. A pair that takes neither
+        // Contract route is the built-in table's (BindBinary).
+        var reverse = !ordinary && rightCore is not null && (leftCore is not null || NumericLiteralDefault(binary.Left) is not null) &&
+            (((leftCore is null || numeric) && UserArithmeticProvider(rightCore)) ||
+                this.ApplicablePremises(rightCore, binary.Left, leftCore, ArithmeticContract(operation, true), scope, binary) > 0);
         if (!ordinary && !reverse)
         {
             return false;

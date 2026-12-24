@@ -142,11 +142,11 @@ public sealed partial class Binding
                 this.Rest(node, RestRole.Part, unformed); // Derived from the Field's formation failure (IsDerived).
             }
 
-            if (node.BindingState == BindingState.Unvisited)
+            if (HirTables.State(node) == BindingState.Unvisited)
             {
                 // Skipped dependent syntax has no Type evidence, not a proof of an unsupported feature.
                 // Actual subset gates diagnose themselves; the final fallback still rejects unresolved work.
-                node.BindingState = BindingState.Unresolved;
+                HirTables.WriteState(node, BindingState.Unresolved);
             }
         }
 
@@ -249,7 +249,7 @@ public sealed partial class Binding
         Span<int> counts = stackalloc int[4]; // Resolved, Unresolved, Invalid; and Resolved with a published problem (limited).
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            counts[Tally(this.nodes[i].BindingState)]++;
+            counts[Tally(HirTables.State(this.nodes[i]))]++;
             counts[3] += this.CollectIssue(this.nodes[i], mode) ? 1 : 0;
         }
 
@@ -289,7 +289,8 @@ public sealed partial class Binding
             return this.issues.Count + this.derivedIssues.Count != published;
         }
 
-        this.CollectProblem(node, failure, this.CodeOf(node, failure), this.SlotProblem(node));
+        var slot = this.SlotProblem(node);
+        this.CollectProblem(node, failure, this.SlotCode(failure, slot), slot);
         this.CollectProblems(node);
         return false;
     }

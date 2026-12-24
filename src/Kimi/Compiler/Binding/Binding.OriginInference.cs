@@ -606,6 +606,7 @@ public sealed partial class Binding
         inference.Marked.Clear();
         inference.Apart.Clear();
         inference.Fixed.Clear();
+        inference.Partners.Clear();
         inference.ClassPartners.Clear();
         inference.ClassMembers.Clear();
         inference.ClassShorter.Clear();
@@ -669,7 +670,7 @@ public sealed partial class Binding
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
         for (var i = 0; i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
         {
-            var variance = this.OriginArgumentVariance(pattern, i, this);
+            var variance = this.OriginArgumentVariance(pattern, i);
             Add(patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), RegionCases.Every);
         }
 
@@ -750,9 +751,11 @@ public sealed partial class Binding
         inference.NamePositions();
         for (var i = 0; inference.Positions.Count != 0 && i < solution.Signature.InputCount; i++)
         {
-            if (this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern)
+            // An argument's row holds its parameter's pattern and Type over the frame of this solve (Contribute); a receiver and a default have none.
+            var row = solution.Mapping.IndexOf(i) is >= 0 and var argument ? solution.Rows[argument] : default;
+            if ((row.Pattern ?? (this.ParameterOf(solution.Signature, i) is { } parameter ? solution.Pattern(parameter) : null)) is { } pattern)
             {
-                this.PlacePositions(inference, solution.FrameType(pattern) ?? pattern, result: false);
+                this.PlacePositions(inference, row.Type ?? solution.FrameType(pattern) ?? pattern, result: false);
             }
         }
 
@@ -992,8 +995,8 @@ public sealed partial class Binding
         // every case; a pair layer's outer slot in its binder's borrow cases, SlotCondition at the call's scope), with SPEC's polarity of a per-call
         // Origin. The solve reads a variable's row in a case from it, as it reads a body region's from the region table (RegionRow.At).
         // - Key: a variable of the solve, by reference (NamePositions); one that no Type of the signature names and no binding bounds has a row without a position.
-        // - Writers: Binding.PlacePositions and PlaceSlotVariables alone, after the run's relations and before each of its solves (CollectPositions in SolveCallOrigins and
-        //   the late solve's: a named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
+        // - Writers: Binding.PlacePositions and PlaceSlotVariables alone, after the run's relations and before its solve (CollectPositions in SolveCallOrigins:
+        //   a named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
         //   (BeginOriginInference). The solve takes the entry of a variable away whose value does not name its region (WriteCallValues), as nothing
         //   reads that region. Readers: the solve (RowOf) and the selected call, which gives each region its row (RecordOpenings).
         // - Prohibited: another writer, or position cases derived elsewhere (Discover's Polarity is the union, no case's row); a body
@@ -1039,6 +1042,11 @@ public sealed partial class Binding
         // variable's own; at a partner the argument's own fit owes it. Null for a class without a partner. Written once at each solve's start.
         internal Dictionary<BoundOrigin, BoundOrigin?> Fixed { get; } = new(ReferenceEqualityComparer.Instance);
 
+        // The fixed partners of each class of Fixed, a row for each of its variables and partners: what a check over a marked variable reads (AddPartners).
+        // Written with Fixed, before a slot's Origin has its value, so two classes whose slots take one value stay two; a partner that names a slot's
+        // Origin is that value once the slots settle (Binding.SettleSlotVariables).
+        internal List<(BoundOrigin Variable, BoundOrigin Partner)> Partners { get; } = new();
+
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal by the premises that decide it; its record is the partners' `==`, formed by the fits) and every
         // variable whose bounds or premises read a marked one. Each check of the selected call, a value call's too, or construction that reads one, its clauses'
@@ -1048,7 +1056,7 @@ public sealed partial class Binding
 
         // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936): the variables (Openable) that wait: a part of the call that is judged after
         // selection bounds them too, so what the solve gives them is only the evidence so far (WaitedNames.Opens, written by
-        // SlotSolution.OpenWaited, the one writer, before the first solve of a run; its later solve reads the same set). Empty for any other solve.
+        // SlotSolution.OpenWaited, the one writer, before the solve of a run). Empty for any other solve.
         internal HashSet<BoundOrigin> OpensRegion { get; } = new();
 
         // SPEC 15.3.6, 8.15.2: the regions of the call that its solution names, each with what it is in the cases of an entry (RegionEntry; a case without one has
@@ -1217,7 +1225,7 @@ public sealed partial class Binding
         }
 
         // BU-241 as R7-M617 amends it: what a check over `end`, the callee's (`image` at the call), reads in `ends`, so that none reads a
-        // stand-in: for a marked variable the fixed partners of its equality class (WalkClass), each of which a valid call's solution of every
+        // stand-in: for a marked variable the fixed partners of its equality class (Partners), each of which a valid call's solution of every
         // variable of the class equals; else the image, which holds at each marked variable its class's value, one of those partners (Fixed),
         // or, where the class has none, what its bounds give (a variable marked through a bound that reads a marked one). So a meet, never
         // split at a shorter end nor in an equality (SPEC 15.3.6), is read whole at the partners' value, and the fits owe that they are equal.
@@ -1253,16 +1261,20 @@ public sealed partial class Binding
         internal bool AddPartners(BoundOrigin variable, List<BoundOrigin> ends)
         {
             Debug.Assert(this.Fixed.ContainsKey(variable), "The class of a call's marked variable was fixed before its checks (FixClasses; InternalInvariant).");
-            this.WalkClass(variable);
-            foreach (var partner in this.ClassPartners)
+            var any = false;
+            foreach (var (member, partner) in this.Partners)
             {
-                if (!ends.Contains(partner))
+                if (ReferenceEquals(member, variable))
                 {
-                    ends.Add(partner);
+                    any = true;
+                    if (!ends.Contains(partner))
+                    {
+                        ends.Add(partner);
+                    }
                 }
             }
 
-            return this.ClassPartners.Count != 0;
+            return any;
         }
 
         // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"): the equality class of `variable`,

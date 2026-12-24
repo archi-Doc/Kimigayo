@@ -253,8 +253,8 @@ public sealed partial class Binding
     }
 
     // G1128 R1.3 (e) 3: after the call's solve its slot variables leave the inference with their values: each end of a bound or a
-    // premise that names one names its value (SlotValue), and they leave the solve's variables, so the inference's later solves (the
-    // candidate's after its late pass, the selected call's) see none and take no span. A bound's flags stay: a value resolves to itself.
+    // premise and each partner that names one names its value (SlotValue), and they leave the solve's variables, so what reads the inference after the
+    // solve (the selected call's checks) sees none. A bound's flags stay: a value resolves to itself.
     private void SettleSlotVariables(OriginInference inference, ReadOnlySpan<BoundOrigin> slotValues)
     {
         for (var i = 0; i < inference.Bounds.Count; i++)
@@ -268,6 +268,11 @@ public sealed partial class Binding
         {
             var (longer, shorter, substitute, condition) = inference.WellFormed[i];
             inference.WellFormed[i] = (this.SlotValue(longer, inference, slotValues), this.SlotValue(shorter, inference, slotValues), substitute, condition);
+        }
+
+        for (var i = 0; i < inference.Partners.Count; i++)
+        {
+            inference.Partners[i] = inference.Partners[i] with { Partner = this.SlotValue(inference.Partners[i].Partner, inference, slotValues) };
         }
 
         var kept = 0;

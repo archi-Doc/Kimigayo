@@ -175,13 +175,13 @@ public class Utf8FormatBindingTest
     [Fact]
     public void EveryBuiltinFormattableTypeIsProvenUtf8Format()
     {
-        var c = CompilationTestHelper.ParseSuccess("func use() => ()");
+        var c = CompilationTestHelper.ParseSuccess("func use<T>(value: T)\n    T is Utf8Format\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "use");
-        var contract = c.Library.GetSymbol(KimiDeclarationId.Utf8Format)!;
+        var formattable = ((IsKoto)use.TypeConstraints[0]).ConstraintOf()!;
         Assert.All(
             BuiltinFormattable(c.Library),
-            x => Assert.Equal(ConstraintProof.Proven, c.Binding.ResolveConformance(x, contract, use, out _)));
+            x => Assert.Equal(ConstraintProof.Proven, c.Binding.Prove(formattable, use, [x], c.Kotonoha.RootKoto)));
     }
 
     // SPEC 22.10.2's built-in Utf8Format conformances: the numeric Types (the integers and floats among the Primitives, every

@@ -20,7 +20,7 @@ public sealed partial class Binding
     private int aliasResolutionDepth;
     private ImportedOriginVisitor? importedOriginVisitor;
 
-    // A pass-local selected import: AliasTarget completed before construction, so Declaration.BoundType is stable. Its environment (SPEC
+    // A pass-local selected import: AliasTarget completed before construction, so Declaration's Type is stable. Its environment (SPEC
     // 9.7.1, 18.2.1; F's ruling N1-5 (2)) is that Type when it binds Type or Origin arguments, its outer chain's included; a target binding
     // none carries no environment, so two opened targets binding nothing never differ by environment, and no use records one.
     // Same-candidate/environment merges retain the first actual witness; replacement candidates replace provenance as well.

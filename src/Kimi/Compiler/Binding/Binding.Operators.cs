@@ -142,7 +142,7 @@ public sealed partial class Binding
                 // SPEC 5.2: *p denotes a Place of the pointee Type; the unsafe context is checked by control flow.
                 return operand.IsPointer ? Complete(unary, operand.Components[0]) : this.Fail(unary, BindingFailure.TypeMismatch);
             default:
-                return this.Fail(unary, BindingFailure.Internal);
+                return this.Record(unary, BindingFailure.Internal, []);
         }
     }
 
@@ -397,6 +397,6 @@ public sealed partial class Binding
         }
 
         // The operator table admits no other left here (OperatorApplicabilityOf): a Never left has no provider at the decision.
-        return this.Fail(binary, BindingFailure.Internal);
+        return this.Record(binary, BindingFailure.Internal, []);
     }
 }

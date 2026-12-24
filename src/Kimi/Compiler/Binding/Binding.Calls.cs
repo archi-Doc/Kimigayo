@@ -93,7 +93,7 @@ public sealed partial class Binding
             // has no written callee, so no callee is published on (CallEvaluation.Callee is none). A pin names a function (b4).
             if (pin.Symbol is null)
             {
-                return this.Fail(call, BindingFailure.Internal);
+                return this.Record(call, BindingFailure.Internal, []);
             }
 
             var pinned = GroupOf(pin);
@@ -214,6 +214,14 @@ public sealed partial class Binding
 
         if (group is null)
         {
+            if (ReferenceEquals(recorded, callee) && this.OnlyRests(callee))
+            {
+                // SPEC 12.5.2, 23.1.2 rule W (R7-E5 b2-sel): a callee that only rests on a reported record, bound as a value (`(missing)(1)`)
+                // or a construction whose omitted base selection failed (FailConstructorAbsence), is the call's failed input: the call
+                // rests on it, and nothing is written at the callee.
+                return this.CompleteDependent(call, callee);
+            }
+
             this.FailMissing(callee, scope, BindingFailure.MissingName, this.RequirementRead(callee), recorded);
             return Complete(call, null);
         }
@@ -232,8 +240,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (DECISIONS R7-M231's `recorded`, R7-M240's c2-call line): what a callee bound as a value recorded, by its bind's
     // outcome: none when it resolved (`(x)(1)`: its failure is its own, which FailUnselected records at the callee with dev's code until
-    // PLAN G1537's NotCallable at the call), else the callee (its own failure, or a rest: the Transitional half).
-    [Transitional("R7", Reason = "A callee that only rests (a rest and no failure, `(missing)(1)`) passes itself, which keeps dev's fact-less Fail at it, until R7-E5 b2-sel rests the call on the callee (Rest(call, callee); E5-6 R3-B2, C4-7).")]
+    // PLAN G1537's NotCallable at the call), else the callee (its own failure, or a rest, on which BindCallCore rests the call).
     private Koto? ValueRecorded(Koto callee) => this.RecordedState(callee) == BindingState.Resolved ? null : callee;
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
@@ -663,7 +670,7 @@ public sealed partial class Binding
 
         if (this.ExecutedTarget(symbol, evaluation.Self) is not { } executed)
         {
-            return this.Fail(call, BindingFailure.Internal); // SPEC 22.1: the catalog links every linked constructor.
+            return this.Record(call, BindingFailure.Internal, []); // SPEC 22.1: the catalog links every linked constructor.
         }
 
         if (RefusedReceiver(evaluation.Target.Receiver))

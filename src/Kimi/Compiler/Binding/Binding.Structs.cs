@@ -435,7 +435,7 @@ public sealed partial class Binding
                     this.RecordConstructorAbsence(node, BindingFailure.MissingName, type!, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
                 OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingFailure.UnprovenConstraint, type!, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
                 OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, cause),
-                _ => this.Fail(node, BindingFailure.Internal),
+                _ => this.Record(node, BindingFailure.Internal, []),
             };
         }
 

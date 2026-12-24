@@ -694,7 +694,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(IntrinsicContract.BindsDeclaration(symbol.Intrinsic), symbol.Contract is not null);
             if (symbol.Contract is { } shape)
             {
-                Assert.Equal(2, shape.State);
+                Assert.Equal(DeclState.Done, symbol.QueryState(DeclQueryKind.Refinement, 0));
                 Assert.Equal(Assert.IsType<ContractKoto>(symbol.Declaration).Bases.Select(x => x.SymbolOf(c)!.Declaration), shape.Ancestors.Select(static x => x.Declaration));
             }
         }
