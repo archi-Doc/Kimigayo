@@ -865,7 +865,7 @@ public class BindingTest
             "owned" => [new(ProblemFactKind.Constraint, SourceRef.Of(node), report.Keep(owned)), new(ProblemFactKind.Reason, SourceRef.Of(node), 1)],
             "lending" => [new(ProblemFactKind.Constraint, SourceRef.Of(node), report.Keep(owned)), new(ProblemFactKind.Reason, SourceRef.Of(node), 4), Related(function)],
             "callable" => [Related(clause), new(ProblemFactKind.Constraint, SourceRef.Of(clause), report.Keep(owned)),
-                new(ProblemFactKind.OriginRecord, SourceRef.Of(node), report.Keep(new OriginRecord(null, new OriginContractFact(node, "the result", BoundOrigin.Static, BoundOrigin.Static, false))))],
+                new(ProblemFactKind.OriginRecord, SourceRef.Of(node), report.Keep(new OriginRecord(null, new OriginContractFact(node, new(Binding.ComparisonFailureKind.Position, -1), BoundOrigin.Static, BoundOrigin.Static, false))))],
             _ => throw new ArgumentOutOfRangeException(nameof(family)),
         };
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!

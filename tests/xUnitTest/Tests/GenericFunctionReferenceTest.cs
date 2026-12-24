@@ -575,6 +575,7 @@ public class GenericFunctionReferenceTest
     [InlineData(Tagged + "let f: (ref/i32, string) -> ref/i32 = tagged", nameof(DiagnosticCode.MissingOriginBinding_Kd))] // The @move proof.
     [InlineData("func tag<T, M>(a: T) -> T => a@move\nlet f: (ref/i32) -> ref/i32 = tag<ref/i32, i64>", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
     [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (ref/i32, ref/i32) -> ref/i32 = firstOf", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("func id(x: ref/i32) -> ref/i32 => x\nlet h: (ref/i32) -> ref/i32 during static = id", nameof(DiagnosticCode.UnprovenOriginContract_Kd))] // No slot: the contract's record names its member by position (ContractMember).
     public void WarmPerCallSlotFailureAllocatesNothing(string source, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);

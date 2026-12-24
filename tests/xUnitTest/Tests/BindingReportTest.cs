@@ -91,8 +91,8 @@ public sealed class BindingReportTest
     public void AFurtherProblemIsNumberedAfterItsSubjectsLast()
     {
         var report = new BindingReport();
-        OriginRecord first = new(null, new(null!, "first", null!, null!, false));
-        OriginRecord second = new(null, new(null!, "second", null!, null!, false));
+        OriginRecord first = new(null, new(null!, new(Binding.ComparisonFailureKind.Position, 0), null!, null!, false));
+        OriginRecord second = new(null, new(null!, new(Binding.ComparisonFailureKind.Position, 1), null!, null!, false));
         ProblemFact[] recorded = [new(ProblemFactKind.OriginRecord, Subject, report.Keep(first))];
         ProblemFact[] again = [new(ProblemFactKind.OriginRecord, Subject, report.Keep(first))];
         ProblemFact[] further = [new(ProblemFactKind.OriginRecord, Subject, report.Keep(second))];

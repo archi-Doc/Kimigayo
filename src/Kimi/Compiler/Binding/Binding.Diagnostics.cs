@@ -185,6 +185,28 @@ public sealed partial class Binding
             expected.Symbol?.LibraryDeclaration is KimiDeclarationId.Range or KimiDeclarationId.ClosedRange or KimiDeclarationId.ResolvedRange && actual.Symbol != expected.Symbol;
     }
 
+    // The words of a contract's failed member, from the nearest comparison and outermost first ("the 1st parameter's 1st parameter's
+    // well-formedness"); an implementation's own input is named by its parameter at `node`, the implementation.
+    private static string MemberText(Koto node, in ContractMember member)
+    {
+        var text = string.Empty;
+        for (var depth = member.Depth - 1; depth >= 0; depth--)
+        {
+            var step = (byte)(member.Path >> (8 * depth));
+            text += (text.Length == 0 ? "the " : "'s ") + (step == ComparisonFailure.ResultStep ? "result" : $"{Ordinal(step)} parameter");
+        }
+
+        return member.Kind switch
+        {
+            ComparisonFailureKind.Position => member.Part < 0 ? "the result" : $"the input '{((FunctionKoto)node).Parameters[member.Part].ExternalName}'",
+            ComparisonFailureKind.Clause => member.Clause is { } clause ? $"the clause '{clause}'" : "the Origin clause",
+            ComparisonFailureKind.ResultPremise => "the result's well-formedness",
+            ComparisonFailureKind.WhereType => "the well-formedness of a Type its where clause names",
+            ComparisonFailureKind.WellFormedness => (text.Length == 0 ? "the " : text + "'s ") + (member.Part < 0 ? "result" : $"{Ordinal(member.Part + 1)} parameter") + "'s well-formedness",
+            _ => text,
+        };
+    }
+
     // SPEC 15.6.1, 23.1: an Origin relation record at the value that supplies the longer end, with both ends as Origin
     // displays, the relation's source and the destination Type, in which only the Origin at the failed position is shown; a
     // borrow end is related at its syntax; the SPEC 15.4.3 elision Note follows an omitted result Origin.
@@ -192,6 +214,7 @@ public sealed partial class Binding
     // displayed as the required contract writes them; an omitted end is related at the node that shows it (OmittedAt).
     private static void ReportOriginContract(Koto node, DiagnosticCollection? store, in BindingProblem problem, OriginContractFact contract)
     {
+        var member = MemberText(node, contract.Member);
         if (contract.Required is { } original)
         {
             var relation = contract.Equality ? "==" : "outlives";
@@ -199,7 +222,7 @@ public sealed partial class Binding
                 store,
                 problem.Requirement,
                 problem.Code,
-                evidence: ["implementation", contract.Member, relation, OriginDisplay(contract.Longer, null, node: contract.LongerNode), OriginDisplay(contract.Shorter, null, node: contract.ShorterNode)],
+                evidence: ["implementation", member, relation, OriginDisplay(contract.Longer, null, node: contract.LongerNode), OriginDisplay(contract.Shorter, null, node: contract.ShorterNode)],
                 related: [("requirement", original, "the original implementation contract")],
                 at: contract.At,
                 condition: problem.Condition);
@@ -226,7 +249,7 @@ public sealed partial class Binding
                 problem.Requirement,
                 problem.Code,
                 note: Note,
-                evidence: ["conversion", contract.Member, contract.Equality ? "==" : "outlives", longer, shorter],
+                evidence: ["conversion", member, contract.Equality ? "==" : "outlives", longer, shorter],
                 related: related,
                 relatedSpans: [("origin", closure, header, null)],
                 at: contract.At,
@@ -238,7 +261,7 @@ public sealed partial class Binding
             store,
             problem.Requirement,
             problem.Code,
-            evidence: ["conversion", contract.Member, contract.Equality ? "==" : "outlives", longer, shorter],
+            evidence: ["conversion", member, contract.Equality ? "==" : "outlives", longer, shorter],
             related: related,
             at: contract.At,
             condition: problem.Condition);
