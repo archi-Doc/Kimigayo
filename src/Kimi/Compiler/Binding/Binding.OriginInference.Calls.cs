@@ -8,8 +8,9 @@
 // - Inputs: OriginInference's bounds, premises, positions, clauses and waiting variables; the rows of the body's regions; the premises at the use in the case.
 // - Outputs: a value for each variable, or its region with an entry for each case (OriginInference.Opened); of a call's regions, their published values (PublishCallValue).
 // - Invariants: no relation is taken away, split or given one side; a candidate depends on no order of the bounds or the variables; a region whose value is not
-//   known yet is named, never guessed; the values are told apart by one set of numbers for a call (RegionCases.Exact). One solve is open at a time, and nothing of it
-//   is left after it (EndCallSolve). A solve records nothing: a trial's values are records only once its candidate is selected (RecordOpenings).
+//   known yet is named, never guessed; the values are told apart by one set of numbers for a call (RegionCases.Exact). One solve is open at a time: its nodes, relations
+//   and values end with it (EndCallSolve), and the lists that each case builds its classes and graph in are filled anew before they are read. A solve records nothing: a
+//   trial's values are records only once its candidate is selected (RecordOpenings).
 // - Prohibitions: no value folded over the cases; no judgment of a relation, which is owed after selection where it stands; no comparison (SolveComparison).
 using System.Diagnostics;
 using System.Runtime.InteropServices;
