@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 // DeclQuery (R7-D1; DECISIONS BU-105): the state of a declaration query, a fact Binding computes at most once per pass for one
 // declaration and kind, which every step that needs it demands (but Variable, which holds no answer and may run again: its row).
 // - Inputs: the declaration's own BindingSymbol (its identity, kept across passes) and a DeclQueryKind; the pass stamp storageVersion.
-// - Outputs: the state, NotStarted, Running, Done or Error, valid in the pass that set it, two bits per kind in BindingSymbol's ushort,
-//   room for eight kinds; a ninth kind fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
+// - Outputs: the state, NotStarted, Running, Done or Error, valid in the pass that set it, two bits per kind in BindingSymbol's uint,
+//   room for sixteen kinds; a seventeenth fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
 //   it (Signature, owned by BindHeader: the symbol's and its parameters' Types). Error is a failed query's answer: its kind's rule
 //   recorded the failure at the declaration (SPEC 23.1.2), and each reader of the failed answer its row names rests on that record
 //   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167).
@@ -112,7 +112,7 @@ internal enum DeclQueryKind : byte
     /// <summary>A variable's binding with its initializer; its one fact is Running (Binding.BindVariableCore).</summary>
     Variable,
 
-    /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a ninth kind fails its compile-time check.</summary>
+    /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a seventeenth kind fails its compile-time check.</summary>
     Count,
 }
 

@@ -35,6 +35,7 @@ public partial class KimiLibraryShapeTest
         ["LocalRegion.Taken"] = "the cases of a region's row that a proof took as its value (SPEC 15.6.5), a set by their patterns, selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
+        ["BindingSymbol.queries"] = "the packed query states, selected by their width; their stamp is BindingSymbol.queryPass",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
         ["ComponentSummary.Epoch"] = "n6: a per-epoch memo of Binding's, the program's, not a library object",
         ["Binding.hirVersion"] = "n8: a per-compilation counter of Binding's, on no library object",
@@ -143,7 +144,7 @@ public partial class KimiLibraryShapeTest
         var function = DeclaredSymbols(c).First(x => x.Kind == BindingSymbolKind.Function && ReferenceEquals(x.Declaration.CodeContext?.Kotonoha, c.Library.Kotonoha));
         var stamp = typeof(BindingSymbol).GetField("queryPass", BindingFlags.Instance | BindingFlags.NonPublic)!;
         stamp.SetValue(function, Binding.Frozen32);
-        typeof(BindingSymbol).GetField("queries", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(function, (ushort)((int)DeclState.Done << ((int)DeclQueryKind.Signature * 2)));
+        typeof(BindingSymbol).GetField("queries", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(function, (uint)DeclState.Done << ((int)DeclQueryKind.Signature * 2));
         var pass = (ulong)typeof(Binding).GetField("storageVersion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)! + 1;
         function.SetQueryState(DeclQueryKind.SignatureVerdict, pass, DeclState.Running);
         function.SetQueryState(DeclQueryKind.Signature, pass, DeclState.NotStarted);
@@ -403,7 +404,7 @@ public partial class KimiLibraryShapeTest
             Assert.All(functions, static x => Assert.True(x.QueriesFrozen));
             foreach (var function in clear ? functions : [])
             {
-                queries.SetValue(function, (ushort)((ushort)queries.GetValue(function)! & ~(3 << ((int)DeclQueryKind.SignatureVerdict * 2))));
+                queries.SetValue(function, (uint)queries.GetValue(function)! & ~(3u << ((int)DeclQueryKind.SignatureVerdict * 2)));
             }
 
             var result = c.Bind();
