@@ -210,8 +210,8 @@ public class ClosureEnvironmentOriginTest
 
     private const string MarkedHead = "func use<s/T>(value: s/T, p: uniq/i32, q: uniq/(uniq/i32 during p)) -> ()\n    s is owner or uniq\n    T is Copy\n";
 
-    // G6's store in a closure argument bound under its call's consultation (the slot T is fixed before the body binds).
-    private const string ConsultedStore = "func run<T, F>(value: T, action: F) -> T\n    F is Callable<uniq, (T) -> ()>\n    return value\n" + G6Single +
+    // G6's store in a closure argument bound under its call's selection (the slot T is fixed before the body binds).
+    private const string ArgumentStore = "func run<T, F>(value: T, action: F) -> T\n    F is Callable<uniq, (T) -> ()>\n    return value\n" + G6Single +
         "    let n = run(1, func [p@move, q@move] (y)\n        q@follow = p\n        let k = y\n    )\n    return n\n";
 
     // G254b's rows (APairLayerAcquiredByCaseIsReborrowedWithinTheLayersThatReachIt): a pair layer whose owner case is `uniq/U during b`,
@@ -1654,14 +1654,14 @@ public class ClosureEnvironmentOriginTest
 
     // DECISIONS R4-M126 §2.5: a pending relation waits for its Closure's classification, which runs on every path that bound the body:
     // beside a failed parameter Type or a failed result (a), the two early returns after the body, also with a pair-layer capture its
-    // bare use marks (the receiver from the mark, 2c-2's review N5), for a closure argument bound under a consultation (d), and again
+    // bare use marks (the receiver from the mark, 2c-2's review N5), for a closure argument bound under a selection (d), and again
     // after a warm rebind, its record is one, located at its value.
     [Theory]
     [InlineData(G6Single + "    var c = func [p@move, q@move] (z: Missing) -> i32\n        q@follow = p\n        return 0\n    return 0\n", 2)]
     [InlineData(G6Single + FailedResult + "    return 0\n", 2)]
     [InlineData(MarkedHead + "    var c = func [value, p@move, q@move] (z: Missing) -> ()\n        let local = value\n        _ = local\n        q@follow = p\n", 2)]
     [InlineData(MarkedHead + "    var c = func [value, p@move, q@move] (k: bool)\n        let local = value\n        _ = local\n" + FailedReturns, 2)]
-    [InlineData(ConsultedStore, 2)] // With `return value`'s TransferRequired_Kd (R6-check H1; Q13, a record added on a rejected program).
+    [InlineData(ArgumentStore, 2)] // With `return value`'s TransferRequired_Kd (R6-check H1; Q13, a record added on a rejected program).
     public void APendingRelationIsJudgedOnceOnEveryPathThatBindsTheBody(string function, int count)
     {
         var source = function + "public func main() => ()\n";

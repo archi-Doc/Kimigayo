@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -89,7 +90,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.Record(use, BindingFailure.InvalidSelfClause, []);
+                    this.Record(use, BindingRequirement.InvalidSelfClause, []);
                     HirTables.WriteClauseFailed(use, true);
                 }
             }
@@ -101,8 +102,8 @@ public sealed partial class Binding
     // every conjunct (G1141-B2 W-l).
     private bool RefusedDeclaration(BindingSymbol contract, BindingSymbol type, IsKoto use)
     {
-        var failure = this.IsClosedContractGrant(contract, type) ? BindingFailure.ClosedContractConformance : IntrinsicContract.Of(contract.Intrinsic).Declaration;
-        if (failure == BindingFailure.None)
+        var failure = this.IsClosedContractGrant(contract, type) ? BindingRequirement.ClosedContractConformance : IntrinsicContract.Of(contract.Intrinsic).Declaration;
+        if (failure == BindingRequirement.None)
         {
             return false;
         }
@@ -129,7 +130,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.Record(syntax, BindingFailure.InvalidConstraint, []);
+                this.Record(syntax, BindingRequirement.InvalidConstraint, []);
             }
         }
     }
@@ -150,9 +151,10 @@ public sealed partial class Binding
         var type = HirTables.Symbol(container)!;
 
         // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-        if (type.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
+        var own = type.Schema!.GenericSlots.Count == 0 || premises.Operands.Length == 0;
+        if (own || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head)
         {
-            this.Record(syntax, BindingFailure.InvalidConstraint, []);
+            this.Record(syntax, BindingRequirement.InvalidConstraint, !own && this.FailedInput(this.MissingRequirementName(target) ?? target) is { } failed ? [failed] : []);
             return;
         }
 
@@ -195,14 +197,14 @@ public sealed partial class Binding
             {
                 if (this.AlsoAssociated(type, name, use, scope))
                 {
-                    this.RecordPending(use, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways.
+                    this.RecordPending(use, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways.
                 }
             }
-            else if (use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
+            else if (this.RecordedFailure(use) is BindingRequirement.MissingName or BindingRequirement.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
             {
                 this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
                 this.ClearRests(use);
-                this.RecordPending(use, BindingFailure.Unsupported, []);
+                this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
         }
 

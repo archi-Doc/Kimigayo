@@ -155,15 +155,15 @@ public class LateConstraintEnvironmentBindingTest
     // rests the Unknown on the premise: the record stays at `Self is Put<E>` and its code is record selection (InvalidConstraint_Kd).
     // uk-sig's signature is refuted with no premise read, so its record is independent and keeps its code.
     [Theory]
-    [InlineData("p1.call", Marker + "group G\n    func take<T>()\n        T is Copy\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd caller<T>(value: T)")]
-    [InlineData("p1.req", Marker + Needs, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd need<T>() | InvalidConstraint_Kd caller<T>(value: T)")]
-    [InlineData("p1.bare", "public contract Marker\n    string is Copy\n" + Needs, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd need<T>() | InvalidConstraint_Kd caller<T>(value: T)")]
-    [InlineData("p1.cond", "public contract C\n" + Marker + "struct W<T>\n    Self is C when T is Marker\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd Self is C | InvalidConstraint_Kd Self is C when T is Marker")]
-    [InlineData("p1.struct", "public contract C\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is C")]
-    [InlineData("s.c", "public contract C: Copy\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n    public var s: string = \"\"\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | UnsatisfiedConstraint_Kd Self is C")]
-    [InlineData("u.k", Marker + Puts, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is Put<E>")]
+    [InlineData("p1.call", Marker + "group G\n    func take<T>()\n        T is Copy\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "UnsatisfiedConstraint_Kd string is Copy")]
+    [InlineData("p1.req", Marker + Needs, "UnsatisfiedConstraint_Kd string is Copy")]
+    [InlineData("p1.bare", "public contract Marker\n    string is Copy\n" + Needs, "UnsatisfiedConstraint_Kd string is Copy")]
+    [InlineData("p1.cond", "public contract C\n" + Marker + "struct W<T>\n    Self is C when T is Marker\n", "UnsatisfiedConstraint_Kd string is Copy")]
+    [InlineData("p1.struct", "public contract C\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n", "UnsatisfiedConstraint_Kd string is Copy")]
+    [InlineData("s.c", "public contract C: Copy\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n    public var s: string = \"\"\n", "UnsatisfiedConstraint_Kd string is Copy | UnsatisfiedConstraint_Kd Self is C")]
+    [InlineData("u.k", Marker + Puts, "UnsatisfiedConstraint_Kd string is Copy")]
     [InlineData("u.k.mv", "public contract Marker: Copy\n    string is not Copy\n" + Puts, "UnprovenConstraint_Kd Self is Put<E>")]
-    [InlineData("uk-sig", Marker + Sizes, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | IncompatibleContractImplementation_Kd Self is Size<E>")]
+    [InlineData("uk-sig", Marker + Sizes, "UnsatisfiedConstraint_Kd string is Copy | IncompatibleContractImplementation_Kd Self is Size<E>")]
     public void AnInvalidContractIsItsUsersDeclarationsPremiseErrorOnce(string id, string declarations, string records)
     {
         var source = declarations + "public func main() -> ()\n    return\n";

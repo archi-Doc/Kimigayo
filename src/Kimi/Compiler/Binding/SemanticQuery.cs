@@ -9,6 +9,7 @@
 
 using Kimi.Checking;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -38,7 +39,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     internal BindingState StateOf(Koto node) => HirTables.State(node);
 
-    internal BindingFailure FailureOf(Koto node) => HirTables.Failure(node);
+    internal BindingRequirement FailureOf(Koto node) => binding.RecordedFailure(node);
 
     // Resolved by the running or the last completed pass, not by an earlier one.
     internal bool IsCurrent(Koto node) => binding.IsCurrent(node);
@@ -47,7 +48,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     internal BoundRuntimeTypeTest? RuntimeTestOf(IsKoto node) => HirTables.RuntimeTest(node);
 
-    internal BoundClosure? ClosureOf(FunctionKoto node) => HirTables.State(node) == BindingState.Resolved ? BoundClosure.Of(node) : null;
+    internal ClosureDef? ClosureOf(FunctionKoto node) => HirTables.State(node) == BindingState.Resolved ? ClosureDef.Of(node) : null;
 
     // The kind and the folded constant are the conversion's plan row; the creation and the adaptation count only for their kind.
     internal (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(ConversionKoto node)

@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -24,7 +25,7 @@ public class ConditionalMemberBindingTest
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.False(c.Bind().IsComplete);
-            Assert.Equal(BindingFailure.CaseLimit, function.FailureOf());
+            Assert.Equal(BindingRequirement.CaseLimit, function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
             Assert.Equal(!rejected, call.CallOf() is not null);
             Assert.Equal(
@@ -225,9 +226,8 @@ public class ConditionalMemberBindingTest
         Assert.Null(call.CallOf());
         Assert.NotEqual(BindingState.Resolved, call.StateOf());
 
-        // SPEC 23.1.2: the failed candidate declaration publishes its Error, and the call rests on it instead of repeating it.
-        Assert.Contains(c.Binding.Issues, x => x.Node is FunctionKoto { Name: "f" } && x.Code == DiagnosticCode.InvalidConstraint_Kd);
-        Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, call));
+        // SPEC 23.1.2: the failed candidate's clause publishes its missing name, and the declaration and the call rest on it.
+        Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(c.Binding.Issues).Code);
     }
 
     [Theory]

@@ -3,6 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -113,7 +114,7 @@ public sealed partial class Binding
                     // record until PLAN G1252 chooses one record for every index no conformance fits and fits a literal key per conformance.
                     // A failed key is that record's input (SPEC 23.1.2, PLAN G1141), not a rule-W wildcard (BU-79): it selects no conformance.
                     result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, scope, site)
-                        : this.Record(source, BindingFailure.Ambiguous, this.FailedInput(source.Right) is { } input ? [input] : []);
+                        : this.Record(source, BindingRequirement.Ambiguous, this.FailedInput(source.Right) is { } input ? [input] : []);
                     return true;
                 }
 
@@ -232,7 +233,7 @@ public sealed partial class Binding
             throw new InvalidOperationException("An ambiguous selection has two members (InternalInvariant; R7-C3 C3b-3).");
         }
 
-        var result = this.Record(source, BindingFailure.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
+        var result = this.Record(source, BindingRequirement.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
         this.candidateFacts.Clear();
         return result;
     }
@@ -302,8 +303,8 @@ public sealed partial class Binding
     // may ask less. So the index owes what the requirement's signature at this Self asks of these arguments: the key's fit into `ref/Key`,
     // whatever the form of its operation, and Key and Element well formed. The receiver is the member's own `ref/Self`, and the premises
     // are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.
-    // Temporary, until PLAN G2242's second commit: the last two, once a conformance publishes the conditions of a specification that stands
-    // in a `when` block or in a Contract.
+    // Temporary (PLAN G2242 (g)): the last two, whose conditions a conformance publishes now, `when` blocks and Contracts included (R7-M460). They still
+    // refuse valid programs, and their removal also takes a record from refused ones, so it is a unit of its own.
     private void OweStatement(InvocationKoto call, BoundType? element, BindingScope scope)
     {
         var (plan, argument) = (this.CallOf(call)!, call.Arguments[0]);

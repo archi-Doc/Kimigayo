@@ -1300,7 +1300,7 @@ public sealed partial class RetentionTest
                 views.Add(m.Types.ClosureReceiverIn(cases.Type(body.Locals[local].Type!)).ToString());
             }
 
-            var definition = BoundClosure.Of(body.Locals[local].Type)!;
+            var definition = ClosureDef.Of(body.Locals[local].Type)!;
             views.Add(m.Types.ClosureReceiverIn(definition.EnvironmentType!).ToString());
             yield return string.Join(' ', views);
         }

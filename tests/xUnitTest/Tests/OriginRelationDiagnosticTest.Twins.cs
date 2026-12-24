@@ -55,7 +55,7 @@ public partial class OriginRelationDiagnosticTest
     public void NoBodyRelationIsBindingsRecord(string source, string records)
     {
         var c = MirBuildTest.Compile(source);
-        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
         var origins = string.Join('|', MirTargetSide.MirSide(c).Where(static x => x.Code.ToString().Contains("Origin", StringComparison.Ordinal))
             .Select(x => $"{x.Code} {source.Substring(x.Node.Span.Start, x.Node.Span.Length)}").Order(StringComparer.Ordinal));
         Assert.True(records == origins, origins);

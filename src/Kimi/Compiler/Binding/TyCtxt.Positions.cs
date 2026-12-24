@@ -40,7 +40,7 @@ internal sealed partial class TyCtxt
     internal BoundOrigin? SignatureOrigin(BoundType callee, BoundOrigin origin)
     {
         var value = callee is { Kind: BoundTypeKind.Semantics } ? callee.Components[0] : callee;
-        return BoundClosure.Of(value)?.EnvironmentType is { } definition && binding.ArgumentImage(origin, definition, value) is var image && !ReferenceEquals(image, origin) ? image : null;
+        return ClosureDef.Of(value)?.EnvironmentType is { } definition && binding.ArgumentImage(origin, definition, value) is var image && !ReferenceEquals(image, origin) ? image : null;
     }
 
     /// <summary>Gets the Type a value call's callee declares for the reference it is called through (SPEC 7.7.3, 15.8.2): a Closure's own

@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -293,7 +294,7 @@ public sealed partial class Binding
         failed = false;
         if (range.IsInclusive && range.End is null)
         {
-            this.Record(range, BindingFailure.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
+            this.Record(range, BindingRequirement.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
             failed = true;
             return false;
         }
@@ -392,7 +393,7 @@ public sealed partial class Binding
     {
         if (range.IsInclusive && range.End is null)
         {
-            return this.Record(range, BindingFailure.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
+            return this.Record(range, BindingRequirement.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
         }
 
         var shape = range.IsInclusive ? this.Library.ClosedRange : this.Library.Range;
@@ -514,7 +515,7 @@ public sealed partial class Binding
 
         if (!this.ProofRestsOnLimit(node, ConstraintProof.Error))
         {
-            this.Record(node, BindingFailure.TypeMismatch, []);
+            this.Record(node, BindingRequirement.TypeMismatch, []);
         }
 
         return false;

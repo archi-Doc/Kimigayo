@@ -105,6 +105,26 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 10.1, 23.1.2: a call's first positional argument after a named one, at which the parser recorded its Error, or null: the parameter
+    // it was written for is not known (TryMapArgument), so a call that no candidate takes rests on it; the number of arguments is known.
+    private static Koto? MisplacedPart(InvocationKoto call)
+    {
+        var named = false;
+        for (var i = 0; i < PartCount(call); i++)
+        {
+            if (call.GetArgumentLabel(i) is not null)
+            {
+                named = true;
+            }
+            else if (named)
+            {
+                return PartAt(call, i).Node;
+            }
+        }
+
+        return null;
+    }
+
     // SPEC 10.1 step 1: whether the explicit Type arguments, written or pinned, fit a candidate's own slots by their count and kinds (a
     // length argument at a length parameter, a Type at a Type parameter); it reads no argument.
     private static bool ExplicitTypeArgumentsFit(FunctionKoto function, ReadOnlySpan<BoundLength?> explicitLengths)

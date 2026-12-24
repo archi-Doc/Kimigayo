@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -83,7 +84,7 @@ public class ClosedContractConstraintBindingTest
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         }
     }
 
@@ -94,7 +95,7 @@ public class ClosedContractConstraintBindingTest
         var c = MinimalEmissionTest.Analyze("public contract Origin\npublic contract R\n    " + subject + " is Origin");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidConstraint);
     }
 
     [Fact]

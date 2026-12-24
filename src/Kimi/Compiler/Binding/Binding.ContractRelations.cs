@@ -20,8 +20,8 @@ namespace Kimi.Compiler;
 // one's result rows are set aside only by its other rows (WellFormedPremises.DefinitionProves).
 // Must not: choose rows by syntax or by the caller; judge a fit (RelationWalk) or a region (RegionTable); record or explain a failure.
 // Temporary (removal condition): calls, constructions, written Types and associated applications still list their rows in their own
-// members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result clauses are no premise
-// until RR-2 owes an instantiated result (G2234). A conformance's comparison rests, in every request and in its solve, on what each use of
+// members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result gives its layers alone:
+// its Types' clauses are proven where that signature occurs, from the premises there and its inputs, and are no premise (15.3.4). A conformance's comparison rests, in every request and in its solve, on what each use of
 // the conformance owes and on nothing else (8.6.1, 8.6.3; CallableInstance.Requirement): what its requirement writes, which a call through
 // the Contract proves; the well-formedness of the bindings that the Contract declaring the requirement declares or inherits, never a
 // child's (O-820), and of its bound reference's arguments, with what these use as evidence, which each use of it as evidence proves
@@ -323,7 +323,7 @@ public sealed partial class Binding
     // Whether the comparison of `actual` with `required` whose row sink is `rows` publishes supplies to it (CallableInstance.Supplies): a value that is no Closure is called in
     // shared mode, as a nested Function Type is, and a call of a Closure needs its own mode.
     private bool Supplies(BoundType required, List<BindingObligation>? rows, BoundType? actual)
-        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref);
+        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref);
 
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a callable that a body converts or hands on relates by this comparison is a source in that body, also where
     // the comparison's premises prove it, so that no row asks it: each relation that holds is published to the comparison's row sink, marked (SupplyOnly), where the

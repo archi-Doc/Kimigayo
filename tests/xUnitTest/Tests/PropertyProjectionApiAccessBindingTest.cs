@@ -3,6 +3,7 @@
 using Kimi.Compiler;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -17,7 +18,7 @@ public class PropertyProjectionApiAccessBindingTest
         var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    {declaration}");
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var property = Property(c);
-        Assert.Equal(BindingFailure.Access, property.FailureOf());
+        Assert.Equal(BindingRequirement.Access, property.FailureOf());
         Assert.False(property.SymbolOf()!.Property!.IsVerified);
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -29,7 +30,7 @@ public class PropertyProjectionApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public computed item: i32\n        {accessors}");
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node is PropertyAccessorKoto && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node is PropertyAccessorKoto && x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(Property(c).SymbolOf()!.Property!.IsVerified);
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -201,7 +202,7 @@ public class PropertyProjectionApiAccessBindingTest
         Assert.Equal(valid, Property(c).SymbolOf()!.Property!.IsVerified);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access &&
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access &&
                 (accessor ? x.Node is PropertyAccessorKoto : x.Node is PropertyKoto));
             Assert.False(c.Generate(TextWriter.Null));
         }
