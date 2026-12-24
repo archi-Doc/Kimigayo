@@ -552,7 +552,7 @@ public sealed partial class Binding
                 if (states || refutes || (subject is not null && ((reading.Kind == ConstraintKind.TypeIdentity && ReferenceEquals(reading.Subject, subject)) || DecidesPairLayer(reading, subject))))
                 {
                     (positive, negative) = (positive | states | !refutes, negative | refutes | !states);
-                    failure ??= environment.CauseOf(fact);
+                    failure ??= environment.FailedPremise;
                 }
             }
         }
@@ -1273,7 +1273,7 @@ public sealed partial class Binding
 
         if (environment.IsFailed(fact))
         {
-            this.ScopeReads.Limit ??= environment.CauseOf(fact);
+            this.ScopeReads.Limit ??= environment.FailedPremise;
             return false;
         }
 

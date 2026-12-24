@@ -30,7 +30,7 @@ public sealed partial class Binding
     // instance's HeightLimit set, the cause every reader of the instance reads (Binding's storage walk a limit, Layout its HeightLimit),
     // so no record is made here; each return of a refused instance outside a storage walk is a read answered to the innermost after-run
     // owner (AnswerSite, R3.4), the walk's own reads answering through PrepareTypeStorage (R3.5). During the run the refusal is recorded
-    // at its site, or site-less in a pass not yet framed (a1-a4), and HeightLimit stays false.
+    // at its site, or beside its binder where no site runs (RefuseHeight), and HeightLimit stays false.
     internal AdtDef.InstanceStorage Instance(BoundType type)
     {
         var adt = type.Symbol!.Adt;

@@ -252,11 +252,10 @@ public sealed partial class Binding
                     if (premises.Operands[p] is IsKoto clause && HirTables.Constraint(clause) is { } constraint &&
                         this.InaccessibleConstraint(constraint, conformance.Type, conformance.Contract) is { } inaccessible)
                     {
-                        // The premise's own record; the conditional and the conformance use keep their failures beside it, fact-less
-                        // owners over the failed premise, until R7-E5 (ValidateConstraintProjectionAccess' y2).
+                        // The premise's own record; the conditional's and the conformance use's derive from it (RecordAccessOwner).
                         this.RecordAccess(clause, inaccessible, null);
-                        this.Fail(premises.Parent!, BindingFailure.Access);
-                        proof = CombineProof(proof, Invalid(BindingFailure.Access, []), true);
+                        this.RecordAccessOwner(premises.Parent!, clause);
+                        proof = CombineProof(proof, Invalid(BindingFailure.Access, [Cause(clause)]), true);
                     }
                 }
             }
@@ -608,10 +607,10 @@ public sealed partial class Binding
         // SPEC 8.6.1, 23.1.2 (O-639 (e) S1 C1): a check that recorded a part of its clause records, beside it, the parts that answered Refuted (an
         // intrinsic ancestor such as Copy, SPEC 8.7.1; a Contract clause or a specification, 8.5.1), each an independent failed requirement: the
         // clause's verdict record they would have had (RequireConstraint's Refuted arm: the one mapping and the constraint record's inputs), since the
-        // final run's guard reads the failed clause. Fact-less, so they are one record at the use, as that verdict record grouped them. A check
-        // that recorded nothing leaves them to its verdict, as before. The gate is a local patch (AGENTS), kept until R7-E5 rw-id's later step
-        // (rule W improvement (1)): the check records every failed part with its proposition, ungated, and the clause's verdict record is
-        // retired for conformance clauses.
+        // guard of ValidateConformances' run reads the failed clause. Fact-less, so they are one record at the use, as that verdict record
+        // grouped them. A check that recorded nothing leaves them to its verdict, as before. The gate is a local patch (AGENTS), kept until
+        // R7-E5 rw-id's later step (rule W improvement (1)): the check records every failed part with its proposition, ungated, and the
+        // clause's verdict record is retired for conformance clauses.
         void RecordRefuted()
         {
             if (refuted)
@@ -673,8 +672,8 @@ public sealed partial class Binding
     // rounds, a capability work or a candidate trial, where the limit joins the combined answer as every limit does) and that answer is
     // the limit (`answer` Unknown: an L read inside the scope), it fails on the limit its own verification rested on (`own`,
     // TakeOwnLimit), whatever the refinement's answer (FailOnLimit). Each program path its own records did not fail is verified again at
-    // its own judgment in the final run (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
-    // where it was first verified (the pass's first run, or a nested read in the final run) is not, so its ancestors' limits get no
+    // its own judgment in ValidateConformances (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
+    // where it was first verified (VerifyConformances, or a nested read in ValidateConformances) is not, so its ancestors' limits get no
     // judgment there (PLAN G207 (b)). A Refuted or Error answer rests on no limit (a limit its reads met beside it is no judgment's),
     // and Proven on none. An intrinsic parent is no such judgment: `contract C: Owned` means `Self is Owned` in C's body (SPEC 8.7.1,
     // SelfRequirement), a part of the refinement's judgment alone.
