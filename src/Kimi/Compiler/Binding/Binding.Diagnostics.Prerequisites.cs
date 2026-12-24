@@ -213,6 +213,23 @@ public sealed partial class Binding
     // A record of a reached implementation limit: its code's category is Resource (SPEC 23.1.1).
     private static bool IsResource(DiagnosticCode code) => DiagnosticEntries.TryGet(code, out var entry) && entry.Category == DiagnosticCategory.Resource;
 
+    // SPEC 23.1.2: the first part of a call or literal (as FirstFailedPart's) at which the parser recovered: how many parts were written is
+    // then not known, so a check that reads their count rests on that part.
+    private static Koto? GuessedPart(Koto whole)
+    {
+        var call = whole as InvocationKoto;
+        var count = call is null ? LiteralPartCount(whole) : PartCount(call);
+        for (var i = 0; i < count; i++)
+        {
+            if ((call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node) is { } part && IsRecovery(part, out _))
+            {
+                return part;
+            }
+        }
+
+        return null;
+    }
+
     // A walk's keys as published (PrerequisiteKeys, DerivedKeys): the unresolved mark when it named none. The walk reuses its storage,
     // which this clears; only the published array is allocated.
     private static DiagnosticKey[] Published(List<DiagnosticKey> keys)
@@ -555,23 +572,6 @@ public sealed partial class Binding
     // SPEC 23.1.2: whether a check that read `read` read a failed input: a node with a cause Binding recorded (HasFailureCauses), or a part
     // its own decider failed, typed or not (PartFailed).
     private bool ReadFailed(Koto read) => this.HasFailureCauses(read) || this.PartFailed(read);
-
-    // SPEC 23.1.2: the first part of a call or literal (as FirstFailedPart's) at which the parser recovered: how many parts were written is
-    // then not known, so a check that reads their count rests on that part.
-    private static Koto? GuessedPart(Koto whole)
-    {
-        var call = whole as InvocationKoto;
-        var count = call is null ? LiteralPartCount(whole) : PartCount(call);
-        for (var i = 0; i < count; i++)
-        {
-            if ((call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node) is { } part && IsRecovery(part, out _))
-            {
-                return part;
-            }
-        }
-
-        return null;
-    }
 
     // The failed input that a read gives its reader: the read itself, or the first failed part of one that no check has bound yet: a literal
     // of a call that ended before it (PrepareComposite), a Case that waits with its payloads prepared (AwaitsCallAtResult). One that a

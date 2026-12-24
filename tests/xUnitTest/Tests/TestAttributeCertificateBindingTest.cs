@@ -219,7 +219,7 @@ public class TestAttributeCertificateBindingTest
             }
 
             function.ReportDerived(DiagnosticRequirement.Startup, [key]);
-            (string Code, string Text)[] records = marker.Length != 0 && expectedFailure != BindingFailure.None ? [(code, text), ("Unsupported_Kd", "virtual")] : [(code, text)];
+            (string Code, string? Text)[] records = marker.Length != 0 && expectedFailure != BindingFailure.None ? [(code, text), ("Unsupported_Kd", "virtual")] : [(code, text)];
             Assert.Equal(records, CompilationTestHelper.BindingErrors(c).Select(x => (x.Code, x.Text)));
         }
     }

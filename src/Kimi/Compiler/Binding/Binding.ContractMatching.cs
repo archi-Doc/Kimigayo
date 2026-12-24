@@ -255,7 +255,7 @@ public sealed partial class Binding
                         // The premise's own record; the conditional's and the conformance use's derive from it (RecordAccessOwner).
                         this.RecordAccess(clause, inaccessible, null);
                         this.RecordAccessOwner(premises.Parent!, clause);
-                        proof = CombineProof(proof, Invalid(BindingFailure.Access, [Cause(clause)]), true);
+                        proof = CombineProof(proof, Invalid(BindingFailure.Access, [this.Cause(clause)]), true);
                     }
                 }
             }

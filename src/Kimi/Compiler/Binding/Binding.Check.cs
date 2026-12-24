@@ -139,16 +139,8 @@ public sealed partial class Binding
 
             if (mode == BindingMode.Final && this.UnformedInput(node) is { } unformed)
             {
-                // It failed after the check that read it: one more cause of that check's problem, or the cause of the one recorded here for a
-                // failure that recorded none (a bare Fail, as a Case construction's misfit, until R7-E5 leaves none).
-                if (this.SlotProblem(node) is >= 0 and var problem)
-                {
-                    this.report.AddCause(problem, this.FactSite(unformed));
-                }
-                else
-                {
-                    this.Record(node, this.RecordedFailure(node), [this.Cause(unformed)]);
-                }
+                // It failed after the check that read it: one more cause of that check's problem, which each failure UnformedInput reads recorded.
+                this.report.AddCause(this.SlotProblem(node), this.FactSite(unformed));
             }
 
             if (HirTables.State(node) == BindingState.Unvisited)
