@@ -90,7 +90,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 10.8 (PLAN G492-a (ii) revision 2): a Type as a selection reads it at `use`, an argument's Type its evidence,
-    // with each `let` region of the use's own body read as its value (RegionValueAtUse); one call is one query of rewrittenParts, each
+    // with each `let` region of the use's own body read as its value (RegionValueAtUse), and a place's region left as it is, since a call that takes the
+    // place may ask one more bound of it (AsksPlace); one call is one query of rewrittenParts, each
     // distinct part rebuilt once. A Function or Function Item part is a contract and keeps its own Origins.
     internal BoundType RegionValuesAt(BoundType type, Koto use)
     {
@@ -488,7 +489,7 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
+                    arguments[i] = IsPlaceRegion(parts.Origins[i]) ? parts.Origins[i] : this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
                 }
 
                 var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;
@@ -954,7 +955,7 @@ public sealed partial class Binding
         private int next;
 
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
-            => row == OriginVariance.Contravariant && root is null ? origin : binding.PartRegion(core, this.next++, row);
+            => row == OriginVariance.Contravariant && root is null ? origin : binding.PartRegion(core, this.next++, row, origin);
 
         // The regions of a part met again merge its paths, as a `let` local's do (LocalOpening; PLAN G2951).
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);

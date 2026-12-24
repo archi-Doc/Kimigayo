@@ -838,10 +838,11 @@ public sealed partial class Binding
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading (ClassesOf over a and b)
     // make them one (Verdict's Proven); an erroneous or provisional class proves nothing. `read` is the answer's reading for the limit
     // (IdentityRead): a judge that leaves the judgment unproven passes it to ReadIdentityLimit (G1406-11 C-a). It never refuses, so a
-    // branch that reads it records nothing of its own (C3).
+    // branch that reads it records nothing of its own (C3). Each region of the scope's body with a value is read as it, as OriginsAgree reads one.
     private bool IdentityProven(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
         read = null;
+        (a, b) = (this.RegionValuesAt(a, JudgedAt(scope)), this.RegionValuesAt(b, JudgedAt(scope)));
         return this.SameCompleteType(a, b) || (HasTypeIdentity(scope) && this.ClassesOf(scope, [a, b], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
     }
 

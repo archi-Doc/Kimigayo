@@ -1122,7 +1122,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
-    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`.
+    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. SPEC 14.9.2 step 3 ("a result reverses the bound"): the fit of a waited
+    // part to its place gives its region the place's Origin as an upper bound (LocalRegion.Place), which is the candidate where it outlives each of the ends.
     private (BoundOrigin? Value, bool Waits) CallLower(int at)
     {
         var (region, body, ends, start, outer) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.callWaits);
@@ -1143,7 +1144,13 @@ public sealed partial class Binding
                 this.Choices(region, body, this.callAt.Fixed, ends, start);
             }
 
-            var value = this.StrongestOf(start, region, body, this.callAt).End;
+            var value = this.Region(region)?.Place;
+            for (var i = start; value is not null && i < ends.Count; i++)
+            {
+                value = this.OutlivesInCase(value, ends[i].Origin) ? value : null;
+            }
+
+            value ??= this.StrongestOf(start, region, body, this.callAt).End;
             return (value, this.callWaits && value is not { Kind: OriginKind.Static });
         }
         finally

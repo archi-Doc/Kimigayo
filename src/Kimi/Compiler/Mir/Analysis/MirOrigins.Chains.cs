@@ -119,8 +119,9 @@ internal sealed partial class MirOrigins
         return this.MeetLaw(known.Borrows);
     }
 
-    // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class.
-    private int CaseRead(int end, SourceRef site, BorrowPattern borrows) => this.slice.Atoms[end].ByValue ? types.ReadCase(this.key, end, borrows, site) : end;
+    // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class; a place's region stays itself (Split).
+    private int CaseRead(int end, SourceRef site, BorrowPattern borrows)
+        => this.slice.Atoms[end].ByValue && !types.AsksPlace(this.slice.Atoms[end].Atom) ? types.ReadCase(this.key, end, borrows, site) : end;
 
     private void Related(in ClassEdge edge)
     {
@@ -398,6 +399,12 @@ internal sealed partial class MirOrigins
     // carried region, and as `source` was reached where it is a call's region of this body (SplitValue).
     private bool Split(Binding.UniversalRelations oracle, int source, bool inTurn, in ClassEdge edge)
     {
+        if (types.AsksPlace(this.slice.Atoms[source].Atom))
+        {
+            this.Limit(edge.Site);
+            return false;
+        }
+
         if (this.ClassRead(source, this.formedClass).Value is not { } read || oracle.SplitValue(this.slice.Atoms[source].Atom, read, ref inTurn) is not { } value)
         {
             return this.Unproven(source, edge);
@@ -449,7 +456,8 @@ internal sealed partial class MirOrigins
 
     // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's region whose
     // value only that body decides (EnclosingUnread), is the located limit at the chain's site, never a Language record. So is one with an end
-    // that is, or has in the class the value, a `let` region standing there without its reading (Binding.StandsUnread; SPEC 15.3.6).
+    // that is, or has in the class the value, a `let` region standing there without its reading (Binding.StandsUnread; SPEC 15.3.6), and one over a
+    // place's region that is asked one more bound (Binding.AsksPlace; Split).
     private bool NestedLimit(int source, int target, SourceRef site)
     {
         if (!this.Unread(source) && !this.Unread(target))

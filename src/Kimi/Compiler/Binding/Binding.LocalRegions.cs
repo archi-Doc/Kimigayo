@@ -5789,7 +5789,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.StaticClause, region.Taken, region.AtCall) = (null, null, 0, null);
+            (region.Solved, region.StaticClause, region.Taken, region.AtCall, region.Place) = (null, null, 0, null, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -6845,6 +6845,9 @@ public sealed partial class Binding
         // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-1): E, the pair binders an exact row's entries (LetEntries) are told apart by, each standing exactly
         // where a case's bits of E are its Condition; None for any other row. Written with Published.
         internal BorrowPattern Exact { get; private set; }
+
+        // SPEC 14.9.2 step 3, 15.3.6: of a waited part's region (PartRegion), the Origin of its place's Type at its position; null for any other. Read by CallLower.
+        internal BoundOrigin? Place { get; set; }
 
         // SPEC 15.3.6, 15.4.4 ("a `let` local's region has only the candidate its declaration fixes"): whether the declaration that published this region, or
         // published one whose value names it, a call's, found that no entry of the value gives a candidate anything in any case (KeepGiving), reading no
