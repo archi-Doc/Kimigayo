@@ -599,7 +599,7 @@ public sealed partial class OriginRowsTest
     public void ALibraryBodysCallFixedRegionsStayPublishedAfterTheProgramPass()
     {
         var part = MirBuildTest.Compile("public func main() => ()\n").Binding.Library.Layer.Part;
-        var fixedAtCall = part.Regions.Count(static x => x.Value.FixedBy is Binding.RegionFixing.Call or Binding.RegionFixing.CaseLimits);
+        var fixedAtCall = part.Regions.Count(static x => x.Value.FixedBy is Binding.RegionFixing.Call or Binding.RegionFixing.Valued);
         Assert.Equal(fixedAtCall, part.CallFixedRegions.Values.Sum(static x => x.Count));
     }
 

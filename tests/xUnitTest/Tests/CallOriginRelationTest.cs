@@ -404,7 +404,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // is the call's region, whose value is that meet in each case: accepted. Before R7-M256 the call's one solve for every case left
     // `l1` in its candidate where `s` alone is a borrow, where `w` does not hold: rejected (fail-first).
     [Fact]
-    public void ACallInAGenericBodyIsSolvedOnceForEveryCase()
+    public void ACallInAGenericBodyIsSolvedInEachCase()
         => Assert.Equal("clean", DiagnosticCorpus.RecordProfile(
             "func put<t/U, s/W>(a: ref/i32, b: t/U during a, c: s/W during a) -> s/W during a\n    t is owner or ref\n    s is owner or ref\n    return c@move\n" +
             "func call<t/U, s/W>(u: ref/i32, l1: ref/i32, l2: ref/i32, f: ref/i32, w: t/(ref/i32 during l1) during l2, x2: s/(ref/i32 during l2) during f, " +

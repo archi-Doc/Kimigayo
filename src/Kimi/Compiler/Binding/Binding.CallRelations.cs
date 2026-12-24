@@ -192,7 +192,7 @@ public sealed partial class Binding
             if (!waits)
             {
                 this.PublishCallValue(region, entries, start, false);
-                this.FixAtCall(region, this.WrittenRegion(region), RegionFixing.CaseLimits);
+                this.FixAtCall(region, this.WrittenRegion(region), RegionFixing.Valued);
             }
         }
 

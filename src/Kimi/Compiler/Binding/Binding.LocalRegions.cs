@@ -89,7 +89,7 @@ namespace Kimi.Compiler;
 // (PathRegion, PLAN G922 U2), else is the located limit (U1). A call's region that a published value names,
 // itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedBy, Declaration; SPEC 15.3.6, 15.4.4), read by
 // OriginClasses' FormingCallRegion, once no body is being bound; a call's open region (IsOpenStandIn) with an upper bound recorded at its
-// call in every case, or opened for its case limits (CaseLimits), is fixed at its call once the call's last relation is formed
+// call in every case, or valued there by its evidence (Valued), is fixed at its call once the call's last relation is formed
 // (FixCallRegions; FixedBy, Call; R7-M256 as amended, R7-M327, PLAN G1862): its value is its 15.3.6 row's candidate over them (RegionValue:
 // SourcesValue), it records no later bound (RecordLocalRegionBound, RecordRegionBound), and its own body reads it as that value: a fixed
 // Origin where the value is one, else the value's class (the view's ClassifyAtom), equal in each case to its value there (the body's
@@ -5827,10 +5827,10 @@ public sealed partial class Binding
     private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
 
     // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2; PLAN G1862): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy,
-    // Call, which only FixCallRegions writes, with the key test) or valued there by its evidence (CaseLimits, RecordOpenings): in each
+    // Call, which only FixCallRegions writes, with the key test) or valued there by its evidence (Valued, RecordOpenings): in each
     // Semantics case its value is the meet of its call's bounds present there (RegionValue: SourcesValue), and its own body reads it as
     // that value (ClassifyAtom: a fixed Origin where the value is one). Whether it still takes a bound is the recorders' test (TakesNoLaterBound).
-    private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.CaseLimits or RegionFixing.Call };
+    private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call };
 
     // RS-6b (M's ruling 2.2): the call regions `body` formed that are fixed at their calls (FixedAtCall), the regions its view's row 5 reads
     // by value (ClassifyAtom), each once, in fixing order; complete once the body is bound, the span valid until a region is fixed. Read by
@@ -5838,11 +5838,11 @@ public sealed partial class Binding
     private ReadOnlySpan<BoundOrigin> CallRegionsFixedIn(ExecutableBody body)
         => PassPart.Find(PassPart.Parts(this.Library.Layer.Part.CallFixedRegions, this.callFixedRegions), body, out var regions) is null ? [] : CollectionsMarshal.AsSpan(regions);
 
-    // The one writer of a call region's fixing at its call (FixedAtCall: CaseLimits, RecordOpenings; Call, FixCallRegions): it publishes
+    // The one writer of a call region's fixing at its call (FixedAtCall: Valued, RecordOpenings; Call, FixCallRegions): it publishes
     // `region` in its body's set (CallRegionsFixedIn) where it was not fixed at its call before.
     private void FixAtCall(BoundOrigin region, LocalRegion row, RegionFixing fixing)
     {
-        if (row.FixedBy is not (RegionFixing.CaseLimits or RegionFixing.Call))
+        if (row.FixedBy is not (RegionFixing.Valued or RegionFixing.Call))
         {
             if (!this.callFixedRegions.TryGetValue(region.Body, out var regions))
             {
@@ -5858,7 +5858,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4 (O-747 (A): "a solved region fixed by its call or by a `let` declaration takes no later bound through its
     // solution"; O-751 (a)): whether a later relation leaves `origin` unbounded, judged against its value: a call's region fixed at its
-    // call (FixedBy, Call). A solved region (one its call's late solve opened beside its evidence candidate, RecordOpening) is fixed at its
+    // call (FixedBy, Call). A solved region (one that waits beside its evidence candidate, RecordOpening) is fixed at its
     // call before its `let` declaration (FixCallRegions; PLAN G1921, R7-M334), so this test holds it too, and the walk ends there as at
     // any region fixed at its call (FixedAtCall, CloseChains). The one test of both recorders: a bound of the solution `(E and region)`
     // (J2, RecordRegionBound) and a bound of the region itself, the solution where E is `static` (RecordLocalRegionBound).
@@ -6419,8 +6419,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // J2 (SPEC 15.3.6, 15.2.2; the owner's O-358 (a), O-362 (a); PLAN G936): the record of a region the selected call's late solve
-    // opened beside the evidence candidate `bound` (OriginInference.Opened). The region lies within `bound`, and within the longer
+    // J2 (SPEC 15.3.6, 15.2.2; the owner's O-358 (a), O-362 (a); PLAN G936): the record of a region of the selected call that
+    // waits beside the evidence candidate `bound` (OriginInference.Opened). The region lies within `bound`, and within the longer
     // end of every relation whose shorter end is the variable's own solution `(bound and region)`: the waiting part's fit, recorded
     // at its completion before this (one formed in a waiting Closure's body where this body classes its longer end, BoundableIn; PLAN
     // G2352), a well-formedness relation over the solution, and any relation formed later
@@ -6493,7 +6493,7 @@ public sealed partial class Binding
 
             foreach (var region in scratch.Work)
             {
-                if (this.Region(region) is { FixedBy: RegionFixing.CaseLimits } or { FixedBy: RegionFixing.None, Published.IsEmpty: false } or { FixedBy: RegionFixing.None, Parents.Count: not 0 })
+                if (this.Region(region) is { FixedBy: RegionFixing.Valued } or { FixedBy: RegionFixing.None, Published.IsEmpty: false } or { FixedBy: RegionFixing.None, Parents.Count: not 0 })
                 {
                     var row = this.WrittenRegion(region);
                     this.FixAtCall(region, row, RegionFixing.Call);
@@ -6712,7 +6712,7 @@ public sealed partial class Binding
     {
         None,
         Declaration,
-        CaseLimits,
+        Valued,
         Call,
         Pending,
     }
@@ -6803,8 +6803,8 @@ public sealed partial class Binding
         // (Declaration, PublishRegionValue; with no Value: FixedWithNoCandidate), and how a call's region is fixed: by a `let` declaration
         // that fixes it as the Origin it fixes for a region (Declaration: fixed in the bodies nested in its own), or by its call (its value
         // known at the call in each case, in its own body too; PLAN G1862): valued by the call's evidence, it takes its call's further relations
-        // as bounds (CaseLimits, RecordOpenings), until the call has formed its last (Call, FixCallRegions, with each region bounded in every
-        // case; PLAN G2043). Reset with the values (ResetLocalRegions); read by FormingCallRegion (not None) and FixedAtCall (CaseLimits or
+        // as bounds (Valued, RecordOpenings), until the call has formed its last (Call, FixCallRegions, with each region bounded in every
+        // case; PLAN G2043). Reset with the values (ResetLocalRegions); read by FormingCallRegion (not None) and FixedAtCall (Valued or
         // Call), and by the bound recorders (Call alone).
         internal RegionFixing FixedBy { get; set; }
 

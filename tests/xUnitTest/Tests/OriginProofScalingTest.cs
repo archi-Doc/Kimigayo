@@ -1004,8 +1004,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             (error.Code, error.Span!.Value.Start, error.Label));
     }
 
-    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256): n calls in one generic body, each opening its callee's `q` for its
-    // limit only some cases require (`x_i: s/T during o` where s is ref, beside `p` in every case), so each is a region of its call
+    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256): n calls in one generic body, each callee's `q` with a bound
+    // that only some cases have (`x_i: s/T during o` where s is ref, beside `p` in every case), so each is a region of its call
     // whose value is `static` where s is owner and `o` where s is ref; `w` needs `o` (valid). Each call's solve reads its own bounds
     // once in each case (SolveCall), so the proofs' closure insertions grow linearly with n = 16 to 128 (asserted; the
     // time is printed; these programs read no region in a proof and take no candidate step). With `pick2` the result's `r`, bounded
@@ -1013,7 +1013,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [Theory]
     [InlineData("pick", "q", "")]
     [InlineData("pick2", "r", "    origin q outlives r\n")]
-    public void CallsOpenedForTheirCaseLimitsGrowLinearly(string callee, string result, string clause)
+    public void CallsWithAValueByCaseGrowLinearly(string callee, string result, string clause)
     {
         int[] sizes = [16, 32, 64, 128];
         var rows = sizes.Select(n =>
@@ -1036,7 +1036,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [Theory]
     [InlineData("pick", "q", "")]
     [InlineData("pick2", "r", "    origin q outlives r\n")]
-    public void ACallChainOpenedForItsCaseLimitsGrowsAtMostQuadratically(string callee, string result, string clause)
+    public void ACallChainWithAValueByCaseGrowsAtMostQuadratically(string callee, string result, string clause)
     {
         int[] sizes = [16, 32, 64, 128];
         var rows = sizes.Select(n =>
@@ -1055,7 +1055,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // has a value in that case alone. No earlier value is kept whole, so unlike the chain above the
     // proofs' closure insertions grow linearly: at most 2.5x per doubling, n = 16 to 128 (asserted; the time is printed).
     [Fact]
-    public void ACallChainOpenedForItsCaseLimitsAloneGrowsLinearly()
+    public void ACallChainBoundInOneCaseAloneGrowsLinearly()
     {
         int[] sizes = [16, 32, 64, 128];
         var rows = sizes.Select(n =>
@@ -2266,7 +2266,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"    let d = func [r{n}] () -> ref/i32 during a => r{n}\n    return 0\n").ToString();
     }
 
-    // CallsOpenedForTheirCaseLimitsGrowLinearly's program with `n` calls of `callee` (its result during `result`, with `clause`).
+    // CallsWithAValueByCaseGrowLinearly's program with `n` calls of `callee` (its result during `result`, with `clause`).
     private static string CaseOpenedCalls(int n, string callee, string result, string clause)
     {
         var source = CaseOpenedHead(n, callee, result, clause);
@@ -2278,7 +2278,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("    return 0\n").ToString();
     }
 
-    // ACallChainOpenedForItsCaseLimitsGrowsAtMostQuadratically's program with `n` calls of `callee`.
+    // ACallChainWithAValueByCaseGrowsAtMostQuadratically's program with `n` calls of `callee`.
     private static string CaseOpenedChain(int n, string callee, string result, string clause)
     {
         var source = CaseOpenedHead(n, callee, result, clause);
@@ -2352,7 +2352,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("    return 0\n").ToString();
     }
 
-    // ACallChainOpenedForItsCaseLimitsAloneGrowsLinearly's program: n calls of `pc`, each given the one before (x first).
+    // ACallChainBoundInOneCaseAloneGrowsLinearly's program: n calls of `pc`, each given the one before (x first).
     private static string CaseLimitChain(int n)
     {
         var source = new StringBuilder("public func main() => ()\nfunc pc<s2/U>(a: s2/U during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\n")
