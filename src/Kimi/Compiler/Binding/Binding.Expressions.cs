@@ -147,15 +147,19 @@ public sealed partial class Binding
         return literal.TryGetIntegerMagnitude(out var magnitude) && TryLiteral(type, magnitude, negative, out _);
     }
 
-    private static BoundType? Complete(Koto node, BoundType? type)
+    private static BoundType Complete(Koto node, BoundType type)
+    {
+        WriteCompletion(node, type);
+        return type;
+    }
+
+    private static void WriteCompletion(Koto node, BoundType? type)
     {
         HirTables.WriteMeaning(node, type);
         if (HirTables.State(node) != BindingState.Invalid)
         {
             HirTables.WriteState(node, CompletedState(HirTables.State(node), type));
         }
-
-        return type;
     }
 
     // The state Complete gives: an invalid node stays invalid, any other is resolved with a Type and unresolved without one; the
@@ -416,7 +420,7 @@ public sealed partial class Binding
     // value at its outermost group, which keeps the value's Type, its operand's own. The consumer gets what the operand delivered.
     private BoundType? CompleteGroup(Koto group, Koto operand, BoundType? delivered)
     {
-        Complete(group, delivered is not null && this.adaptations.ContainsKey(operand) && !this.IsBarePlace(group) ? HirTables.TypeOf(operand) : delivered);
+        _ = delivered is null ? this.CompleteUntyped(group, operand) : Complete(group, this.adaptations.ContainsKey(operand) && !this.IsBarePlace(group) ? HirTables.TypeOf(operand)! : delivered);
         return delivered;
     }
 
@@ -489,7 +493,7 @@ public sealed partial class Binding
                     this.BindUnknownChildren(recovered, scope);
                 }
 
-                return Complete(node, null);
+                return this.CompleteUntyped(node);
             case EffectBoundKoto effect:
                 return this.BindEffectBound(effect);
             case SyntaxFormKoto { Akind: KotoKind.EnumCase } enumeration when TryEnumPayload(enumeration, out var payload):
@@ -557,7 +561,7 @@ public sealed partial class Binding
                     }
                 }
 
-                return Complete(node, blockType);
+                return blockType is { } formed ? Complete(node, formed) : this.CompleteUntyped(node, block.Items[^1]);
             case BoolLiteralKoto:
                 return Complete(node, BoundType.Boolean);
             case UnitLiteralKoto:
@@ -573,7 +577,7 @@ public sealed partial class Binding
                 {
                     // SPEC 12.3.1, 8.7.4: a generic literal position takes integer literals only (a floating-point literal adopts only an
                     // expected f32 or f64); the mismatch names both sides and compares no Type (RecordDecidedMismatch, G1406-61).
-                    return !number.IsInteger ? this.RecordDecidedMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!, ComparisonFailure.Shape) : FitsGenericInteger(number, false) ? Complete(node, expected) : this.Record(node, BindingFailure.InvalidLiteral, []);
+                    return !number.IsInteger ? this.RecordDecidedMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!, ComparisonFailure.Shape) : FitsGenericInteger(number, false) ? Complete(node, expected!) : this.Record(node, BindingFailure.InvalidLiteral, []);
                 }
 
                 var numberType = DefaultLiteralType(number, expected);

@@ -680,7 +680,7 @@ public sealed partial class Binding
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
             if (!formed)
             {
-                return failedFit is null ? Complete(call, null) : this.CompleteDependent(call, failedFit);
+                return failedFit is null ? this.CompleteUntyped(call, this.FirstFailedPart(call)) : this.CompleteDependent(call, failedFit);
             }
 
             var result = this.ValueCallResult(

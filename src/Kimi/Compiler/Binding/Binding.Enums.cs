@@ -155,7 +155,7 @@ public sealed partial class Binding
         }
 
         HirTables.WriteSymbol(qualifier, symbol);
-        return Complete(qualifier, type);
+        return type is { } formed ? Complete(qualifier, formed) : this.CompleteUntyped(qualifier); // Its failed part is named by the next commit of c4-node, which moves a dependent record.
     }
 
     // SPEC 6.5.2 step 2, 9.7.1 (PLAN G924 AF-3b, design-casepath 1): the enum Type a qualified Case construction's qualifier fixes at an
@@ -684,7 +684,7 @@ public sealed partial class Binding
             }
             else if (!this.PrepareArgument(PartAt(solution.Call, i), solution.Scope, default, callableContext: true))
             {
-                Complete(use, null); // The payload's own failure, on which the construction rests.
+                this.CompleteUntyped(use, PartAt(solution.Call, i).Node); // The payload's own failure, on which the construction rests.
                 return false;
             }
         }
@@ -709,7 +709,7 @@ public sealed partial class Binding
             // that neither evidence nor a waiting callable fixes, as a nested call does.
             if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected, solution.AloneType()))
             {
-                Complete(use, null);
+                this.CompleteUntyped(use);
                 return false;
             }
 
@@ -746,7 +746,7 @@ public sealed partial class Binding
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
                 if (!taken)
                 {
-                    Complete(use, null); // The callable's own failure, on which the construction rests.
+                    this.CompleteUntyped(use, PartAt(solution.Call, i).Node); // The callable's own failure, on which the construction rests.
                     return false;
                 }
             }
@@ -884,7 +884,7 @@ public sealed partial class Binding
                 (type.Kind == BoundTypeKind.Function && completed is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } &&
                 !this.ErasePart(source, completed, type)))
             {
-                Complete(use, null); // The payload's own failure, on which the construction rests.
+                this.CompleteUntyped(use, source); // The payload's own failure, on which the construction rests.
                 return false;
             }
 
@@ -915,7 +915,7 @@ public sealed partial class Binding
             if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source, out structural)))
             {
                 this.RecordMismatch(source, source, adaptedType, type, failure);
-                Complete(use, null);
+                this.CompleteUntyped(use, source);
             }
             else if (!fits)
             {

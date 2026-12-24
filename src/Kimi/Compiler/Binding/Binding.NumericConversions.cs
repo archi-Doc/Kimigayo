@@ -147,7 +147,7 @@ public sealed partial class Binding
             _ = this.BindConversionTarget(arguments[i], scope, this.TypeContext(arguments[i], scope));
         }
 
-        return IsRecovery(arguments[^1], out _) ? Complete(conversion, null)
+        return IsRecovery(arguments[^1], out _) ? this.CompleteUntyped(conversion, arguments[^1])
             : this.Record(conversion, operation == Constants.WrapOperation ? BindingFailure.InvalidWrapConversion : BindingFailure.InvalidBitConversion, []);
     }
 
@@ -180,7 +180,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null || target is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left, conversion.Right);
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -262,7 +262,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null || target is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left, conversion.Right);
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -301,10 +301,10 @@ public sealed partial class Binding
             this.Record(operand, BindingFailure.InvalidLiteral, []);
             for (var node = conversion.Left; !ReferenceEquals(node, operand); node = ((UnaryKoto)node).Operand)
             {
-                Complete(node, null);
+                this.CompleteUntyped(node, operand);
             }
 
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, operand);
         }
 
         return CompleteFolded(conversion, number, target, bits, ConversionBinding.Literal);

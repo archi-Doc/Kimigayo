@@ -589,7 +589,7 @@ public sealed partial class Binding
                 this.RecordEffectRejection(effect, fault);
             }
 
-            return Complete(effect, null);
+            return this.CompleteUntyped(effect);
         }
 
         if (!this.effectBoundRejections.TryGetValue(effect, out var rejection))

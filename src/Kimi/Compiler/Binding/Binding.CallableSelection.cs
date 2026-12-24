@@ -156,7 +156,7 @@ public sealed partial class Binding
 
                 if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), []))
                 {
-                    return Complete(call, null); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
+                    return this.CompleteUntyped(call, this.FirstFailedPart(call)); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
                 }
 
                 var selected = this.SelectBest(evaluated.AsSpan(0, count), operations, stride);
