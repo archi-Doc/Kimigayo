@@ -188,19 +188,19 @@ public sealed class BindingReportTest
     // a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or an argument the parser guessed, and
     // an interpolated write over its writer, a construction over its Struct's base clause, whose Constraints are judged after it (SPEC
     // 6.3.6), a member of an omitted parameter's value whose Type the failed call does not give, an associated Type missing in a Contract
-    // whose parent failed at any level, where that parent may have the name (SPEC 8.4.3), and a join or a call over an `if` or `match` whose
-    // first condition or subject the parser supplied (SPEC 14.7, 14.8). What a whole declaration answers stays: a Case's arity beside a
-    // failed payload Type (SPEC 6.5.2), and a name that no parent has beside a failed one, or a Struct or an enum beside its failed
-    // Constraint; a qualifier that formed no Type was not searched. A written argument's misfit, the argument count and a refused receiver
-    // stay beside such an `if`, as the branches' misfit does under a written condition, whatever failed in it. An omitted capture list's
-    // limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of associated Types the first record stands (SPEC 8.5.5); its
-    // uses keep an InvalidConstraint_Kd each, the last Node row.
+    // whose parent failed at any level, where that parent may have the name (SPEC 8.4.3), and a join or a call over an `if` or `match` of
+    // which the parser supplied the first condition, the subject or every body (SPEC 14.7, 14.8). What a whole declaration answers stays: a
+    // Case's arity beside a failed payload Type (SPEC 6.5.2), and a name that no parent has beside a failed one, or a Struct or an enum
+    // beside its failed Constraint; a qualifier that formed no Type was not searched. A written argument's misfit, the argument count and a
+    // refused receiver stay beside such an `if`, as the misfit of a form with a written condition and body does, whatever failed in the
+    // condition. An omitted capture list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of associated Types the
+    // first record stands (SPEC 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
     [Theory]
     [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
     [InlineData("func f()\n    var y = 1\n    missing(y, func (a) => a)\n", "1*UnresolvedBinding_Kd")]
     [InlineData("func f() -> ()\n    let x = (return)@objref\n", "1*Unsupported_Kd")]
     [InlineData("contract C\n    associate X\nfunc c<T, U>(x: T.(C).X, u: ref/U) -> i32\n    T is C\n    U is C\n    U.(C).X is i32\n    T.(C).X is Copy\n    let g = func () -> i32\n        let k = x@ref\n        return 0\n    return g()\n", "1*InvalidCaptureBinding_Kd 1*Unsupported_Kd")]
-    [InlineData("func g(x: string, y: string = if (1 => x else => \"b\") => ()\n", "1*MissingSyntax_Kd")]
+    [InlineData("func g(x: string, y: string = if (1 => x else => \"b\") => ()\n", "1*MissingSyntax_Kd 1*TypeMismatch_Kd")]
     [InlineData("contract C<T>\n    associate Item\nstruct S<U>\n    Self is C<i32> when U is Copy\n        associate C.Item is i32\n", "1*AssociatedTypeInferenceFailed_Kd 1*TypeMismatch_Kd")]
     [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run(g: (string) -> i32) -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    return g(h.other)\n", "1*MissingOriginBinding_Kd")]
     [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run() -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    let o: Option<string> = .Some(h.other, 1)\n    return 0\n", "1*MissingOriginBinding_Kd")]
@@ -226,6 +226,8 @@ public sealed class BindingReportTest
     [InlineData("func g(x: i32, y: i32) -> () => ()\nfunc f(a: i32) -> ()\n    g(\"s\", if => a else => a)\n    g(a, a, if => a else => a)\n", "2*ExpectedSyntax_Kd 2*NoApplicableOverload_Kd")]
     [InlineData("struct S\n    public init() => ()\n    public func inc(self: uniq/Self, x: i32) -> () => ()\nfunc f(s: ref/S, b: bool) -> ()\n    s.inc(if => b else => b)\n", "1*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
     [InlineData("func g(x: i32) -> () => ()\nfunc f(b: bool) -> ()\n    let v = (b and )\n    g(if v => b else => b)\n    g(if (b and ) => b else => b)\n", "2*ExpectedSyntax_Kd 2*NoApplicableOverload_Kd")]
+    [InlineData("func g(x: i32) -> () => ()\nfunc f(b: bool, c: bool, n: i32) -> ()\n    g(if (b c) => b else => b)\n    g(if 1 < n < 3 => b else => b)\n    g(if b => else => \"s\")\n", "1*ChainedComparison_Kd 2*ExpectedSyntax_Kd 3*NoApplicableOverload_Kd")]
+    [InlineData("func f(a: i32) -> ()\n    let x: string = if (1 => a else => a\n", "1*MissingSyntax_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 

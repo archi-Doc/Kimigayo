@@ -230,18 +230,36 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 14.7, 14.8, 23.1.2: the first condition of an `if` or the subject of a `match` where the parser put a node for an absent one: the
-    // whole form is then its guess, so a check that reads the Types of the branches or arms rests on that node. A written condition, whatever
-    // failed in it or behind it, says nothing of them, and null is the answer, as for any other node.
+    // SPEC 14.7, 14.8, 23.1.2: the node that the parser supplied for an absent part of an `if` or `match` of which nothing that decides its
+    // Type is written: its first condition or its subject, else its first body where it has no written one. The whole form is then the
+    // parser's guess, so a check that reads its Type rests on that node. Null where the head and some body are written, whatever failed in
+    // them or behind them (a node that the parser only recovered at is written), and for any other node.
     private static Koto? GuessedInput(Koto form)
     {
-        var input = form switch
+        var (choice, match) = (form as IfKoto, form as MatchKoto);
+        if (Supplied(choice?.Branches[0].Condition ?? match?.Expression) is { } absent)
         {
-            IfKoto choice => choice.Branches[0].Condition,
-            MatchKoto match => match.Expression,
-            _ => null,
-        };
-        return input is not null && IsRecovery(KotoHelper.UnwrapParentheses(input), out _) ? input : null;
+            return absent;
+        }
+
+        Koto? first = null;
+        for (var i = (choice?.Branches.Count ?? match?.Arms.Count ?? 0) - 1; i >= 0; i--)
+        {
+            first = Supplied(choice?.Branches[i].Body ?? match!.Arms[i].Body);
+            if (first is null)
+            {
+                return null;
+            }
+        }
+
+        return choice?.ElseBody is { } last && Supplied(last) is null ? null : first;
+
+        // An Error node, for an absent expression, or the recorded empty block, for an absent block (ParseRequiredBlock).
+        static Koto? Supplied(Koto? part)
+        {
+            var node = part is CodeBlockKoto { IsExpressionBody: true } body ? body.Items[0] : part;
+            return node is ErrorKoto || (node is CodeBlockKoto && IsRecovery(node, out _)) ? node : null;
+        }
     }
 
     // SPEC 10.1, 23.1.2: what the one argument that a candidate did not take was guessed over (GuessedInput), null for a written one, for
