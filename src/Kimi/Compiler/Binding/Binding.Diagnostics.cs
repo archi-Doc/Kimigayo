@@ -545,8 +545,12 @@ public sealed partial class Binding
     // numbered: the Place as `Related` role 0, "place"; a Reason: bit 0 whether an exclusive borrow is of an object handle, above it a
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases
     // its bare acquisition moves in (R7-E4 ruling 6, D1), the judgments the adapter once made at publication, made here at the failure.
+    // A Move whose subject is rooted in a preceding argument of a default breaks that rule of its own (SPEC 7.2.3).
     private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false)
-        => this.RecordNumbered(node, failure, this.AcquisitionRecord(node, failure, place, @object));
+    {
+        var requirement = failure == BindingFailure.TransferRequired && PreparedRoot(node) ? BindingFailure.DefaultArgumentMove : failure;
+        return this.RecordNumbered(node, requirement, this.AcquisitionRecord(node, failure, place, @object));
+    }
 
     // The facts of a bare Place's acquisition record, appended to `facts` (FailAcquisition's scratch, or the selection's when a call's
     // selection records it through RecordSelection's one guard).

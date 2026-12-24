@@ -6,8 +6,8 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Binding's recorder (R7-E1; DIAGNOSTICS 4.1): a check records its failure as a problem with typed facts in BindingReport.
-// - Responsibility: Record, a check's problem; ClearFailure, how a failure leaves a node inside a pass; the one table from a failure to its
-//   code (CodeOf); the summary's walk of a failed node's problems, each direct or derived by its own requirement (CollectProblem,
+// - Responsibility: Record, a check's problem; ClearFailure, how a failure leaves a node inside a pass; the code of a node's failure
+//   (SlotCode; a requirement's own is its row's); the summary's walk of a failed node's problems, each direct or derived by its own requirement (CollectProblem,
 //   CollectProblems); the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, FactOf).
 // - Inputs: a node, its failure and the facts its check read.
 // - Outputs: a problem and its facts in the report; the node's state and failure, through Fail, as its first failure; a node's further
@@ -44,113 +44,12 @@ public sealed partial class Binding
 
     private static SourceSpan LocatedPart(ProblemFact fact) => new((int)(fact.Value >> 32), (int)fact.Value);
 
-    // The code of a failure at a node: the one table, with the rows that read the node until their checks record their own (E3, E4).
-    private DiagnosticCode CodeOf(Koto node, BindingFailure failure)
-    {
-        var code = failure switch
-        {
-            BindingFailure.InvalidTestDefinition => DiagnosticCode.InvalidTestDefinition_Kd,
-            BindingFailure.InvalidLayoutAttribute => DiagnosticCode.InvalidLayoutAttribute_Kd,
-            BindingFailure.ConflictingLayout => DiagnosticCode.ConflictingLayout_Kd,
-            BindingFailure.InvalidLibraryImport => DiagnosticCode.InvalidLibraryImport_Kd,
-            BindingFailure.MissingNativeRequirement => DiagnosticCode.MissingNativeRequirement_Kd,
-            BindingFailure.InvalidImportSignature => DiagnosticCode.InvalidImportSignature_Kd,
-            BindingFailure.ConflictingImportSignature => DiagnosticCode.ConflictingImportSignature_Kd,
-            BindingFailure.ConflictingRuntimeSymbol => DiagnosticCode.ConflictingRuntimeSymbol_Kd,
-            BindingFailure.ConflictingImportSupply => DiagnosticCode.ConflictingImportSupply_Kd,
-            BindingFailure.DirectCallFunctionValue => DiagnosticCode.DirectCallFunctionValue_Kd,
-            BindingFailure.UnavailableReservedImport => DiagnosticCode.UnavailableReservedImport_Kd,
-            BindingFailure.SplitCLayoutStorage => DiagnosticCode.SplitCLayoutStorage_Kd,
-            BindingFailure.InvalidInlineLayout => DiagnosticCode.InvalidInlineLayout_Kd,
-            BindingFailure.MissingName or BindingFailure.MissingType => DiagnosticCode.UnresolvedBinding_Kd,
-            BindingFailure.QualificationRequired => DiagnosticCode.QualificationRequired_Kd,
-            BindingFailure.Ambiguous => DiagnosticCode.AmbiguousBinding_Kd,
-            BindingFailure.Duplicate => DiagnosticCode.DuplicateBinding_Kd,
-            BindingFailure.DuplicateDictionaryKey => DiagnosticCode.DuplicateDictionaryKey_Kd,
-            BindingFailure.TypeMismatch => DiagnosticCode.TypeMismatch_Kd,
-            BindingFailure.NotCallable => DiagnosticCode.NotCallable_Kd,
-            BindingFailure.NoApplicableCandidate => DiagnosticCode.NoApplicableOverload_Kd,
-            BindingFailure.Cycle => DiagnosticCode.CyclicBinding_Kd,
-            BindingFailure.CaseLimit => DiagnosticCode.OwnershipCaseLimit_Kd,
-            BindingFailure.TypeHeightLimit => DiagnosticCode.TypeHeightLimit_Kd,
-            BindingFailure.AnalysisLimit => DiagnosticCode.AnalysisLimit_Kd,
-            BindingFailure.ResolutionWorkLimit => DiagnosticCode.ResolutionWorkLimit_Kd,
-            BindingFailure.InvalidAssignment => DiagnosticCode.InvalidAssignment_Kd,
-            BindingFailure.InvalidLiteral => DiagnosticCode.InvalidNumericLiteral_Kd,
-            BindingFailure.Access => DiagnosticCode.InaccessibleBinding_Kd,
-            BindingFailure.Capture => DiagnosticCode.InvalidCaptureBinding_Kd,
-            BindingFailure.InvalidOrigin => DiagnosticCode.InvalidOriginBinding_Kd,
-            BindingFailure.MissingOrigin => DiagnosticCode.MissingOriginBinding_Kd,
-            BindingFailure.InvalidTypeFormation => DiagnosticCode.InvalidTypeFormation_Kd,
-            BindingFailure.InvalidConstraint => DiagnosticCode.InvalidConstraint_Kd,
-            BindingFailure.InvalidSelfClause => DiagnosticCode.InvalidSelfClause_Kd,
-            BindingFailure.ClosedContractConformance => DiagnosticCode.ClosedContractConformance_Kd,
-            BindingFailure.ArithmeticConformance => DiagnosticCode.InvalidArithmeticConformance_Kd,
-            BindingFailure.ArithmeticSelection => DiagnosticCode.ArithmeticSelection_Kd,
-            BindingFailure.ArithmeticDirection => DiagnosticCode.ArithmeticDirection_Kd,
-            BindingFailure.NotIndexable => DiagnosticCode.NotIndexable_Kd,
-            BindingFailure.NotObjectPayload => DiagnosticCode.NotObjectPayload_Kd,
-            BindingFailure.UnprovenConstraint => DiagnosticCode.UnprovenConstraint_Kd,
-            BindingFailure.UnsatisfiedConstraint => DiagnosticCode.UnsatisfiedConstraint_Kd,
-            BindingFailure.MissingImplementation => DiagnosticCode.MissingContractImplementation_Kd,
-            BindingFailure.IncompatibleImplementation => DiagnosticCode.IncompatibleContractImplementation_Kd,
-            BindingFailure.InvalidAssociatedType => DiagnosticCode.InvalidAssociatedType_Kd,
-            BindingFailure.AssociatedInference => DiagnosticCode.AssociatedTypeInferenceFailed_Kd,
-            BindingFailure.InvalidPattern => DiagnosticCode.InvalidPattern_Kd,
-            BindingFailure.NonExhaustiveMatch => DiagnosticCode.NonExhaustiveMatch_Kd,
-            BindingFailure.TransferRequired => DiagnosticCode.TransferRequired_Kd,
-            BindingFailure.MissingSpecializationTarget => DiagnosticCode.MissingSpecializationTarget_Kd,
-            BindingFailure.SpecializationInputMismatch => DiagnosticCode.SpecializationInputMismatch_Kd,
-            BindingFailure.ExclusiveBorrowRequired => DiagnosticCode.ExclusiveBorrowRequired_Kd,
-            BindingFailure.ParameterShapeMismatch => DiagnosticCode.ParameterShapeMismatch_Kd,
-            BindingFailure.UnboundTypeArgument => DiagnosticCode.UnboundTypeArgument_Kd,
-            BindingFailure.UnprovenAcquisitionCorrelation => DiagnosticCode.UnprovenAcquisitionCorrelation_Kd,
-            BindingFailure.ConstructorSelectionChanged => DiagnosticCode.ConstructorSelectionChanged_Kd,
-            BindingFailure.BoundMethodValue => DiagnosticCode.BoundMethodValue_Kd,
-            BindingFailure.OriginRelation => this.SlotProblem(node) is >= 0 and var slot ? this.report.Problem(slot).Code
-                : throw new InvalidOperationException("An Origin relation slot has its problem (InternalInvariant; R7-E4 E4d)."),
-            BindingFailure.OriginContract => DiagnosticCode.UnprovenOriginContract_Kd,
-            BindingFailure.InvalidEffectBound => DiagnosticCode.InvalidEffectBound_Kd,
-            BindingFailure.ArrayAnnotationInference => DiagnosticCode.ArrayAnnotationInference_Kd,
-            BindingFailure.NoInit => DiagnosticCode.InvalidNoInit_Kd,
-            BindingFailure.SharedBindingAssignment => DiagnosticCode.SharedBindingAssignment_Kd,
-            BindingFailure.ExclusiveBindingAssignment => DiagnosticCode.ExclusiveBindingAssignment_Kd,
-            BindingFailure.SharedPathAccess => DiagnosticCode.SharedPathAccess_Kd,
-            BindingFailure.ExclusivePathTake => DiagnosticCode.ExclusivePathTake_Kd,
-            BindingFailure.OwningLayerBorrow => DiagnosticCode.OwningLayerBorrow_Kd,
-            BindingFailure.ReceiverShapeMismatch => DiagnosticCode.ReceiverShapeMismatch_Kd,
-            BindingFailure.AccessorReceiverShape => DiagnosticCode.AccessorReceiverShape_Kd,
-            BindingFailure.BareOwningShorthand => DiagnosticCode.BareOwningShorthand_Kd,
-            BindingFailure.NonCopyOperand => DiagnosticCode.NonCopyOperand_Kd,
-            BindingFailure.NonNumericOperand => DiagnosticCode.NonNumericOperand_Kd,
-            BindingFailure.NonIntegerOperand => DiagnosticCode.NonIntegerOperand_Kd,
-            BindingFailure.OperatorNotDefined => DiagnosticCode.OperatorNotDefined_Kd,
-            BindingFailure.InvalidShiftCount => DiagnosticCode.InvalidShiftCount_Kd,
-            BindingFailure.InvalidWrapConversion => DiagnosticCode.InvalidWrapConversion_Kd,
-            BindingFailure.InvalidBitConversion => DiagnosticCode.InvalidBitConversion_Kd,
-            BindingFailure.GenericBitConversion => DiagnosticCode.GenericBitConversion_Kd,
-            BindingFailure.VirtualDeclaration => DiagnosticCode.InvalidVirtualDeclaration_Kd,
-            BindingFailure.MissingOverrideTarget => DiagnosticCode.MissingOverrideTarget_Kd,
-            BindingFailure.AmbiguousOverrideTarget => DiagnosticCode.AmbiguousOverrideTarget_Kd,
-            BindingFailure.OverrideContractMismatch => DiagnosticCode.OverrideContractMismatch_Kd,
-            BindingFailure.DuplicateOverride => DiagnosticCode.DuplicateOverride_Kd,
-            BindingFailure.UnprovenOverrideCondition => DiagnosticCode.UnprovenOverrideCondition_Kd,
-            BindingFailure.BaseCall => DiagnosticCode.InvalidBaseCall_Kd,
-            BindingFailure.Internal => DiagnosticCode.InternalInvariant_Kd,
-            _ => DiagnosticCode.Unsupported_Kd,
-        };
+    // SPEC 17.3: the requirement a value breaks that does not fit its use: a try's own, for its payload, else the value's Type.
+    private static BindingFailure ValueMismatch(Koto value) => value is TryKoto ? BindingFailure.TryPayload : BindingFailure.TypeMismatch;
 
-        if (failure == BindingFailure.TypeMismatch && node is TryKoto)
-        {
-            code = DiagnosticCode.InvalidTry_Kd;
-        }
-        else if (failure == BindingFailure.TransferRequired && PreparedRoot(node))
-        {
-            code = DiagnosticCode.DefaultArgumentMove_Kd; // SPEC 7.2.3 (Q8-4, Q8-8): a default never moves a preceding argument.
-        }
-
-        return code;
-    }
+    // The code a node's failure publishes: its slot record's (an Origin relation's is its own, RecordOrigin), else its requirement's row (a
+    // slot set without a record).
+    private DiagnosticCode SlotCode(BindingFailure failure, int slot) => slot >= 0 ? this.report.Problem(slot).Code : DiagnosticRequirements.Code(failure);
 
     // SPEC 23.1.2, DIAGNOSTICS 4.1/4.3 (R7-E5 b1): the one adder. A check's problem at its key's condition, leaving its node Invalid (a definite verdict) or
     // Unresolved (a later pass may resolve it; MarkUnresolved's rule keeps an Invalid node Invalid). Fail sets the state and slot of the node's first failure,
@@ -162,7 +61,7 @@ public sealed partial class Binding
         var first = this.RecordedFailure(node) == BindingFailure.None;
         this.Fail(node, failure, state == BindingState.Unresolved);
         var subject = SourceRef.Of(node);
-        this.report.Add(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), subject, condition), facts);
+        this.report.Add(new(DiagnosticRequirements.Code(failure), DiagnosticRequirement.Binding(failure), subject, condition), facts);
         if (first)
         {
             this.report.KeepSlot(subject, condition);
@@ -191,7 +90,7 @@ public sealed partial class Binding
         => this.AddProblem(node, failure, facts, ordinal, BindingState.Invalid);
 
     private ushort NumberOf(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
-        => this.report.Condition(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 0), facts);
+        => this.report.Condition(new(DiagnosticRequirements.Code(failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 0), facts);
 
     // SPEC 23.3: a mismatch of a check that compared its sides' Types. e2-7 (G1406-11 C-a, G1406-12; SPEC 8.3.3 Limits, R2.1's Mismatch
     // writers row): it rests on the limit only where the identity judge's reading of its sides (IdentityRead: none where known heads
@@ -225,19 +124,19 @@ public sealed partial class Binding
     // dependence is read at the failing pair (RecordTypeMismatch; OE-419).
     private BoundType? RecordDecidedMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected, in ComparisonFailure failure)
     {
-        if (this.IdentityPremiseErrorRead(this.ConstraintScope(node), failure.Actual ?? actual.Type, failure.Expected ?? expected.Type) is { } premise)
+        var premise = this.IdentityPremiseErrorRead(this.ConstraintScope(node), failure.Actual ?? actual.Type, failure.Expected ?? expected.Type)?.Use;
+        if (premise is not null)
         {
-            this.AddPrerequisite(node, premise.Use); // SPEC 8.2.3: a premise error is never reported again at uses (IsDerived).
+            this.AddPrerequisite(node, premise); // SPEC 8.2.3: a premise error is never reported again at uses (IsDerived).
         }
 
+        var requirement = ValueMismatch(node);
         var site = this.FactSite(at);
-        return this.RecordNumbered(
-            node,
-            BindingFailure.TypeMismatch,
-            [
-                this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual),
-                this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected),
-            ]);
+        var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
+        var wanted = this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected);
+        // A Stated row names the input it rests on; a Node row's is the node's part, judged at publication (RestsOnNodeInputs).
+        var rests = DiagnosticRequirements.Inputs(requirement) == RequirementInputs.Stated && premise is not null && this.RestsMismatch(node, premise, DiagnosticRequirements.Code(requirement));
+        return this.RecordNumbered(node, requirement, rests && this.FailedInput(premise) is { } input ? [read, wanted, input] : [read, wanted]);
     }
 
     // A side's fact: a Type's kept index, or a form's row with, above its byte, its count plus one (ProblemFact.cs).
@@ -258,7 +157,7 @@ public sealed partial class Binding
     // adaptation) is one record.
     private void RecordBeside(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
     {
-        BindingProblem problem = new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 1);
+        BindingProblem problem = new(DiagnosticRequirements.Code(failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 1);
         this.report.Add(problem with { Condition = this.report.Condition(problem, facts) }, facts);
     }
 
@@ -511,6 +410,9 @@ public sealed partial class Binding
                 // Role 0, "declaration": the method the value names, whose receiver it would need (SPEC 7.3.4).
                 node.ReportIn(store, problem.Requirement, problem.Code, evidence: [method.Name], related: [("declaration", method, null)], condition: problem.Condition);
                 break;
+            case BindingFailure.TryOperand or BindingFailure.TryReturnTarget or BindingFailure.TryPayload:
+                this.ReportTry((TryKoto)node, store, index, problem);
+                break;
             case BindingFailure.NotObjectPayload when this.FactOf(index, ProblemFactKind.Related) is { } renouncing: // Role 0: the declaration that opts out, its own or an inherited base's.
                 ReportObjectPayload(node, store, problem, this.compilation.SyntaxOf(renouncing.Site));
                 break;
@@ -533,7 +435,7 @@ public sealed partial class Binding
                 // A denied Take (FailTake): its Reason the cases of the layers its path passes; no role-0 target, rendered at the node.
                 this.ReportTake(node, store, (SemanticsMask)layers.Value, problem.Requirement, problem.Code, problem.Condition);
                 break;
-            case BindingFailure.TransferRequired or BindingFailure.ExclusiveBorrowRequired when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }:
+            case BindingFailure.TransferRequired or BindingFailure.DefaultArgumentMove or BindingFailure.ExclusiveBorrowRequired when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }:
                 // Role 0, "place": the bare Place whose acquisition needs spelling (FailAcquisition), then its Reasons by position.
                 this.ReportAcquisition(node, store, index, problem);
                 break;
