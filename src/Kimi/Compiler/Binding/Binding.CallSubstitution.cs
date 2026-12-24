@@ -125,7 +125,7 @@ public sealed partial class Binding
         try
         {
             var result = this.SubstitutePart(type, substitution, query);
-            return OverHeight(result) ? this.RefuseHeight() : result; // IMPL A.4: no Type higher than the limit is formed.
+            return OverHeight(result) ? this.RefuseHeight(substitution.Binder) : result; // IMPL A.4: no Type higher than the limit is formed.
         }
         finally
         {
