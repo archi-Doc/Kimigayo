@@ -19,7 +19,7 @@ public sealed partial class Binding
         var actual = this.RequireType(argument, scope, BoundType.String);
         if (HirTables.State(argument) != BindingState.Resolved || actual is null)
         {
-            return Complete(syntax, null);
+            return this.CompleteUntyped(syntax, argument);
         }
 
         var target = this.Library.Abort;

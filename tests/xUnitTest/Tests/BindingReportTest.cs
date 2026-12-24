@@ -235,13 +235,15 @@ public sealed class BindingReportTest
 
     // SPEC 23.1.2 rule W (R7-E5 b2-sel): a site whose record is at another node rests on it and holds no issue: `A.B` on its ambiguous
     // `A` (p4), a projection on its failed qualifier, and a callee bound as a value that only rests, on which its call rests: a
-    // parenthesized miss (p6) and an inferred Case on its failed expected Type (icr, SPEC 9.5); and a tuple element on its failed receiver.
+    // parenthesized miss (p6) and an inferred Case on its failed expected Type (icr, SPEC 9.5); a tuple element on its failed receiver;
+    // and a Case on its qualifier, which rests on its failed written argument (R7-E5 c4-node).
     [Theory]
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "A.B", "AmbiguousBinding_Kd A")]
     [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "T.(Nope).X", "UnresolvedBinding_Kd T.(Nope)")]
     [InlineData("func f() -> i32\n    return (missing)(1)\n", "(missing)", "UnresolvedBinding_Kd missing")]
     [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", ".Some", "UnresolvedBinding_Kd Missing")]
     [InlineData("func f() -> i32\n    return missing.0\n", "missing.0", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(a: Option<i32>, b: i32) -> i32 => b\nfunc f() -> i32 => k(Option<ref/i32>.None, 1)\n", "Option<ref/i32>.None", "MissingOriginBinding_Kd ref/i32")]
     public void ASiteRestingOnAnotherNodesRecordHoldsNoIssue(string source, string site, string record)
     {
         var c = MinimalEmissionTest.Analyze(source);

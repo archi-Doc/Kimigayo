@@ -160,7 +160,7 @@ public sealed partial class Binding
         var destination = StorageAccess(target, property.Setter) ? stored : this.AccessorUseType(target, property.Setter);
         if (result is null || destination is null)
         {
-            return Complete(target, null);
+            return this.CompleteUntyped(target, this.propertyCalls.GetValueOrDefault((target, PropertyAccessorKind.Get)), this.propertyCalls.GetValueOrDefault((target, PropertyAccessorKind.Set)), property.Symbol.Declaration);
         }
 
         if (target is not MemberAccessKoto node)
@@ -213,9 +213,9 @@ public sealed partial class Binding
         }
 
         HirTables.WriteSymbol(projection.Left, self);
-        Complete(projection.Left, self.Type);
+        _ = self.Type is { } receiverType ? Complete(projection.Left, receiverType) : this.CompleteUntyped(projection.Left, TypeSource(self));
         HirTables.WriteSymbol(projection, accessor.Property.Symbol);
-        Complete(projection, accessor.Property.Type);
+        _ = accessor.Property.Type is { } stored ? Complete(projection, stored) : this.CompleteUntyped(projection, accessor.Property.Declaration);
     }
 
     private bool BindPropertyCall(Koto node, BoundAccessor accessor, BindingScope scope, Koto? input)
@@ -317,7 +317,7 @@ public sealed partial class Binding
 
         var function = this.AccessorFunction(accessor);
         HirTables.WriteSymbol(call.Method!, HirTables.Symbol(function)); // The accessor call's own name (above).
-        Complete(call.Method!, null);
+        this.CompleteUntyped(call.Method!);
         var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).
         var operations = this.argumentOperationScratch.Rent(length + 1);
         operations[length] = default; // Common call judgment's separate receiver slot.

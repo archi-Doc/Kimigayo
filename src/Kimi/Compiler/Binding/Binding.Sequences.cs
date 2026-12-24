@@ -178,7 +178,8 @@ public sealed partial class Binding
         for (var i = 0; i < source.Bindings.Count; i++)
         {
             // SPEC 23.1.2: a binding of a failed iterable rests on it, as a local rests on a failed initializer (BindReference).
-            _ = iterable is null ? this.CompleteDependent(source.Bindings[i], source.Iterable) : Complete(source.Bindings[i], HirTables.Symbol(source.Bindings[i])!.Type);
+            _ = iterable is null ? this.CompleteDependent(source.Bindings[i], source.Iterable)
+                : HirTables.Symbol(source.Bindings[i])!.Type is { } item ? Complete(source.Bindings[i], item) : this.CompleteUntyped(source.Bindings[i], source.Iterable);
         }
 
         this.BindNode(source.Body, scope);
@@ -190,7 +191,7 @@ public sealed partial class Binding
 
         if (iterable is null)
         {
-            return Complete(source, null);
+            return this.CompleteUntyped(source, source.Iterable);
         }
 
         if (!userEntry)
@@ -227,7 +228,7 @@ public sealed partial class Binding
             proof,
             proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : [],
             BindingState.Invalid);
-        return Complete(source, null);
+        return this.CompleteUntyped(source, source.Iterable);
     }
 
     // SPEC 14.6.2, 3.4.3: the Subject mode selects the entry, which a borrowing mode searches at the referent of every

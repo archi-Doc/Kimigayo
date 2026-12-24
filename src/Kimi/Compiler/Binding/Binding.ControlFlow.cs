@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -362,7 +363,7 @@ public sealed partial class Binding
         // root over its flattened parts (AwaitsByParts), a nested one waiting for that root or its call.
         if (context.Target is null && awaiting && (types.Count == 0 || context.Whole || this.HoldsTypedJoin(context)) && this.AwaitsByParts(node, context, types))
         {
-            return Complete(node, null); // SPEC 14.9.2: nested results propagate the same way; its position decides its Type.
+            return this.CompleteUntyped(node, CollectionsMarshal.AsSpan(context.SourceNodes)); // SPEC 14.9.2: nested results propagate the same way; its position decides its Type.
         }
 
         var suppliedValue = types.Count > 0 || awaiting;
@@ -413,7 +414,7 @@ public sealed partial class Binding
             context.Wait();
 
             // SPEC 23.1.2: until its call decides it, a join that holds a failed source rests on that source's cause, a typed nested one's too.
-            return context.Cause is { } cause ? this.CompleteDependent(node, cause) : Complete(node, null);
+            return context.Cause is { } cause ? this.CompleteDependent(node, cause) : this.CompleteUntyped(node);
         }
 
         if (conflict != ComparisonFailureKind.None)
@@ -476,9 +477,9 @@ public sealed partial class Binding
         if (node is MatchKoto match && BoundMatch.Of(this, match) is { Coverage.State: MatchCoverageState.NonExhaustive })
         {
             context.Withhold();
-            return Complete(node, null);
+            return this.CompleteUntyped(node);
         }
 
-        return type is null && context.Cause is { } cause ? this.CompleteDependent(node, cause) : Complete(node, type);
+        return type is null && context.Cause is { } cause ? this.CompleteDependent(node, cause) : type is { } formed ? Complete(node, formed) : this.CompleteUntyped(node);
     }
 }
