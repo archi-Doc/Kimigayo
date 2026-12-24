@@ -1009,7 +1009,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // whose value is `static` where s is owner and `o` where s is ref; `w` needs `o` (valid). Each call's solve reads its own bounds
     // once in each case (SolveCall), so the proofs' closure insertions grow linearly with n = 16 to 128 (asserted; the
     // time is printed; these programs read no region in a proof and take no candidate step). With `pick2` the result's `r`, bounded
-    // through `q` (`origin q outlives r`), reads q's opened value in turn (R7-M266; before it q kept the fold): still linear.
+    // through `q` (`origin q outlives r`), reads q's value in turn (R7-M266): still linear.
     [Theory]
     [InlineData("pick", "q", "")]
     [InlineData("pick2", "r", "    origin q outlives r\n")]
@@ -1027,12 +1027,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
     }
 
-    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256's Cost): a chain of n opening calls, each given the value of the one
-    // before (`t_i = pick<s/T>(x_i@move, t_{i-1})`), so call i's evidence candidate E is the earlier value `(E_{i-1} and region_{i-1})`
-    // and its own value names i regions: the stated bound is quadratic (the value is kept whole for the proofs that read its operands,
+    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256's Cost): a chain of n such calls, each given the value of the one
+    // before (`t_i = pick<s/T>(x_i@move, t_{i-1})`), so call i's bound in every case is that value
+    // and its own may name i regions: the stated bound is quadratic (the value is kept whole for the proofs that read its operands,
     // tw-chain-short-v). The proofs' closure insertions grow at most 4.5x per doubling, n = 16 to 128 (asserted; the time is printed;
     // no region is read in a proof and no candidate step taken). The independent calls above stay linear. A chain of `pick2` calls,
-    // whose `r` reads q's opened value in turn, joins this class (R7-M266; before it q kept the fold, linear): a guard on both heads.
+    // whose `r` reads q's value in turn, joins this class (R7-M266).
     [Theory]
     [InlineData("pick", "q", "")]
     [InlineData("pick2", "r", "    origin q outlives r\n")]
@@ -1051,8 +1051,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 8.15.2, 15.3.6 (PLAN G1957 C2; RS-7f c1b-3 commit 2): a chain of n calls whose q has no bound in every case, only a's Origin
-    // where s is ref (x's o, then the region of the call before: `t_i = pc<s/T>(t_{i-1}@move)`), so each call opens q for that case limit
-    // alone and fixes it at its call (before commit 2, the fold). With no E no earlier value is kept whole, so unlike the chain above the
+    // where s is ref (x's o, then the region of the call before: `t_i = pc<s/T>(t_{i-1}@move)`), so each call's q
+    // has a value in that case alone. No earlier value is kept whole, so unlike the chain above the
     // proofs' closure insertions grow linearly: at most 2.5x per doubling, n = 16 to 128 (asserted; the time is printed).
     [Fact]
     public void ACallChainOpenedForItsCaseLimitsAloneGrowsLinearly()

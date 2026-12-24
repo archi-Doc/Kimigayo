@@ -69,7 +69,7 @@ public partial class CallOriginRelationTest
     // relation at the argument, as on dev), two borrow layers below one region (two-layers) and a Subject's Case (subject). contravariant: a is
     // contravariant, so its lower bound k0, never its upper one, is its own bound: it takes part, and `k0 outlives y` is owed where t.0 is
     // read, also where the result's Type alone names a (OriginInference.NamePositions). recursive: the caller's fixed w is the same Origin as the
-    // callee's variable w, and a, given at w, takes part (IndexCallRows). waited-atom: a takes no part in z's candidate beside the published
+    // callee's variable w, and a, given at w, takes part. waited-atom: a takes no part in z's candidate beside the published
     // `s/U outlives z`, so z keeps e and the abstract Type's borrow; read at e alone it is dead storage (R7-M535's leak with one more relation
     // of the call). pair-store: a0 is w0 where s is a borrow, so what a later use stores at the dead h.s outlives w0 there, as in the plain twin.
     // waiting-construction, waiting-join: d0's region has the bounds e's region and w, so the meet reaches w and is a bound of b (Binding.Meets' temporary arm).

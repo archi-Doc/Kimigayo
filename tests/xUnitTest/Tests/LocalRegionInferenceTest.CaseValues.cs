@@ -11,6 +11,10 @@ public partial class LocalRegionInferenceTest
         "func tell(e: E during m, x: ref/i32 during m) -> i32 => 1\nfunc pick(a: E during m) -> E during m => a@move\nfunc out(a: E during m) -> Option<ref/i32 during m> => .None\n" +
         "func pass(v: Option<ref/i32 during g0>) -> Option<ref/i32 during g0>\n    return v\n";
 
+    private const string NamedByAType = "func h(v: ref/i64 during c) -> ref/i64 during c => v\nfunc pick<s/V>(u: s/V during a, w: ref/i64 during a) -> ref/i64 during a\n    s is owner or ref\n    return w\n" +
+        "func call(g: (ref/i64 during c) -> ref/i64 during c, v: ref/i64 during c) -> ref/i64 during c => g(v)\nfunc turned(v: ref/i64 during c, g: (ref/i64 during c) -> ref/i64 during c) -> ref/i64 during c => g(v)\n" +
+        "func both(g: (ref/i64 during c) -> ref/i64 during c, k: (ref/i64 during c) -> ref/i64 during c, v: ref/i64 during c) -> ref/i64 during c => k(g(v))\n";
+
     private const string InCases = "func k<s/T>(f0: ref/i32 during f, g0: ref/i32 during g, h0: ref/i32 during h, n: ref/i32, q0: ref/i32 during q, m0: s/i32 during h) -> i32\n    s is owner or ref\n";
 
     private const string SlotInCases = "    let cf: Option<C during f> = .None\n    let ch: Option<(s/i32 during h) -> i32> = .None\n    let x1: (Option<C{x}>, Option<(s/i32 during x.s) -> i32>) = (cf@move, ch@move)\n";
@@ -33,6 +37,23 @@ public partial class LocalRegionInferenceTest
     [InlineData("cap-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)\n    return h@move(w)\n", "UnprovenOriginRelation_Kd: let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)")]
     public void ACallsRegionOfLowerBoundsAloneIsTheStrongest(string form, string premises, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LentOnce + "func f(a: E{p}, b: E{q}, v: ref/i32 during p.s, w: ref/i32, c: bool) -> i32\n" + premises + body + "public func main() => ()\n", records);
+
+    // SPEC 15.3.6 ("outside a contract comparison made there, a bound that is that region is instead its candidate"): x, y and p are one Origin to a call but in a comparison, so the call's
+    // region is the slot that a Function Type names, whichever argument stands first (one-*, order-*), and p where two Types name two slots, which no comparison proves equal (two-*). In a
+    // comparison p outlives x and x does not outlive p (up-v, down-i: the located limit of the owner's O-400 (b)). at-*: x is q where s is owner and `p and q` where it is ref.
+    [Theory]
+    [InlineData("one-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "")]
+    [InlineData("one-i", "", "p", "    let w = q\n    let x = p\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, w)\n", "UnprovenOriginRelation_Kd: return call(f@move, w)")]
+    [InlineData("order-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during y) -> ref/i64 during y = h\n    return call(f@move, x)\n", "")]
+    [InlineData("order-turned-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during y) -> ref/i64 during y = h\n    return turned(x, f@move)\n", "")]
+    [InlineData("two-i", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(f@move, k@move, p)\n", "Unsupported_Kd: return both(f@move, k@move, p)")]
+    [InlineData("two-turned-i", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(k@move, f@move, p)\n", "Unsupported_Kd: return both(k@move, f@move, p)")]
+    [InlineData("up-v", "", "p", "    let x = p\n    let f: (ref/i64 during x) -> ref/i64 during p = h\n    return call(f@move, p)\n", "")]
+    [InlineData("down-i", "", "p", "    let x = p\n    let f: (ref/i64 during p) -> ref/i64 during x = h\n    return call(f@move, p)\n", "Unsupported_Kd: return call(f@move, p)")]
+    [InlineData("at-v", "    origin o outlives q\n", "q", "    let x = pick(v@move, q)\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "")]
+    [InlineData("at-i", "", "q", "    let x = pick(v@move, q)\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "UnprovenOriginRelation_Kd: return call(f@move, x)")]
+    public void ACallsRegionThatASlotFixesIsTheSlotsName(string form, string premise, string result, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, NamedByAType + "func outer<s/V>(v: s/V during o, p: ref/i64, q: ref/i64) -> ref/i64 during " + result + "\n    s is owner or ref\n" + premise + body + "public func main() => ()\n", records);
 
     // SPEC 15.3.6, 15.6.5, 8.15.2: y.s is u where s is owner, and its bound `static`, of fs, stands where s is a borrow, so u, to which the bound is handed on,
     // has it in no case (HandBounds), and the body's relations, which v.s's lower bounds c and (u and r0) read, hand it to the premise graph
