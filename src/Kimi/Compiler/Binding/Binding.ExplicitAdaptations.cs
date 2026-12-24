@@ -202,7 +202,7 @@ public sealed partial class Binding
             var admitted = this.AdmittedSemantics(whole, scope);
             if (admitted == SemanticsMask.None || caseCount == cases.Length)
             {
-                this.Fail(conversion, BindingFailure.UnprovenConstraint);
+                this.Record(conversion, BindingFailure.UnprovenConstraint, []);
                 return false;
             }
 
@@ -217,7 +217,7 @@ public sealed partial class Binding
                     var expected = this.CaseType(target, selected);
                     if (ReferenceEquals(actual, source) && ReferenceEquals(expected, target))
                     {
-                        this.Fail(conversion, BindingFailure.UnprovenConstraint);
+                        this.Record(conversion, BindingFailure.UnprovenConstraint, []);
                         return false;
                     }
 
