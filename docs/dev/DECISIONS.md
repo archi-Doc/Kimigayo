@@ -859,6 +859,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Rule: a step of `BindDeclarations` whose fact is read before its producer ran becomes a demanded query of `Binding.DeclQuery` (R7-D2 d1, d3, G-1 with G-2). The other steps stay whole-pass facts, produced in the stated order. R7-D2 ends with the first kind; the plan's part g beyond them goes.
   - Reason: a fact that every reader finds ready gains nothing from a query: the same programs are accepted, with the same records and the same code.
   - Rejected (B): a query kind for every step, about twenty more; weeks of work in R7 without a program that shows a difference.
+- **Q37 Two removal stages of R7 move to the phase of repairs: R7-C2 b3 and PLAN G621's limit** (2026-12-24, the owner in K's dialog, O-1162 (A) and O-1163 (A), verbatim 「すべて推奨どおりでお願いします」)
+  - R7-C2 b3 (PLAN G375, G382), a failed declaration's answer given once and read by every use, leaves R7. Until it lands a use may report the declaration's error again; the same programs are accepted, with the same code. What of R7-P3 g waited for it closes in its present form.
+  - The located `Unsupported_Kd` at a conformance clause that names a projection of the Struct's own clause (`Self is Sink<Src.Item>`, PLAN G621) stays past R7's exit; `Src.(Source).Item` is accepted.
+  - Rejected (B): b3 in R7 (a new design, about 17 files, only the number of records on refused programs moves); a second round for such clauses in R7 (about 20 lines, and a chain of them stays unsupported).
 
 ## Code rules (2026-10-12)
 
