@@ -22,6 +22,7 @@ public enum IntrinsicKind : byte
     Sealed,
     ObjectPayload,
     PrimitiveInteger,
+    Transferable,
 }
 
 // The intrinsic Contract table (SPEC 8.7.1; DECISIONS R4-M89, package 2b-D §3.4): how Binding decides each compiler-intrinsic Contract.
@@ -64,6 +65,7 @@ internal readonly record struct IntrinsicContract
         IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint },
         IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingFailure.InvalidSelfClause, SelfRequirement = true }, // Never granted.
         IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingFailure.ClosedContractConformance }, // Twelve integer Types (8.7.4).
+        IntrinsicKind.Transferable => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint, Components = true }, // Owned's components, whatever their Origins (15.2.4).
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

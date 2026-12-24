@@ -14,7 +14,8 @@ namespace Kimi.Compiler;
 // a declaration's stored Type or a binding's record place (BindingSite); and the cause a summary's Error rests on (ICheckCause): the stored
 // Type it reads that failed, that Type's failed operand context, or the rejected binding or failed conformance a node reads.
 // Input: a declaration's stored shape (AdtDef.Types) with its Binding states; a path's binding (ResolveAssociated) and its published
-// verdict (Limit, Unsupported); the leaves of the question asked (TryLeafCapability); the summaries of the nodes it reads; for a projection
+// verdict (Limit, Unsupported); the leaves of the question asked (TryLeafCapability), an object layer's second question (CompletePayload) and
+// the storage a question passes over (KimiLibraryCatalog.ExemptsRawStorage); the summaries of the nodes it reads; for a projection
 // whose root is constructed, the one identity judge and its innermost step's specification (ProjectionReading), whose binding is the
 // selected row's (SelectedBindings, R7-M245 as amended by O-639 (e) A4; R7-M216 superseded by A4); an abstract argument's owner reading
 // where its Type is declared (IsAbstractBinding, PremiseScope; R7-M224).
@@ -26,7 +27,8 @@ namespace Kimi.Compiler;
 // declaration node D's, a binding node its path's D + P as its proofs' scope) and no capability work's verdict for an abstract subject (an
 // abstract Type's capability is the request boundary's leaf answer, R7-M224 (2); the identity judge's preparation and a route's condition
 // on a constructed receiver can still read one); a binding node decides no option 2 on its own formal (its reader does, at the Subject); a
-// summary's part asks of a formal, a pair target, a formal's target or a projection based at one; a summary belongs to one capability epoch
+// summary's part asks of a formal, a pair target, a formal's target, a projection based at one or a binder's layer; a summary belongs to
+// one capability epoch
 // (ClearCapabilityResults ends it); every node is walked at its first read in a solve (Tarjan's visit; a declaration's families are marked
 // at its discovery), and a cyclic component's nodes are re-walked from no exclusion to their least fixed point, which the family cut and
 // ProjectionBound keep finite; given the marks fixed before a first walk the order changes no summary, except where ProjectionBound's
@@ -72,10 +74,15 @@ public sealed partial class Binding
     private static bool AnsweredByArgument(ComponentSummary summary, (BoundType Type, IntrinsicKind Intrinsic) part)
         => summary.Declaration is not null && part.Intrinsic == summary.Key.Intrinsic && part.Type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
 
+    // The number of a declaration's stored Types a node walks: none where the judgment passes over the declaration's own raw pointers (SPEC
+    // 15.2.4's one exception), since what such a Type holds beside them is its Type arguments, which every reader asks.
+    private static int StoredCount(ComponentSummary summary)
+        => summary.Key.Intrinsic == IntrinsicKind.Transferable && KimiLibraryCatalog.ExemptsRawStorage(summary.Declaration) ? 0 : summary.Declaration!.Adt!.Types.Count;
+
     // SPEC 8.1.1, 8.2.3, 8.7.2, 8.7.3 (DECISIONS BU-22: R2-1's owner-known split): whether a pair argument's outer Semantics, and so its
     // target, is unknown in D's formals: SPEC 8.2.3's abstract Type (a plain formal, a pair target passed whole, a projection) that no
     // premise proves owner (IsAbstractBinding). An owner-proven one is its own target (DirectTarget) and maps exactly; D's own pair whole is
-    // no abstract Type and maps to D's target. Owned's option-2 site reads it.
+    // no abstract Type and maps to D's target. Option 2's site reads it (MapPart).
     private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
 
     // K of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
@@ -113,7 +120,8 @@ public sealed partial class Binding
             this.ScopeReads.Origin = work.Part(types.Count + i, proof, this.ScopeReads.Origin, saved, null);
         }
 
-        // A formal under the work's own question is the Type argument judged above; every other part is mapped (the instance's own).
+        // A formal under the work's own question is the Type argument judged above; every other part is mapped (the instance's own) and
+        // judged under its own question: the work's, or Sealed (CompletePayload).
         for (int i = 0, part = types.Count + origins.Count; i < summary.Parts.Count; i++)
         {
             if (AnsweredByArgument(summary, summary.Parts[i]))
@@ -125,7 +133,7 @@ public sealed partial class Binding
             this.ScopeReads.Origin = null;
             var mapped = this.StoredType(summary.Parts[i].Type, work.Type);
             var proof = mapped is null ? ConstraintProof.Unknown
-                : this.ProveConstraint(mapped, work.Intrinsic, work.Scope, QuerySite.Nested);
+                : this.ProveConstraint(mapped, summary.Parts[i].Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(part++, proof, this.ScopeReads.Origin, saved, mapped);
         }
@@ -272,7 +280,7 @@ public sealed partial class Binding
         {
             var summary = set[i];
             var types = summary.Declaration!.Adt!.Types;
-            for (var t = 0; t < types.Count; t++)
+            for (var t = 0; t < StoredCount(summary); t++)
             {
                 if (HirTables.State(types[t]) != BindingState.Invalid && StoredTypeOf(types[t]) is { } stored)
                 {
@@ -442,7 +450,7 @@ public sealed partial class Binding
             }
 
             var types = declaration.Adt!.Types;
-            for (var t = 0; t < types.Count; t++)
+            for (var t = 0; t < StoredCount(summary); t++)
             {
                 this.WalkStored(summary, types[t], StoredTypeOf(types[t]), t, query);
             }
@@ -493,7 +501,12 @@ public sealed partial class Binding
         this.summaryParts.Set(type, query, met | asked);
         if (this.TryLeafCapability(type, intrinsic, out var leaf))
         {
-            summary.Excludes |= leaf == ConstraintProof.Refuted; // An Owned leaf is never Error.
+            summary.Excludes |= leaf == ConstraintProof.Refuted;
+            if (leaf == ConstraintProof.Error)
+            {
+                summary.Fail(this.InvalidOperandContext(type)!); // Sealed's alone: the target's declaration failed, on which the node rests.
+            }
+
             return;
         }
 
@@ -507,6 +520,17 @@ public sealed partial class Binding
         {
             summary.AddPart(type, intrinsic); // A formal or a pair target: required as a Type argument, mapped by a binding node's reader.
             return;
+        }
+
+        if (type.Kind == BoundTypeKind.SemanticsApplication && intrinsic != IntrinsicKind.Owned)
+        {
+            this.AddPairLayer(summary, type, intrinsic, stored, query);
+            return;
+        }
+
+        if (CompletePayload(type, intrinsic) is { } payload)
+        {
+            this.Walk(summary, payload, IntrinsicKind.Sealed, stored, query);
         }
 
         if (JudgedByDeclaration(type))
@@ -543,6 +567,56 @@ public sealed partial class Binding
                 this.Walk(summary, part, intrinsic, stored, query); // An Origin part is judged by the capability proof (StaticOrigin), not summarized.
             }
         }
+    }
+
+    // SPEC 8.15.2, 15.2.4 (DECISIONS R7-M642): a binder's layer `s/X`, under a question that the layer itself answers beside X (Owned asks X
+    // and an Origin alone): Transferable's `s` refutes as `rc` or `raw` and needs X Sealed as an object layer, Sealed's refutes as any but
+    // `owner`. The reader knows `s`, so the layer is a part for every X (a binding node's reader walks no argument that would show it), and X
+    // is walked beside it where the question reads components. Of a concrete X the layer adds only whether X is Sealed, so one layer per
+    // binder and that answer stands for the others, and a recursion that grows X ends. An abstract X keeps its own layer; one that can grow
+    // without end below `s` (a projection past ProjectionBound or over a constructed Type, a layer within the layer) is the located limit.
+    private void AddPairLayer(ComponentSummary summary, BoundType layer, IntrinsicKind intrinsic, int stored, uint query)
+    {
+        var target = layer.Components[0];
+        if (IntrinsicContract.Of(intrinsic).Components)
+        {
+            this.Walk(summary, target, intrinsic, stored, query);
+        }
+
+        if (this.TryLeafCapability(target, IntrinsicKind.Sealed, out var complete))
+        {
+            if (complete == ConstraintProof.Error)
+            {
+                summary.Fail(this.InvalidOperandContext(target)!);
+                return;
+            }
+
+            for (var i = 0; i < summary.Parts.Count; i++)
+            {
+                if (summary.Parts[i] is ({ Kind: BoundTypeKind.SemanticsApplication } kept, var asked) && asked == intrinsic && ReferenceEquals(kept.Symbol, layer.Symbol) &&
+                    this.TryLeafCapability(kept.Components[0], IntrinsicKind.Sealed, out var other) && other == complete)
+                {
+                    return;
+                }
+            }
+        }
+        else
+        {
+            var steps = 0;
+            for (; target.Kind == BoundTypeKind.AssociatedProjection; target = target.Components[0])
+            {
+                steps++;
+            }
+
+            if (steps > ProjectionBound || target.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection))
+            {
+                summary.Family |= steps > ProjectionBound;
+                this.AddSite(summary, stored);
+                return;
+            }
+        }
+
+        summary.AddPart(layer, intrinsic);
     }
 
     // A node read under its instance or Subject (S', P): its summary (visited at its first read), whose bits and limits join the reader's
@@ -592,23 +666,25 @@ public sealed partial class Binding
     }
 
     // A node's part mapped through its Subject (StoredType) and walked by the reader (P, P'). Option 2 (owner, 2026-10-21) on a part based
-    // at a pair target: the Subject's argument for that pair maps exactly where owner-proven in its declaring scope (OuterSemanticsUnknown);
-    // at the walking binding node's own formal it maps untested and stays that node's part, its reader deciding at its own Subject; else
-    // the obligation is not recorded and the reading node's site is the limit.
+    // at a pair target or laid by a binder, met through projections and such layers: the Subject's argument for that pair maps exactly where
+    // owner-proven in its declaring scope (OuterSemanticsUnknown); at the walking binding node's own formal it maps untested and stays that
+    // node's part, its reader deciding at its own Subject; else the obligation is not recorded and the reading node's site is the limit.
     private void MapPart(ComponentSummary summary, (BoundType Type, IntrinsicKind Intrinsic) part, BoundType subject, int stored, uint query)
     {
-        var pair = part.Type;
-        while (pair.Kind == BoundTypeKind.AssociatedProjection)
+        for (var pair = part.Type; ; pair = pair.Components[0])
         {
-            pair = pair.Components[0];
-        }
+            if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol.Kind: BindingSymbolKind.SemanticsTarget } or { Kind: BoundTypeKind.SemanticsApplication } &&
+                ContainerSlot(subject.Symbol!.Declaration, pair.Symbol!) is >= 0 and var slot && slot < subject.Components.Count &&
+                !OwnFormal(summary, subject.Components[slot]) && this.OuterSemanticsUnknown(subject.Components[slot]))
+            {
+                this.AddSite(summary, stored);
+                return;
+            }
 
-        if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } &&
-            ContainerSlot(subject.Symbol!.Declaration, target) is >= 0 and var slot && slot < subject.Components.Count &&
-            !OwnFormal(summary, subject.Components[slot]) && this.OuterSemanticsUnknown(subject.Components[slot]))
-        {
-            this.AddSite(summary, stored);
-            return;
+            if (pair.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication))
+            {
+                break;
+            }
         }
 
         if (this.StoredType(part.Type, subject) is { } mapped)
@@ -874,8 +950,8 @@ public sealed partial class Binding
         // A projection family member (F5 (a)) or past the bound: its parts are not mapped by its readers.
         internal bool Family { get; set; }
 
-        // The propositions `Type is Intrinsic` that its walk leaves to its reader: of the formals, pair targets, formals' targets and
-        // projections based at one that it reaches by value.
+        // The propositions `Type is Intrinsic` that its walk leaves to its reader: of the formals, pair targets, formals' targets,
+        // projections based at one and binders' layers (AddPairLayer) that it reaches by value.
         internal List<(BoundType Type, IntrinsicKind Intrinsic)> Parts { get; } = [];
 
         // The instances of generic declarations with Constraints that its storage writes, in its formals, and the declarations its

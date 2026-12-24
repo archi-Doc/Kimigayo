@@ -76,6 +76,12 @@ public sealed partial class Binding
         };
     }
 
+    // SPEC 15.2.4, 3.3.1: the View Target whose Sealed Transferable needs of an object layer beside the target's own Transferable, one
+    // rule for a concrete and an abstract target: only a Sealed one proves the payload complete, and a base-object view refutes. Null for
+    // every other Type and judgment.
+    private static BoundType? CompletePayload(BoundType type, IntrinsicKind kind)
+        => kind == IntrinsicKind.Transferable && type.Kind == BoundTypeKind.Semantics && IsObjectSemantics(type.Semantics) ? type.Components[0] : null;
+
     // Whether a declaration (an atom's Declaration, or a Type parameter's declaration) is inherited by `function`, nested in `body`: it is
     // outside the function and is no Container that the function is a member of below the body.
     private static bool Inherited(Koto declaration, FunctionKoto function, Koto body)
@@ -213,9 +219,16 @@ public sealed partial class Binding
             return true;
         }
 
-        if (type.Kind == BoundTypeKind.Primitive || (type.Kind == BoundTypeKind.Function && kind == IntrinsicKind.Copy))
+        if (type.Kind == BoundTypeKind.Primitive || (type.Kind == BoundTypeKind.Function && kind != IntrinsicKind.Owned))
         {
-            result = kind == IntrinsicKind.Owned || (type.Kind == BoundTypeKind.Primitive && type.Name != "string") ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            // A common Function Type hides what it holds: neither Copy (SPEC 3.5.2) nor Transferable (15.2.4).
+            result = type.Kind == BoundTypeKind.Function || (kind == IntrinsicKind.Copy && type.Name == "string") ? ConstraintProof.Refuted : ConstraintProof.Proven;
+            return true;
+        }
+
+        if (kind == IntrinsicKind.Transferable && type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Rc or SemanticsKind.Raw })
+        {
+            result = ConstraintProof.Refuted; // SPEC 15.2.4: any reachable `rc` or raw pointer; a collection's own is exempt (StoredCount).
             return true;
         }
 
@@ -911,6 +924,11 @@ public sealed partial class Binding
             this.ScopeReads.Origin = work.Part(parts.Member, proof, this.ScopeReads.Origin, saved, part);
         }
 
+        if (CompletePayload(work.Type, work.Intrinsic.Intrinsic) is { } payload)
+        {
+            result = CombineProof(result, this.ProveSealed(payload, work.Scope, QuerySite.Nested), true);
+        }
+
         // A Closure's call signature, or what a Function Item inherits (InheritedEnvironment), is a part after its captures or bound
         // arguments, member Components.Count; an unreadable one (CallSignature) answers BU-22's limit with its definition as the site, on
         // which a failed definition's use rests (DECISIONS BU-73).
@@ -1020,7 +1038,7 @@ public sealed partial class Binding
     }
 
     // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
-    // Type failed, the one test of Copy's derivation (StoredCapability) and Owned's summary walk (WalkStored): its syntax when Invalid,
+    // Type failed, the one test of Copy's derivation (StoredCapability) and a component summary's walk (WalkStored): its syntax when Invalid,
     // or when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record, `S<Missing>`:
     // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved (an inferred Property its cycle left Unresolved holds none
     // and is read as before); else the failed operand context its Type names (InvalidOperandContext, an Invalid node: DECISIONS BU-75).
@@ -1030,7 +1048,7 @@ public sealed partial class Binding
             (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && this.IsMissingInformation(syntax))) ? syntax
             : type is not null && this.OperandContexts(type).Invalid ? this.InvalidOperandContext(type) : null;
 
-    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries. A stored Type that
+    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned and Transferable read component summaries. A stored Type that
     // failed is Error resting on its node (FailedStoredType; its one cause, BindingScope.FailedCause), which the opt-in's record and a
     // use's rest on (SPEC 23.1.2).
     private ConstraintProof StoredCapability(CapabilityWork work, AdtDef shape)
