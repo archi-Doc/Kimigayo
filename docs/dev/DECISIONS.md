@@ -877,6 +877,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Landing in that phase: the build and the tests pass; a closed leak has its native test; a valid program that dev accepts and a repair refuses goes to the owner by name before it lands (Q-1570 as well); a compile time above 3 % starts its repair at once.
   - Reason: the Middle's seats are free until R7 ends, since what is left of R7 waits for work already in hand; the code of the sixteen leaks is hardly touched by R7's open units.
   - Amends Q34: class 1 no longer rests whole until R7 and R9 have landed, and the repairs begin at R7's end, not at R9's. Rejected (B): the order as it stood.
+- **Q41 G886 (R) and PLAN G1842's last step move to the phase of repairs; R9's exit counts the marks of R0 to R9 alone** (2026-12-25, the owner in K's dialog, O-1186, O-1188 and O-1172, all (A), verbatim 「7つとも (A) でお願いします」)
+  - G886 (R), the representation of a selector-less abstract binding's split, is a unit of its own in the phase of repairs. BU-240's temporary structures stay until it lands, and a valid program such as `artifacts/units/r7-i2rest/p-r/f1n` stays the located `Unsupported_Kd`, as before R7. PLAN G886's drivers land in R7 (Q-1578). Rejected (B): (R) in R7 (a design, an attack, the build and a review before R7's end).
+  - PLAN G1842: a conformance check records each failed part with its proposition in the phase of repairs. Until then `RecordRefuted` stays and the second of two failures appears once the first is repaired; no verdict differs. Supersedes the stage "R7-E5 rw-id's later step" of S1's C1. Rejected (B): in R7, as a unit of its own.
+  - R9 is done, as far as its marks go, when no `[Transitional]` of R0 to R9 is left. Each other mark names the PLAN row whose work removes it, and a test fixes their places and number (R9's X1). At dev f982f32bf five stand outside R0 to R9: P42, PLAN G2705, G1589, G2962 and G262. Rejected (B): no mark at all, which holds R9's end and the phase of repairs until five later works have landed, P42's design among them.
 
 ## Code rules (2026-10-12)
 
