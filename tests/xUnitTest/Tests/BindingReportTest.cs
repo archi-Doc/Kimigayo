@@ -230,14 +230,19 @@ public sealed class BindingReportTest
         Assert.Equal(recorded, issue.Problem >= 0);
     }
 
-    // The bridge's other half: a failure no site records as a problem has none. A callee that only rests (`(missing)(1)`) keeps Calls'
-    // fact-less Fail (ValueRecorded's Transitional half, R7-E5 c2-call); R7-E5 b2-sel deletes this Fact with that Fail.
-    [Fact]
-    public void ARestedCalleesIssueNamesNoProblem()
+    // SPEC 23.1.2 rule W (R7-E5 b2-sel): a site whose record is at another node rests on it and holds no issue: `A.B` on its ambiguous
+    // `A` (p4), a projection on its failed qualifier, and a callee bound as a value that only rests, on which its call rests: a
+    // parenthesized miss (p6) and an inferred Case on its failed expected Type (icr, SPEC 9.5).
+    [Theory]
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "A.B", "AmbiguousBinding_Kd A")]
+    [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "T.(Nope).X", "UnresolvedBinding_Kd T.(Nope)")]
+    [InlineData("func f() -> i32\n    return (missing)(1)\n", "(missing)", "UnresolvedBinding_Kd missing")]
+    [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", ".Some", "UnresolvedBinding_Kd Missing")]
+    public void ASiteRestingOnAnotherNodesRecordHoldsNoIssue(string source, string site, string record)
     {
-        var c = MinimalEmissionTest.Analyze("func f() -> i32\n    return (missing)(1)\n");
-        var issue = Assert.Single(c.Binding.DerivedIssues, static x => x.Node.ToString() == "(missing)");
-        Assert.True(issue.Problem < 0);
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.Equal([record], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => x.Node.ToString() == site);
     }
 
     // A side that is no Type is a row with, packed above it, a count: the record says what the check found, by the adapter's text alone.

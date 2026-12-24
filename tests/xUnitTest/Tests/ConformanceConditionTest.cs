@@ -1103,6 +1103,20 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.4.3, 8.6.1, 15.3.7 (PLAN G402): S's path to A is keyed as D writes it, A<Self> with D's Self. A's clause on P is read at S, so the
+    // comparison of cv assumes the condition of the evidence `Q<S>{a, b} is Mk<S>`, `a outlives b`.
+    [Theory]
+    [InlineData(" is Mk<X>", "clean")]
+    [InlineData("", "1*IncompatibleContractImplementation_Kd")]
+    public void AComparisonAssumesTheEvidenceOfAnAncestorsClause(string clause, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            "contract Mk<X>\n    associate W\nstruct Q<Y> {a, b}\n    Self is Mk<Y>\n    associate Mk<Y>.W is Option<ref/(ref/i32 during a) during b>\n    public let n: Option<Y>\n" +
+            "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n" +
+            $"contract A<X>\n    associate In\n    associate Out\n    associate P{clause}\n    func cv(self: ref/Self, x: Self.In) -> Self.Out\ncontract D: A<Self>\n" +
+            "struct S {a, b}\n    Self is D\n    associate A<Self>.In is ref/i32 during a\n    associate A<Self>.Out is ref/i32 during b\n" +
+            "    associate A<Self>.P is Q<Self>{v}\n        origin v.a == a\n        origin v.b == b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n" +
+            "    public func cv(self: ref/Self, x: ref/i32 during a) -> ref/i32 during a => x\n"));
+
     // SPEC 15.6.1 "A definition may assume that the Types of its signature (... and `Self`) ... are well-formed" (PLAN G2242;
     // OriginPremiseRule.Evidence): what the signature's, or the own Type's, published evidence needs is a premise of the body for every Type that
     // it forms, as each use proves it: V, refused on d33b668fb, `local-v` apart.
