@@ -27,9 +27,8 @@ public sealed partial class Binding
 {
     // BindDeclarations' header ranks (HeaderRank; PLAN G2426).
     private const int DeclarationRank = 0;
-    private const int InferredRank = 1;
-    private const int RootRank = 2;
-    private const int BodyRank = 3;
+    private const int RootRank = 1;
+    private const int BodyRank = 2;
 
     private readonly Compilation compilation;
     private readonly KeptScopes scopes;
@@ -38,7 +37,7 @@ public sealed partial class Binding
     private readonly InferenceBatches associatedInference;
     private readonly TyCtxt types;
 
-    // The headers the running BindDeclarations has left for after the formations (HeaderRank: every rank but DeclarationRank), in
+    // The headers the running BindDeclarations has left for BindDocumentLocalDeclarations (HeaderRank: every rank but DeclarationRank), in
     // declaration order: the first header walk fills it, so the later ranks walk no other node. Emptied after its last reader.
     private readonly List<BindingSymbol> laterHeaders = new();
 
@@ -260,17 +259,14 @@ public sealed partial class Binding
         this.types.ResetViews();
     }
 
-    // SPEC 15.3.2, 15.3.4, 11.6 (PLAN G2426, G2437, G2588): a header's rank in BindDeclarations: a function declared in an executable body
+    // SPEC 15.3.2, 15.3.4 (PLAN G2426, G2437, G2588): a header's rank in BindDeclarations: a function declared in an executable body
     // after every step of the Container declarations, since its Types may name that body's locals, whose bodies read those steps' gates: a
     // root function's is its document's top-level statements (SPEC 6.1.1, 22.4.1), then a definition's (a function's, a Closure's or an
-    // accessor's), whose locals may read what a function around declares; a stored Property with no written Type, whose initializer types
-    // it (the test BindHeader's inferringHeader reads), after the formations (it names no root function: a Container's lookup finds none,
-    // SPEC 6.1.1); every other header before them.
+    // accessor's), whose locals may read what a function around declares; every other header before them.
     private static int HeaderRank(BindingSymbol symbol) => symbol switch
     {
         { Kind: BindingSymbolKind.Function, DeclaringBody.Definition: not null } => BodyRank,
         { Kind: BindingSymbolKind.Function, DeclaringBody.IsBody: true } => RootRank,
-        { Property: { IsStored: true, Declaration.TypeKoto: null } } => InferredRank,
         _ => DeclarationRank,
     };
 
@@ -313,35 +309,35 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a part whose
-        // binding can enter a body binds after it: an inferred stored Property's header (its initializer, SPEC 11.6), a body's functions'
-        // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
-        // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
+        // binding can enter a body binds after it: a body's functions' Constraints and headers, and a stored Property's accessors (with the
+        // bodies, BindStoredParts). The order is the rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
         this.PublishStatedTypes();
         this.FormDeferredLayers();
         this.PublishFormations();
-        this.BindLaterHeaders(InferredRank);
         this.PrepareStorage();
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeSlotProperties();
         // SPEC 8.3.3, 23.1.2 (PLAN G2588, G2628): the steps over the Container declarations' ranks, the gates a body reads among them (the
-        // capabilities, the proofs from ValidateConformances, the groups' shape contracts), all before any body a document-local
-        // declaration demands. The one body bound before them is the initializer of a static that a header's length names (EarlyInferredBody).
+        // capabilities, the proofs from contractHeadersReady, the groups' shape contracts), all before any body a document-local
+        // declaration demands. Before them only the initializer of a length's static binds, where it may be a constant (MayBeConstant): constant
+        // arithmetic, and a path behind a projection, a constant or not.
         this.StateContainerClauses(); // SPEC 8.5.4 (PLAN G2498): before any comparison or inheritance reads a signature's relations.
         this.ValidateInlineLayouts();
-        this.ValidateSignatures(DeclarationRank, InferredRank);
+        this.ValidateSignatures(DeclarationRank, DeclarationRank);
         this.PrepareVirtualOverrides();
-        this.ValidateContractDeclarations(DeclarationRank, InferredRank);
+        this.ValidateContractDeclarations(DeclarationRank, DeclarationRank);
         this.PrepareEffectBounds();
         this.capabilitiesReady = true;
-        this.ValidateConformances(mode, false);
-        this.VerifyEarlyProjections(); // The proofs answer from here on (contractHeadersReady).
+        this.contractHeadersReady = true; // The proofs answer from here on.
+        this.VerifyConformances();
+        this.VerifyEarlyProjections();
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
-        this.SettlePremiseFailures(mode, DeclarationRank, InferredRank);
+        this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank);
         this.CompleteImplicitConstructors();
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
-        this.SettlePublishedConformances(mode);
-        this.PrepareSpecializations(DeclarationRank, InferredRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
-        this.RecordDuplicateGroups(DeclarationRank, InferredRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
+        this.SettlePublishedConformances();
+        this.PrepareSpecializations(DeclarationRank, DeclarationRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
+        this.RecordDuplicateGroups(DeclarationRank, DeclarationRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).
         this.FormLibrarySignatures();
         this.BindDocumentLocalDeclarations(mode);
@@ -494,7 +490,7 @@ public sealed partial class Binding
         this.RevalidateImplicitConstructors();
         // Property certificates must include final Origin and declaration API validity.
         this.ValidateProperties(mode);
-        this.ValidateConformances(mode, true);
+        this.ValidateConformances(mode);
         this.ValidateConstraintUses(mode);
         this.ClearCapabilityResults();
         this.CollectCallableEffectUses();

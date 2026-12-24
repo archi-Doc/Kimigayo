@@ -348,6 +348,61 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.Contains(records, x => x.Code == nameof(DiagnosticCode.TypeHeightLimit_Kd) && x.Span.Start >= start && x.Span.Start < start + at.Length);
     }
 
+    // SPEC 23.1.1, IMPL 21.3.2, A.4: a written Contract reference forms its ancestors' references, so C9's head, which writes C8 at 1,000 more
+    // layers, forms C0's past the limit: one record at the written base; the chain to C8 is accepted. The expansion of C9's premises forms it
+    // again and has its own site, C9 (a second record, before too). Fail-before: InternalInvariant_Kd at the project, none at the base.
+    [Fact]
+    public void ARefinementPastTheLimitIsRecordedAtItsWrittenBase()
+    {
+        this.AssertAccepted(Refinements(8) + Main);
+
+        var source = Refinements(9) + Main;
+        var records = this.Compile(source).Records;
+        Assert.Equal(2, records.Length);
+        AssertHeightRecord(records[0], source, "contract C9");
+        AssertHeightRecord(records[1], source, "C8<", source.IndexOf("contract C9", StringComparison.Ordinal));
+    }
+
+    // The same rule at a conformance: every Contract and the written reference are within the limit, and the Type that C0's clause gives `Item` passes it
+    // under S's reference, so the conformance clause is the site, once. Fail-before: InternalInvariant_Kd at the project.
+    [Fact]
+    public void AContractsClausePastTheLimitIsRecordedAtTheConformance()
+    {
+        var form = Refinements(7, $"    associate Item is {Tuples(1000, "X")}\n") + "struct S\n    Self is C7<{0}>\n    var n: i32\n" + Main;
+        this.AssertAccepted(form.Replace("{0}", Tuples(100, "i32"), StringComparison.Ordinal));
+
+        var source = form.Replace("{0}", Tuples(300, "i32"), StringComparison.Ordinal);
+        var record = Assert.Single(this.Compile(source).Records);
+        AssertHeightRecord(record, source, "Self is C7<");
+    }
+
+    // SPEC 23.1.1 (RefuseHeight's arm in the run): K's reference to C8 is within the limit at K's own Self and passes it at G<T>, one layer higher, in a
+    // step that opens no site: one Resource record beside G, the declaration whose Type is formed, which keeps the program from being accepted.
+    // A second check and a second Bind give the same records. IMPL 21.3.2 names `Self is K`: a site there moves the record. Fail-before:
+    // InternalInvariant_Kd at the project.
+    [Fact]
+    public void ARefusalThatNoSiteTakesIsRecordedBesideItsDeclaration()
+    {
+        static string Form(int k) => Refinements(8) + $"contract K: C8<{Tuples(k, "Self")}>\nstruct G<T>\n    Self is K\n" + Main;
+        this.AssertAccepted(Form(190));
+
+        var source = Form(191);
+        var (records, accepted) = this.Compile(source);
+        Assert.False(accepted);
+        AssertHeightRecord(Assert.Single(records), source, "struct G<T>");
+
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        var first = TestDiagnostics.Of(c);
+        Assert.Equal(nameof(DiagnosticCode.TypeHeightLimit_Kd), Assert.Single(first).Code);
+        Assert.False(c.Binding.CheckBound().IsComplete);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(first, TestDiagnostics.Of(c));
+        Assert.False(c.Bind().IsComplete);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(first, TestDiagnostics.Of(c));
+    }
+
     // R7-T1 (B's ruling 14; IMPL 21.3.1; the Middle's RP17): the valid override over a doubling Type one layer within the limit
     // (Derived : Base<D12<D12<i32>.Item>>, an instance since the collector reads no storage verdict) is generated and runs.
     [Fact]
@@ -490,6 +545,19 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         return s.ToString();
     }
 
+    // A chain of refinements over C0 with the given body, each `C(i)<X>`, i = 1..n, writing C(i-1) at 1,000 layers over X, near the most that a
+    // written Type can have (SyntaxNesting): the time grows with the pairs of Contracts.
+    private static string Refinements(int n, string body = "")
+    {
+        var s = new System.Text.StringBuilder("contract C0<X>\n").Append(body);
+        for (var i = 1; i <= n; i++)
+        {
+            s.Append($"contract C{i}<X>: C{i - 1}<{Tuples(1000, "X")}>\n");
+        }
+
+        return s.ToString();
+    }
+
     // A marker conformance of L0 inherited through L(i)<X> : L(i-1)<wrapper^200<X>>, i = 1..n.
     private static string Heirs(string wrapper, int n, string marker)
     {
@@ -504,6 +572,9 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
 
     private static string Nest(string wrapper, int k, string inner) => string.Concat(Enumerable.Repeat(wrapper + "<", k)) + inner + new string('>', k);
 
+    // `inner` under k layers of a Tuple.
+    private static string Tuples(int k, string inner) => new string('(', k) + inner + string.Concat(Enumerable.Repeat(", i32)", k));
+
     private static void AssertHeightCode(DiagnosticEntryView record) => Assert.Equal(nameof(DiagnosticCode.TypeHeightLimit_Kd), record.Code);
 
     private static void AssertHeightRecord(DiagnosticEntryView record, string source, string at, int from = 0)
@@ -512,6 +583,13 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.Contains("8192", record.Message, StringComparison.Ordinal);
         var start = source.IndexOf(at, from, StringComparison.Ordinal);
         Assert.InRange(record.Span.Start, start, start + at.Length - 1);
+    }
+
+    private void AssertAccepted(string source)
+    {
+        var (records, accepted) = this.Compile(source);
+        Assert.Empty(records);
+        Assert.True(accepted);
     }
 
     private (DiagnosticEntryView[] Records, bool Accepted) Compile(string source)

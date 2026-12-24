@@ -78,8 +78,8 @@ public sealed partial class Binding
     // The pass's change signal (ValidateConstraintEnvironments): advanced by every write of what an environment's judgment reads, in the
     // step that writes it: each Fail call, whether or not the node held a failure already (a conformance's, an identity's or an Access
     // path's Invalid is written with one); each premise failed (FailPremise, FailFacts); and an inference consumer made Invalid under
-    // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no Fail at each ValidateConformances,
-    // only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written through Fail
+    // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no Fail at VerifyConformances and
+    // ValidateConformances, only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written through Fail
     // by ValidateClosedTypeConstraints, which the rounds' condition runs before the walk (InvalidateProjectionCertificates).
     private int invalidations;
 
@@ -192,13 +192,13 @@ public sealed partial class Binding
         {
             var accessor = Accessor(accessorSyntax);
             var annotation = ReferenceEquals(symbol, accessor.SelfSymbol) ? accessorSyntax.ReceiverType : accessorSyntax.ValueType;
-            return annotation ?? accessor.Property.Declaration.TypeKoto ?? accessor.Property.Declaration;
+            return annotation ?? accessor.Property.Declaration.TypeKoto!;
         }
 
         if (symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto definition })
         {
             return HirTables.Accessor(definition)?.Declaration is PropertyAccessorKoto executed
-                ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto ?? Accessor(executed).Property.Declaration
+                ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto!
                 : definition.ReturnType ?? definition;
         }
 
@@ -339,9 +339,9 @@ public sealed partial class Binding
         return ref family(ref facts).Ref(row, this);
     }
 
-    // A foreign node's entry, listed at the pass's first write to it with its columns as they stood (State and Before the state its own
-    // pass counted): a node a check cleared (ClearFailure) and fails again keeps its one entry with that first state (review-s1r1b N2),
-    // so a node enters the list once per pass.
+    // A foreign node's entry, listed at the pass's first write to it or first problem beside it (RecordBeside), with its columns as they
+    // stood (State and Before the state its own pass counted): a node a check cleared (ClearFailure) and fails again keeps its one entry
+    // with that first state (review-s1r1b N2), so a node enters the list once per pass.
     private ref (Koto Node, BindingState Before, BindingState State, BindingFailure Failure) ForeignEntry(Koto node)
     {
         var i = this.IndexOfForeign(node);
@@ -354,7 +354,7 @@ public sealed partial class Binding
         return ref CollectionsMarshal.AsSpan(this.foreignFailures)[i];
     }
 
-    // The running pass's entry of a node, or -1: linear in the list, which no program fills today, and at once while the pass has no
+    // The running pass's entry of a node, or -1: linear in the list, which no known program fills, and at once while the pass has no
     // entry (every read and write of the recorder asks it first, the walks' per node).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int IndexOfForeign(Koto node)
@@ -702,7 +702,8 @@ public sealed partial class Binding
     // node's prerequisite: a header that a set Type demands is its declaration's (BindType), a part an unselected call binds on its
     // own is read by no check of that call (CompleteUnselected; DECISIONS U4b), and the binding result of a declaration that a container
     // or a Property contains is read by no verdict of it (BindContainedDeclarations, BindVariableCore; DECISIONS G52-1). It suspends the
-    // running site too: a refusal in it has no site. ResumeConsultation reopens the frame.
+    // running site too: a height refusal in it that no nearer frame takes is recorded beside its binder (RefuseHeight).
+    // ResumeConsultation reopens the frame.
     private (int Start, QuerySite Site, bool Held, Koto? Judged) SuspendConsultation() => this.BeginSite(default);
 
     // Closes a stretch that keeps no reads, and only such a stretch (BeginSite's, OpenQuerySite's and SuspendConsultation's): the enclosing

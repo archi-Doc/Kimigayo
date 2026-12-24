@@ -255,7 +255,7 @@ public sealed partial class Binding
             this.ClearCapabilityResults();
             this.ValidateBaseDeclarations(mode);
             this.ValidateProperties(mode);
-            this.ValidateConformances(mode, true);
+            this.ValidateConformances(mode);
         }
 
         this.ClearCapabilityResults();
@@ -1115,11 +1115,6 @@ public sealed partial class Binding
         else if (proof == ConstraintProof.Refuted)
         {
             this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
-            return true;
-        }
-        else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final && this.EarlyInferredBody)
-        {
-            this.Record(use, BindingFailure.Unsupported, []); // The closed gate's located limit (EarlyInferredBody).
             return true;
         }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)

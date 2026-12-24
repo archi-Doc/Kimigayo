@@ -12,18 +12,11 @@ public sealed partial class Binding
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
 
-    // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' final reset;
+    // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' start;
     // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (BodyBinding's second source,
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
-
-    // SPEC 8.3.3 Finality, 11.6 (PLAN G2588, G381, G552): whether the forming body binds before the proof gate opens (contractHeadersReady),
-    // where the gate's Unknown is no proof's: only the initializer of a static that a header's length names (BindLength).
-    // A reader that would defer or record on that Unknown records one located Unsupported_Kd instead, final, so no
-    // later binding meets it: the Unproven selection, the waiting re-trial's Pending (CheckDefaulted) and the final unproven
-    // requirement (RequireConstraint). An Unknown applicability left to Check records nothing. Removal: R7-D2 d3 (a gate read by demand).
-    private bool EarlyInferredBody => !this.contractHeadersReady && this.formingBody.IsBody;
 
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>
     /// <param name="type">The nominal or constructed conforming Type.</param>
@@ -643,48 +636,56 @@ public sealed partial class Binding
         return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
     }
 
-    private void ValidateConformances(BindingMode mode, bool final)
+    // SPEC 8.6, 8.6.1 (PLAN G3021): every path of the pass verified at its own use before any body, no verdict required there: the publication
+    // of the conformances' conditions reads what each verification maps (the witnesses, PublishEvidence) and demands none, and a pass that
+    // published verifies again with them (SettlePublishedConformances). The verdicts and their records are ValidateConformances'.
+    private void VerifyConformances()
     {
-        this.contractHeadersReady = true;
-        if (final)
-        {
-            // Body/header validation may invalidate an earlier declaration-side witness of the sources. The Kimi library's
-            // declarations are valid and fixed (a malformed library fails the pass), so a library conformance proven before the
-            // bodies stays proven, and only an unproven one is judged again: the sources' are the program part (ImplTable's store rule).
-            // From here a program path's answer is its verdict (conformancesDecided).
-            this.conformancesDecided = true;
-            this.WithdrawConformances();
-        }
-
         this.PublishSourceStates();
         for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
         {
-            this.JudgeConformancePath(this.impls.InPass.Paths[i], mode, final);
+            var conformance = this.impls.InPass.Paths[i];
+            this.failedCause = null;
+            var frame = this.BeginJudgment(conformance.Use);
+            _ = this.VerifyConformance(conformance);
+            this.DropConsultation(frame);
+        }
+    }
+
+    // SPEC 8.6, 23.1.2: every program path's verdict with its records, after the bodies: their validation may invalidate a declaration-side
+    // witness of the sources, so what an earlier demand proved is withdrawn first. The Kimi library's declarations are valid and fixed (a
+    // malformed library fails the pass), so a library conformance stays proven: the sources' are the program part (ImplTable's store rule).
+    // From here a program path's answer is its verdict (conformancesDecided).
+    private void ValidateConformances(BindingMode mode)
+    {
+        this.conformancesDecided = true;
+        this.WithdrawConformances();
+        this.PublishSourceStates();
+        for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
+        {
+            this.JudgeConformancePath(this.impls.InPass.Paths[i], mode);
         }
 
-        if (final)
+        this.InvalidateAssociatedEvidence();
+        this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
+        for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            this.InvalidateAssociatedEvidence();
-            this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
-            for (var i = 0; i < this.projectionUses.Count; i++)
-            {
-                var use = this.projectionUses[i];
-                this.failedCause = null;
-                var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-                this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
-            }
+            var use = this.projectionUses[i];
+            this.failedCause = null;
+            var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+            this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
         }
     }
 
     // SPEC 8.5.4, 8.6.1, 8.6.2 (PLAN G3096): a pass that publishes conditions judges every program path again with them, before anything reads a verdict:
-    // the first run knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
-    private void SettlePublishedConformances(BindingMode mode)
+    // its first verification knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
+    private void SettlePublishedConformances()
     {
         if (this.publishesConditions == true)
         {
             this.WithdrawConformances();
             this.ClearCapabilityResults();
-            this.ValidateConformances(mode, false);
+            this.VerifyConformances();
         }
     }
 
@@ -701,16 +702,15 @@ public sealed partial class Binding
         }
     }
 
-    // One conformance path's judgment at its use, the path walk's step in both runs of ValidateConformances (R7-D2 R-b): the path is
-    // verified in a frame at its use that takes the proof's reads of other nodes. In the final run an explicit path's verdict is
-    // required in that frame, except an Unsupported path in Final mode, whose frame is dropped and whose use fails as the limit's one
-    // location (SPEC 12.7, 23.1.1); otherwise (the first run, an inherited path) the frame is dropped. `final` goes with R7-D2 B-1.
-    private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode, bool final)
+    // One conformance path's judgment at its use, ValidateConformances' step (R7-D2 R-b): the path is verified in a frame at its use that
+    // takes the proof's reads of other nodes. An explicit path's verdict is required in that frame, except an Unsupported path in Final
+    // mode, whose frame is dropped and whose use fails as the limit's one location (SPEC 12.7, 23.1.1); an inherited path's frame is dropped.
+    private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode)
     {
         this.failedCause = null;
         var frame = this.BeginJudgment(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
         var proof = this.VerifyConformance(conformance);
-        if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
+        if (conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
         {
             if (this.RequireConstraintInFrame(conformance.Use, proof, mode, frame))
             {
@@ -721,7 +721,7 @@ public sealed partial class Binding
         }
 
         this.DropConsultation(frame);
-        if (final && conformance.InheritedFrom is null)
+        if (conformance.InheritedFrom is null)
         {
             this.RecordConstraint(conformance.Use, BindingFailure.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
