@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 9.4: enclosing declaration accessibility comes from functions and Containers. A Pattern scope's owner may
-    // bind a local in that same scope; following its BoundSymbol would revisit that local forever. Body/guard scopes
+    // bind a local in that same scope; following its symbol would revisit that local forever. Body/guard scopes
     // are lexical scopes, not declarations with their own accessibility.
     private static BindingSymbol? EnclosingAccessDeclaration(BindingSymbol symbol)
     {
@@ -252,7 +252,7 @@ public sealed partial class Binding
     private ProblemFact AccessFact(BindingSymbol inaccessible) => new(ProblemFactKind.Related, this.FactSite(inaccessible.Declaration), 0);
 
     // SPEC 9.4: an Access problem's record (RecordAccess), at the part that shows the inaccessible declaration when it has one, relating
-    // that declaration (a declared symbol's node, whose BoundSymbol names it).
+    // that declaration (a declared symbol's node, whose row names it).
     private void ReportInaccessible(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
