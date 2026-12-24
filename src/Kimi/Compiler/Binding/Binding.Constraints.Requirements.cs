@@ -19,6 +19,13 @@ public sealed partial class Binding
         {
             case ParenthesizedKoto parentheses:
                 result = this.BindRequirement(parentheses.Operand, subject, semantics, scope);
+                if (result.Kind == ConstraintKind.Error && !IsRecovery(node, out _))
+                {
+                    // A group is the requirement it wraps: it rests on its operand, whose bind recorded the failure or rests itself (rule W).
+                    this.CompleteDependent(node, parentheses.Operand);
+                    return result;
+                }
+
                 break;
             case UnaryKoto { Akind: KotoKind.Not } not:
                 result = this.NegateConstraint(this.BindRequirement(not.Operand, subject, semantics, scope));
@@ -62,7 +69,7 @@ public sealed partial class Binding
                         var bound = this.BindContractReference(node, target, scope);
                         if (bound is null && !this.PendingReference(node, target, scope))
                         {
-                            return this.InternConstraint(new(ConstraintKind.Error)); // The reference's located failure is the record.
+                            return this.InternConstraint(new(ConstraintKind.Error)); // The reference holds its failure (BindContractReference).
                         }
 
                         // A reference that formed nothing for a missing name, a Type argument's (`C<M>`, SPEC 8.6.1, 9.7.1), is pending
@@ -102,7 +109,7 @@ public sealed partial class Binding
             {
                 this.RecordConstraint(failed, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)], BindingState.Invalid);
             }
-            else if (this.RecordedFailure(failed) == BindingFailure.None && this.FailureReported(failed))
+            else if (this.OnlyRests(failed))
             {
                 this.Consulted(failed);
             }

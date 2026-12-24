@@ -334,17 +334,13 @@ public sealed partial class Binding
             return false;
         }
 
-        if (facts.IsEmpty)
-        {
-            this.Fail(use, failure, unresolved);
-        }
-        else if (failure == BindingFailure.OriginContract)
+        if (failure == BindingFailure.OriginContract)
         {
             this.RecordNumbered(use, failure, facts); // RecordOrigin's record: its node's failure, then the record numbered from 0.
         }
         else
         {
-            this.RecordConstraint(use, failure, facts, BindingState.Invalid);
+            this.RecordConstraint(use, failure, facts, unresolved ? BindingState.Unresolved : BindingState.Invalid);
         }
 
         return true;

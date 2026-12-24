@@ -215,7 +215,7 @@ public sealed partial class Binding
                 var parameter = function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? inputs.Components[i] : this.BindType(function.Parameters[i].Type, scope);
                 if (parameter is null)
                 {
-                    return this.Fail(function, BindingFailure.TypeMismatch);
+                    return this.Record(function, BindingFailure.TypeMismatch, []);
                 }
 
                 types[i] = parameter;
@@ -225,7 +225,7 @@ public sealed partial class Binding
             var result = function.ReturnType is not null ? this.FormNestedResult(this.ClosureResultType(function, inputs, scope), function.ReturnType) : restated.Components[1];
             if (result is null)
             {
-                return this.Fail(function, BindingFailure.TypeMismatch);
+                return this.Record(function, BindingFailure.TypeMismatch, []);
             }
 
             return this.FailMismatch(function, function, this.HeaderSignature(types.AsSpan(0, count), result), expected, ComparisonFailure.Shape);
@@ -340,9 +340,7 @@ public sealed partial class Binding
 
         if (HirTables.ClosureStorage(function) is { } previous)
         {
-            previous.Signature = null;
-            previous.Published = false; // BoundClosure.Of is this binding's definition, set once it is published.
-            previous.Classified = false; // And its receiver facts this binding's, once it has classified them.
+            previous.Withdraw();
             this.resultContexts.Remove(function); // And its result context this binding's: one its body opens, or none (InfersUnit).
         }
 
@@ -414,7 +412,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.ClassifyMove();
         foreach (var use in effects.Unlisted)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingFailure.Internal, []);
         }
     }
 
@@ -876,6 +874,7 @@ public sealed partial class Binding
         // Signature null and the creation failed; the definition is still published (Published) with its final EnvironmentType, its
         // Origin arguments from the typed header parts only (a failed part names no atom).
         var failed = symbol.Type is null;
+        Koto? slot = null;
         var buffer = this.typeScratch.Rent(Math.Max(function.Parameters.Count + 1, plan.Storage.Count));
         try
         {
@@ -889,6 +888,7 @@ public sealed partial class Binding
                 else
                 {
                     failed = true;
+                    slot ??= function.Parameters[i].Type;
                 }
             }
 
@@ -933,7 +933,7 @@ public sealed partial class Binding
         var refused = this.JudgeOmittedCaptures(function, plan);
         // SPEC 7.7.2, 23.1.2 (R7-M150): a literal whose creation failed has no Type, so its readers rest on it: a failed slot, an entry of its
         // written list (the Environment query's answer; it rests on that cause) or a capture its omitted list cannot Copy (its own record).
-        return Complete(function, failed || refused || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
+        return failed || refused || this.FormEnvironment(function) == DeclState.Error ? this.CompleteUntyped(function, slot, function.ReturnType, this.resultContexts.TryGetValue(function, out var context) ? context.Cause : null) : Complete(function, plan.EnvironmentType);
     }
 
     // SPEC 10.5, 10.8, 23.1.2: the parts of an anonymous function's fixed expected signature that guide nothing: the result, inferred

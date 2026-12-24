@@ -18,10 +18,6 @@ public sealed partial class Binding
 
     private FailedSignaturePartVisitor? failedSignaturePartVisitor;
 
-    private Func<Koto, bool>? restsOnUnsupported; // UnsupportedPart's test, made once: a warm Bind allocates nothing.
-    private Func<Koto, bool>? missingInformation; // FailedSignaturePart's, made once.
-    private Func<Koto, bool>? missingName; // FindMissingConformanceName's, made once.
-
     // The expression being bound without its expected Type because the syntax that supplies it failed.
     private (Koto Expression, Koto Cause)? missingExpectation;
 
@@ -76,9 +72,9 @@ public sealed partial class Binding
         var shorter = OriginDisplay(relation.Shorter, shorterBorrow, typeLevel, relation.ShorterNode);
         var operation = relation.Equality ? "==" : "outlives";
         // SPEC 23.1: a borrow or omitted end is also related at its syntax.
-        var longerAt = longer.Kind == "borrow" ? borrow ?? SubjectOf(relation.Longer) ?? relation.At : longer.Kind == "omitted" ? OmittedAt(relation.Longer)
+        var longerAt = longer.Kind == "borrow" ? borrow ?? SubjectOf(relation.Longer) ?? relation.At : longer.Kind == "omitted" ? OmittedAt(relation.Longer, relation.LongerNode)
             : longer.Kind == "closure" && RoleOf(relation.Longer) == ProjectionRole.ClosureValue ? relation.Longer.Binder : null; // ρ's literal.
-        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(relation.Shorter) : shorter.Kind == "borrow" ? shorterBorrow ?? SubjectOf(relation.Shorter) : null;
+        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(relation.Shorter, relation.ShorterNode) : shorter.Kind == "borrow" ? shorterBorrow ?? SubjectOf(relation.Shorter) : null;
         (string Role, Koto At, string? Label)[]? related = longerAt is not null && shorterAt is not null ? [("origin", longerAt, null), ("origin", shorterAt, null)]
             : longerAt is not null ? [("origin", longerAt, null)]
             : shorterAt is not null ? [("origin", shorterAt, null)]
@@ -150,10 +146,18 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 23.1: an omitted Origin is related at its Type occurrence. Closed annotation atoms and open local-input atoms name
-    // such occurrences; open call/evidence atoms do not. A local region is shown by the local's name.
-    private static Koto? OmittedAt(BoundOrigin origin)
-        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.Inference, Binder: { } occurrence } && !IsRegionOwner(occurrence) && !origin.IsOpenStandIn ? occurrence : null);
+    // SPEC 23.1, DIAGNOSTICS "Origin relations": the one node that shows an unnamed Origin, at which a record relates it: its Type occurrence;
+    // the Subject whose Place it is of (SubjectOf); the name of the local whose region it is (IsRegionOwner); or, for an Open stand-in, the
+    // node its fact names (`node`, StandInNode), else its Binder. Null for an Origin that has a name.
+    private static Koto? OmittedAt(BoundOrigin origin, Koto? node)
+        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.Inference, Binder: { } binder }
+            ? SubjectOf(origin) ?? binder switch
+            {
+                VariableKoto local => local.NameKoto,
+                SyntaxFormKoto { Akind: KotoKind.BindingPattern } pattern => pattern.Operands[0], // Its own span holds the `let` too.
+                _ => IsRegionOwner(binder) ? binder : node ?? binder,
+            }
+            : null);
 
     // SPEC 23.1: the input Type occurrence of a Function Type whose outer Origin is this per-call Origin; it has no name.
     private static Koto? OmittedInput(BoundOrigin origin)
@@ -185,7 +189,7 @@ public sealed partial class Binding
     // displays, the relation's source and the destination Type, in which only the Origin at the failed position is shown; a
     // borrow end is related at its syntax; the SPEC 15.4.3 elision Note follows an omitted result Origin.
     // SPEC 15.6.1, 23.1: the Reason names the comparison, the member, the relation and its two ends, rigid symbols of the comparison
-    // displayed as the required contract writes them; an omitted end is related at its Type occurrence.
+    // displayed as the required contract writes them; an omitted end is related at the node that shows it (OmittedAt).
     private static void ReportOriginContract(Koto node, DiagnosticCollection? store, in BindingProblem problem, OriginContractFact contract)
     {
         if (contract.Required is { } original)
@@ -205,8 +209,8 @@ public sealed partial class Binding
         // An erased closure's environment binding lies within its call receiver, which no Origin expression names (SPEC 15.8.2).
         var longer = ReceiverAtom(contract.Longer) ? new DiagnosticOrigin("closure", "call receiver") : OriginDisplay(contract.Longer, null, node: contract.LongerNode);
         var shorter = OriginDisplay(contract.Shorter, null, node: contract.ShorterNode);
-        var longerAt = longer.Kind == "omitted" ? OmittedAt(contract.Longer) : null;
-        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(contract.Shorter) : null;
+        var longerAt = longer.Kind == "omitted" ? OmittedAt(contract.Longer, contract.LongerNode) : null;
+        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(contract.Shorter, contract.ShorterNode) : null;
         (string Role, Koto At, string? Label)[]? related = longerAt is not null && shorterAt is not null ? [("origin", longerAt, null), ("origin", shorterAt, null)]
             : longerAt is not null ? [("origin", longerAt, null)]
             : shorterAt is not null ? [("origin", shorterAt, null)]
@@ -288,11 +292,9 @@ public sealed partial class Binding
         => expected is null && supplier is not null && HirTables.State(supplier) != BindingState.Resolved;
 
     // Whether a part is missing information that a reported record explains: its own record (a missing Name or Type, or Unsupported_Kd),
-    // or, where it has no failure of its own, the one it rests on (FailureReported, SPEC 23.1.2 rule W: `A.B` on an ambiguous `A`). The
-    // one test of a Constraint record's diagnostic cause.
+    // or the one it only rests on (OnlyRests: `A.B` on an ambiguous `A`). The one test of a Constraint record's diagnostic cause.
     private bool IsMissingInformation(Koto? node)
-        => node is not null && (this.RecordedFailure(node) is var failure && failure == BindingFailure.None ? this.FailureReported(node)
-            : failure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported);
+        => node is not null && (this.OnlyRests(node) || this.RecordedFailure(node) is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported);
 
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
     // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order), then the
@@ -456,7 +458,7 @@ public sealed partial class Binding
             ? (a, e) : (actual.Type, expected.Type);
         if (TyCtxt.StorageMatches(walkedExpected, walkedActual) && failure.Kind != ComparisonFailureKind.Shape)
         {
-            return failure.Kind == ComparisonFailureKind.None ? this.Fail(node, BindingFailure.Internal)
+            return failure.Kind == ComparisonFailureKind.None ? this.Record(node, BindingFailure.Internal, [])
                 : this.RecordComparisonFacts(node, at, walkedActual!, walkedExpected!, failure);
         }
 
@@ -473,12 +475,12 @@ public sealed partial class Binding
     {
         if (failure.Kind == ComparisonFailureKind.Limit)
         {
-            return this.Fail(node, BindingFailure.Unsupported);
+            return this.Record(node, BindingFailure.Unsupported, []);
         }
 
         if (!failure.IsCondition && this.RecordedFailure(node) == BindingFailure.None)
         {
-            this.Fail(node, BindingFailure.Internal); // Before any RecordOrigin, so the node keeps its Internal slot.
+            this.Record(node, BindingFailure.Internal, []); // Before any RecordOrigin, so the node keeps its Internal slot.
         }
 
         var facts = this.comparisonFacts;
@@ -513,8 +515,7 @@ public sealed partial class Binding
     {
         if (failure == BindingFailure.Unsupported)
         {
-            this.RecordLocated(node, node.Span);
-            return null;
+            return this.Record(node, BindingFailure.Unsupported, []); // Located at the write, as every limit at it: one record.
         }
 
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
@@ -551,8 +552,12 @@ public sealed partial class Binding
     // numbered: the Place as `Related` role 0, "place"; a Reason: bit 0 whether an exclusive borrow is of an object handle, above it a
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases
     // its bare acquisition moves in (R7-E4 ruling 6, D1), the judgments the adapter once made at publication, made here at the failure.
+    // A Move whose subject is rooted in a preceding argument of a default breaks that rule of its own (SPEC 7.2.3).
     private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false)
-        => this.RecordNumbered(node, failure, this.AcquisitionRecord(node, failure, place, @object));
+    {
+        var requirement = failure == BindingFailure.TransferRequired && PreparedRoot(node) ? BindingFailure.DefaultArgumentMove : failure;
+        return this.RecordNumbered(node, requirement, this.AcquisitionRecord(node, failure, place, @object));
+    }
 
     // The facts of a bare Place's acquisition record, appended to `facts` (FailAcquisition's scratch, or the selection's when a call's
     // selection records it through RecordSelection's one guard).
@@ -917,7 +922,7 @@ public sealed partial class Binding
     // (a named value's Type, FailedTypeSource). Its limit explains the failure, so neither the requirement nor the declaration it
     // constrains reports a Language error beside it.
     private Koto? UnsupportedPart(Koto requirement)
-        => (this.failedSignaturePartVisitor ??= new()).Find(requirement, this.restsOnUnsupported ??= node => this.UnsupportedRest(node) is not null) is { } part
+        => (this.failedSignaturePartVisitor ??= new(this)).Find(requirement, static (binding, node) => binding.UnsupportedRest(node) is not null) is { } part
             ? this.UnsupportedRest(part) : null;
 
     // The unsupported form a node holds or rests on through failures resting on it.
@@ -932,7 +937,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return (this.failedSignaturePartVisitor ??= new()).Find(generic.TypeArguments[^1], this.missingInformation ??= this.IsMissingInformation);
+        return (this.failedSignaturePartVisitor ??= new(this)).Find(generic.TypeArguments[^1], static (binding, node) => binding.IsMissingInformation(node));
     }
 
     // SPEC 8.10, 23.1.2: a call through F whose only Callable clause failed for a part of its signature rests on that clause.
@@ -973,14 +978,14 @@ public sealed partial class Binding
 
         // A name the requirement could not resolve: missing, a projection before registration (G621's limit, Unsupported), or one that
         // rests on such a record (`A.B` on an ambiguous `A`).
-        return (this.failedSignaturePartVisitor ??= new()).Find(clause.Right, this.missingName ??= node => HirTables.Symbol(node) is null && this.IsMissingInformation(node));
+        return (this.failedSignaturePartVisitor ??= new(this)).Find(clause.Right, static (binding, node) => HirTables.Symbol(node) is null && binding.IsMissingInformation(node));
     }
 
-    // The first written part of a syntax, in source order, that a test names.
-    private sealed class FailedSignaturePartVisitor : KotoVisitor
+    // The first written part of a syntax, in source order, that a test names; the test is static, so a warm Bind allocates nothing.
+    private sealed class FailedSignaturePartVisitor(Binding binding) : KotoVisitor
     {
         private Koto? part;
-        private Func<Koto, bool> failed = IsInvalid;
+        private Func<Binding, Koto, bool> failed = static (_, node) => IsInvalid(node);
 
         public override void Visit(Koto node)
         {
@@ -989,7 +994,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (this.failed(node))
+            if (this.failed(binding, node))
             {
                 this.part = node;
                 return;
@@ -998,7 +1003,7 @@ public sealed partial class Binding
             node.VisitChildren(this);
         }
 
-        internal Koto? Find(Koto node, Func<Koto, bool> failed)
+        internal Koto? Find(Koto node, Func<Binding, Koto, bool> failed)
         {
             this.failed = failed;
             this.Visit(node);

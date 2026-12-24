@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -145,6 +146,42 @@ public sealed partial class Binding
     // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
     private static bool RepeatedSet(TypeSemanticsKoto set) => set.BindingFailure == BindingFailure.Duplicate;
 
+    // The binding a scope holds under a name, as BeginOriginDeclaration's check finds it (an Origin, then a value, then a set): an Origin of
+    // the schema of the scope's declaration, that declaration and the slot's span (role 2); another Origin of the scope (an associated Type's
+    // Origin parameter, a specialization's inherited name), the scope's declaration; a parameter, its function and its name's span; a
+    // capture, its written entry, else the variable it holds; a local, its declaration; else the set (role 1). Read by RecordReusedName's
+    // caller.
+    private static (Koto At, SourceSpan? Part, int Role) ScopeBinding(BindingScope scope, BoundOrigin? origin, BindingSymbol? value, TypeSemanticsKoto? set)
+    {
+        if (origin is not null)
+        {
+            var slots = HirTables.Symbol(scope.Owner)?.Schema?.Origins ?? [];
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (ReferenceEquals(slots[i].Origin, origin))
+                {
+                    return (scope.Owner, slots[i].Span, 2);
+                }
+            }
+
+            return (scope.Owner, null, 1);
+        }
+
+        while (value is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto closure } && CaptureEntryOf(closure, value.Name) is null)
+        {
+            value = HirTables.ClosureStorage(closure)!.Storage[value.Slot].Source; // An omitted list declares no name (SPEC 7.7.2).
+        }
+
+        return value switch
+        {
+            { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } when (uint)slot < (uint)function.Parameters.Count
+                => (function, function.Parameters[slot].InternalNameSpan, 1),
+            { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal } => (CaptureEntryOf(literal, value.Name)!, null, 1),
+            { } other => (other.Declaration, null, 1),
+            null => (set!, null, 1),
+        };
+    }
+
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
     // numbers the local's other regions after them.
     private static int FixedRegions(OriginDeclaration? local)
@@ -193,11 +230,11 @@ public sealed partial class Binding
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
     // (ClosureArgumentOccurrence, DECISIONS R4-M159); a declared Type's by its schema's inferred variance; an argument without one is
     // invariant.
-    private OriginVariance OriginArgumentVariance(BoundType type, int index, Binding? binding)
-        => this.OriginArgumentOccurrence(type, index, binding).Every.At;
+    private OriginVariance OriginArgumentVariance(BoundType type, int index)
+        => this.OriginArgumentOccurrence(type, index).Every.At;
 
     // OriginArgumentVariance as a RegionPosition, with the pair layers whose outer slot the occurrences through the argument are (Pairs):
-    // a Closure Type's from its signature's walk (ClosureArgumentOccurrence); a held slot's from its definition's signature
+    // a Closure Type's and a held slot's from the position that its definition publishes (SlotOf)
     // (HeldOccurrence); a declared Type's from its slot's occurrences in its storage, the declaration's fixed point
     // (OriginParameter.Occurrence, never by expanding the instance: SPEC 15.3.5), each at a pair slot of the declaration's binder read as
     // the instance's argument selects it (SelectedOccurrences; a slot at a pair parameter's outer slot is a use only in the cases its
@@ -206,31 +243,22 @@ public sealed partial class Binding
     // invariant and as existing in every case, as HeldOccurrence's unnamed slot, so the walk keeps it (Join's Add drops an Unused group
     // with no pair layer) and HeldSlotOccurrence stays final while variances are pending; phase 2 closes it so, its Occurrence in every
     // case (DECISIONS R7-M280; PLAN G1801 (12)).
-    private RegionPosition OriginArgumentOccurrence(BoundType type, int index, Binding? binding)
+    private RegionPosition OriginArgumentOccurrence(BoundType type, int index)
         => index >= type.OriginArguments.Count ? this.HeldOccurrence(type, index - type.OriginArguments.Count)
-            : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentOccurrence(type, index, binding)
+            : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentOccurrence(type, index)
             : type.Symbol?.Schema?.Origins[index] is { Variance: not OriginVariance.Unused } slot
                 ? new RegionPosition(slot.Variance, this.SelectedOccurrences(slot, type), Types: VarianceSet.Of(slot.Variance))
             : new RegionPosition(OriginVariance.Invariant, new(true, null), Types: VarianceSet.Of(OriginVariance.Invariant));
 
-    // HeldSlotOccurrence's walk (OccurrenceOf's groups joined, Every) and the declaring Type's schema; Unused with none where no Closure
+    // HeldSlotOccurrence's position (SlotOf's groups joined, Every) and the declaring Type's schema; Unused with none where no Closure
     // signature names the slot. HeldSlotOccurrence's readers (HeldSlotVariance, so PartVariance and its walks, and TypeOrigins' held loops)
     // read its At alone, with no layer mapped. OriginArgumentVariance's held arm reads HeldOccurrence, which maps them (SelectedOccurrences'
     // Cost).
     private (RegionPosition Position, DeclarationSchema? Schema) HeldSlotPosition(BoundType type, int slot)
-    {
-        if (BoundClosure.Of(type) is not { Signature: { } signature } || type.Symbol is not { } symbol ||
-            this.types.EnclosingDeclaration(symbol) is not { Kind: BindingSymbolKind.Type } declaration)
-        {
-            return (new(OriginVariance.Unused, default), null);
-        }
-
-        // SPEC 15.3.5, Input premises: the premises the signature's inputs supply join the slot's occurrences (the premise scan).
-        var self = this.SelfType(declaration);
-        var (atom, parameter) = slot < self.OriginArguments.Count ? (self.OriginArguments[slot], (BoundType?)null) : (null, self.Components[slot - self.OriginArguments.Count]);
-        var premises = this.PremisePosition(signature, atom, parameter?.Symbol, declaration.Declaration!);
-        return (this.OccurrenceOf(signature, atom, parameter, this).Join(premises).Every, declaration.Schema);
-    }
+        => BoundClosure.Of(type) is { Signature: not null, EnvironmentType: { } definition } closure &&
+            this.types.EnclosingDeclaration(type.Symbol!) is { Kind: BindingSymbolKind.Type } declaration
+            ? (this.SlotOf(closure, definition.OriginArguments.Count + slot).Every, declaration.Schema)
+            : (new(OriginVariance.Unused, default), null);
 
     // A held slot's position (OriginArgumentOccurrence): HeldSlotPosition's, its pair layers of the declaring Type's binders read as the
     // held instance's arguments select them (SelectedLayers; SPEC 15.3.5: a conditional slot is a use only in the cases its arguments
@@ -310,11 +338,10 @@ public sealed partial class Binding
     // part (by reference: Types are interned), joined at that part's position; a null target matches nothing (R7-P7b-2: a held Origin slot's
     // atom or a held Type slot's parameter, HeldSlotVariance). The walk continues on any part that carries an Origin or a Type parameter
     // (CarriesOriginOrSlot). One query of `visitedParts` meets each distinct part once per polarity (a state bit per polarity): the join is
-    // idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). The table is this Binding's, whether or not the caller
-    // reads premises (`binding`). Read by a Closure Type's argument variance and a held slot's (HeldSlotVariance); a local region's row is
-    // RowOf's.
-    private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
-        => this.OccurrenceOf(type, atom, parameter, binding).Every.At;
+    // idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). Read by SlotOf, a definition's slots;
+    // a local region's row is RowOf's.
+    private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter)
+        => this.OccurrenceOf(type, atom, parameter).Every.At;
 
     // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M254): the walk of OccurrenceVariance and LocalRegions' PositionOf: a target's
     // position in `type` (RegionPosition), its occurrences grouped by the Origin that names the target there (Join: the whole group where
@@ -323,13 +350,13 @@ public sealed partial class Binding
     // layer's outer slot existing only in its binder's cases (SPEC 8.1.1, 15.3.6), and occurrences reached through a declared Type's
     // argument or a held slot Unread (OriginArgumentOccurrence); and, where a meet names the target, each place of a part's Origin with its
     // own groups (Positions, R7-M259). A reader that needs only the variance reads Every.At.
-    private RegionPosition OccurrenceOf(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
+    private RegionPosition OccurrenceOf(BoundType type, BoundOrigin? atom, BoundType? parameter)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
             var position = new RegionPosition(OriginVariance.Unused, default);
-            Occurrences(type, atom, parameter, OriginVariance.Covariant, binding, ref position, this, query);
+            Occurrences(type, atom, parameter, OriginVariance.Covariant, ref position, this, query);
             return position;
         }
         finally
@@ -338,7 +365,7 @@ public sealed partial class Binding
         }
 
         static void Occurrences(
-            BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, ref RegionPosition position, Binding owner, uint query)
+            BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, ref RegionPosition position, Binding owner, uint query)
         {
             owner.occurrenceVisits++;
             if (!type.CarriesOriginOrSlot)
@@ -356,18 +383,18 @@ public sealed partial class Binding
             {
                 if (Names(parts.Origins[i], atom))
                 {
-                    position = Join(position, type, i, parts.Origins[i], atom!, polarity, owner.OriginArgumentOccurrence(type, i, binding));
+                    position = Join(position, type, i, parts.Origins[i], atom!, polarity, owner.OriginArgumentOccurrence(type, i));
                 }
             }
 
             for (var i = 0; i < parts.Types.Count; i++)
             {
                 var part = parts.Types[i];
-                var at = ComposeVariance(polarity, owner.PartVariance(type, i, binding, null, default));
+                var at = ComposeVariance(polarity, owner.PartVariance(type, i, owner, null, default));
                 position = ReferenceEquals(part, parameter) ? position with { At = JoinVariance(position.At, at), Types = position.Types.With(VarianceSet.Of(at)) } : position;
                 if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)at)))
                 {
-                    Occurrences(part, atom, parameter, at, binding, ref position, owner, query);
+                    Occurrences(part, atom, parameter, at, ref position, owner, query);
                 }
             }
         }
@@ -499,7 +526,7 @@ public sealed partial class Binding
     // The row of one place of a Type met at `polarity`: `type`'s own Origin (`argument` below 0) or its Origin argument in PartsOf's numbering.
     private RegionRow PlaceRow(BoundType type, int argument, OriginVariance polarity, in SlotScope scope)
     {
-        var inner = argument < 0 ? OriginVariance.Covariant : this.OriginArgumentOccurrence(type, argument, this).Every.At;
+        var inner = argument < 0 ? OriginVariance.Covariant : this.OriginArgumentOccurrence(type, argument).Every.At;
         var at = inner == OriginVariance.Unused ? inner : ComposeVariance(polarity, inner);
         var cases = new PositionCases(BorrowPattern.None, argument >= 0 || !TryPairLayer(type, out _, out _));
         cases = cases.Zero ? cases : cases.With(scope.ConditionOf(this, type)); // A pair layer's own outer slot, as WeakestCases reads one of a group's.
@@ -615,19 +642,22 @@ public sealed partial class Binding
 
             if (annotation.BindingSetName is { } label)
             {
-                var declaration = this.OriginDeclarationFor(owner);
-                if (!declaration.Forming.Sets.TryAdd(label, annotation))
-                {
-                    this.Fail(annotation, BindingFailure.Duplicate);
-                }
-
+                // SPEC 15.3.1, 15.3.4, 23.1.2 (R7-E5 b2-set; PLAN G1375): a set repeating a set its declaration, or its local's block, names
+                // first is one DuplicateBinding_Kd naming the set it repeats, its declaration's own before its block's (RecordReusedName).
+                var sets = this.OriginDeclarationFor(owner).Forming.Sets;
+                var repeated = sets.TryAdd(label, annotation) ? null : sets[label];
                 if (owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local)
                 {
                     local.Scope.OriginSets ??= new(StringComparer.Ordinal);
                     if (!local.Scope.OriginSets.TryAdd(label, annotation))
                     {
-                        this.Fail(annotation, BindingFailure.Duplicate);
+                        repeated ??= local.Scope.OriginSets[label];
                     }
+                }
+
+                if (repeated is not null)
+                {
+                    this.RecordReusedName(annotation, repeated, null, 1);
                 }
 
                 continue;
@@ -765,22 +795,46 @@ public sealed partial class Binding
         {
             for (var current = scope; current is not null; current = current.Parent)
             {
-                var scalar = current.Origins?.ContainsKey(entry.Key) == true;
+                var scalar = current.Origins?.GetValueOrDefault(entry.Key);
                 var value = current.Values.TryGetValue(entry.Key, out var symbol) && symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture &&
-                    (symbol.Kind != BindingSymbolKind.Local || symbol.Declaration.Span.Start <= owner.Span.Start);
+                    (symbol.Kind != BindingSymbolKind.Local || symbol.Declaration.Span.Start <= owner.Span.Start) ? symbol : null;
                 // Like a value, a local's set is visible only to declarations that follow it (SPEC 15.3.1, 15.4.4).
                 var local = current.OriginSets?.GetValueOrDefault(entry.Key);
                 var set = this.originDeclarations.GetValueOrDefault(current.Owner)?.Set(entry.Key) ??
                     (local is not null && OriginOwner(local) is { } localOwner && localOwner.Span.Start <= owner.Span.Start ? local : null);
-                if (scalar || value || (set is not null && !ReferenceEquals(set, entry.Value)))
+                if (scalar is not null || value is not null || (set is not null && !ReferenceEquals(set, entry.Value)))
                 {
-                    this.Fail(entry.Value, BindingFailure.Duplicate);
+                    // SPEC 15.3.4 (R7-E5 b2-set; PLAN G1375): the innermost scope that binds the name holds the binding the set would hide, and the
+                    // record names it. A set repeating an earlier set has its one record from the pass's start (PrepareOriginDeclarations).
+                    if (!RepeatedSet(entry.Value))
+                    {
+                        var (at, part, role) = ScopeBinding(current, scalar, value, set);
+                        this.RecordReusedName(entry.Value, at, part, role);
+                    }
+
                     break;
                 }
             }
         }
 
         return declaration;
+    }
+
+    // SPEC 15.3.1, 15.3.4, 23.1.2 (R7-E5 b2-set; PLAN G1375, DECISIONS BU-298): a binding set that reuses a name is one DuplicateBinding_Kd at
+    // the set naming the binding its check hit: a Related fact at that binding's node, role 2 for an Origin slot, else role 1 for a
+    // declaration of the name (the first in the declaration or scope where the check found it: each of their tables keeps its first), with
+    // a Span fact where the binding is a part of that node (a slot, a parameter's name). ReportDuplicateBindingSet renders these facts alone.
+    private void RecordReusedName(TypeSemanticsKoto set, Koto at, SourceSpan? part, int role)
+    {
+        ProblemFact named = new(ProblemFactKind.Related, this.FactSite(at), role);
+        if (part is { } span)
+        {
+            this.Record(set, BindingFailure.Duplicate, [named, LocatedFact(at, span)]);
+        }
+        else
+        {
+            this.Record(set, BindingFailure.Duplicate, [named]);
+        }
     }
 
     // SPEC 15.3.1, 23.1.2: a name that resolves to a binding set that failed as a repeat names neither that set nor the outer

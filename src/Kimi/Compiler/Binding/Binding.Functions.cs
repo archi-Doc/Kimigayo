@@ -153,7 +153,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return Complete(function, function.IsGenerated ? BoundType.Unit : symbol?.Type);
+        return (function.IsGenerated ? BoundType.Unit : symbol?.Type) is { } result ? Complete(function, result) : this.CompleteUntyped(function, function.ReturnType);
     }
 
     // Whether a function's inputs and its result all have their Types; each that has none is bound again first.
@@ -303,10 +303,10 @@ public sealed partial class Binding
     // The first failed node inside a parameter Type whose outer layer resolved.
     private Koto? FailedSignaturePart(FunctionKoto function)
     {
-        var visitor = this.failedSignaturePartVisitor ??= new();
+        var visitor = this.failedSignaturePartVisitor ??= new(this);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (visitor.Find(function.Parameters[i].Type, IsInvalid) is { } part)
+            if (visitor.Find(function.Parameters[i].Type, static (_, node) => IsInvalid(node)) is { } part)
             {
                 return part;
             }

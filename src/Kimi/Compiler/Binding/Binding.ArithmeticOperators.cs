@@ -84,7 +84,7 @@ public sealed partial class Binding
             // restriction. Any other left takes no row by its Type, so its verdict stands: a Left premise naming it is the right's evidence.
             var decision = ordinary || numeric ? ArithmeticPairApplicability(left, leftCore, right, rightCore)
                 : this.OperatorApplicabilityOf(binary, left, right, scope);
-            result = decision.Failure == BindingFailure.None ? Complete(binary, null)
+            result = decision.Failure == BindingFailure.None ? this.CompleteUntyped(binary, binary.Left, binary.Right)
                 : this.FailOperator(binary, binary, decision);
             return true;
         }
@@ -131,7 +131,7 @@ public sealed partial class Binding
         result = plan.Active ? HirTables.TypeOf(plan.Call) : null;
         if (!compound)
         {
-            Complete(binary, result);
+            _ = result is { } computed ? Complete(binary, computed) : this.CompleteUntyped(binary, plan.Call);
         }
 
         return true;
@@ -212,7 +212,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            result = Complete(unary, null);
+            result = this.CompleteUntyped(unary, unary.Operand);
             return true;
         }
 
@@ -240,7 +240,7 @@ public sealed partial class Binding
         var requirement = selected.Contract!.MembersByName["negated"][0];
         plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
-        result = Complete(unary, plan.Active ? HirTables.TypeOf(plan.Call) : null);
+        result = plan.Active ? Complete(unary, HirTables.TypeOf(plan.Call)!) : this.CompleteUntyped(unary, plan.Call);
         return true;
     }
 

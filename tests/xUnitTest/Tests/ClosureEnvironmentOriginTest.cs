@@ -1364,9 +1364,8 @@ public class ClosureEnvironmentOriginTest
 
     // SPEC 23.1 (DECISIONS R4-M126 §8; 2c-3B reviews B2, F1): a record's end ρ shows as the closure's call receiver, related at the
     // Closure literal; a Borrow of an environment binding, whose Origin resolves to ρ at its use, stays the shown and related borrow (g65a,
-    // SPEC 15.8.2's `invalid`, a local annotation's fit at its initializer, d1); G6's store (g6b) and n2b name ρ. Each was the Closure
-    // literal's text. n2b's shorter end, `during u` in the inner signature, is the `let` local `u`'s own region named in a nested body
-    // (SPEC 15.3.4; PLAN G492-a (ii)), shown as its omitted Origin (its value, "the borrow x", before).
+    // SPEC 15.8.2's `invalid`, a local annotation's fit at its initializer, d1); G6's store (g6b) names ρ. Each was the Closure literal's
+    // text.
     [Theory]
     [InlineData(EnvBorrow + "    let c = func [n] () -> ref/i32 during p => n@ref\n    return 0\n", "n@ref", "the borrow n@ref outlives p", "n@ref")]
     [InlineData(SpecInvalid, "other@ref", "the borrow other@ref outlives static", "other@ref")]
@@ -1376,7 +1375,6 @@ public class ClosureEnvironmentOriginTest
     [InlineData(TupleReturned, "t.0", "the borrow n@ref outlives p", "n@ref")]
     [InlineData(LocalStored, "r\n", "the borrow n@ref outlives p", "n@ref")]
     [InlineData(G6bStore, "p\n", "the closure's call receiver outlives p", "func [p@move, q@move]")]
-    [InlineData(N2bStore, "u@move", "the closure's call receiver outlives the omitted Origin of u", "func [u] () -> i32")]
     public void ARecordNamingTheCallReceiverShowsTheClosure(string function, string at, string relation, string related)
     {
         var source = function + "public func main() => ()\n";
@@ -1386,6 +1384,22 @@ public class ClosureEnvironmentOriginTest
         Assert.StartsWith(related, From(Assert.Single(error.Related!).Span), StringComparison.Ordinal);
 
         string From(SourceSpan? span) => span is { } value ? source[value.Start..] : string.Empty;
+    }
+
+    // The call receiver's record above whose shorter end, `during u` in the inner signature, is the `let` local `u`'s own region named in a
+    // nested body (SPEC 15.3.4; PLAN G492-a (ii)): shown as its omitted Origin, and related at the local's name beside the Closure literal
+    // (DIAGNOSTICS, Origin relations).
+    [Fact]
+    public void ARecordNamingTheCallReceiverAndALocalsRegionRelatesBoth()
+    {
+        var source = N2bStore + "public func main() => ()\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((Unproven, "requires the closure's call receiver outlives the omitted Origin of u, which is not proven"), (error.Code, error.Label));
+        Assert.StartsWith("u@move", source[error.Span!.Value.Start..], StringComparison.Ordinal);
+        Assert.Collection(
+            error.Related!,
+            x => Assert.Equal(("origin", new SourceSpan(source.IndexOf("u = ", StringComparison.Ordinal), 1)), (x.Role, x.Span!.Value)),
+            x => Assert.Equal(("origin", source.IndexOf("func [u] () -> i32", StringComparison.Ordinal)), (x.Role, x.Span!.Value.Start)));
     }
 
     // SPEC 23.1, 3.6 (PLAN G922 envr Revision 2, ruling G922-42 C1): a call's receiver Borrow of a Closure literal's own temporary is

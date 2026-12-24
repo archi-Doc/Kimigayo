@@ -111,7 +111,7 @@ public sealed partial class Binding
         }
         else if (failure.Kind != ComparisonFailureKind.Shape)
         {
-            this.Fail(node, BindingFailure.Internal);
+            this.Record(node, BindingFailure.Internal, []);
         }
     }
 
@@ -169,31 +169,29 @@ public sealed partial class Binding
         var origin = failing is null ? (DiagnosticOrigin?)null
             : entry is { } written ? new DiagnosticOrigin("borrow", written.Name + "@" + written.Operation) : OriginDisplay(failing, borrow, node: relation?.LongerNode);
 
-        // SPEC 23.1: a borrow end is related at its syntax: a capture entry that borrows, or the Borrow a captured binding was
-        // initialized by; otherwise at the capture entry or the converted value. An omitted end is related at its Type occurrence.
+        // SPEC 23.1, DIAGNOSTICS "Origin relations": the omitted end at its node (OmittedAt), and the syntax that supplies the value: a capture
+        // entry, or the Borrow a captured binding was initialized by. One at the record's own span is left out beside the other; with neither,
+        // the value.
         (string Role, Koto Owner, SourceSpan Span, string? Label)[]? spans = null;
         (string Role, Koto At, string? Label)[]? related = null;
-        if (origin is { Kind: "borrow" or "omitted" } relatedOrigin)
+        if (origin is { Kind: "borrow" or "omitted" } failed)
         {
-            if (entry is { } borrowing && closure is not null)
+            var end = failed.Kind == "omitted" ? OmittedAt(failing!, relation?.LongerNode) : null;
+            var capture = closure is null ? null : entry?.Span ?? (borrow is null ? named?.Span : null);
+            var supplied = capture ?? borrow?.Span;
+            end = supplied is not null && end?.Span == at.Span ? null : end;
+            if (supplied is null || (end is not null && supplied == at.Span))
             {
-                spans = [("origin", closure, borrowing.Span, null)];
+                related = [("origin", end ?? at, null)];
             }
-            else if (relatedOrigin.Kind == "omitted" && OmittedAt(failing!) is { } occurrence)
+            else if (capture is { } span)
             {
-                related = [("origin", occurrence, null)];
-            }
-            else if (borrow is not null)
-            {
-                related = [("origin", borrow, null)];
-            }
-            else if (named is { } capture && closure is not null)
-            {
-                spans = [("origin", closure, capture.Span, null)];
+                spans = [("origin", closure!, span, null)];
+                related = end is null ? null : [("origin", end, null)];
             }
             else
             {
-                related = [("origin", at, null)];
+                related = end is null ? [("origin", borrow!, null)] : [("origin", end, null), ("origin", borrow!, null)];
             }
         }
 

@@ -113,7 +113,7 @@ public class TypeArityBindingTest
     [InlineData("contract D\n    func get(self) -> i32\nfunc f<X>(x: X)\n    X is D<i32>\n    return", "InvalidConstraint_Kd func f<X>(x: X)\n    X is D<i32>\n    return|TypeMismatch_Kd D<i32>")]
     [InlineData("contract D\n    func get(self) -> i32\nfunc f<X>(x: X)\n    X is D<Missing>\n    return", "InvalidConstraint_Kd func f<X>(x: X)\n    X is D<Missing>\n    return|TypeMismatch_Kd D<Missing>|UnresolvedBinding_Kd Missing")]
     [InlineData(Contract + "struct S\n    Self is C<i32, Missing>\n    public func get(self) -> i32 => 1", "TypeMismatch_Kd C<i32, Missing>|UnresolvedBinding_Kd Missing")] // R7-E5 c2-0: both InvalidConstraint_Kd rest on Missing (R7-M62), derived issues.
-    [InlineData(Contract + "contract D : C<i32, Missing>\n    func put(self) -> i32", "InvalidConstraint_Kd C<i32, Missing>|InvalidConstraint_Kd contract D|TypeMismatch_Kd C<i32, Missing>|UnresolvedBinding_Kd Missing")]
+    [InlineData(Contract + "contract D : C<i32, Missing>\n    func put(self) -> i32", "InvalidConstraint_Kd contract D|TypeMismatch_Kd C<i32, Missing>|UnresolvedBinding_Kd Missing")] // R7-E5 c2-org W3: the parent rests on its reference's own records.
     [InlineData("struct T<U>\nfunc f(b: T<i32, bool>) => ()", "InvalidTypeFormation_Kd T<i32, bool>")]
     [InlineData("struct T<U>\nfunc f(b: T<i32>) => ()", "")]
     [InlineData(Contract + "func f<X>(x: X)\n    X is C<i32>\n    return", "")]

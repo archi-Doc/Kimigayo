@@ -33,7 +33,7 @@ public sealed partial class Binding
         if (operation == ConversionBinding.None)
         {
             this.FailMismatch(conversion, conversion, source, target, failure); // The identity walk's failure (OE-417), as CheckAdaptationCase's None.
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion);
         }
 
         if (operation == ConversionBinding.ObjectUpcast)
@@ -44,7 +44,7 @@ public sealed partial class Binding
         var verdict = this.CheckAdaptationCase(conversion, scope, source, target, operation, []);
         if (verdict != true)
         {
-            return verdict is null ? this.Fail(conversion, BindingFailure.Unsupported) : Complete(conversion, null);
+            return verdict is null ? this.Record(conversion, BindingFailure.Unsupported, []) : this.CompleteUntyped(conversion);
         }
 
         return this.BindObjectCreationCall(conversion, scope, source, target);
@@ -55,7 +55,7 @@ public sealed partial class Binding
         var id = ObjectFactoryId(target.Semantics);
         if (this.Library.GetSymbol(id) is not { } factory)
         {
-            return this.Fail(conversion, BindingFailure.Internal);
+            return this.Record(conversion, BindingFailure.Internal, []);
         }
 
         var call = HirTables.CreationStorage(conversion);
@@ -83,7 +83,7 @@ public sealed partial class Binding
         }
         else if (this.BindSynthesizedCall(conversion, call, scope) is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, call);
         }
 
         Complete(conversion.Right, target);

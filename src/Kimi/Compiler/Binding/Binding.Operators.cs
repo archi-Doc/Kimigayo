@@ -93,8 +93,8 @@ public sealed partial class Binding
                     return this.Record(unary, BindingFailure.InvalidLiteral, []);
                 }
 
-                Complete(number, expected);
-                return Complete(unary, expected);
+                Complete(number, expected!);
+                return Complete(unary, expected!);
             }
 
             // A directly signed literal is fitted as a signed value (SPEC 12.3), its misfit by the fit's one writer (FailMismatch).
@@ -116,7 +116,7 @@ public sealed partial class Binding
         // SPEC 12.3, 13.3.4: a literal-only operation takes the expected Type whole; any other sign's operand is asked for its own first.
         if (unary.Akind is KotoKind.PrefixPlus or KotoKind.PrefixMinus && !IsUnfittedLiteral(unary))
         {
-            return !this.BindOperands(unary, unary.Operand, null, scope, expected, out var signed, out _, out var decision) || signed is null ? Complete(unary, null)
+            return !this.BindOperands(unary, unary.Operand, null, scope, expected, out var signed, out _, out var decision) || signed is null ? this.CompleteUntyped(unary, unary.Operand)
                 : decision.Failure == BindingFailure.None ? Complete(unary, signed) : this.FailOperator(unary, unary, decision);
         }
 
@@ -128,7 +128,7 @@ public sealed partial class Binding
 
         if (operand is null)
         {
-            return Complete(unary, null);
+            return this.CompleteUntyped(unary, unary.Operand);
         }
 
         switch (unary.Akind)
@@ -142,7 +142,7 @@ public sealed partial class Binding
                 // SPEC 5.2: *p denotes a Place of the pointee Type; the unsafe context is checked by control flow.
                 return operand.IsPointer ? Complete(unary, operand.Components[0]) : this.Fail(unary, BindingFailure.TypeMismatch);
             default:
-                return this.Fail(unary, BindingFailure.Internal);
+                return this.Record(unary, BindingFailure.Internal, []);
         }
     }
 
@@ -171,7 +171,7 @@ public sealed partial class Binding
         {
             this.BindNode(binary.Left, scope);
             this.BindType(binary.Right, scope);
-            return this.Fail(binary, BindingFailure.Unsupported, true);
+            return this.RecordPending(binary, BindingFailure.Unsupported, []);
         }
 
         // SPEC 12.3: a literal-only operation takes the expected Type whole, below; so do `and` and `or`, whose operands take bool.
@@ -226,7 +226,7 @@ public sealed partial class Binding
             (!this.CheckDestination(binary, bound, scope) || (kind != KotoKind.Equals && !this.FitsUpdateResult(binary, bound)));
         if (refused && !located)
         {
-            return Complete(binary, null);
+            return this.CompleteUntyped(binary);
         }
 
         if (!refused && holder is not null)
@@ -242,18 +242,18 @@ public sealed partial class Binding
         }
 
         var result = decision.Failure != BindingFailure.None ? this.FailOperator(binary, binary, decision)
-            : left is null || right is null ? Complete(binary, null) : this.CompleteBinary(binary, left, right, scope, decision);
+            : left is null || right is null ? this.CompleteUntyped(binary, binary.Left, binary.Right) : this.CompleteBinary(binary, left, right, scope, decision);
         // An admitted typed target's failure recorded since its destination check is its value's fit, and an update completed without a
         // Type or failure rests on an operand (Undecided): a reference binding's mode record returns above.
         SetUndecidedPlacement(binary, undecided: !refused && left is not null && Undecided(binary));
-        return refused ? Complete(binary, null) : result;
+        return refused ? this.CompleteUntyped(binary) : result;
     }
 
     // SPEC 13.3.1, 13.4: an operation on the built-in route, over the operands BindOperands binds; one that waits is completed without a Type.
     private BoundType? BindBuiltin(BinaryKoto binary, BindingScope scope, BoundType? expected)
-        => !this.BindOperands(binary, binary.Left, binary.Right, scope, expected, out var left, out var right, out var decision) ? Complete(binary, null)
+        => !this.BindOperands(binary, binary.Left, binary.Right, scope, expected, out var left, out var right, out var decision) ? this.CompleteUntyped(binary, binary.Left, binary.Right)
             : decision.Failure != BindingFailure.None ? this.FailOperator(binary, binary, decision)
-            : left is null || right is null ? Complete(binary, null) : this.CompleteBinary(binary, left, right, scope, decision);
+            : left is null || right is null ? this.CompleteUntyped(binary, binary.Left, binary.Right) : this.CompleteBinary(binary, left, right, scope, decision);
 
     // SPEC 15.1.6, 13.7.1, 13.3.4: the operand a compound assignment's or update's route reads. An update of a reference binding, whose mode
     // its destination check records (ReferenceBindingAssignment, the one predicate both read), computes in the read Type its layers reach,
@@ -306,12 +306,12 @@ public sealed partial class Binding
     {
         if (HirTables.TypeOf(binary.Left) is not { } target || !this.CheckDestination(binary, target, scope))
         {
-            return Complete(binary, null);
+            return this.CompleteUntyped(binary, binary.Left);
         }
 
         if (computed is null)
         {
-            var rest = Complete(binary, null);
+            var rest = this.CompleteUntyped(binary, binary.Left, binary.Right, HirTables.ArithmeticStorage(binary)?.Call);
             SetUndecidedPlacement(binary, undecided: Undecided(binary));
             return rest;
         }
@@ -393,10 +393,10 @@ public sealed partial class Binding
         {
             // A valid wide division remains an implementation boundary, independently of operator applicability.
             return left.Width == 128 && operation is KotoKind.Slash or KotoKind.Percent
-                ? this.Fail(binary, BindingFailure.Unsupported, true) : Complete(binary, result);
+                ? this.RecordPending(binary, BindingFailure.Unsupported, []) : Complete(binary, result);
         }
 
         // The operator table admits no other left here (OperatorApplicabilityOf): a Never left has no provider at the decision.
-        return this.Fail(binary, BindingFailure.Internal);
+        return this.Record(binary, BindingFailure.Internal, []);
     }
 }

@@ -155,7 +155,7 @@ public sealed partial class Binding
         }
 
         HirTables.WriteSymbol(qualifier, symbol);
-        return Complete(qualifier, type);
+        return type is { } formed ? Complete(qualifier, formed) : this.CompleteUntyped(qualifier, this.UntypedPart(qualifier));
     }
 
     // SPEC 6.5.2 step 2, 9.7.1 (PLAN G924 AF-3b, design-casepath 1): the enum Type a qualified Case construction's qualifier fixes at an
@@ -435,7 +435,7 @@ public sealed partial class Binding
         {
             // design-casepath B4: the query of this qualified construction at this expected Type fixed another enum Type than its
             // publisher reaches: a broken contract between the two, never a second answer.
-            return this.Fail(use, BindingFailure.Internal);
+            return this.Record(use, BindingFailure.Internal, []);
         }
 
         expected = this.ExpectedTypeOf(expected); // SPEC 10.2, 10.8.1: a Case construction is an owner value; its expected result at `ref/U` is U.
@@ -684,7 +684,7 @@ public sealed partial class Binding
             }
             else if (!this.PrepareArgument(PartAt(solution.Call, i), solution.Scope, default, callableContext: true))
             {
-                Complete(use, null); // The payload's own failure, on which the construction rests.
+                this.CompleteUntyped(use, PartAt(solution.Call, i).Node); // The payload's own failure, on which the construction rests.
                 return false;
             }
         }
@@ -709,7 +709,7 @@ public sealed partial class Binding
             // that neither evidence nor a waiting callable fixes, as a nested call does.
             if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected, solution.AloneType()))
             {
-                Complete(use, null);
+                this.CompleteUntyped(use);
                 return false;
             }
 
@@ -746,7 +746,7 @@ public sealed partial class Binding
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
                 if (!taken)
                 {
-                    Complete(use, null); // The callable's own failure, on which the construction rests.
+                    this.CompleteUntyped(use, PartAt(solution.Call, i).Node); // The callable's own failure, on which the construction rests.
                     return false;
                 }
             }
@@ -884,7 +884,7 @@ public sealed partial class Binding
                 (type.Kind == BoundTypeKind.Function && completed is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } &&
                 !this.ErasePart(source, completed, type)))
             {
-                Complete(use, null); // The payload's own failure, on which the construction rests.
+                this.CompleteUntyped(use, source); // The payload's own failure, on which the construction rests.
                 return false;
             }
 
@@ -915,7 +915,7 @@ public sealed partial class Binding
             if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source, out structural)))
             {
                 this.RecordMismatch(source, source, adaptedType, type, failure);
-                Complete(use, null);
+                this.CompleteUntyped(use, source);
             }
             else if (!fits)
             {

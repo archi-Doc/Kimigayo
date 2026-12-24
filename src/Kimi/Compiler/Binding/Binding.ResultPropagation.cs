@@ -139,7 +139,7 @@ public sealed partial class Binding
                 complete &= type is not null;
             }
 
-            return Complete(tuple, complete ? this.FittedTupleType(buffer.AsSpan(0, tuple.Elements.Count), expected) : null);
+            return complete ? Complete(tuple, this.FittedTupleType(buffer.AsSpan(0, tuple.Elements.Count), expected)) : this.CompleteUntyped(tuple, this.FirstFailedPart(tuple));
         }
         finally
         {
@@ -267,7 +267,7 @@ public sealed partial class Binding
             }
         }
 
-        Complete(literal, null);
+        this.CompleteUntyped(literal);
         return true;
     }
 
@@ -775,7 +775,7 @@ public sealed partial class Binding
                     {
                         if (this.ErasePart(source, context.Sources[i]!, type))
                         {
-                            this.Fail(source, BindingFailure.Internal); // TryPropagate failed this erasure: one holding here leaves the join on no record.
+                            this.Record(source, BindingFailure.Internal, []); // TryPropagate failed this erasure: one holding here leaves the join on no record.
                         }
                     }
                     else

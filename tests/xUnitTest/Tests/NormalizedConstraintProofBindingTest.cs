@@ -183,9 +183,12 @@ public class NormalizedConstraintProofBindingTest
     // PLAN G2607 (f1d12270e4): the identification of a requirement reads both sides in their class's form in the conformance's scope (SPEC
     // 8.8.2). In each of S's two conditional scopes the overload that is not the implementation asks whether U is i32 there, and the request
     // forms that view's entry with its one written pair (as x41n's): 73 -> 75.
+    // R7-C9 F5 (R7-M644): S's two paths to P (P<i32>, P<U>) prove their conditions in the pair's two overlap scopes, each a view of its own,
+    // before disjointness answers (`T is i32` against `T is string`), which was asked first: 75 -> 82 (traced: 75 with it asked first).
+    // At most a fixed number of views for each pair of paths.
     [Fact]
     public void AValidatorsReadIndexesItsViewOncePerRead()
-        => Assert.Equal(75, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2
+        => Assert.Equal(82, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2; F5 +7
 
     // R7-C2c2 c2-3b at R7-C2e2-2's merge (merge review N1): a Callable fact is a row kind's fact, so a request's entry files it under its
     // subject and its class key, and a validator's read (no classes) under its subject alone. In f's view (`U is T`, whose class key is T)
@@ -236,9 +239,12 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (29, 26), and the views' identity closures form one T(G)
     // entry per view per serial (GroundsEntry), 6 formations, 18 pairs on t-q and 15 with the roles swapped, no reading:
     // 29 -> 47, 26 -> 41.
+    // R7-C9 F5 (R7-M644): each pair of paths proves its conditions in its two overlap scopes, each a view of its own over one path's scope,
+    // in place of the paths' own scopes, whose entries other readers form too, and asks the Type's inputs there: 47 -> 71, 41 -> 61 (traced:
+    // 47 and 41 with the paths' own scopes read and no input asked). At most a fixed number of views for each pair of paths.
     [Theory]
-    [InlineData("T", "U", 47)]
-    [InlineData("U", "T", 41)]
+    [InlineData("T", "U", 71)]
+    [InlineData("U", "T", 61)]
     public void AValidatorsReadEntryGoesBackWhenTheReadEnds(string joined, string premised, int pairs)
     {
         var source = "struct Q\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +

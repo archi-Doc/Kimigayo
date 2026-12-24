@@ -680,7 +680,7 @@ public sealed partial class Binding
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
             if (!formed)
             {
-                return failedFit is null ? Complete(call, null) : this.CompleteDependent(call, failedFit);
+                return failedFit is null ? this.CompleteUntyped(call, this.FirstFailedPart(call)) : this.CompleteDependent(call, failedFit);
             }
 
             var result = this.ValueCallResult(
@@ -849,7 +849,7 @@ public sealed partial class Binding
         var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
         if ((atoms & CallAtoms.Foreign) != 0)
         {
-            return this.Fail(call, BindingFailure.Internal); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
+            return this.Record(call, BindingFailure.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
         }
 
         if (ownBinder is null)
@@ -861,7 +861,7 @@ public sealed partial class Binding
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
         var images = new PerCallImages(inputs, image, resultImage);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
-            ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
+            ? this.Record(call, BindingFailure.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
             this.FormResultPremises(closure!, result, imaged, call, default);

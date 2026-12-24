@@ -54,7 +54,7 @@ public sealed partial class Binding
     {
         if (this.ErasureOf(implementation, required) is not { } erasure)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingFailure.Internal, []);
             return true;
         }
 
@@ -141,8 +141,9 @@ public sealed partial class Binding
     // failed child, adds no record; with none written, the one candidate's inferred arguments (its trial frame) make the reference's
     // record. The erasure fails once, at its first argument not proven Owned (one record, as on dev). One with an Error proof rests on
     // that Error. `use` is the reference wherever its erasure is judged: a reference at S (one candidate or a group: the written
-    // arguments are every candidate's) or an argument part the one resting candidate of a call erases.
-    private void FailUnformedOwned(Koto use, BoundType required, SlotFrame? trial)
+    // arguments are every candidate's) or an argument part the one resting candidate of a call erases. Whether it failed `use` itself,
+    // whose one record that is (as FailErasedOwned's caller keeps it); over a failed written argument the reference's limit is derived.
+    private bool FailUnformedOwned(Koto use, BoundType required, SlotFrame? trial)
     {
         var written = KotoHelper.UnwrapParentheses(use) switch
         {
@@ -167,7 +168,7 @@ public sealed partial class Binding
                 }
 
                 this.RecordOwned(use, use, required, (OwnedMemberKind.TypeArgument, i, -1), null, unproven == ConstraintProof.Refuted, null);
-                return;
+                return true;
             }
         }
 
@@ -185,8 +186,10 @@ public sealed partial class Binding
             }
 
             this.RecordOwned(argument, argument, required, (OwnedMemberKind.TypeArgument, i, -1), null, proof == ConstraintProof.Refuted, null);
-            return;
+            return false;
         }
+
+        return false;
     }
 
     // SPEC 7.7.4, 15.2.3 (C-359 C2): the Owned part of an erasure whose signature part rests on an unformed split (DECISIONS BU-240), judged
@@ -294,7 +297,7 @@ public sealed partial class Binding
         var failure = part is not null ? BindingFailure.InvalidConstraint : this.capabilitiesReady ? BindingFailure.Internal : BindingFailure.Unsupported;
         if (failure == BindingFailure.Internal)
         {
-            this.Fail(use, failure);
+            this.Record(use, failure, []);
         }
         else if (this.RecordErasure(use, failure, []) && part is not null)
         {
@@ -320,7 +323,7 @@ public sealed partial class Binding
             if (this.FirstRest(use) is not { } rest || HirTables.State(rest) != BindingState.Invalid)
             {
                 this.ClearFailure(use);
-                this.Fail(use, BindingFailure.Internal);
+                this.Record(use, BindingFailure.Internal, []);
             }
         }
     }

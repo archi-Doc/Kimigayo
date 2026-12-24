@@ -12,14 +12,14 @@ public sealed partial class Binding
         if (syntax.Operand is not InvocationKoto { Method: IdentifierNameKoto { IdentifierName: "abort" }, ArgumentNodes.Count: 1 } call ||
             call.GetArgumentLabel(0) is not null)
         {
-            return this.Fail(syntax, BindingFailure.Internal); // The parser reports any other operand as a recovery.
+            return this.Record(syntax, BindingFailure.Internal, []); // The parser reports any other operand as a recovery.
         }
 
         var argument = call.ArgumentNodes[0];
         var actual = this.RequireType(argument, scope, BoundType.String);
         if (HirTables.State(argument) != BindingState.Resolved || actual is null)
         {
-            return Complete(syntax, null);
+            return this.CompleteUntyped(syntax, argument);
         }
 
         var target = this.Library.Abort;
