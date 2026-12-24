@@ -1191,3 +1191,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G3192** (class 1, native; Middle) a projection of a known Self whose Contract reference names Origins had no place in the callee's graph, nor in a requirement's clause. Closed by 5f4b1ba4e2 (Q-1577, DECISIONS R7-M665).
 - **G3193** (class 1, native; Middle) a projection's own part did not see what its subject and arguments name. Closed by 16e5872b44 (Q-1575, DECISIONS R7-M663); five INVALID programs of the family stay: G3356.
 - **G379** (class 1; Back) an erasure's and a reference's Origins judged before selection: closed by W-264, AF-3b, Q-1545 (R7-M653) and Q-1569 (R7-M666). The row keeps one temporary step, `MeetReferenceSlots`.
+- **G3269** (class 3 and class 1; Back) a function reference at an open `S` answered by where it stood, a direct argument or a literal's part. Closed by 9d6b79ae96 (Q-1580, DECISIONS R7-M668); what is left is G3357 and G3358.
