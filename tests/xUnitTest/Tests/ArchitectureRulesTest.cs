@@ -77,7 +77,7 @@ public class ArchitectureRulesTest
         "Binding.ArithmeticOperators.cs=1;" +
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.Facts.cs=1;" +
-        "Binding.Capabilities.cs=5;" +
+        "Binding.Capabilities.cs=6;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=2;" +

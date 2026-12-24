@@ -6,14 +6,14 @@
 // Input: published Types, their stored shapes, a body's identity premises (the compilation's TyCtxt.Premised, read through Premised), Binding's Copy and
 // Sealed proofs and the Type statements the operator domain composes (TyCtxt.HasBuiltinArithmetic, TyCtxt.OperatorCompares,
 // BoundType.IsPointer). Output: the destruction walk and the drop, observation, Loan-holding with what a call may write past a value
-// (its guard), raw, exclusivity, shared-layer, selection, view-start, premised (Premised: the one premising MIR reads, only an abstract
+// (its guard), exclusivity, shared-layer, selection, view-start, premised (Premised: the one premising MIR reads, only an abstract
 // part), agreement, Never (IsNever), borrow-kind, pointer-cast, integer and
 // operator-domain facts (Operates, the operator table's domain, which the Backend's operator columns read too), and the pairing of the
 // arithmetic Contracts with MIR's operators (ArithmeticOperations, read by Contract through ArithmeticOperation).
 // Inline storage is traversed under each fact's documented bounds and Type rules; what destroying a value does is the one Destruction walk
 // (in which a fixed array of constant length 0 has no part: SPEC 4.1, it destroys nothing).
 // The walks share one depth bound (Bound): past it the guard and the Destruction walk answer Deep, the fact that the part is unknown
-// (DECISIONS R4-M153), and HoldsRaw yes (its reading is PLAN 2b-5's). Their answers at a verdict are one value, MirOutcome, combined only by
+// (DECISIONS R4-M153). Their answers at a verdict are one value, MirOutcome, combined only by
 // its Join: decided outranks Limit, Limit outranks Deep, Deep outranks none. A decided answer is the verdict whatever an unknown part is
 // (SPEC 23.1.1: a decided Language violation is not "may be valid"); an unsupported or abstract part (Limit, R4-M147) leaves the verdict
 // undecided even past any bound, so it outranks Deep, and a verdict both leave undecided is one failure with one record (SPEC 23.1.2), the

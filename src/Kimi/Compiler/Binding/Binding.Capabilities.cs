@@ -46,7 +46,7 @@ public sealed partial class Binding
     /// <returns>The four-valued Sealed proof.</returns>
     public ConstraintProof ProveSealed(BoundType type, Koto context) => this.ProveSealed(type, this.ConstraintScope(context), context);
 
-    // The Copy, Owned and Sealed queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
+    // The Copy, Owned, Sealed and Transferable queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
     // (QuerySite): during the pass a judgment's query runs in its caller's consultation frame, or in a site frame at its node where none
     // is open (BeginProof), so what its proof forms past the height limit is refused at that site (Binding.TypeHeight). MIR's query is
     // QuerySite.AfterPass: after the pass a capability work's evaluation is the innermost after-run owner of a height refusal in it
@@ -58,6 +58,8 @@ public sealed partial class Binding
     internal ConstraintProof ProveOwned(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Owned, scope, site);
 
     internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Sealed, scope, site);
+
+    internal ConstraintProof ProveTransferable(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Transferable, scope, site);
 
     // SPEC 3.5.2, 8.7.2, 8.7.3: what a set of outer Semantics, other than owner alone, states of an intrinsic capability of a layer
     // whatever its target: a shared or raw layer Copies and an exclusive or object layer does not; a Sealed or ObjectPayload Type has

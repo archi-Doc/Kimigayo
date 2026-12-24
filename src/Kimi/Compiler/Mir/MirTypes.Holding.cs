@@ -2,7 +2,6 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 
 namespace Kimi.Compiler.Mir;
 
@@ -65,7 +64,7 @@ internal readonly record struct MirHoldingKey(BoundType Type, bool Stored, Bound
 /// SPEC 5.2.1 Calls, 15.6.4; the owner's O-13 Q3 (a); DECISIONS BU-225).</param>
 internal readonly record struct MirHolding(MirOutcome Loan, MirWrites Writes, bool Writable, bool Unstated);
 
-// What a value may hold: raw authority (HoldsRaw) and Loans with what a call may write past them (HoldsLoans), each a walk of its parts.
+// What a value may hold: Loans, with what a call may write past them (HoldsLoans), a walk of its parts.
 internal static partial class MirTypes
 {
     // The holding walk's modes, by where a part lies: in the value's own storage or past an exclusive reference from it; with LoanOnly,
@@ -77,20 +76,6 @@ internal static partial class MirTypes
 
     // Writable alone: what a step of the value's own storage that is no shared dereference adds (Past).
     private static readonly Facts Writable = new(loan: false, MirOutcome.None, writable: true);
-
-    /// <summary>Gets whether a value of a Type holds a raw pointer, an rc handle or a Weak of one at any depth, so that reading it from an
-    /// immutable static obtains authority from the environment (SPEC 8.11.2); a referent reached through the value counts too. A Field or
-    /// an enum's Case Binding did not substitute (null; <see cref="AdtDef.CaseTypes"/>) holds nothing, a dependent of Binding's rejection.
-    /// Each Type is walked once per query, as HoldsLoans' are, so a repeating recursive Type ends exactly; past depth 32 the answer is yes.</summary>
-    /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
-    /// <param name="type">The Type.</param>
-    /// <param name="seen">Scratch for the Types walked, cleared first.</param>
-    /// <returns>Whether the value holds raw authority.</returns>
-    internal static bool HoldsRaw(TyCtxt types, BoundType? type, HashSet<BoundType> seen)
-    {
-        seen.Clear();
-        return Raw(types, type, seen, 0);
-    }
 
     /// <summary>Gets whether a value of a Type may hold a Loan (SPEC 15.6), so that A5 tracks it, and what a call may write past it (A3 E16),
     /// one walk of what the Type holds (<see cref="TyCtxt.Holdings"/>, SPEC 3.3.4) in three modes: a part of its own storage that may hold a
@@ -178,46 +163,6 @@ internal static partial class MirTypes
             _ when found.Named => MirWrites.Named,
             _ => MirWrites.None,
         };
-    }
-
-    // HoldsRaw's walk: a Type seen before adds nothing; its components, a struct's Fields and base and an enum's payload Tuples.
-    private static bool Raw(TyCtxt types, BoundType? type, HashSet<BoundType> seen, int depth)
-    {
-        if (type is null || !seen.Add(type))
-        {
-            return false;
-        }
-
-        if (depth > Bound || type.Semantics is SemanticsKind.Raw or SemanticsKind.Rc)
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (Raw(types, type.Components[i], seen, depth + 1))
-            {
-                return true;
-            }
-        }
-
-        for (var i = 0; AdtDef.IsStruct(type) && i < AdtDef.Count(type); i++)
-        {
-            if (Raw(types, AdtDef.FieldType(types, type, i), seen, depth + 1))
-            {
-                return true;
-            }
-        }
-
-        foreach (var payload in AdtDef.CaseTypes(types, type) ?? [])
-        {
-            if (Raw(types, payload, seen, depth + 1))
-            {
-                return true;
-            }
-        }
-
-        return Raw(types, AdtDef.Base(types, type), seen, depth + 1);
     }
 
     // HoldsLoans' walk over what a value holds (TyCtxt.Holdings, SPEC 3.3.4), one level at a time, each entry read on with its Part. A part
