@@ -328,7 +328,7 @@ public sealed partial class Binding
             // SPEC 23.1.1, IMPL 21.3.2: no nearer owner in the run. An accessor's function stands for its accessor, a node of the pass that
             // CountStates visits, as in its substitution (OriginBinder).
             var at = former is FunctionKoto function ? OriginBinder(function) : former;
-            this.RecordBeside(at, BindingFailure.TypeHeightLimit, [new(ProblemFactKind.Limit, SourceRef.Of(at), TypeHeightLimit)]);
+            this.RecordBeside(at, BindingFailure.TypeHeightLimit, []);
             return null;
         }
 
