@@ -523,7 +523,7 @@ public sealed partial class Binding
         if (IsRecovery(syntax, out _))
         {
             this.BindNode(syntax, scope);
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the recovery's record.
             return null;
         }
 
@@ -537,7 +537,7 @@ public sealed partial class Binding
         if (!this.LengthTypeEvidence(syntax, scope, ref type) ||
             !this.EvaluateLength(syntax, scope, type ?? BoundType.ISize, out var value, out var symbolic))
         {
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the length name's record where it stands at this node (BindLengthName).
             return null;
         }
 
