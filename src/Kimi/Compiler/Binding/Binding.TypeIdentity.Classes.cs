@@ -516,12 +516,17 @@ public sealed partial class Binding
             CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start).Sort(static (x, y) => Order(x, y));
         }
 
-        // Verdict's Proven (SPEC 8.2.3), read on a closed table: every pair at corresponding positions is SamePair, each distinct pair judged
-        // once (BU-55: linear in the Types' distinct parts, not in the paths to them).
-        internal bool Same(BoundType a, BoundType b)
+        // Verdict's Proven (SPEC 8.2.3): every pair at corresponding positions is SamePair, each distinct pair judged once (BU-55: linear in
+        // the Types' distinct parts, not in the paths to them). A head's match (Binding.MatchHead) asks an open table too, in its grounds'
+        // rounds: a yes there grows with the table, and a class that ends in an error is its premises'. `provisional`: a no that rests on an
+        // Origin's while a declaration it read is not complete.
+        internal bool Same(BoundType a, BoundType b) => this.Same(a, b, out _);
+
+        internal bool Same(BoundType a, BoundType b, out bool provisional)
         {
             var (start, same) = (this.parts.Count, true);
             this.compared.Clear();
+            this.meetProvisional = false;
             this.parts.Add((a, b));
             for (var i = start; same && i < this.parts.Count; i++)
             {
@@ -529,6 +534,7 @@ public sealed partial class Binding
             }
 
             this.parts.RemoveRange(start, this.parts.Count - start);
+            provisional = !same && this.meetProvisional;
             return same;
         }
 
@@ -1647,7 +1653,8 @@ public sealed partial class Binding
             return (component is null ? Unsupported : admitted == outer && admitted.IsSingle() ? One : Unproven, pair, other, target, component);
         }
 
-        // One pair of Same: one Type; one final class in state One; or one head and agreeing attributes (Meet), its components left in `parts`.
+        // One pair of Same: one Type; one final class in state One (an open table has no states yet); or one head and agreeing attributes
+        // (Meet), its components left in `parts`.
         // An abstract Type is decided by its components too (8.2.3's replacement: a projection by its subject and Contract reference) where
         // neither side has a class: a class holds every Type congruent with a member of it (ClassOf), so no ground of the view reaches a
         // Type of none, and it is identical with another only by replacement, never with a Type of a class.
@@ -1662,10 +1669,10 @@ public sealed partial class Binding
             var (x, y) = (this.ClassOf(a), this.ClassOf(b));
             if (x >= 0 && x == y)
             {
-                return this.state[x] == One && !this.incompleteClass[x];
+                return !this.incompleteClass[x] && (!this.closed || this.state[x] == One);
             }
 
-            if ((x >= 0 && y >= 0 && (this.state[x] != One || this.state[y] != One)) || ((x >= 0 || y >= 0) && (a.IsAbstractType || b.IsAbstractType)))
+            if ((this.closed && x >= 0 && y >= 0 && (this.state[x] != One || this.state[y] != One)) || ((x >= 0 || y >= 0) && (a.IsAbstractType || b.IsAbstractType)))
             {
                 return false;
             }

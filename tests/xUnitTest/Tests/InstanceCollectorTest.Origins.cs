@@ -68,8 +68,8 @@ public sealed partial class InstanceCollectorTest
     // Item by a reference its view relates to its subject's declared one in no Origin (`during a` for `static`, a quantified input) runs the
     // specialization its Type selects: `so`, `sk`, `sn`, `st`, `m` and `ask` have no instance of their first declaration. Of two paths with one
     // erased reference the one that holds gives the Item. Fail-before: dev refuses them (UnprovenConstraint_Kd; `quantified` is
-    // InternalInvariant_Kd); with Types erased but not settled, an instance of the first declaration, which prints 1 for 8, or, `quantified`,
-    // `quantified-*` and `heads-*`, InternalInvariant_Kd.
+    // InternalInvariant_Kd; so is `quantified-stored`, whose path no selection took); with Types erased but not settled, an instance of the
+    // first declaration, which prints 1 for 8, or, `quantified`, `quantified-*` and `heads-*`, InternalInvariant_Kd.
     [Theory]
     [InlineData("local", ItemAt + ItemUse + "    let i: Option<" + ItemName + "> = .None\n    return so(i@ref)\n", "")]
     [InlineData("tuple", ItemAt + "func st<T>(t: ref/T) -> i32 => 1\nspecialize func st<(Option<i64>, i32)>(t: ref/(Option<i64>, i32)) -> i32 => 8\n" + ItemUse + "    let i: (Option<" + ItemName + ">, i32) = (.None, 1)\n    return st(i@ref)\n", "")]
@@ -87,6 +87,7 @@ public sealed partial class InstanceCollectorTest
     [InlineData("quantified", ItemPer + "func f(d: ref/D) -> i32\n    let i: Option<D." + ItemPerName + "> = .None\n    return so(i@ref)\n", "")]
     [InlineData("quantified-local", ItemPer + "func use<T>(t: ref/T) -> i32\n    T is Sel<(ref/i32) -> i32>\n    let i: Option<T." + ItemPerName + "> = .Some(t.item())\n    return so(i@ref)\nfunc f(d: ref/D) -> i32 => use(d)\n", "Fn use [D]")]
     [InlineData("quantified-result", ItemPer + "func mk<T>(t: ref/T) -> Option<T." + ItemPerName + ">\n    T is Sel<(ref/i32) -> i32>\n    return .Some(t.item())\nfunc f(d: ref/D) -> i32\n    let i = mk(d)\n    return so(i@ref)\n", "Fn mk [D]")]
+    [InlineData("quantified-stored", ItemPer + "struct Kh<T>\n    T is Sel<(ref/i32) -> i32>\n    public let v: Option<T." + ItemPerName + ">\n    public init(t: ref/T) => self.v = .Some(t.item())\nfunc f(d: ref/D) -> i32\n    let k = Kh.init(d)\n    return so(k.v@ref)\n", "Fn init [Kh<D>]")]
     [InlineData("heads-1", ItemHeads + "func f(a: ref/Dg<i32>) -> i32 => u1(a)\n", "Fn so [Option<i32>] | Fn u1 [Dg<i32>]")]
     [InlineData("heads-2", ItemHeads + "func f(b: ref/Dg<i64>) -> i32 => u2(b)\n", "Fn u2 [Dg<i64>]")]
     public void AProjectionAndTheTypeItNamesAreOneInstance(string form, string source, string instances)
