@@ -158,7 +158,7 @@ public sealed partial class Binding
                         this.callGiven.Add((this.callNodes.Count, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded }));
                     }
 
-                    this.AddCallNode(region, open.Row, false, true);
+                    this.AddCallNode(region, open.Row, false, true, regions.Placed.GetValueOrDefault(region));
                 }
             }
 
@@ -175,7 +175,7 @@ public sealed partial class Binding
                 for (var i = 0; i < row.BelowCount; i++)
                 {
                     var end = Recorded(row.Below(i).Origin);
-                    if (node.Row != default || this.callIndex.ContainsKey(end.Origin))
+                    if (node.Rows != default || this.callIndex.ContainsKey(end.Origin))
                     {
                         this.Relate(new(node.Region), end, varying is null ? default : row.Below(i).Cases, false);
                     }
@@ -301,10 +301,10 @@ public sealed partial class Binding
         this.callNamed.Clear();
     }
 
-    private void AddCallNode(BoundOrigin region, RegionRow row, bool waits, bool tied)
+    private void AddCallNode(BoundOrigin region, RegionRow row, bool waits, bool tied, RegionRow placed = default)
     {
         this.callIndex.Add(region, this.callNodes.Count);
-        this.callNodes.Add(new(region, row, waits, tied));
+        this.callNodes.Add(new(region, row, waits, tied, placed));
     }
 
     // `atom`, an atom of an end that the callee's declaration states, as the solve names it: a variable by its region, so that no Origin of the caller, which in a
@@ -422,7 +422,7 @@ public sealed partial class Binding
         {
             foreach (var node in this.callNodes)
             {
-                numbers |= node.Row.Covariant.Binders | node.Row.Contravariant.Binders;
+                numbers |= node.Rows.Covariant.Binders | node.Rows.Contravariant.Binders;
             }
 
             foreach (var given in this.callGiven)
@@ -533,7 +533,7 @@ public sealed partial class Binding
         {
             var into = this.callClasses[this.callClassOf[node]];
             into.Region ??= this.callNodes[node].Region;
-            into.Row = into.Row.Join(this.callNodes[node].Row);
+            into.Row = into.Row.Join(this.callNodes[node].RowAt(at.Fixed));
             into.Waits |= this.callNodes[node].Waits;
             into.Tied |= this.callNodes[node].Tied;
         }
@@ -1228,7 +1228,14 @@ public sealed partial class Binding
 
     // A variable of the open solve: its region in the body (CallName), its positions and whether the call opens it for a part that waits (J2; OriginInference.OpensRegion), whether
     // evidence relates it from both sides (a polarity of 3; true of a region that the body has recorded bounds on, whose row says it).
-    private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits, bool Tied);
+    // Placed: what a region at a contravariant place of the result adds, where no input names it at a covariant one (PlaceBelow).
+    private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits, bool Tied, RegionRow Placed)
+    {
+        // Every position that some case may read.
+        internal RegionRow Rows => this.Row.Join(this.Placed);
+
+        internal RegionRow RowAt(BorrowPattern borrows) => this.Placed.At(borrows) == OriginVariance.Contravariant ? this.Rows : this.Row;
+    }
 
     // An end of a relation as the solve reads it, a variable by its region. Projects: a projection's atom in it names variables, so it is still the callee's expression, read in each case (CaseEnd).
     private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false);
