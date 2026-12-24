@@ -92,8 +92,9 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // An Assign: its values are read, its operands moved whole and its target stored whole end, then each value enters where it goes. A group that
-    // keeps its Origins (IsPart) is equal to what a value brings it: it takes the values' Loans, then each of these its own.
+    // An Assign: its values are read, its operands moved whole and its target stored whole end, then each value enters where it goes. A storage that
+    // keeps its Origins (Keeps) is equal to what a value brings it, by one more relation where the two are not one group (IsPart). It takes the
+    // value's Loans, and what stands in it goes on to all that it leads to by then: the value may have stood there before the storage led there.
     private void Assigned(ulong[] state, in MirStatement statement, int location)
     {
         var (first, count) = this.spotFlowsAt[location];
@@ -101,9 +102,9 @@ internal sealed partial class MirBorrows
         for (var f = 0; f < count; f++)
         {
             ref readonly var flow = ref this.spotFlows[first + f];
-            var part = this.classCount > 0 && this.IsPart(flow);
-            this.values[f] = part || (flow.Kind == SpotFlowKind.Value && flow.From != IssuedHere) ? this.Held(state, flow.From) : 0;
-            if (part)
+            var keeps = this.Keeps(flow, statement.Place);
+            this.values[f] = keeps || (flow.Kind == SpotFlowKind.Value && flow.From != IssuedHere) ? this.Held(state, flow.From) : 0;
+            if (keeps && this.IsPart(flow))
             {
                 var own = this.sets.Add(0, this.OwnSlot(flow.To));
                 this.GrowPlaces(2 * count);
@@ -131,18 +132,23 @@ internal sealed partial class MirBorrows
 
         foreach (var f in this.keeping)
         {
-            this.Enter(state, ~this.spotFlows[first + f].To, this.values[f], 0);
+            this.Relate(state, f, count + f, both: true);
         }
 
-        foreach (var f in this.keeping)
+        var storages = 0;
+        for (var f = 0; f < count; f++)
         {
-            var own = Placed(this.Word(state, this.OwnSlot(this.spotFlows[first + f].To)));
-            foreach (var slot in this.sets.Elements(this.SideAt(state, f).To))
+            if (this.Keeps(this.spotFlows[first + f], statement.Place))
             {
-                this.EnterSlot(state, slot, own, 0);
+                var own = this.OwnSlot(this.spotFlows[first + f].To);
+                this.EnterSlot(state, own, this.values[f], 0);
+                storages = this.sets.Add(storages, own);
             }
+        }
 
-            this.Relate(state, f, count + f, both: true);
+        foreach (var own in this.sets.Elements(storages))
+        {
+            this.PassOn(state, own, Placed(this.Word(state, own)), 0);
         }
 
         this.Work += count;
@@ -435,6 +441,12 @@ internal sealed partial class MirBorrows
     private void EnterOnward(ulong[] state, int slot, int set, int own)
     {
         this.EnterSlot(state, slot, set, own);
+        this.PassOn(state, slot, set, own);
+    }
+
+    // What goes from a slot to all others that it leads to.
+    private void PassOn(ulong[] state, int slot, int set, int own)
+    {
         foreach (var other in this.sets.Elements(Onward(this.Word(state, slot))))
         {
             if (other != slot)
