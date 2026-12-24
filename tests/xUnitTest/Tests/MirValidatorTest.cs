@@ -222,7 +222,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         _ = TyCtxt.Layer(types.Pair, out var payload, out _);
         var value = MirModelTest.Local(c.Types, body, payload!);
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
-        var shared = body.Static(new(types.Function, BoundType.I32, false, true));
+        var shared = body.Static(new(types.Function, BoundType.I32, false));
         var (ensure, entry, abort, drop, exit) = (body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock()); // The ensure first.
         var result = new MirPlace(0);
         void Assign(MirPlace place, MirRvalue rvalue) => body.Push(entry, MirStatement.Assign(place, rvalue, At));
@@ -250,7 +250,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
         Assert.Equal(["Copy", "1* Reads", "Const", "Abort -1", "0 Writes, Defines"], Uses(body, entry, 0));
         Assert.Equal(["Copy", "4 Reads", "Abort -1", "3* Reads", "0 Writes, Defines"], Uses(body, entry, 1));
-        Assert.Equal(["-1 Reads", "StaticRead, RawStaticRead 0"], Uses(body, entry, 2));
+        Assert.Equal(["-1 Reads", "StaticRead 0"], Uses(body, entry, 2));
         Assert.Equal(["PairAcquire", "2 Reads, CaseDependent", "2 Writes, Defines"], Uses(body, entry, 3));
         Assert.Equal(["2* Reads, CaseDependent"], Uses(body, entry, 4));
         Assert.Equal(["-1 Borrows Uniq", "StaticWrite 0", "5 Writes, Defines"], Uses(body, entry, 5));
@@ -878,7 +878,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.StaticEnsure } });
         if (broken)
         {
-            var root = use.Static(new(plain, BoundType.Unit, false, false)).Root;
+            var root = use.Static(new(plain, BoundType.Unit, false)).Root;
             var operand = use.AddOperand(MirOperand.Const(use.Const(new(MirConstKind.Integer, BoundType.ISize, ~root))));
             use.Terminate(block, use.Blocks[block].Terminator with { Start = operand });
         }
@@ -2578,7 +2578,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         var scope = body.AddScope(0, MirScopeKind.Unsafe, default);
-        var shared = body.Static(new(types.Function, BoundType.I32, false, false));
+        var shared = body.Static(new(types.Function, BoundType.I32, false));
         if (broken == MirViolation.NoBlocks)
         {
             return body;
@@ -2673,7 +2673,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
                 Assign(input.Place, MirRvalue.Ref(MirRefKind.Uniq, x, exclusive));
                 break;
             case MirViolation.Unensured: // G191: a static no staticEnsure of the body names.
-                Push(MirStatementKind.FakeRead, body.Static(new(types.Generic.SymbolOf()!, BoundType.I32, false, false)), Broken);
+                Push(MirStatementKind.FakeRead, body.Static(new(types.Generic.SymbolOf()!, BoundType.I32, false)), Broken);
                 break;
             case MirViolation.SharedPath: // W1 rule 1: a write through the shared reference.
                 Assign(body.Project(c.Types, reference, MirProjectionKind.Deref, 0), MirRvalue.Use(Operands(one)), Broken);

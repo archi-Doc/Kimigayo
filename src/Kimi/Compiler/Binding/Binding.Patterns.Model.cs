@@ -75,11 +75,11 @@ public readonly record struct BoundPattern(Koto Source, BoundType? MatchedType, 
     PatternAccessMode AccessMode = PatternAccessMode.Owned, int ImplicitFollows = 0,
     BindingSymbol? CandidateSymbol = null, bool OwnedPart = false, BoundType? SelectedType = null, BoundOrigin? Dependency = null);
 
-public readonly record struct BoundMatchArm(MatchArmKoto Syntax, int Pattern);
+public readonly record struct PatternPlanArm(MatchArmKoto Syntax, int Pattern);
 
 public readonly record struct PatternWarning(Koto Pattern, int CoveringArm);
 
-public sealed class BoundMatch
+public sealed class PatternPlan
 {
     public bool IsCurrent { get; internal set; }
 
@@ -89,11 +89,11 @@ public sealed class BoundMatch
 
     public IReadOnlyList<BoundPattern> Positions => this.PositionStorage;
 
-    public IReadOnlyList<BoundMatchArm> Arms => this.ArmStorage;
+    public IReadOnlyList<PatternPlanArm> Arms => this.ArmStorage;
 
     internal List<BoundPattern> PositionStorage { get; } = new();
 
-    internal List<BoundMatchArm> ArmStorage { get; } = new();
+    internal List<PatternPlanArm> ArmStorage { get; } = new();
 
     internal List<byte> CaseCoverage { get; } = new();
 
@@ -117,12 +117,12 @@ public sealed class BoundMatch
     /// <summary>Gets or sets the Subject mode: the access that the Subject Place grants (SPEC 15.1.6).</summary>
     internal SubjectMode Mode { get; set; }
 
-    /// <summary>Gets the Pattern plan (PatternPlan, plan 5.3) the current pass made for a match, or the Some/None decomposition
+    /// <summary>Gets the Pattern plan (plan 5.3) the current pass made for a match, or the Some/None decomposition
     /// of a for loop over a user iteration entry, whose positions bind its iteration bindings; null for another node or loop.</summary>
     /// <param name="binding">The reader's Binding, whose pass made the plan.</param>
     /// <param name="node">The match or for loop.</param>
     /// <returns>The plan, or null.</returns>
-    internal static BoundMatch? Of(Binding binding, Koto node) => node switch
+    internal static PatternPlan? Of(Binding binding, Koto node) => node switch
     {
         MatchKoto match => binding.TryGetMatch(match, out var plan) ? plan : null,
         ForKoto loop when HirTables.Iteration(loop) is { Decomposition: { IsCurrent: true } decomposition } => decomposition,

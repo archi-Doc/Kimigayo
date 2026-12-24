@@ -113,10 +113,6 @@ public sealed partial class Binding
             _ => null,
         } : null;
 
-    // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
-    // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
-    private static bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && node!.BindingFailure != BindingFailure.None;
-
     // The special receiver at the root of an inline part's path (a Field, Tuple element or constant-index element below it).
     private ReceiverAuthority? ReceiverOfPart(Koto place)
         => KotoHelper.UnwrapParentheses(place) is BinaryKoto part ? Receiver(this.OwnedPathRoot(part)) : null;
@@ -138,6 +134,10 @@ public sealed partial class Binding
     // projection); null for any other expected Type. Structure and Case constructions both read it.
     private static IReadOnlyList<BoundOrigin>? ExpectedConstructionOrigins(BoundType? expected, BindingSymbol? declaration)
         => expected is { Semantics: SemanticsKind.Owner } && ReferenceEquals(expected.Symbol, declaration) ? expected.OriginArguments : null;
+
+    // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
+    // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
+    private bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && this.RecordedFailure(node!) != BindingRequirement.None;
 
     // SPEC 16.3.1: the Origin of the helper borrow, a borrow of the whole receiver of a row with Whole (the destruction row): the
     // destructor's HelperSlot Projection (H), so every value that carries the helper borrow carries H (SPEC 15.6), while the receiver's
@@ -185,7 +185,7 @@ public sealed partial class Binding
     }
 
     // A captured binding that now carries the helper borrow, which only a region's later source can bring: that source fails.
-    private void JudgeHelperCapture(FunctionKoto closure, BoundClosure plan, BoundOrigin helper)
+    private void JudgeHelperCapture(FunctionKoto closure, ClosureDef plan, BoundOrigin helper)
     {
         for (var i = 0; i < plan.Storage.Count; i++)
         {
@@ -313,17 +313,18 @@ public sealed partial class Binding
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
             // the function may also be a Signature group's first or later, whose record is numbered beside this one (FailDuplicate).
-            this.RecordNumbered(function, BindingFailure.Duplicate, []);
+            this.RecordNumbered(function, BindingRequirement.Duplicate, []);
         }
     }
 
-    // `recorded` as Member's: the construction (not callable, absent), the qualifier's lookup or projection, or none (its miss).
+    // `recorded` as Member's: the construction (not callable, absent), what its absence rests on (FailConstructorAbsence), the qualifier's
+    // lookup or projection, or none (its miss).
     private BindingSymbol? ConstructorMember(MemberAccessKoto member, BindingScope scope, out Koto? recorded)
     {
         recorded = member;
         if (member.Parent is not InvocationKoto invocation || !ReferenceEquals(invocation.Method, member))
         {
-            this.Record(member, BindingFailure.NotCallable, []);
+            this.Record(member, BindingRequirement.NotCallable, []);
             return null;
         }
 
@@ -347,14 +348,9 @@ public sealed partial class Binding
         if (declaring is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ||
             !this.scopes[declaration].Values.TryGetValue("init", out var constructor))
         {
-            // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence rests on the projection's
-            // use, the qualifier formed above.
-            if (projection is not null && projected is not null)
-            {
-                this.AddPendingPrerequisite(member, projection);
-            }
-
-            this.FailConstructorAbsence(member, type, projected is null ? null : projection);
+            // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence names the projection's use,
+            // the qualifier formed above.
+            this.FailConstructorAbsence(member, type, out recorded, projected is null ? null : projection);
             return null;
         }
 
@@ -399,7 +395,7 @@ public sealed partial class Binding
 
             if (parent is not null)
             {
-                return this.FailConstructorAbsence(node, parent);
+                return this.FailConstructorAbsence(node, parent, out _);
             }
 
             // SPEC 23.1.2 (PLAN G651 a2, B5): a clause that gives the selection no base (no Type, an inline cycle) has its record; the base
@@ -410,7 +406,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.Record(node, BindingFailure.InvalidTypeFormation, []);
+        return this.Record(node, BindingRequirement.InvalidTypeFormation, []);
     }
 
     // SPEC 6.3.3: the direct base's constructor group seen from a derived constructor, and the base Type it constructs.
@@ -423,36 +419,38 @@ public sealed partial class Binding
     // SPEC 6.3.6, 22.1: a Type without constructors is a located absence at its construction or base call. A derived structure whose
     // omitted base clause selects no base constructor has none either; an Unknown premise that can change that selection leaves it
     // unproven, and a selection resting on another failure is derived from it. A Type parameter under an identity premise waits for
-    // its substitution and remains unsupported, as does a qualifier that did not bind.
-    private BoundType? FailConstructorAbsence(Koto node, BoundType? type, Koto? projection = null)
+    // its substitution and remains unsupported, as does a qualifier that did not bind. `recorded` is where the failure is recorded: the
+    // node, or the input that a derived one rests on, which a later check may fail (the base clause).
+    private BoundType? FailConstructorAbsence(Koto node, BoundType? type, out Koto? recorded, Koto? projection = null)
     {
+        recorded = node;
         var structure = type is { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ? declaration : null;
         if (structure is { ConstructorAvailability: ConstructorAvailability.Eligible } && this.implicitConstructorDecisions.TryGetValue(structure, out var decision))
         {
             return decision.Outcome switch
             {
                 OmittedBaseOutcome.NoBaseConstructor or OmittedBaseOutcome.NoneApplicable or OmittedBaseOutcome.Ambiguous =>
-                    this.RecordConstructorAbsence(node, BindingFailure.MissingName, type!, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
-                OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingFailure.UnprovenConstraint, type!, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
-                OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, cause),
-                _ => this.Record(node, BindingFailure.Internal, []),
+                    this.RecordConstructorAbsence(node, BindingRequirement.MissingName, type!, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
+                OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingRequirement.UnprovenConstraint, type!, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
+                OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, recorded = cause),
+                _ => this.Record(node, BindingRequirement.Internal, []),
             };
         }
 
         if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) } ||
             (type.Kind == BoundTypeKind.Parameter && HasTypeIdentity(this.ConstraintScope(node))))
         {
-            return this.Record(node, BindingFailure.Unsupported, this.FailedInput((node as MemberAccessKoto)?.Left) is { } qualifier ? [qualifier] : []);
+            return this.Record(node, BindingRequirement.Unsupported, this.FailedInput((node as MemberAccessKoto)?.Left) is { } qualifier ? [qualifier] : []);
         }
 
         var absence = structure is { ConstructorAvailability: ConstructorAvailability.MissingInitializer, UninitializedField: not null } ? ConstructorAbsence.MissingInitializer
             : type.IsWrappingInteger || structure is { ConstructorAvailability: ConstructorAvailability.CompilerManaged } ? ConstructorAbsence.CompilerManaged : ConstructorAbsence.NoConstructor;
-        return this.RecordConstructorAbsence(node, BindingFailure.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null, projection);
+        return this.RecordConstructorAbsence(node, BindingRequirement.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null, projection);
     }
 
     // SPEC 6.3.6, 22.1: an absence's problem: its row (Reason), the construction or base call (Related, role 0) with the Type it constructs
     // (Instance), and the unproven premise (role 1) and the omitted base clause or the Field without an initializer (role 2) its row names.
-    private BoundType? RecordConstructorAbsence(Koto node, BindingFailure failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part, Koto? projection = null)
+    private BoundType? RecordConstructorAbsence(Koto node, BindingRequirement failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part, Koto? projection = null)
     {
         var site = SourceRef.Of(node);
         Span<ProblemFact> facts = [new(ProblemFactKind.Reason, site, (long)absence), new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Instance, site, this.report.Keep(type)), default, default, default];
@@ -475,8 +473,8 @@ public sealed partial class Binding
         return this.Record(node, failure, facts[..count]);
     }
 
-    // An absence's record from its facts: the related premise, base clause or Field and, until the owner rules on the reason's form
-    // (R7-E2 E2-5b O3: a CLI/LSP row pins it), the Note its row states, read from the kept Type and the related locations.
+    // An absence's record from its facts: the related premise, base clause or Field and the Note its row states, read from the kept
+    // Type and the related locations. The Note stays, since CLI and LSP rows pin it (DECISIONS R7-M62, E2-5b, Notes).
     private void ReportConstructorAbsence(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
@@ -896,7 +894,7 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            if (node is FunctionKoto closure && BoundClosure.Of(closure) is { } plan)
+            if (node is FunctionKoto closure && ClosureDef.Of(closure) is { } plan)
             {
                 binding.JudgeHelperCapture(closure, plan, this.helper);
             }

@@ -80,7 +80,7 @@ public sealed class MirCensusTest(ITestOutputHelper output)
     [Fact]
     public void EachCensusPairNamesOneAnalysis()
     {
-        Assert.Null(MirAnalysisOf(DiagnosticRequirement.Binding(BindingFailure.TransferRequired), DiagnosticCode.TransferRequired_Kd));
+        Assert.Null(MirAnalysisOf(DiagnosticRequirement.Binding(BindingRequirement.TransferRequired), DiagnosticCode.TransferRequired_Kd));
         Assert.Equal("B", MirAnalysisOf(DiagnosticRequirement.Ownership(OwnershipRequirement.Internal), DiagnosticCode.InternalInvariant_Kd));
     }
 

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -67,7 +68,7 @@ public sealed partial class Binding
             var syntax = literal.Entries[i].Key;
             if (HirTables.TypeOf(syntax) is { } actual && this.TryDictionaryLiteralKey(syntax, actual, scope, out var constant) && !this.dictionaryLiteralKeys.Add(constant))
             {
-                this.Record(syntax, BindingFailure.DuplicateDictionaryKey, []);
+                this.Record(syntax, BindingRequirement.DuplicateDictionaryKey, []);
                 complete = false;
             }
         }

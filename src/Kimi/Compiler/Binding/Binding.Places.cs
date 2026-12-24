@@ -3,6 +3,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -38,7 +39,8 @@ public sealed partial class Binding
     // of the questions asked of that root in the pass alone.
     private readonly Dictionary<(SourceRef Root, int Above, int Part), int> placePaths = new();
     private readonly Dictionary<SourceRef, PlaceRoot> placeRoots = new();
-    private readonly Dictionary<(int Tuple, OriginVariance Polarity), BoundType> placeTypes = new(); // One walk's, of a call's evidence (PlaceCommonType).
+    private readonly List<(Koto Root, BoundOrigin Region)> placeParts = new(); // The regions of a root's waited parts (PartRegion), until its end (EndPlace).
+    private readonly Dictionary<(int Tuple, OriginVariance Polarity), BoundType> placeTypes = new(); // One walk's (PlaceCommonType).
     private int placeAsks; // PlaceEnd's answers so far, which PlaceWaited reads for its part.
 
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
@@ -57,7 +59,7 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2, 15.4.4: whether `origin` is a place's region that its end valued by one of its lower bounds. The region of the whole statement could
     // take one more, so where the value does not have a relation that asks one, the relation is not decided (A5's located limit).
-    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G<n>).
+    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G3326).
     internal bool AsksPlace(BoundOrigin origin)
         => IsPlaceRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call, Published: [{ Lower: true }, ..] };
 
@@ -100,49 +102,57 @@ public sealed partial class Binding
     }
 
     // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions
-    // that it names are fixed as a call's are (FixCallRegions), then those of the waited parts fitted to them, and the relations it owes are stated at the root
-    // (FormInferredType) where one stands at a contravariant position: the meet at any other keeps what each part's own Type states. Where a waited part took
-    // the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to outlive is the located limit.
+    // that it names are fixed as a call's are (FixCallRegions), and the relations it owes over them are stated at the root (FormInferredType). Then a waited part's
+    // region without a value (placeParts) is read as the Origin that all parts gave the place, to which its fit alone relates it (15.3.6, "No candidate"; O-1175 (A)).
+    // Where a waited part took the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to outlive is the located limit.
     private BoundType? EndPlace(Koto root, BoundType? type)
     {
-        ref var row = ref CollectionsMarshal.GetValueRefOrNullRef(this.placeRoots, SourceRef.Written(root));
-        if (type is null || Unsafe.IsNullRef(ref row) || !row.Minted)
+        if (type is null)
         {
             return type;
         }
 
-        row.Ended = true;
-        var (owes, asked) = (false, row.Asked);
-        foreach (var node in this.SummaryOf(type).Nodes)
+        var row = this.placeRoots.GetValueOrDefault(SourceRef.Written(root));
+        if (row.Minted)
         {
-            if (IsPlaceRegion(node) && ReferenceEquals(node.Binder, root))
+            this.placeRoots[SourceRef.Written(root)] = row with { Ended = true };
+            this.FixCallRegions(root, type, null, [], []);
+        }
+
+        for (var i = this.placeParts.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(this.placeParts[i].Root, root))
             {
-                var place = this.Region(node)!;
-                if (place.FixedBy == RegionFixing.None)
+                var (region, part) = (this.placeParts[i].Region, this.WrittenRegion(this.placeParts[i].Region));
+                this.placeParts.RemoveAt(i);
+                if (part.FixedBy == RegionFixing.None && part.Parents.Count + part.BelowCount == 1)
                 {
-                    this.FixCallRegions(root, type, null, [], []);
-                }
-
-                owes |= place.Row.Contravariant != default;
-                for (var i = 0; i < place.Parents.Count + place.BelowCount; i++)
-                {
-                    var end = i < place.Parents.Count ? place.Parents[i].Origin : place.Below(i - place.Parents.Count).Origin;
-                    if (IsPartRegion(end))
+                    this.valueAtoms.Add((part.BelowCount == 0 ? part.Parents[0].Entry : part.Below(0)) with { Recorded = true });
+                    this.PublishCallValue(region, this.valueAtoms, this.valueAtoms.Count - 1, false);
+                    if (!part.Published.IsEmpty)
                     {
-                        this.FixCallRegions(end.Binder!, HirTables.TypeOf(end.Binder!), null, [], []);
-                    }
-
-                    end = this.RegionValueAtUse(end, root, RegionCases.Every);
-                    if (asked && i >= place.Parents.Count && !HasLocalRegion(end) && !this.ProvesOriginOutlives(place.Place!, end, root, this.formingBody, default))
-                    {
-                        this.Record(root, BindingFailure.Unsupported, []);
-                        asked = false;
+                        this.FixAtCall(region, part, RegionFixing.Call);
                     }
                 }
             }
         }
 
-        return owes ? this.FormInferredType(type, root, root) : type;
+        foreach (var node in row.Asked ? this.SummaryOf(type).Nodes : [])
+        {
+            var place = IsPlaceRegion(node) && ReferenceEquals(node.Binder, root) ? this.Region(node)! : null;
+            var taken = !ReferenceEquals(place?.Place, node) ? place?.Place : this.StrongestEnd(node, this.BodyFunction(this.formingBody), default).End ?? node; // Its value may wait.
+            for (var i = 0; row.Asked && i < place?.BelowCount; i++)
+            {
+                var end = this.RegionValueAtUse(place.Below(i).Origin, root, RegionCases.Every);
+                if (!HasLocalRegion(end) && !this.ProvesOriginOutlives(taken!, end, root, this.formingBody, default))
+                {
+                    this.Record(root, BindingRequirement.Unsupported, []);
+                    row.Asked = false;
+                }
+            }
+        }
+
+        return row.Minted ? this.FormInferredType(type, root, root) : type;
     }
 
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which

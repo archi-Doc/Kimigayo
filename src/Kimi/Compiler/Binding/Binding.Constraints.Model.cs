@@ -78,7 +78,8 @@ public sealed class BoundConstraint
         this.Right = key.Right;
         var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
         this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
-        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || left?.HasUnresolved == true || right?.HasUnresolved == true;
+        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key is { Kind: ConstraintKind.Callable, RequiredType: null } || left?.HasUnresolved == true || right?.HasUnresolved == true;
+        this.HasError = key.Kind == ConstraintKind.Error || left?.HasError == true || right?.HasError == true;
         this.Dependence = dependence | (left?.Dependence ?? ConstraintDependence.None) | (right?.Dependence ?? ConstraintDependence.None);
     }
 
@@ -102,7 +103,13 @@ public sealed class BoundConstraint
 
     internal bool HasAssociatedProjection { get; }
 
+    // SPEC 10.8: whether a part needs a slot that the use leaves unbound: an Unresolved one, or a Callable atom without its required Type, since
+    // S holds such a slot. SubstituteConstraint alone forms that atom, for a clause judged at a trial: its receiver mode is judged, S is not
+    // (JudgeConstraintAtom). It is no premise (AddConstraintFact) and states none (SameProofPremise).
     internal bool HasUnresolved { get; }
+
+    // SPEC 23.1.2: whether it is or combines an Error, which its clause's binding failed: a proof's Error over it rests on that clause.
+    internal bool HasError { get; }
 
     // SPEC 6.1.4: the inputs it names, published once at insertion (Binding.InternConstraint), which the role reads (Binding.Role).
     internal ConstraintDependence Dependence { get; }
@@ -156,8 +163,7 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
 // never a header Statement). An Invalid
 // environment is the node whose failure made it Invalid (Failed; PLAN G651 U1): each writer fails that node in the same step and names
 // it here; the first one is kept. Its failed premises' cause is what a proof that consults one rests on (PremiseFailure,
-// the one proof read), so a use derives from a Resource record or a recovery (RestsOnRecoveryOrLimit) and keeps an independent record
-// otherwise.
+// the one proof read), so a use's record names it and is derived.
 // R7-C3 (B1'): what a proof that reads a failed premise rests on: the declaration whose record the premise's failure is; also a failed
 // Copy opt-in's clause, read by the engine's NominalCopy (R7-C6 a, F's C8 ruling 25: CopyDeclaration.Failed); and the failed definition
 // an Owned judgment with no analyzed case rests on (Binding.NoCaseCause; PLAN G1667 (2)).

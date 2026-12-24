@@ -112,11 +112,11 @@ public class StartupBindingTest
         { WindowsX64, OutputKind.Application, [KernelSources.Hello, NestedBoard], string.Empty, string.Empty },
         {
             Freestanding, OutputKind.Application, [KernelSources.Hello, UnresolvedParentBoard], "Unsupported_Kd Console.writeLine(\"Hello\")",
-            "Unsupported_Kd Console.writeLine(\"Hello\") | InvalidConstraint_Kd contract | UnresolvedBinding_Kd Platfrom | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is Copy | InvalidConstraint_Kd Self is Machine"
+            "Unsupported_Kd Console.writeLine(\"Hello\") | UnresolvedBinding_Kd Platfrom"
         },
         {
             WindowsX64, OutputKind.Application, [KernelSources.Hello, UnresolvedParentBoard], string.Empty,
-            "InvalidConstraint_Kd contract | UnresolvedBinding_Kd Platfrom | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is Copy | InvalidConstraint_Kd Self is Machine"
+            "UnresolvedBinding_Kd Platfrom"
         },
 
         // A platform whose conformance failed (SPEC 8.6.3): a candidate still, and the hosted record beside the conformance's.

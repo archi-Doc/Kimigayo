@@ -52,7 +52,7 @@ internal static class MirTargetSide
 
         foreach (var (node, code) in compilation.Binding.LintErrorRecords)
         {
-            rows.Add((DiagnosticRequirement.Binding(BindingFailure.None), code, node));
+            rows.Add((DiagnosticRequirement.Binding(BindingRequirement.None), code, node));
         }
 
         rows.AddRange(compilation.Problems.Select(x => ((DiagnosticRequirement?)null, x.Code, compilation.SyntaxOf(x.Subject))));

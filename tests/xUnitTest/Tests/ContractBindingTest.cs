@@ -174,7 +174,7 @@ public class ContractBindingTest
     [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(1)\n", "clean")] // c1-req
     [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(true)\n", "1*NoApplicableOverload_Kd")] // c1-reqx
     [InlineData("contract Keyed<K>\n    Self is Copy\n    K is Copy\n    func key(self: ref/Self) -> K\nstruct Box\n    Self is Copy\n    Self is Keyed<i32>\n    var v: i32\n    public func key(self: ref/Self) -> i32 => self.v\nfunc keyOf<M>(m: ref/M) -> i32\n    M is Keyed<i32>\n    return m.key()\n", "clean")] // c1-reqform
-    [InlineData("contract Tag\n    func tag(self: ref/Self) -> i32\ncontract Keyed<K>\n    K is Tag\n    func key(self: ref/Self) -> K\nstruct Plain\n    var v: i32\nfunc keyOf<M>(m: ref/M) -> Plain\n    M is Keyed<Plain>\n    return m.key()\n", "2*InvalidConstraint_Kd")] // c1-reqformx
+    [InlineData("contract Tag\n    func tag(self: ref/Self) -> i32\ncontract Keyed<K>\n    K is Tag\n    func key(self: ref/Self) -> K\nstruct Plain\n    var v: i32\nfunc keyOf<M>(m: ref/M) -> Plain\n    M is Keyed<Plain>\n    return m.key()\n", "1*InvalidConstraint_Kd")] // c1-reqformx
     [InlineData("contract Source\n    associate Item\n    func take(self: ref/Self, x: Self.Item) -> i32\nfunc pick<S>(s: ref/S) -> i32\n    S is Source\n    S.(Source).Item is i32\n    let i: i32 = 1\n    return s.take(i) + s.take(1)\n", "clean")] // c1-reqassoc
     [InlineData("contract ResetA\n    func reset(self: uniq/Self)\nstruct Counter\n    Self is ResetA\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func reset(self: uniq/Self) => self.n = 0\nfunc resetA<T>(x: uniq/T)\n    T is ResetA\n    x.reset()\nfunc run() -> i32\n    var c = Counter.init(3)\n    resetA(c@uniq)\n    return c.n\n", "clean")] // S8a
     [InlineData("func same<T>(a: ref/T, b: ref/T) -> bool\n    T is Equatable\n    return a.equals(b)\nfunc check() -> bool\n    let x: i32 = 1\n    return same(x, x)\n", "clean")] // S8b
@@ -208,25 +208,25 @@ public class ContractBindingTest
 
     // R7-E2 E2-5a (the Front's B1; probes a1, a2, q1, labelled from SPEC first): a refinement's reference without its Type arguments
     // (9.7.1) and a specification's Name ambiguous among its owner's conformances (8.5.2) are each one failed requirement at that node;
-    // its verdict that nothing was formed rests on it and adds no record (the slot's first failure until R7-E5, D-924). Regression rows
+    // its verdict that nothing was formed rests on it and adds no record. Regression rows
     // for the records E2-5a's first commit published there, as `Code: span`; the twins are valid. q1-held: the same Name ambiguity on a
     // held clause, judged after completion, is that one record; the bindings it would name rest on it (rule W).
     // R7-E5 W3 (SPEC 9.7.1, 9.7.3): a reference failed by a part holds that part's failure in every position, and neither it nor the
     // projection, parent, requirement or specification over it adds a record: failed Type arguments (arg), below a root name (root), a
     // failed qualifier (qual), a member path that resolves both ways (amb), each beside its valid twin.
     [Theory]
-    [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K")]
+    [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "TypeMismatch_Kd: K")]
     [InlineData("a1t", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "")]
-    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K<i32>")]
-    [InlineData("parent-arg", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<Missing>", "InvalidConstraint_Kd: contract | UnresolvedBinding_Kd: Missing")]
-    [InlineData("parent-qual", OuterC + "contract D: Outer<Missing>.C", "InvalidConstraint_Kd: contract | UnresolvedBinding_Kd: Missing")]
+    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "TypeMismatch_Kd: K<i32>")]
+    [InlineData("parent-arg", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<Missing>", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("parent-qual", OuterC + "contract D: Outer<Missing>.C", "UnresolvedBinding_Kd: Missing")]
     [InlineData("projection-arg", "contract C<V, W>\n    associate X\nfunc f<T>(x: T.(C<Missing1, Missing2>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing1 | UnresolvedBinding_Kd: Missing2")]
     [InlineData("projection-root", "contract C<V>\n    associate X\nfunc f<T>(x: T.(::C<Missing>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
     [InlineData("projection-qual", OuterC + "func f<T>(x: T.(Outer<Missing>.C).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
     [InlineData("projection-qual-v", OuterC + "func f<T>(x: T.(Outer<i32>.C).X) -> i32\n    T is Outer<i32>.C\n    return 0", "")]
     [InlineData("projection-amb", "contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "AmbiguousBinding_Kd: S.Item")]
     [InlineData("projection-amb-v", "struct S\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    T is S.Item<i32>\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "")]
-    [InlineData("requirement-qual", OuterC + "struct S<U>\n    U is Outer<Missing>.C", "InvalidConstraint_Kd: struct | UnresolvedBinding_Kd: Missing")]
+    [InlineData("requirement-qual", OuterC + "struct S<U>\n    U is Outer<Missing>.C", "UnresolvedBinding_Kd: Missing")]
     [InlineData("specification-arity", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | TypeMismatch_Kd: C")]
     [InlineData("specification-arg", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C<Missing>.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | UnresolvedBinding_Kd: Missing")]
     [InlineData("specification-qual", OuterC + "struct S\n    Self is Outer<i32>.C\n    associate Outer<Missing>.C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is Outer<i32>.C | UnresolvedBinding_Kd: Missing")]
@@ -249,7 +249,7 @@ public class ContractBindingTest
     [Theory]
     [InlineData("k1", "contract B\n    func b(self: ref/Self) -> i32\npublic contract A: B\n" + Labels, "DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InaccessibleBinding_Kd: public contract A: B | InvalidConstraint_Kd: public contract A: B")]
     [InlineData("k1t", "public contract B\n    func b(self: ref/Self) -> i32\npublic contract A: B\n" + Labels, "DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InvalidConstraint_Kd: public contract A: B")]
-    [InlineData("k2", "contract A: B\n" + Labels + "contract B: A", "CyclicBinding_Kd: contract A: B | DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InvalidConstraint_Kd: contract A: B | InvalidConstraint_Kd: contract B: A")]
+    [InlineData("k2", "contract A: B\n" + Labels + "contract B: A", "CyclicBinding_Kd: contract A: B | DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InvalidConstraint_Kd: contract A: B")]
     public void AContractsLabelConflictIsItsOwnRecordBesideAnotherFailure(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
@@ -781,14 +781,14 @@ public class ContractBindingTest
     }
 
     // SPEC 8.5.5, 23.1.2: the cyclic specifications are invalid; the conformance's completeness names them and they rest on it, so the
-    // cycle keeps its first record, the conformance's (G34-8; R7-E5 c2-rw).
+    // cycle keeps its first record, the conformance's, on which every use rests (G34-8; R7-E5 c2-rw).
     [Fact]
     public void AssociatedIdentityCyclesCannotValidateAnImplementation()
     {
         var c = CompilationTestHelper.ParseSuccess("contract C\n    associate E\n    associate F\nstruct S\n    Self is C\n    associate C.E is S.(C).F\n    associate C.F is S.(C).E");
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidConstraint_Kd && x.Node.ToString() == "associate C.E is S.(C).F");
-        Assert.Equal("Self is C", Assert.Single(c.Binding.Issues, static x => x.Code == DiagnosticCode.InvalidAssociatedType_Kd).Node.ToString());
+        var issue = Assert.Single(c.Binding.Issues);
+        Assert.Equal((DiagnosticCode.InvalidAssociatedType_Kd, "Self is C"), (issue.Code, issue.Node.ToString()));
     }
 
     [Fact]
@@ -835,23 +835,23 @@ public class ContractBindingTest
     // QualificationRequired_Kd relating the base clause and the declaration (x6; SPEC 9.5, before E2-4b InvalidConstraint_Kd), and an
     // ambiguity is AmbiguousBinding_Kd alone (x7; its dependent InvalidConstraint_Kd went, M2). The qualified twins are valid.
     [Theory]
-    [InlineData("group G\n    contract P\ncontract A: G.P\n", "InvalidConstraint_Kd 3:1 contract|InaccessibleBinding_Kd 3:13 G.P, inaccessible declaration 'P'")] // x1
-    [InlineData("group G\n    struct S\ncontract A: G.S\n", "InvalidConstraint_Kd 3:1 contract|InaccessibleBinding_Kd 3:13 G.S, inaccessible declaration 'S'")] // x1s
+    [InlineData("group G\n    contract P\ncontract A: G.P\n", "InaccessibleBinding_Kd 3:13 G.P, inaccessible declaration 'P'")] // x1
+    [InlineData("group G\n    struct S\ncontract A: G.S\n", "InaccessibleBinding_Kd 3:13 G.S, inaccessible declaration 'S'")] // x1s
     [InlineData("group G\n    public contract P\ncontract A: G.P\n", "")] // x1t
-    [InlineData("contract A: Nope\n", "InvalidConstraint_Kd 1:1 contract|UnresolvedBinding_Kd 1:13 Nope")] // x2
-    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P\n", "InvalidConstraint_Kd 3:1 contract|UnresolvedBinding_Kd 3:13 G.Missing")] // x5
+    [InlineData("contract A: Nope\n", "UnresolvedBinding_Kd 1:13 Nope")] // x2
+    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P\n", "UnresolvedBinding_Kd 3:13 G.Missing")] // x5
     [InlineData("group G\n    public contract Q\nfunc f(x: ref/G.Missing.P) -> () => ()\n", "UnresolvedBinding_Kd 3:15 G.Missing")] // x5t
-    [InlineData("contract A: Nope<i32>\n", "InvalidConstraint_Kd 1:1 contract|UnresolvedBinding_Kd 1:13 Nope")] // x2g
+    [InlineData("contract A: Nope<i32>\n", "UnresolvedBinding_Kd 1:13 Nope")] // x2g
     [InlineData("func f(x: ref/Nope<i32>) -> () => ()\n", "UnresolvedBinding_Kd 1:15 Nope")] // x2gt
-    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P<i32>\n", "InvalidConstraint_Kd 3:1 contract|UnresolvedBinding_Kd 3:13 G.Missing")] // g2
+    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P<i32>\n", "UnresolvedBinding_Kd 3:13 G.Missing")] // g2
     [InlineData("group G\n    public contract P<T>\ncontract A: G.P<i32>\n", "")] // g2t
     [InlineData("group G\n    public contract Q\nfunc f(x: ref/G.Missing.P<i32>) -> () => ()\n", "UnresolvedBinding_Kd 3:15 G.Missing")] // g1
     [InlineData("func f(x: ref/Missing.P<i32>) -> () => ()\n", "UnresolvedBinding_Kd 1:15 Missing")] // g3
-    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P\n", "InvalidConstraint_Kd 3:1 struct, the premise that linked the error|UnresolvedBinding_Kd 4:10 G.Missing")] // r1
-    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P<i32>\n", "InvalidConstraint_Kd 3:1 struct, the premise that linked the error|UnresolvedBinding_Kd 4:10 G.Missing")] // r1g
-    [InlineData("open struct B\n    public contract P\n    public init() => ()\nstruct D: B\n    contract A: P\n    public init(): base() => ()\n", "InvalidConstraint_Kd 5:5 contract|QualificationRequired_Kd 5:17 P, base clause of D, inherited declaration")] // x6
+    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P\n", "UnresolvedBinding_Kd 4:10 G.Missing")] // r1
+    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P<i32>\n", "UnresolvedBinding_Kd 4:10 G.Missing")] // r1g
+    [InlineData("open struct B\n    public contract P\n    public init() => ()\nstruct D: B\n    contract A: P\n    public init(): base() => ()\n", "QualificationRequired_Kd 5:17 P, base clause of D, inherited declaration")] // x6
     [InlineData("open struct B\n    public contract P\n    public init() => ()\nstruct D: B\n    contract A: B.P\n    public init(): base() => ()\n", "")] // x6t
-    [InlineData("alias G1\nalias G2\ngroup G1\n    public contract P\ngroup G2\n    public contract P\ncontract A: P\n", "InvalidConstraint_Kd 7:1 contract|AmbiguousBinding_Kd 7:13 P")] // x7
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public contract P\ngroup G2\n    public contract P\ncontract A: P\n", "AmbiguousBinding_Kd 7:13 P")] // x7
     [InlineData("alias G1\nalias G2\ngroup G1\n    public contract P\ngroup G2\n    public contract P\ncontract A: G1.P\n", "")] // x7t
     public void AParentNoLookupSelectsIsTheResolversMiss(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
@@ -1022,7 +1022,7 @@ public class ContractBindingTest
     [InlineData("contract C: Callable", "InvalidConstraint_Kd")] // SPEC 8.7.1: Callable is written only as Callable<r, S> or Callable<S> in a Constraint.
     [InlineData("contract C: Callable<(i32) -> i32>", "InvalidConstraint_Kd")]
     [InlineData("func f<F>(g: F) -> F\n    F is Callable\n    return g@move", "InvalidConstraint_Kd")]
-    [InlineData("contract C: PrimitiveInteger, Nope", "InvalidConstraint_Kd UnresolvedBinding_Kd")] // Nope: the resolver's miss (SPEC 9.5; PLAN G1207)
+    [InlineData("contract C: PrimitiveInteger, Nope", "UnresolvedBinding_Kd")] // Nope: the resolver's miss (SPEC 9.5; PLAN G1207)
     [InlineData("contract C: Copy\nstruct S\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
     [InlineData("contract C\n    Self is Copy\nstruct S\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
     [InlineData("contract B: Copy\ncontract C: B\nenum E\n    Self is C\n    A", "UnsatisfiedConstraint_Kd")]
@@ -1057,7 +1057,7 @@ public class ContractBindingTest
     // intrinsic ancestor (c1-k-m: Copy, 8.7.1, 3.5.2), a Contract clause (c1-cl-m: `i32 is Marker`, 8.4.3), a refuted Contract requirement
     // `associate Item is Marker` (c1-assoc-m: `i32 is Marker`, 8.5.1) and a specification, the specification arm (c1-spec-m: `associate C.Item
     // is i32 and Marker`, 8.5.1). A refuted part alone keeps its clause's record (c1-k, c1-assoc, c1-cl, c1-spec); a Copy the Type opts into is
-    // not refuted (c1-k-m-copy; its InvalidConstraint_Kd at `Self is Copy` is pre-existing).
+    // not refuted (c1-k-m-copy).
     [Theory]
     [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-k-m
     [InlineData("contract Marker\ncontract C\n    associate Item\n    Self.(C).Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-cl-m
@@ -1067,7 +1067,7 @@ public class ContractBindingTest
     [InlineData("contract Marker\ncontract C\n    associate Item\n    Self.(C).Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-cl
     [InlineData("contract Marker\ncontract C\n    associate Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-assoc
     [InlineData("contract Marker\ncontract C\n    associate Item\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32 and Marker\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-spec
-    [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "InvalidConstraint_Kd MissingContractImplementation_Kd")] // c1-k-m-copy
+    [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd")] // c1-k-m-copy
     public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
 
     // SPEC 8.3.2, 8.6.4, 9.6: a member call gathers the requirements of every Contract the premises supply for its receiver, a clause row

@@ -190,6 +190,17 @@ public sealed partial class Binding
         => FrameSlot(owner, application.Symbol!) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null &&
             IsExactSource(application, owner, frame);
 
+    // SPEC 8.1.2: a pattern below its pair layers, in its own terms: what it matches where every binder is an owner.
+    private static BoundType BelowLayers(BoundType pattern)
+    {
+        while (pattern is { Kind: BoundTypeKind.SemanticsApplication, Components: [var target] })
+        {
+            pattern = target;
+        }
+
+        return pattern;
+    }
+
     // SPEC 8.1.2: whether a formed pattern is a layer over the callee's `target` (a pair's application or original, a Semantics layer),
     // matched by LayerTarget, rather than a Type matched as it is (an owner binding's target, a family, case by case).
     private static bool IsFormedLayer(BoundType formed, BoundType target)
@@ -686,7 +697,7 @@ public sealed partial class Binding
                 actual = referent;
             }
 
-            if (evidence is { Binder: FunctionKoto closure } && BoundClosure.Of(closure) is not null && this.HasEnvironmentOrigin(actual, closure))
+            if (evidence is { Binder: FunctionKoto closure } && ClosureDef.Of(closure) is not null && this.HasEnvironmentOrigin(actual, closure))
             {
                 // SPEC 8.10, 7.7.4: a result over the closure's hidden environment receiver satisfies no Callable signature and no
                 // erasure, so that part is no evidence for the slot; the Callable proof or the conversion judges it against the rest.

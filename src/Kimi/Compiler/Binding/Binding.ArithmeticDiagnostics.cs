@@ -15,12 +15,10 @@ namespace Kimi.Compiler;
 // identity at the owner, once per pass (the report's record), with both premises' uses, and the pairs met, whose own written premises the step
 // fails (FailDirectionPairs). Invariant: a function of the view and
 // its parent's, whatever the premises' order, side or spelling, and at every depth the rows reach. Prohibitions: no premise taken from the
-// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until R7-C2e2's
+// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until PLAN G3284's
 // Closure(view) publishes the view's premises at every depth
 // (PLAN dm1's class 1 row; it removes the seed rule): a pair whose two Types occur in no premise of the chain, only inside Contracts'
 // clauses below the premises' Types (y3n, y3s; after the phase of repairs also y3d), and an identity supplied only at depth, no ground of the judge (x41i).
-// The seeds are exact up to identity only with PLAN G881's row (5) (EnumerateMates): until it lands, a clause instance at a class mate's
-// projection prefix is no row of a seed.
 public sealed partial class Binding
 {
     private readonly List<BoundType> directionSeeds = new(); // ValidateArithmeticDirections' seeds, a stack of ranges
@@ -85,7 +83,7 @@ public sealed partial class Binding
     private int ValidateArithmeticDirections(BindingScope scope)
     {
         if (scope.Constraints is not { Facts.Count: > 0 } ||
-            this.report.Find(SourceRef.Written(scope.Owner), DiagnosticRequirement.Binding(BindingFailure.ArithmeticDirection), 0) >= 0)
+            this.report.Find(SourceRef.Written(scope.Owner), DiagnosticRequirement.Binding(BindingRequirement.ArithmeticDirection), 0) >= 0)
         {
             return 0;
         }
@@ -140,7 +138,7 @@ public sealed partial class Binding
         }
 
         this.directionSeeds.RemoveRange(start, this.directionSeeds.Count - start);
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         return this.directionPairs.Count - first;
     }
 
@@ -178,7 +176,7 @@ public sealed partial class Binding
                 var (here, there) = (this.FactSite(this.PremiseUse(ordinary, scope)), this.FactSite(this.PremiseUse(reverse, scope)));
                 this.RecordNumbered(
                     scope.Owner,
-                    BindingFailure.ArithmeticDirection,
+                    BindingRequirement.ArithmeticDirection,
                     [
                         new(ProblemFactKind.Related, here, 0),
                         new(ProblemFactKind.Instance, here, this.report.Keep(ordinary.Symbol!.Type!)),
@@ -318,7 +316,7 @@ public sealed partial class Binding
             facts[3 + (2 * i)] = new(ProblemFactKind.Instance, source, this.report.Keep(plan.Candidates[i].Type!));
         }
 
-        return this.Record(use, BindingFailure.ArithmeticSelection, facts);
+        return this.Record(use, BindingRequirement.ArithmeticSelection, facts);
     }
 
     // The selection's record from its facts (RecordArithmeticSelection): the operator and Contract from the requirement's Contract, the

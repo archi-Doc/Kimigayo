@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -22,7 +23,7 @@ public class PropertyApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var property = Assert.Single(c.Binding.Issues, x => x.Node is PropertyKoto && x.Node.FailureOf() == BindingFailure.Access);
+        var property = Assert.Single(c.Binding.Issues, x => x.Node is PropertyKoto && x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(((PropertyKoto)property.Node).SymbolOf()!.Property!.IsVerified);
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -88,7 +89,7 @@ public class PropertyApiAccessBindingTest
         Assert.Equal(valid, property.SymbolOf()!.Property!.IsVerified);
         if (!valid)
         {
-            Assert.Equal(BindingFailure.Access, property.FailureOf());
+            Assert.Equal(BindingRequirement.Access, property.FailureOf());
         }
     }
 
@@ -103,7 +104,7 @@ public class PropertyApiAccessBindingTest
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         }
     }
 
@@ -137,7 +138,7 @@ public class PropertyApiAccessBindingTest
         Assert.True(replacement.SymbolOf()!.Property!.IsVerified);
         Assert.True(KotoHelper.Replace(container, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(BindingFailure.Access, original.FailureOf());
+        Assert.Equal(BindingRequirement.Access, original.FailureOf());
         Assert.False(original.SymbolOf()!.Property!.IsVerified);
     }
 

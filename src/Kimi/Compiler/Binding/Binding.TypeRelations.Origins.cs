@@ -165,9 +165,10 @@ public sealed partial class Binding
         }
     }
 
-    // The place's common Type at a position of variance `polarity` within the place's Type, `parts` the parts' own Types there. In a call's evidence a
-    // position is what its parts are, as a slot's is (SkeletonOf): its number is the tuple's, whatever the path, so equal tuples share one Type and its
-    // variables (PlaceEvidence), whose bounds are then a function of the number, and a DAG-shaped Type is walked once per distinct part.
+    // The place's common Type at a position of variance `polarity` within the place's Type, `parts` the parts' own Types there. Equal tuples of
+    // parts at one variance share one Type (placeTypes), so a DAG-shaped Type is walked once per distinct part. In a call's evidence a position is what its parts are,
+    // as a slot's is (SkeletonOf): its number is the tuple's, whatever the path, so the bounds of its variables are a function of the number (PlaceEvidence). A root's
+    // own keeps its path, the tuple's first one, as its later walks read the place's Type so far beside a waited part's (PlaceRegion).
     private BoundType? PlaceCommonType(Span<BoundType> parts, OriginVariance polarity, PlaceSite site, out ComparisonFailure failure)
     {
         failure = default;
@@ -196,18 +197,21 @@ public sealed partial class Binding
             return left;
         }
 
-        if (site.Solve is not null)
+        var (row, tuple) = (this.PartsOf(left), site with { At = 0 });
+        var shares = site.Solve is not null || (site.Root is not null && row.Types.Count > 1);
+        if (shares)
         {
-            site = site with { At = 0 };
             foreach (var part in parts)
             {
-                site = this.ChildOf(site, -part.Id);
+                tuple = this.ChildOf(tuple, -part.Id);
             }
 
-            if (this.placeTypes.TryGetValue((site.At, polarity), out var known))
+            if (this.placeTypes.TryGetValue((tuple.At, polarity), out var known))
             {
                 return known;
             }
+
+            site = site.Solve is null ? site : tuple;
         }
 
         var origin = this.PlaceOuterOrigin(parts, polarity, ChildOf(0), ref failure);
@@ -216,7 +220,6 @@ public sealed partial class Binding
             return null;
         }
 
-        var row = this.PartsOf(left);
         var components = this.RentTypes(row.Types.Count);
         var origins = this.originScratch.Rent(row.Origins.Count);
         var below = this.RentTypes(parts.Length);
@@ -252,9 +255,9 @@ public sealed partial class Binding
             }
 
             var common = this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, row.Types.Count), origins.AsSpan(0, row.Origins.Count));
-            if (site.Solve is not null)
+            if (shares)
             {
-                this.placeTypes[(site.At, polarity)] = common;
+                this.placeTypes[(tuple.At, polarity)] = common;
             }
 
             return common;
@@ -300,15 +303,14 @@ public sealed partial class Binding
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
     // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
     // contravariant one whose Origins differ, the place's own region (PlaceRegion), in a call's evidence its solve's variable (PlaceEvidence), and the
-    // Limit (null) at nobody's place. So is it the place's own region where one of them is still open, a waited part's without a candidate or the
-    // place's own; a call's evidence meets them as its slot's bindings. `layer`: the Type whose outer Origin the position is; null for an Origin argument.
+    // Limit (null) at nobody's place. `layer`: the Type whose outer Origin the position is; null for an Origin argument.
     private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, BoundType? layer, ref ComparisonFailure failure)
     {
-        if (!ReferenceEquals(left, right) && (polarity == OriginVariance.Contravariant || (polarity == OriginVariance.Covariant && site is { Root: not null, Solve: null } && (Open(left) || Open(right)))))
+        if (!ReferenceEquals(left, right) && polarity == OriginVariance.Contravariant)
         {
             if (site.Root is not null)
             {
-                return site.Solve is { } solve ? this.PlaceEvidence(site, solve, layer, left, right) : this.PlaceRegion(site, polarity, left);
+                return site.Solve is { } solve ? this.PlaceEvidence(site, solve, layer, left, right) : this.PlaceRegion(site, left, right);
             }
 
             failure = new(ComparisonFailureKind.Limit, left, right, false, default);
@@ -323,8 +325,6 @@ public sealed partial class Binding
         }
 
         return polarity == OriginVariance.Covariant && site.Site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
-
-        bool Open(BoundOrigin origin) => (IsPartRegion(origin) || IsPlaceRegion(origin)) && this.Region(origin) is { FixedBy: RegionFixing.None };
     }
 
     // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave

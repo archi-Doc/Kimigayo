@@ -280,7 +280,7 @@ public sealed partial class MirBuildTest
     {
         var c = Compile("struct Cell<s/T>\n" + premises + "    public var v: s/T\n    public init(v: s/T) => self.v = v@move\n" + members +
             "public func main() => ()\n");
-        Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.InvalidConstraint_Kd);
+        Assert.Contains(c.Binding.Issues, x => x.Code == (premises.Contains("Missing") ? DiagnosticCode.UnresolvedBinding_Kd : DiagnosticCode.InvalidConstraint_Kd)); // SPEC 23.1.2: a missing name is the only record.
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var bodies = program.Bodies.ToArray().Where(static x => x.Source.Module == 0 && x.Key.Decl is { Name: not "main" });

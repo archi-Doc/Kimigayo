@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -104,7 +105,7 @@ public sealed partial class Binding
         var group = this.GroupOf(use, symbol);
         if (UnsupportedGroup(group, unbound, declaring))
         {
-            return this.Record(use, BindingFailure.Unsupported, []);
+            return this.Record(use, BindingRequirement.Unsupported, []);
         }
 
         Debug.Assert(this.candidateTrials == 0, "A reference is bound outside every candidate's trial, so what its selection owes is recorded.");
@@ -130,7 +131,7 @@ public sealed partial class Binding
                 this.TryReferenceRow(use, ref row, required, scope, QuerySite.Owing(use, use), operations.AsSpan(index * stride, stride - 1), frames[index]);
                 if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
                 {
-                    return this.Record(use, BindingFailure.Unsupported, []); // G1128 R1.3 (h): the located limit, the reference's one record.
+                    return this.Record(use, BindingRequirement.Unsupported, []); // G1128 R1.3 (h): the located limit, the reference's one record.
                 }
 
                 resting |= row.State == CandidateApplicability.Pending;
@@ -164,7 +165,7 @@ public sealed partial class Binding
                 // proof reads only its bound Type arguments, so it is still judged (FailUnformedOwned), and a reference resting on a
                 // failed argument is no record of its own (SPEC 23.1.2).
                 var unowned = erase ? this.FailUnformedOwned(use, required, count == 1 ? frames[0] : null) : null;
-                return unowned is null ? this.Record(use, BindingFailure.Unsupported, [])
+                return unowned is null ? this.Record(use, BindingRequirement.Unsupported, [])
                     : ReferenceEquals(unowned, use) ? null : this.CompleteDependent(use, unowned);
             }
 
@@ -235,7 +236,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.Record(use, applicable == 0 ? BindingFailure.NoApplicableCandidate : BindingFailure.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
+                this.Record(use, applicable == 0 ? BindingRequirement.NoApplicableCandidate : BindingRequirement.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
                 this.candidateFacts.Clear();
                 return null;
             }
@@ -244,7 +245,7 @@ public sealed partial class Binding
             var target = (FunctionKoto)selected.Declaration;
             if (DirectCallOnly(target))
             {
-                return this.Record(use, BindingFailure.DirectCallFunctionValue, []);
+                return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
             }
 
             // SPEC 10.1 (PLAN G1745): an Unknown Constraint of the selected candidate, its own or its container's, is judged here: no later
@@ -340,9 +341,9 @@ public sealed partial class Binding
             {
                 this.RecordOrigin(use, new(null, this.ContractFact(use, failure, use)));
             }
-            else if (this.RecordedFailure(use) == BindingFailure.None)
+            else if (this.RecordedFailure(use) == BindingRequirement.None)
             {
-                this.Record(use, failure.Kind == ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.MissingOrigin, []);
+                this.Record(use, failure.Kind == ComparisonFailureKind.Limit ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
             }
 
             return true;
@@ -358,7 +359,7 @@ public sealed partial class Binding
         var at = SourceRef.Of(use);
         return this.Record(
             use,
-            BindingFailure.MissingOrigin,
+            BindingRequirement.MissingOrigin,
             [
                 new(ProblemFactKind.Related, this.FactSite(declaration), 0),
                 new(ProblemFactKind.Reason, at, slot.Slot),
@@ -571,7 +572,7 @@ public sealed partial class Binding
                 // candidate's verdict after its comparison (FunctionReferenceApplicability).
                 var part = this.CallMemberPattern(written, container);
                 open |= this.HasOpenApplication(part, binder.SlotOwner, frame);
-                if (!this.InferReferencePart(part, last ? required.Components[1] : parameters.Components[i], binder, frame, commonOrigins) &&
+                if (!this.InferReferencePart(part, last ? RequiredResult(part, required.Components[1]) : parameters.Components[i], binder, frame, commonOrigins) &&
                     !RefutedPart(wildcards ??= this.RefutedSignatureParts(function), i))
                 {
                     return false;
@@ -709,7 +710,7 @@ public sealed partial class Binding
             fromResult.ClearLengths(FrameWidth(function));
             this.SeedReferenceContainer(function, container, fromResult);
             if (signature.Result is not { } writtenResult ||
-                !this.Infer(this.CallMemberPattern(writtenResult, container), opened.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
+                !this.Infer(this.CallMemberPattern(writtenResult, container), RequiredResult(writtenResult, opened.Components[1]), new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
             {
                 return null;
             }

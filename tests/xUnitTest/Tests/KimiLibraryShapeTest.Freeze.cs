@@ -75,7 +75,6 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.Prerequisites"] = "released at the freeze: the library pass's rest rows, its dependence store, read only by that pass's checks and publication (R7-N5 E; R7-E5 rest-0)",
         ["NodeColumns.ResultContexts"] = "released at the freeze: the library pass's result contexts, its working state, no reader reads after it (R7-N5 B2a-2; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.UniqIndexing"] = "never written: the library indexes no user Indexable and no view",
-        ["NodeColumns.EarlyReads"] = "never written: the library declares no struct with a base (TheLibraryDeclaresNoStructWithABase), so no library lookup sees a clause not ready",
         ["NodeColumns.RequirementGroups"] = "released at the freeze: the library pass's requirement groups, its member lookups' working state, no reader reads after it (R7-N5 B3-2, R7-P11d-1; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.PropertyUpdateInputs"] = "released at the freeze: the library pass's property updates' destination Types, read only by each update's fit in the same pass (R7-P11d-3a; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.EvidenceVariables"] = "released at the freeze: the library pass's calls' evidence variables, each a row of that run's pooled lists, read only inside each call's own solve in the same run (PLAN G2342; TheFreezeReleasesTheLibrarysWorkingState)",
@@ -456,7 +455,7 @@ public partial class KimiLibraryShapeTest
     // every local region of the layer's part has its sources formed. Before B1, after the empty program's Bind, 4 of 5 bound references
     // had no effect bounds, 595 of 1,187 library scopes and 123 of 171 path scopes a view SerialOf would write, and all 19 regions had no
     // sources (Version -1); before w1 (i) the declared Contracts no node of the library pass holds (the `#Lang` markers Copy, Owned,
-    // Sealed, ObjectPayload and PrimitiveInteger) had none, which Analyze then formed.
+    // Sealed, ObjectPayload, Transferable and PrimitiveInteger) had none, which Analyze then formed.
     [Fact]
     public void TheLibraryPassLeavesNoLazyFactOnTheLibrary()
     {
@@ -548,7 +547,7 @@ public partial class KimiLibraryShapeTest
         Assert.Contains(nodes, static x => x is IfKoto or MatchKoto or DoKoto or LoopKoto);
         Assert.Contains(nodes, static x => x is IndexKoto { Right: RangeKoto });
         Assert.All(nodes, x => Assert.Null(families.ResultContexts.Get(x.SyntaxId, c.Binding)));
-        Assert.All(nodes, x => Assert.Null(families.ReceiverOperations.Get(x.SyntaxId, c.Binding).Source));
+        Assert.All(nodes, x => Assert.Equal(0, families.ReceiverOperations.Get(x.SyntaxId, c.Binding)));
         Assert.All(nodes, x => Assert.Null(families.RequirementGroups.Get(x.SyntaxId, c.Binding)));
         Assert.All(nodes, x => Assert.False(families.ResolvedSlices.Get(x.SyntaxId, c.Binding)));
         var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().Single();
@@ -569,8 +568,8 @@ public partial class KimiLibraryShapeTest
     // (LibraryLayer.TypeCount, set by the freeze), is the empty program's in every compilation, and every Type a library object holds
     // (each reachable from the layer's roots, the library's ErasedTypes and Meanings columns too) has an id at most L, after the first
     // and a second Bind of each of c2's programs and after a Provisional first Bind: no pass after the freeze makes a library fact. No
-    // late Contract Self threatens it (ruling 171): the six marker Contracts that have no Self (Copy, Owned, Callable, Sealed,
-    // ObjectPayload and PrimitiveInteger, `#Lang` Contracts without a member) are in no pass's nodes, and every ContractSelfType caller
+    // late Contract Self threatens it (ruling 171): the seven marker Contracts that have no Self (Copy, Owned, Callable, Sealed,
+    // ObjectPayload, Transferable and PrimitiveInteger, `#Lang` Contracts without a member) are in no pass's nodes, and every ContractSelfType caller
     // acts inside a Contract's own declaration or members, so no pass, the program's or the library's, makes theirs.
     [Theory]
     [MemberData(nameof(ReferencePrograms))]

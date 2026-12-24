@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -36,7 +37,7 @@ namespace Kimi.Compiler;
 //   reads as a failed input (ContractRestRead; O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
-//   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
+//   reads of them are no prerequisites (ChecksOwnSite, read by VerifyConformance's conformance use alike), though
 //   its proofs read the error as their limit while its records stand at its clauses or its supplier (IdentityPremiseErrorRead); for a
 //   declaration resting on its records, their site (its identity rest, R7-E5 rest-0, the cause queries' one answer for it): a declaration
 //   rests on its own premise error only through that site, and only until it has a record of its own (R7-C3 C3d, F's rulings C3d-R1,
@@ -639,7 +640,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.RefuseProof(scope, BindingFailure.AnalysisLimit) is { } refused && node is not null && !ReferenceEquals(refused, node))
+        if (this.RefuseProof(scope, BindingRequirement.AnalysisLimit) is { } refused && node is not null && !ReferenceEquals(refused, node))
         {
             this.RestOnPart(node, refused);
         }
@@ -955,9 +956,15 @@ public sealed partial class Binding
             while (supply.MoveNext())
             {
                 var (_, _, premise, clause) = supply.Current;
-                if (!available || premise is not { } item || (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is not null))
+                if (!available || premise is not { } item)
                 {
-                    continue; // A clause refused in its Contract's view (FailedClauseRead) supplies nothing: its record is the Contract's.
+                    continue;
+                }
+
+                if (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is { } refused)
+                {
+                    this.ScopeReads.Limit ??= refused; // A clause refused in its Contract's view supplies nothing: an Unknown over it rests on the Contract's record.
+                    continue;
                 }
 
                 var first = this.conjuncts.Count;
@@ -1168,23 +1175,23 @@ public sealed partial class Binding
             var (worst, waiting, limited) = own.OwnError(scope.Parent is { } parent ? this.OwnClasses(parent) : null, this.identityGroups);
             var failure = worst switch
             {
-                IdentityClasses.One when waiting && mode == BindingMode.Final => BindingFailure.Unsupported,
-                IdentityClasses.One => BindingFailure.None,
-                IdentityClasses.Unproven => BindingFailure.UnprovenConstraint,
-                IdentityClasses.Unsupported => BindingFailure.Unsupported,
-                IdentityClasses.Limit => BindingFailure.AnalysisLimit, // R7-C2c2 c2-4: the binding grounds' closure limit (SPEC 8.3.3)
-                _ => BindingFailure.InvalidConstraint,
+                IdentityClasses.One when waiting && mode == BindingMode.Final => BindingRequirement.Unsupported,
+                IdentityClasses.One => BindingRequirement.None,
+                IdentityClasses.Unproven => BindingRequirement.UnprovenConstraint,
+                IdentityClasses.Unsupported => BindingRequirement.Unsupported,
+                IdentityClasses.Limit => BindingRequirement.AnalysisLimit, // R7-C2c2 c2-4: the binding grounds' closure limit (SPEC 8.3.3)
+                _ => BindingRequirement.InvalidConstraint,
             };
 
-            if (failure == BindingFailure.None)
+            if (failure == BindingRequirement.None)
             {
                 return false;
             }
 
-            var owned = scope.Owner.BindingFailure == BindingFailure.None;
+            var owned = this.RecordedFailure(scope.Owner) == BindingRequirement.None;
             var clauses = this.identityClauses.Count;
             this.identityRecorded.Add(scope, (owned, limited, null, (clauses, 0)));
-            if (failure is BindingFailure.AnalysisLimit or BindingFailure.Unsupported)
+            if (failure is BindingRequirement.AnalysisLimit or BindingRequirement.Unsupported)
             {
                 this.RecordNumbered(scope.Owner, failure, []); // a problem of its own where the owner's first failure is another check's (SPEC 23.1.2)
                 return true;
@@ -1204,7 +1211,7 @@ public sealed partial class Binding
     // site: at the last own premise clause reaching it (PremiseErrorClause), else at its supplier where the supplier holds it erroneous
     // (PremiseErrorSupplier: the supplier's own record stands, none here), else at the owner; RecordNumbered numbers the records at one
     // site. A group in a limit state beside a worse one stays behind the worst. Each clause site is published in the entry's clause range
-    // before its record, which Fail may read in an open frame (HoldsGroupRecord).
+    // before its record, which AddProblem may read in an open frame (HoldsGroupRecord).
     private void RecordErrorGroups(BindingScope scope, ConstraintEnvironment environment, IdentityClasses own, int start)
     {
         var (owned, limited, _, (clauses, _)) = this.identityRecorded[scope];
@@ -1234,13 +1241,13 @@ public sealed partial class Binding
             site ??= scope.Owner;
             first ??= site;
             atOwner |= ReferenceEquals(site, scope.Owner);
-            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.InvalidConstraint, []);
-
             // F's C2/C3 rulings 332, 333 (SPEC 8.3.4, 23.1.2, rule W): a group whose meets read a binder's emptied admitted set (PairHead's
             // 8.3.4 Error) read that failed input, so its record rests on the Error's, which the validation step's proof records after
-            // this one at the owner of the environment emptying the set (JudgeFacts): a pending prerequisite, read at publication
-            // (IsDerived). A group that reads no emptied set records at its site.
-            if (own.EmptiedPair(group) is { } whole && this.EmptyingOwner(scope, whole) is { } emptier && !ReferenceEquals(emptier, site))
+            // this one at the owner of the environment emptying the set (JudgeFacts), read at publication (IsDerived). A group that reads
+            // no emptied set is a problem of its own at its site, also where a dependent one stands there (PLAN G1400).
+            var emptier = own.EmptiedPair(group) is { } whole ? this.EmptyingOwner(scope, whole) : null;
+            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.InvalidConstraint, emptier is null || ReferenceEquals(emptier, site) ? [] : [this.Cause(emptier)]);
+            if (emptier is not null && !ReferenceEquals(emptier, site))
             {
                 this.AddPendingPrerequisite(site, emptier);
             }
@@ -1381,7 +1388,7 @@ public sealed partial class Binding
     private bool KeepsPremiseErrorContext(Koto declaration)
         => this.scopes.TryGetValue(declaration, out var scope) && scope.Constraints is { } environment &&
             ((this.identityRecorded.TryGetValue(scope, out var recorded) && recorded.Own) ||
-                ReferenceEquals(environment.FailedPremise?.Use, declaration) || this.RecordedFailure(declaration) == BindingFailure.ArithmeticDirection);
+                ReferenceEquals(environment.FailedPremise?.Use, declaration) || this.RecordedFailure(declaration) == BindingRequirement.ArithmeticDirection);
 
     // SPEC 8.3.3 Limits: whether a declaration's premise closure (its own premises or an enclosing declaration's) reached the limit,
     // whatever its first failure: a class past it is cut, so a judgment through it depends on the limited analysis. Binding.CaseLimits'

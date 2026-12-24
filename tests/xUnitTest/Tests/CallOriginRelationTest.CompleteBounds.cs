@@ -383,9 +383,10 @@ public partial class CallOriginRelationTest
 
     // SPEC 10.1, 8.3.2, 8.3.3, 15.3.6 (PLAN G2968): a clause whose `not` refuted a candidate by the bounds that v's region had so far decided the
     // selection, so it is judged again once the body is bound: a later `v = b` (b1 not proven `static`) leaves that candidate unproven, and one
-    // is never dropped so that another wins. Each is valid where that line stores p again. Nothing is owed where another clause (`and`) or
-    // another part of the clause (`or`) refuted the candidate for good, or where the winner is better whatever the clause says (`better`).
-    // A literal's default gives `U` only in the selected candidate (SPEC 10.2.1), so there the first clause alone drops it (`and-literal`).
+    // is never dropped so that another wins. Each is valid where that line stores p again. Nothing is owed where another clause (`and`;
+    // `and-receiver`, by a receiver mode while S leaves its slot unbound, SPEC 10.8) or another part of the clause (`or`) refuted the candidate
+    // for good, or where the winner is better whatever the clause says (`better`). A literal's default gives `U` only in the selected candidate
+    // (SPEC 10.2.1), so there the first clause alone drops it (`and-literal`).
     [Theory]
     [InlineData("owned", "    let z = sel(#)", true)]
     [InlineData("conditional-conformance", "    let z = mark(Cp<ref/i32 during #>.init(#))", true)]
@@ -394,6 +395,7 @@ public partial class CallOriginRelationTest
     [InlineData("reference", "    let f: (Bx<ref/i32 during #>) -> i32 = boxed", true)]
     [InlineData("and-literal", "    let z = both(#, 1)", true)]
     [InlineData("and", "    let z = both(#, 1@i32)", false)]
+    [InlineData("and-receiver", "    var n = 0\n    let c = func [var n] (k: i64) -> Never\n        n = 1\n        $abort(\"c\")\n    let z = held(#, c@move)", false)]
     [InlineData("or", "    let z = either(#)", false)]
     [InlineData("better", "    let z = plain(Bx.init(#))", false)]
     public void AClauseThatDroppedACandidateIsJudgedAgainOnceTheBodyIsBound(string form, string use, bool owed)
@@ -405,6 +407,7 @@ public partial class CallOriginRelationTest
             "func mark<T>(t: T) -> i32\n    T is not Mark\n    return 1\nfunc mark<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
             "func copy<T>(t: T) -> i32\n    T is not Copy\n    return 1\nfunc copy<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
             "func both<T, U>(t: T, u: U) -> i32\n    T is not Owned\n    U is not Copy\n    return 1\nfunc both<T, U>(t: T, u: U, d: i32 = 0) -> i32 => 2\n" +
+            "func held<T, S, F>(t: T, g: F) -> i32\n    T is not Owned\n    F is Callable<(i64) -> S>\n    return 1\nfunc held<T, F>(t: T, g: F, d: i32 = 0) -> i32 => 2\n" +
             "func either<T>(t: T) -> i32\n    T is not (Owned or Copy)\n    return 1\nfunc either<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
             "func boxed<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc boxed<T>(t: Bx<ref/T during q>) -> i32 => 2\n" +
             "func plain<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc plain(t: Bx<ref/i32 during q>) -> i32 => 2\n" +

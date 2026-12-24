@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -378,7 +379,7 @@ public sealed partial class Binding
         var context = new CallFit(call, selected, signature, operations, argumentCount, at, parameter);
         if (!NeverFits(adapted) && !walk.Fits(adapted, expected))
         {
-            this.Record(at, BindingFailure.Internal, []);
+            this.Record(at, BindingRequirement.Internal, []);
         }
         else if (parts.Count > start)
         {

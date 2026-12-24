@@ -4,7 +4,7 @@
 // - Responsibility: what a solve reads and gives (OriginInference), the collection of its bounds, variables and positions
 //   (CollectOriginInference, CollectDeclaredRelations, CollectPositions), the variables that the callee's relations and its declared Types'
 //   clauses make `static` (SPEC 15.3.6, the owner's O-835 (A): CloseStatics, which a construction and a local declaration share), and the
-//   strongest lower bound, which both solves read (StrongestLowerBound). The solve of a call is
+//   strongest lower bound, which a comparison's solve reads until PLAN G2962 (StrongestLowerBound; a call's reads StrongestOf). The solve of a call is
 //   Binding.OriginInference.Calls.cs' (SolveCall), a contract comparison's Binding.OriginInference.Comparisons.cs' (SolveComparison).
 // - Inputs: the callee's or the required signature, the actual Types, the use's premises (ProvesOriginOutlives at the use).
 // - Outputs: the bounds, premises and positions, each in its Semantics cases; the variables made `static` with the clause that fixed each

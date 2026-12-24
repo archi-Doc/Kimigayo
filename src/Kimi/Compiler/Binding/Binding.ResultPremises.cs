@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -559,7 +560,7 @@ public sealed partial class Binding
     private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved)
     {
         this.SupplyHanded(parameter, at);
-        if (parameter.StoresOrigin && (supplied is null || at.BindingFailure == BindingFailure.None))
+        if (parameter.StoresOrigin && (supplied is null || this.RecordedFailure(at) == BindingRequirement.None))
         {
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, definition, at, default))
@@ -621,7 +622,7 @@ public sealed partial class Binding
     // and may store by it.
     private void SupplyInput(BoundType pattern, in CallSubstitution pairs, BoundType input, Koto at, Koto? definition, OriginInference? solved)
     {
-        if (!input.StoresOrigin || !this.formingBody.IsBody || at.BindingFailure != BindingFailure.None)
+        if (!input.StoresOrigin || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingRequirement.None)
         {
             return;
         }
@@ -716,7 +717,7 @@ public sealed partial class Binding
     // Type is not their value's.
     private BoundType FormInferredType(BoundType type, Koto owner, Koto value, BoundType? initializer = null)
     {
-        if (value.BindingFailure != BindingFailure.None)
+        if (this.RecordedFailure(value) != BindingRequirement.None)
         {
             return type;
         }
@@ -763,7 +764,7 @@ public sealed partial class Binding
     // (AddReceiverPremises). A relation of one that ends at a raw anchor of the evaluating body has no statement yet (EndsAtAnchor): the
     // Closure's creation states it, a row at `literal` in the layer's Semantics cases, so what the body gives back at the anchor is judged
     // (A5's chains read an anchor as an inner node). Every other relation is its binding's (FormInferredType).
-    private void RelateCarriedAnchors(BoundClosure plan, FunctionKoto literal)
+    private void RelateCarriedAnchors(ClosureDef plan, FunctionKoto literal)
     {
         for (var i = 0; i < plan.Storage.Count; i++)
         {

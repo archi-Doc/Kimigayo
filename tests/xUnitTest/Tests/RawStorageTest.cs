@@ -351,6 +351,7 @@ public class RawStorageTest
     [InlineData("()", "b.pair.0 = fresh", "UnsafeBlockRequired_Kd: b.pair.0 = fresh")]
     [InlineData("()", "b.arr[1] = fresh", "UnsafeBlockRequired_Kd: b.arr[1] = fresh")]
     [InlineData("()", "let w = b.pair.0@uniq", "OwningLayerBorrow_Kd: b.pair.0@uniq")]
+    [InlineData("()", "let w: i32 = b.pair.0@uniq", "TypeMismatch_Kd: b.pair.0@uniq | OwningLayerBorrow_Kd: b.pair.0@uniq")] // Beside its node's own failure (SPEC 23.1.2).
     [InlineData("()", "let c = Cell.Some(fresh)", "UnsafeBlockRequired_Kd: Cell.Some(fresh)")]
     [InlineData("()", "let c = Cell.Two((fresh, 1))", "UnsafeBlockRequired_Kd: Cell.Two((fresh, 1))")]
     [InlineData("self.inner.data = fresh", "()", "UnsafeBlockRequired_Kd: self.inner.data = fresh")]

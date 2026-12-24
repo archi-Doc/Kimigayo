@@ -831,7 +831,7 @@ public sealed partial class Binding
             if (this.Query == 0)
             {
                 var outer = (this.closure, this.stated);
-                if (BoundClosure.Of(at.Whole) is { Signature: not null, EnvironmentType: { } definition })
+                if (ClosureDef.Of(at.Whole) is { Signature: not null, EnvironmentType: { } definition })
                 {
                     (this.closure, this.stated) = (at, definition);
                 }
@@ -886,7 +886,7 @@ public sealed partial class Binding
         private int next;
 
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
-            => row == OriginVariance.Contravariant && root is null ? origin : binding.PartRegion(core, this.next++, row, origin);
+            => row == OriginVariance.Contravariant && root is null ? origin : binding.PartRegion(core, root, this.next++, row, origin);
 
         // The regions of a part met again merge its paths, as a `let` local's do (LocalOpening; PLAN G2951).
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);

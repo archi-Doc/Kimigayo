@@ -180,6 +180,18 @@ public class ConditionalConformanceBindingTest
         CompilationTestHelper.AssertRecordsAtLines("meets first", TwoPairs(left, meets, apart), $"IncompatibleContractImplementation_Kd: Self is B1<V> when {meets}");
     }
 
+    // SPEC 8.9.1: the same of two premises of one function: `Option<X> is Copy` where U is Option<X> and the specifications of K2's E meet, X string or i32.
+    [Theory]
+    [InlineData("string", "i32")]
+    [InlineData("i32", "string")]
+    public void APairOfPremisesAnswersInItsOwnView(string first, string second)
+    {
+        var source = "contract K2<X, Y>\n    associate E\nfunc f<T, U, X>(t: T)\n    U is Copy\n    T is K2<U, X>\n" +
+            $"    T is K2<Option<X>, {first}>\n    T is K2<Option<X>, {second}>\n    T.(K2<U, X>).E is i32\n" +
+            $"    T.(K2<Option<X>, {first}>).E is string\n    T.(K2<Option<X>, {second}>).E is string\n    ()\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(first, source, "InvalidAssociatedType_Kd: func f<T, U, X>(t: T)");
+    }
+
     // A pass lends the same scopes in the same order, the kept ones included, so a warm rebind allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -212,7 +224,7 @@ public class ConditionalConformanceBindingTest
     // Types are compared where the heads meet, whatever the conditions, so their disagreement is recorded beside it at both clauses.
     [Theory]
     [InlineData("associate X", "", "        associate P.X is i32\n", "        associate P.X is string\n", "IncompatibleContractImplementation_Kd: Self is A when V is Show | IncompatibleContractImplementation_Kd: Self is B when V is Bad | MissingContractImplementation_Kd: Self is Show")]
-    [InlineData("func f(self: ref/Self) -> i32", "    public func f(self: ref/Self) -> i32 => 1\n", "", "", "InvalidConstraint_Kd: Self is A when V is Show | MissingContractImplementation_Kd: Self is Show")]
+    [InlineData("func f(self: ref/Self) -> i32", "    public func f(self: ref/Self) -> i32 => 1\n", "", "", "MissingContractImplementation_Kd: Self is Show")]
     public void AFailedConditionLeavesTheAssociatedTypesCompared(string requirement, string member, string left, string right, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
             requirement,
@@ -1725,8 +1737,8 @@ public class ConditionalConformanceBindingTest
     }
 
     // R7-E2 E2-5a (probe c4, labelled from SPEC 8.7 and 23.1.2 first): each closed-Contract clause is its own failed requirement, and the
-    // clause's unsatisfied use rests on its own rejected registration, which it reads: no UnsatisfiedConstraint_Kd beside them (the slot's
-    // first failure until R7-E5, D-924). A regression row for the records E2-5's first prototype published at each clause.
+    // clause's unsatisfied use rests on its own rejected registration, which it reads: no UnsatisfiedConstraint_Kd beside them. A regression
+    // row for the records E2-5's first prototype published at each clause.
     [Theory]
     [InlineData("c4", "struct S\n    Self is PrimitiveInteger\n    Self is PrimitiveInteger", "ClosedContractConformance_Kd: Self is PrimitiveInteger")]
     public void ARepeatedClosedClauseAddsNoUnsatisfiedRecord(string form, string program, string records)

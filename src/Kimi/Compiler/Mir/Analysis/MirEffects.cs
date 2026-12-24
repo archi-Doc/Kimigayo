@@ -11,7 +11,8 @@
 // obligations and callee facts, the Callable signature each call through a Callable value selected (SPEC 8.10, 8.11.4: a value call's
 // CallPlan.DeclaredSignature, the Value callee's TypeToken; a published row's Callable input's one signature, TyCtxt.CallsSignature),
 // TyCtxt.Comparison for a tuple operator's call and a comparison shim's requirement (its distinct leaves; DECISIONS R5-M166), TyCtxt.Witness
-// for what a requirement on a Self that is not abstract runs (A-12, R7-P5a), and the root range.
+// for what a requirement on a Self that is not abstract runs (A-12, R7-P5a), TyCtxt.Transferable for an access to an immutable static, and
+// the root range.
 // Output: Run's result, whether its round was clean; IncompatibleContractImplementation_Kd,
 // UnsatisfiedEffectBound_Kd and OwnershipDepthLimit_Kd through MirReport for the obligations whose subject is in the root
 // range (the library's are the library check's, PLAN G951 E3), added by a clean round only; and for A5 the per-node summaries and a site's
@@ -245,6 +246,16 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             _ when callee is not null && TyCtxt.ClosedRequirement(callee) => (byte)0,
             _ => Static,
         };
+
+    // SPEC 8.11.2 (DECISIONS R7-M642): the class an access to an immutable static adds, through a layer of its value too: none where its Type
+    // is proven Transferable (its initializer's effects enter by its staticEnsure's edge), Environment where it is refuted. Until P42 any
+    // other answer is Derived: the static has its own record (InstanceCollector.CheckStatic).
+    private byte ImmutableAccess(BindingSymbol field) => types.Transferable(field) switch
+    {
+        ConstraintProof.Proven => 0,
+        ConstraintProof.Refuted => Environment,
+        _ => Derived,
+    };
 
     // SPEC 8.11.2, 8.11.3, 8.11.4: what a terminator adds. A published operation adds its row through the call's substitution, never
     // its body (SPEC 4.9.6); a call of another function with a body enters its declaration's summary at the call's substitution (SPEC
@@ -660,7 +671,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     }
 
     // The local facts of a location: an environment effect (an access to a mutable static, Console output, an integer made a pointer, a
-    // raw pointer read from an immutable static) or an Opaque site's unknown effect, a dependent of the error that made it (R4-M10).
+    // access to an immutable static that is not Transferable) or an Opaque site's unknown effect, a dependent of the error that made it (R4-M10).
     private readonly struct Uses(MirEffects owner, MirBody body) : IMirUses
     {
         public void Operand(in MirOperand operand)
@@ -669,15 +680,16 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
         public void Place(MirPlace place, MirAccess access, MirRefKind kind)
         {
-            if (place.IsStatic && body.Statics[~place.Root].Mutable)
+            // An Opaque site's undecided use of an immutable static is a dependent of that site's error (DECISIONS Z17).
+            if (place.IsStatic && body.Statics[~place.Root] is var entry && (entry.Mutable || !MirDescriptors.IsUndecided(access)))
             {
-                owner.found |= Environment;
+                owner.found |= entry.Mutable ? Environment : owner.ImmutableAccess(entry.Symbol);
             }
         }
 
         public void Effect(MirEffect effects, int site)
         {
-            owner.found |= (effects & (MirEffect.Environment | MirEffect.IntToPointer | MirEffect.RawStaticRead)) != 0 ? Environment : (byte)0;
+            owner.found |= (effects & (MirEffect.Environment | MirEffect.IntToPointer)) != 0 ? Environment : (byte)0;
             owner.found |= (effects & MirEffect.Unknown) != 0 ? Derived : (byte)0;
             if ((effects & (MirEffect.StaticRead | MirEffect.StaticWrite)) != 0 && body.Statics[site].Mutable)
             {

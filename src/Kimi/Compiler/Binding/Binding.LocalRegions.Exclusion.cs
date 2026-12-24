@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -168,7 +169,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            settled = RegionIn(origin, body) && (!origin.IsOpenStandIn || this.RecordedFailure(origin.Binder!) == BindingFailure.None) && this.RegionBounded(origin);
+            settled = RegionIn(origin, body) && (!origin.IsOpenStandIn || this.RecordedFailure(origin.Binder!) == BindingRequirement.None) && this.RegionBounded(origin);
             foreach (var entry in settled && this.Region(origin) is { GivesNothing: false } row ? row.Published : [])
             {
                 for (var k = 0; !entry.Recorded && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)

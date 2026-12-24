@@ -417,7 +417,7 @@ public class DiagnosticPrecisionTest
             Assert.False(c.Bind().IsComplete);
             var target = c.Kotonoha.RootKoto.NestedContainers.Single();
             Assert.Equal(BindingState.Invalid, target.StateOf());
-            Assert.Equal(BindingFailure.None, target.FailureOf());
+            Assert.Equal(BindingRequirement.None, target.FailureOf());
             Assert.DoesNotContain(c.Binding.FailureCauses(target)!, key => key.Subject == SourceRef.Written(target));
             var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
             Assert.Equal(code, error.Code);
@@ -555,7 +555,7 @@ public class DiagnosticPrecisionTest
     [InlineData("c-str", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nstruct S<s/T, X>\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32>\n    public init() => ()\npublic func main() => ()\n", "Unsupported_Kd 7:30")]
     [InlineData("c-and", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is Copy and K<(s/T, ref/i32) -> ref/i32>\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 7:39")]
     [InlineData("c-par", "contract Mark\ncontract K<W>\nstruct View<T> {source}\n    let data: ref/T during source\n    public init(data: ref/T during source) => self.data = data\nfunc f<s/T, U>(x: s/T, u: Option<U>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n    s is owner or ref\n    T is Mark\n    U is (ref/i32 during q)\n    return 0\n()\n", "Unsupported_Kd 6:64")]
-    [InlineData("c-dir", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nfunc f<s/T, X, N>(x: s/T, u: Option<X>, n: N) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32>\n    N is Nosuch\n    return 0\npublic func main() => ()\n", "InvalidConstraint_Kd 4:6", "Unsupported_Kd 7:30", "UnresolvedBinding_Kd 8:10")]
+    [InlineData("c-dir", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nfunc f<s/T, X, N>(x: s/T, u: Option<X>, n: N) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32>\n    N is Nosuch\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 7:30", "UnresolvedBinding_Kd 8:10")]
     [InlineData("c-con", "contract Mark\ncontract K<W>\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32> and not Copy\n    X is Copy\n    return 0\npublic func main() => ()\n", "InvalidConstraint_Kd 3:6", "Unsupported_Kd 6:30")]
     [InlineData("c-cov", "contract Mark\ncontract K<W>\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32> and not Copy\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 6:30")]
     [InlineData("c-ovr", "contract Mark\ncontract K<W>\nstruct Thing\n    Self is Mark\n    public init() => ()\nopen struct Base<s/T, X>\n    s is owner or ref\n    T is Mark\n    public init() => ()\n    public virtual func mark(self: objref/Self) -> i32\n        X is i64 and K<(s/T, ref/i32) -> ref/i32>\n        return 5\nstruct Plain : Base<Thing, i32>\n    public init() => ()\n    override func mark(self: objref/Self) -> i32\n        return 1\npublic func main() => ()\n", "Unsupported_Kd 11:42", "InvalidConstraint_Kd 15:19")]
