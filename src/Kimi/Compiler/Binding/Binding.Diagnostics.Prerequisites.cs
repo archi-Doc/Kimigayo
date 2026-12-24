@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // row numbers no node (a site is numbered only where a record is written). Each write keeps its writer's own rule (F's E5-11), the rule
 // dev's range and part columns kept: a write replaces the node's rests of its role and keeps the others, and a writer that keeps the
 // first part writes only to a row without one. Its readers read a rest's input state through IsUnresolvedRest and its order only by
-// role (PushPrerequisites); a row holds at most one part, FirstRest. The row holds the running
+// role (PushPrerequisites); a row holds at most one part. The row holds the running
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
 // A site frame (BeginSite, EndSite) is the site of what a check forms (PLAN G651 U1): a node's walk (BindNode, BindType, BindContractReference),
@@ -106,7 +106,7 @@ public sealed partial class Binding
     // SPEC 23.1.2 (DIAGNOSTICS 4.3): the parser's record that a node's own check of `requirement` rests on. A recovery's syntax Error
     // (IsRecovery) rests every check of the guessed node. A verdict on complete syntax rests only the requirement that reads it: a
     // virtual or override function's admission (SPEC 6.4.1, FunctionKoto.VirtualAdmission), which slot eligibility reads. The one
-    // query of that rule: ValidateVirtualDeclarations fails the slot by it, IsDerived derives the failure and PrerequisiteKeys names
+    // query of that rule: ValidateVirtualDeclarations fails the slot by it, IsDerived derives the failure and DerivedKeys names
     // the record.
     internal static bool RestsOnSyntaxRecord(Koto node, BindingFailure requirement, out DiagnosticKey record)
     {
@@ -249,7 +249,7 @@ public sealed partial class Binding
         return refused is null ? null : GuessedInput(PartCore(refused));
     }
 
-    // A walk's keys as published (PrerequisiteKeys, DerivedKeys): the unresolved mark when it named none. The walk reuses its storage,
+    // A walk's keys as published (CauseKeys, DerivedKeys): the unresolved mark when it named none. The walk reuses its storage,
     // which this clears; only the published array is allocated.
     private static DiagnosticKey[] Published(List<DiagnosticKey> keys)
     {
@@ -478,7 +478,7 @@ public sealed partial class Binding
     }
 
     private Koto? UnresolvedPart(Koto node)
-        => this.FirstRest(node) is { } part && this.IsUnresolvedPrerequisite(part) ? part : null;
+        => this.FirstRest(node, RestRole.Part) is { } part && this.IsUnresolvedPrerequisite(part) ? part : null;
 
     // A dependent takes Complete's state for no Type; a node of a module the pass does not bind takes it in its entry and keeps its
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
@@ -670,7 +670,7 @@ public sealed partial class Binding
     private void AddPrerequisite(Koto node, Koto part)
     {
         // A recovery part explains the failure even when a Type was formed for it (a length slot binds as isize).
-        if (IsRecovery(part, out _) || (this.RecordedState(part) != BindingState.Resolved && this.FirstRest(node) is null))
+        if (IsRecovery(part, out _) || (this.RecordedState(part) != BindingState.Resolved && this.FirstRest(node, RestRole.Part) is null))
         {
             this.Rest(node, RestRole.Part, part);
         }
@@ -705,7 +705,7 @@ public sealed partial class Binding
     /// <param name="part">The part its failure rests on when that part fails.</param>
     private void AddPendingPrerequisite(Koto node, Koto part)
     {
-        if (this.FirstRest(node) is null)
+        if (this.FirstRest(node, RestRole.Part) is null)
         {
             this.Rest(node, RestRole.Part, part);
         }
@@ -784,22 +784,17 @@ public sealed partial class Binding
             this.InputsOf(node, this.SlotProblem(node), pending);
         }
 
-        this.PushPrerequisites(node, this.UnresolvedPart(node), pending);
+        this.PushPrerequisites(node, pending);
     }
 
     // An input can resolve after it was read, such as a callee completed by overload selection; only inputs still unresolved when
-    // Binding ends are prerequisites. The part is read as FirstRest, the other rests by IsUnresolvedRest.
+    // Binding ends are prerequisites.
     private bool HasUnresolvedPrerequisite(Koto node)
     {
-        if (this.UnresolvedPart(node) is not null)
-        {
-            return true;
-        }
-
         var (start, count) = this.rests[node];
         for (var i = start; i < start + count; i++)
         {
-            if (this.restStore[i] is { Role: not RestRole.Part } rest && this.IsUnresolvedRest(node, rest))
+            if (this.IsUnresolvedRest(node, this.restStore[i]))
             {
                 return true;
             }
@@ -819,18 +814,20 @@ public sealed partial class Binding
     /// <param name="node">The unresolved node.</param>
     /// <returns>The keys; the unresolved mark when no cause was recorded.</returns>
     private DiagnosticKey[] CauseKeys(Koto node)
-        => IsRecovery(node, out var own) ? [own]
-            : this.RecordedFailure(node) is var failure && failure != BindingFailure.None ? [node.KeyOf(DiagnosticRequirement.Binding(failure))]
-            : this.PrerequisiteKeys(node, BindingFailure.None, this.UnresolvedPart(node));
+    {
+        if (IsRecovery(node, out var own))
+        {
+            return [own];
+        }
 
-    /// <summary>Gets the check keys a derived failure of a requirement rests on: the parser's record it rests on
-    /// (<see cref="RestsOnSyntaxRecord"/>), else what its prerequisites name; a skipped prerequisite contributes its own prerequisites.</summary>
-    /// <param name="node">The derived node.</param>
-    /// <param name="requirement">The requirement whose failure is derived.</param>
-    /// <param name="part">Its part (UnresolvedPart).</param>
-    /// <returns>The keys; the unresolved mark when no cause was recorded.</returns>
-    private DiagnosticKey[] PrerequisiteKeys(Koto node, BindingFailure requirement, Koto? part)
-        => RestsOnSyntaxRecord(node, requirement, out var own) ? [own] : Published(this.AddPrerequisiteKeys(node, part));
+        if (this.RecordedFailure(node) is var failure && failure != BindingFailure.None)
+        {
+            return [node.KeyOf(DiagnosticRequirement.Binding(failure))];
+        }
+
+        this.PushPrerequisites(node, this.prerequisitePending);
+        return Published(this.AddPendingKeys(node, int.MaxValue));
+    }
 
     // SPEC 23.1.2, 10.5.1 (AGENTS Diagnostics; PLAN G924, ruling 115 B2; G812 rulings 163-164): whether an input's own record, or the
     // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait and a split call's completion
@@ -841,7 +838,7 @@ public sealed partial class Binding
     private bool OnlyRests(Koto node) => this.RecordedFailure(node) == BindingFailure.None && this.FailureReported(node);
 
     // The node whose record explains an input's failure: the input, a recovery or holding its own record, else the first such node
-    // its prerequisites reach, directly or through failures resting on them (the records PrerequisiteKeys names); null for an input
+    // its prerequisites reach, directly or through failures resting on them (the records CauseKeys names); null for an input
     // that reaches only parts without a record, which rests on what is not decided yet.
     private Koto? ReportedRecord(Koto node)
         => this.RestHolding(node, static (binding, cause) => IsRecovery(cause, out _) || binding.RecordedFailure(cause) != BindingFailure.None);
@@ -877,7 +874,7 @@ public sealed partial class Binding
 
             if (ReferenceEquals(input, node))
             {
-                this.PushPrerequisites(node, this.UnresolvedPart(node), inputs);
+                this.PushPrerequisites(node, inputs);
             }
             else
             {
@@ -902,13 +899,6 @@ public sealed partial class Binding
     {
         this.InputsOf(issue.Node, issue.Problem, this.prerequisitePending);
         return this.AddPendingKeys(issue.Node, issue.Problem);
-    }
-
-    // The walk of PrerequisiteKeys into its reused list, which the caller clears.
-    private List<DiagnosticKey> AddPrerequisiteKeys(Koto node, Koto? part)
-    {
-        this.PushPrerequisites(node, part, this.prerequisitePending);
-        return this.AddPendingKeys(node, int.MaxValue);
     }
 
     // The walk from the causes pending in prerequisitePending (a node's prerequisites, or a problem's inputs) into its reused list, which
@@ -936,7 +926,7 @@ public sealed partial class Binding
             var own = failure == BindingFailure.None ? -1 : this.SlotProblem(cause);
             var key = IsRecovery(cause, out var syntax) ? syntax
                 : failure != BindingFailure.None ? cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(failure))
-                : this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending) || !this.IsUnresolvedPrerequisite(cause) || beyond != int.MaxValue ? (DiagnosticKey?)null
+                : this.PushPrerequisites(cause, pending) || !this.IsUnresolvedPrerequisite(cause) || beyond != int.MaxValue ? (DiagnosticKey?)null
                 : DiagnosticKey.Unresolved; // A named input that did not fail explains nothing.
             if (own > problem && !IsRecovery(cause, out _) && !this.report.Causes(own).IsEmpty)
             {
@@ -959,17 +949,13 @@ public sealed partial class Binding
         return keys;
     }
 
-    // A node's causes in a walk: its part when unresolved (UnresolvedPart), then its unresolved rests by role in dev's order (F's E5-10 Q2): its premise error's site (a declaration
-    // resting on its records) and its reads, each role's in reverse, so they pop reads first in row order, then the site, then the part.
-    private bool PushPrerequisites(Koto node, Koto? part, Stack<Koto> pending)
+    // A node's causes in a walk: its unresolved rests by role (F's E5-10 Q2): its part, its premise error's site (a declaration resting on
+    // its records) and its reads, each role's in reverse, so they pop reads first in row order, then the site, then the part.
+    private bool PushPrerequisites(Koto node, Stack<Koto> pending)
     {
         var count = pending.Count;
-        if (part is not null && this.IsUnresolvedPrerequisite(part))
-        {
-            pending.Push(part);
-        }
-
         var (start, size) = this.rests[node];
+        this.PushRests(node, start, size, RestRole.Part, pending);
         this.PushRests(node, start, size, RestRole.Identity, pending);
         this.PushRests(node, start, size, RestRole.Read, pending);
         return pending.Count != count;
@@ -1017,52 +1003,30 @@ public sealed partial class Binding
 
     // Whether a node has a rest of `role`: a temporary's rest on a read in BindAndAdaptNode, a conformance's use resting on its part or
     // its proof's reads (VerifyConformance).
-    private bool HasRest(Koto node, RestRole role)
+    private bool HasRest(Koto node, RestRole role) => this.FirstRest(node, role) is not null;
+
+    // The rest of a role that a verdict names, or null for none: the first that is unresolved, else the first, which a later check may fail
+    // (the base clause that a construction's omitted base selection rests on). A verdict's one part (UnresolvedPart; a part write replaces
+    // the row's part, and a writer that keeps the first writes only to a row without one), or a miss's read, the failed declaration its
+    // lookup searched (PublishUse, SelectMember, FindAssociated).
+    private Koto? FirstRest(Koto node, RestRole role)
     {
+        Koto? first = null;
         var (start, count) = this.rests[node];
         for (var i = start; i < start + count; i++)
         {
-            if (this.restStore[i].Role == role)
+            if (this.restStore[i] is var rest && rest.Role == role)
             {
-                return true;
+                if (this.IsUnresolvedRest(node, rest))
+                {
+                    return rest.Input;
+                }
+
+                first ??= rest.Input;
             }
         }
 
-        return false;
-    }
-
-    // The part dev's part column held (r3's first-failed-input reading): a row holds at most one, since a part write replaces it (Rest)
-    // and a writer that keeps the first part writes only to a row without one (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses).
-    // UnresolvedPart and the part writers' own tests read it.
-    private Koto? FirstRest(Koto node)
-    {
-        var (start, count) = this.rests[node];
-        for (var i = start + count - 1; i >= start; i--)
-        {
-            if (this.restStore[i].Role == RestRole.Part)
-            {
-                return this.restStore[i].Input;
-            }
-        }
-
-        return null;
-    }
-
-    // The first failed read a node rests on, null for none: a miss's, the failed declaration its lookup searched (PublishUse, SelectMember,
-    // FindAssociated). A read that ended well is no input of a miss, also where a later check fails it: a Struct has no `nope` whatever its
-    // Type arguments are.
-    private Koto? FirstRead(Koto node)
-    {
-        var (start, count) = this.rests[node];
-        for (var i = start; i < start + count; i++)
-        {
-            if (this.restStore[i].Role == RestRole.Read && this.IsUnresolvedPrerequisite(this.restStore[i].Input))
-            {
-                return this.restStore[i].Input;
-            }
-        }
-
-        return null;
+        return first;
     }
 
     // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier reads off, as dev's range removal did; its
@@ -1142,7 +1106,7 @@ public sealed partial class Binding
     }
 
     // R7-N5 E: the PrerequisiteVisits family's one accessor, the walks' visited set (RestHolding,
-    // AddPrerequisiteKeys), a walk's scratch: written and read only inside one walk, empty again at its end. Work (DECISIONS BU-220 as
+    // AddPendingKeys), a walk's scratch: written and read only inside one walk, empty again at its end. Work (DECISIONS BU-220 as
     // R7-N5 B6b and D-986 amend it): a row carries the walk's number (prerequisiteWalk), a row of another walk absent, so Clear is the
     // number's advance (NextQuery), never a walk over the rows; released at the freeze. Stored by the recorder's decision, as
     // RestRows. Premise: a walk meets a node of a module the pass does not bind only where the pass made its entry (a cause it
