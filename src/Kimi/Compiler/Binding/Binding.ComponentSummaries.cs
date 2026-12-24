@@ -914,10 +914,15 @@ public sealed partial class Binding
 
         internal void AddPart(BoundType type, IntrinsicKind intrinsic)
         {
-            if (!this.Parts.Contains((type, intrinsic)))
+            foreach (var part in this.Parts)
             {
-                this.Parts.Add((type, intrinsic));
+                if (part.Intrinsic == intrinsic && ReferenceEquals(part.Type, type))
+                {
+                    return;
+                }
             }
+
+            this.Parts.Add((type, intrinsic));
         }
 
         internal void AddInstance(BoundType type)
