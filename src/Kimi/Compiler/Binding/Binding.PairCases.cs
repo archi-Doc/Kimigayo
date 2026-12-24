@@ -279,7 +279,7 @@ public sealed partial class Binding
     /// settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound later can change it: none and every
     /// whatever comes later (a later supply only intersects the set, and an emptied set is SPEC 8.3.4's Error), some only where no such
     /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (kept with
-    /// <c>clausesBindable</c>: DECISIONS R7-M&lt;m&gt;).</summary>
+    /// <c>clausesBindable</c>: DECISIONS R7-M640, Q39).</summary>
     /// <param name="layer">A Type.</param>
     /// <param name="use">The use the relation is judged at.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it.</param>

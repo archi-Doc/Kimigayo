@@ -21,12 +21,13 @@ public sealed partial class Binding
 
     // Early reads of the conformances (VerifyEarlyProjections), each with the path end its producer formed (End): a Projection over a
     // declared struct or enum that found no associated Type before this pass's conformance declarations registered (NoteEarlyProjection),
-    // and a Selected nested Type whose 9.7.3 judgment found no evidence before the proofs answer (AlsoAssociated). Temporary (G621, G728):
-    // removed when R7-D2 d3 reads conformance declarations by demand.
+    // and a Selected nested Type whose 9.7.3 judgment found no evidence before the proofs answer (AlsoAssociated). They go
+    // with G621's located limit, which stays past R7 (PLAN G621; the owner's O-1163 (A)).
     private readonly List<(MemberAccessKoto Use, PathEnd End, BoundType Type, BindingScope Scope, string Name, BindingSymbol? Qualifier)> earlyProjections = new();
 
     // Whether this pass's Self clauses have registered: before, a Name that a declared Type's conformances may supply is a projection
-    // (EvaluateMember) and one not found is noted (NoteEarlyProjection). Removed with earlyProjections' Projection half (R7-D2 d3).
+    // (EvaluateMember) and one not found is noted (NoteEarlyProjection). It goes with G621's located limit, as
+    // earlyProjections.
     private bool conformancesRegistered;
 
     // Object forms over a concrete Type formed before the opt-outs are published (VerifyEarlyObjectForms).
