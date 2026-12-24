@@ -156,11 +156,6 @@ public sealed partial class Binding
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
         }
-        else if (issue.Code == DiagnosticCode.InvalidTry_Kd)
-        {
-            var (code, evidence, note) = this.TryFailure(issue.Node, issue.Problem);
-            issue.Node.ReportIn(store, requirement, code, condition: this.ConditionOf(issue.Problem), note: note, evidence: evidence);
-        }
         else if (issue.Code == DiagnosticCode.DuplicateBinding_Kd && issue.Node is TypeSemanticsKoto { BindingSetName: { } reusedSet } bindingSet)
         {
             this.ReportDuplicateBindingSet(bindingSet, store, reusedSet, requirement, issue.Code);

@@ -411,7 +411,7 @@ public sealed partial class Binding
             var contract = this.AssociatedIdentity(step)!.Value.Contract; // the step's reference, never its declaration's own (PLAN G2646)
             if (!subject.IsProofDecided ||
                 this.RecursiveInStorage(HirTables.Symbol(contract.Declaration)!) ||
-                this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, subject, contract: contract)), summary.Scope, summary.Site) != ConstraintProof.Proven)
+                this.ProveConstraint(subject, contract, summary.Scope, summary.Site) != ConstraintProof.Proven)
             {
                 return;
             }

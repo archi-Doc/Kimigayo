@@ -113,7 +113,7 @@ public sealed partial class Binding
     // failure in a proof goes through it. Its readers (F's C2 ruling 328): InvalidDeclarationCause, the context's owner, which a leaf
     // capability's Type reads (Capabilities' ObjectPayload and Sealed: a declaration whose own failure is its premise error keeps its
     // context, SPEC 8.2.3, so k2n's own `Self is ObjectPayload` is judged); and the raw failure where a proof uses another declaration:
-    // a conformance's Contract (ResolveConformance's three arms; uses of a failed Contract rest on its record, RecursiveContractTest's
+    // a conformance's Contract (ConformanceEvidence, ResolveConformance; uses of a failed Contract rest on its record, RecursiveContractTest's
     // `Missing is Copy` rows) and a called implementation or accessor (ProjectedReceiverProof; uses of a failed declaration rest).
     private bool DeclarationFailed(Koto declaration)
         => HirTables.State(declaration) == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);

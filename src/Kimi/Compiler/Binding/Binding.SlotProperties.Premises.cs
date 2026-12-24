@@ -5,8 +5,8 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // The premise scan: the occurrences a declaration's input premises add to its variance (SPEC 15.3.5, Input premises; G2213).
-// Responsibility: for a Type met at polarity `p` in a declaration's frame, each common Function Type part and each concrete Closure
-// part's call signature F, at its polarity q, joins every premise that F's inputs supply to its body (InputPremises: L at q, operand by
+// Responsibility: for a Type met at polarity `p` in a declaration's frame, each common Function Type part F, at its polarity q, and a
+// Closure definition's own call signature F, joins every premise that F's inputs supply to its body (InputPremises: L at q, operand by
 // operand where it is a meet, R at -q, an equality's ends both ways; a Type slot as L). A nested Function Type contributes at its own
 // polarity, never at F's; a result supplies none. Two premises contribute none (the owner's O-797): one that a Type argument of the
 // declaration guarantees at its instance's formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives,
@@ -217,7 +217,7 @@ public sealed partial class Binding
     }
 
     // The position the premises of `signature` (a Closure's call signature, met covariantly) give the Origin `atom` or the Type slot
-    // `slot` (ClosureArgumentOccurrence, HeldSlotPosition), which they join into OccurrenceOf's; no occurrence where they name neither.
+    // `slot` (SlotOf), which they join into OccurrenceOf's; no occurrence where they name neither.
     private RegionPosition PremisePosition(BoundType signature, BoundOrigin? atom, BindingSymbol? slot, Koto use)
     {
         var join = new TargetPremises(atom, slot);
@@ -240,7 +240,8 @@ public sealed partial class Binding
     }
 
     // A part met at `polarity`: a Function Type's input premises at that polarity, then its parts at theirs (PartVariance, as the slot
-    // fixed point composes them) and a Closure's call signature at its own.
+    // fixed point composes them). A Closure's call signature is not entered: its slots' positions hold its premises (SlotOf), and a
+    // declaration stores no Closure (SPEC 11.6).
     private void PremisePart<TJoin>(BoundType type, int polarity, Koto use, ref TJoin join, uint query)
         where TJoin : struct, IPremiseJoin
     {
@@ -272,11 +273,6 @@ public sealed partial class Binding
             {
                 this.PremisePart(parts.Types[i], sign, use, ref join, query);
             }
-        }
-
-        if (this.StoredClosureSignature(type) is { } signature && this.FirstVisit(signature, query, (byte)(1 << (polarity + 1))))
-        {
-            this.PremisePart(signature, polarity, use, ref join, query);
         }
     }
 

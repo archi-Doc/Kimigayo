@@ -630,6 +630,15 @@ internal enum BindingFailure : byte
 
     // SPEC 21.3.2: a state that valid input never reaches, such as a library declaration the catalog guarantees; a compiler fault.
     Internal,
+
+    // SPEC 17.3 (the owner's O-563 (a)): a try's checks, each its own requirement: its operand, its failure path's return target, and the
+    // fit of its normal value into its use. The error's fit into F is an ordinary TypeMismatch.
+    TryOperand,
+    TryReturnTarget,
+    TryPayload,
+
+    // SPEC 7.2.3 (O-563 (a)): a default's bare Move of a preceding argument.
+    DefaultArgumentMove,
 }
 
 // The analysis limits under BindingFailure.AnalysisLimit (OQ1's one shared record AnalysisLimit_Kd; the owner's O-484 (3 ii); SPEC 8.3.3
@@ -644,11 +653,11 @@ internal enum AnalysisBound : byte
 /// <summary>A stable in-memory declaration identity, shared by all resolved references.</summary>
 public sealed class BindingSymbol
 {
-    // Two bits per DeclQueryKind in a ushort: a ninth kind fails this constant's conversion at compile time.
-    private const byte QueryRoom = (byte)(8 - DeclQueryKind.Count);
+    // Two bits per DeclQueryKind in a uint: a seventeenth kind fails this constant's conversion at compile time.
+    private const byte QueryRoom = (byte)(16 - DeclQueryKind.Count);
 
     // The declaration queries' states (Binding.DeclQuery), valid in the pass queryPass names.
-    private ushort queries;
+    private uint queries;
 
     private uint queryPass;
 
@@ -819,7 +828,7 @@ public sealed class BindingSymbol
         }
 
         var shift = (int)kind * 2;
-        this.queries = (ushort)((this.queries & ~(3 << shift)) | ((int)state << shift));
+        this.queries = (this.queries & ~(3u << shift)) | ((uint)state << shift);
     }
 }
 

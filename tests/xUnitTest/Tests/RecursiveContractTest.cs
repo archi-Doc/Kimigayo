@@ -988,6 +988,10 @@ public sealed partial class RecursiveContractTest
     [Theory]
     [InlineData("c1", "contract A: B\ncontract B: A", "CyclicBinding_Kd: contract A: B | InvalidConstraint_Kd: contract B: A")]
     [InlineData("c1t", "contract A: B\ncontract B", "")]
+    [InlineData("ref3", "contract A: B\ncontract B: C\ncontract C: A", "CyclicBinding_Kd: contract A: B | InvalidConstraint_Kd: contract B: C | InvalidConstraint_Kd: contract C: A")]
+    [InlineData("twice", "contract A: B, C\ncontract B: A\ncontract C: A", "CyclicBinding_Kd: contract A: B, C | InvalidConstraint_Kd: contract B: A | InvalidConstraint_Kd: contract C: A")]
+    [InlineData("after", "contract A: A\ncontract B: A", "CyclicBinding_Kd: contract A: A | InvalidConstraint_Kd: contract B: A")]
+    [InlineData("diamond", "contract D: B, C\ncontract B: A\ncontract C: A\ncontract A\n    func a(self: ref/Self) -> i32\nstruct S\n    Self is D\n    public init() => ()\n    public func a(self: ref/Self) -> i32 => 1", "")]
     public void AContractOverItsOwnCycleAddsNoRecord(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 

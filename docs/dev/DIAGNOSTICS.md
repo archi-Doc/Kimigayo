@@ -42,7 +42,7 @@ Constructor inference follows SPEC §10.8 and §23.1. Keep Type lookup, missing 
 | `src/Kimi/Diagnostics/DiagnosticCode.tinyhand` and `DiagnosticEntry` | Severity, category, and default Message, Label and Note |
 | Phase-specific reporting conversions (C#), checked against the catalog schemas | Argument and evidence values, roles of related locations, conditional explanations |
 | `DiagnosticRequirement` (a C# value of the owning partition and that partition's kind enumeration) | The requirement's stable name (public vocabulary, like code names), its owning partition and its semantic order |
-| `DiagnosticRequirement.tinyhand` | A short description per stable name; for a syntax form also the `Phrase` its diagnostics display; for a `Binding.<Kind>` requirement its `Inputs` (Stated, Declared or the temporary Node: what its problem's derived test reads; DECISIONS R7-M243) |
+| `DiagnosticRequirement.tinyhand` | A short description per stable name; for a syntax form also the `Phrase` its diagnostics display; for a `Binding.<Kind>` requirement its `Inputs` (Stated, Declared or the temporary Node: what its problem's derived test reads; DECISIONS R7-M243) and its `Code` |
 | `SyntaxForm` (`src/Kimi/Compiler/Parsing/SyntaxForm.cs`) | The forms the parser expects or finds misplaced: the requirement Kind of the Syntax partition, named `Syntax.<Form>` (§4.4) |
 | `OwnershipRequirement` (`src/Kimi/Diagnostics/DiagnosticRequirement.cs`) | The requirement Kind of the Ownership partition, named `Ownership.<Kind>`, which the ownership analysis records as its failure kind |
 
@@ -79,7 +79,7 @@ DiagnosticFact
 - A problem with several subjects is normalized before it is recorded (SPEC §23.1.2).
 - A problem that a later phase reports with a code without facts, such as MIR code generation's `InternalInvariant_Kd` (a broken contract at its site, its only record since R6-check H5's unit G ended gate step 2 and the arena interim, DECISIONS R5-M96's amendment; the instance collector's only after a complete Binding, DECISIONS R5-M151), has its location as its subject (`DiagnosticCollection.ReportLocation`): the reports of two nodes at one location, such as the siblings a transformation synthesizes with its span, are one problem (DECISIONS R5-M65). A record with facts publishes them at its subject, keyed as an analysis problem is, whatever its class (the instance collector's `TypeHeightLimit_Kd` with its limit; DECISIONS R7-M54); its message arguments follow its code's catalog row (a Limit fact the last, a Required fact the one before it), and a fact the row has no argument slot for is `InternalInvariant_Kd` at the subject.
 - Values that can change after recording (a rebound call, reused scratch storage) are captured as values; immutable analysis data may be referenced. Prerequisite, evidence and related-location arrays are copied at the recording boundary, including the first report of a problem.
-- Analysis-specific failure enumerations remain; each converts to diagnostics in one place (Binding's `CodeOf` table, `OwnershipIssue.Code`, the control-flow conversion).
+- Analysis-specific failure enumerations remain; each converts to diagnostics in one place (Binding's requirement rows, `OwnershipIssue.Code`, the control-flow conversion).
 
 ### 4.2. Owner, partitions and error state
 

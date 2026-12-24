@@ -1214,6 +1214,10 @@ public sealed partial class Binding
         return this.EndProof(this.ProveProposition(proposition, scope));
     }
 
+    // The same for the proposition "`subject` is `contract`", formed in this one place where the caller does not keep it (Proposition).
+    private ConstraintProof ProveConstraint(BoundType subject, BindingSymbol contract, BindingScope scope, QuerySite site)
+        => this.ProveConstraint(this.Proposition(subject, contract), scope, site);
+
     // SPEC 23.1.1: each conformance limit a failing check rested on, reported once at its location: an inherited conformance limited by
     // OCC-X at the derived Type's base clause (an explicit one was reported at its declaration, ValidateConformances). Runs in
     // Binding.Check's Final prologue, before the summaries' sites (FailNeededSites) and the derived uses resting on either (BU-76).

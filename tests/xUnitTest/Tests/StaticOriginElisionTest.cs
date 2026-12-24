@@ -66,7 +66,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     // 15.4.3 rule 2 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
     [Theory]
     [InlineData("func f(x: uniq/i32 during (static)) => ()", "InvalidOriginBinding_Kd: uniq/i32 during (static)")]
-    [InlineData("func f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    ()", "InvalidConstraint_Kd: f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    () | InvalidConstraint_Kd: Callable<(uniq/i32 during static) -> i32> | InvalidOriginBinding_Kd: uniq/i32 during static")]
+    [InlineData("func f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    ()", "InvalidOriginBinding_Kd: uniq/i32 during static")]
     [InlineData("struct S\n    public let n: i32\n    public func f(self: uniq/Self during static) => ()", "InvalidTypeFormation_Kd: f(self: uniq/Self during static) => () | InvalidOriginBinding_Kd: uniq/Self during static")]
     [InlineData("func g<T>(x: i32) -> i32 => 0\nspecialize func g<uniq/i32 during static>(x: i32) -> i32 => 1", "InvalidOriginBinding_Kd: uniq/i32 during static")]
     [InlineData("struct S\n    let x: Option<Loan<uniq/i32 during static>>", "InvalidOriginBinding_Kd: uniq/i32 during static")]

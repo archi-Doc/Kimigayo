@@ -399,7 +399,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Fail(use, BindingFailure.Internal);
+        this.Record(use, BindingFailure.Internal, []);
         return false;
     }
 

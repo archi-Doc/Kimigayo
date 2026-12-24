@@ -154,22 +154,36 @@ public class OriginRecoveryTest(ITestOutputHelper output)
     }
 
     // SPEC 23.1.2 (R7-E4 E4c: readers of an Origin input that failed first): a meet whose operand `q` names nothing (15.2.1) records at
-    // `q` alone, since the annotation's reader keeps `Fail` over BindOrigin's failed result (Origins.Annotations); a binding set on a
+    // `q` alone, since the meet rests on that operand (Origins.Annotations' BindOrigin); a binding set on a
     // Contract, which declares no slots (15.3.2), records at the set, and BoundContracts' reader of that failed reference returns with no
     // record of its own; a name that is a set and a parameter, or a signature's Origin and a body local (parameters share the body's
     // space, SPEC 9), of one scope (15.3.4's same-scope role conflict) records its DuplicateBinding_Kd at the use, and BindOriginName,
-    // reading that failed lookup, records nothing beside it.
+    // reading that failed lookup, records nothing beside it; a projection does the same, and one whose input names nothing, or whose Type
+    // has no slots, records its own failure at the projection. An alias over a failed clause (`=`, an operand naming nothing) has only the
+    // clause's record, while an alias whose parent slot no binding set names records its own failure (SPEC 18.2.1; with a set, an unnamed
+    // slot is the qualifier's record). The valid counterparts record nothing.
     [Theory]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> i32\n    let z: ref/i32 during (x and q) = x\n    return 0\n", "MissingOriginBinding_Kd q")]
     [InlineData("contract C<U>\n    func get(self: ref/Self) -> U\nstruct S<T>\n    T is C<i32>{v}\n", "InvalidOriginBinding_Kd C<i32>{v}")]
     [InlineData("struct View {source}\nfunc f(value: View{s}, s: i32, x: ref/i32 during s) -> i32\n    return 0\n", "DuplicateBinding_Kd View{s}; DuplicateBinding_Kd s")]
     [InlineData("func f(x: ref/i32 during a) -> i32\n    let a = 1\n    let y: ref/i32 during a = x\n    return 0\n", "DuplicateBinding_Kd a")]
+    [InlineData("struct View {source}\nfunc f(value: View{s}, s: i32, x: ref/i32 during s.source) -> i32\n    return 0\n", "DuplicateBinding_Kd View{s}; DuplicateBinding_Kd s.source")]
+    [InlineData("func f(x: ref/i32, y: ref/i32 during x.z) -> i32 => 0\n", "InvalidOriginBinding_Kd x.z")]
+    [InlineData("func f(x: ref/i32, y: ref/i32 during w.z) -> i32 => 0\n", "InvalidOriginBinding_Kd w.z")]
+    [InlineData("func f(x: ref/i32, y: ref/i32 during q) -> i32 => 0\n", "")]
+    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.source = static\n" + Outer + "\n", "OriginRelationOperator_Kd =")]
+    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.source == missing\n" + Outer + "\n", "MissingOriginBinding_Kd missing")]
+    [InlineData("alias H => Outer<i32>.Helpers\n" + Outer + "\n", "InvalidOriginBinding_Kd alias")]
+    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.s == missing\nstruct Outer<T> {s, t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "MissingOriginBinding_Kd Outer<i32>{o}; MissingOriginBinding_Kd missing")]
+    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.source == static\n" + Outer + "\n", "")]
     public void AnOriginInputThatFailedFirstGivesItsReaderNoRecord(string declarations, string records)
     {
         var source = declarations + "public func main() => ()\n";
         // Not pinned: P148's InvalidConstraint_Kd at `struct` belongs to the row "a Constraint over a premise whose Type failed".
         var errors = DiagnosticCorpus.Check(source).Diagnostics.Where(x => x.Code != nameof(DiagnosticCode.InvalidConstraint_Kd));
-        Assert.Equal(records.Split("; "), errors.Select(x => x.Code + " " + (x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)));
+        Assert.Equal(
+            records.Split("; ", StringSplitOptions.RemoveEmptyEntries),
+            errors.Select(x => x.Code + " " + (x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)));
     }
 
     // SPEC 23.1.2: three independent records. R7-O1 H: the relation is A5's one record (Binding's twin went), so the analysis's records

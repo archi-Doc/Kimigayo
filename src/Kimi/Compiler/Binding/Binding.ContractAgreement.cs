@@ -180,7 +180,7 @@ public sealed partial class Binding
         }
 
         var apart = read is null || (!read.Limited && !this.MayUnify(a, b, identity: classes));
-        this.collisionIdentity = null; // the walk's end (BoundContracts' collisionIdentity)
+        this.collisionIdentity = null; // the walk's end (Unification's collisionIdentity)
         if (apart)
         {
             read = null;
