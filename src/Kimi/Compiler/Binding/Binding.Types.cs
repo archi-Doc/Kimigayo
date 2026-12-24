@@ -269,7 +269,7 @@ public sealed partial class Binding
             this.formingParts = parts;
             this.formingBody = saved;
             this.resolvingTypes.Remove(syntax);
-            this.EndConsultation(syntax, frame);
+            this.DropConsultation(frame);
             this.Consulted(syntax);
         }
     }

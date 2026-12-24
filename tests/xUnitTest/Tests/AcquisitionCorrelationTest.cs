@@ -339,8 +339,8 @@ public class AcquisitionCorrelationTest
     [InlineData("let r = f(if c => [n] else => (if d => [1] else => make()), 0)", "clean")]
     [InlineData("let r: Option<i32> = f(if c => [n] else => make(), 0)", "1*NoApplicableOverload_Kd")]
     [InlineData("let r = f(if c => [x] else => (if d => [z] else => make()), 0)", "1*NoApplicableOverload_Kd")]
-    [InlineData("let r = f(if c => [make()] else => make(), 0)", "1*PrerequisiteUnavailable_Kd 2*UnboundTypeArgument_Kd")]
-    [InlineData("let r = f(if c => [x] else => undefinedName, 0)", "1*PrerequisiteUnavailable_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("let r = f(if c => [make()] else => make(), 0)", "2*UnboundTypeArgument_Kd")]
+    [InlineData("let r = f(if c => [x] else => undefinedName, 0)", "1*UnresolvedBinding_Kd")]
     public void APlaceBelowAStructureIsEvidenceBesideAWaitingSource(string use, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + Make + $"func k(c: bool, d: bool, x: i32, z: i64, n: ref/i32) -> ()\n    {use}"));
 

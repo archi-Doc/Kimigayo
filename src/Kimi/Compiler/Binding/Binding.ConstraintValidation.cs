@@ -1171,12 +1171,12 @@ public sealed partial class Binding
     private ProblemFact PropositionFact(Koto use, BoundConstraint proposition)
         => new(ProblemFactKind.Constraint, this.FactSite(use), this.report.Keep(proposition));
 
-    // SPEC 23.1.2: the outcome of a validation pass's proof at a use, inside the use's frame (opened before the proof): what the proof
-    // read of other nodes becomes the prerequisite of the use's record by the recorder's range rule.
+    // SPEC 23.1.2: the outcome of a validation pass's proof at a use, inside the use's frame (opened before the proof): the use's record
+    // names what the proof read as failed.
     private bool RequireConstraintInFrame(Koto use, ConstraintProof proof, BindingMode mode, (int Start, QuerySite Site, bool Held, Koto? Judged) frame, Koto? diagnosticCause = null)
     {
         var failed = this.RequireConstraint(use, proof, mode, diagnosticCause);
-        this.EndConsultation(use, frame);
+        this.DropConsultation(frame);
         return failed;
     }
 

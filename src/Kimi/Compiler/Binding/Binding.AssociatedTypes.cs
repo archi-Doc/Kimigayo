@@ -1233,7 +1233,7 @@ public sealed partial class Binding
                     path.AssociatedStorage[associated] = stored;
                 }
 
-                this.EndConsultation(path.Declaration, frame);
+                this.DropConsultation(frame);
             }
         }
 

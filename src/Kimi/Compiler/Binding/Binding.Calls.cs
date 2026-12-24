@@ -128,7 +128,7 @@ public sealed partial class Binding
             // The callee is checked in its own frame: what its lookup consults is its prerequisite, not the call's.
             var frame = this.BeginConsultation(member);
             group = this.Member(member, scope, out recorded, expected);
-            this.EndConsultation(member, frame);
+            this.DropConsultation(frame);
         }
         else if (callee is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
         {
@@ -153,7 +153,7 @@ public sealed partial class Binding
                 {
                     var frame = this.BeginConsultation(calleeMember);
                     group = this.Member(calleeMember, scope, out recorded, expected);
-                    this.EndConsultation(calleeMember, frame);
+                    this.DropConsultation(frame);
                 }
             }
         }

@@ -285,7 +285,7 @@ public sealed partial class Binding
         }
 
         this.NoteBound(node);
-        this.EndConsultation(node, parent);
+        this.DropConsultation(parent);
         if (!this.RestsBelowOpenPosition(node, type, expected))
         {
             this.Consulted(node);

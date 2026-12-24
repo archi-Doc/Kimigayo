@@ -185,11 +185,12 @@ public sealed class BindingReportTest
     // limit over its ambiguous entry call (SPEC 14.6.2), an omitted parameter Type over the failed call that expects its closure, an
     // Expected-target conversion over its target's limit, a join over a branch that the parser supplied, a specification over its failed
     // Contract reference, a value call or Case construction over a Field whose Type fails only at the Definition deadline, a use's proof over
-    // a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or an argument the parser guessed, and
+    // a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or an argument the parser guessed,
     // an interpolated write over its writer, a construction over its Struct's base clause, whose Constraints are judged after it (SPEC
     // 6.3.6), a member of an omitted parameter's value whose Type the failed call does not give, an associated Type missing in a Contract
-    // whose parent failed, or whose parent's arguments did where the parent has the name (SPEC 8.4.3), and a join or a call over an `if`
-    // or `match` whose condition or subject the parser supplied (SPEC 14.7, 14.8). What a whole declaration answers stays: a Case's arity
+    // whose parent failed, or whose parent's arguments did where the parent has the name (SPEC 8.4.3), an applied projection over its failed
+    // Contract reference (SPEC 8.5.2), and a join or a call over an `if` or `match` whose condition or subject the parser supplied (SPEC
+    // 14.7, 14.8). What a whole declaration answers stays: a Case's arity
     // beside a failed payload Type (SPEC 6.5.2), and a name that a parent does not have beside its failed arguments, or a Struct or an
     // enum beside its failed Constraint; a qualifier that formed no Type was not searched. A written argument's misfit and the argument
     // count stay beside such an `if`. An omitted capture list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of
@@ -212,6 +213,7 @@ public sealed class BindingReportTest
     [InlineData("struct N\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<N>\nfunc f() -> ()\n    let leaf = Leaf.init()\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*UnprovenConstraint_Kd")]
     [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd")]
+    [InlineData("struct Outer<T>\n    public contract C\n        associate Item(a) is i32\nfunc f<U>(value: ref/U during a) -> U.(Outer<Missing>.C).Item(a)\n    U is Outer<i32>.C\n    return 42\n", "1*UnresolvedBinding_Kd")]
     [InlineData("contract D: Missing\n    X is i32\n    func f() -> X\n", "1*UnresolvedBinding_Kd")]
     [InlineData("contract C<T>\n    associate X\ncontract D: C<Missing>\n    X is i32\n    Z is i32\n", "2*UnresolvedBinding_Kd")]
     [InlineData("contract P: Missing\ncontract D: P\n    X is i32\n", "1*UnresolvedBinding_Kd")]
@@ -411,6 +413,25 @@ public sealed class BindingReportTest
     [InlineData("if b => (1, 2) else => (3, missing)", "1*ComparisonLoanConflict_Kd 1*UnresolvedBinding_Kd")]
     public void ALiteralAtAReferenceIsJudgedBesideItsFailedPart(string value, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile($"func f(b: bool) -> i32\n    let r: ref/(i32, i32) = {value}\n    return r.0\n"));
+
+    // SPEC 23.1.2 rule W (R7-E5 c4-node): a node that ends without a Type names the first failed input of its check, and no other: an
+    // operator, a call, a Tuple, array and Dictionary literal, a range and an interpolated string over two missing Names.
+    [Theory]
+    [InlineData("missing1 + missing2")]
+    [InlineData("f(missing1, missing2)")]
+    [InlineData("(1, missing1, missing2)")]
+    [InlineData("[1, missing1, missing2]")]
+    [InlineData("[1: missing1, 2: missing2]")]
+    [InlineData("missing1..missing2")]
+    [InlineData("\"\\(missing1) \\(missing2)\"")]
+    public void AnUntypedNodeNamesItsFirstFailedInput(string expression)
+    {
+        var c = MinimalEmissionTest.Analyze($"func f(x: i32, y: i32) -> i32 => x\npublic func main()\n    let a = {expression}\n");
+        var first = c.Binding.Issues.First(static x => x.Node.ToString() == "missing1").Node;
+        var value = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single().InitializerKoto!;
+        var causes = c.Binding.RestingCauses(value);
+        Assert.Equal([first.KeyOf(DiagnosticRequirement.Binding(BindingFailure.MissingName))], causes!);
+    }
 
     // A side that is no Type is a row with, packed above it, a count: the record says what the check found, by the adapter's text alone.
     [Theory]

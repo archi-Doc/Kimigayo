@@ -213,7 +213,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndConsultation(target, frame);
+            this.DropConsultation(frame);
         }
 
         var count = application.ArgumentNodes.Count;

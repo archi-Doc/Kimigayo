@@ -150,7 +150,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndConsultation(syntax, frame);
+            this.DropConsultation(frame);
             this.Consulted(syntax);
         }
 

@@ -39,7 +39,7 @@ public sealed partial class Binding
             (this.formingBody, this.bindingLaterClauses) = (saved, later);
         }
 
-        this.EndConsultation(variable, frame);
+        this.DropConsultation(frame);
         this.Consulted(variable);
         return type;
     }

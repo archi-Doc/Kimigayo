@@ -21,13 +21,12 @@ namespace Kimi.Compiler;
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
 // A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
-// BindType, BindContractReference: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
-// RequireConstraintInFrame or RequireCallVerdicts' EndConsultation after it), which records the use it judges; a site frame
+// BindType, BindContractReference: BeginConsultation, DropConsultation); a judgment frame (BeginJudgment(use) before a validation check's
+// proof, RequireConstraintInFrame's or RequireCallVerdicts' DropConsultation after it), which records the use it judges; a site frame
 // (BeginSite(element) around a pass element whose reads explain no outcome, ResumeConsultation after it: it keeps no reads and sets only
 // the running site, runningSite (R7-E5 c4-site, D-QS); where none runs, OpenQuerySite's at a judgment's proof query or at a pass element
-// that forms Types outside a proof, PLAN G651 a1, a2). A node's read rests have three writers: EndConsultation (a frame's reads),
-// ConsultedFor (a check's one read inside a frame) and RecordRead (a check's one read: inside its node's unheld frame, a read of that
-// frame too). The range rule (SPEC 23.1.2) holds for a frame's reads:
+// that forms Types outside a proof, PLAN G651 a1, a2). A node's read rests have one writer, RecordRead (a check's one
+// read; ConsultedFor joins one to a frame). The range rule (SPEC 23.1.2) holds for a frame's reads:
 // a check's reads explain only a failure first written by that check, so a failure first written inside a frame, its own proof's write
 // at the use included, takes the frame's reads, never a later check's one read in it (the proof's named cause, which the outcome's check
 // reads: ConsultedFor); a failure the node held when the check began (an earlier check's record: a declaration's validation before the
@@ -94,7 +93,7 @@ public sealed partial class Binding
     // (PushPrerequisites), so they pop as the range, the identity site and the part did.
     private enum RestRole : byte
     {
-        /// <summary>A check's or a frame's read: CompleteDependent, RecordRead and EndConsultation.</summary>
+        /// <summary>A check's read: CompleteDependent and RecordRead.</summary>
         Read,
 
         /// <summary>A declaration resting on its premise error's site, the first record's (RecordErrorGroups).</summary>
@@ -625,10 +624,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: a check's one read (CompleteDependent's cause and each Place it rests, RestOnRepeatedSet's set, a failed base rule's
     // part) replaces its node's read rests. Inside the node's own node or judgment frame (a site frame keeps no reads), unless the frame is
-    // held, it is also a read of that frame, taken
-    // unfiltered (the readers filter at publication): the frame's end replaces the reads with the frame's, which hold it. The rest is
-    // written in either case, for the readers inside the frame (a temporary's rest in BindAndAdaptNode, a conformance's use in
-    // CheckConformance).
+    // held, it is also a read of that frame, which the readers of the log take (ConstraintInputs, a candidate's refusal).
     private void RecordRead(Koto node, Koto read)
     {
         if (this.consultationStart >= 0 && ReferenceEquals(node, this.runningSite.Node) && !this.consultationHeld)
@@ -661,24 +657,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2: a frame's reads replace its node's read rests when the node did not resolve, by the range rule (none for a node held
-    // when the frame began, whose frame is dropped). Until c4-node (R7-E5), the named exception of the frames' implicit reads: the reads
-    // are written as Fail and Consulted collected them, in their order.
-    private void EndConsultation(Koto node, (int Start, QuerySite Site, bool Held, Koto? Judged) parent)
-    {
-        var from = this.consultationStart;
-        var reads = this.consulted.Count - from;
-        if (reads != 0 && !this.consultationHeld && HirTables.State(node) != BindingState.Resolved)
-        {
-            this.Rest(node, RestRole.Read, CollectionsMarshal.AsSpan(this.consulted).Slice(from, reads));
-        }
-
-        this.DropConsultation(parent);
-    }
-
-    // Closes a node or judgment frame whose reads explain no outcome of its node (a proof that answered no Error, a walk that stops before
-    // binding): nothing becomes its prerequisite. A frame's one end (EndConsultation's too): its reads leave the collector, and the
-    // enclosing frame is open again.
+    // Closes a node or judgment frame, its one end: its reads leave the collector, and the enclosing frame is open again. It writes no
+    // rest (R7-E5 c4-node): a node without a Type rests where its check names the failed input (CompleteUntyped, CompleteDependent), and a
+    // failure names its inputs as Cause facts.
     private void DropConsultation((int Start, QuerySite Site, bool Held, Koto? Judged) parent)
     {
         this.consulted.RemoveRange(this.consultationStart, this.consulted.Count - this.consultationStart);
@@ -722,7 +703,7 @@ public sealed partial class Binding
     private (int Start, QuerySite Site, bool Held, Koto? Judged) SuspendConsultation() => this.BeginSite(default);
 
     // Closes a stretch that keeps no reads, and only such a stretch (BeginSite's, OpenQuerySite's and SuspendConsultation's): the enclosing
-    // frame runs again. A node or judgment frame closes by EndConsultation or DropConsultation, which remove its reads.
+    // frame runs again. A node or judgment frame closes by DropConsultation, which removes its reads.
     private void ResumeConsultation((int Start, QuerySite Site, bool Held, Koto? Judged) parent)
         => (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged) = parent;
 
@@ -870,7 +851,8 @@ public sealed partial class Binding
     // path's limited eligibility (LimitedEligibility) and a declaration's projection input (DeclarationInputProof).
     private bool RestsOnLimit(Koto node) => this.RestHolding(node, static (binding, cause) => binding.HoldsLimit(cause)) is not null;
 
-    // The first node that `holds` names: `node`, else one it rests on through failures resting on it.
+    // The first node that `holds` names: `node`, else one it reads through failures resting on it: a failed node's Cause facts, any other's
+    // rests (PushInputs).
     private Koto? RestHolding(Koto node, Func<Binding, Koto, bool> holds)
     {
         if (holds(this, node))
@@ -879,7 +861,8 @@ public sealed partial class Binding
         }
 
         var pending = this.prerequisitePending;
-        if (!this.PushPrerequisites(node, this.UnresolvedPart(node), pending))
+        this.PushInputs(node, pending);
+        if (pending.Count == 0)
         {
             return null;
         }
@@ -901,11 +884,23 @@ public sealed partial class Binding
                 break;
             }
 
-            this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending);
+            this.PushInputs(cause, pending);
         }
 
         visits.Clear();
         return found;
+    }
+
+    // SPEC 23.1.2: what a node reads as failed: a node that holds a failure, the inputs its slot's problem names (InputsOf) and its part;
+    // any other, its rests.
+    private void PushInputs(Koto node, Stack<Koto> pending)
+    {
+        if (this.RecordedFailure(node) != BindingFailure.None)
+        {
+            this.InputsOf(node, this.SlotProblem(node), pending);
+        }
+
+        this.PushPrerequisites(node, this.UnresolvedPart(node), pending);
     }
 
     // A consulted operand can resolve after it was consulted, such as a callee completed by overload selection; only
@@ -1110,7 +1105,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (R7-E5 rest-0, F's E5-11): the rest row's one writer: `node`'s rests by the rule `role` names become `inputs`, except
     // `node` itself (rule W: a node's own cause is its own record, never its rest; the rule's one copy), in their
-    // order, and its other rests stay, as dev's range and part columns were written: a range write (RecordRead, EndConsultation) replaces
+    // order, and its other rests stay, as dev's range and part columns were written: a read write (RecordRead) replaces
     // the reads, a part write the part, and ClearRests takes the reads off. The row is written at the store's end, as dev's range was (the
     // store is the pass's, reused between passes, ResetPrerequisites). The caller writes the node's state as it did over dev's range and
     // part (Complete's for a dependent, Invalid for an owner over a part, RecordErrorGroups' for an identity site).

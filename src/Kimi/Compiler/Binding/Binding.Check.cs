@@ -205,7 +205,7 @@ public sealed partial class Binding
         var use = this.VerdictUse(node);
         var frame = this.BeginJudgment(use);
         this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, this.Library.PresentedTarget(target));
-        this.EndConsultation(use, frame);
+        this.DropConsultation(frame);
     }
 
     // SPEC 23.1.2, 11.3 (PLAN G214): the node a call's verdict (its Type's formation, its step five) is recorded at, failed with its

@@ -158,7 +158,7 @@ public sealed partial class Binding
             this.BindConcreteClosure(closure, body, signature, open);
         }
 
-        this.EndConsultation(closure, parent);
+        this.DropConsultation(parent);
         return this.BindNode(argument, scope);
     }
 
@@ -744,7 +744,7 @@ public sealed partial class Binding
 
             var frame = this.BeginConsultation(function);
             this.BindFunction(function, this.scopes[function]);
-            this.EndConsultation(function, frame);
+            this.DropConsultation(frame);
         }
 
         left.Clear();
