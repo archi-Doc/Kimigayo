@@ -155,12 +155,15 @@ public class BaseInputFormationBindingTest
     // of another one or a default. That base is found without the target's alias, and opening the alias must leave the answer: valid alone,
     // through two documents and through a chain of two bases, invalid where the opened members change it (a second Q; in stage 5 before a
     // default alias's; two answers that the aliases' order would choose from). Those with Unsupported_Kd are PLAN G3287's, a cycle due, but the
-    // last nine. No base is corrected once an alias that opened late has answered a lookup of the declarations, and E.H moves D's (valid).
+    // last thirteen. No base moves once an alias has answered a lookup of the declarations with a target that an earlier run did not give, and
+    // E.H moves D's (valid).
     // One that only a body uses stops no correction (V's base moves once T's is known; Late.G gives one() alone), here or in another
     // document. The next three are the ways by which a base rests on such an answer: a line (Other's, an unrelated struct's, so the program
     // is valid), access (T's base gives it Q's Kn in place of R's: 9.4.2) and a constant's initializer (Kc.n is Names.m, then G.m). In the
-    // last three the base that moves is T's, which a plain clause names (Names.Oq, then G.Oq), and none that a projection gives: with the
-    // alias opened in the second run and in the third, and valid without it.
+    // three after them the base that moves is T's, which a plain clause names (Names.Oq, then G.Oq), and none that a projection gives: with
+    // the alias opened in the second run and in the third, and valid without it. In the last four W's plain clause moves from Other.K to
+    // Plain.K once T's base is known. No run misses the alias R.T.W.G, which moves with W: T's base rests on its answer; valid without it;
+    // Z's alone does, so the program is valid; and valid beside an unrelated alias that the first run misses (Late.G).
     [Theory]
     [InlineData("alias D.G\nalias Names\n" + Opened + OpenedD + One, "", "")]
     [InlineData("alias D.G\n" + One, "alias Names\n" + Opened + OpenedD, "")]
@@ -186,6 +189,10 @@ public class BaseInputFormationBindingTest
     [InlineData("alias R.T.W.G\n" + PlainOq + "        public group G\n            public func one() -> i32 => 1\n            public open struct Oq: Q\n                public init(): base() => ()\n" + PlainQ + One, "", "Names", DiagnosticCode.Unsupported_Kd, DiagnosticCode.InvalidConstraint_Kd, DiagnosticCode.InvalidConstraint_Kd, DiagnosticCode.InvalidConstraint_Kd)]
     [InlineData("alias R.T.W.K2.G\n" + PlainOq + DeepG + PlainQ + One, "", "Names", DiagnosticCode.Unsupported_Kd, DiagnosticCode.InvalidConstraint_Kd, DiagnosticCode.InvalidConstraint_Kd, DiagnosticCode.InvalidConstraint_Kd)]
     [InlineData(PlainOq + DeepG + PlainQ + "public func main() => ()\n", "", "Names")]
+    [InlineData("alias R.T.W.G\n" + PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + OtherG + OtherR + "Oq\n" + OtherW + NamesOq + One, "", "Names", DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd)]
+    [InlineData(PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + OtherG + OtherR + "Oq\n" + OtherW + NamesOq + "public func main() => ()\n", "", "Names")]
+    [InlineData("alias R.T.W.G\n" + PlainG + Oz + OtherG + Oz + OtherR + "Oq\n" + OtherW + NamesOq + "struct Z: Oz\n    public init(): base() => ()\n" + One, "", "Names", DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd)]
+    [InlineData("alias Late.G\n" + Rx4Contracts + Rx4Source + PlainG + OtherG + OtherR + "Source.(HasBase).Parent\n" + OtherW + LateD + "        public open struct Oq\n            public init() => ()\nstruct Z: Oq\n    public init(): base() => ()\n" + One, "", "", DiagnosticCode.Unsupported_Kd)]
     public void AnAliasTargetReadsTheBaseThatAnotherAliasGives(string source, string other, string defaultAliases, params DiagnosticCode[] codes)
     {
         var c = Compilation.CreateForTest();
@@ -401,6 +408,16 @@ public class BaseInputFormationBindingTest
     private const string DeepG = "        public struct SK\n            Self is HasBase\n            associate HasBase.Parent is R.T.W.KP\n        public open struct KP\n            public init() => ()\n            public group G\n                public func one() -> i32 => 1\n                public open struct Oq: Q\n                    public init(): base() => ()\n        public open struct K2: SK.(HasBase).Parent\n            public init(): base() => ()\n";
 
     private const string PlainQ = "open struct Q: R\n    protected open struct N: Plain\n        public init(): base() => ()\n    public init(): base() => ()\nopen struct R\n    private open struct N: Plain\n        public init(): base() => ()\n    public init() => ()\n    internal open struct T: Oq\n        public init(): base() => ()\n        internal struct S4\n            Self is HasBase\n            associate HasBase.Parent is Q.N.K\n        internal struct W: S4.(HasBase).Parent\n            public init(): base() => ()\n";
+
+    private const string OtherG = "open struct Other\n    public init() => ()\n    public open struct K\n        public init() => ()\n        public group G\n            public func two() -> i32 => 2\n";
+
+    private const string OtherR = "open struct Q: R\n    protected open struct N: Plain\n        public init(): base() => ()\n    public init(): base() => ()\nopen struct R\n    private open struct N: Other\n        public init(): base() => ()\n    public init() => ()\n    internal open struct T: ";
+
+    private const string OtherW = "        public init(): base() => ()\n        internal struct W: Q.N.K\n            public init(): base() => ()\n";
+
+    private const string NamesOq = "group Names\n    public open struct Oq: Q\n        public init(): base() => ()\n";
+
+    private const string Oz = "            public open struct Oz\n                public init() => ()\n";
 
     private const string MovedTwice = "contract HasBase\n    associate Parent\nstruct SC1\n    Self is HasBase\n    associate HasBase.Parent is K1\nopen struct C1: SC1.(HasBase).Parent\n    public init(): base() => ()\nstruct SC2\n    Self is HasBase\n    associate HasBase.Parent is C1.K2\nopen struct C2: SC2.(HasBase).Parent\n    public init(): base() => ()\nstruct S2\n    Self is HasBase\n    associate HasBase.Parent is C2.Q2\nopen struct K1\n    public open struct K2\n        public open struct Q2: R2\n            protected open struct N\n                public open struct Z\n                    public init() => ()\n                public init() => ()\n            public init(): base() => ()\n        public init() => ()\n    public init() => ()\nopen struct R2\n    private open struct N\n        public open struct Z\n            public init() => ()\n        public init() => ()\n" +
         "    public init() => ()\n    open struct T2: S2.(HasBase).Parent\n        public init(): base() => ()\n        open struct R1\n            private open struct N\n                public open struct Z\n                    public init() => ()\n                public init() => ()\n            public init() => ()\n            open struct T1: S1.(HasBase).Parent\n                public init(): base() => ()\n                struct U1\n                    Self is HasBase\n                    associate HasBase.Parent is Q1.N\n                open struct V1: U1.(HasBase).Parent\n                    public init(): base() => ()\n                struct U2\n                    Self is HasBase\n                    associate HasBase.Parent is K1.K2.Q2.N\n                open struct V2: U2.(HasBase).Parent\n                    public init(): base() => ()\n                struct SX\n                    Self is HasBase\n                    associate HasBase.Parent is Pair<V1.Z, V2.Z>\n                struct X: SX.(HasBase).Parent\n                    public init(): base() => ()\n        open struct Q1: R1\n            protected open struct N\n                public open struct Z\n                    public init() => ()\n                public init() => ()\n            public init(): base() => ()\n        struct S1\n            Self is HasBase\n            associate HasBase.Parent is Q1\nopen struct Pair<A, B>\n    public init() => ()";
