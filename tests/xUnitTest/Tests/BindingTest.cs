@@ -743,10 +743,10 @@ public class BindingTest
 
     // R7-N5 E (C5's foreign row; B4's precedent): a declaration's duplicate group row is stored by the recorder's decision and listed in
     // the pass's working order of groups, so a library declaration a pairwise check pairs with a program one (RegisterConformanceDeclaration's
-    // library clause) keeps its row in the program part's entry, which its Duplicate failure made; no library column is written, and
-    // RecordDuplicateGroups walks it in the order it joined, recording both declarations. No program pairs one today (a conformance is
-    // declared in its Type), so the row takes FailDuplicate's steps after a Final Bind through the private writers: both failures, both
-    // joins, and the group's rows with the library declaration first. (FailDuplicate itself would order the two by CompareDeclarations,
+    // library clause) keeps its row in the program part's entry, which its Duplicate problem made; no library column is written, and
+    // CompleteDuplicateGroups walks it in the order it joined, giving both problems their facts. No program pairs one today (a conformance
+    // is declared in its Type), so the row takes FailDuplicate's steps after a Final Bind through the private writers: both joins, which
+    // record both problems, and the group's rows with the library declaration first. (FailDuplicate itself would order the two by CompareDeclarations,
     // whose KeyOf refuses a frozen library node: dev's code, which this unit leaves as it is.)
     [Fact]
     public void ALibraryDeclarationAPairwiseCheckPairsKeepsItsGroupRowInItsEntry()
@@ -755,27 +755,26 @@ public class BindingTest
         Assert.True(c.Bind().IsComplete);
         Koto declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single();
         Koto library = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<FunctionKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
-        var fail = typeof(Binding).GetMethod("Fail", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        fail.Invoke(c.Binding, [library, BindingFailure.Duplicate, false]);
-        fail.Invoke(c.Binding, [declaration, BindingFailure.Duplicate, false]);
         var rows = typeof(Binding).GetField("duplicateDeclarations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         var join = rows.GetType().GetMethod("Join", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        join.Invoke(rows, [library]);
-        join.Invoke(rows, [declaration]);
+        join.Invoke(rows, [library, false]);
+        join.Invoke(rows, [declaration, false]);
         var row = rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        row.SetValue(rows, ((Koto?)library, (Koto?)declaration), [library]);
-        row.SetValue(rows, ((Koto?)library, (Koto?)null), [declaration]);
+        var first = ((Koto? Parent, Koto? Next, int Problem))row.GetValue(rows, [library])!;
+        var later = ((Koto? Parent, Koto? Next, int Problem))row.GetValue(rows, [declaration])!;
+        row.SetValue(rows, (first.Parent, (Koto?)declaration, first.Problem), [library]);
+        row.SetValue(rows, ((Koto?)library, (Koto?)null, later.Problem), [declaration]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.Equal((library, BindingFailure.Duplicate), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
         Assert.Equal((BindingState.Resolved, BindingFailure.None), (library.StateOf(c), library.FailureOf(c)));
-        Assert.Equal(((Koto?)library, (Koto?)declaration), ((Koto?, Koto?))row.GetValue(rows, [library])!);
+        Assert.Equal((library, declaration, first.Problem), ((Koto?, Koto?, int))row.GetValue(rows, [library])!);
         Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.DuplicateDeclarations.Used);
         var order = (List<Koto>)typeof(Binding).GetField("duplicateOrder", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.Collection(order, x => Assert.Same(library, x), x => Assert.Same(declaration, x));
-        join.Invoke(rows, [library]); // A declaration already in a group keeps its row and its one listing.
+        join.Invoke(rows, [library, false]); // A declaration already in a group keeps its row and its one listing.
         Assert.Equal(2, order.Count);
         Assert.Same(library, typeof(Binding).GetMethod("FirstDuplicateDeclaration", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [declaration]));
-        typeof(Binding).GetMethod("RecordDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 2]); // Every rank, DeclarationRank to BodyRank.
+        typeof(Binding).GetMethod("CompleteDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 2]); // Every rank, DeclarationRank to BodyRank.
         c.Binding.CheckBound();
         var issues = c.Binding.Issues.Concat(c.Binding.DerivedIssues).ToArray();
         Assert.Contains(issues, x => ReferenceEquals(x.Node, library) && x.Failure == BindingFailure.Duplicate);

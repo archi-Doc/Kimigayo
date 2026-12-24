@@ -374,6 +374,7 @@ public sealed partial class Binding
     // held (SPEC 8.3.3: the identities obtained before it are kept).
     private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion, IdentityClasses? goals)
     {
+        this.scopeAnswers++;
         var known = this.identityRoots.TryGetValue((scope, key), out var closure);
         spent += known ? this.identityClosures[closure].Spent : 0;
         var limit = this.ScopeReads.Limit ?? (known ? this.identityClosures[closure].Limit : null);

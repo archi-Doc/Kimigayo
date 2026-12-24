@@ -756,7 +756,7 @@ public sealed partial class Binding
     // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
-        if (comparison.Rows is not { } rows)
+        if (comparison.Rows is not { } rows || comparison.MeetOperand)
         {
             return false;
         }

@@ -548,7 +548,7 @@ public partial class KimiLibraryShapeTest
         Assert.Contains(nodes, static x => x is IfKoto or MatchKoto or DoKoto or LoopKoto);
         Assert.Contains(nodes, static x => x is IndexKoto { Right: RangeKoto });
         Assert.All(nodes, x => Assert.Null(families.ResultContexts.Get(x.SyntaxId, c.Binding)));
-        Assert.All(nodes, x => Assert.Null(families.ReceiverOperations.Get(x.SyntaxId, c.Binding).Source));
+        Assert.All(nodes, x => Assert.Equal(0, families.ReceiverOperations.Get(x.SyntaxId, c.Binding)));
         Assert.All(nodes, x => Assert.Null(families.RequirementGroups.Get(x.SyntaxId, c.Binding)));
         Assert.All(nodes, x => Assert.False(families.ResolvedSlices.Get(x.SyntaxId, c.Binding)));
         var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().Single();
@@ -955,7 +955,7 @@ public partial class KimiLibraryShapeTest
         void Same(string step) => SameLayer($"{program} after {step}", EmptyProgramGuardedLayer.Value, LibraryLayer.Dump(c, MemoStamps), c.Library.Layer.TypeCount);
     }
 
-    // The library's scopes, and every scope of a library path (its own, its requirements' premises, its overlaps'), whose view SerialOf
+    // The library's scopes, and every scope of a library path (its own, its requirements' premises), whose view SerialOf
     // would still write: the owners of those whose chain state is not the view state they hold (k4; PLAN G949 Stage 2 U2b's s20b).
     private static string[] UnsettledLibraryScopes(Compilation c)
     {
@@ -974,7 +974,6 @@ public partial class KimiLibraryShapeTest
         {
             scopes.Add(path.Scope);
             scopes.AddRange((path.WitnessScopes ?? []).Select(static x => x.Premises));
-            scopes.AddRange((path.OverlapScopes ?? []).Select(static x => x.Scope));
         }
 
         Assert.NotEmpty(scopes);
