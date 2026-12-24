@@ -348,6 +348,11 @@ public sealed partial class Binding
         var type = this.BindPositionKey(fromEnd?.Operand ?? boundary, scope);
         if (type is null)
         {
+            if (fromEnd is not null)
+            {
+                this.CompleteUntyped(fromEnd, fromEnd.Operand);
+            }
+
             failed = true;
             return null;
         }

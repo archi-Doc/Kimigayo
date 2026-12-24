@@ -139,7 +139,7 @@ public sealed partial class Binding
                 complete &= type is not null;
             }
 
-            return complete ? Complete(tuple, this.FittedTupleType(buffer.AsSpan(0, tuple.Elements.Count), expected)) : this.CompleteUntyped(tuple, this.FirstFailedPart(tuple));
+            return complete ? Complete(tuple, this.FittedTupleType(buffer.AsSpan(0, tuple.Elements.Count), expected)) : this.CompleteUntyped(tuple);
         }
         finally
         {

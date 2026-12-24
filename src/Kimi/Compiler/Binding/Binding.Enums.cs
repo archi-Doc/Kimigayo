@@ -709,7 +709,7 @@ public sealed partial class Binding
             // that neither evidence nor a waiting callable fixes, as a nested call does.
             if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected, solution.AloneType()))
             {
-                this.CompleteUntyped(use);
+                this.CompleteUntyped(use, solution.Call);
                 return false;
             }
 

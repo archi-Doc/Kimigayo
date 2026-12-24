@@ -78,7 +78,7 @@ public sealed partial class Binding
 
         if (!complete)
         {
-            return this.CompleteUntyped(literal, this.FirstFailedPart(literal));
+            return this.CompleteUntyped(literal);
         }
 
         var formed = this.types.Intern(BoundTypeKind.Dictionary, expected.Symbol, SemanticsKind.Owner, [key ?? expected.Components[0], value ?? expected.Components[1]]);

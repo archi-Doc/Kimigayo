@@ -180,7 +180,7 @@ public sealed partial class Binding
             return this.Fail(literal, BindingFailure.TypeMismatch);
         }
 
-        return complete ? Complete(literal, this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length)) : this.CompleteUntyped(literal, this.FirstFailedPart(literal));
+        return complete ? Complete(literal, this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length)) : this.CompleteUntyped(literal);
     }
 
     private void InferArrayAnnotation(Koto syntax, Koto initializer, BindingScope scope)
@@ -323,7 +323,7 @@ public sealed partial class Binding
 
         // SPEC 23.1.2: an element that fails at the formed Type leaves the literal no Type, as a Dictionary literal's part and a
         // contextual literal's element do (BindDictionaryLiteral, BindContextualArrayLiteral).
-        return complete ? Complete(literal, type) : this.CompleteUntyped(literal, this.FirstFailedPart(literal));
+        return complete ? Complete(literal, type) : this.CompleteUntyped(literal);
     }
 
     // SPEC 4.3.1 Places, 14.9.2 steps 2-3, 23.1.2 (R7-I2 e1): a collecting literal's root, an array or Dictionary literal no expected Type
