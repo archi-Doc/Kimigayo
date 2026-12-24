@@ -179,9 +179,7 @@ internal sealed partial class InstanceCollector
                 : this.Intrinsic(program, item, subject, callee.Symbol!.Definition, this.In(item, subject, callee.Subst!.Types[0]!));
         }
 
-        var inner = callee.Subst is { } written ? this.types.EraseBindings(written) : null; // Read erased, as every Type of the body (TypeOf).
-        var (subst, cause) = inner is not null && this.Set.Items[item].Representative is { } representative
-            ? this.types.Answered(inner, representative) : (inner, TyCtxt.Formation.Formed);
+        var (subst, cause) = callee.Subst is { } written ? this.types.Settled(written, this.Set.Items[item].Representative) : (null, TyCtxt.Formation.Formed);
         if (!this.Formed(cause, item, body.Subject(call.Source), subject))
         {
             return -1;
@@ -371,6 +369,6 @@ internal sealed partial class InstanceCollector
 
         var adapter = closed.Kind == BoundTypeKind.Closure ? MonoKind.ClosureErasure : MonoKind.ItemAdapter;
         return this.In(item, subject, rvalue.Type!) is { } function && this.LaysOutSignature(item, subject, function)
-            ? this.AdmitType(item, subject, new(adapter, default, null, null, 0, this.types.Erase(function)), closed, null) : -1;
+            ? this.AdmitType(item, subject, new(adapter, default, null, null, 0, function), closed, null) : -1;
     }
 }

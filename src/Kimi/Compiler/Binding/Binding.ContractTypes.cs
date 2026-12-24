@@ -72,6 +72,38 @@ public sealed partial class Binding
     // (Binding.ConformanceArguments).
     internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, out _)?.Reference;
 
+    // SPEC 8.6.1, 8.9, 8.13.3 (DECISIONS R7-M659): the Contract reference that `self`, a Type with no abstract part, states where `reference`
+    // names it but for Origins (KnownConformance): of several the first with a path that holds at `self` (WitnessPath), since paths that may
+    // meet agree on their Item and mapping (8.9.2); the ordinary selection reads both by it. `reference` where `self` declares none, a
+    // built-in's. Read after the pass alone: in it the view relates the Origins (ConformanceArguments). Readers: DeclaredItem, TyCtxt.Resolve.
+    internal BoundType DeclaredReference(BoundType self, BoundType reference)
+    {
+        if (!HasArguments(reference.Symbol!))
+        {
+            return reference; // The Contract has one.
+        }
+
+        _ = this.KnownConformance(self, reference, out var known);
+        foreach (var (_, declared) in known)
+        {
+            if (this.WitnessPath(self, declared, this.ConstraintScope(self.Symbol!.Declaration), QuerySite.AfterPass) is not null)
+            {
+                return declared;
+            }
+        }
+
+        return reference;
+    }
+
+    // SPEC 8.2.3 (DECISIONS R7-M659): the Type that an associated projection on a closed subject names, read (StatedType) with the reference
+    // that its subject states (DeclaredReference); null where it names none. Reader: TyCtxt.Settled.
+    internal BoundType? DeclaredItem(BoundType projection)
+    {
+        var subject = projection.Components[0];
+        var declared = this.types.Rebuild(projection, [subject, this.DeclaredReference(subject, projection.Components[1])], null, (BoundOrigin[])projection.OriginArguments);
+        return this.StatedType(declared, this.EffectPremises(null)) is { IsAbstract: false } item ? item : null;
+    }
+
     // Whether `type`'s form as its contract states it (StatedType) can give another row than `type` as written: it names a projection, and an Origin or
     // an input whose atom one is (BoundType.AtomRoot). Another Type's form may name one through an identity premise, but where that premise holds, its
     // closed subject's binding names `static` alone, whose relations all hold (SPEC 15.2.3).
@@ -87,7 +119,7 @@ public sealed partial class Binding
     // collide, so two matches with different references select none (M's C12 guard), never the first; members naming one reference are
     // one conformance (SelectConformance's set), the first its representative. Null where `self` declares none. Two that differ by
     // Origins alone may be given by refinements (`Np<A>` and `Np<C>`; 8.9.1 compares the direct ones): `known` lists every match, of which a
-    // use takes any (EvidenceAt). The one lookup of ConformanceReference, HasEvidence and EvidenceAt.
+    // use takes any (EvidenceAt). The one lookup of ConformanceReference, DeclaredReference, HasEvidence and EvidenceAt.
     private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference, out List<(BoundConformance Identity, BoundType Reference)> known)
     {
         List<(BoundConformance Identity, BoundType Reference)> found = known = [];

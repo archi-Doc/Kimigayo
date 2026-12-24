@@ -113,7 +113,7 @@ public sealed partial class Binding
     private BoundType? ConformanceWitness(BindingSymbol requirement, BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundWitness witness)
     {
         witness = default;
-        return this.WitnessPath(self, contract, scope, site) is { } path &&
+        return this.WitnessPath(self, contract.Type!, scope, site) is { } path &&
             path.WitnessMap.TryGetValue(new(requirement, path.Contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
             ? this.StoredType(function.DeclaringType, self) : null;
     }
@@ -124,9 +124,9 @@ public sealed partial class Binding
     // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may
     // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them. A Proven that an open request only holds
     // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
-    private BoundConformancePath? WitnessPath(BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site)
+    private BoundConformancePath? WitnessPath(BoundType self, BoundType reference, BindingScope scope, QuerySite site)
     {
-        if (this.SelectConformance(self, contract.Type!, scope, site, out _) is not { Invalid: false } identity)
+        if (this.SelectConformance(self, reference, scope, site, out _) is not { Invalid: false } identity)
         {
             return null;
         }
@@ -184,7 +184,7 @@ public sealed partial class Binding
     // implements it. A standard witness is a member of the conforming Type itself, so only an accessor call can be inherited (OCC-X as above).
     private RequirementWitness PropertyRequirementWitness(BoundAccessor requirement, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
     {
-        if (contract is null || this.WitnessPath(self, contract, scope, site) is not { } path ||
+        if (contract is null || this.WitnessPath(self, contract.Type!, scope, site) is not { } path ||
             !path.PropertyWitnessMap.TryGetValue((new(requirement.Property.Symbol, path.Contract), requirement.Kind), out var witness))
         {
             return default;

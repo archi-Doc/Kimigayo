@@ -6,9 +6,10 @@ using Kimi.Compiler.Mir;
 
 namespace Kimi.Compiler.Backend;
 
-/// <summary>The key of a body instance (R5 PD5; K package KD1): its MIR definition and its Origin-erased substitution, null exactly when
-/// the definition does not instantiate (<see cref="TyCtxt.Instantiates"/>), so that a root and an edge to it agree by construction; the
-/// erasure is <see cref="TyCtxt.Erase(Subst)"/>.</summary>
+/// <summary>The key of a body instance (R5 PD5; K package KD1): its MIR definition and its erased substitution, null exactly when the
+/// definition does not instantiate (<see cref="TyCtxt.Instantiates"/>), so that a root and an edge to it agree by construction. Every Type
+/// and substitution of a key that this file calls erased is settled (<see cref="TyCtxt.Key"/>, <see cref="TyCtxt.Settled(BoundType)"/>): its
+/// Origins erased and each associated projection its Item, so one value has one key (DECISIONS R7-M659).</summary>
 /// <param name="Def">The definition.</param>
 /// <param name="Erased">The erased substitution, or null for a closed definition.</param>
 internal readonly record struct Instantiation(MirDefKey Def, Subst? Erased);
@@ -35,7 +36,7 @@ internal enum MonoKind : byte
 /// <param name="Kind">The kind.</param>
 /// <param name="Body">A body item's instance; a comparison Builtin item's requesting instance (its erased substitution, no definition)
 /// when its Type has a parameter (DECISIONS R5-M166).</param>
-/// <param name="Type">A type-driven item's erased Type (<see cref="TyCtxt.Erase(BoundType)"/>): a comparison Builtin item's is its node's,
+/// <param name="Type">A type-driven item's erased Type: a comparison Builtin item's is its node's,
 /// at the template when it has a parameter (DECISIONS R5-M166); () -> () for a DropGlue item of a Function value, and the handle over
 /// Unit for one of an owning handle's release that destroys no payload glue (DECISIONS R5-M60, amended by U11 and G372).</param>
 /// <param name="Symbol">A Builtin's compiler function, a property witness's Field or an Import's function.</param>

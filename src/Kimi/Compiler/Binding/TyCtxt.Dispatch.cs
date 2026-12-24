@@ -6,8 +6,8 @@
 // the reading definition's (Binding.EffectPremises, as TyCtxt.Retains reads such an instance), and the Contract reference the call
 // selected as its Self conforms to it (Binding.InstanceContract), and a built-in target's Contract by its lang item (ShimContract), the
 // one read of what a shim runs, for A4's Require and the Backend's shim readers.
-// ResetDispatch discards the dispatch views' memos together at an edit: Witness's, Comparison's (TyCtxt.Comparison.cs) and Applies'
-// (TyCtxt.Virtuals.cs).
+// ResetDispatch discards the dispatch views' memos together at an edit: Witness's, Comparison's (TyCtxt.Comparison.cs), Applies'
+// (TyCtxt.Virtuals.cs) and Settled's (TyCtxt.Instances.cs).
 // Input: a requirement, the Contract reference its call recorded (MirCallee.Contract; null for none), the call's substitution
 // (TyCtxt.Compose with a representative; A4's in its view, TyCtxt.InView), whose Self is the conforming Type and whose declaring Type holds
 // the instantiated bound reference (TyCtxt.SubstOf), and the definition reading it (null: a closed reading or a module's top-level
@@ -37,7 +37,8 @@
 // ProjectReceiver projects a selected call's from the core's path; code generation projects nothing, since a base subobject is a layout
 // prefix (Layout.Of, X1).
 // Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, or write a diagnostic, HIR or pass state. The instance
-// collector asks it with an erased substitution, which selects as TyCtxt.Instances states.
+// collector asks it with a settled substitution (TyCtxt.Settled), so a closed Self's conformance is found by its declared reference
+// (Binding.DeclaredReference), never by the Origins of the call's.
 
 using Kimi.Compiler.Parsing;
 
@@ -160,6 +161,8 @@ internal sealed partial class TyCtxt
         this.witnesses.Clear();
         this.applicability.Clear();
         this.comparisons.Clear();
+        this.settledTypes.Clear();
+        this.settledSubsts.Clear();
     }
 
     private RequirementTarget Resolve(BindingSymbol requirement, BindingSymbol? contract, Subst subst, BindingScope premises)
@@ -169,7 +172,8 @@ internal sealed partial class TyCtxt
             return default;
         }
 
-        var instance = binding.InstanceContract(contract, self, subst.Declaring, Binding.QuerySite.AfterPass);
+        var reference = self.HasAbstractPart || subst.Declaring is not { } called ? subst.Declaring : binding.DeclaredReference(self, called);
+        var instance = binding.InstanceContract(contract, self, reference, Binding.QuerySite.AfterPass);
         var witness = binding.ResolveRequirementWitness(requirement, self, instance, premises, Binding.QuerySite.AfterPass);
         return witness.Kind switch
         {

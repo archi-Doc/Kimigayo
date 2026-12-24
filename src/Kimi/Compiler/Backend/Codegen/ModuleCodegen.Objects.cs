@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Backend;
 
 // The object descriptors of ModuleCodegen (IMPL 21.1.3, SPEC 3.3.1, 6.4, 13.6, 16.3.3; R5 plans C6a, C6c; DECISIONS R5-M74, R5-M110,
 // R5-M114): the module's runtime identities, numbered once per Write before the items (Number): the erased payload of each Generated
-// ObjectDescriptor item in admission order, then each base on its chain (AdtDef.Base), each erased by TyCtxt.Erase as MonoKey.Type is, so
+// ObjectDescriptor item in admission order, then each base on its chain (AdtDef.Base), each settled (TyCtxt.Settled) as MonoKey.Type is, so
 // equal Types share one number, from 1 at its first occurrence, a base no creation makes included; a descriptor's token and base tokens and a
 // type test's target read them (Token). A descriptor item's row (ObjectCreation: its payload's representation, Copy by TyCtxt.Copies on the
 // representative, its factory's signature, ObjectRuntime.Factory, its token, its payload glue's symbol, the descriptor's first target when
@@ -20,7 +20,7 @@ namespace Kimi.Compiler.Backend;
 // premise), or a refused admission, whose collector record fails the check. A target left unpaired is a broken contract.
 internal sealed partial class ModuleCodegen
 {
-    private readonly Dictionary<BoundType, int> numbers = new(); // By erased Type, its number (Number).
+    private readonly Dictionary<BoundType, int> numbers = new(); // By settled Type, its number (Number).
     private readonly List<int> chain = []; // A row's base tokens, nearest first.
     private readonly List<FunctionAbi?> entries = []; // A table's entries in slot order (Table).
     private ObjectCreation?[] objects = []; // By descriptor item, its row, kept across Writes.
@@ -32,7 +32,7 @@ internal sealed partial class ModuleCodegen
     /// a type test compares an object's descriptor with.</summary>
     /// <param name="type">A closed Type.</param>
     /// <returns>The number, or -1 for a Type on no Generated descriptor's chain, which no runtime object supports.</returns>
-    internal int Token(BoundType type) => this.numbers.TryGetValue(this.types.Erase(type), out var number) ? number : -1;
+    internal int Token(BoundType type) => this.numbers.TryGetValue(this.types.Settled(type), out var number) ? number : -1;
 
     /// <summary>Gets the factory of an ObjectDescriptor item (SHARED_OBJECT_RUNTIME, Creation; <see cref="ObjectRuntime.Factory"/>), which
     /// a creation of its payload calls, named <c>__kimi_make_object</c> with its index.</summary>
@@ -55,7 +55,7 @@ internal sealed partial class ModuleCodegen
             {
                 for (var layer = (BoundType?)payload; layer is not null; layer = AdtDef.Base(this.types, layer))
                 {
-                    _ = this.numbers.TryAdd(this.types.Erase(layer), this.numbers.Count + 1);
+                    _ = this.numbers.TryAdd(this.types.Settled(layer), this.numbers.Count + 1);
                 }
             }
         }
