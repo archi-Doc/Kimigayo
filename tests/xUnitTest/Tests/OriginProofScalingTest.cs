@@ -1129,7 +1129,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.Equal(2 * once, cases);
         Assert.Equal(["UnprovenOriginRelation_Kd: let z: Option<s/(ref/i32 during u.s) during p> = .None"], CompilationTestHelper.RecordsAtLines(OrderedEnds(Slot, "m", "p")));
 
-        // PLAN G__h: owed, the record at z's Type; a `let`'s region also has the lower bounds that its declaration's relations lead to through a region without a candidate (SPEC 15.3.6).
+        // PLAN G3236: owed, the record at z's Type; a `let`'s region also has the lower bounds that its declaration's relations lead to through a region without a candidate (SPEC 15.3.6).
         Assert.Empty(CompilationTestHelper.RecordsAtLines(OrderedEnds(Variable, "m", "p")));
 
         static long Steps(string at) => CarriedMetrics(Carried(OrderedEnds(Variable, at, "m"))).CallCaseSteps;
