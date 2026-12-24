@@ -156,10 +156,6 @@ public sealed partial class Binding
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
         }
-        else if (issue.Code == DiagnosticCode.DuplicateBinding_Kd && issue.Node is TypeSemanticsKoto { BindingSetName: { } reusedSet } bindingSet)
-        {
-            this.ReportDuplicateBindingSet(bindingSet, store, reusedSet, requirement, issue.Code);
-        }
         else if (issue.Code == DiagnosticCode.TypeMismatch_Kd && issue.Problem >= 0)
         {
             // The subject stays the failed node; the location is the syntax that shows the two Types.
