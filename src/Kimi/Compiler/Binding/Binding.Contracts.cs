@@ -560,37 +560,51 @@ public sealed partial class Binding
     }
 
     // SPEC 8.4.3, 8.5.2, 23.1.2: the failed parent that a search for `name` in the table of `contract`, a Contract or a reference to it, read,
-    // null for none: a written reference that names no Contract, the declaration of a parent that failed itself, whose table is not whole, or a
-    // reference whose arguments failed where its Contract has `name`. A whole table without `name` answers the search whatever the arguments
-    // are.
+    // null for none: at any level above it, a written reference that names no Contract, a reference whose arguments failed where its Contract
+    // has `name`, or the declaration of a parent that failed itself, where its own table has `name` or it closed a cycle, which left its
+    // table open. Every other table is known without `name`, which answers the search whatever failed there.
     private Koto? FailedParent(BindingSymbol contract, string name)
     {
-        if (this.QueryRecord(HirTables.Symbol(contract.Declaration)!, DeclQueryKind.Refinement) is not ContractKoto declaration)
+        if (this.QueryRecord(HirTables.Symbol(contract.Declaration)!, DeclQueryKind.Refinement) is not { } searched)
         {
             return null;
         }
 
-        var parents = declaration.Bases;
-        for (var i = 0; i < parents.Count; i++)
+        var (pending, visits) = (this.prerequisitePending, this.prerequisiteVisits);
+        Koto? found = null;
+        pending.Push(searched);
+        while (found is null && pending.TryPop(out var failed))
         {
-            var reference = parents[i];
-            if (HirTables.Symbol(UseNode(reference))?.Contract is not { } parent)
+            if (!visits.Add(failed))
             {
-                return reference;
+                continue;
             }
 
-            if (this.QueryRecord(parent.Symbol, DeclQueryKind.Refinement) is { } failed)
+            if (this.RecordedFailure(failed) == BindingFailure.Cycle || (!ReferenceEquals(failed, searched) && HirTables.Symbol(failed)!.Contract!.HasAssociated(name)))
             {
-                return failed;
+                found = failed;
+                break;
             }
 
-            if (this.ReadFailed(reference) && parent.HasAssociated(name))
+            var parents = ((ContractKoto)failed).Bases;
+            for (var i = 0; found is null && i < parents.Count; i++)
             {
-                return reference;
+                var reference = parents[i];
+                var parent = HirTables.Symbol(UseNode(reference))?.Contract;
+                if (parent is null || (this.ReadFailed(reference) && parent.HasAssociated(name)))
+                {
+                    found = reference;
+                }
+                else if (this.QueryRecord(parent.Symbol, DeclQueryKind.Refinement) is { } declaration)
+                {
+                    pending.Push(declaration);
+                }
             }
         }
 
-        return null;
+        pending.Clear();
+        visits.Clear();
+        return found;
     }
 
     // The intake of `type is contract` in `scope`, the proof's (ProveConformance) and its evidence's (Binding.ConformanceConditions): the

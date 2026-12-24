@@ -134,7 +134,7 @@ public sealed partial class Binding
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
         var wanted = this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected);
         // SPEC 8.2.3: a premise error is never reported again at uses, nor is a guessed form's mismatch (GuessedInput).
-        var input = premise is not null && this.RestsMismatch(premise) ? this.FailedInput(premise) : this.GuessedInput(node) is { } guess ? this.Cause(guess) : null;
+        var input = premise is not null && this.RestsMismatch(premise) ? this.FailedInput(premise) : GuessedInput(node) is { } guess ? this.Cause(guess) : null;
         return this.RecordNumbered(node, ValueMismatch(node), input is { } named ? [read, wanted, named] : [read, wanted]);
     }
 

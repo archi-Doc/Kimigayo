@@ -205,6 +205,68 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 14.7, 14.8, 23.1.2: the node that the parser supplied for an absent part of an `if` or `match` of which nothing that decides its
+    // Type is written: its first condition or its subject, else its first body where it has no written one. The whole form is then the
+    // parser's guess, so a check that reads its Type rests on that node. Null where the head and some body are written, whatever failed in
+    // them or behind them (a node that the parser only recovered at is written), and for any other node.
+    private static Koto? GuessedInput(Koto form)
+    {
+        var (choice, match) = (form as IfKoto, form as MatchKoto);
+        if (Supplied(choice?.Branches[0].Condition ?? match?.Expression) is { } absent)
+        {
+            return absent;
+        }
+
+        Koto? first = null;
+        for (var i = (choice?.Branches.Count ?? match?.Arms.Count ?? 0) - 1; i >= 0; i--)
+        {
+            first = Supplied(choice?.Branches[i].Body ?? match!.Arms[i].Body);
+            if (first is null)
+            {
+                return null;
+            }
+        }
+
+        return choice?.ElseBody is { } last && Supplied(last) is null ? null : first;
+
+        // An Error node, for an absent expression, or the recorded empty block, for an absent block (ParseRequiredBlock).
+        static Koto? Supplied(Koto? part)
+        {
+            var node = part is CodeBlockKoto { IsExpressionBody: true } body ? body.Items[0] : part;
+            return node is ErrorKoto || (node is CodeBlockKoto && IsRecovery(node, out _)) ? node : null;
+        }
+    }
+
+    // SPEC 10.1, 23.1.2: what the one argument that a candidate did not take was guessed over (GuessedInput), null for a written one, for
+    // several, of which a written one may misfit by itself, and where no argument's Type decided: the argument list does not fit the
+    // candidate, or its receiver was refused before any argument was read.
+    private static Koto? GuessedArgument(in CallEvaluation evaluation, int candidate)
+    {
+        ref readonly var row = ref evaluation.Evaluated[candidate];
+        var operations = evaluation.OperationsOf(candidate);
+        var mapping = evaluation.MappingOf(candidate);
+        if (!row.ArgumentMap.Valid || (row.Symbol!.ReceiverIndex is >= 0 and var slot && !operations[^1].Made && !mapping.Contains(slot)))
+        {
+            return null;
+        }
+
+        Koto? refused = null;
+        for (var i = 0; i < mapping.Length; i++)
+        {
+            if (!operations[i].Made)
+            {
+                if (refused is not null)
+                {
+                    return null;
+                }
+
+                refused = PartAt(evaluation.Call, i).Node;
+            }
+        }
+
+        return refused is null ? null : GuessedInput(PartCore(refused));
+    }
+
     // A walk's keys as published (PrerequisiteKeys, DerivedKeys): the unresolved mark when it named none. The walk reuses its storage,
     // which this clears; only the published array is allocated.
     private static DiagnosticKey[] Published(List<DiagnosticKey> keys)
@@ -532,28 +594,6 @@ public sealed partial class Binding
 
         return whole is RangeKoto range ? this.FailedRead(range.Start) ?? this.FailedRead(range.End)
             : whole is ArrayLiteralKoto { FillLength: { } length } ? this.FailedRead(length) : null;
-    }
-
-    // SPEC 14.7, 14.8, 23.1.2: the condition of an `if` or the subject of a `match` that the parser supplied or recovered in, null for any
-    // other node: what the branches or arms are is then its guess, so a check that reads their Types rests on that node.
-    private Koto? GuessedInput(Koto form)
-    {
-        if (form is MatchKoto match)
-        {
-            return Recovered(match.Expression) ? match.Expression : null;
-        }
-
-        for (var i = 0; form is IfKoto choice && i < choice.Branches.Count; i++)
-        {
-            if (Recovered(choice.Branches[i].Condition))
-            {
-                return choice.Branches[i].Condition;
-            }
-        }
-
-        return null;
-
-        bool Recovered(Koto input) => this.RestHolding(input, static (binding, cause) => IsRecovery(cause, out _)) is not null;
     }
 
     // Whether `parent` is a group around `place` or a Place whose path's next step is `place` (NextPathStep, the one enumeration of a
