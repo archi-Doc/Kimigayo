@@ -23,9 +23,13 @@ namespace Kimi.Compiler;
 //   every other use of the walk is a fit or an agreement, where the atom holds; a reference-equal pair is discharged before the arm.
 //   Evidence still binds its own candidate's slots, and the expected-result match binds a nested candidate's unbound slot to the part of
 //   an open Type it meets, an atom included (D-1097's fills; the first binding at Infer's slot arm); Infer's head holds an atom against
-//   any other pattern part. The fills of one slot agree in the structure they share, fill first (K's D-1132, ArgFlow ruling 154): an atom
+//   any other pattern part, a pair's layer included, and one is no evidence for a pair binder: it is unknown, neither an owner nor a
+//   borrow (IsSource). The fills of one slot agree in the structure they share, fill first (K's D-1132, ArgFlow ruling 154): an atom
 //   adds none, two distinct atoms at one place agree in none and fail the match, and later evidence never replaces a fill (FillOpenSlots,
-//   read at the match's agreement only). A projection over an atom that the premises do not reduce, one formed with no closed form,
+//   read at that match's agreement and at a function reference's). A reference matched at an open S (SPEC 10.5.3: against its closed
+//   parts) fills its own slots alike, and there two distinct atoms at one place hold: its fills are no bindings, they only compare
+//   the row with S while candidates are compared, and the selected candidate's reference is matched again at the closed S, where two
+//   slots bound to different Types fail (PLAN G1747). A projection over an atom that the premises do not reduce, one formed with no closed form,
 //   is as open as its subject and its Contract reference (SPEC 10.8: a projection is never inverted), so every reader of the rule
 //   reads it as an atom (IsOpenAtom; PLAN G814, o5); a projection that a binding fixes is formed closed and is fitted. One a premise
 //   fixes is still formed over the atom and held (open issue G814-P: o5-fixed, valid, is AmbiguousBinding_Kd).
