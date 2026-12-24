@@ -83,6 +83,26 @@ public partial class LocalRegionInferenceTest
     public void ARegionWithoutACandidateIsNoBoundOfAnEarlierVariable(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 15.6.4 step 3, 15.3.6 ("Each variable's other bounds are then checked against its candidate"): `rd` makes the call leave its region waiting, so m's row is recorded on
+    // that region before it has a value, which is u, as v is `static`: once the call gives it, the row is one on u too, and x outlives u only where x is `static`. T is the
+    // result (same), an Origin parameter (ida), or needed Owned by the call itself (keep: u is `static`, x is not; blind .95, its twin
+    // .72, 1225el). Labels: `artifacts/units/region-solution/land2/step-c/out-p/mt3`.
+    [Theory]
+    [InlineData("same", "func same<T>(x: T, rd: (T) -> i32) -> T\n    T is Copy\n    return x\n", "UnprovenOriginRelation_Kd: let r = same(m, rd)")]
+    [InlineData("ida", "func ida(x: ref/i32 during a, rd: (ref/i32 during a) -> i32) -> ref/i32 during a => x\n", "UnprovenOriginRelation_Kd: let r = ida(m, rd)")]
+    [InlineData("keep", "func keep<T>(x: T, rd: (T) -> i32) -> i32\n    T is Owned\n    return 0\n", "UnprovenOriginRelation_Kd: let r = keep(m, rd)")]
+    public void ABoundOnAWaitingCallRegionGoesOnToItsValue(string callee, string declaration, string record)
+    {
+        foreach (var premise in new[] { string.Empty, "    origin x outlives static\n" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                callee + (premise.Length == 0 ? "-i" : "-v"),
+                "func need<T>(t: T) -> ()\n    T is Owned\nfunc rd(r: ref/i32) -> i32 => r@follow\n" + declaration + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> i32\n" + premise +
+                $"    unsafe\n        let u = (*p)@ref\n        var v: ref/i32 = s\n        let m: ref/i32 during (u and v) = x\n        let r = {callee}(m, rd)\n        need(r)\n        return 0\npublic func main() => ()\n",
+                premise.Length == 0 ? record : string.Empty);
+        }
+    }
+
     // SPEC 15.3.6 (PLAN G2420; DECISIONS R7-M409): what the exclusion leaves out of a variable's candidate is checked with the candidate's own
     // input, the case variable the read takes in A5's case. Two `var`s that assign each other are one variable whose earliest member precedes
     // `e`, so u.s, which reaches only u2.s, is left out of its candidate z and checked against it: x -> u2.s -> u.s -> z is Unknown at

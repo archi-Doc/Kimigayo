@@ -940,6 +940,13 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.8.2 ("from which the body's relations lead to no fixed or finite Origin through the inner nodes of a chain"): whether they lead from
+    // `region`, of a body whose relations are complete, to an end (NodeOf) or to an Origin that rests on a failure, in some Semantics case: read in the
+    // case with every borrow, as a present relation stays present. A meet is an end here also where an operand has no choice, so that 15.6.5 gives
+    // none (PLAN G2953).
+    private bool LowersLead(BoundOrigin region)
+        => this.ChainsOf(region, region, this.RegionBody(region), this.PairMask(region)) is { Count: not 0 } or { Resting: not null };
+
     // RegionEnds' ends as the walk keeps them, appended to `into`.
     private void ReadEnds(BoundOrigin region, BorrowPattern borrows, List<RegionEntry> into)
     {
