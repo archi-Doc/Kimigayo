@@ -167,6 +167,12 @@ public class ArchitectureRulesTest
         @"\bKimiLibraryContaine[r]\b|\bIs(?:Storage|Raw)Operatio[n]\b|\bIsUnsource[d]\b|\bRuntimeAb[i]\.(?:TextWriter|WriteLine)\b|" +
         @"\bFormattin[g](?:Helper)?Row\b|\bForma[t](?:Estimate|Fixed|Heap)\b|\bIntrinsicWriter\.Unproduce[d]\b|Transitional\(""R[8]""";
 
+    // R9's deleted entries (its units F1, F2, F4 and B1): the three item loops, the four Type entries beside ParseType, the two helper
+    // classes folded into their owners and the IR's symbol reader. A letter in brackets keeps the pattern from matching its source.
+    private const string DeletedByR9 =
+        @"\bParse(?:ExecutableItem|MemberItem|RootItem)[s]\b|\bParse(?:DeclarationTyp|ContainerReferenc|DelimitedTyp)[e]\b|\bParseTypeArgumen[t]\b|" +
+        @"\bSymbolFromNam[e]\b|\b(?:Compiler|UnicodeIdentifier)Helpe[r]\b";
+
     // The same for the seven names R8 deleted that tests still use (DECISIONS R8-M11, R8-M19, R8-M24, R8-M30, R8-M44, R8-M48): six in
     // fail-before and history comments, one as the label of FunctionCodegenTest's first FormattingPrograms row, a live test name. Only the
     // sources and the project file must not name them.
@@ -603,6 +609,11 @@ public class ArchitectureRulesTest
     [InlineData("Source references to R8's deleted components", "src", "*.cs", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Project references to R8's deleted components", "src/Kimi", "*.csproj", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Test references to R8's deleted components", "tests", "*.cs", DeletedByR8, 0)]
+    // R9-X1b: the same for R9's deleted entries. No declaration is exempt from a structure limit (plan §10.3): CodeRuleException, the one
+    // way to state an exemption, has no user.
+    [InlineData("Source references to R9's deleted components", "src", "*.cs", DeletedByR9, 0)]
+    [InlineData("Test references to R9's deleted components", "tests", "*.cs", DeletedByR9, 0)]
+    [InlineData("Structure-limit exemptions", "src", "*.cs", @"\[CodeRuleException\b", 0)]
     // The same for R7's deleted names already at 0 (R7-X1a), over the sources, the project file and the tests as R8's rows.
     [InlineData("Source references to R7's deleted components", "src", "*.cs", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
     [InlineData("Project references to R7's deleted components", "src/Kimi", "*.csproj", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
@@ -707,6 +718,10 @@ public class ArchitectureRulesTest
     // the library witness rows' own slots.
     [InlineData("Type-namespace reads", "src/Kimi/Compiler/Binding", @"\.Types\.(?:GetValueOrDefault|TryGetValue)\(", "Binding.Aliases.cs=1;Binding.LibraryWitnesses.cs=1;Binding.Modules.cs=2;Binding.ResolvePath.cs=2;Binding.Types.cs=1")]
     [InlineData("Writes of a use's imported environment", "src/Kimi/Compiler/Binding", @"\.importedContainers\[", "Binding.ResolvePath.cs=1")]
+    // R9-X1b: one loop reads every item list (Parser.ParseItems over an IItemList: a container's members, a document's root items or a
+    // body's), and one entry every Type (Parser.ParseType, whose TypeContext is the Type's position).
+    [InlineData("Lists of the one item loop", "src/Kimi/Compiler/Parsing", @"\bIItemList\b", "Koto/Declarations/DeclarationContainers/DeclarationContainerKoto.cs=1;Koto/Declarations/DeclarationContainers/GroupKoto.cs=1;Parser.Blocks.cs=6")]
+    [InlineData("The one Type grammar entry", "src/Kimi/Compiler/Parsing", @"\bstatic\s+\S+\s+ParseType\(", "Parser.Types.cs=1")]
     // PLAN G647: a walk of one Type's parts has no count of its own, so a depth or count compared with a literal stays at the census's
     // sites, over the whole compiler (Mir/Build and Mir/Analysis are in scope and have none): Origin-term nesting (FunctionTypes'
     // inner Origin), a record path's length (TypeRelations.Walk) and sizes that bound no walk

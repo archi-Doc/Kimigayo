@@ -77,7 +77,7 @@
 // 128 is its erased Type's limit, recorded as a Layout limit is (DECISIONS R5-M171); a
 // representative that is open or leaves its body open, and a requirement call of a closed Self without a witness, are broken contracts.
 // A refused edge is dropped and collection continues.
-// Round (PLAN G951, G337 U2; DECISIONS R9-Bx): a version's runs replay its FIFO once. Its first run starts the set: it clears the set and
+// Round (PLAN G951, G337 U2; DECISIONS R9-M14): a version's runs replay its FIFO once. Its first run starts the set: it clears the set and
 // the admission state (counts, refused, glueKeys, declaring), opens the version's round in the report (MirReport.Begin with
 // MirRecordClass.Collection, the one commit A4's rounds share; a record made outside it is added at once), judges A3b in the root loop,
 // adds the roots and lays out the imports. Every run then templates the bodies built since the version's last walk (all of them at its
@@ -91,7 +91,7 @@
 // Templated sum the runs of the version of the latest run. Every run of a version takes its first run's root range (another is a broken
 // contract). A run that throws leaves nothing to resume: the version's next run drops the round it left open and starts the version
 // again, never resuming over a partially replayed item. A body a lookup built and the collector then refused (no item's) may end
-// unstepped, so the bodies unstepped at the end are neither the eager build's nor a rerun's (R9-Bx: MirProgram.Keeps and hover read it).
+// unstepped, so the bodies unstepped at the end are neither the eager build's nor a rerun's (R9-M14: MirProgram.Keeps and hover read it).
 // Records (DECISIONS R5-M151): every record goes through one path (Report). A broken contract is InternalInvariant_Kd where Binding is
 // complete; in an incomplete compilation a fact the collector reads may be undecided because it rests on a part Binding rejected, which the
 // collector cannot name, so the record is that error's dependent and is dropped (SPEC 23.1.2); the edge is refused all the same.
