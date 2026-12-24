@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -759,9 +760,10 @@ public sealed partial class Binding
     }
 
     // SPEC 4.2, 8.3.3: whether an initializer uses only the forms of a Constant-readable Binding, asked before it is bound: a header's length may name its
-    // static before the proofs answer, and integer constants and their arithmetic ask none. A question only: it publishes no lookup and records nothing
-    // (ProbePath), since a member's left may be a value (SPEC 9.6), which its own binding decides. Each name's declared Type is read (DeclaredValueType), not
-    // its value; a cycle is the header's (ReenterHeader) or the evaluation's (activeLengthConstants). A recovery node's binding keeps its record's place.
+    // static before the proofs answer, and integer constants and their arithmetic ask none. A question only: it publishes and records nothing of the use
+    // (ProbePath), since a member's left may be a value (SPEC 9.6), which its own binding decides. Each name's declared Type is read (DeclaredValueType, which
+    // may bind its header), not its value; a cycle is the header's (ReenterHeader) or the evaluation's (activeLengthConstants). A recovery node's binding
+    // keeps its record's place.
     private bool MayBeConstant(Koto initializer, BindingScope scope) => initializer switch
     {
         NumberLiteralKoto number => number.IsInteger,
@@ -770,11 +772,25 @@ public sealed partial class Binding
         BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent } binary =>
             this.MayBeConstant(binary.Left, scope) && this.MayBeConstant(binary.Right, scope),
         IdentifierNameKoto name => this.NamesInteger(this.ProbePath(name.IdentifierName, scope, name, LookupRole.Value)),
-        MemberAccessKoto { Right: IdentifierNameKoto right } member =>
-            this.ProbePath(member.Left, scope, LookupRole.Qualifier, OmittedBeforeMember) is { Declaration: GroupKoto { IsRoot: false } } group &&
-            this.NamesInteger(this.LookupMember(this.OwnType(group)!, right.IdentifierName, scope, LookupRole.Value).Member),
+        MemberAccessKoto { Right: IdentifierNameKoto right } member => this.MemberMayBeConstant(member.Left, right.IdentifierName, scope),
         _ => IsRecovery(initializer, out _),
     };
+
+    // MayBeConstant of a member access, by the end of its left's Type path (SPEC 9.6), an arm per PathEnd: the constant a member names is a group's (SPEC 4.2).
+    private bool MemberMayBeConstant(Koto left, string name, BindingScope scope)
+    {
+        var path = this.ProbePath(left, scope, LookupRole.Qualifier, OmittedBeforeMember);
+        return path.End switch
+        {
+            // Another declaration's member is no constant: a Type's is a Case or needs a receiver, a module's root binding is no Constant-readable one.
+            PathEnd.Selected => path.Symbol is { Declaration: GroupKoto { IsRoot: false } } group &&
+                this.NamesInteger(this.LookupMember(this.OwnType(group)!, name, scope, LookupRole.Value).Member),
+            PathEnd.Projection => true, // A group in an associated Type, which only the binding forms (SPEC 8.5.2).
+            PathEnd.Unresolved => false, // The left names no Type or group: at most a value, whose member is no constant.
+            PathEnd.Ambiguous or PathEnd.QualificationStop or PathEnd.Refused => false, // The Type path fails, so again at most a value's member.
+            _ => throw new UnreachableException(), // None: a use without a lookup, never an evaluation's end.
+        };
+    }
 
     private bool NamesInteger(BindingSymbol? symbol)
         => symbol is not null && this.DeclaredValueType(symbol) is { IsInteger: true, Semantics: SemanticsKind.Owner };

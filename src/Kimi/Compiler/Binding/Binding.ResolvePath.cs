@@ -517,12 +517,12 @@ public sealed partial class Binding
         return path;
     }
 
-    private BindingSymbol? ProbePath(Koto syntax, BindingScope scope, LookupRole role, int arity)
+    private ResolvedPath ProbePath(Koto syntax, BindingScope scope, LookupRole role, int arity)
     {
         var mark = this.nameSteps.Count;
         var path = this.ResolvePath(syntax, scope, role, arity);
         this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
-        return path.Symbol;
+        return path;
     }
 
     // SPEC 9.6: the reading of a member access's left that selects its member, decided before either reading publishes. The left's
