@@ -299,7 +299,7 @@ public sealed partial class Binding
 
         var changed = false;
         // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass,
-        // so the certificate rounds terminate: directionRecorded, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
+        // so the certificate rounds terminate: the direction's record, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
         // proofs are independent: all are judged on the premises as the step found them, none reading a failure this step records against
         // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
