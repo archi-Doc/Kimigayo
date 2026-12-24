@@ -303,7 +303,6 @@ public sealed partial class Binding
     private BoundType? RecordArity(Koto node, BindingSymbol declaration, int declared, int written)
     {
         var read = declaration.Declaration;
-        this.ReadForFailure(node, read); // The node's read for its Node-row problems (R7-E5 c2-rw).
         var subject = SourceRef.Of(node);
         ProblemFact related = new(ProblemFactKind.Related, this.FactSite(read), 0);
         ProblemFact counted = new(ProblemFactKind.Count, subject, declared);
@@ -748,15 +747,10 @@ public sealed partial class Binding
         this.erasureOutcomes?.Clear();
         this.ResetParameterShapes();
         this.duplicateOrder.Clear();
-        this.specificationLinks?.Clear();
         this.derivedUses?.Clear();
         this.restStore.Clear();
         this.derivedIssues.Clear();
-        this.consulted.Clear();
-        this.consultationStart = -1;
         this.runningSite = default;
-        this.consultationHeld = false;
-        this.consultationJudged = null;
         this.missingExpectation = null;
     }
 

@@ -138,7 +138,7 @@ public sealed partial class Binding
         // SPEC 23.1.2 (rule W): the reference binds in a frame of its own, as a written Type does (BindType), so a null one leaves `syntax`
         // with its outcome: a record of its own, or its rest on what failed at another node (a Type argument, the qualifier, the member
         // path's 9.7.3 ambiguity). The arity check above stays outside: its record is its own and reads no argument.
-        var frame = this.BeginConsultation(syntax);
+        var frame = this.BeginSite(syntax);
         BoundType? reference;
         try
         {
@@ -150,8 +150,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.DropConsultation(frame);
-            this.Consulted(syntax);
+            this.EndSite(frame);
         }
 
         return reference is null ? null : this.BoundContractReference(reference);

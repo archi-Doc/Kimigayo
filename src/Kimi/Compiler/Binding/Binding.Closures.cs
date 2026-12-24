@@ -8,7 +8,7 @@
 //   FormNestedResult), each binding of the written header in the scope Binding.Captures' ClosureHeaderScope gives (R7-O2 O2-H); its
 //   capture entries, body and result, and the published Signature and EnvironmentType
 //   (BindConcreteClosure, by FormClosure's BindClosureHeader and FormEnvironment, BindClosureBody, ClassifyReceiver and
-//   PublishClosure); a waiting Closure argument at F bound under a consultation, under its written header with no header fit
+//   PublishClosure); a waiting Closure argument at F bound under the call's site, under its written header with no header fit
 //   (BindClosureArgument); the body of a literal whose call ends with
 //   no selection, checked unpublished and undecided (CheckUnselectedClosure, PLAN R1e); for TryCandidate, the one Closure
 //   argument whose receiver a candidate's Callable Constraint does not permit (ClosureReceiverMismatch, permitClosureReceivers,
@@ -138,7 +138,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.4, 10.8: a selected candidate's waiting anonymous function (CompleteWaitingPart; FailUnboundSlots where a slot stays
-    // unbound) bound under a consultation with the fixed expected call signature S (`signature`) as its body context, not an erasure
+    // unbound) bound under the call's site with the fixed expected call signature S (`signature`) as its body context, not an erasure
     // target: F keeps the concrete Closure under its written header, whose fit the candidate's trial judged (InferClosureHeader at F; the
     // erasure's fit, ClosureSignatureFits, at a common Function Type) and the Callable Constraint proves after selection, so no header fit
     // runs here. A header arity other than S's is a broken contract: the trial refuses it (InferClosureHeader's count), and
@@ -146,7 +146,7 @@ public sealed partial class Binding
     // header and the body.
     private BoundType? BindClosureArgument(Koto argument, FunctionKoto closure, BindingScope scope, BoundType? signature, OpenParts open = default)
     {
-        var parent = this.BeginConsultation(closure);
+        var parent = this.BeginSite(closure);
         var body = this.NodeScope(closure, scope);
         if (this.BeginClosureBinding(closure, body, ref signature, ref open))
         {
@@ -158,7 +158,7 @@ public sealed partial class Binding
             this.BindConcreteClosure(closure, body, signature, open);
         }
 
-        this.DropConsultation(parent);
+        this.EndSite(parent);
         return this.BindNode(argument, scope);
     }
 
@@ -742,9 +742,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            var frame = this.BeginConsultation(function);
+            var frame = this.BeginSite(function);
             this.BindFunction(function, this.scopes[function]);
-            this.DropConsultation(frame);
+            this.EndSite(frame);
         }
 
         left.Clear();
@@ -795,7 +795,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(parent);
+            this.EndSite(parent);
             this.MarkOmittedHeaders(closure, call);
         }
     }

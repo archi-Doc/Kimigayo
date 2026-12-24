@@ -125,7 +125,7 @@ public partial class ClosureResultOriginTest
     // program is accepted with no record and generated (1a, the owner's list of 2026-11-03; the old analysis's located Unsupported_Kd at the
     // call went with its gate): a borrow of an environment binding, through a reference receiver, a Reborrow through a captured exclusive
     // reference, a result beside a per-call input, a temporary closure, a Consuming call that moves a captured reference out, a returned
-    // closure that borrows the environment, a call inside a closure argument (bound under a consultation: F4) and a nested Closure's call
+    // closure that borrows the environment, a call inside a closure argument (bound under its call's selection: F4) and a nested Closure's call
     // in its maker's body, each call's result bound or used.
     [Theory]
     [InlineData("let n = 7\nlet f = func [n] () => n@ref\nlet r = f()")]

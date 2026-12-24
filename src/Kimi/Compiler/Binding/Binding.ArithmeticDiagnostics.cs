@@ -140,7 +140,7 @@ public sealed partial class Binding
         }
 
         this.directionSeeds.RemoveRange(start, this.directionSeeds.Count - start);
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         return this.directionPairs.Count - first;
     }
 

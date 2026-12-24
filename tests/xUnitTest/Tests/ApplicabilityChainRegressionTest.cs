@@ -555,7 +555,7 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 23.1.2, 10.1 (DECISIONS U4b, PLAN G421): a call or Case construction that stops before some of its parts (a value call's
     // failed callee, explicit Type arguments, arity or label, an earlier failed argument; a construction's earlier failed payload) binds
-    // each of them on its own, a nested call that defers there included, outside its consultation: its own problems are reported, and
+    // each of them on its own, a nested call that defers there included, outside its selection: its own problems are reported, and
     // the call's own record (a payload callee's located Unsupported_Kd) rests on none of them, nor on a part its completion already
     // reached (a contextual Case's payload, a control-flow part, a Tuple element). A named or method call prepares every argument
     // first. Each row: Binding's errors.

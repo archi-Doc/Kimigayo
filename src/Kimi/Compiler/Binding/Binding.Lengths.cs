@@ -529,7 +529,6 @@ public sealed partial class Binding
 
         if (IsArrayHole(syntax))
         {
-            this.Consulted(syntax);
             return this.inferredArrayLengths.GetValueOrDefault(syntax);
         }
 

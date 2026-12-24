@@ -929,12 +929,7 @@ public sealed partial class Binding
         if (!validSubject && !unresolvedSubject)
         {
             requirement = this.InternConstraint(new(ConstraintKind.Error));
-            if (failedSubject)
-            {
-                // SPEC 23.1.2: the clause's verdict reads its failed subject directly; the subject's record is the one.
-                this.AddPrerequisite(clause, clause.Left);
-            }
-            else
+            if (!failedSubject)
             {
                 // A projection of the formed subject is proved in the environment this verdict makes invalid: it rests on the clause.
                 for (var i = subjectProjections; i < subjectEnd; i++)
@@ -986,7 +981,6 @@ public sealed partial class Binding
             return false;
         }
 
-        this.AddPrerequisite(clause, clause.Right);
         this.Record(clause, BindingFailure.InvalidConstraint, this.FailedInput(clause.Right) is { } input ? [input] : []);
         return true;
     }

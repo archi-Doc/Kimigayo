@@ -11,9 +11,7 @@ namespace Kimi.Compiler;
 //   combined verdict, R > L > U > E; ClauseFact): a Function Item reference's (RequireClauses), a selection's pending candidate's and an
 //   overloaded reference's (FailClauseRecord); its publication (ReportClauseConstraint), naming the declaration that states the clause
 //   where the member does not (ForeignClauseOwner); the consumer's read of the fact a judgment left (TakeClauseFact); the publication of a
-//   record holding only its caller's proposition (ReportProposition); a record's rest on the cause its Error proof left (RestOnCause,
-//   for RequireClauses and FailOperator); a constraint-family record's inputs, the reads of its proof's own frame that a recovery or a
-//   limit decides (ConstraintInputs); a clause record's same-node test (HoldsJudgedProposition).
+//   record holding only its caller's proposition (ReportProposition); a clause record's same-node test (HoldsJudgedProposition).
 // - Inputs: the clause fact the proof frame left (TakeClauseFact) or a candidate's trial kept (ClauseFailure); the U fact of the same
 //   clause.
 // - Outputs: the node's UnsatisfiedConstraint_Kd or UnprovenConstraint_Kd naming its clause, its subject and the declaration; for a
@@ -23,9 +21,6 @@ namespace Kimi.Compiler;
 // - Prohibitions: no proof or comparison runs to explain a record; no record is made during a proof.
 public sealed partial class Binding
 {
-    // ConstraintInputs' facts of a record with its named inputs: made at the first named input, reused by every later one.
-    private List<ProblemFact>? constraintFacts;
-
     // The declaration that states a clause fact's clause when neither the member nor a container enclosing it does (G354 (2)): a Type
     // formed for the use, such as a Type argument's, whose formation decided the fact; its record names it, not the member.
     private static string? ForeignClauseOwner(IsKoto clause, Koto? member)
@@ -61,7 +56,6 @@ public sealed partial class Binding
             // failure's producer channel: an Error resting on another failed node (its declaration, an Invalid environment's use) makes
             // the use's record derived.
             var cause = proof == ConstraintProof.Error ? this.TakeFailedCause().Use : null;
-            this.RestOnCause(use, cause);
             this.RequireConstraint(use, proof, mode, cause);
             return;
         }
@@ -74,17 +68,6 @@ public sealed partial class Binding
         }
 
         this.FailClauseRecord(use, clause, BindingState.Invalid);
-    }
-
-    // SPEC 23.1.2 rule W (R7-C3 B1; PLAN G1356, B's ruling 7): a record resting on a reported failure is derived. The node's record rests
-    // on the cause its Error proof left (TakeFailedCause) when that cause is a failed node, never on itself (Rest), for RequireClauses and
-    // FailOperator.
-    private void RestOnCause(Koto node, Koto? cause)
-    {
-        if (cause is not null && HirTables.State(cause) == BindingState.Invalid)
-        {
-            this.AddPrerequisite(node, cause);
-        }
     }
 
     // The clause fact a judgment left for its consumer (G352-N1): read at depth 0 in the frame it was left in (design-r2 Amendment 5); a
@@ -162,51 +145,6 @@ public sealed partial class Binding
         }
 
         return this.RecordConstraint(use, failure, facts[..count], state);
-    }
-
-    // SPEC 23.1.2, 8.3.3 Limits (PLAN G1141, G1141-B5a; DECISIONS R7-M243): the inputs of a constraint-family record at `use`
-    // (UnsatisfiedConstraint, UnprovenConstraint, Stated): each unresolved read of the proof's own frame (a judgment frame of `use`,
-    // BeginJudgment: RequireConstraintInFrame's, RequireCallVerdicts'; unheld) that a recovery or a reached limit decides, directly or
-    // through failures resting on it (ReachesRecoveryOrLimit seeded with the read; IsUnresolvedPrerequisite, the walk's test of a read
-    // rest), a Cause after the caller's facts. A Refuted or Unknown verdict depends on no other read: a failed part of its proposition
-    // makes the proof Error (FailConstraint's record), and any other failed read of the frame is evidence the proof could not use (an
-    // unrooted clause, SPEC 7.5). A record made outside its use's judgment frame names none: an erasure in its Closure's frame and a
-    // construction in its call's, whose reads are other checks' (a Closure's body, a payload) with their records beside this one; and a
-    // proof run in its use's walk frame (a direct RequireConstraint while binding, such as Names' conditional member check, or a Function
-    // Item's clauses), whose frame may hold the proof's own reads, a limit's included, which it names neither (G1141-42 C5). The span is
-    // over one buffer per Binding: Record copies it (report.Add) before any later record can reuse it, and no recorder runs between.
-    private ReadOnlySpan<ProblemFact> ConstraintInputs(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
-    {
-        if (failure is not (BindingFailure.UnsatisfiedConstraint or BindingFailure.UnprovenConstraint) ||
-            !ReferenceEquals(this.consultationJudged, use) || this.consultationHeld)
-        {
-            return facts; // An Error's record (InvalidConstraint) names its own cause; a record outside its judgment frame names none.
-        }
-
-        List<ProblemFact>? named = null;
-        var code = DiagnosticRequirements.Code(failure);
-        for (var i = this.consultationStart; i < this.consulted.Count; i++)
-        {
-            if (!this.IsUnresolvedPrerequisite(this.consulted[i]))
-            {
-                continue;
-            }
-
-            this.prerequisitePending.Push(this.consulted[i]);
-            if (this.ReachesRecoveryOrLimit(use, code))
-            {
-                if (named is null)
-                {
-                    named = this.constraintFacts ??= new();
-                    named.Clear();
-                    named.AddRange(facts);
-                }
-
-                named.Add(new(ProblemFactKind.Cause, this.FactSite(this.consulted[i]), -1));
-            }
-        }
-
-        return named is null ? facts : CollectionsMarshal.AsSpan(named);
     }
 
     // PLAN G1782 (G1141-B5a; SPEC 7.5, 8.3.1, 23.1.2): a clause whose judged proposition (the same BoundConstraint) a problem of the use

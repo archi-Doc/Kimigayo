@@ -202,7 +202,7 @@ public sealed partial class Binding
             }
             else if (conformance.RootPath.Use.BindingFailure != BindingFailure.None)
             {
-                this.failedCause ??= conformance.RootPath; // The evidence: the failed root the proof read (RestsOnRecoveryOrLimit).
+                this.failedCause ??= conformance.RootPath; // The evidence: the failed root the proof read.
             }
             else if ((this.InvalidDeclarationContextCause(conformance.Contract.Declaration) ?? this.InvalidDeclarationContextCause(conformance.Type.Declaration)) is { } context)
             {
@@ -472,6 +472,7 @@ public sealed partial class Binding
                 }
             }
 
+            var witnessed = true; // Whether each ancestor gave its witnesses: one that gave none has its own verdict in the fold.
             for (var i = 0; i < shape.Requirements.Count; i++)
             {
                 var identity = shape.Requirements[i];
@@ -479,11 +480,7 @@ public sealed partial class Binding
                 if (!shape.Declares(identity))
                 {
                     var ancestor = this.impls.Path(conformance.Type, identity.Contract, conformance.Declaration, conformance.RootContract);
-                    if (!this.CopyRequirementWitness(ancestor, conformance, identity))
-                    {
-                        proof = CombineProof(proof, ConstraintProof.Unknown, true);
-                    }
-
+                    witnessed &= this.CopyRequirementWitness(ancestor, conformance, identity);
                     continue;
                 }
 
@@ -513,9 +510,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (match.State is RequirementMatchState.Pending or RequirementMatchState.Unknown)
+                if (match.State is RequirementMatchState.Pending or RequirementMatchState.Unknown or RequirementMatchState.Failed)
                 {
-                    proof = CombineProof(proof, ConstraintProof.Unknown, true); // No candidate decided (a held part's included): no compatibility.
+                    // No candidate decided (a held part's included): no compatibility.
+                    proof = CombineProof(proof, match.State == RequirementMatchState.Failed ? ConstraintProof.Error : ConstraintProof.Unknown, true);
                     continue;
                 }
 
@@ -546,7 +544,7 @@ public sealed partial class Binding
             }
 
             // The identity verdict (SPEC 23.1.2): a missing identity rests on its first failed part, and the rest's problem names that
-            // part (a Cause, never shown), so it is that problem's input alone (InputPart).
+            // part (a Cause, never shown).
             if (limited is { } limit)
             {
                 if (ReferenceEquals(limit.Use, conformance.Use))
@@ -572,6 +570,7 @@ public sealed partial class Binding
                 proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [this.Cause(failedRequirement)]), true);
             }
 
+            proof = proof == ConstraintProof.Proven && !witnessed ? ConstraintProof.Unknown : proof; // No evidence withholds a Proven (CombineProof).
             proof = UnsupportedProof(conformance, proof);
             // R7-C3 C3-1b (F's C2 rulings 289-290, R1; SPEC 8.2.3, 23.1.2): in the conformance's own check every check ran and its own
             // Refuted, Error or Unknown verdict keeps its record; a verdict otherwise Proven rests on the conforming scope's Failed
@@ -633,7 +632,7 @@ public sealed partial class Binding
             if (refuted)
             {
                 var failure = ConstraintFailureOf(ConstraintProof.Refuted);
-                this.RecordNumbered(conformance.Use, failure, this.ConstraintInputs(conformance.Use, failure, []));
+                this.RecordNumbered(conformance.Use, failure, []);
             }
         }
 
@@ -644,7 +643,6 @@ public sealed partial class Binding
         ConstraintProof RestOnSpecification(IsKoto clause, Koto? requirement)
         {
             this.Rest(conformance.Use, RestRole.Part, clause);
-            (this.specificationLinks ??= new()).Add(conformance.Use);
             Span<ProblemFact> facts = [default, default, this.Cause(clause), clause.Right is { } type ? this.Cause(type) : default];
             if (requirement is not null)
             {
@@ -749,7 +747,7 @@ public sealed partial class Binding
     // identification), one evidence (BeginEvidence): Refuted where the generic shape, a parameter's role or name, or a parameter's Type
     // (SignatureRelation: identity first, an undecided projection Unknown, so a mismatched sibling still refutes) differs; Unknown where a
     // parameter's Type is not bound yet or reads an undecided part, with `held` when it depends on an obligation the evidence holds pending
-    // (EndEvidence: a held part); else Proven. The parameters are conjoined (CombineProof), and the first Refuted answers. Read in the
+    // (EndEvidence: a held part); Error where the implementation's failed, resting on it; else Proven. The parameters are conjoined (CombineProof), and the first Refuted answers. Read in the
     // conformance scope (path.Scope) at the conformance's use (path.Use, 8.5.5's site). Its caller binds the candidate's header first
     // (BindHeader, a formation read).
     private ConstraintProof MatchesRequirement(FunctionKoto requirement, FunctionKoto implementation, BoundType self, BoundConformancePath path, MemberSelection selection, out bool held)
@@ -790,9 +788,12 @@ public sealed partial class Binding
                 // Both inputs as written, formed under the frozen premises (SPEC 8.5.5; design R3.3.2 B1, CC-62: reqfi's identification).
                 if (this.WrittenSignaturePart(demanded, i) is not { } required || this.WrittenSignaturePart(declared, i) is not { } actual)
                 {
-                    // SPEC 8.3.3 Limits: an input that a reached limit left without its Type leaves the Unknown resting on it.
-                    proof = CombineProof(proof, this.Combined && implementation.Parameters[i].Type is { } written && this.ResourceFailed(written)
-                        ? this.JoinOrSettle(ConstraintProof.Unknown, this.ConstraintScope(written).FailedCause(written), null) : ConstraintProof.Unknown, true);
+                    // SPEC 8.3.3, 23.1.2: an input that a reached limit left without its Type is an Unknown resting on the limit, one that
+                    // failed is an Error resting on it, which yields to what the use or the clause does not prove itself (CombineProof).
+                    var failed = this.Combined ? this.FailedStoredType(implementation.Parameters[i].Type, null) : null;
+                    var unread = failed is null ? ConstraintProof.Unknown : this.ResourceFailed(failed)
+                        ? this.JoinOrSettle(ConstraintProof.Unknown, this.ConstraintScope(failed).FailedCause(failed), null) : this.ErrorFrom(failed);
+                    proof = CombineProof(proof, unread, true);
                     continue;
                 }
 

@@ -130,11 +130,6 @@ public sealed partial class Binding
     private BoundType? RecordDecidedMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected, in ComparisonFailure failure)
     {
         var premise = this.IdentityPremiseErrorRead(this.ConstraintScope(node), failure.Actual ?? actual.Type, failure.Expected ?? expected.Type)?.Use;
-        if (premise is not null)
-        {
-            this.AddPrerequisite(node, premise); // For the walks from the node, until R7-E5's log goes.
-        }
-
         var site = this.FactSite(at);
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
         var wanted = this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected);

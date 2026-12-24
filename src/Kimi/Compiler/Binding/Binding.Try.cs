@@ -137,7 +137,7 @@ public sealed partial class Binding
             plan.ErrorFit = default;
             if (this.RestedFit(attempt, expected, failure) is { } rest)
             {
-                this.RecordRead(attempt, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
+                this.Rest(attempt, RestRole.Read, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
             }
             else
             {

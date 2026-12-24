@@ -47,7 +47,7 @@ public sealed partial class Binding
     public ConstraintProof ProveSealed(BoundType type, Koto context) => this.ProveSealed(type, this.ConstraintScope(context), context);
 
     // The Copy, Owned and Sealed queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
-    // (QuerySite): during the pass a judgment's query runs in its caller's consultation frame, or in a site frame at its node where none
+    // (QuerySite): during the pass a judgment's query runs in its caller's site, or in a site frame at its node where none
     // is open (BeginProof), so what its proof forms past the height limit is refused at that site (Binding.TypeHeight). MIR's query is
     // QuerySite.AfterPass: after the pass a capability work's evaluation is the innermost after-run owner of a height refusal in it
     // (OpenCapabilityOwner; PLAN G651 U2b, C8 ruling 30), which fails no node: the work answers Unknown with no record, as the round
@@ -827,7 +827,7 @@ public sealed partial class Binding
             {
                 // SPEC 23.1.2 (R7-C6 a, F's C8 rulings 25 and 29): the failed opt-in keeps its own record, on which this Error rests (the
                 // proof channel's cause): a judgment reading the Type's Copy rests on a limit's record (ProofRestsOnLimit); after a
-                // Language failure its readers keep their records as before (RestsOnRecoveryOrLimit).
+                // Language failure its readers' records name the opt-in and are derived.
                 return this.ReadVerdict(ConstraintProof.Error, declaration.Failed, null);
             }
 
@@ -1024,8 +1024,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
-    // Type failed, the one test of Copy's derivation (StoredCapability) and Owned's summary walk (WalkStored): its syntax when Invalid,
+    // SPEC 3.5.2, 8.6.3, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a read of a written Type rests on where that Type failed, the
+    // one test of Copy's derivation (StoredCapability), Owned's summary walk (WalkStored) and a requirement's match over an
+    // implementation's parameter (MatchesRequirement; no Type to read): its syntax when Invalid,
     // or when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record, `S<Missing>`:
     // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved (an inferred Property its cycle left Unresolved holds none
     // and is read as before); else the failed operand context its Type names (InvalidOperandContext, an Invalid node: DECISIONS BU-75).

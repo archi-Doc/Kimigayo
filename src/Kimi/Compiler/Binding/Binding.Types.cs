@@ -175,27 +175,26 @@ public sealed partial class Binding
 
         if (IsArrayHole(syntax) && HirTables.State(syntax) != BindingState.Unvisited)
         {
-            this.Consulted(syntax);
             return null; // A failed local inference request is not a Type name to look up again.
         }
 
         // SPEC 15.3.4: a named function's set binds inside its header's Origin declaration, whose relations complete it in any order, so
         // the first binding of one, an occurrence or a use's pull, demands the header (Binding.DeclQuery's Signature): NotStarted binds it;
         // Running (inside it, the common case) and Done return at once. The header is its declaration's, never the consulting Type's
-        // prerequisite (SPEC 23.1.2), so the demand runs with the consultation frame suspended. After a Running or Done demand
+        // prerequisite (SPEC 23.1.2), so the demand runs with the site suspended. After a Running or Done demand
         // `syntax` holds no Type: the first test above returned a known Type, and its closure-header exception's syntax has an
         // anonymous Origin owner, which this test excludes.
         if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
             OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)
         {
-            var consultation = this.SuspendConsultation();
+            var outer = this.SuspendSite();
             try
             {
                 this.BindHeader(function);
             }
             finally
             {
-                this.ResumeConsultation(consultation);
+                this.EndSite(outer);
             }
 
             if (HirTables.TypeOf(syntax) is { } bound)
@@ -212,7 +211,7 @@ public sealed partial class Binding
         // A Type expression is checked like an expression: the components that failed are its prerequisites. A Type a local owns is
         // formed in the local's declaring body whoever demands it, a nested header bound with no body included (FormingBodyOf; SPEC
         // 15.3.4, DECISIONS R8-M56; PLAN G1369): the atoms, rows and regions of its Origin declaration are that body's.
-        var frame = this.BeginConsultation(syntax);
+        var frame = this.BeginSite(syntax);
         var parts = this.formingParts;
         this.formingParts = this.withheldTypes;
         var (uses, applied) = (this.projectionUses.Count, this.associatedApplications.Count);
@@ -269,8 +268,7 @@ public sealed partial class Binding
             this.formingParts = parts;
             this.formingBody = saved;
             this.resolvingTypes.Remove(syntax);
-            this.DropConsultation(frame);
-            this.Consulted(syntax);
+            this.EndSite(frame);
         }
     }
 

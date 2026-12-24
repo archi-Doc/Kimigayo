@@ -118,7 +118,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: a pattern node no position bound, or no position holds (BindPattern's Case leaf), rests on the failure above it; one
     // that failed on its own keeps that failure and its record. A binding it declares, for the body or as a guard candidate, has no
-    // Type, as a local rests on a failed initializer, so a use of it consults this declaration (ConsultTypeSource); its name, if bound,
+    // Type, as a local rests on a failed initializer, so a use of it rests on this declaration (CompleteUntyped); its name, if bound,
     // rests with it.
     private void RestOnFailure(Koto node, Koto failure)
     {
@@ -323,7 +323,6 @@ public sealed partial class Binding
         {
             // A position that failed before the plan, such as a repeated binding name, is a part the match consulted.
             plan.Invalid = true;
-            this.Consulted(syntax);
         }
 
         // SPEC 14.8.1: a Wildcard (and a grouping, bound as its operand) selects nothing.

@@ -74,10 +74,6 @@ public sealed partial class Binding
             {
                 this.BindVariable(variable, symbol.Scope);
             }
-            else
-            {
-                this.Consulted(variable);
-            }
 
             return;
         }
@@ -169,10 +165,6 @@ public sealed partial class Binding
             // SPEC 23.1.2 (DECISIONS BU-105): a use of a failed header (Error, its re-entry's cycle) rests on the declaration's record in
             // every binding of the pass; one of a header without a Type, on the part that gives it.
             this.QueryValueType(symbol);
-            if (symbol.Type is null && variable is PropertyKoto)
-            {
-                this.Consulted(this.UntypedSource(symbol)!);
-            }
         }
 
         if (symbol.Kind == BindingSymbolKind.Storage && symbol.Scope.Owner is PropertyAccessorKoto storageAccessor)
@@ -255,11 +247,6 @@ public sealed partial class Binding
             {
                 this.receiverOperations[node] = new(sourceReceiver, storedSource, storageSelection.DeclaringType, ArgumentOperationKind.StorageProjection, ArgumentAdaptation.Exact, storageSelection.Path);
             }
-        }
-
-        if (symbol.Type is null)
-        {
-            this.ConsultTypeSource(symbol);
         }
 
         return (node is MemberAccessKoto ? this.MemberRead(node, symbol, scope) : symbol.Type) is { } read ? Complete(node, read) : this.CompleteUntyped(node, this.UntypedSource(symbol));

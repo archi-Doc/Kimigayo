@@ -713,7 +713,7 @@ public class BindingTest
 
     // R7-N5 E (B4's precedent, AFactALibraryNodesFailureCarriesIsRecordedWithIt): a node's dependence row is stored by the recorder's
     // decision, so a library node the program pass rests (CompleteDependent's foreign branch: the rest is the node's entry) keeps its
-    // consultation range in the part's foreign row, which the family's reader reads; no library column is written (HirTables.Of refuses
+    // range of rests in the part's foreign row, which the family's reader reads; no library column is written (HirTables.Of refuses
     // the frozen table, where dev's Dictionary took the row). No program rests one today, so the row rests one through the private writer
     // after a Final Bind, on the program's failed Type name, and the publication's walk reads the range through the entry: the node's one
     // cause is that name's record.

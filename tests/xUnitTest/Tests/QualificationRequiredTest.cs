@@ -422,7 +422,7 @@ public class QualificationRequiredTest
     // records a stop's QualificationRequired_Kd once, with the repairs the walk selects at the miss (`self.` in a constructor only for an
     // own stored Field, none from a closure; an opened or default alias target's and an enclosing Container's path; none for a mismatched
     // arity or an inaccessible candidate), and nothing beside a record its lookup made
-    // (an ambiguity, an access, a dependent's rest). The repairs are decided with no consultation frame open, so a later Container's
+    // (an ambiguity, an access, a dependent's rest). The repairs are decided with no site open, so a later Container's
     // failed base clause is no prerequisite of the stopped use (M's B1: b1c, b1r, b1r2). Repairs: text, then verified/required conditions.
     [Theory]
     [InlineData("struct S\n    public var count: i32 = 0\n    public init()\n        let k: i32 = count\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // r01i

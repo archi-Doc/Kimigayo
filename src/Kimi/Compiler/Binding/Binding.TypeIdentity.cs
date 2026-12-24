@@ -36,7 +36,7 @@ namespace Kimi.Compiler;
 //   reads as a failed input (ContractRestRead; O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
-//   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
+//   reads of them are no prerequisites (ChecksOwnSite, read by VerifyConformance's conformance use alike), though
 //   its proofs read the error as their limit while its records stand at its clauses or its supplier (IdentityPremiseErrorRead); for a
 //   declaration resting on its records, their site (its identity rest, R7-E5 rest-0, the cause queries' one answer for it): a declaration
 //   rests on its own premise error only through that site, and only until it has a record of its own (R7-C3 C3d, F's rulings C3d-R1,

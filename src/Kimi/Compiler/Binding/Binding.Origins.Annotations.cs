@@ -352,10 +352,6 @@ public sealed partial class Binding
             {
                 this.Record(use, BindingFailure.InvalidOrigin, []);
             }
-            else
-            {
-                this.Consulted(resting);
-            }
 
             return null;
         }
@@ -411,11 +407,6 @@ public sealed partial class Binding
             if (found is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
-                if (failedOperand is not null)
-                {
-                    this.Consulted(failedOperand);
-                }
-
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
@@ -486,7 +477,7 @@ public sealed partial class Binding
     // written entry, a local's declaration), and rests (BindOrigin's CompleteDependent) on the record that part's failure is, its own or
     // the one it rests on (ReportedRecord, the test of dependence on an input), which stays failed when a header binds the part again
     // (a located limit leaves its Type Resolved, DIAGNOSTICS 4.3). Otherwise it keeps its own record, as a value whose Type has no borrow
-    // Origin does (SPEC 15.2.1). Its two callers make the read a value use makes (Consulted), so the running frame rests on the part
+    // Origin does (SPEC 15.2.1). Its two callers name it, so the record rests on the part
     // whatever the name's lookup read (PLAN G2190: a capture's reads nothing).
     // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
     // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its

@@ -61,8 +61,8 @@ public sealed partial class Binding
             return state == DeclState.Done;
         }
 
-        // The signature's own, never the demander's: its consultation, its body and its clause's state.
-        var (consultation, body) = (this.SuspendConsultation(), this.EnterBody(default));
+        // The signature's own, never the demander's: its site, its body and its clause's state.
+        var (outer, body) = (this.SuspendSite(), this.EnterBody(default));
         var (clause, later) = (this.bindingConstraintTypes, this.bindingLaterClauses);
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         var stated = false;
@@ -73,7 +73,7 @@ public sealed partial class Binding
         finally
         {
             (this.formingBody, this.bindingConstraintTypes, this.bindingLaterClauses) = (body, clause, later);
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
 
         if (stated)

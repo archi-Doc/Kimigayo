@@ -109,7 +109,6 @@ public sealed partial class Binding
                 }
                 else if (valid)
                 {
-                    this.ReadForFailure(syntax, parent); // The clause's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
                     this.Record(syntax, BindingFailure.InvalidTypeFormation, this.FailedInput(parent) is { } input ? [input] : []);
                 }
 
@@ -118,7 +117,6 @@ public sealed partial class Binding
 
             if (!valid)
             {
-                this.ReadForFailure(structure, syntax); // The struct's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
                 this.RecordNumbered(structure, BindingFailure.InvalidTypeFormation, this.FailedInput(syntax) is { } input ? [input] : []);
             }
             else if (HirTables.State(structure) != BindingState.Invalid && !this.ValidateInheritedNames(structure, type!, scope))
@@ -253,9 +251,6 @@ public sealed partial class Binding
                 return null;
         }
 
-        // SPEC 23.1.2 (G144-8): the Type path reads its left as the value path does (ValueSideMember), so a left that did not resolve
-        // is the access's prerequisite (Consulted's filter).
-        this.Consulted(UseNode(member.Left));
         var qualifier = qualifierPath.Symbol;
         Koto? projectionRecorded = null;
         if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) is { } projected)
@@ -263,12 +258,11 @@ public sealed partial class Binding
             // SPEC 8.5.2, 9.6 (PLAN G724 (a)): a projection qualifier is a Type whose members are its normal form's and its Constraints'
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
             // through a projection that stays one rests on the projection's use (SPEC 23.1.2; as ConstructorMember, DECISIONS BU-184):
-            // an unsatisfied conformance is that use's record, a pending prerequisite here.
+            // an unsatisfied conformance is that use's record, the miss's input whatever its state is now (FailUnselected).
             this.PublishType(member.Left, projected);
             var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope, out recorded);
             if (selected is null && projected.Kind == BoundTypeKind.AssociatedProjection)
             {
-                this.AddPendingPrerequisite(member, projection);
                 recorded ??= projection;
             }
 
@@ -656,11 +650,6 @@ public sealed partial class Binding
             var baseType = HirTables.TypeOf(syntax) ?? (next is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(syntax, scope) : this.resolvingTypes.Contains(syntax) ? this.BindType(syntax, scope) : null);
             if (baseType is null || this.KeptType(baseType, layer) is not { } substituted)
             {
-                if (HirTables.State(syntax) != BindingState.Unvisited)
-                {
-                    this.Consulted(syntax); // A clause not read yet has no failure to rest on.
-                }
-
                 return new(null, layer, path, Pending: true);
             }
 

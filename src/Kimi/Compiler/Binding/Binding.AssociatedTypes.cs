@@ -1226,14 +1226,14 @@ public sealed partial class Binding
                 var associated = shape.AssociatedTypes[j];
                 // The conformance is the site of a Type its associated binding would form past the height limit (Binding.TypeHeight.cs), the
                 // stored written Type's included (O-639 (e) U3).
-                var frame = this.BeginConsultation(path.Declaration);
+                var frame = this.BeginSite(path.Declaration);
                 if (this.ResolveAssociated(path, associated).Type is { } result && !this.PendingAssociatedType(result) &&
                     this.StoredBinding(path, associated, result) is { } stored)
                 {
                     path.AssociatedStorage[associated] = stored;
                 }
 
-                this.DropConsultation(frame);
+                this.EndSite(frame);
             }
         }
 
@@ -1540,7 +1540,7 @@ public sealed partial class Binding
     // answer) is stored as its published value, the fixed head-scope representative (binding.Inferred; O-639 (e) AD); a binding held
     // clauses name, the held arm's atom as written, is stored as resolved. An inherited path's is WrittenBinding's alone, its source's
     // binding at the base clause's instance, and none where that has no Type: a refused instance is no ground, never the resolved Type
-    // (O-639 (e) A2; DECISIONS R7-M253). Its callers hold the conformance's frame (a consultation frame or a query site), the site of a
+    // (O-639 (e) A2; DECISIONS R7-M253). Its callers hold the conformance's frame (a query site), the site of a
     // height refusal of the written image (Binding.TypeHeight.cs), and store only a Type. The agreement checks compare the stored Types in
     // the pair's joint head scope (AssociatedTypesAgree); the selection reads FormedBinding, and CheckConformance's access test reads the
     // binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers

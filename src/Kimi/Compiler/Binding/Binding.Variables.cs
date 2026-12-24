@@ -16,12 +16,12 @@ public sealed partial class Binding
         // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)). Where it is not ready,
         // the demand cannot form the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no
         // record and no read, the local stays unbound, and its statement binds it.
-        var frame = this.BeginConsultation(variable);
+        var frame = this.BeginSite(variable);
         var body = this.FormingBodyOf(variable);
         var environment = this.BodyEnvironment(body, out _);
         if (environment == DeclState.NotStarted)
         {
-            this.DropConsultation(frame);
+            this.EndSite(frame);
             return null;
         }
 
@@ -39,8 +39,7 @@ public sealed partial class Binding
             (this.formingBody, this.bindingLaterClauses) = (saved, later);
         }
 
-        this.DropConsultation(frame);
-        this.Consulted(variable);
+        this.EndSite(frame);
         return type;
     }
 
@@ -59,7 +58,7 @@ public sealed partial class Binding
     // are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
     private void BindPropertyParts(PropertyKoto property, BindingScope scope)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
             this.BindLeftBodies(HirTables.Symbol(property)!.Property!);
@@ -70,7 +69,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
     }
 
@@ -230,7 +229,7 @@ public sealed partial class Binding
             // The accessor signatures the header left wait for the Type (SignaturesWaitForType) and are bound outside the Property's frame
             // (BindPropertyParts' reason); its parts are bound here for a computed Property, and with the bodies for a stored one
             // (BindStoredParts, PLAN G2426: a stored Property's Type may be bound before the formations are published).
-            var consultation = this.SuspendConsultation();
+            var outer = this.SuspendSite();
             try
             {
                 if (signaturesWait)
@@ -240,7 +239,7 @@ public sealed partial class Binding
             }
             finally
             {
-                this.ResumeConsultation(consultation);
+                this.EndSite(outer);
             }
 
             if (!symbol.Property!.IsStored)

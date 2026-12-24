@@ -1217,7 +1217,7 @@ public partial class CallableOriginForwardingTest
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
     // G216 (a) U2.1 r2-3 (DECISIONS BU-43 amendment): SPEC 23.1.2, 10.5: a call's fit takes an argument that failed with its own record
-    // as fitting every candidate the evidence walk keeps, so a later use of the call's result (a consultation re-selecting it) adds no
+    // as fitting every candidate the evidence walk keeps, so a later use of the call's result (a selection made again) adds no
     // NoApplicableOverload_Kd beside the argument's one contract (na5a, na5, na5b, st1). A call no candidate admits by another argument
     // keeps its own record (na5d; its Closure is never judged); na1, na5c and st1b (no later use) are unchanged. An untyped failed part
     // is not this row's (ar2: an operator's untyped Closure keeps the call's NoApplicableOverload_Kd, U1.6h's). The operand is bound

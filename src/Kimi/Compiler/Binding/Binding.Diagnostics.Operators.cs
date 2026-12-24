@@ -18,7 +18,6 @@ public sealed partial class Binding
     // SPEC 23.1.2 rule W, PLAN G1356 ruling 7), so it is derived; a cause at the operation itself, a refusal's record there, stands alone.
     private BoundType? FailOperator(Koto node, Koto at, OperatorApplicability decision)
     {
-        this.RestOnCause(node, decision.Cause);
         var site = this.FactSite(at);
         var judged = decision.Proof is ConstraintProof.Unknown or ConstraintProof.Refuted ? decision.Requirement : null;
         var last = judged is null ? this.FailedInput(decision.Cause) : new ProblemFact(ProblemFactKind.Constraint, site, this.report.Keep(judged));

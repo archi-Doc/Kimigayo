@@ -13,8 +13,8 @@ namespace Kimi.Compiler;
 // - In progress: while a clause is read, by this query (Running) or by its BindType (resolvingTypes), its struct's layers read as ended: a
 //   clause resolves without them (SPEC 9.5), its name and arguments alike. A verification evaluates a clause's read the same way.
 // - Ready: a clause with a Type, a clause naming a struct, and from clausesBindable on a failed clause. Before clausesBindable no
-//   associated specification can be read, so a clause is read by its name; from then on a demand binds it, its demander's consultation
-//   frame suspended. A read of a clause not ready ends the chain and counts in notReadyReads; so does a read of one in progress. A read
+//   associated specification can be read, so a clause is read by its name; from then on a demand binds it, its demander's site
+//   suspended. A read of a clause not ready ends the chain and counts in notReadyReads; so does a read of one in progress. A read
 //   that moved the count stores nothing: it is read again at the next demand.
 // - Early reads: a Type name's or a value name's lookup (NamePath, Lookup) that saw the count move is noted with what it selected, the
 //   last such read of a use (a use read in both rows is no length when its Type read is taken: IsLengthArgument), and evaluated again
@@ -97,14 +97,14 @@ public sealed partial class Binding
         var reads = this.notReadyReads;
         if (this.clausesBindable && HirTables.TypeOf(clause) is null)
         {
-            var consultation = this.SuspendConsultation(); // The clause is its declaration's, never the demander's prerequisite.
+            var outer = this.SuspendSite(); // The clause is its declaration's, never the demander's prerequisite.
             try
             {
                 this.BindType(clause, scope);
             }
             finally
             {
-                this.ResumeConsultation(consultation);
+                this.EndSite(outer);
             }
         }
         else if (!this.clausesBindable && HirTables.TypeOf(clause) is null && this.knownBases.GetValueOrDefault(structure) is { } known)

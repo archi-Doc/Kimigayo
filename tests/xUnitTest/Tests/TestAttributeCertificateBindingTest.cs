@@ -259,11 +259,11 @@ public class TestAttributeCertificateBindingTest
         }
     }
 
-    // Source controls for ordinary pending: a consultation frame alone does not make the declaration Invalid.
+    // Source controls for ordinary pending: a read of a failed input alone does not make the declaration Invalid.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AConsultedResultTypeKeepsVirtualBindingPending(bool testBuild)
+    public void AReadResultTypeKeepsVirtualBindingPending(bool testBuild)
     {
         var c = CompilationTestHelper.ParseSuccess("open struct S\n    public virtual func f(self: objuniq/Self) -> Missing => ()");
         c.IsTestBuild = testBuild;
@@ -314,7 +314,7 @@ public class TestAttributeCertificateBindingTest
     }
 
     [Fact]
-    public void ReplacingAConsultationFrameRetainsTheRejectedPart()
+    public void ALaterRestRetainsTheRejectedPart()
     {
         var c = CompilationTestHelper.ParseSuccess("func f(#Test x: i32) => ()");
         Assert.False(c.Bind().IsComplete);

@@ -297,12 +297,12 @@ public sealed partial class Binding
     // CompleteUnselected, no frame is open): whether it failed, by its own verdict (G812 ruling 151): its own record, or the record it
     // rests on, is reported (FailureReported, the one dependence test; G812 ruling 164). An input pending with no record (a join's arm
     // waiting for the call's solve) is no failure cause. A part that rests where a split binding decides its position
-    // (RestsAtOpenPosition) or below it (RestsBelowOpenPosition) is the split's own limit and fails nothing. Every node of the part the
+    // (RestsAtOpenPosition), or that formed no Type over such a part, is the split's own limit and fails nothing. Every node of the part the
     // split leaves open rests on `call` (OpenMarkRemover, G812 ruling 165): the call cannot be formed, so its located record, or the
     // record it rests on, is that node's cause, and a check reading the node derives from a reported record.
     private bool CompleteOnSplit(Koto part, BoundType parameter, BindingScope scope, InvocationKoto call)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
             var failed = !RestsAtOpenPosition(part, parameter) && this.CompleteValueCallPart(part, parameter, scope) is null && this.FailureReported(part);
@@ -311,7 +311,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
     }
 

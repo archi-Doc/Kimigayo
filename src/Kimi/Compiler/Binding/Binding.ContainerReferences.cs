@@ -150,7 +150,6 @@ public sealed partial class Binding
     {
         if (FailedQualifierPart(member.Left) is { } failed)
         {
-            this.Consulted(failed);
             this.CompleteDependent(member, failed);
             return true;
         }

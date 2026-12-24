@@ -709,7 +709,7 @@ public sealed partial class Binding
             {
                 var use = this.projectionUses[i];
                 this.failedCause = null;
-                var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+                var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
                 this.RequireConformance(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
             }
         }
@@ -747,7 +747,7 @@ public sealed partial class Binding
     private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode, bool final)
     {
         this.failedCause = null;
-        var frame = this.BeginJudgment(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+        var frame = this.BeginSite(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
         var proof = this.VerifyConformance(conformance);
         if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
         {
@@ -759,7 +759,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.DropConsultation(frame);
+        this.EndSite(frame);
         if (final && conformance.InheritedFrom is null)
         {
             this.RecordConstraint(conformance.Use, BindingFailure.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location

@@ -71,13 +71,9 @@ public sealed partial class Binding
     private Koto? ReadFailedDeclaration(Koto declaration)
     {
         var cause = this.InvalidDeclarationCause(declaration);
-        if (cause is not null)
+        if (cause is not null && this.Combined)
         {
-            this.Consulted(cause);
-            if (this.Combined)
-            {
-                this.ErrorFrom(cause);
-            }
+            this.ErrorFrom(cause);
         }
 
         return cause;
@@ -153,7 +149,7 @@ public sealed partial class Binding
     // not once per work. Its fixed inputs are the declaration contexts' states, which change during a request only through the change
     // signal's writer (Invalidated: Fail, FailPremise), so a moved signal begins a new query; the request binds no declaration (the
     // engine runs after declarations are bound, capabilitiesReady) and runs inside one validation step (validationStep). Only a clear
-    // answer is kept, so a failed context is read, and consulted (ReadFailedDeclaration), at every query as before. Outside a request
+    // answer is kept, so a failed context is read, and joins the proof (ReadFailedDeclaration), at every query. Outside a request
     // the query is 0: no part is kept. A request begun inside another ends both queries (the outer one walks on without the memo).
     private uint ClearQuery()
     {

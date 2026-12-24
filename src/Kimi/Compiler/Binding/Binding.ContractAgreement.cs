@@ -128,7 +128,7 @@ public sealed partial class Binding
             {
                 this.failedCause = null;
                 this.conformanceChecks++;
-                var frame = this.BeginJudgment(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
+                var frame = this.BeginSite(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
                 var agreement = this.VerifyConformanceAgreement(identity);
                 this.conformanceChecks--;
                 var explicitPath = false;
@@ -147,7 +147,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.DropConsultation(frame);
+                    this.EndSite(frame);
                 }
             }
         }
@@ -938,7 +938,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): a key's reading past the limit, refused as that key's own (ReadIdentityLimit's form
-    // for a requirement's own judge outside a proof: no node, and no frame open, SuspendConsultation), so the refusal settles at once at
+    // for a requirement's own judge outside a proof: no node, and no frame open, SuspendSite), so the refusal settles at once at
     // the declaration, which keeps its context (RefusedAt), no record of the pair rests on it and the agreement's frame does not read it;
     // the pair's record writer rests its use on it where no requirement of the pair differs (VerifyConformanceAgreement,
     // ValidateBoundConformanceAgreement). Its callers are AssociatedTypeAgrees (the key match, the bindings, a missing counterpart), so a held
@@ -948,9 +948,9 @@ public sealed partial class Binding
     // counterpart and forms no Refuted (a missing counterpart does, and asks the heads). `limit`: the first such reading.
     private bool KeyRefused(BindingScope joint, IdentityClasses? read, ref (BindingScope Joint, IdentityClasses Read)? limit)
     {
-        var frame = this.SuspendConsultation();
+        var frame = this.SuspendSite();
         var refused = this.ReadIdentityLimit(null, joint, read);
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         if (refused)
         {
             limit ??= (joint, read!);

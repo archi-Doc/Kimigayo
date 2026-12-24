@@ -527,8 +527,8 @@ public sealed partial class Binding
 
     // SPEC 7.4.4, 10.1 (DECISIONS R7-M441): a candidate trial's first refusal, held while steps 3 and 4 run (TryCandidate): the facts a
     // selection reads of an inapplicable candidate, as they stood there: its row, its operations (a scratch copy), whether the split
-    // refused it (refusedOnSplit), the cause a proof had left (failedCause) and how many nodes the call's check had consulted.
-    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, bool OnSplit, ICheckCause? Cause, int Consulted);
+    // refused it (refusedOnSplit) and the cause a proof had left (failedCause).
+    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, bool OnSplit, ICheckCause? Cause);
 
     // DECISIONS BU-86: a judgment that leaves a candidate Pending before its proof, written once where TryCandidateCore decides it.
     // FailedTypeArgument: an explicit Type argument that did not bind (Part), on which the selection rests (SPEC 23.1.2).

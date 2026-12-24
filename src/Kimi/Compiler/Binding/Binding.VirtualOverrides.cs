@@ -419,7 +419,7 @@ public sealed partial class Binding
             var (slot, self) = (implementation.Slot, implementation.ImplementingType);
             var frame = this.BeginSite(function); // A site frame: the override's premises are its facts.
             this.PrepareVirtualOverridePremises(function, slot);
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
             if (IncompleteSignature(slot.Original) is not null)
             {
                 continue;
@@ -496,8 +496,8 @@ public sealed partial class Binding
         this.PublishStatedTypes(premises);
     }
 
-    // `resting`: the missing-information part the first premise failing on one rests on (FindConformanceDiagnosticCause; the proof runs
-    // in no judgment frame, so the cause channel names none), held by the caller across both sources.
+    // `resting`: the missing-information part the first premise failing on one rests on (FindConformanceDiagnosticCause; never what
+    // an Error proof read, since another conjunct may be Refuted by itself), held by the caller across both sources.
     private void InheritVirtualConstraints(FunctionKoto function, BindingScope source, in CallSubstitution inherited, BindingScope premises, ref Koto? resting)
     {
         if (source.Constraints is not { } environment)

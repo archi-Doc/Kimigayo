@@ -190,9 +190,8 @@ public sealed class BindingReportTest
     // 6.3.6), a member of an omitted parameter's value whose Type the failed call does not give, an associated Type missing in a Contract
     // whose parent failed, or whose parent's arguments did where the parent has the name (SPEC 8.4.3), an applied projection over its failed
     // Contract reference (SPEC 8.5.2), and a join or a call over an `if` or `match` whose condition or subject the parser supplied (SPEC
-    // 14.7, 14.8). What a whole declaration answers stays: a Case's arity
-    // beside a failed payload Type (SPEC 6.5.2), and a name that a parent does not have beside its failed arguments, or a Struct or an
-    // enum beside its failed Constraint; a qualifier that formed no Type was not searched. A written argument's misfit and the argument
+    // 14.7, 14.8). What a whole declaration answers stays: a Case's arity beside a failed payload Type (SPEC 6.5.2), and a name that a
+    // parent does not have beside its failed arguments, or a Struct or an enum beside its failed Constraint; a qualifier that formed no Type was not searched. A written argument's misfit and the argument
     // count stay beside such an `if`. An omitted capture list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of
     // associated Types the first record stands (SPEC 8.5.5), and its uses rest on it.
     [Theory]
@@ -214,6 +213,12 @@ public sealed class BindingReportTest
     [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*UnprovenConstraint_Kd")]
     [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd")]
     [InlineData("struct Outer<T>\n    public contract C\n        associate Item(a) is i32\nfunc f<U>(value: ref/U during a) -> U.(Outer<Missing>.C).Item(a)\n    U is Outer<i32>.C\n    return 42\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("contract HasPair\n    func take(self: ref/Self, x: i32)\nstruct W\n    Self is HasPair\n    public init() => ()\n    public func take(self: ref/Self, x: ) => ()\n", "1*ExpectedSyntax_Kd")] // log-rec3: the pending match reads the failed signature.
+    [InlineData("contract HasPair\n    Self is Copy\n    func take(self: ref/Self, x: i32)\nstruct W\n    Self is HasPair\n    public init() => ()\n    public func take(self: ref/Self, x: ) => ()\n", "1*ExpectedSyntax_Kd 1*UnsatisfiedConstraint_Kd")] // cf-ref: a refuted part reads none.
+    [InlineData("contract HasPair\n    func take(self: ref/Self, x: i32)\nstruct W<U>\n    Self is HasPair\n    public init() => ()\n    public func take(self: ref/Self, x: Missing) => ()\nfunc need<T, V>(t: T, v: V) -> ()\n    V is Copy\n    T is HasPair\nfunc f<U>(u: U) => need(W<U>.init(), u@move)\n", "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")] // h8-two: U is not proven Copy, whatever the parameter is.
+    [InlineData("contract HasPair\n    associate E\n    Self.E is Copy\n    func take(self: ref/Self, x: i32)\nstruct W<T>\n    Self is HasPair\n    associate HasPair.E is T\n    public init() => ()\n    public func take(self: ref/Self, x: Missing) => ()\n", "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")] // h8-cl: nor is T, at the clause.
+    [InlineData("contract HasPair\n    func take(self: ref/Self, x: i32)\nstruct V<T>\n    public init() => ()\n    Self is HasPair when T is Copy\n        public func take(self: ref/Self, x: Missing) => ()\nfunc need<T>(t: T) -> ()\n    T is HasPair\nfunc f<T>(t: T) => need(V<T>.init())\nfunc g() => need(V<string>.init())\n", "1*NoApplicableOverload_Kd 1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")] // h8-cd
+    [InlineData("contract K\n    func k(self: ref/Self, x: i32) -> i32\ncontract HasPair : K\n    func take(self: ref/Self, x: i32)\nstruct W\n    Self is HasPair\n    public init() => ()\n    public func k(self: ref/Self, x: ) -> i32 => 1\n    public func take(self: ref/Self, x: i32) => ()\n", "1*ExpectedSyntax_Kd")] // cf-anc: an ancestor that gives no witness is its own verdict.
     [InlineData("contract D: Missing\n    X is i32\n    func f() -> X\n", "1*UnresolvedBinding_Kd")]
     [InlineData("contract C<T>\n    associate X\ncontract D: C<Missing>\n    X is i32\n    Z is i32\n", "2*UnresolvedBinding_Kd")]
     [InlineData("contract P: Missing\ncontract D: P\n    X is i32\n", "1*UnresolvedBinding_Kd")]

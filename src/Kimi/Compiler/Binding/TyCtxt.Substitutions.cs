@@ -63,7 +63,7 @@ internal sealed partial class TyCtxt
         Formed,
 
         /// <summary>A step does not complete (BU-36's contract substitution that does not complete), or Binding.TypeHeight refused a
-        /// Type no formation of this query owns, recording it itself (the consultation's node during the run; after it, the innermost
+        /// Type no formation of this query owns, recording it itself (the site's node during the run; after it, the innermost
         /// after-run owner's: a site's mark, the collector frame's broken contract its run throws after the close (R7-T1), or with no owner
         /// the throw (PLAN G651 U2b R13.1)). A capability work's evaluation is such an owner too: a refusal in it is the work's Unknown,
         /// with no record (C8 ruling 30), so a formation whose normalization rests on it may be Incomplete with no record. Its readers read

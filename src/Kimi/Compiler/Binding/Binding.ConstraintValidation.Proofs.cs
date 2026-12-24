@@ -81,7 +81,7 @@ public sealed partial class Binding
 
     // The site frame the outermost proof scope opened at its judgment's node (BeginProof, OpenQuerySite), closed with that scope (EndProof);
     // null: none opened.
-    private (int Start, QuerySite Site, bool Held, Koto? Judged)? proofSite;
+    private QuerySite? proofSite;
 
     // What the running judgment owes (QuerySite.Owed of its outermost scope); null for one that is asked once.
     private Koto? proofOwed;
@@ -106,7 +106,7 @@ public sealed partial class Binding
     // capability request; a judgment combining parts is one scope, and each part's scope nests in it. It pushes a clear slot; the
     // enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
     // and first drops the facts the last one left untaken (r2-6). `site` is the judgment's (QuerySite; PLAN G651 a1): its opener names
-    // it, a nested scope Nested. The outermost scope of a judgment's query asked during the pass with no consultation frame open runs in
+    // it, a nested scope Nested. The outermost scope of a judgment's query asked during the pass with no site open runs in
     // a site frame at its node (OpenQuerySite, BU-161's third form; R7-C6 a), the one opener of that frame: what its proof forms past the
     // height limit, or a limit it reaches, is refused there (RefuseHeight, RefuseProof); its reads explain nothing.
     private void BeginProof(QuerySite site)

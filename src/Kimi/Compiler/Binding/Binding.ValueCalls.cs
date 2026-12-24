@@ -502,7 +502,7 @@ public sealed partial class Binding
 
         // SPEC 7.7.3, 10.1.1, 23.1.2: the callee's acquisition and the argument match (MapValueCallArguments) are independent requirements
         // of the call, neither reading an argument part, so the match is judged whatever the acquisition gave, its record beside the
-        // callee's, which keeps the node's slot. The parts are then bound on their own, outside the call's consultation (CompleteUnselected),
+        // callee's, which keeps the node's slot. The parts are then bound on their own, outside the call's site (CompleteUnselected),
         // none a prerequisite of either record.
         var acquired = this.AcquireValueCallee(call, scope, receiver, out var receiverOperation);
         if (!row.ArgumentMap.Valid)

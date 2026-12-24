@@ -102,7 +102,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
         }
     }
 
@@ -337,9 +337,9 @@ public sealed partial class Binding
                     }
 
                     var matches = this.MatchesRequirement(requirement, implementation, self, path, selection, out _);
-                    if (matches == ConstraintProof.Unknown)
+                    if (matches is ConstraintProof.Unknown or ConstraintProof.Error)
                     {
-                        proof = CombineProof(proof, ConstraintProof.Unknown, true); // Not identified (a held part's included): no compatibility.
+                        proof = CombineProof(proof, matches, true); // Not identified (a held part's included): no compatibility.
                         continue;
                     }
 
@@ -348,14 +348,14 @@ public sealed partial class Binding
                         // Object receiver projection is a separate implementation limit of the conformance, as OCC-X is
                         // (UnsupportedProof), not evidence of a Self mismatch.
                         var receiver = HirTables.Symbol(requirement)!.ReceiverIndex;
-                        if (matches == ConstraintProof.Refuted && receiver >= 0 && HirTables.TypeOf(requirement.Parameters[receiver].Type)?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
+                        if (receiver >= 0 && HirTables.TypeOf(requirement.Parameters[receiver].Type)?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
                         {
                             path.Unsupported = true;
                             continue;
                         }
 
-                        path.RejectedSelfSignature = matches == ConstraintProof.Refuted ? witness.Implementation : null;
-                        return matches; // Refuted or Error: the path is decided.
+                        path.RejectedSelfSignature = witness.Implementation;
+                        return matches; // Refuted: the path is decided.
                     }
 
                     var (compatible, _) = this.CompatibleRequirement(path, requirement, implementation, self, scope, selection);
@@ -493,7 +493,7 @@ public sealed partial class Binding
             }
 
             this.ExpandScopeContractPremises(path.Scope);
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
         }
     }
 

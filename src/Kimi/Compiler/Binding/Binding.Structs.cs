@@ -348,13 +348,8 @@ public sealed partial class Binding
         if (declaring is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ||
             !this.scopes[declaration].Values.TryGetValue("init", out var constructor))
         {
-            // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence rests on the projection's
-            // use, the qualifier formed above.
-            if (projection is not null && projected is not null)
-            {
-                this.AddPendingPrerequisite(member, projection);
-            }
-
+            // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence names the projection's use,
+            // the qualifier formed above.
             this.FailConstructorAbsence(member, type, out recorded, projected is null ? null : projection);
             return null;
         }

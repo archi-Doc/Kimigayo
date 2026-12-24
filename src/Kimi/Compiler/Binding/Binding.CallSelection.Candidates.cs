@@ -41,7 +41,6 @@ public sealed partial class Binding
                 state = CandidateApplicability.Inapplicable;
                 (row, this.refusedOnSplit, this.failedCause, this.trialPending) = (first.Row, first.OnSplit, first.Cause, null);
                 first.Operations.AsSpan(0, operations.Length).CopyTo(operations);
-                this.consulted.RemoveRange(first.Consulted, this.consulted.Count - first.Consulted);
             }
 
             // Only a candidate whose other inputs, result and Constraints fit can explain the absent spelling (LastAcquisition).
@@ -100,7 +99,7 @@ public sealed partial class Binding
         {
             var kept = this.argumentOperationScratch.Rent(operations.Length);
             operations.CopyTo(kept);
-            refused = new(row, kept, this.refusedOnSplit, this.failedCause, this.consulted.Count);
+            refused = new(row, kept, this.refusedOnSplit, this.failedCause);
         }
     }
 

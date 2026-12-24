@@ -245,7 +245,7 @@ public sealed partial class Binding
         }
 
         var header = this.PrepareVirtualHeaderPremises(function, scope); // An override's inputs and result bind under its header layer.
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         var originDeclaration = this.BeginOriginDeclaration(function, scope);
         for (var i = 0; i < function.Parameters.Count; i++)
         {

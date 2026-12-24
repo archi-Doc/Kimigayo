@@ -178,14 +178,6 @@ public sealed partial class Binding
     private static bool RestsAtOpenPosition(Koto node, BoundType? expected)
         => expected is { Kind: BoundTypeKind.Open } && HirTables.TypeOf(node) is null && KotoHelper.UnwrapParentheses(node) is not FunctionKoto { IsAnonymous: true };
 
-    // DECISIONS BU-240 (temporary with BoundTypeKind.Open; rule W; G812 ruling 151): a node bound at a position holding a mark that forms
-    // no Type and has no failure cause (no record of its own, no failed or resting input: HasFailureCauses) formed none because a part
-    // of it rests at its open position (RestsAtOpenPosition), the split's own limit. It rests there as that part does, so its reader
-    // does not take it as a failed input (SPEC 23.1.2: a rest has a reported cause): a Tuple whose element rests so, a Case whose
-    // payload does, and every form above them.
-    private bool RestsBelowOpenPosition(Koto node, BoundType? type, BoundType? expected)
-        => type is null && expected is { ContainsOpen: true } && !this.HasFailureCauses(node);
-
     // A symbolic Type whose literals are the generic 0 through 127 (SPEC 8.7.4).
     private bool TakesGenericLiterals(BoundType? type, BindingScope scope, QuerySite site) => this.IsGenericInteger(type, scope, site) || this.IsGenericWrapping(type, scope, site);
 
@@ -264,9 +256,7 @@ public sealed partial class Binding
             return null; // SPEC 10.5.1, 14.9.2, 4.3: a literal waits for the Type its position decides later, a result for its call.
         }
 
-        // The caller consulted this node: its failure becomes the caller's prerequisite (SPEC 23.1.2), its rest below an open position
-        // none (RestsBelowOpenPosition).
-        var parent = this.BeginConsultation(node);
+        var parent = this.BeginSite(node);
         var adapted = this.BindAndAdaptNode(node, scope, expected);
 
         // The node publisher: a node's Type, and every declaration Type inferred from it, holds no rested projection (TyCtxt.Unrested;
@@ -285,12 +275,7 @@ public sealed partial class Binding
         }
 
         this.NoteBound(node);
-        this.DropConsultation(parent);
-        if (!this.RestsBelowOpenPosition(node, type, expected))
-        {
-            this.Consulted(node);
-        }
-
+        this.EndSite(parent);
         return type;
     }
 
@@ -529,7 +514,7 @@ public sealed partial class Binding
                 this.BindContainedDeclarations(container, scope);
                 if (LengthSlot(container) is { } slot)
                 {
-                    // A slot the parser reported as misplaced is the failure's input, and the node's part its readers' Node-row walks follow.
+                    // A slot the parser reported as misplaced is the failure's input and the node's part.
                     this.AddPrerequisite(node, slot);
                     return this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }

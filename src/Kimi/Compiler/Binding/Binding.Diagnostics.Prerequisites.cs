@@ -7,7 +7,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// Owns a node's direct failure (Fail), consultation and declaration-part prerequisites, their derived failures and published diagnostic keys,
+// Owns a node's direct failure (Fail), the failed inputs it rests on, their derived failures and published diagnostic keys,
 // and RestingCauses, the one cause query of a node a later phase derives a value or a check from (DECISIONS Z16); RestsOnSyntaxRecord is
 // the one query of the parser's record that a node's own check of a requirement rests on (docs/dev/DIAGNOSTICS.md §4.3).
 // Checks record the parts they read; publication follows those records without binding or proving them again.
@@ -17,40 +17,25 @@ namespace Kimi.Compiler;
 // row numbers no node (a site is numbered only where a record is written). Each write keeps its writer's own rule (F's E5-11), the rule
 // dev's range and part columns kept: a write replaces the node's rests of its role and keeps the others, and a writer that keeps the
 // first part writes only to a row without one. Its readers read a rest's input state through IsUnresolvedRest and its order only by
-// role (PushPrerequisites); until R7-E5 c2-con and the last c2-arm<k>, the part readers read one part, FirstRest. The row holds the running
+// role (PushPrerequisites); a row holds at most one part, FirstRest. The row holds the running
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
-// A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
-// BindType, BindContractReference: BeginConsultation, DropConsultation); a judgment frame (BeginJudgment(use) before a validation check's
-// proof, RequireConstraintInFrame's or RequireCallVerdicts' DropConsultation after it), which records the use it judges; a site frame
-// (BeginSite(element) around a pass element whose reads explain no outcome, ResumeConsultation after it: it keeps no reads and sets only
-// the running site, runningSite (R7-E5 c4-site, D-QS); where none runs, OpenQuerySite's at a judgment's proof query or at a pass element
-// that forms Types outside a proof, PLAN G651 a1, a2). A node's read rests have one writer, RecordRead (a check's one
-// read; ConsultedFor joins one to a frame). The range rule (SPEC 23.1.2) holds for a frame's reads:
-// a check's reads explain only a failure first written by that check, so a failure first written inside a frame, its own proof's write
-// at the use included, takes the frame's reads, never a later check's one read in it (the proof's named cause, which the outcome's check
-// reads: ConsultedFor); a failure the node held when the check began (an earlier check's record: a declaration's validation before the
-// walk binds it, a call's obligation before its Types' frame) keeps its own inputs and gains no read, since its failure did not read
-// them. Held is a snapshot taken when the check begins (BeginConsultation; ConsultedFor, which its check calls before it writes): no
-// check clears its frame's node inside the frame (ClearFailure resets a node before it is bound, or re-fails one outside any frame).
-// RecordRead writes its read whatever the node holds; a caller whose node an earlier check may have failed guards it (ReadForFailure).
+// A site frame (BeginSite, EndSite) is the site of what a check forms (PLAN G651 U1): a node's walk (BindNode, BindType, BindContractReference),
+// a validation check's proof at its use, a pass element, and where none runs, OpenQuerySite's at a judgment's proof query or at a pass
+// element that forms Types outside a proof (PLAN G651 a1, a2). It holds the running site alone (runningSite; R7-E5 c4-site, D-QS): what a
+// check read is no frame's, since the check names its failed inputs in the record it writes (Cause facts, FailedInput) or rests on the first
+// (CompleteDependent, RestOnPart; R7-E5 c2-rw). A caller whose node an earlier check may have failed guards its read (ReadForFailure).
 // The continuation rule (SPEC 23.1.2, R7-N6): a construct binds each part whatever an earlier part's verdict; its own checks that read
 // no failed part record beside the parts' records; a check reading a failed part, and the construct's value, rest on the first failed
 // part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, JoinOrSettle). A rest's problem names its
-// part (a Cause fact), and a problem is judged by its own inputs (InputPart). Prohibited: a construct returning before its last part
-// binds. IsDerived is the derived test's one place: it reads what the problem's requirement row names in the requirement table's Inputs
-// column (PLAN G1141): a Stated row's inputs its check named as Cause facts (InputsOf), a Node row's node's recorded inputs, a Declared
-// row's none.
+// part (a Cause fact), and a problem is judged by its own inputs (InputsOf). Prohibited: a construct returning before its last part
+// binds. IsDerived is the derived test's one place: a problem is derived when an input its check named is reported (PLAN G1141).
 // This concern preserves the existing cause order and performs no diagnostic rendering.
 // A node of a module the running pass does not bind keeps its columns, the state its own pass left: the recorder writes such a node's
 // state and failure in the pass's entry for it (PassPart.ForeignFailures), and every read of a node's state or failure here and in the
 // publication goes through RecordedState and RecordedFailure (PLAN G949 S1-1, s11-design 3.3).
 public sealed partial class Binding
 {
-    // SPEC 23.1.2: the operands a node consulted that did not resolve are its explicit prerequisites. They are recorded
-    // when consulted (BindNode, failures of other nodes, symbol uses), never searched in the tree afterwards. The storage is
-    // reused across passes, so neither resolving nodes nor a warm rebind of invalid code allocates.
-    private readonly List<Koto> consulted = [];
     private readonly List<RestCause> restStore = [];
     private readonly RestRows rests;
     private readonly List<DiagnosticKey> prerequisiteKeys = [];
@@ -59,19 +44,11 @@ public sealed partial class Binding
 
     // The running walk's number (PrerequisiteVisitRows): a row carrying it is a node this walk visited, any other row one it did not.
     private uint prerequisiteWalk = FirstQuery;
-    private int consultationStart = -1;
 
     // R7-E5 c4-site (D-QS): the running judgment's site, where a refusal past a limit is recorded (RunSite, RefuseProof's Reach) and whose
-    // own checks are none of its readers (ChecksOwnSite): set by every opener (BeginConsultation's node, BeginJudgment's use, BeginSite's
-    // site) and restored at its frame's end; none (default) while suspended.
+    // own checks are none of its readers (ChecksOwnSite): set by BeginSite
+    // and restored at its frame's end (EndSite); none (default) while suspended.
     private QuerySite runningSite;
-
-    // Whether the open frame's node held a failure when the frame began (BeginConsultation): the range rule's snapshot.
-    private bool consultationHeld;
-
-    // The use the open frame judges (BeginJudgment: a judgment frame, the proof's own frame), null in a walk or a site frame: the
-    // constraint family's recorder names only its reads (ConstraintInputs).
-    private Koto? consultationJudged;
 
     // The pass's change signal (ValidateConstraintEnvironments): advanced by every write of what an environment's judgment reads, in the
     // step that writes it: each Fail call, whether or not the node held a failure already (a conformance's, an identity's or an Access
@@ -93,7 +70,7 @@ public sealed partial class Binding
     // (PushPrerequisites), so they pop as the range, the identity site and the part did.
     private enum RestRole : byte
     {
-        /// <summary>A check's read: CompleteDependent and RecordRead.</summary>
+        /// <summary>A check's read: CompleteDependent and ReadForFailure.</summary>
         Read,
 
         /// <summary>A declaration resting on its premise error's site, the first record's (RecordErrorGroups).</summary>
@@ -177,8 +154,8 @@ public sealed partial class Binding
     // parameter's written Type, an accessor parameter's annotation or Property Type; a definition's result: an accessor's executing
     // function's written result, else its Property's Type or the Property, a function's or Closure's written result Type, else the
     // function; a Property's (a static's or Field's), a local's or a Pattern's declaration; a capture's, its written entry (R7-M150);
-    // null for any other binding. A use or a written capture entry of a binding without a Type rests on it (ConsultTypeSource: not for a
-    // variable, a Property included).
+    // null for any other binding. A use or a written capture entry of a binding without a Type rests on it
+    // (CompleteUntyped).
     private static Koto? TypeSource(BindingSymbol symbol)
     {
         if (symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count)
@@ -427,12 +404,6 @@ public sealed partial class Binding
     {
         this.Invalidated();
 
-        // A node failed while another was being checked, such as a qualifier resolved without BindNode: the checked node consulted it.
-        if (this.consultationStart >= 0 && !this.ChecksOwnSite(node))
-        {
-            this.consulted.Add(node);
-        }
-
         if (this.RecordedFailure(node) != BindingFailure.None)
         {
             return null;
@@ -476,7 +447,7 @@ public sealed partial class Binding
     // binding, a node's consumers are not bound yet, so the walk stops at once.
     private BoundType? CompleteDependent(Koto node, Koto cause)
     {
-        this.RecordRead(node, cause);
+        this.Rest(node, RestRole.Read, cause);
         if (this.pass.Binds(node.SyntaxOwner))
         {
             var top = node;
@@ -493,7 +464,7 @@ public sealed partial class Binding
             WriteCompletion(node, null);
             for (var place = node; !ReferenceEquals(place, top); place = place.Parent!)
             {
-                this.RecordRead(place.Parent!, place);
+                this.Rest(place.Parent!, RestRole.Read, place);
                 WriteCompletion(place.Parent!, null);
             }
 
@@ -606,138 +577,62 @@ public sealed partial class Binding
         };
     }
 
-    private (int Start, QuerySite Site, bool Held, Koto? Judged) BeginConsultation(Koto node)
-    {
-        var parent = this.BeginSite(node);
-        (this.consultationStart, this.consultationHeld) = (this.consulted.Count, this.RecordedFailure(node) != BindingFailure.None);
-        return parent;
-    }
-
-    // SPEC 23.1.2 (G1141-B5a): a judgment frame at `use` (the contract's second form), opened before a validation check's proof whose
-    // outcome RequireConstraintInFrame (RequireCallVerdicts: RequireClauses) records at `use`, so the frame records the use it judges.
-    private (int Start, QuerySite Site, bool Held, Koto? Judged) BeginJudgment(Koto use)
-    {
-        var parent = this.BeginConsultation(use);
-        this.consultationJudged = use;
-        return parent;
-    }
-
-    // SPEC 23.1.2: a check's one read (CompleteDependent's cause and each Place it rests, RestOnRepeatedSet's set, a failed base rule's
-    // part) replaces its node's read rests. Inside the node's own node or judgment frame (a site frame keeps no reads), unless the frame is
-    // held, it is also a read of that frame, which the readers of the log take (ConstraintInputs, a candidate's refusal).
-    private void RecordRead(Koto node, Koto read)
-    {
-        if (this.consultationStart >= 0 && ReferenceEquals(node, this.runningSite.Node) && !this.consultationHeld)
-        {
-            this.consulted.Add(read);
-        }
-
-        this.Rest(node, RestRole.Read, read);
-    }
-
-    // SPEC 23.1.2 (G651 a2-1; DECISIONS BU-112): the part a failure that a check writes at `node` read (a base rule's part, the
-    // container a lookup searched, the declaration whose arity a use writes) is the node's one read (RecordRead) when it was left
-    // unresolved or kept as a recovery, so publication derives the failure from that part's record (RestsOnRecoveryOrLimit),
-    // and a miss names it (FailUnselected). A node an earlier check failed keeps that check's record and gains no read: its failure did not read this one.
+    // SPEC 23.1.2 (G651 a2-1; DECISIONS BU-112): the container a lookup searched is the node's one read when it was left unresolved or kept as
+    // a recovery, so a miss names it (FailUnselected). A node an earlier check failed keeps that check's record and gains no read.
     private void ReadForFailure(Koto node, Koto? read)
     {
         if (read is not null && this.RecordedFailure(node) == BindingFailure.None && this.IsUnresolvedPrerequisite(read))
         {
-            this.RecordRead(node, read);
+            this.Rest(node, RestRole.Read, read);
         }
     }
 
-    // SPEC 23.1.2: a check's one read inside the open frame, taken before the check writes its record at `node` (RequireConstraint's
-    // named cause, its outcome's read, after the proof): it joins the frame's reads by the range rule, none for a node that holds a failure.
-    private void ConsultedFor(Koto node, Koto read)
+    // R7-E5 c4-site (D-QS; PLAN G651 a2, BU-161): opens a frame at `site`, whatever frame the demander holds: what the check forms past the
+    // height limit is refused there. EndSite closes it with the site it returns.
+    private QuerySite BeginSite(QuerySite site)
     {
-        if (this.RecordedFailure(node) == BindingFailure.None)
-        {
-            this.Consulted(read);
-        }
-    }
-
-    // Closes a node or judgment frame, its one end: its reads leave the collector, and the enclosing frame is open again. It writes no
-    // rest (R7-E5 c4-node): a node without a Type rests where its check names the failed input (CompleteUntyped, CompleteDependent), and a
-    // failure names its inputs as Cause facts.
-    private void DropConsultation((int Start, QuerySite Site, bool Held, Koto? Judged) parent)
-    {
-        this.consulted.RemoveRange(this.consultationStart, this.consulted.Count - this.consultationStart);
-        (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged) = parent;
-    }
-
-    // R7-E5 c4-site (D-QS; PLAN G651 a2, BU-161): a site frame at `site` around a pass element whose reads explain no outcome of it (a
-    // header's or a base clause's premises, a source state, an override's premises, an obligation's answer, an environment's arithmetic
-    // directions, an unselected literal's body): what it forms past the height limit is refused at `site`, and it keeps no reads, whatever
-    // frame the demander holds. ResumeConsultation closes it. Every opener's base: it saves the
-    // running frame's state, and BeginConsultation opens a read log on it.
-    private (int Start, QuerySite Site, bool Held, Koto? Judged) BeginSite(QuerySite site)
-    {
-        var parent = (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged);
-        (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged) = (-1, site, false, null);
+        var parent = this.runningSite;
+        this.runningSite = site;
         return parent;
     }
 
     // R7-C6 a (PLAN G651 a1; BU-161's third form): the site frame of a judgment's proof query (a QuerySite at a node) asked during the pass
-    // where no site runs, opened by the proof channel's outermost scope (BeginProof) and closed at its close (EndProof); it keeps no reads
-    // (BeginSite); null where it opens none: inside a frame the frame is the site, Nested and AfterPass name no node, and
+    // where no site runs, opened by the proof channel's outermost scope (BeginProof) and closed at its close (EndProof);
+    // null where it opens none: inside a frame the frame is the site, Nested and AfterPass name no node, and
     // after the pass no node is failed (Binding.TypeHeight, RefuseProof). PLAN G651 a2 (F2): also the frame of a pass step's element that
     // forms Types outside a proof, opened by the member or step element that forms them at the node its record names and closed after them.
-    private (int Start, QuerySite Site, bool Held, Koto? Judged)? OpenQuerySite(QuerySite site)
-        => this.producing && this.runningSite.Node is null && site.Node is not null ? this.BeginSite(site) : null;
+    private QuerySite? OpenQuerySite(QuerySite site)
+        => this.producing && this.runningSite.Node is null && site.Node is not null ? this.BeginSite(site) : default(QuerySite?);
 
     // Closes the frame OpenQuerySite opened, if any.
-    private void CloseQuerySite((int Start, QuerySite Site, bool Held, Koto? Judged)? parent)
+    private void CloseQuerySite(QuerySite? parent)
     {
         if (parent is { } opened)
         {
-            this.ResumeConsultation(opened);
+            this.EndSite(opened);
         }
     }
 
-    // SPEC 23.1.2: a check whose result the node being checked does not read runs with no frame open, so nothing it fails becomes that
-    // node's prerequisite: a header that a set Type demands is its declaration's (BindType), a part an unselected call binds on its
+    // SPEC 23.1.2: a check whose result the node being checked does not read runs with no frame open, so what it refuses has no site
+    // there: a header that a set Type demands is its declaration's (BindType), a part an unselected call binds on its
     // own is read by no check of that call (CompleteUnselected; DECISIONS U4b), and the binding result of a declaration that a container
-    // or a Property contains is read by no verdict of it (BindContainedDeclarations, BindVariableCore; DECISIONS G52-1). It suspends the
-    // running site too: a refusal in it has no site. ResumeConsultation reopens the frame.
-    private (int Start, QuerySite Site, bool Held, Koto? Judged) SuspendConsultation() => this.BeginSite(default);
+    // or a Property contains is read by no verdict of it (BindContainedDeclarations, BindVariableCore; DECISIONS G52-1). EndSite
+    // reopens the frame.
+    private QuerySite SuspendSite() => this.BeginSite(default);
 
-    // Closes a stretch that keeps no reads, and only such a stretch (BeginSite's, OpenQuerySite's and SuspendConsultation's): the enclosing
-    // frame runs again. A node or judgment frame closes by DropConsultation, which removes its reads.
-    private void ResumeConsultation((int Start, QuerySite Site, bool Held, Koto? Judged) parent)
-        => (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged) = parent;
+    // Closes a frame, its one end: the enclosing site runs again.
+    private void EndSite(QuerySite parent)
+        => this.runningSite = parent;
 
-    // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.2.3, 23.1.2), R7-E5 c1: whether the open consultation is `site`'s own check. A
+    // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.2.3, 23.1.2), R7-E5 c1: whether the running site is `site`'s own check. A
     // failure's own checks are its sites, never its readers: the one rule for a named unproven input (UnprovenInputRead) and an identity
-    // premise error (IdentityPremiseErrorRead); a failure (Fail) or a read (Consulted) of the frame's own node, or of its own premise
-    // clause holding its error group's record (HoldsGroupRecord, R7-C3 C3d), is no prerequisite of it. A conformance's verification asks
+    // premise error (IdentityPremiseErrorRead), as for the frame's own premise clause holding its error group's record (HoldsGroupRecord,
+    // R7-C3 C3d). A conformance's verification asks
     // it of the conformance's use (VerifyConformance's `!ChecksOwnSite(conformance.Use)`, Binding.ContractMatching): where JudgeFacts
     // proves an own group clause's conformance (`T is K`) in the declaration's frame, that frame answers as the clause's own frame does,
     // so the conformance does not read the failed premises of its scope chain (F's ruling C3d-R2).
     private bool ChecksOwnSite(Koto site)
         => ReferenceEquals(site, this.runningSite.Node) || (this.runningSite.Node is { } node && this.HoldsGroupRecord(node, site));
-
-    /// <summary>Records that the node being bound read the result of another node; one that did not resolve becomes a prerequisite, but for
-    /// a part that waits for the call reading it (SPEC 10.5.1), which depends on that call instead.</summary>
-    /// <param name="dependency">The node whose result was read.</param>
-    private void Consulted(Koto dependency)
-    {
-        if (this.consultationStart >= 0 && this.RecordedState(dependency) != BindingState.Resolved && !this.ChecksOwnSite(dependency) &&
-            !this.IsCheckedCall(dependency))
-        {
-            this.consulted.Add(dependency);
-        }
-    }
-
-    // SPEC 23.1.2: a use of a symbol without a Type consults its TypeSource; a Pattern's or loop's binding rests on the failure that
-    // left it Type-less (RestOnFailure, BindIteration). A local's declaration is consulted where the use binds it (BindVariable).
-    private void ConsultTypeSource(BindingSymbol symbol)
-    {
-        if (symbol.Declaration is not VariableKoto && TypeSource(symbol) is { } part)
-        {
-            this.Consulted(part);
-        }
-    }
 
     // SPEC 8.2.3, 8.3.3 (Limits), 23.1.2 (rule W): whether a mismatch rests on `part`, the failed input that its Types hold
     // (IdentityPremiseErrorRead): a declaration that keeps its context over its premise error, a recovery or a reached limit. A failed
@@ -745,38 +640,7 @@ public sealed partial class Binding
     private bool RestsMismatch(Koto part)
         => this.KeepsPremiseErrorContext(part) || this.RestHolding(part, static (binding, cause) => IsRecovery(cause, out _) || binding.HoldsLimit(cause)) is not null;
 
-    // The walk of RestsOnRecoveryOrLimit from the causes pending in prerequisitePending (a node's prerequisites, or a constraint-family
-    // record's frame read, ConstraintInputs), which it empties: whether one of them, or a failure resting on one, is a recovery or holds a
-    // reached limit (a limit only for a `code` that is not Resource); `node`, the record judged, is never walked back to.
-    private bool ReachesRecoveryOrLimit(Koto node, DiagnosticCode code)
-    {
-        var pending = this.prerequisitePending;
-        var visits = this.prerequisiteVisits;
-        visits.Add(node);
-        var found = false;
-        var limit = !IsResource(code);
-        while (pending.TryPop(out var cause))
-        {
-            if (!visits.Add(cause))
-            {
-                continue;
-            }
-
-            if (IsRecovery(cause, out _) || (limit && this.HoldsLimit(cause)))
-            {
-                found = true;
-                pending.Clear();
-                break;
-            }
-
-            this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending);
-        }
-
-        visits.Clear();
-        return found;
-    }
-
-    /// <summary>Records that a declaration-level check read a part outside a consultation frame; the part explains the node's failure when it did not resolve.
+    /// <summary>Records the part that a declaration-level check read; the part explains the node's failure when it did not resolve.
     /// The record belongs to the pass, like every other prerequisite.</summary>
     /// <param name="node">The checked node.</param>
     /// <param name="part">The part it read.</param>
@@ -829,9 +693,7 @@ public sealed partial class Binding
         => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.SlotCode(failure, this.SlotProblem(node)));
 
     // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when one of its problems is Resource, whatever its
-    // first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit), read only at publication
-    // and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs); a
-    // valid program has no problem and pays the count's test alone.
+    // first record (F's ruling 339, the review's B1). A valid program has no problem and pays the count's test alone.
     private bool HoldsLimit(Koto node)
     {
         for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node)); i >= 0; i = this.report.Next(i))
@@ -846,8 +708,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; DECISIONS R7-M275): whether `node` holds a reached implementation limit (HoldsLimit) or
-    // rests on one through failures resting on it: the limit half of RestsOnRecoveryOrLimit's walk (a recovery is no limit), over the same
-    // prerequisite storage, which it leaves empty. Read where a verdict that is a limit's dependent is no failure of its own: an inherited
+    // rests on one through failures resting on it. Read where a verdict that is a limit's dependent is no failure of its own: an inherited
     // path's limited eligibility (LimitedEligibility) and a declaration's projection input (DeclarationInputProof).
     private bool RestsOnLimit(Koto node) => this.RestHolding(node, static (binding, cause) => binding.HoldsLimit(cause)) is not null;
 
@@ -903,8 +764,8 @@ public sealed partial class Binding
         this.PushPrerequisites(node, this.UnresolvedPart(node), pending);
     }
 
-    // A consulted operand can resolve after it was consulted, such as a callee completed by overload selection; only
-    // operands still unresolved when Binding ends are prerequisites. The part is read as FirstRest, the other rests by IsUnresolvedRest.
+    // An input can resolve after it was read, such as a callee completed by overload selection; only inputs still unresolved when
+    // Binding ends are prerequisites. The part is read as FirstRest, the other rests by IsUnresolvedRest.
     private bool HasUnresolvedPrerequisite(Koto node)
     {
         if (this.UnresolvedPart(node) is not null)
@@ -943,7 +804,7 @@ public sealed partial class Binding
     /// (<see cref="RestsOnSyntaxRecord"/>), else what its prerequisites name; a skipped prerequisite contributes its own prerequisites.</summary>
     /// <param name="node">The derived node.</param>
     /// <param name="requirement">The requirement whose failure is derived.</param>
-    /// <param name="part">Its part as an input of the record keyed (InputPart), or of its verdict (UnresolvedPart).</param>
+    /// <param name="part">Its part (UnresolvedPart).</param>
     /// <returns>The keys; the unresolved mark when no cause was recorded.</returns>
     private DiagnosticKey[] PrerequisiteKeys(Koto node, BindingFailure requirement, Koto? part)
         => RestsOnSyntaxRecord(node, requirement, out var own) ? [own] : Published(this.AddPrerequisiteKeys(node, part));
@@ -1075,8 +936,7 @@ public sealed partial class Binding
         return keys;
     }
 
-    // A node's causes in a walk: its part when unresolved (`part`: the judged record's input, InputPart, or the node's own part for every
-    // other node, UnresolvedPart), then its unresolved rests by role in dev's order (F's E5-10 Q2): its premise error's site (a declaration
+    // A node's causes in a walk: its part when unresolved (UnresolvedPart), then its unresolved rests by role in dev's order (F's E5-10 Q2): its premise error's site (a declaration
     // resting on its records) and its reads, each role's in reverse, so they pop reads first in row order, then the site, then the part.
     private bool PushPrerequisites(Koto node, Koto? part, Stack<Koto> pending)
     {
@@ -1105,7 +965,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (R7-E5 rest-0, F's E5-11): the rest row's one writer: `node`'s rests by the rule `role` names become `inputs`, except
     // `node` itself (rule W: a node's own cause is its own record, never its rest; the rule's one copy), in their
-    // order, and its other rests stay, as dev's range and part columns were written: a read write (RecordRead) replaces
+    // order, and its other rests stay, as dev's range and part columns were written: a read write replaces
     // the reads, a part write the part, and ClearRests takes the reads off. The row is written at the store's end, as dev's range was (the
     // store is the pass's, reused between passes, ResetPrerequisites). The caller writes the node's state as it did over dev's range and
     // part (Complete's for a dependent, Invalid for an owner over a part, RecordErrorGroups' for an identity site).
@@ -1150,8 +1010,7 @@ public sealed partial class Binding
 
     // The part dev's part column held (r3's first-failed-input reading): a row holds at most one, since a part write replaces it (Rest)
     // and a writer that keeps the first part writes only to a row without one (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses).
-    // InputPart (IsDerived's part arms and a record's keys), FailConstraint's part read, UnresolvedPart and the part writers' own tests read it.
-    [Transitional("R7", Reason = "The part readers' one part, until R7-E5's part arms go (arms 1 and 5 at the sites c2-con's S8 clears and the others in their PLAN row's unit, arms 2-4 in the last c2-arm<k> or its PLAN row's unit); FailConstraint's part read and the other part readers go with the last of them (E5-15 item 4).")]
+    // UnresolvedPart and the part writers' own tests read it.
     private Koto? FirstRest(Koto node)
     {
         var (start, count) = this.rests[node];
@@ -1259,8 +1118,7 @@ public sealed partial class Binding
         }
     }
 
-    // R7-N5 E: the PrerequisiteVisits family's one accessor, the two publication walks' visited set (RestsOnRecoveryOrLimit's
-    // ReachesRecoveryOrLimit, also run by the constraint family's recorder for a failing record's frame reads, ConstraintInputs;
+    // R7-N5 E: the PrerequisiteVisits family's one accessor, the walks' visited set (RestHolding,
     // AddPrerequisiteKeys), a walk's scratch: written and read only inside one walk, empty again at its end. Work (DECISIONS BU-220 as
     // R7-N5 B6b and D-986 amend it): a row carries the walk's number (prerequisiteWalk), a row of another walk absent, so Clear is the
     // number's advance (NextQuery), never a walk over the rows; released at the freeze. Stored by the recorder's decision, as

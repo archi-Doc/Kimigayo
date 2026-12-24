@@ -126,9 +126,9 @@ public sealed partial class Binding
         else if (callee is MemberAccessKoto member && member.Right is not NumberLiteralKoto)
         {
             // The callee is checked in its own frame: what its lookup consults is its prerequisite, not the call's.
-            var frame = this.BeginConsultation(member);
+            var frame = this.BeginSite(member);
             group = this.Member(member, scope, out recorded, expected);
-            this.DropConsultation(frame);
+            this.EndSite(frame);
         }
         else if (callee is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
         {
@@ -151,9 +151,9 @@ public sealed partial class Binding
                 group = function;
                 if (named is MemberAccessKoto calleeMember)
                 {
-                    var frame = this.BeginConsultation(calleeMember);
+                    var frame = this.BeginSite(calleeMember);
                     group = this.Member(calleeMember, scope, out recorded, expected);
-                    this.DropConsultation(frame);
+                    this.EndSite(frame);
                 }
             }
         }

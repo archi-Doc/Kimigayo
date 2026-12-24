@@ -147,7 +147,7 @@ public sealed partial class Binding
                 this.sourceReader = symbol;
                 var frame = this.BeginSite(symbol.Declaration); // A site frame: the state's declaration publishes it.
                 var proof = this.CheckClosedDeclarationConstraints((DeclarationContainerKoto)symbol.Declaration);
-                this.ResumeConsultation(frame);
+                this.EndSite(frame);
                 this.sourceReader = null;
                 var cause = this.ProofCause(proof);
                 stateChanged |= proof != ConstraintProof.Unknown;

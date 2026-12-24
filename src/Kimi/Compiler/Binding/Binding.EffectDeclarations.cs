@@ -562,13 +562,13 @@ public sealed partial class Binding
         {
             // SPEC 23.1.2: the selector's reference reads no position, so a misplaced item's selector is judged on its own, its own problem
             // beside the parser's record of the place. No verdict of the item reads that judgment, so it runs with no frame open
-            // (SuspendConsultation), as an applying item's and a Callable list's do: nothing it reads (a syntax Error among its Type
+            // (SuspendSite), as an applying item's and a Callable list's do: nothing it reads (a syntax Error among its Type
             // arguments) becomes the item's prerequisite.
             if (effect.Selector is { } written && !SelectorRestsOnParsing(written))
             {
-                var frame = this.SuspendConsultation();
+                var frame = this.SuspendSite();
                 own = this.SelectorReference(effect, this.ConstraintScope(effect), out _, out _);
-                this.ResumeConsultation(frame);
+                this.EndSite(frame);
             }
         }
 
