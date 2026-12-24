@@ -230,6 +230,50 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 14.7, 14.8, 23.1.2: the first condition of an `if` or the subject of a `match` where the parser put a node for an absent one: the
+    // whole form is then its guess, so a check that reads the Types of the branches or arms rests on that node. A written condition, whatever
+    // failed in it or behind it, says nothing of them, and null is the answer, as for any other node.
+    private static Koto? GuessedInput(Koto form)
+    {
+        var input = form switch
+        {
+            IfKoto choice => choice.Branches[0].Condition,
+            MatchKoto match => match.Expression,
+            _ => null,
+        };
+        return input is not null && IsRecovery(KotoHelper.UnwrapParentheses(input), out _) ? input : null;
+    }
+
+    // SPEC 10.1, 23.1.2: what the one argument that a candidate did not take was guessed over (GuessedInput), null for a written one, for
+    // several, of which a written one may misfit by itself, and where no argument's Type decided: the argument list does not fit the
+    // candidate, or its receiver was refused before any argument was read.
+    private static Koto? GuessedArgument(in CallEvaluation evaluation, int candidate)
+    {
+        ref readonly var row = ref evaluation.Evaluated[candidate];
+        var operations = evaluation.OperationsOf(candidate);
+        var mapping = evaluation.MappingOf(candidate);
+        if (!row.ArgumentMap.Valid || (row.Symbol!.ReceiverIndex is >= 0 and var slot && !operations[^1].Made && !mapping.Contains(slot)))
+        {
+            return null;
+        }
+
+        Koto? refused = null;
+        for (var i = 0; i < mapping.Length; i++)
+        {
+            if (!operations[i].Made)
+            {
+                if (refused is not null)
+                {
+                    return null;
+                }
+
+                refused = PartAt(evaluation.Call, i).Node;
+            }
+        }
+
+        return refused is null ? null : GuessedInput(PartCore(refused));
+    }
+
     // A walk's keys as published (PrerequisiteKeys, DerivedKeys): the unresolved mark when it named none. The walk reuses its storage,
     // which this clears; only the published array is allocated.
     private static DiagnosticKey[] Published(List<DiagnosticKey> keys)
@@ -594,28 +638,6 @@ public sealed partial class Binding
         }
 
         return whole is ArrayLiteralKoto { FillLength: { } length } ? this.FailedRead(length) : null;
-    }
-
-    // SPEC 14.7, 14.8, 23.1.2: the condition of an `if` or the subject of a `match` that the parser supplied or recovered in, null for any
-    // other node: what the branches or arms are is then its guess, so a check that reads their Types rests on that node.
-    private Koto? GuessedInput(Koto form)
-    {
-        if (form is MatchKoto match)
-        {
-            return Recovered(match.Expression) ? match.Expression : null;
-        }
-
-        for (var i = 0; form is IfKoto choice && i < choice.Branches.Count; i++)
-        {
-            if (Recovered(choice.Branches[i].Condition))
-            {
-                return choice.Branches[i].Condition;
-            }
-        }
-
-        return null;
-
-        bool Recovered(Koto input) => this.RestHolding(input, static (binding, cause) => IsRecovery(cause, out _)) is not null;
     }
 
     // Whether `parent` is a group around `place` or a Place whose path's next step is `place` (NextPathStep, the one enumeration of a
