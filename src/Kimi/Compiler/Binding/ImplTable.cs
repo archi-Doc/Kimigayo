@@ -39,7 +39,7 @@ using Kimi.Compiler.Parsing;
 //   allocating. The lists are the table's own: no reader adds to or removes from them. A built-in row is a function of the Type and the
 //   Contract declaration's identity (its `#Lang` id), never of a bound reference's arguments, so the solver (a bound reference) and the
 //   witness core (the requirement's own Contract) read one row; the reference's argument SPEC fixes (13.3.3's `C<Self>` today) is the
-//   row's column FixedArgument, which Binding.BuiltinConformance judges before the row is read, once (until O-639 (e) A4), and
+//   row's column FixedArgument, which Binding.BuiltinConformance judges before the row is read, once (until PLAN G3325 (c)), and
 //   Binding.SelectedBindings matches in the view's classes (Binding.BuiltinReference, the row's head reference); a row whose
 //   Contract fixes another argument (PLAN G715 (b), the fixed array's `Indexable<isize>`) adds that argument to the column, not a
 //   second arm.
@@ -192,7 +192,7 @@ internal sealed class ImplTable
     // SPEC 13.3.3 (DECISIONS R7-M74's keying: where SPEC fixes the reference's argument, a row column, not a second arm): the reference
     // argument a built-in row fixes for `self`: an arithmetic Contract's counterpart, Self (`C<Self>`), except Negatable's (no argument)
     // and the Left Contracts' (no row); else none. Read by Binding.BuiltinConformance, which judges it before the row is read (until
-    // O-639 (e) A4), and Binding.BuiltinReference, the row's head reference SelectedBindings matches in the view's classes.
+    // PLAN G3325 (c)), and Binding.BuiltinReference, the row's head reference SelectedBindings matches in the view's classes.
     internal static BoundType? FixedArgument(KimiDeclarationId contract, BoundType self)
         => KimiLibraryCatalog.IsArithmeticContract(contract) && !KimiLibraryCatalog.IsLeftContract(contract) && contract != KimiDeclarationId.Negatable ? self : null;
 

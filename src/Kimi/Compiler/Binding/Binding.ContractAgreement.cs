@@ -49,7 +49,7 @@ namespace Kimi.Compiler;
 //   reads is ReferenceOf's (DECISIONS R4-M253).
 // - Prohibitions: no path agreement before every path's verdict in ValidateConformances' run (ValidateAssociatedOverlapAgreement, a scope's
 //   premises, runs earlier, from ValidateContractDeclarations); no record of its own outside the sites above; no second entry for paths.
-// - Staged (R11): A1c makes the agreement per (pair, associated Type) a held state, after which the order above decides nothing.
+// - Temporary (PLAN G3325 (b)): whether the order above still decides anything, now that a pair's agreement on an associated Type is held.
 public sealed partial class Binding
 {
     private readonly List<BindingScope> scopePool = new(); // LendScope's, the first lentScopes in use: none at each pass's start (ResetPass)
