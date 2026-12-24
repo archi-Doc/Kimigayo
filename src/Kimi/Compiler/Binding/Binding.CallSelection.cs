@@ -513,7 +513,7 @@ public sealed partial class Binding
         row.CheckedFailure = state == CandidateApplicability.Inapplicable ? checkedPart : null;
         if (state == CandidateApplicability.Inapplicable && GuessedArgument(in evaluation, index) is not null)
         {
-            row.HeadFits = !this.RefutedAsWritten(in evaluation, index, function, declaringType);
+            row.HeadFits = !this.FailsAsWritten(in evaluation, index, function, declaringType);
         }
 
         // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86); an unformed split (BU-240) only of a candidate that
@@ -552,11 +552,13 @@ public sealed partial class Binding
         evaluation.Winner = index;
     }
 
-    // SPEC 10.1 steps 1 and 5: whether a clause refutes the candidate over the call's written Type arguments, which bind each of its own
-    // slots, so no argument decides it. A trial that ended at an argument never read its clauses (EvaluatedCandidate.HeadFits).
-    private bool RefutedAsWritten(in CallEvaluation evaluation, int candidate, FunctionKoto function, BoundType? declaringType)
+    // SPEC 7.5, 10.1 steps 1 and 5: whether a clause fails the candidate over what the call fixes beside its arguments, the written Type
+    // arguments and the declaring Type, so no argument decides it: refuted, or unproven, which the mended call would owe (one on a limit or a
+    // failed declaration is an Error, EndProof). A slot that the arguments infer is open: a clause over it is not judged (SPEC 10.8). A
+    // trial that ended at an argument never read its clauses (EvaluatedCandidate.HeadFits).
+    private bool FailsAsWritten(in CallEvaluation evaluation, int candidate, FunctionKoto function, BoundType? declaringType)
     {
-        if (evaluation.ExplicitCount == 0)
+        if (function.IsConstructor && this.InfersConstruction(evaluation.Call))
         {
             return false;
         }
@@ -565,7 +567,10 @@ public sealed partial class Binding
         try
         {
             var solution = this.Solution(evaluation, candidate, function, declaringType) with { Site = QuerySite.Nested };
-            return solution.Prove(solution.Frame.Types[..CallOwnSlots(function).Count], incomplete: true) == ConstraintProof.Refuted;
+            var own = CallOwnSlots(function).Count;
+            var open = !function.IsConstructor && evaluation.ExplicitCount != own;
+            return solution.Prove(open ? new BoundType?[own] : solution.Frame.Types[..own], incomplete: true, open ? this.AllSlots(own) : default)
+                is ConstraintProof.Refuted or ConstraintProof.Unknown;
         }
         finally
         {

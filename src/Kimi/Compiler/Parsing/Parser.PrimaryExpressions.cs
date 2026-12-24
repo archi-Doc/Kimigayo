@@ -285,7 +285,7 @@ public static partial class Parser
                 reader.SkipSeparators();
             }
 
-            BreakList(ref reader, elements[^1], reader.ExpectCloser(TokenKind.CloseParenthesis, out var close));
+            RecoverItem(ref reader, elements[^1], reader.ExpectCloser(TokenKind.CloseParenthesis, out var close));
             return new TupleLiteralKoto(ref reader, SourceSpan.FromBounds(openToken.Span.Start, Math.Max(end, close.End)), elements);
         }
 
@@ -418,7 +418,7 @@ public static partial class Parser
                 var cause = reader.Expect(SyntaxForm.Comma);
                 if (entries.Count > 0)
                 {
-                    BreakList(ref reader, entries[^1].Value, cause);
+                    RecoverItem(ref reader, entries[^1].Value, cause);
                 }
 
                 reader.SkipListItem();
@@ -442,7 +442,7 @@ public static partial class Parser
         var unclosed = reader.ExpectCloser(TokenKind.CloseBracket, out var closeRange);
         if (entries.Count > 0)
         {
-            BreakList(ref reader, entries[^1].Value, unclosed);
+            RecoverItem(ref reader, entries[^1].Value, unclosed);
         }
 
         var end = Math.Max(entries.Count == 0 ? firstKey.Span.End : entries[^1].Value.Span.End, closeRange.End);

@@ -67,10 +67,10 @@ public static partial class Parser
         }
     }
 
-    // RecoverItem for the last part before the break of an argument list or of a Tuple, array or Dictionary literal, at skipped text or
-    // at another closer: the part, whatever recovery it has of its own, also says that how many parts were written is not known
-    // (Binding's GuessedPart). RecoverItem alone serves where one item is written, such as a group, an index and an array fill, and the
-    // lists that no check counts by their parts.
+    // RecoverItem for the last part before the break of an argument list or an array literal, at skipped text or at another closer: the
+    // part, whatever recovery it has of its own, also says that how many parts were written is not known (Binding's GuessedPart).
+    // RecoverItem alone serves where one item is written, such as a group, an index and an array fill, and the lists that no check counts
+    // by their parts, such as a Tuple's, which forms no Type over a broken element, and a Dictionary's.
     private static void BreakList(ref TokenReader reader, Koto part, DiagnosticKey? cause)
     {
         if (cause is { } broken && part is not ErrorKoto)

@@ -252,6 +252,11 @@ public sealed class BindingReportTest
     [InlineData("func f(a: i32, b: bool) -> ()\n    let x: [2 of bool] = [1 < a < 3 b]\n", "1*ChainedComparison_Kd 1*ExpectedSyntax_Kd")]
     [InlineData("func noev<T, V>(x: V) -> () => ()\nfunc f(b: bool) -> ()\n    noev<i32>(if => b else => b)\n", "1*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
     [InlineData("struct N\n    public init() => ()\nfunc cpt<T>(x: i32) -> ()\n    T is Copy\nfunc f(b: bool) -> ()\n    cpt<N>(if => b else => b)\n    cpt<i32>(if => b else => b)\n", "2*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("struct N\n    public init() => ()\nstruct Bx<T>\n    public func sm(x: i32) -> ()\n        T is Copy\nfunc f(b: bool) -> ()\n    Bx<N>.sm(if => b else => b)\n    Bx<i32>.sm(if => b else => b)\n", "2*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("struct N\n    public init() => ()\nstruct Cq<T>\n    public init(x: i32)\n        T is Copy\nfunc f(b: bool) -> ()\n    let c = Cq<N>.init(if => b else => b)\n    let d = Cq<i32>.init(if => b else => b)\n", "2*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("struct N\n    public init() => ()\nopen struct Bc<T>\n    public init(x: i32)\n        T is Copy\nstruct De: Bc<N>\n    public init(b: bool) : base(if => b else => b) => ()\n", "1*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("func cpt<T>(x: i32) -> ()\n    T is Copy\nfunc f<V>(v: V, b: bool) -> ()\n    cpt<V>(if => b else => b)\n", "1*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("struct N\n    public init() => ()\nstruct Bz<T>\n    public func r<U>(x: i32) -> Option<U>\n        T is Copy\n        return .None\nfunc f(b: bool) -> ()\n    let p: Option<i32> = Bz<N>.r(if => b else => b)\n    let q: Option<i32> = Bz<i32>.r(if => b else => b)\n", "2*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
