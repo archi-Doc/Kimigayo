@@ -1659,16 +1659,6 @@ internal enum OriginJudgment : byte
     Unrepresentable,
 }
 
-// SPEC 10.5: whether a generic function reference's slots bound from its fixed expected call signature, the one fact its readers need:
-// Unbound (a single candidate's TypeMismatch_Kd then reads the declaration's own signature), or SlotVariables (any candidate): a slot's
-// distinct bindings would take slot variables, which a reference does not solve, the located Unsupported_Kd (G1128).
-internal enum ReferenceSlotFailure : byte
-{
-    None,
-    Unbound,
-    SlotVariables,
-}
-
 // SPEC 10.7, 15.6.1, 23.1: the member of a contract whose condition fails, as the check found it: a comparison's by its failure's kind
 // (ComparisonFailure: the Path and Depth of an Origin position, with the Part of a well-formedness; the Clause), an implementation's by
 // Position, its Part-th input or (Part -1) its result as written, or by Clause without one, the clause at the fact. The adapter words it

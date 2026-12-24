@@ -18,10 +18,10 @@ namespace Kimi.Compiler;
 // the first one. The wildcards are the reference's alone, the reader of that verdict: every other comparison takes none.
 public sealed partial class Binding
 {
-    // SPEC 10.5.3, 10.8, 15.3.6, G1128 R1.3 (h): where a reference row's trial failed (EvaluatedCandidate.ReferenceFailure, written once
-    // by it): its slots, unbound or the located limit; the slot only per-call Origins of S would satisfy, as (Type parameter, parameters
-    // of S as bits); its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
-    internal readonly record struct ReferenceFailure(ReferenceSlotFailure Slots, (int Slot, ulong Parameters)? PerCallSlot, ComparisonFailure Contract = default);
+    // SPEC 10.5.3, 10.8, 15.3.6: what a reference row's trial found (EvaluatedCandidate.ReferenceFailure, written once by it): a slot that S leaves
+    // unbound or that its Constraints refuse; what the slots of the selected row ask (PlaceReferenceSlots, FailReferenceSlots), which fails
+    // no row; its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
+    internal readonly record struct ReferenceFailure(bool Unbound, OriginVariance Differs = OriginVariance.Unused, bool HoldsInput = false, ComparisonFailure Contract = default);
 
     // DECISIONS BU-240 (temporary, removed with (R)): a frame's first `count` slot bindings, each slot's Type, length and selector, by
     // which a part of a split search that bound one is told (InferReferencePart compares the references).
@@ -58,32 +58,6 @@ public sealed partial class Binding
         }
 
         return false;
-    }
-
-    // G1128 R1.3 (h): the first slot of a reference whose bindings from S would take slot variables, or -1: two distinct bindings (the
-    // call's rent condition, SlotFrame.BindsDistinctTypes; Infer records a later one at a reference only where it differs in its
-    // Origins) whose met Type holds only Origins fixed at the reference,
-    // no input Origin of S (InputOrigins, SPEC 10.6, whose rule judges the rest). A reference has no late solve (SPEC 10.5.3 applies 10.8,
-    // but S's result bounds the other end: the gap of the design's R1.6), so such a slot is the located Unsupported_Kd at the reference
-    // (PLAN). One binding, or bindings of one Type, at any polarity give that binding (R1.3 (e)'s shortcut theorem), as dev binds it.
-    // Written Type arguments fix every slot, as at a call (FixCallSlots).
-    private static int VariableReferenceSlot(int count, SlotFrame frame, GenericsKoto? explicitReference, BoundType opened, Koto use)
-    {
-        for (var i = 0; explicitReference is null && i < count; i++)
-        {
-            var perCall = 0UL;
-            var foreign = false;
-            if (frame.BindsDistinctTypes(i))
-            {
-                InputOrigins(frame.Types[i]!, opened.Components[0], use, false, ref perCall, ref foreign);
-                if (perCall == 0 && !foreign)
-                {
-                    return i;
-                }
-            }
-        }
-
-        return -1;
     }
 
     private BoundType? BindFunctionReference(Koto use, BindingSymbol symbol, BoundType required, BindingScope scope, bool erase = true)
@@ -128,11 +102,6 @@ public sealed partial class Binding
                 ref var row = ref evaluated[index];
                 var function = (FunctionKoto)row.Symbol!.Declaration;
                 this.TryReferenceRow(use, ref row, required, scope, QuerySite.Owing(use, use), operations.AsSpan(index * stride, stride - 1), frames[index]);
-                if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
-                {
-                    return this.Record(use, BindingFailure.Unsupported, []); // G1128 R1.3 (h): the located limit, the reference's one record.
-                }
-
                 resting |= row.State == CandidateApplicability.Pending;
                 if (row.State == CandidateApplicability.Error)
                 {
@@ -182,11 +151,6 @@ public sealed partial class Binding
                     return this.FailClauseRecord(use, failure, BindingState.Invalid);
                 }
 
-                if (count == 1 && evaluated[0].ReferenceFailure.PerCallSlot is { } slot)
-                {
-                    return this.FailPerCallSlot(use, evaluated[0].Symbol!.Declaration, slot, required);
-                }
-
                 // SPEC 10.5.3, 10.7: the one candidate's record reads the signature its trial substituted, its Item over the arguments the
                 // trial bound (the written ones where given) and its container; with a slot unbound there is none, and the declaration's
                 // own signature is the Type mismatch's found side.
@@ -194,7 +158,7 @@ public sealed partial class Binding
                 {
                     var slots = function.GenericArguments.Count;
                     var solved = frames[0];
-                    var bound = evaluated[0].ReferenceFailure.Slots == ReferenceSlotFailure.None && (slots == 0 || ReferenceSlotsComplete(function, solved.Types, solved.Lengths));
+                    var bound = !evaluated[0].ReferenceFailure.Unbound && (slots == 0 || ReferenceSlotsComplete(function, solved.Types, solved.Lengths));
                     var candidateItem = bound ? this.FunctionItemType(single, slots == 0 ? default : solved.Types[..slots], this.ReferenceContainer(use, single), slots == 0 ? default : solved.Lengths[..slots])
                         : this.FunctionItemType(single, default);
                     var signatureMark = this.unformedWrites;
@@ -255,7 +219,7 @@ public sealed partial class Binding
                     : this.RecordConstraint(use, ConstraintProof.Unknown, [], BindingState.Invalid);
             }
 
-            if (target.GenericArguments.Count != 0 && this.FailReferenceSlots(use, selected, target, required, scope, frames[winner]))
+            if (target.GenericArguments.Count != 0 && this.FailReferenceSlots(use, selected, target, required, scope, frames[winner], evaluated[winner].ReferenceFailure))
             {
                 return null; // Before the selection owes, solves or forms anything: no Item holds an Origin that S binds at each call.
             }
@@ -304,49 +268,37 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 15.3.6, 15.6.1 (PLAN G379 (b)): the slots of the selected function, whose Origins decided no candidate's applicability: an
-    // input Origin that S binds at each call never becomes part of a bound argument. Whether a slot holds one, its failure recorded: the
-    // slot that only per-call Origins of S would satisfy (PerCallReferenceSlot); any other by the condition that the contract fails with it,
-    // else as a missing Origin, which has no record yet beside an Unknown Constraint (PLAN: `slot-two-i`). A written argument's slot
-    // holds the written Type (ExplicitReferenceAgrees): where it holds none of S's, the erasure judges it against S, or at an `F` the
-    // call's Callable proof.
-    private bool FailReferenceSlots(Koto use, BindingSymbol selected, FunctionKoto function, BoundType required, BindingScope scope, SlotFrame frame)
+    // input Origin that S binds at each call never becomes part of a bound argument. Whether a slot fails, its failure recorded: the
+    // slot that only per-call Origins of S would satisfy (PerCallReferenceSlot); one that needs slot variables, the located limit; any other
+    // that holds an input Origin by the condition that the contract fails with it, else as a missing Origin. The limit and the missing Origin
+    // have no record yet beside an Unknown Constraint (PLAN G3304). Every other slot, a written argument's (ExplicitReferenceAgrees)
+    // and one whose bindings are not equal included, is judged by the erasure against S, or at an `F` by the call's Callable proof.
+    private bool FailReferenceSlots(Koto use, BindingSymbol selected, FunctionKoto function, BoundType required, BindingScope scope, SlotFrame frame, in ReferenceFailure slots)
     {
-        var inputs = this.OpenedSignature(required, null).Components[0];
-        for (var i = 0; i < function.GenericArguments.Count; i++)
+        var limit = slots.Differs is OriginVariance.Covariant or OriginVariance.Contravariant;
+        if (!limit && !slots.HoldsInput)
         {
-            var perCall = 0UL;
-            var foreign = false;
-            if (frame.Types[i] is { } argument)
-            {
-                InputOrigins(argument, inputs, use, false, ref perCall, ref foreign);
-            }
+            return false;
+        }
 
-            if (perCall == 0 && !foreign)
-            {
-                continue;
-            }
-
-            var container = this.ReferenceContainer(use, selected);
-            if (this.PerCallReferenceSlot(use, selected, function, required, scope, KotoHelper.UnwrapParentheses(use) as GenericsKoto, container) is { } slot)
-            {
-                this.FailPerCallSlot(use, function, slot, required);
-                return true;
-            }
-
-            var failure = this.ReferenceContract(use, selected, required, container, frame).Failure;
-            if (failure.IsCondition)
-            {
-                this.RecordOrigin(use, new(null, this.ContractFact(use, failure, use)));
-            }
-            else if (this.RecordedFailure(use) == BindingFailure.None)
-            {
-                this.Record(use, failure.Kind == ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.MissingOrigin, []);
-            }
-
+        var container = this.ReferenceContainer(use, selected);
+        if (slots.HoldsInput && this.PerCallReferenceSlot(use, selected, function, required, scope, KotoHelper.UnwrapParentheses(use) as GenericsKoto, container) is { } slot)
+        {
+            this.FailPerCallSlot(use, function, slot, required);
             return true;
         }
 
-        return false;
+        var failure = limit ? default : this.ReferenceContract(use, selected, required, container, frame).Failure;
+        if (failure.IsCondition)
+        {
+            this.RecordOrigin(use, new(null, this.ContractFact(use, failure, use)));
+        }
+        else if (this.RecordedFailure(use) == BindingFailure.None)
+        {
+            this.Record(use, limit || failure.Kind == ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.MissingOrigin, []);
+        }
+
+        return true;
     }
 
     // SPEC 10.6, 15.3.6: the record of a slot that only per-call Origins of S would satisfy: the function's declaration (role 0), the Type
@@ -368,7 +320,7 @@ public sealed partial class Binding
     // SPEC 10.5.1 (PLAN G1747): how a group's own selection at S ends (10.4), asked for each outer candidate: Selected, NoneApplicable or
     // Ambiguous, at which the reference does not check. An S that holds an open slot is not ranked: one function that fits is enough there,
     // until the unit of O-1161 decides what an open S asks. A group that BindFunctionReference refuses with another record of its own
-    // (UnsupportedGroup, SlotVariables, an Error row or one that rests on the split: PLAN G886) counts as Selected, so that record is
+    // (UnsupportedGroup, an Error row or one that rests on the split: PLAN G886) counts as Selected, so that record is
     // published after the outer selection. The query owes nothing (its site is not Owing), so an Unknown Constraint may be one that a
     // region of the body decides later: a group in which such a function fits counts as Selected too (the rest of PLAN G1745).
     private CallSelection SelectReferenceAt(Koto use, BindingSymbol symbol, BoundType required, BindingScope scope)
@@ -390,7 +342,7 @@ public sealed partial class Binding
                 ref var row = ref evaluated[index];
                 this.TryReferenceRow(use, ref row, required, scope, use, operations.AsSpan(index * stride, stride - 1));
                 var fits = row.State == CandidateApplicability.Applicable; // A FailedSignature row fits no parameter (PLAN G375).
-                if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables || row.State is CandidateApplicability.Pending or CandidateApplicability.Error ||
+                if (row.State is CandidateApplicability.Pending or CandidateApplicability.Error ||
                     (fits && (row.PremiseUnknown || required.ContainsOpenSlot)))
                 {
                     return CallSelection.Selected; // One that rests on the split leaves its writes: the trial that fits this part rests on it too.
@@ -412,12 +364,12 @@ public sealed partial class Binding
 
     // SPEC 10.5.3: one row of a reference's group at S, for its binding (BindFunctionReference) and for the query of each outer candidate
     // (SelectReferenceAt): its trial, then an unformed split judged by its cases (SplitState; temporary, PLAN G886). It writes the row's
-    // State and facts; a row that rests on the split leaves its writes. A row at the located limit (SlotVariables) is the reader's to refuse.
+    // State and facts; a row that rests on the split leaves its writes.
     private void TryReferenceRow(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations, SlotFrame? frame = null)
     {
         var mark = this.unformedWrites;
         row.State = row.Accessible ? this.FunctionReferenceApplicability(use, ref row, required, scope, site, operations, frame) : CandidateApplicability.Inapplicable;
-        if (row.ReferenceFailure.Slots != ReferenceSlotFailure.SlotVariables && this.UnformedSince(mark))
+        if (this.UnformedSince(mark))
         {
             // DECISIONS BU-240: the candidate's own run left its unformed parts unknown, so its state, and a Constraint fact its proof left
             // over an unformed Type, are the split's: the combinations decide (SplitState).
@@ -456,55 +408,96 @@ public sealed partial class Binding
     // SPEC 10.5: a generic candidate's own slots are bound by matching its parameter Types against those of S and its result
     // against the result of S, without adaptations; true when every slot is bound and its Constraints are Proven, while `proof` is Unknown
     // where one is Unknown, with which the trial goes on (FunctionReferenceApplicability).
-    // No Origin is judged here: the frame may hold a per-call Origin of S, which FailReferenceSlots refuses of the selected function. A
-    // container's argument and an explicit one that omits no Origin fix their slots before S is matched, and S agrees with them in
-    // structure alone (InferReferenceSlots); one that omits an Origin is compared after, and S states that Origin (ExplicitReferenceAgrees).
+    // Two parts of S that bind one slot, and an explicit argument with them (InferReferenceSlots), agree in structure alone: an Origin of
+    // a slot drops no row (SPEC 15.6.1), and the selected one's slots are asked for it (FailReferenceSlots).
     private bool BindReferenceArguments(Koto use, ref EvaluatedCandidate row, FunctionKoto function, BoundType required, SlotFrame frame, BindingScope scope, QuerySite site, GenericsKoto? explicitReference, BoundType? container, out ConstraintProof proof)
     {
         proof = ConstraintProof.Proven;
-        var count = function.GenericArguments.Count;
-        var opened = this.OpenedSignature(required, null); // The comparison's S (ContractComparison).
-        if (!this.InferReferenceSlots(row.Signature, function, opened, frame, container, false, true, explicitReference) ||
-            (explicitReference is not null && !this.ExplicitReferenceAgrees(explicitReference, frame, count, function, scope)))
+        if (!this.InferReferenceSlots(row.Signature, function, this.OpenedSignature(required, null), frame, container, true, explicitReference) || // The comparison's S (ContractComparison).
+            (explicitReference is not null && !this.ExplicitReferenceAgrees(explicitReference, frame, function.GenericArguments.Count, function, scope)) ||
+            !ReferenceSlotsComplete(function, frame.Types, frame.Lengths))
         {
-            // SPEC 10.8, 15.3.6: bindings of one slot that differ only in their Origins are an Origin failure, not a structural one;
-            // when only per-call Origins of S would satisfy the slot, the reference's record names that slot and those parameters.
-            // A Constraint that the met binding does not prove is judged first, as for a binding without a conflict, since neither an Origin
-            // of the slot nor a wrapper would repair it.
-            var slots = ReferenceSlotFailure.Unbound;
-            (int Slot, ulong Parameters)? perCallSlot = null;
-            if (this.InferReferenceSlots(row.Signature, function, opened, frame, container, true, true, explicitReference) &&
-                (explicitReference is null || this.ExplicitReferenceAgrees(explicitReference, frame, count, function, scope)) &&
-                !(ReferenceSlotsComplete(function, frame.Types, frame.Lengths) && (proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths)) != ConstraintProof.Proven) &&
-                (perCallSlot = this.PerCallReferenceSlot(use, row.Symbol!, function, required, scope, explicitReference, container)) is null &&
-                VariableReferenceSlot(count, frame, explicitReference, opened, use) >= 0)
-            {
-                // G1128 R1.3 (h): after dev's Constraint and SPEC 10.6's per-call rule, a slot whose distinct bindings would take slot
-                // variables is the located limit, not an Origin conflict.
-                slots = ReferenceSlotFailure.SlotVariables;
-            }
-
-            row.ReferenceFailure = new(slots, perCallSlot);
+            row.ReferenceFailure = new(true);
             return false;
         }
 
-        for (var i = 0; i < count; i++)
-        {
-            if (function.GenericArguments[i] is LengthParameterKoto ? frame.Lengths[i] is null : frame.Types[i] is null)
-            {
-                row.ReferenceFailure = new(ReferenceSlotFailure.Unbound, null);
-                return false;
-            }
-        }
-
-        // An input Origin of S in a slot drops no row (SPEC 15.6.1): the selected one's slots are asked for it (FailReferenceSlots).
-        proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths);
-        if (proof is not (ConstraintProof.Proven or ConstraintProof.Unknown))
-        {
-            row.ReferenceFailure = new(ReferenceSlotFailure.Unbound, null);
-        }
-
+        // At a contravariant place another Type than the bindings' may meet the clause: an Unknown over theirs is no answer, but the limit.
+        var (differs, holdsInput) = this.PlaceReferenceSlots(use, function, frame, required);
+        proof = this.ProveReferenceSlots(use, function, frame, required, scope, container, site);
+        proof = proof == ConstraintProof.Unknown && differs == OriginVariance.Contravariant ? ConstraintProof.Proven : proof;
+        row.ReferenceFailure = new(proof is not (ConstraintProof.Proven or ConstraintProof.Unknown), differs, holdsInput);
         return proof == ConstraintProof.Proven;
+    }
+
+    // SPEC 10.8, 15.3.6, G1128 R1.3 (h) (PLAN G379 (b)): the slots of a reference once S is matched: a slot that S binds to Types of distinct
+    // Origins takes its first binding's over the others (OwnPlaceType). `Differs` is the strongest difference left: Invariant, two Origins
+    // that are not equal, so that the contract fails whatever the slot takes; else a choice, which takes slot variables. A reference solves none
+    // (SPEC 10.5.3 applies 10.8, but S's result bounds the other end: the gap of the design's R1.6), so the selected one is the located
+    // Unsupported_Kd (PLAN). `HoldsInput`: a slot holds an input Origin of S (InputOrigins), in whichever binding; SPEC 10.8's rule judges
+    // that slot, not the limit. One binding, or bindings of one Type, at any polarity give that binding (R1.3 (e)'s shortcut theorem).
+    private (OriginVariance Differs, bool HoldsInput) PlaceReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required)
+    {
+        var (strongest, holdsInput) = (OriginVariance.Unused, false);
+        var inputs = this.OpenedSignature(required, null).Components[0];
+        for (var i = 0; i < function.GenericArguments.Count; i++)
+        {
+            if (frame.Types[i] is not { } place)
+            {
+                continue;
+            }
+
+            var (differs, perCall, foreign) = (OriginVariance.Unused, 0UL, false);
+            InputOrigins(place, inputs, use, false, ref perCall, ref foreign);
+            for (var node = frame.BindsDistinctTypes(i) ? frame.Bindings(i) : null; node is not null; node = node.Next)
+            {
+                InputOrigins(node.Type, inputs, use, false, ref perCall, ref foreign);
+                place = this.OwnPlaceType(place, node.Type, OriginVariance.Covariant, use, this.ContractComparison(required, null), ref differs);
+            }
+
+            frame.SetType(i, place);
+            var holds = perCall != 0 || foreign;
+            holdsInput |= holds;
+            strongest = differs > strongest && (!holds || differs == OriginVariance.Invariant) ? differs : strongest;
+        }
+
+        return (strongest, holdsInput);
+    }
+
+    // SPEC 10.1, 15.3.6: the Constraints of the function over its placed slots, joined over each binding of a slot in the slot's place: the
+    // slot's Origin equals every binding's at an invariant place, so one that refutes a clause refutes it, in any order of S's parts. The
+    // join holds its facts as ReferenceArgumentProof does; two clauses refuted by the bounds so far are owed as one conjunction.
+    private ConstraintProof ProveReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required, BindingScope scope, BoundType? container, QuerySite site)
+    {
+        var proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths);
+        var (unknown, held, differs) = (this.TakeUnknownFact(), this.HoldClause(null), OriginVariance.Unused);
+        for (var i = 0; i < function.GenericArguments.Count; i++)
+        {
+            var placed = frame.Types[i];
+            for (var node = frame.BindsDistinctTypes(i) ? frame.Bindings(i) : null; node is not null; node = node.Next)
+            {
+                var place = this.OwnPlaceType(node.Type, placed!, OriginVariance.Covariant, use, this.ContractComparison(required, null), ref differs);
+                if (ReferenceEquals(place, placed))
+                {
+                    continue;
+                }
+
+                frame.SetType(i, place);
+                proof = CombineProof(proof, this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths), true);
+                var fact = this.TakeUnknownFact();
+                unknown ??= fact;
+                if (this.HoldClause(null) is { } clause)
+                {
+                    held = held is { Outcome: ConstraintProof.Refuted, SoFar: true } first && clause is { Outcome: ConstraintProof.Refuted, SoFar: true }
+                        ? first with { Constraint = this.InternConstraint(new(ConstraintKind.And, left: first.Constraint, right: clause.Constraint)) } : FirstAtVerdict(held, clause);
+                }
+            }
+
+            frame.SetType(i, placed);
+        }
+
+        this.LeaveUnknown(unknown, proof);
+        this.LeaveClause(held, proof);
+        return proof;
     }
 
     // SPEC 9.7.1 (selfcall F1): a reference's container slots, after its own, fixed to its container occurrence's arguments as a call's
@@ -517,12 +510,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.5, 10.8: binds a reference's slots from the parameters of S and, with `result`, from its result; `commonOrigins` meets
-    // the Origins that two positions give one slot, as a call's inference would. Explicit arguments bind first, as a call's
+    // SPEC 10.5, 10.8: binds a reference's slots from the parameters of S and, with `result`, from its result: a slot keeps its first binding
+    // and records each (Infer; PlaceReferenceSlots reads them). Explicit arguments bind first, as a call's
     // (FixCallSlots): a written Type argument is its slot's fixed binding before S is matched, so S's parts agree with it in structure
     // alone (Infer) and are no evidence for a binder it fixes (IsSource); one that omits an Origin is the binding from S, which solves
     // that Origin (SPEC 15.4.4), so its slot is bound from S and compared after (ExplicitReferenceAgrees), as a written length is.
-    private bool InferReferenceSlots(in FnSig signature, FunctionKoto function, BoundType required, SlotFrame frame, BoundType? container, bool commonOrigins, bool result, GenericsKoto? explicitReference)
+    private bool InferReferenceSlots(in FnSig signature, FunctionKoto function, BoundType required, SlotFrame frame, BoundType? container, bool result, GenericsKoto? explicitReference)
     {
         frame.ClearTypes(FrameWidth(function));
         frame.ClearLengths(FrameWidth(function));
@@ -569,7 +562,7 @@ public sealed partial class Binding
                 // candidate's verdict after its comparison (FunctionReferenceApplicability).
                 var part = this.CallMemberPattern(written, container);
                 open |= this.HasOpenApplication(part, binder.SlotOwner, frame);
-                if (!this.InferReferencePart(part, last ? required.Components[1] : parameters.Components[i], binder, frame, commonOrigins) &&
+                if (!this.InferReferencePart(part, last ? required.Components[1] : parameters.Components[i], binder, frame) &&
                     !RefutedPart(wildcards ??= this.RefutedSignatureParts(function), i))
                 {
                     return false;
@@ -584,13 +577,13 @@ public sealed partial class Binding
 
     // SPEC 10.5, 10.8: one part of a reference's signature matched against its part of S (InferReferenceSlots), as a part of the
     // check a split search judges (DECISIONS BU-240): unknown, so true, where it formed no Type and no place refused it (AtPlace); one that
-    // bound a slot, or an Origin in one, in its case hands its reads to the later parts, which read that binding (CarrySplitPart).
-    private bool InferReferencePart(BoundType part, BoundType actual, SolveBinder binder, SlotFrame frame, bool commonOrigins)
+    // bound a slot in its case hands its reads to the later parts, which read that binding (CarrySplitPart).
+    private bool InferReferencePart(BoundType part, BoundType actual, SolveBinder binder, SlotFrame frame)
     {
         var (stamp, start) = (this.splitPartStamp, this.EvidenceMark with { Writes = this.splitPartMark });
         var count = CallSlotCount(binder.Declaration);
         var bound = this.splitOpen ? SlotBindings(frame, count) : null;
-        var matched = this.AtPlace(start, this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, commonOrigins: commonOrigins, structural: true));
+        var matched = this.AtPlace(start, this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, structural: true));
         if (bound is not null && !bound.AsSpan().SequenceEqual(SlotBindings(frame, count), ReferenceEqualityComparer.Instance))
         {
             this.CarrySplitPart(stamp);
@@ -643,6 +636,10 @@ public sealed partial class Binding
             }
 
             frame.SetType(i, solved);
+            for (var node = frame.Bindings(i); node is not null; node = node.Next)
+            {
+                node.Type = this.StatedPlaceType(node.Type, written); // Each binding, for the place they share (PlaceReferenceSlots).
+            }
         }
 
         return true;
@@ -698,20 +695,22 @@ public sealed partial class Binding
         var fromResult = this.infer.Rent(FrameWidth(function), use, scope);
         try
         {
-            if (!this.InferReferenceSlots(signature, function, opened, frame, container, true, false, explicitReference))
+            if (!this.InferReferenceSlots(signature, function, opened, frame, container, false, explicitReference))
             {
                 return null;
             }
 
+            _ = this.PlaceReferenceSlots(use, function, frame, required); // Its contract below judges every Origin of a slot.
             fromResult.ClearTypes(FrameWidth(function));
             fromResult.ClearLengths(FrameWidth(function));
             this.SeedReferenceContainer(function, container, fromResult);
             if (signature.Result is not { } writtenResult ||
-                !this.Infer(this.CallMemberPattern(writtenResult, container), opened.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
+                !this.Infer(this.CallMemberPattern(writtenResult, container), opened.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, structural: true))
             {
                 return null;
             }
 
+            _ = this.PlaceReferenceSlots(use, function, fromResult, required);
             (int Slot, ulong Parameters)? slot = null;
             for (var i = 0; i < count; i++)
             {

@@ -4,8 +4,9 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// The Origin part of the Type relation (SPEC 8.1.2, 15.6.1): the common Type of a place's parts (PlaceCommonType, StatedPlaceType), the
-// common supertype of two Types that differ only in Origins (CommonOriginType) and the one decision on the outer Origins of a fit
+// The Origin part of the Type relation (SPEC 8.1.2, 15.6.1): the common Type of a place's parts (PlaceCommonType, StatedPlaceType), one
+// binding of a function reference's slot over the others (OwnPlaceType), the common supertype of two Types that differ only in Origins
+// (CommonOriginType) and the one decision on the outer Origins of a fit
 // (FitOuterOrigins).
 // Contract (PLAN G1379): the place's common Type is decided here once; its readers (the array, Dictionary and element hole places, a
 // waiting part's default) record its failure at the part and fit each part to it, and none decides an Origin of it. Only Origins are
@@ -25,7 +26,7 @@ public sealed partial class Binding
         => this.PlaceCommonType(left, right, OriginVariance.Covariant, site, out failure);
 
     // SPEC 15.6.1: a common supertype of two Types that differ only in Origins, for a reader that needs one both fit (an equality's
-    // operands, a function reference's bindings): the place's common Type, which both must fit, judged once at its root, so an
+    // operands): the place's common Type, which both must fit, judged once at its root, so an
     // invariant difference fails unless the premises prove its Origins equal.
     internal BoundType? CommonOriginType(BoundType left, BoundType right, QuerySite site, out ComparisonFailure failure)
     {
@@ -65,6 +66,9 @@ public sealed partial class Binding
         var at = new UseScope(use);
         return binding.PairSlotCondition(actual, ref at, comparison) is { } condition ? RequiredCondition(condition) : null;
     }
+
+    // SPEC 5.7 (Q-O6): differing raw Origins have the unstated common Type, never a meet.
+    private static BoundOrigin? CommonRawOrigin(BoundType left, BoundType right) => ReferenceEquals(left.RawOrigin, right.RawOrigin) ? left.RawOrigin : null;
 
     // SPEC 8.1.2: a pair's conditional outer Origin participates only in admitted borrow cases. Internal Origins remain checked.
     private bool InactiveOuterOrigin(BoundType type, Binding? binding, Koto? use, QuerySite site, in CallableInstance comparison)
@@ -152,6 +156,58 @@ public sealed partial class Binding
         static BoundOrigin? Stated(BoundOrigin? origin) => origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? null : origin;
     }
 
+    // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot by its binding `own`, over `other`, which agrees with it in
+    // structure: their meet at a covariant place, `own`'s Origin at any other. A binding is an equality at an invariant place, no bound as
+    // a place's part is (PlaceCommonType). `differs` rises to the strongest place that differs (OwnPlaceOrigin). A raw layer is the
+    // place's (CommonRawOrigin, over the layer that states none: PairBinding); a Type with an open slot is `own` as it is.
+    private BoundType OwnPlaceType(BoundType own, BoundType other, OriginVariance polarity, Koto use, in CallableInstance comparison, ref OriginVariance differs)
+    {
+        if (ReferenceEquals(own, other) || own.ContainsOpenSlot || other.ContainsOpenSlot)
+        {
+            return own;
+        }
+
+        var (fit, slot, otherSlot) = this.FitOuterOrigins(own, other, null, use, default);
+        var outer = own.IsPointer ? CommonRawOrigin(own, other)
+            : fit == OuterOriginFit.Relation && this.OwnPlaceOrigin(slot, otherSlot, polarity, use, comparison, ref differs) is var met && !ReferenceEquals(met, slot) ? met : own.Origin;
+        var (parts, others) = (this.PartsOf(own), this.PartsOf(other));
+        var (components, origins) = (this.RentTypes(parts.Types.Count), this.originScratch.Rent(parts.Origins.Count));
+        try
+        {
+            for (var i = 0; i < parts.Types.Count; i++)
+            {
+                components[i] = this.OwnPlaceType(parts.Types[i], others.Types[i], ComposeVariance(polarity, this.PartVariance(own, i, this, null, default)), use, comparison, ref differs);
+            }
+
+            for (var i = 0; i < parts.Origins.Count; i++)
+            {
+                origins[i] = this.OwnPlaceOrigin(parts.Origins[i], others.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(own, i)), use, comparison, ref differs);
+            }
+
+            return this.RebuildParts(own, this.types.Rebuild(this.types.PairBinding(own), components.AsSpan(0, own.Components.Count), outer, origins.AsSpan(0, own.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count));
+        }
+        finally
+        {
+            this.originScratch.Return(origins, clearArray: true);
+            this.typeScratch.Return(components, clearArray: true);
+        }
+    }
+
+    // SPEC 15.3.6: OwnPlaceType's Origin at a place of variance `at`. Two that differ are a choice at a covariant or contravariant place; at an
+    // invariant one they are equal where each is proven to outlive the other, as the reference's contract asks (`comparison`), or where
+    // a variable of the body (PlaceVariable) takes the other.
+    private BoundOrigin OwnPlaceOrigin(BoundOrigin own, BoundOrigin other, OriginVariance at, Koto use, in CallableInstance comparison, ref OriginVariance differs)
+    {
+        if (ReferenceEquals(own, other) || (at == OriginVariance.Invariant && (this.PlaceVariable(own) || this.PlaceVariable(other) ||
+            (this.ProvesOriginOutlives(own, other, use, this.formingBody, comparison) && this.ProvesOriginOutlives(other, own, use, this.formingBody, comparison)))))
+        {
+            return own;
+        }
+
+        differs = at > differs ? at : differs; // In OriginVariance's order.
+        return at == OriginVariance.Covariant ? this.CandidateMeet(own, other) : own;
+    }
+
     // The place's common Type at a position of variance `polarity` within the place's Type.
     private BoundType? PlaceCommonType(BoundType left, BoundType right, OriginVariance polarity, QuerySite site, out ComparisonFailure failure)
     {
@@ -169,8 +225,7 @@ public sealed partial class Binding
             return null;
         }
 
-        // SPEC 5.7 (Q-O6): differing raw Origins have the unstated common Type, never a meet.
-        var origin = left.IsPointer ? (ReferenceEquals(left.RawOrigin, right.RawOrigin) ? left.RawOrigin : null) : this.PlaceOuterOrigin(left, right, polarity, site, ref failure);
+        var origin = left.IsPointer ? CommonRawOrigin(left, right) : this.PlaceOuterOrigin(left, right, polarity, site, ref failure);
         if (failure.Kind != ComparisonFailureKind.None)
         {
             return null;
