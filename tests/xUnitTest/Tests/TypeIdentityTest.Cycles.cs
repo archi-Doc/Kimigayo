@@ -708,6 +708,14 @@ public partial class TypeIdentityTest
     private const string BoxWhen = HasItems + "struct Box<T>\n    var v: i32\n    Self is Has1 when T is Pq\n        associate Has1.Item is T.(Pq).Up\n" +
         "    Self is Has2 when T is Pq\n        associate Has2.Item is T.(Pq).Up\n";
 
+    private const string Below = "T.(H0).X.(A1).Y";
+
+    private const string Shows = "contract S1\n    func show(self: ref/Self) -> i32\ncontract S2\n    func show(self: ref/Self) -> i32\n";
+
+    private const string Makes = "contract S1\n    func mk() -> i32\ncontract S2\n    func mk() -> i32\n";
+
+    private const string Associates = "contract S1\n    associate El\ncontract S2\n    associate El\n";
+
     private const string NeedG = "func needG<X>() -> i32\n    X is G\n    return 0\n";
 
     private const string NeedCall = "func need<X>(x: ref/X) -> i32\n    X is Callable<() -> i32>\n    return 0\n";
@@ -873,8 +881,35 @@ public partial class TypeIdentityTest
         { "recursive-flip-back-i", Flip(false, string.Empty), "AnalysisLimit_Kd: func f<T>() -> i32" },
     };
 
+    // A reader that finds one candidate has an answer, not a miss: with the second candidate behind the cut (`cut`) its use has the limit's
+    // record, and with both listed (small) its own rule's: 8.6.4 (member, type-member), 8.5.2 (associate), 8.10 (receiver). Each with its
+    // valid twin (-v), whose third chain states nothing more: refused at the limit alone.
+    public static TheoryData<string, string, string> OneCandidateRows()
+    {
+        var rows = new TheoryData<string, string, string>();
+        foreach (var (form, contracts, first, last, body, use, failure) in new[]
+        {
+            ("member", Shows, "S1", "S2", $"    let x = make<{Below}>()\n", "return x.show()", "AmbiguousBinding_Kd"),
+            ("type-member", Makes, "S1", "S2", string.Empty, $"return {Below}.mk()", "AmbiguousBinding_Kd"),
+            ("associate", Associates, "S1", "S2", string.Empty, $"let x = make<{Below}.El>()", "AmbiguousBinding_Kd"),
+            ("receiver", string.Empty, "Callable<ref, () -> i32>", "Callable<uniq, () -> i64>", $"    var x = make<{Below}>()\n", "return x()", "ReceiverShapeMismatch_Kd"),
+        })
+        {
+            foreach (var cut in new[] { true, false })
+            {
+                var tail = $"{body}    {use}\n{(use.StartsWith("let", StringComparison.Ordinal) ? "    return 0\n" : string.Empty)}";
+                var (row, limit) = (cut ? form : form + "-small", $"AnalysisLimit_Kd: {use}");
+                rows.Add(row + "-i", Three(cut, contracts, first, last, tail), cut ? limit : $"{failure}: {use}");
+                rows.Add(row + "-v", Three(cut, contracts, first, string.Empty, tail), cut ? limit : string.Empty);
+            }
+        }
+
+        return rows;
+    }
+
     [Theory(Timeout = 120000)]
     [MemberData(nameof(LinkRowRows))]
+    [MemberData(nameof(OneCandidateRows))]
     public async Task ALinkPastItsRowsIsItsDeclarationsLimit(string row, string source, string records)
         => await Task.Run(() => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records), TestContext.Current.CancellationToken);
 
@@ -912,11 +947,19 @@ public partial class TypeIdentityTest
     // Contracts F0 to Fn, each stating both references of the next of its own argument, so `T is F0<T, i32>` supplies 2^(n + 1) - 1 premises
     // of T: LinkRowLimit - 1 at `more` -1, past the limit from 0. The last one states `A is last`. No Contract refers to itself.
     internal static string Fan(int more, string last = "")
-    {
-        var n = int.Log2(Binding.LinkRowLimit) + more;
-        return "contract G\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"contract F{i}<A, B>\n    A is F{i + 1}<Self, Option<B>>\n    A is F{i + 1}<Self, (B, i32)>\n")) +
-            $"contract F{n}<A, B>\n" + (last.Length == 0 ? string.Empty : $"    A is {last}\n");
-    }
+        => "contract G\n" + Chain("F", int.Log2(Binding.LinkRowLimit) + more) + (last.Length == 0 ? string.Empty : $"    A is {last}\n");
+
+    private static string Chain(string name, int levels)
+        => string.Concat(Enumerable.Range(0, levels).Select(i => $"contract {name}{i}<A, B>\n    A is {name}{i + 1}<Self, Option<B>>\n    A is {name}{i + 1}<Self, (B, i32)>\n")) + $"contract {name}{levels}<A, B>\n";
+
+    // f<T> with `body`, whose Type `T.(H0).X.(A1).Y` (Below) stands in the body alone and has the premises of three chains: the first states
+    // `first` of it, the last `last`. With `cut` each chain is within the limit and their sum past it, so `last` lies behind the cut.
+    private static string Three(bool cut, string contracts, string first, string last, string body)
+        => contracts + "contract H\n    associate Y\ncontract H0\n    associate X is H\n" +
+            string.Concat(new[] { first, string.Empty, last }.Select((clause, c) => Chain($"C{c}L", cut ? int.Log2(Binding.LinkRowLimit) - 2 : 2) +
+                $"contract A{c + 1}: H\n    Self.(H).Y is C{c}L0<Self.(H).Y, i32>\n" + (clause.Length == 0 ? string.Empty : $"    Self.(H).Y is {clause}\n") +
+                $"contract K{c + 1}: H0\n    Self.(H0).X is A{c + 1}\n")) +
+            "func make<Z>() -> Z\n    return make<Z>()\nfunc f<T>() -> i32\n    T is K1\n    T is K2\n    T is K3\n" + body;
 
     // f over the first parameter's F0 premise and `premises`, asking `X is G` of `first`, then of `second`.
     private static string FanOf(string parameters, string? first, string? second = null, string premises = "")

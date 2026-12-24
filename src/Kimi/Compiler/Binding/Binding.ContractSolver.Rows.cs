@@ -71,8 +71,8 @@ public sealed partial class Binding
     /// <summary>The rows one link of a walk holds before every supply of its request ends (SPEC 8.3.3 Limits; the class header's Closure).</summary>
     internal const int LinkRowLimit = 1 << 11;
 
-    // The walks that ended at LinkRowLimit in this compilation (EnumerateClosed). A former or judge that takes it before and after its
-    // own requests learns whether one was cut: what it formed is then not kept, and its answer is Limited or refused (RefuseCut).
+    // The walks that ended at LinkRowLimit in this compilation (EnumerateClosed, which refuses each). A former that takes it before and
+    // after its own requests learns whether one was cut: what it formed is then not kept, and its answer is Limited.
     internal int LinkCuts { get; private set; }
 
     // R7-C2c2 c2-2: the extension rounds of this compilation (the scaling rows' measure of the loop's bound).
@@ -155,7 +155,6 @@ public sealed partial class Binding
     // unrefined one is refused (RefuseProof: AnalysisLimit, SPEC 8.3.3; R2.1's Requests row).
     private bool PremiseRefines(BoundType subject, BindingSymbol contract, BindingScope scope)
     {
-        var cuts = this.LinkCuts;
         var (view, serial, classes, key, final, keep) = this.RowsRequest(subject, scope);
         var keyed = default((List<PremiseRow> Rows, ICheckCause? Limit));
         if (keep && this.enumerateIndex.TryGetValue(view, out var entry) && entry.Serial == serial &&
@@ -173,7 +172,6 @@ public sealed partial class Binding
             if (!refines && this.enumerateDepth == 1)
             {
                 this.ReadIdentityLimit(null, scope, classes);
-                this.RefuseCut(scope, cuts);
             }
 
             if (keep && prepared && this.WalkComplete)
@@ -186,17 +184,6 @@ public sealed partial class Binding
         finally
         {
             this.LeaveRows(enclosing);
-        }
-    }
-
-    // SPEC 8.3.3 Limits: the judge's half of a cut (LinkRowLimit): where a request since `cuts` was, the declaration's one refusal
-    // (RefuseProof), for an answer the missing rows could have proven. Callers: PremiseRefines and ExactAssumption with no evidence
-    // found, and the validation step, whose judgments of the scope's own premises then rest on rows that are not whole.
-    private void RefuseCut(BindingScope scope, int cuts)
-    {
-        if (this.LinkCuts != cuts)
-        {
-            this.RefuseProof(scope, BindingFailure.AnalysisLimit);
         }
     }
 
@@ -482,7 +469,9 @@ public sealed partial class Binding
             if (this.enumerateCut != cut)
             {
                 // A link passed LinkRowLimit: the request walks once more over the listed facts alone, its rows and identity rows so far
-                // dropped, so they are a function of the premises and not of the link that passed it first.
+                // dropped, so they are a function of the premises and not of the link that passed it first. The cut is refused here, for
+                // every reader at once (RefuseProof): outside every proof a found answer rests on the missing rows as a miss does ("the only
+                // candidate"), so the declaration is refused; inside one it is the proof's limit, which a proof from other evidence leaves.
                 cut = true;
                 this.LinkCuts++;
                 this.enumerateMemo.Clear();
@@ -498,6 +487,7 @@ public sealed partial class Binding
                 this.enumerateJoinKeys.Clear();
                 this.enumerateJoins.Clear();
                 this.ScopeReads.Limit = null;
+                this.RefuseProof(view.Premises, BindingFailure.AnalysisLimit);
                 continue;
             }
 
@@ -529,7 +519,7 @@ public sealed partial class Binding
             return default;
         }
 
-        var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
+        var start = this.premiseRows.Count;
         this.FirstRows(subject, scope, this.premiseRows);
         var (positive, negative) = (false, false);
         for (var i = start; !(positive && negative) && i < this.premiseRows.Count; i++)
@@ -543,11 +533,6 @@ public sealed partial class Binding
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        if (!positive && !negative && this.enumerateDepth == 0)
-        {
-            this.RefuseCut(scope, cuts);
-        }
-
         return (positive, negative);
     }
 

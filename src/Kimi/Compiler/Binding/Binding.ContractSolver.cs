@@ -7,11 +7,11 @@
 // the first walk's rows (FirstRows, R7-C2c2 c2-3b: a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
 // of a Callable premise and of a requirement call, AvailableCallableEffects and AvailableEffectBounds; SPEC 8.3.2's Exact assumption
 // over the leaf rows for every atom and its negation, ExactAssumption, which Supply reads (c2-5b, c2-5b2); the callables a contract hands its body, retention's
-// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until C3 the eager derivation
+// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
 // too (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises over a Contract premise's supply, ContractSupply)
 // and the availability of a fact (AvailableConstraintFact).
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
-// - Outputs: Evidence (Positive, Negative; Invalid, temporary until C3: the chain's Invalid environment, the cause it names);
+// - Outputs: Evidence (Positive, Negative; Invalid, temporary until the phase of repairs: the chain's Invalid environment, the cause it names);
 //   Enumerate's rows, the least set of Contracts `subject is R` closed under: (1) a direct Contract fact of the view stating
 //   the subject or a Type of its identity class, as written and, where its reading can differ from it (a projection in one of its
 //   Types or an identity premise in the view: NormalizeProofConstraint's own test, per fact; R7-C2c2 c2-5c), as the view reads it
@@ -90,9 +90,10 @@
 //   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
 //   Limited closure is filed for the publication as a Complete one is. A link of any walk holds at most LinkRowLimit rows (a Contract
 //   over its own argument, `A is K<Self, Option<B>>`, supplies without end): past it every supply of the request ends, the request walks
-//   once more over the listed facts alone, and it is Limited: a judge without evidence refuses (RefuseCut), a reader of rows gets the
-//   Limited twin of its table (CutClasses), a closure is filed Limited, the declaration's validation step refuses, and nothing formed
-//   over the walk is kept (LinkCuts). Each reading reads one table, R(A) (Binding.TypeIdentity's
+//   once more over the listed facts alone, and the walk refuses its declaration (EnumerateClosed, by RefuseProof: at once outside every
+//   proof, whatever its reader finds, as the proof's limit inside one). It is Limited: a reader of rows gets the Limited twin of its table
+//   (CutClasses), so it writes no Language record for a miss, a closure is filed Limited, and nothing formed over the walk is kept
+//   (LinkCuts). Each reading reads one table, R(A) (Binding.TypeIdentity's
 //   ReadingOf: the grounds, the use supply and its asked closures' pair rows and E's rows, G1406-16 B1 as amended by R7-C2c3 Dec), Limited
 //   when an asked closure is: a judgment it leaves unproven is refused (RefuseProof: AnalysisLimit, Resource, at the use whose check
 //   asked, else at the scope's owner), one other evidence proves stands, and a query after the pass keeps Unknown; a kept entry is a

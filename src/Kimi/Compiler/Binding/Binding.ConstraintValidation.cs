@@ -339,11 +339,16 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
-        // SPEC 8.3.3 Limits: where a walk of the step was cut (LinkRowLimit), the declaration's premises have a consequence no judgment here
-        // read, a contradiction as well as a proof, so the declaration reaches the limit whatever its own judgments found, which stand.
-        state = HirTables.State(scope.Declaration);
-        this.RefuseCut(scope, cuts);
-        changed |= state != HirTables.State(scope.Declaration);
+        // SPEC 8.3.3 Limits: the step's judgments are proofs, and one that the listed facts prove leaves a cut walk's refusal unread
+        // (EnumerateClosed), with what the missing rows would contradict, so the declaration of these premises reaches the limit whatever its
+        // own judgments found, which stand.
+        if (this.LinkCuts != cuts)
+        {
+            state = HirTables.State(scope.Declaration);
+            this.RefuseProof(scope, BindingFailure.AnalysisLimit);
+            changed |= state != HirTables.State(scope.Declaration);
+        }
+
         this.validationStep = null;
         return changed;
     }
