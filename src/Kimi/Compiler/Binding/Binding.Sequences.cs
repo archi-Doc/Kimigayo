@@ -200,7 +200,7 @@ public sealed partial class Binding
 
         if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
         {
-            return this.Fail(source, BindingFailure.TypeMismatch);
+            return this.Record(source, BindingFailure.TypeMismatch, []);
         }
 
         return this.FinishResult(source, result);
@@ -446,7 +446,7 @@ public sealed partial class Binding
         if (HirTables.TypeOf(plan.Next) is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
             option.Components.Count != 1 || !ReferenceEquals(option.Components[0], item))
         {
-            this.Fail(source, BindingFailure.TypeMismatch);
+            this.Record(source, BindingFailure.TypeMismatch, []);
             return null;
         }
 

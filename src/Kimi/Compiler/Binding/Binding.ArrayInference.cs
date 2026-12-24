@@ -177,7 +177,7 @@ public sealed partial class Binding
 
         if (expected.Kind == BoundTypeKind.FixedArray && (expected.LengthExpression is not null || (expected.Length >= 0 && expected.Length != literal.Elements.Count)))
         {
-            return this.Fail(literal, BindingFailure.TypeMismatch);
+            return this.Record(literal, BindingFailure.TypeMismatch, []);
         }
 
         return Complete(literal, complete ? this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length) : null);
