@@ -471,7 +471,7 @@ public sealed partial class Binding
         }
         else if (!this.ProvesClosedContract(type, this.Library.Position, scope, site))
         {
-            this.Fail(boundary, BindingFailure.TypeMismatch); // SPEC 4.6.2: each boundary satisfies Position.
+            this.Record(boundary, ValueMismatch(boundary), []); // SPEC 4.6.2: each boundary satisfies Position.
             failed = true;
             return null;
         }
@@ -509,6 +509,7 @@ public sealed partial class Binding
         }
 
         var offset = this.BindPositionKey(node.Operand, scope);
+        // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         return offset is null || ReferenceEquals(offset, BoundType.Never) || this.IsIntegerOperand(offset, scope, node) ? offset : this.Fail(node, BindingFailure.TypeMismatch);
     }
 

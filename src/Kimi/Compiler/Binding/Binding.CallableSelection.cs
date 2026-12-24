@@ -217,7 +217,7 @@ public sealed partial class Binding
     {
         if (call.Method is GenericsKoto || this.CalledThrough(callee, scope) is not { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto } item)
         {
-            return this.Fail(call, BindingFailure.Unsupported, true);
+            return this.RecordPending(call, BindingFailure.Unsupported, []);
         }
 
         var count = PartCount(call);
@@ -269,7 +269,7 @@ public sealed partial class Binding
             }
 
             return own || (!rests && !found) ? this.Record(call, BindingFailure.NoApplicableCandidate, [])
-                : failed is not null ? this.CompleteDependent(call, failed) : this.Fail(call, BindingFailure.Unsupported, true);
+                : failed is not null ? this.CompleteDependent(call, failed) : this.RecordPending(call, BindingFailure.Unsupported, []);
         }
         finally
         {

@@ -93,7 +93,7 @@ public sealed partial class Binding
             // has no written callee, so no callee is published on (CallEvaluation.Callee is none). A pin names a function (b4).
             if (pin.Symbol is null)
             {
-                return this.Fail(call, BindingFailure.Internal);
+                return this.Record(call, BindingFailure.Internal, []);
             }
 
             var pinned = GroupOf(pin);
@@ -214,7 +214,7 @@ public sealed partial class Binding
 
         if (group is null)
         {
-            if (ReferenceEquals(recorded, callee) && this.RecordedFailure(callee) == BindingFailure.None && this.FailureReported(callee))
+            if (ReferenceEquals(recorded, callee) && this.OnlyRests(callee))
             {
                 // SPEC 12.5.2, 23.1.2 rule W (R7-E5 b2-sel): a callee that only rests on a reported record, bound as a value (`(missing)(1)`)
                 // or a construction whose omitted base selection failed (FailConstructorAbsence), is the call's failed input: the call
@@ -286,7 +286,7 @@ public sealed partial class Binding
             {
                 // Both namespaces can supply a spelling. Do not silently choose a kind before candidate-local dual-namespace binding is
                 // available.
-                return this.Fail(call, BindingFailure.Unsupported, true);
+                return this.RecordPending(call, BindingFailure.Unsupported, []);
             }
 
             // SPEC 10.6 (ArgFlow ruling 188): the call's resolution, its selection and every run of it on BU-240's split, is one count,
@@ -330,7 +330,7 @@ public sealed partial class Binding
             if (selection == CallSelection.OriginsAlone)
             {
                 // SPEC 15.6.1, 10.1 (P7-F14 2, temporary until G443): the selection rests on Origins alone: one located Unsupported_Kd.
-                return this.Fail(call, BindingFailure.Unsupported, true);
+                return this.RecordPending(call, BindingFailure.Unsupported, []);
             }
 
             if (selection == CallSelection.UnformedSplit)
@@ -601,7 +601,7 @@ public sealed partial class Binding
                 // Pending effect verification is an implementation boundary, not a
                 // completed public NotProven guarantee (SPEC 12.7).
                 var pendingEffects = receiverOperation.ObjectCompatibility == ConstraintProof.Unknown;
-                return this.Fail(call, pendingEffects ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, pendingEffects);
+                return pendingEffects ? this.RecordPending(call, BindingFailure.Unsupported, []) : this.Record(call, BindingFailure.UnprovenConstraint, []);
             }
         }
 
@@ -670,7 +670,7 @@ public sealed partial class Binding
 
         if (this.ExecutedTarget(symbol, evaluation.Self) is not { } executed)
         {
-            return this.Fail(call, BindingFailure.Internal); // SPEC 22.1: the catalog links every linked constructor.
+            return this.Record(call, BindingFailure.Internal, []); // SPEC 22.1: the catalog links every linked constructor.
         }
 
         if (RefusedReceiver(evaluation.Target.Receiver))

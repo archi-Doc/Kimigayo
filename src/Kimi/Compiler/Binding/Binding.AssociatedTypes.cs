@@ -403,11 +403,12 @@ public sealed partial class Binding
         BindingSymbol? qualifier = null;
         if (receiver is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified)
         {
-            // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed recorded that failure, and the projection rests on it, forming
-            // nothing; one naming no Contract is the path's failing step, missing there.
+            // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed holds that failure, its own record or a part's
+            // (BindContractReference), and the projection rests on it, forming nothing; one naming no Contract is the path's failing step,
+            // missing there.
             if (this.ProjectionQualifier(qualified, scope) is not { } contract)
             {
-                if (WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } reference)
+                if (WrittenReference(qualified.Right) is { } reference && this.FailureReported(reference))
                 {
                     recorded = reference;
                     return null;
@@ -668,7 +669,7 @@ public sealed partial class Binding
 
         if (parameters.Length != 0 && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.Fail(clause, BindingFailure.Unsupported, true);
+            this.RecordPending(clause, BindingFailure.Unsupported, []);
             return null;
         }
 
@@ -696,11 +697,22 @@ public sealed partial class Binding
         {
             name = member.Right;
             var selection = this.TypeName(member.Left, scope);
-            if (selection is not { IsContract: true } || WrittenReference(member.Left) is not { } written ||
+            Koto? written = null;
+            if (selection is not { IsContract: true } || (written = WrittenReference(member.Left)) is null ||
                 this.QualifierReference(written, selection, scope) is not { } bound)
             {
                 pending = this.PendingReference(member.Left, selection, scope);
-                return pending ? null : this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+                if (pending)
+                {
+                    return null;
+                }
+
+                if (written is not null)
+                {
+                    this.AddPrerequisite(clause, written); // SPEC 23.1.2: the clause's verdict reads its failed reference directly.
+                }
+
+                return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
             }
 
             qualifier = owner.Declaration is ContractKoto ? this.NamedAncestor(owner.Contract!, bound, scope, clause, out _) : bound;
@@ -830,7 +842,7 @@ public sealed partial class Binding
 
         if (first < 0)
         {
-            this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.5.1: the qualifier names no conformance the search found
+            this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
             return null;
         }
 
@@ -845,7 +857,7 @@ public sealed partial class Binding
             // SPEC 8.8.1 (AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's test reads the
             // identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue (A1b's D row): held
             // block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
-            this.Fail(clause, BindingFailure.Unsupported);
+            this.Record(clause, BindingFailure.Unsupported, []);
             return null;
         }
 
@@ -920,7 +932,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Fail(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported);
+        this.Record(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported, []);
         return null;
     }
 
@@ -1193,7 +1205,7 @@ public sealed partial class Binding
 
                     if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && !this.IsPathAssociated(path, identity))
                     {
-                        this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.8.1: a block specifies its conformance's associated Types.
+                        this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
                     }
 
                     Collect(constraint, path);

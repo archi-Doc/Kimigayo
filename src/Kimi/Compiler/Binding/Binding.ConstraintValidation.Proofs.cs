@@ -399,7 +399,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Fail(use, BindingFailure.Internal);
+        this.Record(use, BindingFailure.Internal, []);
         return false;
     }
 
@@ -692,7 +692,7 @@ public sealed partial class Binding
     }
 
     // What a proof that read a refused analysis rests on (RefuseProof): a declaration's limit and the node it is recorded at, failed
-    // where an answer resting on it is no longer combined within the pass (Settle; its first failure only, Fail); its declaration's
+    // where an answer resting on it is no longer combined within the pass (Settle; an equal record is the one kept); its declaration's
     // row of NodeColumns.Refusals.
     internal sealed class Refusal(Binding binding, BindingFailure limit) : ICheckCause
     {
@@ -743,7 +743,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            binding.Fail(this.Use, limit);
+            binding.RecordNumbered(this.Use, limit, []); // Beside another bound's analysis limit at the node (its Reason fact).
             this.recorded = binding.storageVersion;
             return true;
         }

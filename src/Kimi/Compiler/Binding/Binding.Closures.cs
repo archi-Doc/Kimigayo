@@ -215,7 +215,7 @@ public sealed partial class Binding
                 var parameter = function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? inputs.Components[i] : this.BindType(function.Parameters[i].Type, scope);
                 if (parameter is null)
                 {
-                    return this.Fail(function, BindingFailure.TypeMismatch);
+                    return this.Record(function, BindingFailure.TypeMismatch, []);
                 }
 
                 types[i] = parameter;
@@ -225,7 +225,7 @@ public sealed partial class Binding
             var result = function.ReturnType is not null ? this.FormNestedResult(this.ClosureResultType(function, inputs, scope), function.ReturnType) : restated.Components[1];
             if (result is null)
             {
-                return this.Fail(function, BindingFailure.TypeMismatch);
+                return this.Record(function, BindingFailure.TypeMismatch, []);
             }
 
             return this.FailMismatch(function, function, this.HeaderSignature(types.AsSpan(0, count), result), expected, ComparisonFailure.Shape);
@@ -340,9 +340,7 @@ public sealed partial class Binding
 
         if (HirTables.ClosureStorage(function) is { } previous)
         {
-            previous.Signature = null;
-            previous.Published = false; // BoundClosure.Of is this binding's definition, set once it is published.
-            previous.Classified = false; // And its receiver facts this binding's, once it has classified them.
+            previous.Withdraw();
             this.resultContexts.Remove(function); // And its result context this binding's: one its body opens, or none (InfersUnit).
         }
 
@@ -414,7 +412,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.ClassifyMove();
         foreach (var use in effects.Unlisted)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingFailure.Internal, []);
         }
     }
 

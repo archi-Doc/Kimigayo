@@ -775,7 +775,7 @@ public sealed partial class Binding
                     {
                         if (this.ErasePart(source, context.Sources[i]!, type))
                         {
-                            this.Fail(source, BindingFailure.Internal); // TryPropagate failed this erasure: one holding here leaves the join on no record.
+                            this.Record(source, BindingFailure.Internal, []); // TryPropagate failed this erasure: one holding here leaves the join on no record.
                         }
                     }
                     else

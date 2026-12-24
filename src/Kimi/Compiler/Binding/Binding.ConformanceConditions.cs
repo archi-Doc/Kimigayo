@@ -81,6 +81,10 @@ public sealed partial class Binding
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
 
+    // How often a Type's given conditions were asked: what they are is of that moment (readsGiven, the publication, the regions so far), so a position
+    // formed over them is not kept (SlotOf).
+    private int givenReads;
+
     // The rows of each atom of the use being read, as its proof reads it, with what they rest on: an atom that two of them rest on is walked once. An
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet).
     private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met)> evidenceRows = new();
@@ -1002,7 +1006,13 @@ public sealed partial class Binding
     // nothing and rests on no given evidence (readsGiven), so a premise environment under construction may read it.
     private List<OriginRelation>? GivenEvidence(BoundType type, Koto use, in CallableInstance comparison)
     {
-        if (this.publishesConditions != true || this.readsGiven || !this.UsesEvidence(type))
+        if (this.publishesConditions == false || !this.UsesEvidence(type))
+        {
+            return null;
+        }
+
+        this.givenReads++;
+        if (this.publishesConditions is null || this.readsGiven)
         {
             return null;
         }
@@ -1669,7 +1679,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
-    // supplies (ContractSupply), each an atom that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
+    // supplies (ContractSupply), each an atom at `self` that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
     // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: a clause that forming
     // the reference proves (RolePart), whose rows are in the column of each path to it (AddFormationAtoms), so no use owes them, and one in a body follows it for
     // what it supplies alone (AddEvidenceRows): temporary, until that column holds every clause of the Contract and no use owes one. It selects and proves nothing.
@@ -1690,7 +1700,7 @@ public sealed partial class Binding
                 {
                     var atom = premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol));
                     var formed = clause is not null && HirTables.Constraint(clause) is { } stated && ReferenceEquals(binding.RolePart(clause, stated, RoleColumn.Formed), stated);
-                    this.Current = (binding.ContractConstraint(atom, scope, self), premise is null, formed);
+                    this.Current = (binding.ContractConstraint(atom, scope, null), premise is null, formed);
                     return true;
                 }
             }

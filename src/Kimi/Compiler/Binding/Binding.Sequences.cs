@@ -84,7 +84,7 @@ public sealed partial class Binding
         };
         if (!valid)
         {
-            result = this.Fail(source, BindingFailure.MissingName, false);
+            result = this.Record(source, BindingFailure.MissingName, []);
             return true;
         }
 
@@ -201,7 +201,7 @@ public sealed partial class Binding
 
         if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
         {
-            return this.Fail(source, BindingFailure.TypeMismatch);
+            return this.Record(source, BindingFailure.TypeMismatch, []);
         }
 
         return this.FinishResult(source, result);
@@ -217,7 +217,7 @@ public sealed partial class Binding
         var proof = this.ProveConstraint(proposition, scope, source);
         if (proof == ConstraintProof.Proven)
         {
-            return this.Fail(source, BindingFailure.Unsupported);
+            return this.Record(source, BindingFailure.Unsupported, []);
         }
 
         // SPEC 4.6.4: a range Subject's record relates its selected entry (role 2, "entry") and keeps the proposition, whose boundary Types
@@ -336,7 +336,7 @@ public sealed partial class Binding
                 this.CallOf(iteration.Next) is { } next &&
                 !(this.SelectsWitness(call.Target, subject, entry) && this.SelectsWitness(next.Target, iterator, this.Library.LendingIterator)))
             {
-                this.Fail(loop, BindingFailure.Ambiguous);
+                this.Record(loop, BindingFailure.Ambiguous, []);
             }
         }
     }
@@ -447,7 +447,7 @@ public sealed partial class Binding
         if (HirTables.TypeOf(plan.Next) is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
             option.Components.Count != 1 || !ReferenceEquals(option.Components[0], item))
         {
-            this.Fail(source, BindingFailure.TypeMismatch);
+            this.Record(source, BindingFailure.TypeMismatch, []);
             return null;
         }
 

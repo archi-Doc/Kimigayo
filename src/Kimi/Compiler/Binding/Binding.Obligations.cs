@@ -85,7 +85,7 @@ public sealed partial class Binding
             }
             else if (this.IsUnjudged(obligation))
             {
-                this.Fail(obligation.Use, BindingFailure.Internal);
+                this.Record(obligation.Use, BindingFailure.Internal, []);
             }
         }
     }
@@ -99,7 +99,7 @@ public sealed partial class Binding
         var proof = this.ProveConstraint(clause.Constraint, this.ConstraintScope(use), use);
         if (proof == ConstraintProof.Proven)
         {
-            this.Fail(use, BindingFailure.Unsupported);
+            this.Record(use, BindingFailure.Unsupported, []);
         }
         else if (proof == ConstraintProof.Unknown)
         {

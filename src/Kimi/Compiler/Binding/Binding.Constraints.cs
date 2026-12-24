@@ -175,7 +175,7 @@ public sealed partial class Binding
 
     // A node's clause list, the one BindConstraints' passes bind (they enumerate a function's and a Container's themselves, each kind with
     // its pass filter): a function's or a Container's; none for any other node. The sweep and W read it beside ConditionalPremises, a
-    // conditional conformance's premise list (BindConditionalDeclarations').
+    // conditional conformance's premise list (BindConditionalPremises').
     private static IReadOnlyList<Koto> ClauseList(Koto node)
         => node is FunctionKoto function ? function.TypeConstraints : node is DeclarationContainerKoto container ? container.ConstraintNodes : [];
 
@@ -425,7 +425,7 @@ public sealed partial class Binding
         {
             if (pass == 2)
             {
-                this.BindConditionalDeclarations(true);
+                this.BindConditionalPremises();
             }
 
             for (var i = 0; i < this.nodes.Count; i++)
@@ -461,7 +461,7 @@ public sealed partial class Binding
             {
                 this.RegisterConformances();
                 this.BindCopyDeclarations();
-                this.BindConditionalDeclarations(false);
+                this.RegisterConditionalConformances();
                 this.impls.Advance(ImplTable.AdmissionPoint.ConditionalClauses); // Point 2 (rule (a)).
                 this.RegisterInheritedConformances();
             }
@@ -693,7 +693,7 @@ public sealed partial class Binding
 
             if (ConditionalPremises(node) is { } premises)
             {
-                var scope = this.GetScope(node, this.scopes[node.Parent!]); // BindConditionalDeclarations' conditional scope
+                var scope = this.GetScope(node, this.scopes[node.Parent!]); // BindConditionalPremises' conditional scope
                 foreach (var premise in premises.Operands)
                 {
                     if (premise is IsKoto condition)
@@ -815,7 +815,7 @@ public sealed partial class Binding
                     syntax = path.Left;
                     break;
                 default:
-                    this.Fail(clause, BindingFailure.Internal);
+                    this.Record(clause, BindingFailure.Internal, []);
                     return true;
             }
         }
@@ -878,7 +878,7 @@ public sealed partial class Binding
         var requirement = this.BindRequirement(clause.Right, unresolvedSubject || failedSubject ? BoundType.Unit : subject, semantics, bindingScope);
         if (AssociatedHead(clause) is OriginApplicationKoto && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.Fail(clause, BindingFailure.Unsupported, true);
+            this.RecordPending(clause, BindingFailure.Unsupported, []);
             return;
         }
 
@@ -1219,7 +1219,7 @@ public sealed partial class Binding
     /// <summary>The `deferredConstraints` family's one accessor (DECISIONS BU-220): a pass family, a clause's pre-binding decisions
     /// (DeferredConstraint): its binding order and whether its requirement names a non-intrinsic Contract, kept in its module's NodeColumns
     /// at the clause's SyntaxId as a <see cref="ClauseOrder"/>? (null, all-zero, is no decision). It is decided once per Bind run: every
-    /// write is BindConstraints' and every read is made while it runs (its passes, BindConditionalDeclarations' and PairSlotCases' W),
+    /// write is BindConstraints' and every read is made while it runs (its passes, BindConditionalPremises' and PairSlotCases' W),
     /// which each run's ResetPass precedes, so the pass counter empties it where BindConstraints cleared it. Its members keep the names its
     /// readers use.</summary>
     private readonly struct DeferredConstraintRows(Binding binding)

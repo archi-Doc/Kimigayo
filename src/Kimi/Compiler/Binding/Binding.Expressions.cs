@@ -724,7 +724,7 @@ public sealed partial class Binding
 
         // Unsupported semantics stay explicit and cannot pass final Bound checking.
         this.BindUnknownChildren(node, scope);
-        return this.Fail(node, BindingFailure.Unsupported, true);
+        return this.RecordPending(node, BindingFailure.Unsupported, []);
     }
 
     // The node bound at `expected` and fitted to it. SPEC 23.1.2: a node whose fit failed supplies no Type: its record is its own, and

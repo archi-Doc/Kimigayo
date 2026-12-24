@@ -142,7 +142,7 @@ public sealed partial class Binding
                 // SPEC 5.2: *p denotes a Place of the pointee Type; the unsafe context is checked by control flow.
                 return operand.IsPointer ? Complete(unary, operand.Components[0]) : this.Fail(unary, BindingFailure.TypeMismatch);
             default:
-                return this.Fail(unary, BindingFailure.Internal);
+                return this.Record(unary, BindingFailure.Internal, []);
         }
     }
 
@@ -171,7 +171,7 @@ public sealed partial class Binding
         {
             this.BindNode(binary.Left, scope);
             this.BindType(binary.Right, scope);
-            return this.Fail(binary, BindingFailure.Unsupported, true);
+            return this.RecordPending(binary, BindingFailure.Unsupported, []);
         }
 
         // SPEC 12.3: a literal-only operation takes the expected Type whole, below; so do `and` and `or`, whose operands take bool.
@@ -393,10 +393,10 @@ public sealed partial class Binding
         {
             // A valid wide division remains an implementation boundary, independently of operator applicability.
             return left.Width == 128 && operation is KotoKind.Slash or KotoKind.Percent
-                ? this.Fail(binary, BindingFailure.Unsupported, true) : Complete(binary, result);
+                ? this.RecordPending(binary, BindingFailure.Unsupported, []) : Complete(binary, result);
         }
 
         // The operator table admits no other left here (OperatorApplicabilityOf): a Never left has no provider at the decision.
-        return this.Fail(binary, BindingFailure.Internal);
+        return this.Record(binary, BindingFailure.Internal, []);
     }
 }

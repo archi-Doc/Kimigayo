@@ -155,7 +155,7 @@ public sealed partial class Binding
             // Whose conditions a use owes that has several paths by now is not worked out: a limit, unless the loop refused the use (PLAN G2794).
             if (this.VerdictUse(undecided) is var use && !this.Refused(use))
             {
-                this.Fail(use, BindingFailure.Unsupported, true);
+                this.RecordPending(use, BindingFailure.Unsupported, []);
             }
         }
 
@@ -289,7 +289,8 @@ public sealed partial class Binding
             return this.issues.Count + this.derivedIssues.Count != published;
         }
 
-        this.CollectProblem(node, failure, this.CodeOf(node, failure), this.SlotProblem(node));
+        var slot = this.SlotProblem(node);
+        this.CollectProblem(node, failure, this.SlotCode(failure, slot), slot);
         this.CollectProblems(node);
         return false;
     }

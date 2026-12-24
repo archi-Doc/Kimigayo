@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
 // A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
-// BindType: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
+// BindType, BindContractReference: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
 // RequireConstraintInFrame or RequireCallVerdicts' EndConsultation after it), which records the use it judges; a site frame
 // (BeginSite(element) around a pass element whose reads explain no outcome, ResumeConsultation after it: it keeps no reads and sets only
 // the running site, runningSite (R7-E5 c4-site, D-QS); where none runs, OpenQuerySite's at a judgment's proof query or at a pass element
@@ -777,7 +777,22 @@ public sealed partial class Binding
                 (issue.Failure == BindingFailure.InvalidOrigin && node is IsKoto { IsAssociatedConstraint: true } && this.formationCauses.ContainsKey(part)) ||
                 (issue.Failure == BindingFailure.InvalidAssociatedType && (this.RecordedState(part) == BindingState.Invalid || this.FailureReported(part))) ||
                 (issue.Failure is BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch && this.formationCauses.ContainsKey(part)) ||
-                (issue.Failure == BindingFailure.TypeMismatch && this.KeepsPremiseErrorContext(part))));
+                (issue.Failure == BindingFailure.TypeMismatch && this.RestsMismatch(node, part, issue.Code))));
+    }
+
+    // SPEC 8.2.3, 8.3.3 (Limits), 23.1.2 (rule W): whether a mismatch at `node` rests on `part`, the failed input that its Types hold
+    // (IdentityPremiseErrorRead): a declaration that keeps its context over its premise error, a recovery or a reached limit. A failed
+    // specification decides no head: `S<ZBad.(ZC).X>` is no string whatever `X` is. The one rule of an ordinary mismatch, at publication,
+    // and of a Stated row's, which names the part when it is recorded (RecordDecidedMismatch).
+    private bool RestsMismatch(Koto node, Koto part, DiagnosticCode code)
+    {
+        if (this.KeepsPremiseErrorContext(part))
+        {
+            return true;
+        }
+
+        this.prerequisitePending.Push(part);
+        return this.ReachesRecoveryOrLimit(node, code);
     }
 
     // SPEC 23.1.2, 8.3.3 (Limits): a check whose evidence read, directly or through failures resting on it, a recovery node or a node
@@ -786,13 +801,15 @@ public sealed partial class Binding
     // and a Language problem beside a limit at one node is judged by its own inputs (the problem's code, not its node's first failure;
     // for the slot's issue the two are one), the judged node's part only where it is that problem's input (`part`, InputPart). The one
     // place of the rule; the walk reuses the prerequisite storage of PrerequisiteKeys; both run only at publication, and the walk also
-    // by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs).
+    // by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs), and
+    // by a mismatch's (RestsMismatch).
     private bool RestsOnRecoveryOrLimit(Koto node, Koto? part, DiagnosticCode code)
         => this.PushPrerequisites(node, part, this.prerequisitePending) && this.ReachesRecoveryOrLimit(node, code);
 
-    // The walk of RestsOnRecoveryOrLimit from the causes pending in prerequisitePending (a node's prerequisites, or a constraint-family
-    // record's frame read, ConstraintInputs), which it empties: whether one of them, or a failure resting on one, is a recovery or holds a
-    // reached limit (a limit only for a `code` that is not Resource); `node`, the record judged, is never walked back to.
+    // The walk of RestsOnRecoveryOrLimit from the causes pending in prerequisitePending (a node's prerequisites, a constraint-family
+    // record's frame read, ConstraintInputs, or a mismatch's part, RestsMismatch), which it empties: whether one of them, or a failure
+    // resting on one, is a recovery or holds a reached limit (a limit only for a `code` that is not Resource); `node`, the record judged,
+    // is never walked back to.
     private bool ReachesRecoveryOrLimit(Koto node, DiagnosticCode code)
     {
         var pending = this.prerequisitePending;
@@ -871,20 +888,14 @@ public sealed partial class Binding
 
     // A node whose failure is a reached implementation limit: its record's category is Resource (SPEC 23.1.1).
     private bool ResourceFailed(Koto node)
-        => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.CodeOf(node, failure));
+        => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.SlotCode(failure, this.SlotProblem(node)));
 
-    // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when its slot's failure is Resource (ResourceFailed: a
-    // Binding limit whose record may be its slot alone, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
-    // problems is, whatever its first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit),
-    // read only at publication and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the
-    // read (ConstraintInputs); a valid program has no problem and pays the slot's test alone.
+    // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when one of its problems is Resource, whatever its
+    // first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit), read only at publication
+    // and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs); a
+    // valid program has no problem and pays the count's test alone.
     private bool HoldsLimit(Koto node)
     {
-        if (this.ResourceFailed(node))
-        {
-            return true;
-        }
-
         for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node)); i >= 0; i = this.report.Next(i))
         {
             if (IsResource(this.report.Problem(i).Code))
@@ -987,6 +998,9 @@ public sealed partial class Binding
     // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait and a split call's completion
     // (CompleteOnSplit) read it of a part, and a record's derivation (RestsOnReported) of each of its inputs; nothing is allocated.
     private bool FailureReported(Koto node) => this.ReportedRecord(node) is not null;
+
+    // Whether a node has no failure of its own and rests on a reported record (FailureReported): a reader of it rests on it (rule W).
+    private bool OnlyRests(Koto node) => this.RecordedFailure(node) == BindingFailure.None && this.FailureReported(node);
 
     // The node whose record explains an input's failure: the input, a recovery or holding its own record, else the first such node
     // its prerequisites reach, directly or through failures resting on them (the records PrerequisiteKeys names); null for an input

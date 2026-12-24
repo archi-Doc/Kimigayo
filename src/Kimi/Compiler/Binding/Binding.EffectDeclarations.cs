@@ -436,10 +436,10 @@ public sealed partial class Binding
     // SPEC F.6.2, 8.4.3, 9.7, 23.1.2 (R7-M150): an effect item's ContractSelector: one lookup in its own row (UseRow), the reference
     // WrittenReference reads (a group holds a NamedReference, so `((A))` names no Contract) and the one former (arity, own and outer Type
     // arguments). Its written Type arguments bind whatever the head. A head that names no Contract, and a reference the former refuses
-    // itself (its record at the reference), are the item's own faults; a reference that failed only in its arguments leaves the item
-    // resting on the first failed one, with no fault and no reference. It reads no position, so a misplaced item judges it too. The
-    // arguments are indexed and publish their own records (Binding.Indexing's Selector context); the selector's other nodes complete
-    // with the item.
+    // itself (its record at the reference) or leaves resting on a failed qualifier, are the item's own faults; a reference that failed
+    // only in its arguments leaves the item resting on the first failed one, with no fault and no reference. It reads no position, so a
+    // misplaced item judges it too. The arguments are indexed and publish their own records (Binding.Indexing's Selector context); the
+    // selector's other nodes complete with the item.
     private EffectBoundRejection? SelectorReference(EffectBoundKoto effect, BindingScope scope, out BindingSymbol named, out BindingSymbol? reference)
     {
         named = null!;
@@ -518,7 +518,7 @@ public sealed partial class Binding
                 name = null;
                 break;
             default:
-                this.Fail(effect, BindingFailure.Internal);
+                this.Record(effect, BindingFailure.Internal, []);
                 return null;
         }
 

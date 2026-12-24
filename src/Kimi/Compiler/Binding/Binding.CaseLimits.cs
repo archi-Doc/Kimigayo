@@ -108,7 +108,7 @@ public sealed partial class Binding
             {
                 if (binder.Bit == BorrowPattern.All || (MixesOwner(binder.Admitted) && binder.NotOwner(binder.Admitted) == BorrowPattern.All))
                 {
-                    this.Fail(binder.Target.Declaration, BindingFailure.Unsupported);
+                    this.Record(binder.Target.Declaration, BindingFailure.Unsupported, []);
                 }
             }
         }
@@ -117,7 +117,7 @@ public sealed partial class Binding
         {
             if (this.EmptyingEnvironment(this.ConstraintScope(definition)) is not { Use: var failed })
             {
-                this.Fail(definition, BindingFailure.Internal);
+                this.Record(definition, BindingFailure.Internal, []);
             }
             else if (!ReferenceEquals(failed, definition))
             {
@@ -142,7 +142,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.Fail(at, BindingFailure.Unsupported);
+            this.Record(at, BindingFailure.Unsupported, []);
         }
     }
 
@@ -192,7 +192,7 @@ public sealed partial class Binding
     // SPEC 8.3.4: a Semantics requirement read from a set that admits no case (a case adaptation's rows, a pair layer's follow or
     // selection) is the Error of the environment that emptied it, its one record: the node rests on it, never a record of its own.
     private BoundType? RestOnEmptiedSet(Koto node, BindingScope scope)
-        => this.EmptyingEnvironment(scope) is { Use: var failed } ? this.CompleteDependent(node, failed) : this.Fail(node, BindingFailure.Internal);
+        => this.EmptyingEnvironment(scope) is { Use: var failed } ? this.CompleteDependent(node, failed) : this.Record(node, BindingFailure.Internal, []);
 
     // The failed environment on a scope chain, as the cause a reader rests on (its premise failure, whose Use is the node that failed it):
     // a set its premises empty is an Error proof, which fails those premises (ValidateConstraintEnvironments, FailPremise; R7-C3 gate 2),

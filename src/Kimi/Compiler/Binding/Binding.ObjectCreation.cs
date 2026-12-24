@@ -44,7 +44,7 @@ public sealed partial class Binding
         var verdict = this.CheckAdaptationCase(conversion, scope, source, target, operation, []);
         if (verdict != true)
         {
-            return verdict is null ? this.Fail(conversion, BindingFailure.Unsupported) : this.CompleteUntyped(conversion);
+            return verdict is null ? this.Record(conversion, BindingFailure.Unsupported, []) : this.CompleteUntyped(conversion);
         }
 
         return this.BindObjectCreationCall(conversion, scope, source, target);
@@ -55,7 +55,7 @@ public sealed partial class Binding
         var id = ObjectFactoryId(target.Semantics);
         if (this.Library.GetSymbol(id) is not { } factory)
         {
-            return this.Fail(conversion, BindingFailure.Internal);
+            return this.Record(conversion, BindingFailure.Internal, []);
         }
 
         var call = HirTables.CreationStorage(conversion);

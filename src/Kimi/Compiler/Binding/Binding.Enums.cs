@@ -435,7 +435,7 @@ public sealed partial class Binding
         {
             // design-casepath B4: the query of this qualified construction at this expected Type fixed another enum Type than its
             // publisher reaches: a broken contract between the two, never a second answer.
-            return this.Fail(use, BindingFailure.Internal);
+            return this.Record(use, BindingFailure.Internal, []);
         }
 
         expected = this.ExpectedTypeOf(expected); // SPEC 10.2, 10.8.1: a Case construction is an owner value; its expected result at `ref/U` is U.

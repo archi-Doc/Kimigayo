@@ -166,7 +166,7 @@ public sealed partial class Binding
     {
         for (var i = 0; this.capabilityMode == BindingMode.Final && i < this.neededSites.Count; i++)
         {
-            this.Fail(this.neededSites[i].Use, BindingFailure.Unsupported);
+            this.Record(this.neededSites[i].Use, BindingFailure.Unsupported, []);
         }
     }
 

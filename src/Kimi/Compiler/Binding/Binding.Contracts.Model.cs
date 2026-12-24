@@ -74,7 +74,9 @@ public sealed class BoundContract
 
     internal Dictionary<string, List<BoundRequirement>> MembersByName { get; } = new(StringComparer.Ordinal);
 
-    internal byte State { get; set; }
+    /// <summary>Gets or sets the pass whose formation filled a bound Contract reference's shape (Binding.BoundContractReference; read through
+    /// Binding.Current), Frozen from the library's freeze; 0 on a Contract declaration's own shape, whose state is DeclQueryKind.Refinement.</summary>
+    internal ulong Version { get; set; }
 
     internal bool HasUnresolvedParents { get; set; }
 
@@ -405,7 +407,7 @@ public sealed class BoundConformancePath : ICheckCause
     // Binding.PropertyMatching: a non-standard Property operation's input and Origin bindings (OperationOrigins).
     internal List<(BoundAccessor Requirement, BoundOrigin[] Inputs, BoundOrigin[] Origins)>? PropertyWitnessOrigins { get; set; }
 
-    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
+    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (OverlapScope).
     internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
 
     // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, one per right path and associated
