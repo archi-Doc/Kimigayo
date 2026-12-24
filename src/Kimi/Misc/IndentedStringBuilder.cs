@@ -65,11 +65,6 @@ public ref struct IndentedStringBuilder
     public readonly int Length => this.builder.Length;
 
     /// <summary>
-    /// Gets the current indentation level.
-    /// </summary>
-    public readonly int IndentLevel => this.indentLevel;
-
-    /// <summary>
     /// Gets the number of spaces per indentation level.
     /// </summary>
     public readonly int SpacesPerIndent => this.hasExplicitIndentWidth ? this.spacesPerIndent : DefaultSpacesPerIndent;

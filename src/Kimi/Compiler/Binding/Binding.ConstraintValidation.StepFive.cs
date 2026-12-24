@@ -35,9 +35,9 @@ public sealed partial class Binding
     {
         // A linked constructor is judged as the public declaration it selected (SPEC 22.1).
         var target = this.Library.PresentedTarget(call.Target);
-        if (this.InvalidDeclarationContext(target.Declaration))
+        if (this.InvalidDeclarationContextCause(target.Declaration) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         this.BeginProof(site);

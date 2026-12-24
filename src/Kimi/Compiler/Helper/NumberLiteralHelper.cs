@@ -41,14 +41,6 @@ public static partial class NumberLiteralHelper
 
     private static readonly UInt128 TruncationThreshold = UInt128.MaxValue / 10;
 
-    /// <summary>
-    /// Determines whether a value fits in a signed 64-bit integer.
-    /// </summary>
-    /// <param name="value">The value to test.</param>
-    /// <returns><see langword="true"/> if the value fits; otherwise, <see langword="false"/>.</returns>
-    public static bool IsInt64(Int128 value)
-        => value >= long.MinValue && value <= long.MaxValue;
-
     /// <summary>Determines whether decimal text contains a fraction or exponent marker.</summary>
     /// <remarks>Literals are usually a few characters, where a scalar scan beats the vectorized search setup.</remarks>
     /// <param name="text">The literal text.</param>

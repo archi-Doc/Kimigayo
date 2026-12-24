@@ -780,14 +780,15 @@ public class ContractBindingTest
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.AmbiguousBinding_Kd);
     }
 
-    // SPEC 23.1.2: the cyclic specifications are invalid, and the conformance's completeness rests on them (G34-8).
+    // SPEC 8.5.5, 23.1.2: the cyclic specifications are invalid; the conformance's completeness names them and they rest on it, so the
+    // cycle keeps its first record, the conformance's (G34-8; R7-E5 c2-rw).
     [Fact]
     public void AssociatedIdentityCyclesCannotValidateAnImplementation()
     {
         var c = CompilationTestHelper.ParseSuccess("contract C\n    associate E\n    associate F\nstruct S\n    Self is C\n    associate C.E is S.(C).F\n    associate C.F is S.(C).E");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidConstraint_Kd && x.Node.ToString() == "associate C.E is S.(C).F");
-        Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidAssociatedType_Kd);
+        Assert.Equal("Self is C", Assert.Single(c.Binding.Issues, static x => x.Code == DiagnosticCode.InvalidAssociatedType_Kd).Node.ToString());
     }
 
     [Fact]
