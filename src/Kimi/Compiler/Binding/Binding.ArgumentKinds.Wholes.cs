@@ -164,7 +164,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var place = binding.positionParts.Count;
+                var (place, first) = (binding.positionParts.Count, wholes[i].Part);
                 var standing = this.FrameType(slot);
                 for (var j = i; j < wholes.Count; j++)
                 {
@@ -176,7 +176,7 @@ public sealed partial class Binding
                 }
 
                 var conflict = ComparisonFailureKind.None;
-                var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, ref conflict);
+                var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, first, ref conflict);
                 binding.ClosePosition(place);
                 var alone = conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
                 this.OriginsAlone |= alone;

@@ -121,7 +121,7 @@ public sealed partial class Binding
         var start = this.positionParts.Count;
         this.AddResultPart(operand);
         var conflict = ComparisonFailureKind.None;
-        var type = this.PlaceType(start, this.positionParts.Count, terminal, late: false, ref conflict);
+        var type = this.PlaceType(start, this.positionParts.Count, terminal, late: false, PlaceAt(PartCore(operand)), ref conflict);
         this.ClosePosition(start);
         return conflict == ComparisonFailureKind.Shape ? terminal : type ?? terminal;
     }

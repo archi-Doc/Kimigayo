@@ -678,7 +678,7 @@ public sealed partial class Binding
             {
                 this.BindWaiting(source, type);
             }
-            else if (this.PlaceWaited(source, type, node, out var own) is { } formed)
+            else if (this.PlaceWaited(source, type, PlaceAt(node), out var own) is { } formed)
             {
                 type = formed;
                 context.Sources[i] = own; // A Type of its own, fitted as a typed source's is.
@@ -701,7 +701,7 @@ public sealed partial class Binding
     // own (FormOfPlace), bounded by what it is made of, as a typed part's are its own. `own`: that Type, each such region read as its candidate
     // (CandidateOfPart). Returns the place's Type formed over it too, as step 2 forms it over typed parts (SelectCommonType); null for a part that
     // fails, or whose Type forms none with the place's, which its fit reports. Only a part that waits is asked (WaitsUnbound).
-    private BoundType? PlaceWaited(Koto part, BoundType place, Koto whole, out BoundType? own)
+    private BoundType? PlaceWaited(Koto part, BoundType place, PlaceSite whole, out BoundType? own)
     {
         own = null;
         var core = PartCore(part);
@@ -715,7 +715,7 @@ public sealed partial class Binding
         this.resultTypes.Clear();
         this.resultTypes.Add(place);
         this.resultTypes.Add(own);
-        var formed = this.SelectCommonType(this.resultTypes, this.ConstraintScope(whole), whole, out _);
+        var formed = this.SelectCommonType(this.resultTypes, this.ConstraintScope(whole.Site.Node!), whole, out _);
         this.resultTypes.Clear();
         return formed;
     }

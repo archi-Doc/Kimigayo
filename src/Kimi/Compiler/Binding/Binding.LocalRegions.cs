@@ -5814,6 +5814,8 @@ public sealed partial class Binding
         this.pendingCloses.Clear(); // a pass that threw (CheckPendingCloses is the bound pass's test)
         this.pendingIndex.Clear();
         this.waitedRegions.Clear();
+        this.placePaths.Clear();
+        this.placeRoots.Clear();
     }
 
     // O-799 (P): once every body of the pass is bound, no `let` close waits, nor a call (SolveWaitedCalls): each body binder called CompletePendingCloses.

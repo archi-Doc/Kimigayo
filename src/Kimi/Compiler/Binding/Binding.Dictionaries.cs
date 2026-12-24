@@ -44,13 +44,13 @@ public sealed partial class Binding
             // failure is the part's record.
             if (!ReferenceEquals(actualKey, BoundType.Never))
             {
-                key = key is null ? actualKey : this.PlaceCommonType(key, actualKey, literal, out var failure) ?? this.FailMismatch(entry.Key, entry.Key, actualKey, key, failure);
+                key = key is null ? actualKey : this.PlaceCommonType(key, actualKey, this.ChildOf(PlaceAt(literal), 1), out var failure) ?? this.FailMismatch(entry.Key, entry.Key, actualKey, key, failure);
                 complete &= key is not null;
             }
 
             if (!ReferenceEquals(actualValue, BoundType.Never))
             {
-                value = value is null ? actualValue : this.PlaceCommonType(value, actualValue, literal, out var failure) ?? this.FailMismatch(entry.Value, entry.Value, actualValue, value, failure);
+                value = value is null ? actualValue : this.PlaceCommonType(value, actualValue, this.ChildOf(PlaceAt(literal), 2), out var failure) ?? this.FailMismatch(entry.Value, entry.Value, actualValue, value, failure);
                 complete &= value is not null;
             }
         }

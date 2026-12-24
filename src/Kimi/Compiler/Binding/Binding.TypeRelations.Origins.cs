@@ -21,7 +21,7 @@ public sealed partial class Binding
     // A failure is the only record of a failed place: Shape for a structural difference (a presence difference FitOuterOrigins finds
     // included), Limit for a contravariant position whose Origins differ, whose candidate (a lower bound proven to outlive the others) this
     // search does not form: the located Unsupported_Kd until the place forms it (PLAN's contravariant-candidate row, from G1379).
-    internal BoundType? PlaceCommonType(BoundType left, BoundType right, QuerySite site, out ComparisonFailure failure)
+    internal BoundType? PlaceCommonType(BoundType left, BoundType right, PlaceSite site, out ComparisonFailure failure)
         => this.PlaceCommonType(left, right, OriginVariance.Covariant, site, out failure);
 
     // SPEC 15.6.1: a common supertype of two Types that differ only in Origins, for a reader that needs one both fit (an equality's
@@ -153,7 +153,7 @@ public sealed partial class Binding
     }
 
     // The place's common Type at a position of variance `polarity` within the place's Type.
-    private BoundType? PlaceCommonType(BoundType left, BoundType right, OriginVariance polarity, QuerySite site, out ComparisonFailure failure)
+    private BoundType? PlaceCommonType(BoundType left, BoundType right, OriginVariance polarity, PlaceSite site, out ComparisonFailure failure)
     {
         failure = default;
         if (ReferenceEquals(left, right))
@@ -170,7 +170,7 @@ public sealed partial class Binding
         }
 
         // SPEC 5.7 (Q-O6): differing raw Origins have the unstated common Type, never a meet.
-        var origin = left.IsPointer ? (ReferenceEquals(left.RawOrigin, right.RawOrigin) ? left.RawOrigin : null) : this.PlaceOuterOrigin(left, right, polarity, site, ref failure);
+        var origin = left.IsPointer ? (ReferenceEquals(left.RawOrigin, right.RawOrigin) ? left.RawOrigin : null) : this.PlaceOuterOrigin(left, right, polarity, ChildOf(0), ref failure);
         if (failure.Kind != ComparisonFailureKind.None)
         {
             return null;
@@ -183,7 +183,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < leftParts.Types.Count; i++)
             {
-                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), site, out failure) is not { } part)
+                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), ChildOf(1 + leftParts.Origins.Count + i), out failure) is not { } part)
                 {
                     return null;
                 }
@@ -193,7 +193,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < leftParts.Origins.Count; i++)
             {
-                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i)), site, ref failure) is not { } met)
+                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i)), ChildOf(1 + i), ref failure) is not { } met)
                 {
                     return null;
                 }
@@ -208,14 +208,17 @@ public sealed partial class Binding
             this.originScratch.Return(origins, clearArray: true);
             this.typeScratch.Return(components, clearArray: true);
         }
+
+        // The Origins of a callable's signature and of a projection are those of a contract (OpenPart), so no place owns a position below one.
+        PlaceSite ChildOf(int part) => left.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection ? site.Site : this.ChildOf(site, part);
     }
 
     // SPEC 8.1.2, 15.6.1: a place's outer Origin by the fit's one decision (FitOuterOrigins; a pair layer's slot, the original's implicit `o`
     // included, PLAN G758): two that relate take their candidate; nothing to relate (equal Origins, an inactive slot, or an unformed pair
     // layer, whose formation record explains it) keeps only an equal Origin; a difference in presence no relation explains is Shape.
-    private BoundOrigin? PlaceOuterOrigin(BoundType left, BoundType right, OriginVariance polarity, QuerySite site, ref ComparisonFailure failure)
+    private BoundOrigin? PlaceOuterOrigin(BoundType left, BoundType right, OriginVariance polarity, PlaceSite site, ref ComparisonFailure failure)
     {
-        var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site, default);
+        var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site.Site, default);
         if (fit == OuterOriginFit.Relation)
         {
             return this.PlaceCandidate(longer, shorter, polarity, site, ref failure);
@@ -228,7 +231,7 @@ public sealed partial class Binding
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
     // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
     // contravariant one whose Origins differ, the Limit (null).
-    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, QuerySite site, ref ComparisonFailure failure)
+    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, ref ComparisonFailure failure)
     {
         if (polarity == OriginVariance.Contravariant && !ReferenceEquals(left, right))
         {
@@ -243,7 +246,7 @@ public sealed partial class Binding
             return this.PlaceVariable(right) ? left : right;
         }
 
-        return polarity == OriginVariance.Covariant && site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
+        return polarity == OriginVariance.Covariant && site.Site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
     }
 
     // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave

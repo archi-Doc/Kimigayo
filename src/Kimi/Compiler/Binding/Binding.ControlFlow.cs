@@ -48,11 +48,11 @@ public sealed partial class Binding
     /// <summary>Selects the result Type that every supplied Type fits, independently of source order (SPEC 14.9.2).</summary>
     /// <param name="types">The non-Never source Types, a scratch list formed in place.</param>
     /// <param name="scope">The join's view, which forms the sources and supplies read-Type Constraints.</param>
-    /// <param name="site">The site of the judgment that needs the answer (QuerySite).</param>
+    /// <param name="site">The place, at the site of the judgment that needs the answer (PlaceSite).</param>
     /// <param name="failure">The join's failure where no single supplied Type accepts all sources, else None (SPEC 14.9.2 step 2,
     /// 15.6.1): Shape where a source's structural part differs from the first source's, else the first failing pair's kind.</param>
     /// <returns>The common Type, or null when none is supplied or the sources conflict.</returns>
-    internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, QuerySite site, out ComparisonFailureKind failure)
+    internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, PlaceSite site, out ComparisonFailureKind failure)
     {
         failure = ComparisonFailureKind.None;
         for (var i = 0; i < types.Count; i++)
@@ -83,7 +83,7 @@ public sealed partial class Binding
 
         // SPEC 3.5.3, 14.9.2: sources that differ only in safe reference layers over one read Type unify to that Type,
         // and each reference source is value-read. Sources with the same layers keep the borrow rule below.
-        if (accepted is null && this.ReadTypeUnification(types, scope, site) is { } scalar)
+        if (accepted is null && this.ReadTypeUnification(types, scope, site.Site) is { } scalar)
         {
             return scalar;
         }
@@ -381,7 +381,7 @@ public sealed partial class Binding
             // SPEC 14.9.2 step 2 (R7-M212): the typed sources' common Type, beside literal sources the read Type it ends in, as every
             // formation with literal sources reads it (BesideLiterals).
             var scope = this.ConstraintScope(node);
-            common = this.SelectCommonType(types, scope, node, out conflict);
+            common = this.SelectCommonType(types, scope, PlaceAt(node), out conflict);
             common = context.HasLiteral ? this.BesideLiterals(common, scope, node) : common;
         }
         else

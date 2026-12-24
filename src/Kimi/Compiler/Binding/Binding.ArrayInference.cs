@@ -144,7 +144,7 @@ public sealed partial class Binding
                 else if (!ReferenceEquals(actual, BoundType.Never))
                 {
                     var failure = default(ComparisonFailure);
-                    var common = element is null ? actual : this.PlaceCommonType(element, actual, literal, out failure);
+                    var common = element is null ? actual : this.PlaceCommonType(element, actual, this.ChildOf(PlaceAt(literal), 1), out failure);
                     if (common is null)
                     {
                         this.FailMismatch(literal.Elements[i], literal.Elements[i], actual, element!, failure);
@@ -349,10 +349,10 @@ public sealed partial class Binding
         var own = this.ownTypeParts.Count;
         var kind = ComparisonFailureKind.None;
         Koto? cause = null;
-        var type = this.FormRoot(literal, literal, null, ref kind, ref cause);
+        var type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
         if (this.TakeOwnTypes(own))
         {
-            type = this.FormRoot(literal, literal, null, ref kind, ref cause);
+            type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
         }
 
         this.CloseOwnTypes(own);
@@ -369,7 +369,7 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var part = LiteralPart(literal, i, out var place);
-                places[place] = (this.WaitsUnbound(part, out _) ? this.PlaceWaited(part, places[place], literal, out _) : null) ?? places[place];
+                places[place] = (this.WaitsUnbound(part, out _) ? this.PlaceWaited(part, places[place], this.ChildOf(PlaceAt(literal), place + 1), out _) : null) ?? places[place];
             }
 
             return this.types.Rebuild(type, places[..type.Components.Count], type.Origin, (BoundOrigin[])type.OriginArguments);
@@ -389,7 +389,7 @@ public sealed partial class Binding
     // (JudgeHeld, post-order, as a join's root's JudgeNested), then their places form the Type (FormPlaces).
     // `kind` is its own conflict's (its typed parts' or shapes', Shape for a conflict among literal defaults or of a standing Type,
     // which no outer constraint changes at a root), `cause` its first failed part; the Type is null with either.
-    private BoundType? FormRoot(Koto site, Koto first, Koto? second, ref ComparisonFailureKind kind, ref Koto? cause)
+    private BoundType? FormRoot(PlaceSite site, Koto first, Koto? second, ref ComparisonFailureKind kind, ref Koto? cause)
     {
         this.JudgeHeld(first);
         if (second is not null)
@@ -407,7 +407,7 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         kind = ComparisonFailureKind.None;
         cause = null;
-        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(site), site, ref conflict, ref kind, ref cause);
+        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(site.Site.Node!), site, ref conflict, ref kind, ref cause);
         this.ClosePosition(start);
         if ((conflict & (PartsConflict.Defaults | PartsConflict.Standing)) != 0)
         {
