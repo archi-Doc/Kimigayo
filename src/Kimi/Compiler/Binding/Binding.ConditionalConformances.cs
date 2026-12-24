@@ -48,7 +48,7 @@ public sealed partial class Binding
         => path.Invalid || path.Identity.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null;
 
     // SPEC 8.8.1, F.6: the premise list of a conditional conformance in a struct's or enum's body, after its head (`Self is C`); null for
-    // any other node and for a form BindConditionalDeclarations records, whose premises bind in no pass.
+    // any other node and for a form RegisterConditionalConformances records, whose premises bind in no pass.
     private static SyntaxFormKoto? ConditionalPremises(Koto node)
         => node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } syntax && syntax.Operands.Length is 2 or 3 &&
             syntax.Operands[0] is IsKoto && syntax.Operands[1] is SyntaxFormKoto premises ? premises : null;
@@ -65,68 +65,20 @@ public sealed partial class Binding
         => ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, receiver) is { } instance &&
             this.SameConformanceType(instance, required, scope, site);
 
-    private void BindConditionalDeclarations(bool conditions)
+    // SPEC 8.8.1: the premises of each conditional conformance, in its own scope, after its head was registered or recorded
+    // (RegisterConditionalConformances); a condition is a positive requirement on a parameter of the Type.
+    private void BindConditionalPremises()
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto container } syntax)
+            if (this.nodes[n] is not SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto container } syntax ||
+                ConditionalPremises(syntax) is not { } premises)
             {
-                continue;
-            }
-
-            if (ConditionalPremises(syntax) is not { } premises)
-            {
-                this.Record(syntax, BindingFailure.InvalidConstraint, []);
                 continue;
             }
 
             var target = (IsKoto)syntax.Operands[0];
-            var outer = this.scopes[container];
-            var scope = this.GetScope(syntax, outer);
-            if (IsRecovery(target, out _) || IsRecovery(target.Right, out _))
-            {
-                // SPEC 23.1.2: a head whose subject or ContractReference Parsing rejected (F.6.2) explains the conformance's verdicts.
-                this.AddPrerequisite(syntax, IsRecovery(target, out _) ? target : target.Right);
-            }
-
-            if (!conditions)
-            {
-                this.ValidateConditionalBlock(syntax);
-                this.BindConstraint(target, outer);
-                // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-                if (HirTables.Symbol(container)!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
-                {
-                    this.Record(syntax, BindingFailure.InvalidConstraint, []);
-                    continue;
-                }
-
-                if (head.Kind == ConstraintKind.Unresolved)
-                {
-                    continue; // A pending Contract reference (SPEC 9.2, 9.5) registers nothing yet; the pending loop leaves the conformance and its Type pending (PendingDeclaration).
-                }
-
-                var contract = head.Contract!;
-                HirTables.WriteClauseFailed(target, false); // G1141-B2: the target clause's own verdict in this pass
-
-                if (this.IsClosedContractGrant(contract, HirTables.Symbol(container)!))
-                {
-                    this.Record(target, BindingFailure.ClosedContractConformance, []); // SPEC 8.7: the conforming Types of a closed Contract are fixed.
-                }
-                else if (IntrinsicContract.Of(contract.Intrinsic).Declaration is not BindingFailure.None and var failure)
-                {
-                    this.Record(target, failure, []); // SPEC 8.7.1: decided by the Type's structure alone.
-                }
-                else
-                {
-                    this.RegisterConformanceDeclaration(HirTables.Symbol(container)!, contract, target, scope, premises);
-                    if (ReferenceEquals(contract, this.Library.Copy))
-                    {
-                        this.RegisterCopy(target, container, scope, premises);
-                    }
-                }
-
-                continue;
-            }
+            var scope = this.GetScope(syntax, this.scopes[container]);
 
             var valid = HirTables.State(syntax) != BindingState.Invalid;
             // Bind ordinary parameter facts before projections, independent of clause order.
