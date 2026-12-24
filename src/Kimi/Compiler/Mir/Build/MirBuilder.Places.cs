@@ -178,9 +178,8 @@ internal sealed partial class MirBuilder
         return place;
     }
 
-    // A static's root of its symbol's Type, none where Binding failed it (PLAN G1073): a static of no Type holds no raw authority.
-    private MirPlace StaticRoot(BindingSymbol symbol)
-        => this.body.Static(new(symbol, symbol.Type, Binding.Reassignable(symbol), MirTypes.HoldsRaw(compilation.Types, symbol.Type, this.walked)));
+    // A static's root of its symbol's Type, none where Binding failed it (PLAN G1073).
+    private MirPlace StaticRoot(BindingSymbol symbol) => this.body.Static(new(symbol, symbol.Type, Binding.Reassignable(symbol)));
 
     // SPEC 6.2.2, 3.2: a stored Field or a Tuple element of the receiver's Place, which the receiver's Layers follow; a Tuple element at
     // the position its own plan row keeps (Folded).

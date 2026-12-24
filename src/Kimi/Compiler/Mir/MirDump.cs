@@ -95,7 +95,7 @@ internal static partial class MirDump
         {
             var entry = body.Statics[i];
             text.Append("  static").Append(i).Append(": ").Append(entry.Symbol.Name).Append(": ").Append(Type(entry.Type));
-            text.Append(entry.Mutable ? " mut" : string.Empty).Append(entry.RawHolding ? " raw" : string.Empty).Append('\n');
+            text.Append(entry.Mutable ? " mut" : string.Empty).Append('\n');
         }
 
         for (var i = 0; i < body.OpaqueSites.Length; i++)
