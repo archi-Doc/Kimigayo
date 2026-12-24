@@ -4564,7 +4564,7 @@ public sealed partial class Binding
         }
 
         Debug.Assert(this.formingBody.IsBody, "A value is published only while a body is being bound (RS-3 R2).");
-        this.regionValues++;
+        this.KeepValue(region);
         foreach (var entry in published)
         {
             for (var i = 0; i < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); i++)

@@ -411,13 +411,21 @@ public sealed partial class Binding
         return this.GivenEntries(region, null) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
-    // SPEC 8.15.2 ("Cases are never merged"): the same of the entries that stand in the case `least` alone, for a reader of one case that reads what they name in turn
-    // (RegionValueIn). Two regions may name each other, each in cases where the other's value does not name it back, so a list of every case would read itself.
+    // SPEC 8.15.2 ("Cases are never merged"): the same for a reader of the case `least` alone that reads what the entries name in turn (RegionValueIn): of the numbers
+    // that they stand by, those that stand there. Two regions may name each other, each in cases where the other's value does not name it back, so a list of every
+    // case would read itself. A pattern with both numbers of a binder is no case, and every entry is read.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region, BorrowPattern least)
     {
         var sources = this.RecordedValue(region);
-        return !sources.IsEmpty && (sources.Length != 1 || sources[0].Origin.Kind == OriginKind.Intersection) && this.GivenEntries(region, least) is { } given
-            ? CollectionsMarshal.AsSpan(given) : sources;
+        var numbers = BorrowPattern.None;
+        foreach (var entry in sources)
+        {
+            numbers |= entry.Cases.Numbers;
+        }
+
+        var stands = least & numbers;
+        return sources.Length <= 1 || numbers.IsNone || !stands.IsCase ? this.ValueSources(region)
+            : this.GivenEntries(region, stands) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
     // The entries of the value of `region` as its row records them, before what each gives it is read (ValueSources): a published value's, else a call's region's sources,
@@ -463,10 +471,9 @@ public sealed partial class Binding
         }
 
         var (work, start) = (this.givenWork, this.givenWork.Count);
-        var row = this.RegionBody(region);
         foreach (var entry in this.RecordedValue(region))
         {
-            if (least is not { } borrows || this.EntryIn(entry, row, borrows))
+            if (least is not { } borrows || entry.Cases.In(borrows))
             {
                 work.Add(entry);
             }

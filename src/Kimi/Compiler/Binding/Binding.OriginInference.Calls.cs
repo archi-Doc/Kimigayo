@@ -279,11 +279,7 @@ public sealed partial class Binding
             row.Publish(published, this.MovingCases(region, row, this.EveryEntry(published)!));
             (row.Body, row.Equality, row.GivesNothing) = (body, true, !gives);
             this.valuesByCase |= CasedValue(row);
-            this.regionValues++;
-            if (this.ValueNamesOmitted(region))
-            {
-                this.omittedValues.Add(region);
-            }
+            this.KeepValue(region);
         }
 
         entries.RemoveRange(start, entries.Count - start);

@@ -562,6 +562,21 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // The same of a value that a declaration within the initializer fixes: m is y of t, x here. Labels of let and call, blind: .93, .91 (b1225eg); the others' are the author's.
+    [Theory]
+    [InlineData("let", "picko(Option<D{y}>.Some(D.init(x)), z)", "p")]
+    [InlineData("anonymous", "picko(Option<D>.Some(D.init(x)), z)", "p")]
+    [InlineData("call", "picko(Option<D{y}>.Some(D.init(x)), z)", "low(Option<D{w}>.Some(D.init(p)))")]
+    [InlineData("no-call", "Option<D{y}>.Some(D.init(x))", "p.v")]
+    public void AValueThatADeclarationFixesInAnInitializerNamesTheLocalsRegion(string form, string matched, string value)
+    {
+        const string Program = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc low(p: Option<D{h}>) -> ref/i32 during h.s => $abort(\"no\")\n" +
+            "func picko(p: Option<D{h}>, q: ref/i32 during b) -> Option<ref/i32 during b>\n    origin h.s outlives b\n    return .Some(q)\nfunc f(x: ref/i32, z: ref/i32) -> i32\n";
+        var body = $"    let t = match {matched}\n        .Some(let p)\n            let m = {value}\n            yield m\n        .None => z\n" + ReadsAtZ + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, Program + "    origin x outlives z\n" + body, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, Program + body, "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t");
+    }
+
     // SPEC 8.15.2 ("Cases are never merged"), 15.3.6, 15.6.4 step 3: y.s, both's h.s and b1 are one by both's clauses; where s is a borrow that is a, where it is an owner it has no candidate. So y.s
     // reads the call's region in the one case and the call's region names y.s in the other: neither value is read in a case where the other's names it back, nor names its own region.
     // Labels, blind: .87, .95, .93, .88 (b1225eg); that of before-i is the author's.
