@@ -150,60 +150,76 @@ public sealed partial class Binding
         // CollectSignaturePremises). A call signature missed at a parameter over a Limited
         // reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
         // CallableRead the argument's known call signature, in the call's scope; RequiredRead S, in the callee's (SPEC 10.5.2,
-        // G1406-68). It takes the arguments from `next` on; false at one whose signature misfits, `next` then the one after it.
-        internal bool InferCallableSignatures(ref int next, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
+        // G1406-68). It takes argument `i`, whose misfit is false.
+        internal bool InferCallableSignature(int i)
         {
-            if (next == 0)
-            {
-                (row.CallableRead, row.RequiredRead) = (null, null);
-            }
-
             var binding = this.Binding;
-            while (next < PartCount(this.Call))
+            var source = PartAt(this.Call, i);
+            if (this.Mapping[i] < 0 || binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) || binding.ArgumentTypeAt(source) is not { } actual)
             {
-                var i = next++;
-                var source = PartAt(this.Call, i);
-                if (this.Mapping[i] < 0 || this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
-                    binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) ||
-                    this.Binding.ArgumentTypeAt(source) is not { } actual)
-                {
-                    continue;
-                }
-
-                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
-                {
-                    row.RequiredRead ??= miss is { Limited: true } ? miss : null;
-                    continue;
-                }
-
-                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _))
-                {
-                    row.CallableRead ??= miss is { Limited: true } ? miss : null;
-                    continue;
-                }
-
-                if (this.Pattern(requiredSignature) is not { } memberSignature)
-                {
-                    return false;
-                }
-
-                // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
-                // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
-                // Type for is no write of this trial (unformedWrites is put back).
-                var mark = binding.unformedWrites;
-                var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
-                binding.unformedWrites = mark;
-                var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
-                if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
-                {
-                    operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
-                    return false;
-                }
-
-                this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
+                return true;
             }
 
+            if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
+            {
+                this.Row.RequiredRead ??= miss is { Limited: true } ? miss : null;
+                return true;
+            }
+
+            if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _))
+            {
+                this.Row.CallableRead ??= miss is { Limited: true } ? miss : null;
+                return true;
+            }
+
+            // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
+            // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
+            // Type for is no write of this trial (unformedWrites is put back).
+            var memberSignature = this.Pattern(requiredSignature);
+            var mark = binding.unformedWrites;
+            var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
+            binding.unformedWrites = mark;
+            var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
+            if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
+            {
+                this.Operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                return false;
+            }
+
+            this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
             return true;
+        }
+
+        // SPEC 10.1 step 4, 10.8 ("only when no evidence binds it"), 10.2.2 item 2 ("never changes an established Type"), 15.6.1, R7-M442: one
+        // reading of the expected result: its structure fills the slots still unbound, and a misfit is kept (ResultMisfits). A binder that
+        // another source fixed is no source of the expected result: its layers are formed before the walk (FormedApplication), so the walk
+        // compares (IsSource) only the binders the result itself fills. A layer that forms no Type (BU-240) misfits. The slots it fills are
+        // published in Filled and in the frame (SetExpectedType; SPEC 10.5.1, 7.4.4).
+        internal void InferExpectedResult()
+        {
+            var (binding, count) = (this.Binding, CallSlotCount(this.Binder));
+            for (var g = 0; g < count; g++)
+            {
+                if (this.Types[g] is null)
+                {
+                    this.Filled.Add(g);
+                }
+            }
+
+            this.ResultMisfits = binding.FormedApplication(this.ResultPattern!, this.SlotOwner, this.Frame) is not { } read ||
+                !binding.Infer(read, this.Expected!, this.Solve, this.Frame, inferOrigins: true, lengths: true);
+            for (var g = 0; g < count; g++)
+            {
+                if (this.Types[g] is not { } given)
+                {
+                    this.Filled.Remove(g);
+                }
+                else if (this.Filled.Contains(g))
+                {
+                    this.Frame.SetExpectedType(g, given);
+                }
+            }
         }
 
         // SPEC 10.8 (Unbound slots): whether S's closed parts refute the own signature of a typed callable argument at F (ClosedPartsRefuted)
@@ -278,7 +294,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.7, 15.6.4 step 3, 10.8 (O-854 (I)): a known call signature compared at a parameter or at a Callable bound (InferFrom,
-        // InferCallableSignatures) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
+        // InferCallableSignature) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
         // (its definition premise, the use's obligation), so their premises bound those variables as a call's inputs' do (q <= p for
         // `-> ref/(.. during p) during q`). None where the instantiation changes nothing (Instantiates).
         internal void CollectSignaturePremises(BoundType instantiated)

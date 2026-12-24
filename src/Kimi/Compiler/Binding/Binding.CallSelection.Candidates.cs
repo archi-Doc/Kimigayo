@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -19,7 +20,7 @@ public sealed partial class Binding
     // step 2 or by an argument's failed match, since the call's contract reads its evidence before candidates are filtered. The first
     // refusal is the verdict whatever return ends the trial, and its facts are the candidate's (FirstRefusal): nothing a later step
     // writes is one. So a refused candidate's frame holds every mapped argument's evidence and the expected result's fill.
-    private void TryCandidate(SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
+    private void TryCandidate(SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, [UnscopedRef] ref EvaluatedCandidate row)
     {
         if (this.MeasureCallInference)
         {
@@ -30,8 +31,9 @@ public sealed partial class Binding
         this.acquisitionFailure = null;
         var unformedMark = this.unformedWrites;
         var enclosing = this.OpenTrial(); // A candidate trial is a frame (design-r2 Amendment 5; r2-6).
-        var wholesMark = this.wholes.Count;
-        var ownTypesMark = this.ownTypes.Count;
+        (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
+        solution.Operations = operations;
+        solution.Row = ref row;
         FirstRefusal? refused = null;
         try
         {
@@ -75,8 +77,8 @@ public sealed partial class Binding
                 this.argumentOperationScratch.Return(held.Operations, clearArray: true);
             }
 
-            this.wholes.RemoveRange(wholesMark, this.wholes.Count - wholesMark);
-            this.ownTypes.RemoveRange(ownTypesMark, this.ownTypes.Count - ownTypesMark);
+            this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
+            this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
             this.CloseTrial(enclosing);
             this.acquisitionFailure = savedAcquisition;
         }
@@ -342,12 +344,12 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8 Solving ("collected together": every source before the expected result fills; G812 ruling 147): the waiting inputs
-    // (SettleWaiting) and the wholes recorded since `wholes` (BindWholes) settle each other. A whole's meet can fix a pair binder whose
+    // (SettleWaiting) and the wholes recorded (BindWholes) settle each other. A whole's meet can fix a pair binder whose
     // application a waiting input holds (a Tuple literal at an occurrence of the original `s/T`), and an input inferred only then can
     // record a whole. So they alternate until a round's wholes fix no slot. The measure is SourcedSlots, the slots with a Type or a
     // selector: neither pass ever unbinds one within a candidate's trial, so the count never decreases, a round that raises it continues
     // and one that does not ends the settle, so the rounds are at most the call's slots. False when the candidate is inapplicable.
-    private bool SettleSources(ref SlotSolution solution, ref SlotSet waiting, ref SlotSet sourced, int wholes, bool late)
+    private bool SettleSources(ref SlotSolution solution, ref SlotSet waiting, ref SlotSet sourced)
     {
         while (true)
         {
@@ -357,7 +359,7 @@ public sealed partial class Binding
             }
 
             var bound = SourcedSlots(solution.Frame);
-            if (!solution.BindWholes(wholes, late))
+            if (!solution.BindWholes())
             {
                 return false;
             }
@@ -367,69 +369,6 @@ public sealed partial class Binding
                 return true;
             }
         }
-    }
-
-    // SPEC 10.1 step 4, 15.6.1: the expected result fills a candidate's still-unbound slots by its structure, and its Origins are
-    // matched and collected; its Origin relations to the completed result are judged at the destination. Returns whether the
-    // structure fits; true without an expected result (SPEC 10.8: the slot-free structure of a result that keeps an unsolved slot is
-    // still checked). The slots it fills are published in `filled`, the trial's scratch (SlotSolution.Filled; SPEC 10.5.1).
-    private bool InferExpectedResult(ref SlotSolution solution, BoundType? expected, ref SlotSet filled)
-    {
-        var function = solution.Function;
-        var declaringType = solution.DeclaringType;
-        if (expected is null || this.ResultPattern(function) is not { } returnPattern)
-        {
-            return true;
-        }
-
-        // Result expectations use the selected receiver's container Origins, just like inputs.
-        // An abstract container binder must not become a rigid call-site lifetime constraint.
-        returnPattern = this.CallMemberPattern(returnPattern, declaringType);
-
-        // SPEC 10.8 (two phases): a structured application in the result is formed after the result's own exact sources, so a pattern
-        // that held an open application is inferred again while a pass fixed something, whatever the order its parts are written in.
-        // SPEC 10.1 step 4, 10.8 ("only when no evidence binds it"), 10.2.2 item 2 ("never changes an established Type"), R7-M442: a
-        // binder an input sourced is no source of the expected result: its layers are formed before the walk (FormedApplication), so the
-        // walk compares (IsSource) only the binders the result itself fills. The expected result is read at the raw pattern
-        // (ExpectedResultRead, CollectExpectedResult: the call contract's reading). Null where a layer forms no Type (BU-240): it fails.
-        var resultExpected = this.ExpectedResultRead(solution, returnPattern, expected);
-        var binder = solution.Solve;
-        var read = this.FormedApplication(returnPattern, binder.SlotOwner, solution.Frame);
-        for (var g = 0; g < CallSlotCount(function); g++)
-        {
-            if (solution.Types[g] is null)
-            {
-                filled.Add(g);
-            }
-        }
-
-        bool structure;
-        bool open;
-        int sourced;
-        do
-        {
-            open = read is not null && this.HasOpenApplication(read, binder.SlotOwner, solution.Frame);
-            sourced = SourcedSlots(solution.Frame);
-            structure = read is not null && this.Infer(read, resultExpected, binder, solution.Frame, true, true);
-        }
-        while (structure && open && SourcedSlots(solution.Frame) != sourced);
-
-        for (var g = 0; g < CallSlotCount(function); g++)
-        {
-            if (solution.Types[g] is not { } given)
-            {
-                filled.Remove(g);
-            }
-            else if (filled.Contains(g))
-            {
-                solution.Frame.SetExpectedType(g, given);
-            }
-        }
-
-        solution.Filled = filled;
-
-        this.CollectExpectedResult(ref solution, returnPattern, resultExpected, solution.Origins, solution.Inputs, solution.Frame.Node);
-        return structure;
     }
 
     // SPEC 10.8, 10.8.1: the declared result a call's expected result is matched with: a construction's is its owner Type over the owner's
@@ -479,7 +418,7 @@ public sealed partial class Binding
         var openSignatures = this.RentSlotSet(PartCount(call));
         var unboundSlots = this.RentSlotSet(CallSlotCount(function));
         var unsolvedSlots = this.RentSlotSet(CallSlotCount(function));
-        var filled = this.RentSlotSet(CallSlotCount(function)); // SPEC 10.1 step 4's slots (SlotSolution.Filled).
+        solution.Filled = this.RentSlotSet(CallSlotCount(function)); // SPEC 10.1 step 4's slots (InferExpectedResult).
         var defaults = this.RentSlotSet(function.Parameters.Count);
         solution.Unknown = this.RentSlotSet(PartCount(call)); // The parts whose own pattern forms no Type (UnformedPart).
         try
@@ -557,7 +496,6 @@ public sealed partial class Binding
             var contextualInputs = false;
             var contextualCallables = false;
             var waitingCallables = false;
-            var wholes = this.wholes.Count;
             for (var i = 0; i < PartCount(call); i++)
             {
                 var part = PartAt(call, i);
@@ -596,14 +534,18 @@ public sealed partial class Binding
             }
 
             // A failed match ends at its own input, which neither walk takes again; the others still give their evidence.
-            while (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false))
+            while (!this.SettleSources(ref solution, ref waiting, ref sourced))
             {
                 this.Refuse(ref refused, row, operations);
             }
 
-            for (var next = 0; !solution.InferCallableSignatures(ref next, operations, ref row);)
+            (row.CallableRead, row.RequiredRead) = (null, null);
+            for (var i = 0; i < PartCount(call); i++)
             {
-                this.Refuse(ref refused, row, operations);
+                if (!solution.InferCallableSignature(i))
+                {
+                    this.Refuse(ref refused, row, operations);
+                }
             }
 
             // Supplied inputs have an independent mapping even when a required input is absent.
@@ -613,15 +555,36 @@ public sealed partial class Binding
                 this.Refuse(ref refused, row, operations);
             }
 
-            // Established input types cannot change; expectations only fill unresolved slots.
-            var expectedStructure = this.InferExpectedResult(ref solution, expected, ref filled);
+            // SPEC 10.1 step 4, 15.6.1: the expected result, matched as inputs are in the terms of the receiver's container (CallMemberPattern),
+            // whose abstract binder must not become a rigid call-site lifetime constraint; its Origins are matched and collected, and
+            // their relations to the completed result are judged at the destination.
+            if (expected is not null && this.ResultPattern(function) is { } returned)
+            {
+                solution.ResultPattern = this.CallMemberPattern(returned, declaringType);
+                solution.Expected = this.ExpectedResultRead(solution, solution.ResultPattern, expected);
+
+                // SPEC 10.8 (two phases): a structured application in the result is formed after the result's own exact sources, so a pattern
+                // that held an open application is read again while a reading fixed something, whatever the order its parts are written in.
+                bool openResultLayer;
+                int bound;
+                do
+                {
+                    openResultLayer = this.HasOpenApplication(solution.ResultPattern, solution.SlotOwner, frame);
+                    bound = SourcedSlots(frame);
+                    solution.InferExpectedResult();
+                }
+                while (!solution.ResultMisfits && openResultLayer && SourcedSlots(frame) != bound);
+
+                this.CollectExpectedResult(ref solution, solution.ResultPattern, solution.Expected, origins, inputs, frame.Node);
+            }
+
             if (refused is not null)
             {
                 return CandidateApplicability.Inapplicable;
             }
 
             // SPEC 10.8: the expected result is the last source of a binder; an input formed only now is inferred now.
-            if (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false))
+            if (!this.SettleSources(ref solution, ref waiting, ref sourced))
             {
                 return CandidateApplicability.Inapplicable;
             }
@@ -927,12 +890,12 @@ public sealed partial class Binding
 
             // Binding.OpenSlots (SPEC 10.8 Solving: a failed match makes the candidate inapplicable): a result holding an atom was formed by
             // the fills, and its fit holds at every atom, so where the fills agree in no structure (FillOpenSlots) the match decides (tw3).
-            if (expected is not null && result is not null && ((result.ContainsOpenSlot && !expectedStructure) ||
+            if (expected is not null && result is not null && ((result.ContainsOpenSlot && solution.ResultMisfits) ||
                 !this.AdmitsAt(result, this.ContractType(expected, scope), call)))
             {
                 return CandidateApplicability.Inapplicable;
             }
-            else if (expected is not null && result is null && openResult && !expectedStructure &&
+            else if (expected is not null && result is null && openResult && solution.ResultMisfits &&
                 !(solution.AloneType() is { } alone && this.AdmitsAt(alone, this.ContractType(expected, scope), call)))
             {
                 // SPEC 10.3, 10.2.2 item 2: an unknown result is never inferred backward from the Type it is adapted to, so it is
@@ -1022,7 +985,7 @@ public sealed partial class Binding
         {
             this.ReturnSlotSet(solution.Unknown);
             this.ReturnSlotSet(defaults);
-            this.ReturnSlotSet(filled);
+            this.ReturnSlotSet(solution.Filled);
             this.ReturnSlotSet(unsolvedSlots);
             this.ReturnSlotSet(unboundSlots);
             this.ReturnSlotSet(openSignatures);
@@ -1043,9 +1006,8 @@ public sealed partial class Binding
     {
         var call = solution.Call;
         var function = solution.Function;
-        var wholes = this.wholes.Count;
-        var ownTypes = this.ownTypes.Count;
         solution.LeaveUnbound(ref left);
+        solution.Late = true;
         for (var i = 0; i < PartCount(call); i++)
         {
             if (solution.Unknown.Contains(i))
@@ -1074,7 +1036,7 @@ public sealed partial class Binding
 
         // SPEC 10.5.1 bullet 2 (OwnTypeSteps' order): the nested calls' own Types the walk gathered; one that fails through its own
         // pattern's formation is judged as its argument is (UnformedPart).
-        for (var p = ownTypes; p < this.ownTypes.Count; p++)
+        for (var p = solution.OwnTypesFrom; p < this.ownTypes.Count; p++)
         {
             var start = this.EvidenceMark;
             if (solution.InferGathered(p, out var i))
@@ -1089,11 +1051,9 @@ public sealed partial class Binding
             }
         }
 
-        this.ownTypes.RemoveRange(ownTypes, this.ownTypes.Count - ownTypes);
-
         // SPEC 10.8, 10.2.1: the defaults bind what no evidence bound (the owner's O-343 (a), O-347 (a)); an input formed only now is
         // inferred now, and the wholes the defaults or it give are bound (SettleSources).
-        if (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: true))
+        if (!this.SettleSources(ref solution, ref waiting, ref sourced))
         {
             return false;
         }

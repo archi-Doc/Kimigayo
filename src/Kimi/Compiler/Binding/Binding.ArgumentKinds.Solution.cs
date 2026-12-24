@@ -199,6 +199,20 @@ public sealed partial class Binding
         // returned by TryCandidateCore.
         internal SlotSet Unknown;
 
+        // SPEC 10.1 steps 3 and 4, 10.8: what the readings of one solve's sources share, set by its driver (a trial, SolveConstruction): where
+        // the solve's part of `wholes` and of `ownTypes` begins, which the driver removes at its end; whether its late step has begun
+        // (SolveLate, InferPayloads); the pattern the expected result is matched at (null without one), the Type it is read as
+        // (ExpectedResultRead) and whether it misfits the pattern's structure, which refuses nothing before step 5 (SPEC 10.3); the trial's
+        // operations and row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
+        internal int WholesFrom;
+        internal int OwnTypesFrom;
+        internal bool Late;
+        internal BoundType? ResultPattern;
+        internal BoundType? Expected;
+        internal bool ResultMisfits;
+        internal Span<BoundArgumentOperation> Operations;
+        internal ref EvaluatedCandidate Row;
+
         // The solution's Type and length slots, read-only: the frame's writes are InferCtxt's (DECISIONS R7-I2).
         internal readonly ReadOnlySpan<BoundType?> Types => this.Frame.Types;
 

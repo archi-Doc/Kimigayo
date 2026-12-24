@@ -704,6 +704,7 @@ public sealed partial class Binding
 
         var unsolved = this.RentSlotSet(CallSlotCount(solution.Binder));
         var left = this.RentSlotSet(CallSlotCount(solution.Binder));
+        (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
         try
         {
             if (!this.InferPayloads(use, payload, ref solution, settled, false))
@@ -810,15 +811,14 @@ public sealed partial class Binding
     // mismatch.
     private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, bool late)
     {
-        var wholes = this.wholes.Count;
-        var ownTypes = this.ownTypes.Count;
+        solution.Late = late;
         var inferred = true;
         for (var i = 0; inferred && i < payload.Length; i++)
         {
             inferred = settled.Contains(i) || solution.InferArgument(HirTables.TypeOf(payload[i])!, PartAt(solution.Call, i), late);
         }
 
-        for (var p = ownTypes; inferred && p < this.ownTypes.Count; p++)
+        for (var p = solution.OwnTypesFrom; inferred && p < this.ownTypes.Count; p++)
         {
             inferred = solution.InferGathered(p, out _);
         }
@@ -828,21 +828,15 @@ public sealed partial class Binding
             inferred = settled.Contains(i) || this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, new WrittenHeaders(solution));
         }
 
-        this.ownTypes.RemoveRange(ownTypes, this.ownTypes.Count - ownTypes);
-        if (!inferred)
+        this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
+        if (inferred && solution.BindWholes())
         {
-            this.wholes.RemoveRange(wholes, this.wholes.Count - wholes);
-            this.RecordNumbered(use, BindingFailure.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
-            return false;
+            return true;
         }
 
-        if (!solution.BindWholes(wholes, late))
-        {
-            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
-            return false;
-        }
-
-        return true;
+        this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
+        this.RecordNumbered(use, BindingFailure.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
+        return false;
     }
 
     // SPEC 6.5.2, 10.5.1, 10.2: each payload in source order fits its decided payload Type as an argument does (a settled one is bound at
