@@ -766,6 +766,9 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("Invariant | The proven equality"), 15.6.1: the caller's own Origin that the case ties the class to from both sides; of several, which are equal, the
     // one that EqualityValue takes. A premise ties none, as it is an upper bound alone. Only of a class that evidence ties so (Tied, ReadEquality's test): an argument
     // above it and the expected result below it are two relations, of which one that fails is recorded where it is asked.
+    // "In the body that declares the local, outside a contract comparison made there, a bound that is that region is instead its candidate": a `let` slot and the Origin
+    // that its declaration fixed are one partner. Its name is the slot where one slot alone stands above the class, since an argument's own Origin comes as its value, so
+    // a Function Type gives that end and its comparison asks for the slot; it is the value where two do, which no comparison proves equal. Each case names its own.
     private BoundOrigin? CallPartner(CallClass row)
     {
         this.callPartners.Clear();
@@ -776,7 +779,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(above, Partner(row.Lowers[j])))
                 {
-                    this.callPartners.Add(row.Uppers[i].Origin);
+                    this.callPartners.Add(Name(above));
                     above = null;
                 }
             }
@@ -787,6 +790,26 @@ public sealed partial class Binding
         // An end that no variable stands in, as the body reads it in the case: a `let` slot is there the Origin that its declaration fixed.
         BoundOrigin? Partner(CallEnd end)
             => end.Projects || this.NamesCall(end.Origin) ? null : this.RegionValueIn(end.Origin, this.BodyFunction(this.formingBody), this.callAt.Fixed);
+
+        BoundOrigin Name(BoundOrigin value)
+        {
+            var name = value;
+            for (var i = 0; i < row.Bounds; i++)
+            {
+                var origin = row.Uppers[i].Origin;
+                if (!ReferenceEquals(origin, value) && !ReferenceEquals(origin, name) && ReferenceEquals(Partner(row.Uppers[i]), value))
+                {
+                    if (!ReferenceEquals(name, value))
+                    {
+                        return value;
+                    }
+
+                    name = origin;
+                }
+            }
+
+            return name;
+        }
     }
 
     // SPEC 15.3.6 ("the meet of all upper bounds"; "What a bound gives"): what the upper bounds of the class `at` give it in the case, null for nothing, and only then
