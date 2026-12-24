@@ -73,8 +73,8 @@ public sealed partial class Binding
     // variable (J2, SlotSolution.OpenWaited), and the comparison holds only where what it owes on that region does: the row it left for
     // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
     // through it proves a relation between fixed Origins). The rows are read at each request (the rows grow while the comparison runs),
-    // never in the base (a failed comparison drops its own), and from the environment's comparison: a request that sets the sink aside, so
-    // as to leave no row for one operand of a meet, reads them too. They add no column to the environment's key.
+    // never in the base (a failed comparison drops its own), and from the environment's comparison, whose sink each request of the comparison
+    // carries, that for one operand of a meet too (CallableInstance.MeetOperand). They add no column to the environment's key.
     private void AssumeOwed(OriginPremiseEnvironment environment)
     {
         if (environment.Shorter is null || environment.Comparison.Rows is not { } rows)
@@ -437,8 +437,8 @@ public sealed partial class Binding
     // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
     // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):
     // - SPEC 15.3.6 ("a meet on the right is never split into separate requirements"; `x outlives a` proves `x outlives (a and b)`): a meet
-    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven by the premises alone (the comparison without its row
-    //   sink): by one operand, as the fit reads it, or whole, by a premise that names the meet (ProvesOriginOutlives);
+    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven by the premises alone: by one operand, as the fit reads
+    //   it but with no row (CallableInstance.MeetOperand), or whole, by a premise that names the meet (ProvesOriginOutlives);
     // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
     //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
     //   BoundedInitializer).
@@ -482,10 +482,10 @@ public sealed partial class Binding
             return true;
         }
 
-        var premises = comparison with { Rows = null };
+        var operand = comparison with { MeetOperand = true };
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.ComparedFit(longer, shorter.Operands[i], use, premises, condition, clause))
+            if (this.ComparedFit(longer, shorter.Operands[i], use, operand, condition, clause))
             {
                 return true;
             }

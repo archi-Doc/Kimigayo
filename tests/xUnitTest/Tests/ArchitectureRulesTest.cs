@@ -341,9 +341,8 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.Rows.cs:Add=1 key",
         "Binding.ContractSolver.Rows.cs:DropClassKeys=1 key",
         "Binding.ContractSolver.Rows.cs:EnumerateClosed=1 key",
-        "Binding.ContractSolver.Rows.cs:FirstRows=1 key",
         "Binding.ContractSolver.Rows.cs:IndexClassKeys=1 key",
-        "Binding.ContractSolver.Rows.cs:PremiseRefines=1 key",
+        "Binding.ContractSolver.Rows.cs:ReadKept=1 key",
         "Binding.ContractSolver.cs:Ask=2 key",
         "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
@@ -822,7 +821,7 @@ public class ArchitectureRulesTest
     // number is reached, its holder and a member returning it included:
     // - a scope's view serial and the chain state it names: declared in BindingModel and read by ContractSolver's SerialOf, whose callers
     //   compare the serial for equality only (ContractSolver, its Rows and TypeIdentity's memo; Contracts.Expansion's T(G) read, G563,
-    //   hands it to GroundsOf's keep test). From PLAN G949 S1-1 the library pass
+    //   hands it to GroundsOf's keep test; Q-1562 p3: AtOwnView names the asking scope's own entry). From PLAN G949 S1-1 the library pass
     //   settles every library scope's serial before the freeze (SettleViewSerials) and the dump compares it by value, so w1 sees a later
     //   step's write to a library scope's (G949 ruling 205 C2);
     // - a slot property work's Consumer mark: read by SlotProperties' edge collection; compared by value from S1-1 too, since a
@@ -833,7 +832,7 @@ public class ArchitectureRulesTest
     // - a component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
     //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
-    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=3;Binding/Binding.ContractSolver.cs=12;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=4;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
+    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=4;Binding/Binding.ContractSolver.cs=12;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=4;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
     [InlineData("Readers of a slot property work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.SlotProperties.cs=2")]
     [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=7;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
