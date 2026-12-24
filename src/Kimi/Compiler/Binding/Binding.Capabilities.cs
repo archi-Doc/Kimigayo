@@ -1021,13 +1021,13 @@ public sealed partial class Binding
 
     // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
     // Type failed, the one test of Copy's derivation (StoredCapability) and Owned's summary walk (WalkStored): its syntax when Invalid,
-    // or when it is missing information (a missing name or Type, or Unsupported_Kd: IsMissingInformation, R7-M62's one test) the Final
-    // pass left Unresolved; else the failed operand
-    // context its Type names (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass
-    // may still resolve it; a binding node's Type has no syntax.
+    // or when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record, `S<Missing>`:
+    // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved; else the failed operand context its Type names
+    // (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass may still resolve it; a
+    // binding node's Type has no syntax.
     private Koto? FailedStoredType(Koto? syntax, BoundType? type)
         => syntax is not null && HirTables.State(syntax) is var state && (state == BindingState.Invalid ||
-            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && IsMissingInformation(syntax))) ? syntax
+            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && this.IsMissingInformation(syntax))) ? syntax
             : type is not null && this.OperandContexts(type).Invalid ? this.InvalidOperandContext(type) : null;
 
     // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries. A stored Type that

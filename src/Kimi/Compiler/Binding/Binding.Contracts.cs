@@ -609,7 +609,7 @@ public sealed partial class Binding
         return this.ContractConstraint(constraint, scope, self, normalize, reference, ref completion);
     }
 
-    // W4: `completion` meets each part's (InstantiatedContract; the reference's substitution and ContractTypeAnswer for each Type).
+    // W4: `completion` meets each part's (InstantiatedContract, InstantiatedType).
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
     {
         if (constraint.Kind == ConstraintKind.Not)
@@ -629,18 +629,9 @@ public sealed partial class Binding
             return constraint;
         }
 
-        var subject = Instantiate(constraint.Subject, ref completion);
-        var required = constraint.RequiredType is { } stated ? Instantiate(stated, ref completion) : null;
+        var subject = this.InstantiatedType(constraint.Subject, scope, self, normalize, reference, ref completion);
+        var required = constraint.RequiredType is { } stated ? this.InstantiatedType(stated, scope, self, normalize, reference, ref completion) : null;
         return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
-
-        BoundType Instantiate(BoundType type, ref Completion met)
-        {
-            var substituted = met;
-            var bound = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted);
-            var (image, formed) = this.ContractTypeAnswer(bound, scope, self, normalize);
-            met = Meet(met, Meet(substituted, formed));
-            return image;
-        }
     }
 
     private void ValidateConformances(BindingMode mode, bool final)

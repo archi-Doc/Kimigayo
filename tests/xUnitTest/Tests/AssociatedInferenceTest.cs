@@ -662,10 +662,10 @@ public partial class AssociatedInferenceTest
         => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(Ring(contract, conformance), "Application"));
 
     // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item(a)'s own record,
-    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the specification's records stand.
+    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the name's record stands.
     [Theory]
-    [InlineData("t-s4mc", "", "InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
-    [InlineData("t-s4m", "    associate Item(a)\n", "InvalidAssociatedType_Kd: Self is K | InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    [InlineData("t-s4mc", "", "UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    [InlineData("t-s4m", "    associate Item(a)\n", "InvalidAssociatedType_Kd: Self is K | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
     public void AnOwnRecordStaysBesideARestOnAFailedSpecification(string form, string identity, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n" + identity + "    associate B\nstruct S\n    Self is K\n    associate K.B is [2 of Missing]\n()", records);
 
