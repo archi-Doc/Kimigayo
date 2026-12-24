@@ -123,9 +123,9 @@ public sealed partial class Binding
     // failure refuses the candidate with its facts.
     private void SettleTrial(ref SlotSolution solution, ref SlotSet open, ref FirstRefusal? refused)
     {
-        while (!this.SettleSources(ref solution, ref open, out var i))
+        while (!this.SettleSources(ref solution, ref open, out var failed))
         {
-            if (i < solution.Mapping.Length)
+            if (failed < solution.First(1) && Math.DivRem(failed, solution.Mapping.Length) is (not 1, var i))
             {
                 var part = PartAt(solution.Call, i);
                 var type = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
@@ -440,16 +440,11 @@ public sealed partial class Binding
                 var kind = this.KindOf(part);
                 contextualInputs |= kind is PartKind.Aggregate or PartKind.Join;
                 contextualCallables |= kind is PartKind.Function or PartKind.Reference;
-                if (mapping[i] >= 0 && this.ParameterOf(solution.Signature, mapping[i]) is not null)
-                {
-                    // One without a parameter, or whose parameter Type failed to bind (a wildcard, rule W; TryCandidate reads it at the
-                    // verdict), is no source.
-                    sources.Add(i);
-                    sources.Add(PartCount(call) + i);
-                }
             }
 
             (row.CallableRead, row.RequiredRead) = (null, null);
+            solution.OpenArguments(ref sources, 0, solution.Unknown);
+            solution.OpenArguments(ref sources, 1, solution.Unknown);
             this.SettleTrial(ref solution, ref sources, ref refused);
 
             // Supplied inputs have an independent mapping even when a required input is absent.
@@ -899,57 +894,11 @@ public sealed partial class Binding
         var function = solution.Function;
         solution.LeaveUnbound(ref left);
         solution.Late = true;
-        for (var i = 0; i < PartCount(call); i++)
-        {
-            if (solution.Unknown.Contains(i))
-            {
-                continue;
-            }
 
-            if (this.ParameterOf(solution.Signature, solution.Mapping[i]) is not { } parameter)
-            {
-                continue;
-            }
-
-            var start = this.EvidenceMark;
-            var gathered = this.ownTypes.Count;
-            if (solution.Pattern(parameter) is { } latePattern && !solution.InferArgument(latePattern, PartAt(call, i), late: true) &&
-                this.UnformedPart(ref solution, parameter, i, this.RestsUnformed(parameter, start)) is not true)
-            {
-                return false;
-            }
-
-            for (var p = gathered; p < this.ownTypes.Count; p++)
-            {
-                this.ownTypes[p] = (this.ownTypes[p].Pattern, this.ownTypes[p].Part, i);
-            }
-        }
-
-        // SPEC 10.5.1 bullet 2 (OwnTypeSteps' order): the nested calls' own Types the walk gathered; one that fails through its own
-        // pattern's formation is judged as its argument is (UnformedPart).
-        for (var p = solution.OwnTypesFrom; p < this.ownTypes.Count; p++)
-        {
-            var start = this.EvidenceMark;
-            if (solution.InferGathered(p, out var i))
-            {
-                continue;
-            }
-
-            var parameter = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
-            if (this.UnformedPart(ref solution, parameter, i, this.RestsUnformed(parameter, start)) is not true)
-            {
-                return false;
-            }
-        }
-
-        // SPEC 10.8, 10.2.1: the defaults bind what no evidence bound (the owner's O-343 (a), O-347 (a)); an argument formed only now is
-        // read now, and the wholes the defaults or it give are bound. The expected result reads no more: it fills at step 4 alone.
+        // SPEC 10.8, 10.2.1: the defaults bind what no evidence bound (the owner's O-343 (a), O-347 (a)); an argument formed only now is read
+        // now. The expected result reads no more: it fills at step 4 alone.
         sources.Remove(solution.First(2));
-        if (this.wholes.Count != solution.WholesFrom)
-        {
-            sources.Add(solution.First(1));
-        }
-
+        solution.OpenArguments(ref sources, 2, solution.Unknown);
         this.SettleTrial(ref solution, ref sources, ref refused);
         if (refused is not null)
         {

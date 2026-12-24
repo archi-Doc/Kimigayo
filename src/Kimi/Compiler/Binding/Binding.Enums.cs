@@ -704,10 +704,11 @@ public sealed partial class Binding
 
         var unsolved = this.RentSlotSet(CallSlotCount(solution.Binder));
         var left = this.RentSlotSet(CallSlotCount(solution.Binder));
+        var sources = this.RentSlotSet(solution.First(3)); // The sources still open (SettleSources).
         (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
         try
         {
-            if (!this.InferPayloads(use, payload, ref solution, settled, false))
+            if (!this.InferPayloads(use, payload, ref solution, settled, ref sources, false))
             {
                 return false;
             }
@@ -742,7 +743,7 @@ public sealed partial class Binding
                 }
 
                 // The late pass with the own Types applied so far, over the slots still unsolved.
-                if (!this.InferPayloads(use, payload, ref solution, settled, true))
+                if (!this.InferPayloads(use, payload, ref solution, settled, ref sources, true))
                 {
                     return false;
                 }
@@ -765,10 +766,13 @@ public sealed partial class Binding
                 }
             }
 
-            return !unsolved.IsEmpty || this.InferPayloads(use, payload, ref solution, settled, false);
+            return !unsolved.IsEmpty || this.InferPayloads(use, payload, ref solution, settled, ref sources, false);
         }
         finally
         {
+            this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
+            this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
+            this.ReturnSlotSet(sources);
             this.ReturnSlotSet(left);
             this.ReturnSlotSet(unsolved);
         }
@@ -806,37 +810,24 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, the nested calls' own Types the
-    // late pass gathers after every literal's default (SPEC 10.5.1 bullet 2); a payload that refutes the slots is the construction's Type
-    // mismatch.
-    private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, bool late)
+    // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, beside the payloads still open
+    // (SettleSources); a payload that refutes the slots is the construction's Type mismatch.
+    private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, ref SlotSet sources, bool late)
     {
         solution.Late = late;
-        var inferred = true;
-        for (var i = 0; inferred && i < payload.Length; i++)
-        {
-            inferred = settled.Contains(i) || solution.InferArgument(HirTables.TypeOf(payload[i])!, PartAt(solution.Call, i), late);
-        }
-
-        for (var p = solution.OwnTypesFrom; inferred && p < this.ownTypes.Count; p++)
-        {
-            inferred = solution.InferGathered(p, out _);
-        }
-
+        solution.OpenArguments(ref sources, late ? 2 : 0, settled);
+        var inferred = this.SettleSources(ref solution, ref sources, out _);
         for (var i = 0; inferred && i < payload.Length; i++)
         {
             inferred = settled.Contains(i) || this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, new WrittenHeaders(solution));
         }
 
-        this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
-        if (inferred && solution.BindWholes())
+        if (!inferred)
         {
-            return true;
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
         }
 
-        this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
-        this.RecordNumbered(use, BindingFailure.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
-        return false;
+        return inferred;
     }
 
     // SPEC 6.5.2, 10.5.1, 10.2: each payload in source order fits its decided payload Type as an argument does (a settled one is bound at

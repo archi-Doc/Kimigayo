@@ -203,8 +203,8 @@ public sealed partial class Binding
         // the solve's part of `wholes` and of `ownTypes` begins, which the driver removes at its end; whether its late step has begun
         // (SolveLate, InferPayloads); the pattern the expected result is matched at (null without one), the Type it is read as
         // (ExpectedResultRead) and whether it misfits the pattern's structure, which refuses nothing before step 5 (SPEC 10.3); whether its
-        // wholes misfit, which is reported once; the evidence mark before the last reading (RestsUnformed); the trial's operations and
-        // row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
+        // wholes misfit, which is reported once; the argument of the last reading and the evidence mark before it (RestsUnformed); the
+        // trial's operations and row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
         internal int WholesFrom;
         internal int OwnTypesFrom;
         internal bool Late;
@@ -212,6 +212,7 @@ public sealed partial class Binding
         internal BoundType? Expected;
         internal bool ResultMisfits;
         internal bool WholesMisfit;
+        internal int Reading;
         internal (int Writes, int Refused, int OnSplit) Start;
         internal Span<BoundArgumentOperation> Operations;
         internal ref EvaluatedCandidate Row;

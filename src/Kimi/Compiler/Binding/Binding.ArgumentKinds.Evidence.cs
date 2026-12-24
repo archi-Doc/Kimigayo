@@ -11,8 +11,8 @@ public sealed partial class Binding
     private readonly List<BoundType> adaptedPartTypes = new();
 
     // SPEC 10.5.1 bullet 2 (PLAN G1266): the own Types of OwnTypeSteps' call step that the late walk met, each with its position's
-    // pattern and its call argument (SolveLate's index; -1 for a payload), per pass: InferGathered infers those since the pass's mark at
-    // its end (OwnTypeSteps' order), and the pass removes them, as `wholes`.
+    // pattern and its argument (SlotSolution.Reading): the argument's reading gathers them, InferGathered infers them after every literal
+    // (OwnTypeSteps' order), and the solve removes them at its end, as `wholes`.
     private readonly List<(BoundType Pattern, Koto Part, int Argument)> ownTypes = new();
 
     // SPEC 10.5.1, 10.3, 15.6.4 step 3 (DECISIONS R4-M164): what a filled slot's position contributes to its selected call, which
@@ -67,19 +67,25 @@ public sealed partial class Binding
 
         readonly int ISolveSources.Stages => 3;
 
-        // SPEC 10.8, 10.1 steps 3 and 4: the sources of a solve of n arguments, in stages (SettleSources): argument i, its typed parts and its
-        // headers (i), and its known call signature (n + i); then the literals and joins that slots take whole (2n), which an argument's
-        // reading opens; then the expected result (2n + 1), which fills only what the others leave unbound.
-        public readonly int First(int stage) => stage == 0 ? 0 : (2 * this.Mapping.Length) + stage - 1;
+        // SPEC 10.8, 10.1 steps 3 and 4: the sources of a solve of n arguments, in stages (SettleSources): four of argument i, by kind (kind * n
+        // + i): its typed parts and headers (0) and its known call signature (1); in the late step its literals and the parts that await their
+        // position (2) and the nested calls' own Types that their reading gathers (3), so after every literal's default (SPEC 10.5.1
+        // bullet 2). Then the literals and joins that slots take whole (4n), which an argument's reading opens; then the expected result
+        // (4n + 1), which fills only what the others leave unbound.
+        public readonly int First(int stage) => stage == 0 ? 0 : (4 * this.Mapping.Length) + stage - 1;
 
         public bool Read(Binding binding, int source, ref SlotSet open)
         {
             this.Start = binding.EvidenceMark;
-            var (i, wholes) = (source - this.Mapping.Length, binding.wholes.Count);
-            if (source > this.First(1))
+            if (source < this.First(1))
             {
-                this.InferExpectedResult();
-                return true;
+                var (kind, i) = Math.DivRem(source, this.Mapping.Length);
+                return kind switch
+                {
+                    1 => this.InferCallableSignature(i),
+                    3 => this.InferGathered(i),
+                    _ => this.InferArgument(i, late: kind == 2, ref open),
+                };
             }
 
             if (source == this.First(1))
@@ -90,18 +96,21 @@ public sealed partial class Binding
                 return reported || !this.WholesMisfit;
             }
 
-            if (i >= 0)
-            {
-                return this.InferCallableSignature(i);
-            }
+            this.InferExpectedResult();
+            return true;
+        }
 
-            var inferred = this.InferArgument(this.Pattern(binding.ParameterOf(this.Signature, this.Mapping[source])!), PartAt(this.Call, source), late: false);
-            if (binding.wholes.Count != wholes)
+        // Opens the sources of `kind` (First), but for the arguments that `closed` names and for one that has no parameter, or whose parameter
+        // Type failed to bind (a wildcard, rule W; TryCandidate reads it at the verdict).
+        internal readonly void OpenArguments(ref SlotSet open, int kind, in SlotSet closed)
+        {
+            for (var i = 0; i < this.Mapping.Length; i++)
             {
-                open.Add(this.First(1));
+                if (!closed.Contains(i) && this.Mapping[i] >= 0 && this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not null)
+                {
+                    open.Add((kind * this.Mapping.Length) + i);
+                }
             }
-
-            return inferred;
         }
 
         // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
@@ -131,6 +140,35 @@ public sealed partial class Binding
             var start = this.Binding.OpenPosition(part);
             var inferred = this.InferPosition(pattern, start, late);
             this.Binding.ClosePosition(start);
+            return inferred;
+        }
+
+        // SPEC 10.8, 10.5.1: one reading of argument i, which opens the wholes and the own Types that it finds; the own Types of its last reading
+        // are gathered anew.
+        internal bool InferArgument(int i, bool late, ref SlotSet open)
+        {
+            var (wholes, ownTypes) = (this.Binding.wholes, this.Binding.ownTypes);
+            for (var p = ownTypes.Count - 1; late && p >= this.OwnTypesFrom; p--)
+            {
+                if (ownTypes[p].Argument == i)
+                {
+                    ownTypes.RemoveAt(p);
+                }
+            }
+
+            var before = (wholes.Count, ownTypes.Count);
+            this.Reading = i;
+            var inferred = this.InferArgument(this.Pattern(this.Binding.ParameterOf(this.Signature, this.Mapping[i])!), PartAt(this.Call, i), late);
+            if (wholes.Count != before.Item1)
+            {
+                open.Add(this.First(1));
+            }
+
+            if (ownTypes.Count != before.Item2)
+            {
+                open.Add((3 * this.Mapping.Length) + i);
+            }
+
             return inferred;
         }
 
@@ -453,13 +491,20 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.5.1 bullet 2 (PLAN G1266, the owner's O-408 (a)): the gathered own Type `index` (ownTypes) at the end of its pass
-        // (OwnTypeSteps' order): evidence for the slots still unbound at its position (InferOwnType); `argument` is its call argument.
-        internal bool InferGathered(int index, out int argument)
+        // SPEC 10.5.1 bullet 2 (PLAN G1266, the owner's O-408 (a)): the own Types gathered from argument i (ownTypes; OwnTypeSteps' order):
+        // evidence for the slots still unbound at their positions (InferOwnType).
+        internal bool InferGathered(int i)
         {
-            var (pattern, part, at) = this.Binding.ownTypes[index];
-            argument = at;
-            return this.FrameType(pattern) is not null || this.InferOwnType(pattern, part);
+            for (var p = this.OwnTypesFrom; p < this.Binding.ownTypes.Count; p++)
+            {
+                var (pattern, part, argument) = this.Binding.ownTypes[p];
+                if (argument == i && this.FrameType(pattern) is null && !this.InferOwnType(pattern, part))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // SPEC 3.1.1 (the owner's O-737 (A)): an integer literal fits Wrapping<U> for every integer U, so its default's integer shape meets
@@ -511,7 +556,7 @@ public sealed partial class Binding
                 case PartKind.Typed when binding.DefaultOf(core) is not null:
                     if (late)
                     {
-                        binding.ownTypes.Add((pattern, core.Node!, -1)); // SPEC 10.5.1 bullet 2: after every literal's default (InferGathered).
+                        binding.ownTypes.Add((pattern, core.Node!, this.Reading)); // SPEC 10.5.1 bullet 2: after every literal's default (InferGathered).
                     }
 
                     return true;
