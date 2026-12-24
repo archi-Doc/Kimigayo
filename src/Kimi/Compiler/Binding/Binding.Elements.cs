@@ -66,7 +66,7 @@ public sealed partial class Binding
                 }
 
                 return this.TryBindIndexer((IndexKoto)source, scope, terminal, out var indexedDictionary)
-                    ? indexedDictionary : this.Fail(source, BindingFailure.Internal);
+                    ? indexedDictionary : this.Record(source, BindingFailure.Internal, []);
             }
 
             if (this.TryBindViewSelection((IndexKoto)source, scope, terminal, out var view))

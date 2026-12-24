@@ -4,6 +4,7 @@ using System.Reflection;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -739,6 +740,10 @@ public class ClosureReceiverClassificationTest
         operations[0] = operations[0] with { Source = call.Method };
         typeof(Binding).GetMethod("ClassifyReceiver", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [closure, BoundClosure.Of(closure)!]);
         Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
+
+        // R7-E5 b2-int: the unlisted use records its broken contract as its own problem.
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        Assert.True(report.Find(SourceRef.Written(use), DiagnosticRequirement.Binding(BindingFailure.Internal), 0) >= 0);
     }
 
     // DECISIONS R4-M126 (N4 (a)): each binding of a Closure classifies its receiver once its body is bound, also when the Closure then

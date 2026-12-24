@@ -855,6 +855,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Rule: Binding's own refusal of the i128 and u128 division, remainder and floating-point conversions (R5-M190's H7) stays beside the capability table's operation rows when R7 ends. It goes with PLAN G121's kept operands and a body for the initializer of a layer that no constructor completes.
   - Reason: without it the independent record of such an operation under a rejected parent is lost, and by the probes of 2026-11-05 (`docs/archive/Sketches/R6-check/H7-design.md`, P4 and P6; not run again) `public var n: i128 = 7@i128 / 2` in a derived struct left without a constructor is accepted silently. Deleting it wins no program and removes about 12 lines.
   - Replaces R5-M190's "until R7" for H7. Rejected (B): deleting it in R7.
+- **Q36 In R7's row D2, "the fixed order goes" covers only the steps read before their producer ran** (2026-12-24, the owner in K's dialog, O-1160 (A), verbatim 「O-1160 A」)
+  - Rule: a step of `BindDeclarations` whose fact is read before its producer ran becomes a demanded query of `Binding.DeclQuery` (R7-D2 d1, d3, G-1 with G-2). The other steps stay whole-pass facts, produced in the stated order. R7-D2 ends with the first kind; the plan's part g beyond them goes.
+  - Reason: a fact that every reader finds ready gains nothing from a query: the same programs are accepted, with the same records and the same code.
+  - Rejected (B): a query kind for every step, about twenty more; weeks of work in R7 without a program that shows a difference.
 
 ## Code rules (2026-10-12)
 
@@ -4690,6 +4694,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `OwnedMember`) keeps its own frame stack** (`ownedFrames`, Binding's scratch as `storedFrames` is; a frame is a work and its next
     part), with the recursive walk's visits, order and reads, so a chain of Closure signatures costs no host frame a link (dev
     overflowed a 256 KB stack at 1,000 links). Behaviour-preserving: no record, member, leaf or verdict moves.
+  - Amended by R7-M638 (R7-D3 A): a Closure's slots are read from its definition. Three steps still go from link to link by recursion: `Captures.CarryPart`, `SlotOf` over a chain that nobody read before, and `ClosePartCore`'s formation of a result in a function's instance (PLAN G144).
 - **BU-74 A recorded argument part's relation to its call is one published column, `ArgumentPart.Relation` (`CallRelation`)**
   (2026-11-01; PLAN G216 (a) Part 1 U1.6g3a and U1.6g3b; the owner's 「U1.6g3 をどうしますか？ 続ける」, 2026-10-31) The owner's rule: ArgumentKinds
   publishes a part's relation to its call as one fact, and no consumer infers that relation from BoundType or BindingState. G1b B4 (a
@@ -22933,7 +22938,7 @@ Closure row of `MirCases.Branch`).
     the error's fit, the ordinary TypeMismatch_Kd; the payload, the use's fit at the try, TryPayloadMismatch_Kd. The failure path's
     records are beside the try (RecordBeside), since the normal value depends on the operand alone; a failed erasure of the error
     records its own part beside the try (RecordErasure) and rejects the failure path. A check reading a failed input of
-    the same try records nothing. TryFailure, InvalidTry_Kd's adapter row, reads the check from the problem's Reason fact (`TryCheck`),
+    the same try records nothing. TryFailure, InvalidTry_Kd's adapter row, reads the check from the problem's Reason fact (`TryCheck`; amended by R7-M240, b1-2: each check has its own requirement, rendered by `ReportTry`),
     not the node's kind or a report-time re-read.
   - MIR: `MirBuilder.Try` holds the operand as the Subject, tests its Case once, moves the payload (and the error) into immutable Var
     locals, each path in a Lexical scope of its own, uses the success value through Acquire, reads the error by its ErrorFit or, of
@@ -23448,6 +23453,19 @@ Closure row of `MirCases.Branch`).
     parameter-shape check's callers choose the recorder over one facts builder each (`AcquisitionRecord`, `ParameterShapeFacts`), and the
     constraint family (FailClauseRecord, RecordCallableConstraint, FailUnprovenConstraint, the RecordConstraint pair) passes its record's
     `BindingState`, required, to the adder unchanged; no wrapper branches on it. Keys, codes, facts and states are dev's.
+    **b1-2 (Q-1535).** A requirement's code is its row's `Code` column in `DiagnosticRequirement.tinyhand` (a row without one is a load
+    anomaly; an Origin relation's record states its own); a failed node's code is its slot record's, else its row's (`SlotCode`).
+    `CodeOf`'s switch, its two reads of the node and its catch-all are gone. By the owner's O-563 (a) `Binding.TryOperand`,
+    `Binding.TryReturnTarget`, `Binding.TryPayload` and `Binding.DefaultArgumentMove` are requirements, each with its one code; the
+    check records the requirement it found broken. The error's fit (R7-M227's ErrorFit) is an ordinary `Binding.TypeMismatch`, shown at
+    the try. A value that does not fit its use breaks `ValueMismatch`'s requirement, a try's payload its own; a try's payload rests on a
+    failed input by an ordinary mismatch's rule (`RestsMismatch`: a declaration that keeps its context over its premise error, a
+    recovery, a reached limit; never a failed specification, which decides no head), and names it as its Cause only then.
+    `BindingFailure` 90 -> 94 with `None`. **Moves** (rejected programs only): the four rows' requirement in the records' keys; beside
+    an input that a try's payload rests on, the record of another check of the same try, which that input hid before
+    (`InvalidTryReturn_Kd`, the error's fit), a dependent one where the return target is `T` itself and each premise alone makes it an
+    Option or a Result (PLAN G3260); `PrerequisiteUnavailable_Kd` goes at a `let` over `a[try x@move]` whose payload fails, since that
+    failure is reported.
   - **b2 (one unit per family, R or B with its moves named).** A check's bare `Fail` becomes its record: `Record`/`RecordPending` with its
     own facts, or `Rest` where it reads a failed input directly (rule W, E5-43); each family's ReportIssue arm becomes its ReportProblem row,
     keyed by the record's facts. **b2-case (B; Q-1127, D-1735; design-b2case r1 accepted by F's E5-61 item 1 with the review's C1-C3):**
@@ -23462,6 +23480,8 @@ Closure row of `MirCases.Branch`).
     judged, which its row reads and does not show; the record is dev's. Rejected: the arm moved as a row keyed by the node's syntax (a
     consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce). Amended by R7-M262 (G1831): the
     check reads `UnformedLoan`, and its row also keys `[Instance]`, an inferred construction's record.
+    **b2-int (R; Q-1544).** Each of the 31 checks that find Binding's own contract broken, with no failed input to explain it, records its own
+    `InternalInvariant_Kd` instead of a slot without a problem. Rejected: a `RecordInternal` wrapper; a guard at the sites.
   - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
     Four declaration checks read a published input in place of the node's first failure (rule W; SPEC 23.1.2). (1) An override's result
     comparison (`CheckVirtualOverrideSignature` returns its verdict) and Origin completion record nothing over a failed premise of the
@@ -23519,6 +23539,10 @@ Closure row of `MirCases.Branch`).
       `PrerequisiteUnavailable_Kd` over a failed projection, `InvalidConstraint_Kd` at a requirement whose argument failed,
       `TransferRequired_Kd` at the uses of a struct whose Copy opt-in reads a stored Type that only rests, and a Callable's
       `InvalidConstraint_Kd` and `NotCallable_Kd` over its own ambiguous signature part; each rests on a record that stays.
+    - A requirement's group rests on its operand (`BindRequirement`'s ParenthesizedKoto arm), so `Self is (S<Missing>)` reports what
+      `Self is S<Missing>` does; a group that the parser recovered keeps its record. `OnlyRests` (no failure of its own, and
+      FailureReported) is the one test of a node that only rests. Rejected: unwrapping the group in the Error arm, which moves the record
+      of `(Box<Missing>)` onto `Box`.
     - Rejected: resting every unresolved value callee (a chain with no record would lose its only record); resting a site on another node
       without a reported record (Member's projection exit would lose the member's only record); writing Fail's state by hand; teaching
       each of the five readers the rest (the question is one).
@@ -41534,3 +41558,12 @@ current plan's prefix (R7-M* during R7).
   - `BindingSymbol.queries` is a `uint`, sixteen kinds: 8 bytes more a symbol, at most 0.5 % of a cold Bind, warm none.
   - Removes `BoundContract.State`, the reset loop of `ResetContracts` and the reset in `PrepareContracts`.
   - **Rejected:** the kind on a bound reference's symbol (a program's reference to a library Contract has the frozen declaration node, whose Done `SetQueryState` refuses); a `Valid` column beside Done (Error is that fact); a demand in `FindAssociated` (it moves the order: D2 g); three bytes for the states (an array and an index to save 8 bytes a symbol until the next small field).
+- **R7-M638 A Closure definition publishes the positions of its slots; no walk of them enters a second signature (R7-D3 A, C8's rest)** (2026-12-24; Front; Q-1534; Major, no behaviour moves) SPEC 15.3.5. A slot's position in the definition's call signature, its input premises joined, is formed once (`BoundClosure.Slots`, `Binding.SlotOf`, at its first read; again after the slots' solve, by `positionsVersion`; a position over a conformance's given conditions is not kept, `givenReads`, since that answer is of its moment), and every reader of a Closure Type's argument or held slot reads it.
+  - Before, each read walked the signature and every signature that it names, so a chain of 400 Closures took 86 s to check; now the time of the start.
+  - The premise scan enters no nested signature: the nested definition's slots hold its premises. A declaration stores no Closure since R7-M580, so the fixed point's ways into one go (`StoredClosureSignature`; the first part of PLAN G2975 (b3); R7-M191 is superseded in that part); `SlotPropertyPart` throws for a Closure or a Function Item, so its held arms are gone. No slot is read without a Binding any more.
+  - R7-D3 ends with this unit: its parts B and C had no program (`artifacts/units/r7-start/f7.md`).
+  - Rejected: sources and readers per schema column (their one use was a stored Closure, and `positionsVersion` is that fact); a version of its own; forming at publication (a definition nobody asks); a whole row at once (a slot nobody asks).
+- **R7-M639 The Type that a literal forms beside a typed part at one place is a binding of that place (R7-I3, PLAN G378)** (2026-12-24; Middle, Binding; Q-1540; an acceptance mover) SPEC 4.3.1 Places, 10.5.1, 10.8, 14.9.2 step 2. Completes R7-I2 d2's place walk.
+  - Rule: `PlaceType` meets its typed parts' common Type with the Type its literals form there (`SelectCommonType`, the one former, as `PlaceWaited` does outside a call); the skeleton is the typed parts' Type before the standing one, which may be a lower bound (10.8). So a slot that takes both whole is bound by both, whether or not J2 opens it: a Function Type's slot, one that a Constraint reads (O-368 (a)), one that a contravariant binding bounds.
+  - Interim: where the two differ at a contravariant Origin and neither fits the other, the typed parts' Type stands, as before; removed by R7-I2 d's S4 (PLAN G3264).
+  - Rejected: opening such slots by J2 (PLAN G942: it cures no Constraint-read slot, and the relation is known before selection); a located limit at the contravariant difference (it loses accepted programs); leaving wholes out of J2's opening (nothing is deleted).

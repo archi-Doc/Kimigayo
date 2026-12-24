@@ -289,7 +289,8 @@ public sealed partial class Binding
             return this.issues.Count + this.derivedIssues.Count != published;
         }
 
-        this.CollectProblem(node, failure, this.CodeOf(node, failure), this.SlotProblem(node));
+        var slot = this.SlotProblem(node);
+        this.CollectProblem(node, failure, this.SlotCode(failure, slot), slot);
         this.CollectProblems(node);
         return false;
     }
