@@ -38,6 +38,7 @@ public sealed partial class Binding
     private Koto? callUse; // The call of the open solve; null: none is open.
     private int callSolved; // How many of callNodes the solve values.
     private RegionCases callAt; // The case being solved.
+    private bool callWaits; // Whether the lower bounds being read lead to a region whose value is not known yet (CallEnds).
 
     private static int AtomCount(BoundOrigin origin) => origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
 
@@ -354,7 +355,7 @@ public sealed partial class Binding
 
     private void EndCallSolve()
     {
-        (this.callUse, this.callInference, this.callSolved, this.callAt) = (null, null, 0, default);
+        (this.callUse, this.callInference, this.callSolved, this.callAt, this.callWaits) = (null, null, 0, default, false);
         this.callNodes.Clear();
         this.callIndex.Clear();
         this.callOutlives.Clear();
@@ -930,11 +931,12 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
-    // none; `Waits`: an end that is not known yet (WaitingAtoms) might decide it, which none does beside `static`. A region of the body that is the one end decides nothing: no
-    // other is to be proven below it, so the class is that region by its name, whatever it comes to; one that the call itself still solves gives its value first.
+    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`.
     private (BoundOrigin? Value, bool Waits) CallLower(int at)
     {
-        var (region, body, ends, start, scratch) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.RentRegionScratch());
+        var (region, body, ends, start, outer) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.callWaits);
+        var scratch = this.RentRegionScratch();
+        this.callWaits = false;
         try
         {
             this.CallEnds(at, scratch.Work);
@@ -950,30 +952,21 @@ public sealed partial class Binding
                 this.Choices(region, body, this.callAt.Fixed, ends, start);
             }
 
-            var (waits, one) = (false, ends.Count == start + 1);
-            for (var i = ends.Count - 1; i >= start; i--)
-            {
-                if (this.WaitingAtoms(ends[i].Origin) != 0 && (!one || this.NamesCall(ends[i].Origin)))
-                {
-                    ends.RemoveAt(i);
-                    waits = true;
-                }
-            }
-
             var value = this.StrongestOf(start, region, body, this.callAt).End;
-            return (value, waits && value is not { Kind: OriginKind.Static });
+            return (value, this.callWaits && value is not { Kind: OriginKind.Static });
         }
         finally
         {
             ends.RemoveRange(start, ends.Count - start);
+            this.callWaits = outer;
             this.ReturnRegionScratch(scratch);
         }
     }
 
     // SPEC 15.3.6 ("every fixed Origin, finite Origin and meet that the body's relations lead to from it through the inner nodes of a chain"), 15.6.5: the ends of the class
     // `at` in the case, appended to `into`: another class by its own lower bounds in turn, a region of the body as its value there or, without one, by what the
-    // body's chains gather (GatheredEnds). A meet stays whole (Choices takes it apart), each class in it by its region; one that names `at` is none. An end that is not
-    // known yet (WaitingAtoms) stands by its name, a class of the call by its region.
+    // body's chains gather (GatheredEnds). A meet stays whole (Choices takes it apart), each class in it by its region; one that names `at` is none. Where an end is not
+    // known yet it is left out and callWaits is set.
     private void CallEnds(int at, List<BoundOrigin> into)
     {
         var (region, borrows, body, scratch) = (this.callClasses[at].Region!, this.callAt.Fixed, this.BodyFunction(this.formingBody), this.RentRegionScratch());
@@ -992,11 +985,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (this.WaitingAtoms(row.Region!) != 0)
-                    {
-                        into.Add(row.Region!);
-                    }
-
+                    this.callWaits |= row.Waits || (row.Given && row.Candidate is { Waits: true });
                     if (row.Given && row.Candidate is { Gives: true } given)
                     {
                         work.Add(given.Origin!);
@@ -1016,16 +1005,28 @@ public sealed partial class Binding
 
                 var image = new CallClassImage(this);
                 var end = this.ReadTarget(this.MeetImage(work[i], ref image, out _), body, borrows);
-                if (end.Kind != OriginKind.Intersection && !ReferenceEquals(end, work[i]))
+                if (end.Kind == OriginKind.Intersection)
                 {
-                    work.Add(end);
-                }
-                else if (end.Kind == OriginKind.Intersection || !this.KnownAtCall(end) || ((this.NodeOf(end, this.formingBody) & RelationNode.End) != 0 && !this.FixedAtCall(end)))
-                {
-                    if (!HoldsOrigin(end, region))
+                    if (this.WaitingAtoms(end) != 0)
+                    {
+                        this.callWaits = true;
+                    }
+                    else if (!HoldsOrigin(end, region))
                     {
                         into.Add(end);
                     }
+                }
+                else if (!ReferenceEquals(end, work[i]))
+                {
+                    work.Add(end);
+                }
+                else if (!this.KnownAtCall(end))
+                {
+                    this.callWaits = true;
+                }
+                else if ((this.NodeOf(end, this.formingBody) & RelationNode.End) != 0 && !this.FixedAtCall(end))
+                {
+                    into.Add(end);
                 }
                 else
                 {
@@ -1048,27 +1049,23 @@ public sealed partial class Binding
     }
 
     // OwnEnds' answer in the open solve for the node `operand` of a lower meet of the node `region` (SPEC 15.3.6: an inferred region gives its candidate "as an operand of a
-    // meet alone"): its candidate in the case as the one choice; without one, or on the reading cycle of `region`, its own ends. One that waits gives itself.
-    private bool CallChoices(int operand, int region, List<BoundOrigin> own)
+    // meet alone"): its candidate in the case as the one choice; without one, or on the reading cycle of `region`, its own ends.
+    private void CallChoices(int operand, int region, List<BoundOrigin> own)
     {
-        var (of, row) = (this.callClassOf[operand], this.callClasses[this.callClassOf[operand]]);
-        var value = row.Ring != this.callClasses[this.callClassOf[region]].Ring ? this.CallCandidate(of) : default;
+        var (of, at) = (this.callClassOf[operand], this.callClassOf[region]);
         own.Clear();
-        if (this.WaitingAtoms(row.Region!) != 0)
+        if (this.callClasses[of].Ring != this.callClasses[at].Ring && this.CallCandidate(of) is var value && (value.Waits || value.Gives))
         {
-            return false;
+            this.callWaits |= value.Waits;
+            if (!value.Waits)
+            {
+                own.Add(value.Origin!);
+            }
+
+            return;
         }
 
-        if (value.Gives)
-        {
-            own.Add(value.Origin!);
-        }
-        else
-        {
-            this.CallEnds(of, own);
-        }
-
-        return true;
+        this.CallEnds(of, own);
     }
 
     // SPEC 8.2.3 (PLAN G2414): `end` in the case: where a projection's atom in it names variables, each is read as its value, or by its region where it has none, waits or is on the

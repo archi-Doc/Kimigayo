@@ -875,17 +875,13 @@ public sealed partial class Binding
     // (LeadsUp, as EndsIn leaves it out), so that every value read for them lies past the cycle in the partition, whose edges follow each operand
     // that this member reads on (ReadingCycle: the two change together; an end that the walk does not keep names no region of the body). With none
     // its meet is no bound ("a meet with an operand that has no choice gives none"). Any other operand gives itself, read in turn by its value (LongerRead).
-    // A variable of the call being solved, which has no row yet, answers for itself (CallChoices), and a region of the body whose value is not known there gives itself.
+    // A variable of the call being solved, which has no row yet, answers for itself (CallChoices).
     private bool OwnEnds(BoundOrigin operand, BoundOrigin region, Koto? body, BorrowPattern borrows, List<BoundOrigin> own)
     {
-        if (this.callIndex.TryGetValue(region, out var solved) && this.callIndex.TryGetValue(operand, out var variable))
+        if (this.callIndex.TryGetValue(operand, out var variable) && this.callIndex.TryGetValue(region, out var solved))
         {
-            return this.CallChoices(variable, solved, own);
-        }
-
-        if (this.callIndex.ContainsKey(region) && !this.KnownAtCall(operand))
-        {
-            return false;
+            this.CallChoices(variable, solved, own);
+            return true;
         }
 
         if (!this.OnRegionCycle(operand, region, body, borrows) && !this.Stands(operand, region.Body, borrows) &&
