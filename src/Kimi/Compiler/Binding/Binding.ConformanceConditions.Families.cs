@@ -58,8 +58,9 @@ public sealed partial class Binding
         return type;
     }
 
-    // Those of each path's own Contract's clauses, which its uses owe and its comparisons assume with its column; one on a family is an atom that holds
-    // for every value of its Origins, so no use owes it (SupplyPremises) and its specification proves its rows.
+    // Those of each path's own Contract's clauses, at the path's reference (ReferenceAt: its key keeps the Self of the Contract that wrote it), which its
+    // uses owe and its comparisons assume with its column; one on a family is an atom that holds for every value of its Origins, so no use owes it
+    // (SupplyPremises) and its specification proves its rows.
     private void AddClauseParts()
     {
         foreach (var path in this.impls.InPass.Paths)
@@ -70,14 +71,14 @@ public sealed partial class Binding
             }
 
             var (owner, self) = (path.Type.Declaration!, this.SelfType(path.Type));
-            foreach (var (ancestor, _, premise, clause) in new ContractSupply(this, path.Contract.Contract!, self, path.Scope))
+            foreach (var (ancestor, _, premise, clause) in new ContractSupply(this, this.ReferenceAt(path).Contract!, self, path.Scope))
             {
                 if (ancestor >= 0 || premise is null || clause is null)
                 {
                     continue;
                 }
 
-                var atom = this.ContractConstraint(premise, path.Scope, self);
+                var atom = this.ContractConstraint(premise, path.Scope, null);
                 if (AssociatedHead(clause) is OriginApplicationKoto && this.AssociatedIdentity(HirTables.TypeOf(clause.Left), path.Contract) is { } identity &&
                     this.SpecifiedFamily(path, identity) is { } family)
                 {
