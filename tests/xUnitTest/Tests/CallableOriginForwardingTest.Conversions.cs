@@ -1086,9 +1086,9 @@ public partial class CallableOriginForwardingTest
 
     // SPEC 4.3.1 Places, 10.5.1, 10.8 (PLAN G378): a whole's formed Type is one of its slot's bindings, so its parts' Origins meet the slot's other
     // bindings in either order, in a call (w-a, w-b) as in a construction (e-a); FnB used as FnC needs `(b and c)` at param-of-param, which `origin b
-    // outlives a` proves, and w-n without it keeps the record. A place whose parts differ only in a contravariant Origin gives no binding (b2*, C1's
-    // interim until G443), and a single typed part differing from the standing binding at a contravariant position binds as the typed twin c-1t's
-    // argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local
+    // outlives a` proves, and w-n without it keeps the record. Parts that differ in a contravariant Origin meet at the call's variable
+    // (PLAN G1421), which is `c` where it is proven to outlive the others (b2v-*, 15.3.6; as c-1v), and a single typed part differing from
+    // the standing binding at a contravariant position binds as the typed twin c-1t's argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local
     // Loan in both orders. n4, n4r, n4n: the Type a literal forms beside a typed part at one place is a binding too, in a construction as well
     // (n4c), and at every bare slot: one a Constraint reads (n5*; n5t: a source's own temporary ends with it, SPEC 3.6, and its Loan alone
     // refuses it), one a contravariant binding bounds (n6*; n8: that binding's Origin never becomes the empty place's, whichever argument stands
@@ -1115,8 +1115,8 @@ public partial class CallableOriginForwardingTest
     [InlineData("guard", "n8", "func run<T>(f: (T) -> i32, s: T) -> T => s@move\nfunc k(q: bool, a: ref/i32, b: ref/i32, g: ((Option<ref/i32 during a>, i32)) -> i32, t: (Option<ref/i32 during b>, i32)) -> Option<ref/i32 during b>\n    origin b outlives a\n    return run(g@move, if q => t@move else => (.None, 2)).0\n", "")]
     [InlineData("guard", "b2-a", ContraWhole + "    return tri(t@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(t@move, (f@move, 1), (g@move, 2))")]
     [InlineData("guard", "b2-b", ContraWhole + "    return tri(t@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(t@move, (g@move, 2), (f@move, 1))")]
-    [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(tc@move, (f@move, 1), (g@move, 2))")]
-    [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(tc@move, (g@move, 2), (f@move, 1))")]
+    [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "")]
+    [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "")]
     [InlineData("guard", "c-1", ContraWhole + "    return pair(t@move, (g@move, 2))\n", "Unsupported_Kd: return pair(t@move, (g@move, 2))")]
     [InlineData("guard", "c-1r", ContraWhole + "    return pair((g@move, 2), t@move)\n", "Unsupported_Kd: return pair((g@move, 2), t@move)")]
     [InlineData("guard", "c-1v", ContraWhole + "    origin c outlives b\n    return pair(tc@move, (g@move, 2))\n", "")]

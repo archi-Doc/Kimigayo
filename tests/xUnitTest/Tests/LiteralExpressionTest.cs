@@ -189,7 +189,8 @@ public class LiteralExpressionTest
 
     // SPEC 14.9.2 step 4, 12.3: a literal source is checked once, at its join's Type or, with none decided, at its default, so one that
     // does not fit that Type is the literal's own problem, on which the join rests; a source bound at its default is decided. SPEC 12.3.1,
-    // 13.5.2 (the owner, 2026-10-19): an @move or @copy operand takes no Type from its position, so its literal takes its default.
+    // 13.5.2 (the owner, 2026-10-19): an @move or @copy operand takes no Type from its position, so its literal takes its default: a source
+    // of step 2, which finds no common Type of i64 and i32, the join's own problem. `0..3` is one of step 3, checked at the i64 of `x`.
     [Theory]
     [InlineData("let t = if c => p.y else => 300", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "300")]
     [InlineData("let t = if c => p.b else => 1", nameof(DiagnosticCode.TypeMismatch_Kd), "1")]
@@ -201,7 +202,7 @@ public class LiteralExpressionTest
     [InlineData("let t = if c => [1, 4000000000] else => [(return)]", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "4000000000")]
     [InlineData("let t = if c => p.x else => (4000000000)@copy", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "4000000000")]
     [InlineData("let t = if c => p.x else => (2)@copy", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => p.x else => (2)@copy")]
-    [InlineData("let x = p.x\n    let t = loop\n        if c => exit 0..3\n        exit x", nameof(DiagnosticCode.TypeMismatch_Kd), "loop\n        if c => exit 0..3\n        exit x")]
+    [InlineData("let x = p.x\n    let t = loop\n        if c => exit 0..3\n        exit x", nameof(DiagnosticCode.TypeMismatch_Kd), "0..3")]
     public void ALiteralSourceThatDoesNotFitItsJoinsTypeIsItsOwnProblem(string statement, string code, string at)
     {
         var source = "struct P\n    public var y: i8 = 1\n    public var b: bool = true\n    public var x: i64 = 5\nfunc f(c: bool, p: P)\n    " + statement +

@@ -594,6 +594,7 @@ public sealed partial class Binding
     // candidate's runs; cleared at its first solve) and the failure (reset at a comparison's solve).
     private OriginInference BeginOriginInference(OriginInference inference)
     {
+        inference.AsksPlace = false;
         inference.Bounds.Clear();
         inference.Variables.Clear();
         inference.WellFormed.Clear();
@@ -664,14 +665,14 @@ public sealed partial class Binding
         if (pattern.Origin is { } p && this.OuterOrigin(actual) is { } a && !this.InactiveOuterOrigin(pattern, this, null, site, inference.Comparison))
         {
             // SPEC 15.6.5: a pair layer's slot exists only in its binder's borrow cases, as the walk's (SlotCondition); null: in none.
-            Add(p, a, polarity, SlotCondition(actual, this, inference.Use, inference.Comparison) is { } condition ? new RegionCases(condition) : null);
+            this.AddOriginBound(inference, p, a, polarity, SlotCondition(actual, this, inference.Use, inference.Comparison) is { } condition ? new RegionCases(condition) : null, result, known);
         }
 
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
         for (var i = 0; i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
         {
             var variance = this.OriginArgumentVariance(pattern, i);
-            Add(patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), RegionCases.Every);
+            this.AddOriginBound(inference, patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), RegionCases.Every, result, known);
         }
 
         var enclosing = inference.Quantifiers.Enter(pattern, actual);
@@ -681,61 +682,62 @@ public sealed partial class Binding
         }
 
         inference.Quantifiers.Leave(enclosing);
+    }
 
-        void Add(BoundOrigin parameter, BoundOrigin value, int sign, RegionCases? present)
+    // SPEC 15.3.6: the bound that `value`, an evidence's Origin, gives the callee's `parameter` at a position of polarity `sign`, in the cases `present` (null: in none).
+    private void AddOriginBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, int sign, RegionCases? present, bool result, Koto? known)
+    {
+        if (known is not null && QuantifiedBy(value, known))
         {
-            if (known is not null && QuantifiedBy(value, known))
-            {
-                return; // SPEC 10.8: a known call signature's own Origin is no bound for the callee's Origins.
-            }
+            return; // SPEC 10.8: a known call signature's own Origin is no bound for the callee's Origins.
+        }
 
-            if (inference.Quantifiers.Quantifies(parameter) || inference.Quantifiers.Quantifies(value))
-            {
-                return;
-            }
+        if (inference.Quantifiers.Quantifies(parameter) || inference.Quantifiers.Quantifies(value))
+        {
+            return;
+        }
 
-            if (result && this.OmittedByDestination(value, inference.Use))
-            {
-                inference.Discover(parameter, 0); // SPEC 15.3.6: "a relation of its result's destination ... giving them none".
-                return;
-            }
+        if (result && this.OmittedByDestination(value, inference.Use))
+        {
+            inference.Discover(parameter, 0); // SPEC 15.3.6: "a relation of its result's destination ... giving them none".
+            return;
+        }
 
-            if (present is not { } cases)
-            {
-                // SPEC 8.1.2 (PLAN G2454): a slot that no admitted case has is no operand and gives no bound; the variable is named at the
-                // polarity its bound would give.
-                inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? (sign > 0 ? 1 : 2) : sign < 0 ? 1 : 0);
-                return;
-            }
+        if (present is not { } cases)
+        {
+            // SPEC 8.1.2 (PLAN G2454): a slot that no admitted case has is no operand and gives no bound; the variable is named at the
+            // polarity its bound would give.
+            inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? (sign > 0 ? 1 : 2) : sign < 0 ? 1 : 0);
+            return;
+        }
 
-            if (sign > 0 && !result)
-            {
-                this.AddInputBound(inference, parameter, value, cases); // The covariant input row, one copy (a borrowed temporary's too).
-                return;
-            }
+        if (sign > 0 && !result)
+        {
+            this.AddInputBound(inference, parameter, value, cases); // The covariant input row, one copy (a borrowed temporary's too).
+            return;
+        }
 
-            // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
-            // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
-            // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
-            // reverse of each bound; a callee variable bounded by an evidence variable takes no polarity from that bound (GivesNoPolarity).
-            var variable = inference.SolvesSlotVariable(value);
-            inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
-            if ((sign >= 0) != result || sign == 0)
+        // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
+        // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
+        // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
+        // reverse of each bound; a callee variable bounded by an evidence variable takes no polarity from that bound (GivesNoPolarity).
+        var variable = inference.SolvesSlotVariable(value);
+        inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+        if ((sign >= 0) != result || sign == 0)
+        {
+            inference.Add(value, parameter, variable, true, cases);
+            if (variable)
             {
-                inference.Add(value, parameter, variable, true, cases);
-                if (variable)
-                {
-                    inference.Discover(value, 2);
-                }
+                inference.Discover(value, 2);
             }
+        }
 
-            if ((sign <= 0) != result || sign == 0)
+        if ((sign <= 0) != result || sign == 0)
+        {
+            inference.Add(parameter, value, true, variable, cases);
+            if (variable)
             {
-                inference.Add(parameter, value, true, variable, cases);
-                if (variable)
-                {
-                    inference.Discover(value, 1);
-                }
+                inference.Discover(value, 1);
             }
         }
     }
@@ -924,7 +926,7 @@ public sealed partial class Binding
     // call's Origins (CollectOriginInference) and no proposal for one (MatchInputOrigins, MatchResultOrigins). A rigid Origin
     // (BoundOrigin.IsRigid) is none of them, whatever syntax it names: the pair's comparison quantifies it, around the pairs of its parts.
     // Enter before a pair's parts and Leave with what it returned after them.
-    private readonly struct PairQuantifiers(List<Koto> binders)
+    internal readonly struct PairQuantifiers(List<Koto> binders)
     {
         internal int Enter(BoundType pattern, BoundType actual)
         {
@@ -970,7 +972,7 @@ public sealed partial class Binding
         }
     }
 
-    private sealed class OriginInference
+    internal sealed class OriginInference
     {
         // The use whose premises and pair binders the solve's proofs read, its one source of the use, and the function or enum whose
         // Origins it binds: set when the state is rented (RentInference), cleared when it is returned.
@@ -1066,6 +1068,9 @@ public sealed partial class Binding
         // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). The selected candidate's
         // are the region graph's records (RecordOpenings); step five reads a trial's (CaseValue).
         internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)> Opened { get; } = new();
+
+        // Whether the run formed a candidate with an Origin of the place that its call is a part of (PlaceEnd).
+        internal bool AsksPlace { get; set; }
 
         // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
         // the openings' reset (OpenWaited, the one writer).

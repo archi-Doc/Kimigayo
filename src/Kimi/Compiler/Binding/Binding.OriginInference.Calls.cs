@@ -258,7 +258,13 @@ public sealed partial class Binding
                     {
                         // Without a value in any case, and none that waits, it has no candidate, and no later relation gives it one (15.3.6, 15.6.4 step 3).
                         var (waits, row) = (this.CallEntries(node, entries), this.WrittenRegion(region));
-                        row.GivesNothing = !waits && entries.Count == start;
+                        var nothing = !waits && entries.Count == start;
+                        if (row.GivesNothing != nothing)
+                        {
+                            row.GivesNothing = nothing;
+                            this.regionSteps++; // Without an entry no publication moves the key (RegionTableKey.Steps).
+                        }
+
                         if (waits && row.AtCall is null)
                         {
                             row.AtCall = row.AsRecorded(this.callNodes[node].Placed);
@@ -917,6 +923,11 @@ public sealed partial class Binding
                 return new(partner); // "Unless fixed by equality"
             }
 
+            if (IsPlaceVariable(row.Region!) && this.Region(row.Region!)?.Place is { } equal)
+            {
+                return new(equal); // "The proven equality", which the part's fit to its place gives (PartRegion).
+            }
+
             var (upper, form) = position == OriginVariance.Contravariant ? default : this.CallUpper(at);
             if (row.Waits)
             {
@@ -1073,6 +1084,7 @@ public sealed partial class Binding
     {
         if (!this.callIndex.TryGetValue(atom, out var node))
         {
+            atom = this.PlaceEnd(atom, at) ?? atom;
             return (atom, !this.KnownAtCall(atom) || (this.Gives(atom, this.formingBody, this.callAt.Fixed) && !this.OnlyRead(atom, this.BodyFunction(this.formingBody), this.callAt.Fixed)));
         }
 
@@ -1122,7 +1134,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
-    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`.
+    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. Its place's comes first (PlaceEnd).
     private (BoundOrigin? Value, bool Waits) CallLower(int at)
     {
         var (region, body, ends, start, outer) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.callWaits);
@@ -1143,7 +1155,7 @@ public sealed partial class Binding
                 this.Choices(region, body, this.callAt.Fixed, ends, start);
             }
 
-            var value = this.StrongestOf(start, region, body, this.callAt).End;
+            var value = this.PlaceEnd(region, at) ?? this.StrongestOf(start, region, body, this.callAt).End;
             return (value, this.callWaits && value is not { Kind: OriginKind.Static });
         }
         finally
@@ -1152,6 +1164,37 @@ public sealed partial class Binding
             this.callWaits = outer;
             this.ReturnRegionScratch(scratch);
         }
+    }
+
+    // SPEC 14.9.2 steps 2-3, 15.3.6 (O-1175 (A)): what the typed parts of its place state for `region`, a waited part's (LocalRegion.Place), as one more bound of the class
+    // `at`, for the forming of its candidate alone: only where it is proven to outlive every lower bound of the class, a place's own region by one of the typed parts' Origins,
+    // which bound it (PlaceRegion); null otherwise. Where none of these is the strongest, a class that reads its own lower bounds keeps them. EndPlace checks it.
+    private BoundOrigin? PlaceEnd(BoundOrigin region, int at)
+    {
+        var place = IsPlaceRegion(this.callClasses[at].Region!) ? null : this.Region(region)?.Place;
+        var row = place is not null && IsPlaceRegion(place) ? this.Region(place) : null;
+        var kept = row is not null && ReferenceEquals(region, this.callClasses[at].Region) && this.StrongestEnd(place!, this.BodyFunction(this.formingBody), this.callAt.Fixed).End is null;
+        foreach (var end in this.callClasses[at].Lowers)
+        {
+            var proven = false;
+            for (var i = 0; !kept && place is not null && !proven && i < (row?.BelowCount ?? 1); i++)
+            {
+                proven = this.OutlivesInCase(row?.Below(i).Origin ?? place, end.Origin);
+            }
+
+            place = proven ? place : null;
+        }
+
+        if (this.callInference is { } inference)
+        {
+            inference.AsksPlace |= place is not null; // Counts once its candidate is the call's (RecordOpenings).
+        }
+        else if (place is not null)
+        {
+            this.placeAsks++;
+        }
+
+        return place;
     }
 
     // SPEC 15.3.6 ("every fixed Origin, finite Origin and meet that the body's relations lead to from it through the inner nodes of a chain"), 15.6.5: the ends of the class
@@ -1345,8 +1388,8 @@ public sealed partial class Binding
 
     // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
     // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept. Any
-    // other, and one that another value or a part bound at it names (callNamed), is its region with an entry for each case that has a value: such a region "is in every case what that case solves", and a
-    // case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
+    // other, and one that another value or a part bound at it names (callNamed) or that several Origins fix (FixedBySeveral), is its region with an entry for each case that has a value: such a region "is in
+    // every case what that case solves", and a case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
         for (var node = 0; node < this.callSolved; node++)
@@ -1373,7 +1416,7 @@ public sealed partial class Binding
             {
                 solved = this.Meet(inference.Open(region, one!), region);
             }
-            else if (!alike || waits || (one is not null && this.callNamed.Contains(node)))
+            else if (!alike || waits || (one is not null && (this.callNamed.Contains(node) || this.FixedBySeveral(inference, variable))))
             {
                 solved = region;
                 for (var i = start; i < entries.Count; i++)
@@ -1409,14 +1452,14 @@ public sealed partial class Binding
     private bool KnownAtCall(BoundOrigin atom)
         => this.Settled(atom, this.formingBody) || (ReferenceEquals(atom.Binder, this.callUse) && this.Region(atom) is { Published.IsEmpty: false });
 
-    // How many atoms of `end` are not known yet: a class that waits, or a region of the body (KnownAtCall). Where some other one is known, an upper bound gives something
-    // whatever these come to.
+    // How many atoms of `end` are not known yet: a class that waits, or a region of the body (KnownAtCall), but for a place's own, which has a candidate whatever its end
+    // gives it (PlaceEnd). Where some other one is known, an upper bound gives something whatever these come to.
     private int WaitingAtoms(BoundOrigin end)
     {
         var waiting = 0;
         for (var i = 0; i < AtomCount(end); i++)
         {
-            waiting += (this.callIndex.TryGetValue(AtomAt(end, i), out var node) ? this.callClasses[this.callClassOf[node]] is { Waits: true } or { Candidate.Waits: true } : !this.KnownAtCall(AtomAt(end, i))) ? 1 : 0;
+            waiting += (this.callIndex.TryGetValue(AtomAt(end, i), out var node) ? this.callClasses[this.callClassOf[node]] is { Waits: true } or { Candidate.Waits: true } : !IsPlaceRegion(AtomAt(end, i)) && !this.KnownAtCall(AtomAt(end, i))) ? 1 : 0;
         }
 
         return waiting;
@@ -1606,6 +1649,70 @@ public sealed partial class Binding
         }
 
         return region is null ? meet ?? exact : exact ?? region;
+    }
+
+    // SPEC 15.3.6, 10.8, 8.3 (the owner's O-1183 (B)): whether several Origins, each final here and not all proven equal, fix `variable` (Partners) of a callee
+    // with a Constraint. It equals none of them while the Constraint is judged: it stands by its region, whose one value (Fixed) is recorded once the candidate
+    // is selected (RecordOpenings), so a Constraint that needs the value is Unknown before. A partner that has no final value (FinalValue) takes no part.
+    private bool FixedBySeveral(OriginInference inference, BoundOrigin variable)
+    {
+        var (binder, owner) = (inference.Binder, CallSlotOwner(inference.Binder));
+        if (inference.Statics.ContainsKey(variable) || (CandidateClauses(binder, owner, 0) is not { Count: > 0 } && CandidateClauses(binder, owner, 1) is not { Count: > 0 }))
+        {
+            return false;
+        }
+
+        BoundOrigin? first = null;
+        foreach (var (member, partner) in inference.Partners)
+        {
+            if (ReferenceEquals(member, variable) && this.FinalValue(partner) is { } value && !this.EqualAtUse(inference, first ??= value, value, RegionCases.Every))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 15.3.6, 15.2.2, 15.4.3: what `origin` gives where no later line, of this body or an enclosing one, changes it: the meet of the Origins that it leads
+    // to, through a meet's operands and the values published on a region. Each is fixed by the contract or a Projection that is not pending: a Borrow's of a
+    // Place, a classified Closure's receiver or its call result. A fixed one outlives a Borrow's without a premise (15.6.5), so that the Borrow's alone is their
+    // meet. A deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's record), and `origin` stands as itself where a value is one of
+    // some cases alone. Anything else gives nothing (null): a `var` local's region while its body is open (RegionBounded), which a later line may still change, a
+    // region without a candidate, an Origin that a local's initializer still infers (15.4.4), an unclassified Closure's own atom, a raw Borrow's anchor, which the
+    // body's relations order (15.6.5), or one that rests on a failure. Regions may name each other, so each is read once.
+    private BoundOrigin? FinalValue(BoundOrigin origin)
+    {
+        var (work, start, value, one, final) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, true, true);
+        var body = IsLocalRegion(origin) ? origin.Body : this.formingBody;
+        work.Add(origin);
+        for (var i = start; final && i < work.Count; i++)
+        {
+            var at = work[i];
+            if (at.Kind == OriginKind.Intersection)
+            {
+                work.AddRange(at.Operands);
+            }
+            else if (!IsLocalRegion(at))
+            {
+                var read = this.DeferredIn(at) is null ? at : BoundOrigin.Static;
+                final = FixedOrigin(read) || (read.Kind == OriginKind.Projection && !PendingAtom(read));
+                value = value is null || RefutesOriginRelation(read, value, body) ? read : RefutesOriginRelation(value, read, body) ? value : this.Meet(value, read);
+            }
+            else if (work.IndexOf(at, start) == i)
+            {
+                var row = this.Region(at);
+                final = row is { Published.IsEmpty: false, GivesNothing: false } && this.RegionBounded(at);
+                foreach (var entry in final ? row!.Published : [])
+                {
+                    one &= entry.Cases.IsEvery;
+                    work.Add(entry.Origin);
+                }
+            }
+        }
+
+        work.RemoveRange(start, work.Count - start);
+        return !final ? null : one ? value : origin;
     }
 
     // Writes OriginInference.Fixed and Partners from the variables whose partners are apart, each class once.

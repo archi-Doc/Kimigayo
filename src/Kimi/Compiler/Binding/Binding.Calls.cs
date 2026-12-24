@@ -327,12 +327,6 @@ public sealed partial class Binding
                 return this.CompleteDependent(call, evaluation.FailedPendingSignature!);
             }
 
-            if (selection == CallSelection.OriginsAlone)
-            {
-                // SPEC 15.6.1, 10.1 (P7-F14 2, temporary until G443): the selection rests on Origins alone: one located Unsupported_Kd.
-                return this.RecordPending(call, BindingRequirement.Unsupported, []);
-            }
-
             if (selection == CallSelection.UnformedSplit)
             {
                 // DECISIONS BU-240 (temporary, PLAN G886; ClassifySelection; G812 rulings 139, 141): judged case by case; a candidate every
