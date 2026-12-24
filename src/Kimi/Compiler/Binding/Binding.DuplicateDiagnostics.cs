@@ -91,7 +91,7 @@ public sealed partial class Binding
     // SPEC 23.1.2: the step after the pass's last pairwise check (BindDeclarations' PrepareSpecializations; Index declared every scope),
     // when each group is whole: a later declaration's problem relates the group's first (Related); the first's rests on its earliest
     // later (Cause), so it is derived from that record, or shows no other declaration where it has none (a declaration paired with itself:
-    // one clause that states a conformance twice, ContractAgreement; a function that repeats a parameter Name, DeclareParameter). A pass reaches the step once: VerifyEarlyReads' rerun, asked before the step, is a new pass (RunPass) whose start
+    // one clause that states a conformance twice, ContractAgreement; a function that repeats a parameter Name, DeclareParameter). A pass reaches the step once: LearnBases' rerun, asked before the step, is a new pass (RunPass) whose start
     // empties the report. The declarations of the ranks lowest to highest (InRanks).
     private void CompleteDuplicateGroups(int lowest, int highest)
     {

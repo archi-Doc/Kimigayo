@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // frozen nor refused, then frozen (FreezeLibrary), and the program pass (the source modules, Binding's own part).
 // - Responsibility: the three levels of a Bind's state: per Bind (BeginBind: the SyntaxIds, the Result discarded with the later
 //   phases' facts, StartRuns), per run (BeginRun: the counter every stamp compares, the work counters, the local-region graph's
-//   version) and per pass (ResetPass); the runs, a new one whenever the program pass asks for it (VerifyEarlyReads); the library's
+//   version) and per pass (ResetPass); the runs, a new one whenever the program pass asks for it (LearnBases); the library's
 //   freeze (FreezeLibrary: verify, stamp, publish); each pass's steps in order
 //   over its module set (BindingPass); each pass's part of the per-pass collections (PassPart: the published lists, the local-region
 //   graph, the Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the contract
@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 // - Inputs: the compilation's modules, the mode. Outputs: the parts (Binding's own, programPart; LibraryLayer.Part), the composed
 //   views, the Result.
 // - Invariants: one counter value per run; a restart starts a new run of the program pass, never a new Bind (StartRuns runs once per
-//   Bind, so a second run cannot ask again and the runs end); the library pass runs only while the compilation's library is neither
+//   Bind, and each run it asks for knows more, LearnBases, so the runs end); the library pass runs only while the compilation's library is neither
 //   frozen nor refused (the freeze compilation's), in the first run of a Bind, and its freeze seals the library last (Syntax.Freeze()),
 //   so a library pass that throws leaves no Frozen stamp and the next Bind runs it again; after the freeze the library's stamps are
 //   Frozen and its facts the library pass's, the same in every Bind of the compilation, and the library HIR identical in each (C-379,
@@ -277,7 +277,7 @@ public sealed partial class Binding
     }
 
     // One pass over its modules: its reset, indexing, declarations, bodies, the bound-declaration validations, Check and, in a Final
-    // pass, the lint walk (so the library pass's lints reach its freeze). False: its declarations asked for a rerun (VerifyEarlyReads).
+    // pass, the lint walk (so the library pass's lints reach its freeze). False: its declarations asked for a rerun (LearnBases).
     private bool RunPass(BindingPass pass, BindingMode mode)
     {
         this.producing = true; // Each pass produces its failures from its start until its Check has counted them (Binding.Check.cs).

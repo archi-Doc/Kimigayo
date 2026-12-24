@@ -869,7 +869,7 @@ public class ConstraintBindingTest
         Assert.Equal(expected, string.Join(' ', records.Select(static x => x.Text is { } text && !text.Contains('\n') ? x.Code + "@" + text : x.Code)));
     }
 
-    // G621: the limit's early reads belong to one pass (Binding.ResetPass clears them, as it clears the other early reads), so every Bind
+    // G621: the limit's early reads belong to one pass (Binding.ResetPass clears them), so every Bind
     // of k9, a Provisional one between, reports what a fresh Compilation reports.
     [Fact]
     public void EveryBindOfTheProjectionLimitReportsWhatAFreshBindReports()
