@@ -161,6 +161,7 @@ public sealed partial class Binding
             {
                 scratch.Work.Add(waited[i]);
                 scratch.Index.Add(waited[i], 0);
+                scratch.Placed.Add(waited[i], this.Region(waited[i])!.AtCall!.Row);
                 if (i + 1 < waited.Count && ReferenceEquals(waited[i + 1].Binder, waited[i].Binder))
                 {
                     continue;
@@ -186,6 +187,7 @@ public sealed partial class Binding
 
                 scratch.Work.Clear();
                 scratch.Index.Clear();
+                scratch.Placed.Clear();
             }
         }
         finally
@@ -213,8 +215,8 @@ public sealed partial class Binding
                         this.callGiven.Add((this.callNodes.Count, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded }));
                     }
 
-                    this.AddCallNode(region, open.Row, false, true);
-                    asks |= Asks(open);
+                    this.AddCallNode(region, open.Row, false, true, regions.Placed.GetValueOrDefault(region));
+                    asks |= Asks(open, this.callNodes[^1].Rows);
                 }
             }
 
@@ -237,7 +239,7 @@ public sealed partial class Binding
                 for (var i = 0; i < row.BelowCount; i++)
                 {
                     var end = Recorded(row.Below(i).Origin);
-                    if (node.Row != default || this.callIndex.ContainsKey(end.Origin))
+                    if (node.Rows != default || this.callIndex.ContainsKey(end.Origin))
                     {
                         RelateRead(new(node.Region), end, varying is null ? default : row.Below(i).Cases);
                     }
@@ -255,8 +257,14 @@ public sealed partial class Binding
                     if (this.callNamed.Contains(node) == named && regions.Index[region] == pass)
                     {
                         // Without a value in any case, and none that waits, it has no candidate, and no later relation gives it one (15.3.6, 15.6.4 step 3).
-                        var waits = this.CallEntries(node, entries);
-                        this.WrittenRegion(region).GivesNothing = !waits && entries.Count == start;
+                        var (waits, row) = (this.CallEntries(node, entries), this.WrittenRegion(region));
+                        row.GivesNothing = !waits && entries.Count == start;
+                        if (waits && row.AtCall is null)
+                        {
+                            row.AtCall = row.AsRecorded(this.callNodes[node].Placed);
+                            (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
+                        }
+
                         this.PublishCallValue(region, entries, start, waits);
                     }
                 }
@@ -267,11 +275,11 @@ public sealed partial class Binding
             this.EndCallSolve();
         }
 
-        // Whether the region may have a value now that the call's first solve did not give it: it has none at all, or none in a case where it has a position or an upper bound.
+        // Whether the region, at the positions `at`, may have a value now that the call's first solve did not give it: it has none at all, or none in a case where it has a position or an upper bound.
         // Where no region has one, that solve has answered the call. Where one has, each takes part, for what one is reads the others.
-        bool Asks(LocalRegion open)
+        bool Asks(LocalRegion open, RegionRow at)
         {
-            var (numbers, borrows, body) = (Leaving(open.Published) | open.Row.Covariant.Binders | open.Row.Contravariant.Binders, BorrowPattern.None, this.BodyFunction(this.formingBody));
+            var (numbers, borrows, body) = (Leaving(open.Published) | at.Covariant.Binders | at.Contravariant.Binders, BorrowPattern.None, this.BodyFunction(this.formingBody));
             foreach (var bound in open.Parents)
             {
                 numbers |= bound.Cases.Numbers;
@@ -280,7 +288,7 @@ public sealed partial class Binding
             var asks = open.Published.IsEmpty;
             do
             {
-                var bounded = open.Row.ExistsIn(borrows);
+                var bounded = at.ExistsIn(borrows);
                 foreach (var bound in open.Parents)
                 {
                     bounded |= bound.Cases.In(borrows);
@@ -387,11 +395,6 @@ public sealed partial class Binding
     private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start, bool waits)
     {
         var (row, body, first, gives, unsettled) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false, waits);
-        if (waits && row.AtCall is null)
-        {
-            row.AtCall = row.BoundsSoFar();
-            (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
-        }
 
         // Without a lower bound's value, and with no upper bound beside its call's, it is read as their meet already, each in turn (ValueSources): it stays open.
         if (row is { AtCall: { } call, Published.IsEmpty: true } && !waits && row.Parents.Count == call.Parents.Count && entries.FindIndex(start, static x => x.Lower) < 0)
@@ -451,10 +454,10 @@ public sealed partial class Binding
         this.callNamed.Clear();
     }
 
-    private void AddCallNode(BoundOrigin region, RegionRow row, bool waits, bool tied)
+    private void AddCallNode(BoundOrigin region, RegionRow row, bool waits, bool tied, RegionRow placed = default)
     {
         this.callIndex.Add(region, this.callNodes.Count);
-        this.callNodes.Add(new(region, row, waits, tied));
+        this.callNodes.Add(new(region, row, waits, tied, placed));
     }
 
     // `atom`, an atom of an end that the callee's declaration states, as the solve names it: a variable by its region, so that no Origin of the caller, which in a
@@ -572,7 +575,7 @@ public sealed partial class Binding
         {
             foreach (var node in this.callNodes)
             {
-                numbers |= node.Row.Covariant.Binders | node.Row.Contravariant.Binders;
+                numbers |= node.Rows.Covariant.Binders | node.Rows.Contravariant.Binders;
             }
 
             foreach (var given in this.callGiven)
@@ -683,7 +686,7 @@ public sealed partial class Binding
         {
             var into = this.callClasses[this.callClassOf[node]];
             into.Region ??= this.callNodes[node].Region;
-            into.Row = into.Row.Join(this.callNodes[node].Row);
+            into.Row = into.Row.Join(this.callNodes[node].RowAt(at.Fixed));
             into.Waits |= this.callNodes[node].Waits;
             into.Tied |= this.callNodes[node].Tied;
         }
@@ -1401,7 +1404,14 @@ public sealed partial class Binding
 
     // A variable of the open solve: its region in the body (CallName), its positions and whether the call opens it for a part that waits (J2; OriginInference.OpensRegion), whether
     // evidence relates it from both sides (a polarity of 3; true of a region that the body has recorded bounds on, whose row says it).
-    private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits, bool Tied);
+    // Placed: what a region at a contravariant place of the result adds, where no input names it at a covariant one (PlaceBelow).
+    private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits, bool Tied, RegionRow Placed)
+    {
+        // Every position that some case may read.
+        internal RegionRow Rows => this.Row.Join(this.Placed);
+
+        internal RegionRow RowAt(BorrowPattern borrows) => this.Placed.At(borrows) == OriginVariance.Contravariant ? this.Rows : this.Row;
+    }
 
     // An end of a relation as the solve reads it, a variable by its region. Projects: a projection's atom in it names variables, so it is still the callee's expression, read in each case (CaseEnd).
     private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false);

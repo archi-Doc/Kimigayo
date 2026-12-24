@@ -273,7 +273,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M617 amends it): a selected call's check `row` (its ends at the call) over the
     // callee's `longer` and `shorter` (null: an end no pattern names), where its solve `solved` may have marked a variable they read:
-    // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is. Over a mark it reads no stand-in:
+    // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is (at OwedShorter). Over a mark it reads no stand-in:
     // each end reads what stands in its place (OriginInference.Ends: the fixed partners of the marked variable's equality class, any of
     // which a valid call's solution equals), and the check is owed at the strongest of them (DropImplied), each pair but one that holds
     // whatever the regions (Implies). No mark covers it: a check that fails whatever becomes of the equality is a failure of its own
@@ -285,7 +285,7 @@ public sealed partial class Binding
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
         {
-            this.FormBodyRelation(row);
+            this.FormBodyRelation(row.Equality || row.SupplyOnly ? row : row with { Shorter = this.OwedShorter(row.Longer!, row.Shorter!) });
             return;
         }
 
@@ -318,6 +318,25 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 15.3.6 ("each relation that names a region still bounds that region's own candidate and must hold"; J2): the shorter end at which a selected call's check
+    // `longer outlives shorter` is owed: where `shorter` is a waited variable's solution `(E and region)` (RecordOpening) and E holds a region that is an operand of
+    // `longer`, which would prove the check by itself, the variable's own region; else `shorter`.
+    private BoundOrigin OwedShorter(BoundOrigin longer, BoundOrigin shorter)
+    {
+        if (this.Region(shorter)?.Solved is { } region)
+        {
+            for (var i = 0; i < AtomCount(longer); i++)
+            {
+                if (AtomAt(longer, i) is var atom && IsLocalRegion(atom) && HoldsOrigin(shorter, atom))
+                {
+                    return region;
+                }
+            }
+        }
+
+        return shorter;
     }
 
     // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type; a selected input's

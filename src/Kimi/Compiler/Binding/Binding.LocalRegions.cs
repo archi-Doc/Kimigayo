@@ -6518,23 +6518,32 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): each open region of
-    // `call` without a value that no relation of the call bounds from above, that one bounds from below, and that `type`, one of its Types, names at a contravariant
-    // position has the contravariant row too, by which its lower bounds are read, in `pass` of the call's solve (SolveCallRegions). An input's are placed before it
-    // (pass 0): they are 15.3.6's. The result's and the declaring Type's are the one departure from it, for a result reverses, so that the region has no candidate and
-    // gives none to another: each of its readers stands at a place that reads its lower ends, through it as an inner node of the chain, and its value is what each of
-    // them would come to, so it is read once the others have theirs (pass 1). Returns whether `type` places one.
+    // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): the positions in `type`, one of the
+    // Types of `call`, of each open region of it (Gather) without a value that no relation of the call bounds from above and that one bounds from below, in `pass` of the
+    // call's solve (SolveCallRegions). An input's are placed before it (pass 0): they are 15.3.6's, and join the region's row, each in its cases (RowsOf). The contravariant ones of
+    // the result and the declaring Type are the one departure from it, for a result reverses, so that the region has no candidate and gives none to another: each of its
+    // readers stands at a place that reads its lower ends, through it as an inner node of the chain, and its value is what each of them would come to, so it is read once the
+    // others have theirs (pass 1). None counts in a case where an input names the region at a covariant position: that input's argument bounds it from above there, though it gives
+    // nothing (`.None`, bound at the region itself). So what pass 1 reads is a row of its own (RegionScratch.Placed). Returns whether `type` places one so.
     private bool PlaceBelow(BoundType? type, Koto call, RegionScratch scratch, int pass)
     {
-        var placed = false;
+        var (rows, placed) = ((Dictionary<BoundOrigin, RegionRow>?)null, false);
         foreach (var node in type is null ? [] : this.SummaryOf(type).Nodes)
         {
-            if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && this.Region(node) is { Published.IsEmpty: true, Parents.Count: 0, BelowCount: not 0 } &&
-                this.OccurrenceVariance(type!, node, null, this) is OriginVariance.Contravariant or OriginVariance.Invariant)
+            if (scratch.Index.ContainsKey(node) && this.Region(node) is { Published.IsEmpty: true, Parents.Count: 0, BelowCount: not 0 })
             {
-                this.JoinRow(node, RegionRow.Of(OriginVariance.Contravariant));
-                scratch.Index[node] = pass;
-                placed = true;
+                var at = (rows ??= this.RowsOf(type!, SlotScope.At(call, default))).GetValueOrDefault(node);
+                if (pass == 0)
+                {
+                    this.JoinRow(node, at);
+                }
+                else if (at.Contravariant != default)
+                {
+                    scratch.Index[node] = pass;
+                    placed = true;
+                }
+
+                scratch.Placed[node] = scratch.Placed.GetValueOrDefault(node).Join(pass == 0 ? new(at.Covariant, default) : new(default, at.Contravariant));
             }
         }
 
@@ -6745,7 +6754,7 @@ public sealed partial class Binding
         // Every lower bound of the region, Targets then MeetTargets (Below): the one read of a walk that takes both (PLAN G2199).
         internal int BelowCount => this.Targets.Count + (this.MeetTargets?.Count ?? 0);
 
-        internal RegionRow Row { get; set; } // a call's region: its positions in the call's signature (RecordOpenings), contravariant too where lower bounds alone reach it (PlaceBelow)
+        internal RegionRow Row { get; set; } // a call's region: its positions in the call's signature (RecordOpenings; an input's, PlaceBelow)
 
         internal List<RegionEntry> Sources { get; } = new();
 
@@ -6829,7 +6838,8 @@ public sealed partial class Binding
         internal bool Unsettled { get; set; }
 
         // SPEC 15.3.6 ("a relation of its result's destination or of a later use giving them none"): of a call's region that waits for its body's end in some case, the bounds
-        // that the call itself recorded (BoundsSoFar at its publication), over which it is solved there (SolveWaitedCalls); null for any other, and after that solve.
+        // that the call itself recorded and, as its Row, the place that the call's Types give it (AsRecorded, SolveCallRegions; RegionScratch.Placed), over which it is solved there
+        // (SolveWaitedCalls); null for any other, and after that solve.
         internal LocalRegion? AtCall { get; set; }
 
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
@@ -6857,10 +6867,10 @@ public sealed partial class Binding
             this.OneValueInEveryCase = this.Value is { } one && (one.Kind == OriginKind.Anchor || every.IsNone);
         }
 
-        // A row of its own with the bounds recorded so far, which no later relation joins (AtCall).
-        internal LocalRegion BoundsSoFar()
+        // A row of its own with the bounds recorded so far, which no later relation joins, at the place `placed` (AtCall).
+        internal LocalRegion AsRecorded(RegionRow placed)
         {
-            var row = new LocalRegion { MeetTargets = this.MeetTargets is null ? null : [.. this.MeetTargets] };
+            var row = new LocalRegion { Row = placed, MeetTargets = this.MeetTargets is null ? null : [.. this.MeetTargets] };
             row.Parents.AddRange(this.Parents);
             row.Targets.AddRange(this.Targets);
             return row;
