@@ -11,7 +11,7 @@ using Kimi.Compiler.Parsing;
 //   the store decision: an identity or path is held by its Type symbol's module (SPEC 8.6.1: a conformance is declared only in its
 //   Type's own declaration), a library Type's in the base store (LibraryLayer.Impls), any other in the compilation's overlay, which is
 //   the one composition point; the pass stamps that replace the reset; the overlay's end-of-Bind sweep and pool; the built-in rows
-//   (Builtin, R7-V2c), the closed table of the conformances no declaration states, which ResolveConformance proves,
+//   (Builtin, R7-V2c), the closed table of the conformances no declaration states, which Binding.ConformanceEvidence proves,
 //   ResolveRequirementWitness selects and Binding.SelectedBindings reads as a projection's head (O-639 (e) A3).
 // - Inputs: Register's Type, Contract, root, declaration, scope and premises, from the two registrars (Self clauses and conditional
 //   blocks, Binding.Contracts.Registration; inherited paths, Binding.InheritedConformances); Begin's pass counter and the pass's modules
@@ -58,12 +58,12 @@ using Kimi.Compiler.Parsing;
 //   prefixes).
 // - Prohibitions: no verification (Binding.ContractMatching, Binding.InheritedConformances), availability at a use
 //   (Binding.ResolveConformance), Self-clause rule or diagnostic here; no reader composes the two stores. A built-in row proves
-//   nothing (a Composed row's parts and an arithmetic reference's argument are ResolveConformance's, Binding.BuiltinConformance) and
-//   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ResolveConformance and
+//   nothing (a Composed row's parts and an arithmetic reference's argument are Binding.ConformanceEvidence's and BuiltinConformance's) and
+//   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ConformanceEvidence and
 //   ResolveRequirementWitness read no other statement of a built-in conformance. Outside the table stay the intrinsic Contracts (SPEC
 //   8.7.1: Copy, Owned, Callable, Sealed, ObjectPayload and PrimitiveInteger; IntrinsicContract.Of and the capability engine), SPEC
 //   8.7.4's premise supplies to an abstract Type (ProveConformance's PrimitiveIntegerSupplies, member lookup's Position; its arithmetic
-//   Contracts are PrimitiveInteger's refinement parents, its library header, so no row) and the primitive refutation (R7-C9's).
+//   Contracts are PrimitiveInteger's refinement parents, its library header, so no row) and a primitive's refutation (ConformanceEvidence).
 namespace Kimi.Compiler;
 
 /// <summary>The conformance declaration table: one identity per Type and Contract and one path per declaring clause and root.</summary>

@@ -180,27 +180,11 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.3.3, 8.6.1: the declared conformances of a Type to a bound Contract reference, and the path that gives a Proven one. What no
+    // declaration states is ConformanceEvidence's, this member's one judging caller: a built-in Type is Unknown here.
     private ConstraintProof ResolveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         evidence = null;
-
-        // SPEC 13.3.3, 13.4.1, 4.6.1, 8.7, 22.1: the built-in row of the Type and the reference's Contract (BuiltinConformance); a
-        // composed comparison holds by its parts (R7-C9's Prove).
-        if (this.contractHeadersReady && this.BuiltinConformance(type, contract, scope, site) is { Kind: not ImplTable.BuiltinKind.None } builtin)
-        {
-            return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error
-                : builtin.Kind == ImplTable.BuiltinKind.Absent ? ConstraintProof.Refuted
-                : builtin.Kind == ImplTable.BuiltinKind.Composed ? this.ComparisonProof(type, contract, scope, site, false, out _) : ConstraintProof.Proven;
-        }
-
-        // SPEC 8.3: a primitive's conformances are its intrinsic capabilities and the built-in comparison and formatting
-        // conformances above; no declaration can add another (SPEC 8.7.1), so its fixed environment refutes the rest. Never
-        // has none of the built-in ones (SPEC 3.1.3).
-        if (this.contractHeadersReady && this.capabilityMode == BindingMode.Final && type.Kind == BoundTypeKind.Primitive &&
-            contract.Intrinsic == IntrinsicKind.None)
-        {
-            return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : ConstraintProof.Refuted;
-        }
 
         // SPEC 22.1: the standard collections declare their conformances in Kimigayo behind their compiler-managed kinds.
         if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is not { } symbol)
