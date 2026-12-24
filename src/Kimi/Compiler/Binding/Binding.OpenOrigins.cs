@@ -314,13 +314,19 @@ public sealed partial class Binding
     {
         var region = this.OpenOrigin(site.Root!, PlaceRegionKey - site.At);
         this.JoinRow(region, RegionRow.Of(OriginVariance.Contravariant));
-        var row = this.WrittenRegion(region);
-        foreach (var end in ReferenceEquals(row.Place, region) ? [] : (ReadOnlySpan<BoundOrigin>)[left, right])
+        var (row, shared) = (this.WrittenRegion(region), ReferenceEquals(left.Binder, site.Root) ? this.Region(left) : null);
+        if (!ReferenceEquals(row.Place, region))
         {
-            _ = !ReferenceEquals(end, region) && this.RecordTarget(region, row, new(end));
+            // `left` may be the region that this position shared with another one while the parts were the same at both (placeForms): its bounds so far are this one's.
+            for (var i = 0; !ReferenceEquals(shared, row) && i < (shared?.BelowCount ?? 1); i++)
+            {
+                _ = this.RecordTarget(region, row, shared?.Below(i) ?? new(left));
+            }
+
+            _ = this.RecordTarget(region, row, new(right));
+            row.Place ??= shared is null ? left : ReferenceEquals(shared.Place, left) ? region : shared.Place;
         }
 
-        row.Place ??= left;
         CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, SourceRef.Of(site.Root!), out _).Minted = true;
         return region;
     }

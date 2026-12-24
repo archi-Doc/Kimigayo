@@ -1161,29 +1161,34 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 steps 2-3, 15.3.6 (O-1175 (A)): what the typed parts of its place state for `region`, a waited part's (LocalRegion.Place), as one more bound of the class
-    // `at`, for the forming of its candidate alone: only where the candidate that they give the place, the strongest where they differ, is proven to outlive every lower
-    // bound of the class; null otherwise. EndPlace checks it, also where they give none and `region` has no lower bound of its own to take.
+    // `at`, for the forming of its candidate alone: only where it is proven to outlive every lower bound of the class, a place's own region by one of the typed parts' Origins,
+    // which bound it (PlaceRegion); null otherwise. Where none of these is the strongest, a class that reads its own lower bounds keeps them. EndPlace checks it.
     private BoundOrigin? PlaceEnd(BoundOrigin region, int at)
     {
         var place = IsPlaceRegion(this.callClasses[at].Region!) ? null : this.Region(region)?.Place;
-        var candidate = place is null || !IsPlaceRegion(place) ? place : this.StrongestEnd(place, this.BodyFunction(this.formingBody), this.callAt.Fixed).Read;
-        var asks = place is not null && candidate is null && (this.callClasses[at].Lowers.Count == 0 || !ReferenceEquals(region, this.callClasses[at].Region));
+        var row = place is not null && IsPlaceRegion(place) ? this.Region(place) : null;
+        var kept = row is not null && ReferenceEquals(region, this.callClasses[at].Region) && this.StrongestEnd(place!, this.BodyFunction(this.formingBody), this.callAt.Fixed).End is null;
         foreach (var end in this.callClasses[at].Lowers)
         {
-            candidate = candidate is not null && this.OutlivesInCase(candidate, end.Origin) ? candidate : null;
+            var proven = false;
+            for (var i = 0; !kept && place is not null && !proven && i < (row?.BelowCount ?? 1); i++)
+            {
+                proven = this.OutlivesInCase(row?.Below(i).Origin ?? place, end.Origin);
+            }
+
+            place = proven ? place : null;
         }
 
-        asks |= candidate is not null;
         if (this.callInference is { } inference)
         {
-            inference.AsksPlace |= asks; // Counts once its candidate is the call's (RecordOpenings).
+            inference.AsksPlace |= place is not null; // Counts once its candidate is the call's (RecordOpenings).
         }
-        else if (asks)
+        else if (place is not null)
         {
             this.placeAsks++;
         }
 
-        return candidate is null ? null : place;
+        return place;
     }
 
     // SPEC 15.3.6 ("every fixed Origin, finite Origin and meet that the body's relations lead to from it through the inner nodes of a chain"), 15.6.5: the ends of the class

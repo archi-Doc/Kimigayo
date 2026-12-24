@@ -100,10 +100,9 @@ public sealed partial class Binding
     }
 
     // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions
-    // that it names are fixed as a call's are (FixCallRegions), and the relations it owes over them are stated at the root (FormInferredType). Then a waited
-    // part's region without a value (placeParts) is read as the Origin that all parts gave the place, to which the part's fit alone relates it (15.3.6, "No
-    // candidate"; O-1175 (A)). Where a waited part took the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to
-    // outlive is the located limit.
+    // that it names are fixed as a call's are (FixCallRegions), and the relations it owes over them are stated at the root (FormInferredType). Then a waited part's
+    // region without a value (placeParts) is read as the Origin that all parts gave the place, to which its fit alone relates it (15.3.6, "No candidate"; O-1175 (A)).
+    // Where a waited part took the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to outlive is the located limit.
     private BoundType? EndPlace(Koto root, BoundType? type)
     {
         if (type is null)
@@ -122,8 +121,7 @@ public sealed partial class Binding
         {
             if (ReferenceEquals(this.placeParts[i].Root, root))
             {
-                var region = this.placeParts[i].Region;
-                var part = this.WrittenRegion(region);
+                var (region, part) = (this.placeParts[i].Region, this.WrittenRegion(this.placeParts[i].Region));
                 this.placeParts.RemoveAt(i);
                 if (part.FixedBy == RegionFixing.None && part.Parents.Count + part.BelowCount == 1)
                 {
