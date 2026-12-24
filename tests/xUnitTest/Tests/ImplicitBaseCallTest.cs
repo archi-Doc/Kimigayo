@@ -4,6 +4,7 @@ using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Kimi.Lsp;
 using Xunit;
 
@@ -346,13 +347,13 @@ public partial class ImplicitBaseCallTest
         var (issues, obligations, state) = (c.Binding.Issues.Count, c.Binding.Obligations.Count, (call.StateOf(), call.FailureOf(), call.TypeOf()));
         var query = c.Binding.SelectOmittedBaseConstructor(constructor);
         (OmittedBaseOutcome Outcome, FunctionKoto? Winner) bound = call.CallOf() is { } selected ? (OmittedBaseOutcome.Selected, (FunctionKoto?)selected.Target.Declaration)
-            : call.Method!.FailureOf() == BindingFailure.MissingName ? (OmittedBaseOutcome.NoBaseConstructor, null)
+            : call.Method!.FailureOf() == BindingRequirement.MissingName ? (OmittedBaseOutcome.NoBaseConstructor, null)
             : (call.FailureOf() switch
             {
-                BindingFailure.NoApplicableCandidate => OmittedBaseOutcome.NoneApplicable,
-                BindingFailure.Ambiguous => OmittedBaseOutcome.Ambiguous,
-                BindingFailure.UnprovenConstraint => OmittedBaseOutcome.Unproven,
-                BindingFailure.None => OmittedBaseOutcome.Dependent,
+                BindingRequirement.NoApplicableCandidate => OmittedBaseOutcome.NoneApplicable,
+                BindingRequirement.Ambiguous => OmittedBaseOutcome.Ambiguous,
+                BindingRequirement.UnprovenConstraint => OmittedBaseOutcome.Unproven,
+                BindingRequirement.None => OmittedBaseOutcome.Dependent,
                 var failure => throw new InvalidOperationException($"The bound base call failed with {failure}."),
             }, null);
         Assert.Equal((outcome, bound.Outcome, bound.Winner), (query.Outcome, query.Outcome, query.Winner));
@@ -365,7 +366,7 @@ public partial class ImplicitBaseCallTest
         var twin = create(source.Remove(source.LastIndexOf(Explicit, StringComparison.Ordinal), Explicit.Length) + (outcome == OmittedBaseOutcome.Selected ? string.Empty : $"\nlet twin = {structure.Name}{arguments}.init()"));
         twin.Bind();
         var derived = twin.SourceModules.SelectMany(static x => KotoTree.Walk(x.RootKoto)).OfType<StructKoto>().Single(x => x.Name == structure.Name);
-        Assert.Equal(BindingFailure.None, derived.BaseClause!.FailureOf());
+        Assert.Equal(BindingRequirement.None, derived.BaseClause!.FailureOf());
         if (outcome == OmittedBaseOutcome.Selected)
         {
             var synthesized = derived.ImplicitConstructor!;
@@ -385,6 +386,6 @@ public partial class ImplicitBaseCallTest
             return;
         }
 
-        Assert.Equal(outcome == OmittedBaseOutcome.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.MissingName, use.Method!.FailureOf());
+        Assert.Equal(outcome == OmittedBaseOutcome.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.MissingName, use.Method!.FailureOf());
     }
 }

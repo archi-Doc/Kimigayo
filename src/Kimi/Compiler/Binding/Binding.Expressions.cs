@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -14,7 +15,7 @@ public sealed partial class Binding
     // the binding's Type (a borrow, or an owner temporary at `ref/U`, SPEC 10.2) or is the value's mismatch. A binding whose stored Type is
     // itself a reference, on an owned path, gets the ordinary mismatch. A guard candidate is a shared layer that grants Read only (SPEC
     // 14.8.3).
-    private static BindingFailure? ReferenceBindingAssignment(BinaryKoto write, BoundType? targetType)
+    private static BindingRequirement? ReferenceBindingAssignment(BinaryKoto write, BoundType? targetType)
     {
         if (targetType?.SafeReferent is null)
         {
@@ -22,11 +23,11 @@ public sealed partial class Binding
         }
 
         var (mode, symbol) = KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto guarded && HirTables.Symbol(guarded) is { Kind: BindingSymbolKind.PatternCandidate } candidate
-            ? (BindingFailure.SharedPathAccess, candidate)
+            ? (BindingRequirement.SharedPathAccess, candidate)
             : KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto named && HirTables.Symbol(named) is { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local &&
                 (local.BindsReference || (local.Declaration is IdentifierNameKoto { Parent: ForKoto loop } && HirTables.Mode(loop) != SubjectMode.ByValue))
-            ? (type.Semantics == SemanticsKind.Uniq ? BindingFailure.ExclusiveBindingAssignment : BindingFailure.SharedBindingAssignment, local)
-            : (BindingFailure.None, (BindingSymbol?)null);
+            ? (type.Semantics == SemanticsKind.Uniq ? BindingRequirement.ExclusiveBindingAssignment : BindingRequirement.SharedBindingAssignment, local)
+            : (BindingRequirement.None, (BindingSymbol?)null);
         return symbol is null || (write.Akind == KotoKind.Equals && Reassignable(symbol)) ? null : mode;
     }
 
@@ -269,7 +270,7 @@ public sealed partial class Binding
         // (formingBody); a declaration's own syntax, bound with no body (a clause, a declared Property Type), asks nothing here: its
         // occurrences are judged after the declaration checks they read (ValidateConstraintUses), a Property's at its certificate.
         // One without a Type that rests on a failure already keeps that rest.
-        if (this.formingBody.IsBody && this.RecordedFailure(node) == BindingFailure.None && this.FailedWrittenType(node) is { } failedType && (type is not null || !this.FailureReported(node)))
+        if (this.formingBody.IsBody && this.RecordedFailure(node) == BindingRequirement.None && this.FailedWrittenType(node) is { } failedType && (type is not null || !this.FailureReported(node)))
         {
             type = this.CompleteDependent(node, failedType);
         }
@@ -309,7 +310,7 @@ public sealed partial class Binding
         else if (temporary is not null)
         {
             actual = this.BindNodeCore(node, scope, temporary);
-            if (actual is null && this.RecordedFailure(node) == BindingFailure.None && this.HasRest(node, RestRole.Read))
+            if (actual is null && this.RecordedFailure(node) == BindingRequirement.None && this.HasRest(node, RestRole.Read))
             {
                 HirTables.WriteMeaning(node, temporary);
                 actual = temporary;
@@ -328,7 +329,7 @@ public sealed partial class Binding
         // that record's dependent before its form and its adaptation are judged: it has no Type and rests on the record (rule W), so its
         // readers rest by their own binding.
         actual = actual is null ? null : this.BodyForm(actual, scope);
-        if (this.formingBody.IsBody && actual is { ContainsRested: true } && this.RecordedFailure(node) == BindingFailure.None && RestOf(actual) is { } rest)
+        if (this.formingBody.IsBody && actual is { ContainsRested: true } && this.RecordedFailure(node) == BindingRequirement.None && RestOf(actual) is { } rest)
         {
             return this.CompleteDependent(node, rest);
         }
@@ -489,7 +490,7 @@ public sealed partial class Binding
                 return Complete(enumeration, BoundType.Unit);
             case ParenthesizedTypeKoto:
                 // Grouped Types are bound by Type/qualifier entry points, never as runtime values.
-                return this.Record(node, BindingFailure.InvalidTypeFormation, []);
+                return this.Record(node, BindingRequirement.InvalidTypeFormation, []);
             case SyntaxFormKoto { Akind: KotoKind.ConstructorReference } constructorReference:
                 return this.BindBaseConstructor(constructorReference, scope);
             case TypeKoto:
@@ -516,7 +517,7 @@ public sealed partial class Binding
                 {
                     // A slot the parser reported as misplaced is the failure's input and the node's part.
                     this.AddPrerequisite(node, slot);
-                    return this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
+                    return this.Record(node, BindingRequirement.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
                 return Complete(node, HirTables.Symbol(container)?.Type ?? BoundType.Unit);
@@ -563,7 +564,7 @@ public sealed partial class Binding
                 {
                     // SPEC 12.3.1, 8.7.4: a generic literal position takes integer literals only (a floating-point literal adopts only an
                     // expected f32 or f64); the mismatch names both sides and compares no Type (RecordDecidedMismatch, G1406-61).
-                    return !number.IsInteger ? this.RecordDecidedMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!, ComparisonFailure.Shape) : FitsGenericInteger(number, false) ? Complete(node, expected!) : this.Record(node, BindingFailure.InvalidLiteral, []);
+                    return !number.IsInteger ? this.RecordDecidedMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!, ComparisonFailure.Shape) : FitsGenericInteger(number, false) ? Complete(node, expected!) : this.Record(node, BindingRequirement.InvalidLiteral, []);
                 }
 
                 var numberType = DefaultLiteralType(number, expected);
@@ -574,9 +575,9 @@ public sealed partial class Binding
                     return this.FailMismatch(node, node, new(null, found), numberType, ComparisonFailure.Shape);
                 }
 
-                return FitsLiteral(number, numberType, false) ? Complete(node, numberType) : this.Record(node, BindingFailure.InvalidLiteral, []);
+                return FitsLiteral(number, numberType, false) ? Complete(node, numberType) : this.Record(node, BindingRequirement.InvalidLiteral, []);
             case NullLiteralKoto:
-                return expected is { IsPointer: true } ? Complete(node, expected) : this.RecordPending(node, BindingFailure.MissingType, []);
+                return expected is { IsPointer: true } ? Complete(node, expected) : this.RecordPending(node, BindingRequirement.MissingType, []);
             case BaseReferenceKoto baseReference:
                 return this.BindBaseReference(baseReference, scope);
             case IdentifierNameKoto identifier:
@@ -605,7 +606,7 @@ public sealed partial class Binding
                 var memberSymbol = this.Member(member, scope, out var recorded, expected);
                 if (memberSymbol is null)
                 {
-                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member), recorded);
+                    return this.FailMissing(member, scope, BindingRequirement.MissingName, this.RequirementRead(member), recorded);
                 }
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
@@ -709,7 +710,7 @@ public sealed partial class Binding
 
         // Unsupported semantics stay explicit and cannot pass final Bound checking.
         this.BindUnknownChildren(node, scope);
-        return this.RecordPending(node, BindingFailure.Unsupported, []);
+        return this.RecordPending(node, BindingRequirement.Unsupported, []);
     }
 
     // The node bound at `expected` and fitted to it. SPEC 23.1.2: a node whose fit failed supplies no Type: its record is its own, and

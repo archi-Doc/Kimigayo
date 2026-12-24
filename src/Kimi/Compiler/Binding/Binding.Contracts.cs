@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -342,7 +343,7 @@ public sealed partial class Binding
         {
             if (state == DeclState.Running)
             {
-                this.Record(contract, BindingFailure.Cycle, []); // SPEC 8.4.3: a refinement cycle (Binding.DeclQuery, the Refinement row's re-entry).
+                this.Record(contract, BindingRequirement.Cycle, []); // SPEC 8.4.3: a refinement cycle (Binding.DeclQuery, the Refinement row's re-entry).
             }
 
             return state == DeclState.Done;
@@ -356,7 +357,7 @@ public sealed partial class Binding
             var syntax = parents[i];
             if (!IsRefinementName(syntax))
             {
-                this.Record(syntax, BindingFailure.InvalidConstraint, []);
+                this.Record(syntax, BindingRequirement.InvalidConstraint, []);
                 (valid, failed) = (false, failed ?? syntax);
                 continue;
             }
@@ -387,13 +388,13 @@ public sealed partial class Binding
                 if (parent is null)
                 {
                     var site = this.UnselectedTypeSite(name, out var recorded);
-                    this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType, null, recorded);
+                    this.FailMissing(site, this.scopes[contract], BindingRequirement.MissingType, null, recorded);
                     RestOnInner(name, site);
                     RestOnInner(syntax, name);
                 }
                 else
                 {
-                    this.Record(syntax, BindingFailure.InvalidConstraint, []);
+                    this.Record(syntax, BindingRequirement.InvalidConstraint, []);
                 }
 
                 (valid, failed) = (false, failed ?? syntax);
@@ -474,7 +475,7 @@ public sealed partial class Binding
             {
                 // An effect specification is checked with the bounds of the Contract (BindEffectBound); a misplaced specialization
                 // (SPEC F.6.2) is no member: it stands for its placement Error, so the Contract's verdict does not rest on it.
-                this.Record(member, BindingFailure.InvalidConstraint, []);
+                this.Record(member, BindingRequirement.InvalidConstraint, []);
                 (valid, failed) = (false, failed ?? member);
             }
         }
@@ -508,7 +509,7 @@ public sealed partial class Binding
             // SPEC 23.1.2: invalid over a failed base or member, each with its record, or over its own cycle, a same-node input (probe c1).
             if (failed is not null)
             {
-                this.Record(contract, BindingFailure.InvalidConstraint, [this.Cause(failed)]);
+                this.Record(contract, BindingRequirement.InvalidConstraint, [this.Cause(failed)]);
             }
 
             this.FailQuery(shape.Symbol, DeclQueryKind.Refinement);
@@ -573,7 +574,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.RecordedFailure(failed) == BindingFailure.Cycle || (!ReferenceEquals(failed, searched) && HirTables.Symbol(failed)!.Contract!.HasAssociated(name)))
+            if (this.RecordedFailure(failed) == BindingRequirement.Cycle || (!ReferenceEquals(failed, searched) && HirTables.Symbol(failed)!.Contract!.HasAssociated(name)))
             {
                 found = failed;
                 break;
@@ -776,7 +777,7 @@ public sealed partial class Binding
         this.EndSite(frame);
         if (conformance.InheritedFrom is null)
         {
-            this.RecordConstraint(conformance.Use, BindingFailure.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
+            this.RecordConstraint(conformance.Use, BindingRequirement.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }
@@ -873,7 +874,7 @@ public sealed partial class Binding
 
                         if (sameSignature && (differentLabels || !SameGenericShape(a, b)))
                         {
-                            this.Record(contract, BindingFailure.InvalidConstraint, []);
+                            this.Record(contract, BindingRequirement.InvalidConstraint, []);
                         }
                     }
                 }

@@ -294,7 +294,7 @@ public sealed partial class Binding
     // Whether a part is missing information that a reported record explains: its own record (a missing Name or Type, or Unsupported_Kd),
     // or the one it only rests on (OnlyRests: `A.B` on an ambiguous `A`). The one test of a Constraint record's diagnostic cause.
     private bool IsMissingInformation(Koto? node)
-        => node is not null && (this.OnlyRests(node) || this.RecordedFailure(node) is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported);
+        => node is not null && (this.OnlyRests(node) || this.RecordedFailure(node) is BindingRequirement.MissingName or BindingRequirement.MissingType or BindingRequirement.Unsupported);
 
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
     // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order), then the
@@ -308,8 +308,8 @@ public sealed partial class Binding
         ProblemFact counted = new(ProblemFactKind.Count, subject, declared);
         ProblemFact found = new(ProblemFactKind.Count, subject, written);
         return IsRecovery(read, out _) && this.FailedInput(read) is { } input
-            ? this.Record(node, BindingFailure.InvalidTypeFormation, [related, counted, found, input])
-            : this.Record(node, BindingFailure.InvalidTypeFormation, [related, counted, found]);
+            ? this.Record(node, BindingRequirement.InvalidTypeFormation, [related, counted, found, input])
+            : this.Record(node, BindingRequirement.InvalidTypeFormation, [related, counted, found]);
     }
 
     private void ReportArity(Koto node, DiagnosticCollection? store, int problem, in BindingProblem record)
@@ -448,7 +448,7 @@ public sealed partial class Binding
             ? (a, e) : (actual.Type, expected.Type);
         if (TyCtxt.StorageMatches(walkedExpected, walkedActual) && failure.Kind != ComparisonFailureKind.Shape)
         {
-            return failure.Kind == ComparisonFailureKind.None ? this.Record(node, BindingFailure.Internal, [])
+            return failure.Kind == ComparisonFailureKind.None ? this.Record(node, BindingRequirement.Internal, [])
                 : this.RecordComparisonFacts(node, at, walkedActual!, walkedExpected!, failure);
         }
 
@@ -465,12 +465,12 @@ public sealed partial class Binding
     {
         if (failure.Kind == ComparisonFailureKind.Limit)
         {
-            return this.Record(node, BindingFailure.Unsupported, []);
+            return this.Record(node, BindingRequirement.Unsupported, []);
         }
 
-        if (!failure.IsCondition && this.RecordedFailure(node) == BindingFailure.None)
+        if (!failure.IsCondition && this.RecordedFailure(node) == BindingRequirement.None)
         {
-            this.Record(node, BindingFailure.Internal, []); // Before any RecordOrigin, so the node keeps its Internal slot.
+            this.Record(node, BindingRequirement.Internal, []); // Before any RecordOrigin, so the node keeps its Internal slot.
         }
 
         var facts = this.comparisonFacts;
@@ -497,15 +497,15 @@ public sealed partial class Binding
         => this.RecordWrite(node, this.AccessFailure(target, out _), target);
 
     private BoundType? FailObjectAuthority(Koto node, Koto target)
-        => this.RecordWrite(node, BindingFailure.SharedPathAccess, target);
+        => this.RecordWrite(node, BindingRequirement.SharedPathAccess, target);
 
     // The one recorder of a denied write (AccessFailure's code, or the object authority's): the target related; a write the implementation
     // does not support yet is the located limit (SPEC 23.1.1), at the write as before.
-    private BoundType? RecordWrite(Koto node, BindingFailure failure, Koto target)
+    private BoundType? RecordWrite(Koto node, BindingRequirement failure, Koto target)
     {
-        if (failure == BindingFailure.Unsupported)
+        if (failure == BindingRequirement.Unsupported)
         {
-            return this.Record(node, BindingFailure.Unsupported, []); // Located at the write, as every limit at it: one record.
+            return this.Record(node, BindingRequirement.Unsupported, []); // Located at the write, as every limit at it: one record.
         }
 
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
@@ -531,7 +531,7 @@ public sealed partial class Binding
     }
 
     // The facts of a bare Place's acquisition record in FailAcquisition's scratch (its one builder, AcquisitionFacts).
-    private ReadOnlySpan<ProblemFact> AcquisitionRecord(Koto node, BindingFailure failure, Koto place, bool @object)
+    private ReadOnlySpan<ProblemFact> AcquisitionRecord(Koto node, BindingRequirement failure, Koto place, bool @object)
     {
         this.acquisitionFacts.Clear();
         this.AcquisitionFacts(this.acquisitionFacts, node, failure, place, @object);
@@ -543,9 +543,9 @@ public sealed partial class Binding
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases
     // its bare acquisition moves in (R7-E4 ruling 6, D1), the judgments the adapter once made at publication, made here at the failure.
     // A Move whose subject is rooted in a preceding argument of a default breaks that rule of its own (SPEC 7.2.3).
-    private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false)
+    private BoundType? FailAcquisition(Koto node, BindingRequirement failure, Koto place, bool @object = false)
     {
-        var requirement = failure == BindingFailure.TransferRequired && PreparedRoot(node) ? BindingFailure.DefaultArgumentMove : failure;
+        var requirement = failure == BindingRequirement.TransferRequired && PreparedRoot(node) ? BindingRequirement.DefaultArgumentMove : failure;
         return this.RecordNumbered(node, requirement, this.AcquisitionRecord(node, failure, place, @object));
     }
 
@@ -555,23 +555,23 @@ public sealed partial class Binding
     // its written twin's form, RecordWrite's: the Place alone, as role 0, "target" (SPEC 7.3.3); a limit (BU-15's construction receiver,
     // PLAN G762's object pair layer) is located at the Place, as RecordLocated's (SPEC 23.1.1). The denials are SharedPathAccess and
     // InvalidAssignment; any kind but a spelling, a denial or a limit is a broken contract (InternalInvariant_Kd).
-    private void AcquisitionFacts(List<ProblemFact> facts, Koto node, BindingFailure failure, Koto place, bool @object)
+    private void AcquisitionFacts(List<ProblemFact> facts, Koto node, BindingRequirement failure, Koto place, bool @object)
     {
-        if (failure == BindingFailure.Unsupported)
+        if (failure == BindingRequirement.Unsupported)
         {
             facts.Add(LocatedFact(node, place.Span));
             return;
         }
 
-        var transfer = failure == BindingFailure.TransferRequired;
+        var transfer = failure == BindingRequirement.TransferRequired;
         var judgment = transfer ? this.TakeJudgment(place) : AcquisitionJudgment.Verified;
         facts.Add(new(ProblemFactKind.Related, this.FactSite(place), 0));
-        if (failure is BindingFailure.SharedPathAccess or BindingFailure.InvalidAssignment)
+        if (failure is BindingRequirement.SharedPathAccess or BindingRequirement.InvalidAssignment)
         {
             return;
         }
 
-        if (failure is not (BindingFailure.TransferRequired or BindingFailure.ExclusiveBorrowRequired))
+        if (failure is not (BindingRequirement.TransferRequired or BindingRequirement.ExclusiveBorrowRequired))
         {
             throw new InvalidOperationException($"An acquisition record is a spelling, a lending denial or a limit, not {failure} (InternalInvariant; R7-E4 E4a-3).");
         }
@@ -748,8 +748,8 @@ public sealed partial class Binding
     // A lookup that misses a Name the language defines but the implementation does not yet provide meets an implementation
     // limit, not a missing Name (DIAGNOSTICS.md rule 3): a Property requirement whose combined identities or access path are not yet
     // supported. A declaration this implementation does not support is written `#Unsupported` and never missed (UnsupportedUses).
-    private BindingFailure MissingFailure(Koto name, BindingFailure missing)
-        => this.requirementGroups.TryGetValue(name, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
+    private BindingRequirement MissingFailure(Koto name, BindingRequirement missing)
+        => this.requirementGroups.TryGetValue(name, out var group) && group.PropertyRequirement ? BindingRequirement.Unsupported : missing;
 
     // The premise rows' reading of a requirement member's miss (RequirementGroup.Read), which the miss's record reads.
     private IdentityClasses? RequirementRead(Koto name)
@@ -758,7 +758,7 @@ public sealed partial class Binding
     // A Name that no lookup selects, at a Type position (MissingType) or as a value member (MissingName): an inaccessible qualifier
     // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's
     // (ReadIdentityLimit, SPEC 8.3.3), otherwise it is the resolver's miss (FailUnselected, with what the lookup `recorded`).
-    private BoundType? FailMissing(Koto name, BindingScope scope, BindingFailure missing, IdentityClasses? read, Koto? recorded)
+    private BoundType? FailMissing(Koto name, BindingScope scope, BindingRequirement missing, IdentityClasses? read, Koto? recorded)
         => this.ReportUnavailableQualifier(name, scope) is { } qualifier ? this.CompleteDependent(name, qualifier)
             : this.ReadIdentityLimit(name, scope, read) ? null : this.FailUnselected(name, this.MissingFailure(name, missing), recorded);
 
@@ -822,19 +822,19 @@ public sealed partial class Binding
     /// <summary>Rejects an object form, creation, cast or runtime test over a Type that opts out of ObjectPayload (SPEC 8.7.3), relating the
     /// declaration that opts out, its own or an inherited base's (`Related` role 0), whose name the record shows.</summary>
     private BoundType? FailObjectPayload(Koto use, BindingSymbol renounced)
-        => this.Record(use, BindingFailure.NotObjectPayload, [new(ProblemFactKind.Related, this.FactSite(renounced.Declaration), 0)]);
+        => this.Record(use, BindingRequirement.NotObjectPayload, [new(ProblemFactKind.Related, this.FactSite(renounced.Declaration), 0)]);
 
     private void FailConstraint(Koto use, Koto? diagnosticCause = null)
     {
         // SPEC 8.3, 23.1.2: an invalid Constraint, with the failed input its check named (a Cause fact), else the missing name a conformance
         // clause's requirement holds, else the part the use rests on. Later validators still see an invalid node.
         diagnosticCause ??= (use is IsKoto clause ? this.MissingRequirementName(clause) : null) ?? this.UnresolvedPart(use);
-        this.RecordConstraint(use, BindingFailure.InvalidConstraint, diagnosticCause is null ? [] : [this.Cause(diagnosticCause)], BindingState.Invalid);
+        this.RecordConstraint(use, BindingRequirement.InvalidConstraint, diagnosticCause is null ? [] : [this.Cause(diagnosticCause)], BindingState.Invalid);
     }
 
     // A node's InvalidConstraint problem, or -1.
     private int ConstraintProblem(Koto node)
-        => this.report.IsEmpty ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(BindingFailure.InvalidConstraint), 0);
+        => this.report.IsEmpty ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(BindingRequirement.InvalidConstraint), 0);
 
     // The part a node's InvalidConstraint problem names as its cause, or null.
     private Koto? ConstraintCause(Koto node)
@@ -849,7 +849,7 @@ public sealed partial class Binding
         => node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
 
     private Koto? ConformanceDiagnosticCause(Koto owner)
-        => owner is StructKoto or EnumKoto && this.RecordedFailure(owner) == BindingFailure.InvalidConstraint ? this.ConstraintCause(owner) : null;
+        => owner is StructKoto or EnumKoto && this.RecordedFailure(owner) == BindingRequirement.InvalidConstraint ? this.ConstraintCause(owner) : null;
 
     private Koto? FindConformanceDiagnosticCause(Koto owner, BoundConstraint fact)
     {
@@ -880,7 +880,7 @@ public sealed partial class Binding
             ? this.UnsupportedRest(part) : null;
 
     // The unsupported form a node holds or rests on through failures resting on it.
-    private Koto? UnsupportedRest(Koto node) => this.RestHolding(node, static (binding, x) => binding.RecordedFailure(x) == BindingFailure.Unsupported);
+    private Koto? UnsupportedRest(Koto node) => this.RestHolding(node, static (binding, x) => binding.RecordedFailure(x) == BindingRequirement.Unsupported);
 
     // SPEC 23.1.2: the first part of a Callable requirement's signature that failed on its own: an unsupported form or a missing
     // name, whose record explains the requirement.

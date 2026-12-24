@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -107,12 +108,12 @@ public sealed partial class Binding
 
         foreach (var limit in fact.Limits)
         {
-            _ = this.Record(limit, BindingFailure.TypeHeightLimit, []);
+            _ = this.Record(limit, BindingRequirement.TypeHeightLimit, []);
         }
 
         foreach (var input in fact.Unsupported)
         {
-            _ = this.RecordErasure(input, BindingFailure.Unsupported, []); // O-889 (A'): a crossing bound G2404 does not read yet (PLAN G2415).
+            _ = this.RecordErasure(input, BindingRequirement.Unsupported, []); // O-889 (A'): a crossing bound G2404 does not read yet (PLAN G2415).
         }
 
         foreach (var (output, _, referent, input, punned) in fact.Rows)
@@ -127,7 +128,7 @@ public sealed partial class Binding
 
             if (punned)
             {
-                _ = this.RecordErasure(site, BindingFailure.Unsupported, []); // SPEC 5.2's punned Place: G562's sized fit decides it.
+                _ = this.RecordErasure(site, BindingRequirement.Unsupported, []); // SPEC 5.2's punned Place: G562's sized fit decides it.
                 continue;
             }
 

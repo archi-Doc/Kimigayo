@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -443,7 +444,7 @@ public sealed partial class Binding
                     // SPEC 8.4, Appendix D: a Contract declares Type parameters; Contract-owned Origin parameters are not introduced.
                     if (container is ContractKoto && container.OriginNames.Count != 0)
                     {
-                        this.Record(container, BindingFailure.InvalidConstraint, []);
+                        this.Record(container, BindingRequirement.InvalidConstraint, []);
                     }
 
                     for (var j = 0; j < container.ConstraintNodes.Count; j++)
@@ -640,7 +641,7 @@ public sealed partial class Binding
     // clauses are bound, only a recovery clause or one that failed with its own record is unbound: any other is a broken contract.
     private bool UnreachedClause(FunctionKoto function, IsKoto clause)
     {
-        if (!BodyFunction(function) || IsRecovery(clause, out _) || this.RecordedFailure(clause) != BindingFailure.None)
+        if (!BodyFunction(function) || IsRecovery(clause, out _) || this.RecordedFailure(clause) != BindingRequirement.None)
         {
             return false;
         }
@@ -813,7 +814,7 @@ public sealed partial class Binding
                     syntax = path.Left;
                     break;
                 default:
-                    this.Record(clause, BindingFailure.Internal, []);
+                    this.Record(clause, BindingRequirement.Internal, []);
                     return true;
             }
         }
@@ -834,7 +835,7 @@ public sealed partial class Binding
         {
             // Every entry path, including conditional premises, depends on the clause's complete syntax.
             HirTables.WriteConstraint(clause, this.InternConstraint(new(ConstraintKind.Error)));
-            this.Record(clause, BindingFailure.InvalidConstraint, []);
+            this.Record(clause, BindingRequirement.InvalidConstraint, []);
             if (IsRecovery(clause.Left, out _))
             {
                 // A rejected subject (SPEC F.6) supplies none, and the requirement's own records stay (SPEC 23.1.2), as a failed selector's below.
@@ -846,7 +847,7 @@ public sealed partial class Binding
 
         if (clause.FormationType is not null && !IsAssociatedRequirement(clause))
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // SPEC 8.5: only a requirement may end with a formation Type.
+            this.Record(clause, BindingRequirement.InvalidConstraint, []); // SPEC 8.5: only a requirement may end with a formation Type.
             return;
         }
 
@@ -861,7 +862,7 @@ public sealed partial class Binding
         // SPEC 23.1.2: a subject that formed no Type because of a failure in it, its own or a part's (the published HasFailureCauses),
         // supplies none: the requirement binds against no subject, and a rejecting verdict rests on the subject.
         var failedSubject = subject is null &&
-            (this.RecordedFailure(clause) != BindingFailure.None || this.RecordedState(clause.Left) == BindingState.Invalid || this.HasFailureCauses(clause.Left));
+            (this.RecordedFailure(clause) != BindingRequirement.None || this.RecordedState(clause.Left) == BindingState.Invalid || this.HasFailureCauses(clause.Left));
         // Closed subjects are valid in a struct's, an enum's and, Self apart, a Contract's region.
         var closedScope = scope.Owner is StructKoto or EnumKoto || (scope.Owner is ContractKoto && !IsSelfConstraint(clause));
         // A subject that formed nothing for a missing name is pending when a later source can complete it into a subject valid here,
@@ -876,7 +877,7 @@ public sealed partial class Binding
         var requirement = this.BindRequirement(clause.Right, unresolvedSubject || failedSubject ? BoundType.Unit : subject, semantics, bindingScope);
         if (AssociatedHead(clause) is OriginApplicationKoto && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.RecordPending(clause, BindingFailure.Unsupported, []);
+            this.RecordPending(clause, BindingRequirement.Unsupported, []);
             return;
         }
 
@@ -938,7 +939,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.Record(clause, BindingFailure.InvalidConstraint, failedSubject && this.FailedInput(clause.Left) is { } named ? [named] : []);
+            this.Record(clause, BindingRequirement.InvalidConstraint, failedSubject && this.FailedInput(clause.Left) is { } named ? [named] : []);
         }
         else
         {
@@ -955,7 +956,7 @@ public sealed partial class Binding
             var premise = typeInput && requirement.Kind != ConstraintKind.Error ? this.RolePart(clause, requirement, RoleColumn.Supplied)! : requirement;
             this.AddConstraintFact(environment, premise, origin: requirement.Kind == ConstraintKind.Error ? clause : null); // its origin (R7-E5 c1)
 
-            if (requirement.Kind == ConstraintKind.Error && this.RecordedFailure(clause) != BindingFailure.None)
+            if (requirement.Kind == ConstraintKind.Error && this.RecordedFailure(clause) != BindingRequirement.None)
             {
                 this.AddPrerequisite(scope.Owner, clause);
             }
@@ -981,7 +982,7 @@ public sealed partial class Binding
             return false;
         }
 
-        this.Record(clause, BindingFailure.InvalidConstraint, this.FailedInput(clause.Right) is { } input ? [input] : []);
+        this.Record(clause, BindingRequirement.InvalidConstraint, this.FailedInput(clause.Right) is { } input ? [input] : []);
         return true;
     }
 
@@ -1174,7 +1175,7 @@ public sealed partial class Binding
         public override void Visit(Koto node)
         {
             // A missing name is pending whatever the role excluded (SPEC 9.2, 9.5): a declaration that is no candidate decides nothing.
-            this.Missing |= HirTables.State(node) == BindingState.Unresolved && binding.RecordedFailure(node) is BindingFailure.MissingType or BindingFailure.MissingName;
+            this.Missing |= HirTables.State(node) == BindingState.Unresolved && binding.RecordedFailure(node) is BindingRequirement.MissingType or BindingRequirement.MissingName;
             this.Invalid |= HirTables.State(node) == BindingState.Invalid;
             node.VisitChildren(this);
         }

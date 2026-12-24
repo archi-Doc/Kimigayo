@@ -37,7 +37,7 @@ public partial class Compilation
     private static readonly DiagnosticRequirement Defect = DiagnosticRequirement.Ownership(OwnershipRequirement.Internal);
 
     // The requirement of a refused library's own record (B's ruling 40 (i)): a broken build, Binding's internal failure.
-    private static readonly DiagnosticRequirement RefusedLibrary = DiagnosticRequirement.Binding(BindingFailure.Internal);
+    private static readonly DiagnosticRequirement RefusedLibrary = DiagnosticRequirement.Binding(BindingRequirement.Internal);
 
     private readonly List<PairBinder> caseBinders = []; // The binders the first member's case text names.
     private readonly List<PairBinder> memberBinders = []; // Another member's.

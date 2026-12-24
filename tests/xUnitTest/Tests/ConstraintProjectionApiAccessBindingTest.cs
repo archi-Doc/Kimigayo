@@ -18,7 +18,7 @@ public class ConstraintProjectionApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze("contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n" + declaration);
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -87,7 +87,7 @@ public class ConstraintProjectionApiAccessBindingTest
 
         // The subject projection: `T.Element` is a simple subject, `T.(C).Element` a Type whose node wraps the member access.
         Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto { Left: MemberAccessKoto or TypeSemanticsKoto { Type: MemberAccessKoto } } &&
-            x.Node.FailureOf() == BindingFailure.Access);
+            x.Node.FailureOf() == BindingRequirement.Access);
     }
 
     [Theory]
@@ -180,7 +180,7 @@ public class ConstraintProjectionApiAccessBindingTest
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(KotoHelper.Replace(clause, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(BindingFailure.Access, clause.FailureOf());
+        Assert.Equal(BindingRequirement.Access, clause.FailureOf());
     }
 
     [Trait("Purpose", "Allocation")]
@@ -209,7 +209,7 @@ public class ConstraintProjectionApiAccessBindingTest
         Assert.True(c.Binding.Result.IsComplete == valid, MinimalEmissionTest.Describe(c));
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
             Assert.False(c.Generate(TextWriter.Null));
         }
     }

@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Diagnostics;
+
 // Owns compiler/library identities, the vocabulary of how a call is served (IntrinsicDisposition, which a function's symbol publishes as
 // BindingSymbol.Definition) and the intrinsic Contract table.
 // Input: IntrinsicId; IntrinsicKind. Output: an intrinsic's written inputs; an intrinsic Contract's row; the categories of a function
@@ -42,7 +44,7 @@ internal readonly record struct IntrinsicContract
     internal bool Judged { get; init; }
 
     /// <summary>Gets the failure of <c>Self is K</c> in a struct or enum declaration; None when it declares a conformance (SPEC 8.7.1).</summary>
-    internal BindingFailure Declaration { get; init; }
+    internal BindingRequirement Declaration { get; init; }
 
     /// <summary>Gets a value indicating whether a Contract's <c>Self is K</c> is a requirement and a premise (SPEC 8.7.1, 8.7.3).</summary>
     internal bool SelfRequirement { get; init; }
@@ -61,11 +63,11 @@ internal readonly record struct IntrinsicContract
         IntrinsicKind.None => default,
         IntrinsicKind.Copy => new() { Judged = true, SelfRequirement = true }, // Derived Copy (SPEC 3.5.2).
         IntrinsicKind.Owned => new() { Judged = true, SelfRequirement = true, Components = true, StaticOrigins = true }, // A checked assertion.
-        IntrinsicKind.Callable => new() { Declaration = BindingFailure.InvalidConstraint }, // Bound as a Callable Constraint, never a Contract one.
-        IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint },
-        IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingFailure.InvalidSelfClause, SelfRequirement = true }, // Never granted.
-        IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingFailure.ClosedContractConformance }, // Twelve integer Types (8.7.4).
-        IntrinsicKind.Transferable => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint, Components = true }, // Owned's components, whatever their Origins (15.2.4).
+        IntrinsicKind.Callable => new() { Declaration = BindingRequirement.InvalidConstraint }, // Bound as a Callable Constraint, never a Contract one.
+        IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingRequirement.InvalidConstraint },
+        IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingRequirement.InvalidSelfClause, SelfRequirement = true }, // Never granted.
+        IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingRequirement.ClosedContractConformance }, // Twelve integer Types (8.7.4).
+        IntrinsicKind.Transferable => new() { Judged = true, Declaration = BindingRequirement.InvalidConstraint, Components = true }, // Owned's components, whatever their Origins (15.2.4).
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

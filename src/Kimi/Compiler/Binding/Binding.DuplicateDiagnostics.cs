@@ -29,7 +29,7 @@ public sealed partial class Binding
 
     private static int CompareDeclarations(Koto left, Koto right)
     {
-        var requirement = DiagnosticRequirement.Binding(BindingFailure.Duplicate);
+        var requirement = DiagnosticRequirement.Binding(BindingRequirement.Duplicate);
         var x = left.KeyOf(requirement);
         var y = right.KeyOf(requirement);
         var order = (x.Source < 0 ? int.MaxValue : x.Source).CompareTo(y.Source < 0 ? int.MaxValue : y.Source);
@@ -142,7 +142,7 @@ public sealed partial class Binding
             }
 
             ReadOnlySpan<ProblemFact> facts = [new(ProblemFactKind.Related, SourceRef.Of(node), 0)];
-            _ = unresolved ? binding.RecordNumberedPending(node, BindingFailure.Duplicate, facts) : binding.RecordNumbered(node, BindingFailure.Duplicate, facts);
+            _ = unresolved ? binding.RecordNumberedPending(node, BindingRequirement.Duplicate, facts) : binding.RecordNumbered(node, BindingRequirement.Duplicate, facts);
             this[node] = (node, null, binding.report.Count - 1);
             binding.duplicateOrder.Add(node);
         }

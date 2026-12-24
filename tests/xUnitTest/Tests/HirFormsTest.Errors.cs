@@ -3,6 +3,7 @@
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 using static XunitTest.HirColumnsTest;
 
@@ -113,7 +114,7 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         var node = Reachable(c.Kotonoha).First(x => x.ToString()!.StartsWith(text, StringComparison.Ordinal));
         Assert.NotEqual(BindingState.Resolved, node.StateOf());
-        Assert.Equal(BindingFailure.None, node.FailureOf());
+        Assert.Equal(BindingRequirement.None, node.FailureOf());
         Assert.Equal(op, HirTables.Op(node).ToString());
         var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
         Assert.True(kept is null || kept == string.Join(" ", keeps.Select(static x => x.ToString())), string.Join(" ", keeps.Select(static x => x.ToString())));
@@ -281,10 +282,10 @@ public sealed partial class HirFormsTest
     {
         var c = MinimalEmissionTest.Analyze(DerivedInputs + body);
         HirTables.Publish(c);
-        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
         var nodes = Reachable(c.Kotonoha).Where(x => x.ToString() == text && HirTables.Op(x) is not HirOp.Syntax).ToArray();
         Assert.NotEmpty(nodes);
-        Assert.All(nodes, x => Assert.Equal((false, BindingFailure.None, new HirAdjust(Enum.Parse<HirAcquire>(acquire), Enum.Parse<HirAdaptation>(adaptation))), (HirTables.Op(x) == HirOp.Error, x.FailureOf(), HirTables.AdjustOf(x))));
+        Assert.All(nodes, x => Assert.Equal((false, BindingRequirement.None, new HirAdjust(Enum.Parse<HirAcquire>(acquire), Enum.Parse<HirAdaptation>(adaptation))), (HirTables.Op(x) == HirOp.Error, x.FailureOf(), HirTables.AdjustOf(x))));
     }
 
     // SPEC 23.1.2 (DECISIONS R4-M109, amending R4-M88 Rule 2; superseded for call positions only, ACallPositionsInputKeepsItsConsumersAdjust):
@@ -302,7 +303,7 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         var nodes = Reachable(c.Kotonoha).Where(x => x.ToString() == text && HirTables.Op(x) is not HirOp.Syntax).ToArray();
         var error = Assert.Single(nodes, static x => HirTables.Op(x) == HirOp.Error);
-        Assert.Equal((BindingFailure.Unsupported, new HirAdjust(HirAcquire.Temporary, HirAdaptation.None)), (error.FailureOf(), HirTables.AdjustOf(error)));
+        Assert.Equal((BindingRequirement.Unsupported, new HirAdjust(HirAcquire.Temporary, HirAdaptation.None)), (error.FailureOf(), HirTables.AdjustOf(error)));
     }
 
     // SPEC 13.7.1, 23.1.2 (DECISIONS R5-M195): a plain write Binding rejected for its value's fit after admitting its destination keeps
@@ -329,7 +330,7 @@ public sealed partial class HirFormsTest
         var c = MinimalEmissionTest.Analyze(source);
         HirTables.Publish(c);
         var write = Reachable(c.Kotonoha).OfType<BinaryKoto>().First(x => x.ToString() == text);
-        Assert.NotEqual(BindingFailure.None, write.FailureOf());
+        Assert.NotEqual(BindingRequirement.None, write.FailureOf());
         var value = HirTables.AdjustOf(write.Right);
         Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.Op(write.Left)} {HirTables.Op(write.Right)} {value.Acquire}/{value.Adaptation}");
     }
@@ -356,7 +357,7 @@ public sealed partial class HirFormsTest
         var c = MinimalEmissionTest.Analyze(source);
         HirTables.Publish(c);
         var write = Reachable(c.Kotonoha).OfType<BinaryKoto>().First(x => x.ToString() == text);
-        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(c.Binding, write)} {write.FailureOf() != BindingFailure.None}");
+        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(c.Binding, write)} {write.FailureOf() != BindingRequirement.None}");
         Assert.True(!HirTables.UndecidedPlacement(c.Binding, write) || c.Binding.FailureCauses(write) is not null, text);
     }
 

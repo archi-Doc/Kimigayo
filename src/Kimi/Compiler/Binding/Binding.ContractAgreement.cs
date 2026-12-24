@@ -399,8 +399,8 @@ public sealed partial class Binding
                     identity.Invalid = true;
                     a.Overridden();
                     b.Overridden();
-                    this.Record(a.Declaration, BindingFailure.IncompatibleImplementation, []);
-                    this.Record(b.Declaration, BindingFailure.IncompatibleImplementation, []);
+                    this.Record(a.Declaration, BindingRequirement.IncompatibleImplementation, []);
+                    this.Record(b.Declaration, BindingRequirement.IncompatibleImplementation, []);
 
                     // SPEC 8.9.2 (G1141-B2 W2): the disagreement's records are each direct path's clause's own verdict; an inherited path's
                     // clause is its base's, which has no failure of its own (8.6.2).
@@ -452,7 +452,7 @@ public sealed partial class Binding
         {
             if (this.heldEntries[e] is { Fact.Kind: HeldKind.Agreement, LimitUse: { } use } limited && ReferenceEquals(use, limited.Use) && paths.Contains(limited.Fact.Path!))
             {
-                this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
+                this.RecordNumbered(use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
                 return true;
             }
         }
@@ -661,7 +661,7 @@ public sealed partial class Binding
                 var (l, r, item) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration), this.FactSite(left.Symbol.Declaration));
                 this.RecordNumbered(
                     scope.Owner,
-                    BindingFailure.InvalidAssociatedType,
+                    BindingRequirement.InvalidAssociatedType,
                     [
                         new(ProblemFactKind.Related, l, 0),
                         new(ProblemFactKind.Instance, l, this.report.Keep(left.Contract.Type!)),
@@ -731,7 +731,7 @@ public sealed partial class Binding
                                     var (l, r) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration));
                                     this.RecordNumbered(
                                         a.Use,
-                                        BindingFailure.IncompatibleImplementation,
+                                        BindingRequirement.IncompatibleImplementation,
                                         [
                                             new(ProblemFactKind.Related, l, 0),
                                             new(ProblemFactKind.Instance, l, this.report.Keep(left.Contract.Type!)),
@@ -926,7 +926,7 @@ public sealed partial class Binding
     private HeldFactAnswer HeldAgreementAnswer(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap)
     {
         var proof = this.AssociatedTypeAgrees(a, b, key, overlap, out var limit);
-        return new(proof, null, proof == ConstraintProof.Unknown && limit is { } at ? this.RecordedRefusal(at.Joint, BindingFailure.AnalysisLimit) : null);
+        return new(proof, null, proof == ConstraintProof.Unknown && limit is { } at ? this.RecordedRefusal(at.Joint, BindingRequirement.AnalysisLimit) : null);
     }
 
     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): a key's reading past the limit, refused as that key's own (ReadIdentityLimit's form
@@ -997,7 +997,7 @@ public sealed partial class Binding
     private void ReportDisagreement(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
-        var associated = (BindingFailure)problem.Requirement.Kind == BindingFailure.InvalidAssociatedType;
+        var associated = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.InvalidAssociatedType;
         var right = associated ? 3 : 2;
         var first = DiagnosticTypeName(this.report.Value(facts[1]));
         var second = DiagnosticTypeName(this.report.Value(facts[right + 1]));

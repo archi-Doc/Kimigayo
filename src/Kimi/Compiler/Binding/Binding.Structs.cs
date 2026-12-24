@@ -137,7 +137,7 @@ public sealed partial class Binding
 
     // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
     // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
-    private bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && this.RecordedFailure(node!) != BindingFailure.None;
+    private bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && this.RecordedFailure(node!) != BindingRequirement.None;
 
     // SPEC 16.3.1: the Origin of the helper borrow, a borrow of the whole receiver of a row with Whole (the destruction row): the
     // destructor's HelperSlot Projection (H), so every value that carries the helper borrow carries H (SPEC 15.6), while the receiver's
@@ -313,7 +313,7 @@ public sealed partial class Binding
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
             // the function may also be a Signature group's first or later, whose record is numbered beside this one (FailDuplicate).
-            this.RecordNumbered(function, BindingFailure.Duplicate, []);
+            this.RecordNumbered(function, BindingRequirement.Duplicate, []);
         }
     }
 
@@ -324,7 +324,7 @@ public sealed partial class Binding
         recorded = member;
         if (member.Parent is not InvocationKoto invocation || !ReferenceEquals(invocation.Method, member))
         {
-            this.Record(member, BindingFailure.NotCallable, []);
+            this.Record(member, BindingRequirement.NotCallable, []);
             return null;
         }
 
@@ -406,7 +406,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.Record(node, BindingFailure.InvalidTypeFormation, []);
+        return this.Record(node, BindingRequirement.InvalidTypeFormation, []);
     }
 
     // SPEC 6.3.3: the direct base's constructor group seen from a derived constructor, and the base Type it constructs.
@@ -430,27 +430,27 @@ public sealed partial class Binding
             return decision.Outcome switch
             {
                 OmittedBaseOutcome.NoBaseConstructor or OmittedBaseOutcome.NoneApplicable or OmittedBaseOutcome.Ambiguous =>
-                    this.RecordConstructorAbsence(node, BindingFailure.MissingName, type!, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
-                OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingFailure.UnprovenConstraint, type!, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
+                    this.RecordConstructorAbsence(node, BindingRequirement.MissingName, type!, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
+                OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingRequirement.UnprovenConstraint, type!, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
                 OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, recorded = cause),
-                _ => this.Record(node, BindingFailure.Internal, []),
+                _ => this.Record(node, BindingRequirement.Internal, []),
             };
         }
 
         if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) } ||
             (type.Kind == BoundTypeKind.Parameter && HasTypeIdentity(this.ConstraintScope(node))))
         {
-            return this.Record(node, BindingFailure.Unsupported, this.FailedInput((node as MemberAccessKoto)?.Left) is { } qualifier ? [qualifier] : []);
+            return this.Record(node, BindingRequirement.Unsupported, this.FailedInput((node as MemberAccessKoto)?.Left) is { } qualifier ? [qualifier] : []);
         }
 
         var absence = structure is { ConstructorAvailability: ConstructorAvailability.MissingInitializer, UninitializedField: not null } ? ConstructorAbsence.MissingInitializer
             : type.IsWrappingInteger || structure is { ConstructorAvailability: ConstructorAvailability.CompilerManaged } ? ConstructorAbsence.CompilerManaged : ConstructorAbsence.NoConstructor;
-        return this.RecordConstructorAbsence(node, BindingFailure.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null, projection);
+        return this.RecordConstructorAbsence(node, BindingRequirement.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null, projection);
     }
 
     // SPEC 6.3.6, 22.1: an absence's problem: its row (Reason), the construction or base call (Related, role 0) with the Type it constructs
     // (Instance), and the unproven premise (role 1) and the omitted base clause or the Field without an initializer (role 2) its row names.
-    private BoundType? RecordConstructorAbsence(Koto node, BindingFailure failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part, Koto? projection = null)
+    private BoundType? RecordConstructorAbsence(Koto node, BindingRequirement failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part, Koto? projection = null)
     {
         var site = SourceRef.Of(node);
         Span<ProblemFact> facts = [new(ProblemFactKind.Reason, site, (long)absence), new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Instance, site, this.report.Keep(type)), default, default, default];

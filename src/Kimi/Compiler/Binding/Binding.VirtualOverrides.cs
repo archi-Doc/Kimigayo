@@ -232,7 +232,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsOverride || this.RecordedFailure(function) != BindingFailure.None || HirTables.Symbol(function)?.Scope.Owner is not StructKoto structure || HirTables.Symbol(structure) is not { } typeSymbol)
+            if (!function.IsOverride || this.RecordedFailure(function) != BindingRequirement.None || HirTables.Symbol(function)?.Scope.Owner is not StructKoto structure || HirTables.Symbol(structure) is not { } typeSymbol)
             {
                 continue;
             }
@@ -278,7 +278,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (this.RecordedFailure(original) != BindingFailure.None)
+                if (this.RecordedFailure(original) != BindingRequirement.None)
                 {
                     failedOriginal ??= original;
                     pending = true;
@@ -300,7 +300,7 @@ public sealed partial class Binding
             this.CloseQuerySite(site);
             if (pending)
             {
-                this.RecordPending(function, BindingFailure.Unsupported, this.FailedInput(failedOriginal) is { } input ? [input] : []);
+                this.RecordPending(function, BindingRequirement.Unsupported, this.FailedInput(failedOriginal) is { } input ? [input] : []);
                 continue;
             }
 
@@ -311,7 +311,7 @@ public sealed partial class Binding
                     : selection.Member is null ? OverrideFailureCause.NoInheritedGroup : OverrideFailureCause.NoMatchingInputs;
                 this.RecordOverride(
                     function,
-                    count == 0 ? BindingFailure.MissingOverrideTarget : BindingFailure.AmbiguousOverrideTarget,
+                    count == 0 ? BindingRequirement.MissingOverrideTarget : BindingRequirement.AmbiguousOverrideTarget,
                     this.OverrideFacts(function, cause, first ?? selection.Member?.Declaration as FunctionKoto, second));
                 continue;
             }
@@ -321,7 +321,7 @@ public sealed partial class Binding
             var key = (typeSymbol, slot.Original);
             if (OverrideEntryRows.TryGetValue(key, out var previous))
             {
-                this.RecordOverride(function, BindingFailure.DuplicateOverride, this.OverrideFacts(function, OverrideFailureCause.DuplicateSlot, slot.Original, previous));
+                this.RecordOverride(function, BindingRequirement.DuplicateOverride, this.OverrideFacts(function, OverrideFailureCause.DuplicateSlot, slot.Original, previous));
                 continue;
             }
 
@@ -374,7 +374,7 @@ public sealed partial class Binding
         foreach (var function in this.slotMembers)
         {
             // A failed function, or one completed as the dependent of a failed part (CompleteDependent), did not resolve.
-            if (this.RecordedFailure(function) != BindingFailure.None || HirTables.State(function) == BindingState.Unresolved)
+            if (this.RecordedFailure(function) != BindingRequirement.None || HirTables.State(function) == BindingState.Unresolved)
             {
                 return null;
             }
@@ -442,7 +442,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RecordOverride(function, BindingFailure.OverrideContractMismatch, this.OverrideFacts(function, OverrideFailureCause.OriginBinders, slot.Original));
+                    this.RecordOverride(function, BindingRequirement.OverrideContractMismatch, this.OverrideFacts(function, OverrideFailureCause.OriginBinders, slot.Original));
                 }
             }
         }
@@ -487,7 +487,7 @@ public sealed partial class Binding
 
         // G2196 (JudgeFacts' rule): the override's record rests on the first resting premise's part only when no inherited premise of
         // either source failed on its own.
-        if (resting is not null && this.RecordedFailure(function) == BindingFailure.None)
+        if (resting is not null && this.RecordedFailure(function) == BindingRequirement.None)
         {
             this.FailConstraint(function, resting);
         }
@@ -584,7 +584,7 @@ public sealed partial class Binding
                         facts.Add(named);
                     }
 
-                    this.RecordOverride(function, BindingFailure.UnprovenOverrideCondition, facts);
+                    this.RecordOverride(function, BindingRequirement.UnprovenOverrideCondition, facts);
                 }
 
                 break;
@@ -643,7 +643,7 @@ public sealed partial class Binding
             {
                 var facts = this.OverrideFacts(implementation, OverrideFailureCause.ExternalName, original);
                 facts.Add(LocatedFact(implementation, implementation.Parameters[i].ExternalNameSpan));
-                this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
+                this.RecordOverride(implementation, BindingRequirement.OverrideContractMismatch, facts);
                 break;
             }
         }
@@ -665,7 +665,7 @@ public sealed partial class Binding
                 facts.Add(new(ProblemFactKind.Related, site, 0));
                 facts.Add(new(ProblemFactKind.Expected, site, this.report.Keep(bound)));
                 facts.Add(new(ProblemFactKind.Actual, site, this.report.Keep(actual)));
-                this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
+                this.RecordOverride(implementation, BindingRequirement.OverrideContractMismatch, facts);
             }
 
             return false;
@@ -696,7 +696,7 @@ public sealed partial class Binding
 
     // Its own record beside the function's other failures (SPEC 23.1.2), numbered by the one rule (RecordNumbered): a further failure of
     // one requirement takes the next condition. The kept list empties for the next record.
-    private void RecordOverride(FunctionKoto function, BindingFailure failure, List<ProblemFact> facts)
+    private void RecordOverride(FunctionKoto function, BindingRequirement failure, List<ProblemFact> facts)
     {
         this.RecordNumbered(function, failure, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(facts));
         facts.Clear();

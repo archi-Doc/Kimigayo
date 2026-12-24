@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -91,7 +92,7 @@ public sealed partial class Binding
             if (this.Summary(new(HirTables.Symbol(container), null, default), null, this.scopes[container]).Cyclic)
             {
                 HirTables.Symbol(container)!.Adt!.InlineCycle = true;
-                this.Record(container, BindingFailure.InvalidInlineLayout, []);
+                this.Record(container, BindingRequirement.InvalidInlineLayout, []);
             }
         }
 
@@ -99,7 +100,7 @@ public sealed partial class Binding
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: null } path, Cyclic: true } node)
             {
-                this.Record(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout, []);
+                this.Record(this.BindingSite(path, node.Identity), BindingRequirement.InvalidInlineLayout, []);
                 if (this.AssociatedBindingOf(path.RootPath, node.Identity) is { } binding)
                 {
                     binding.InlineCycle = true;
@@ -137,7 +138,7 @@ public sealed partial class Binding
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: not null } path, Cyclic: true } node)
             {
-                this.RecordFirst(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout);
+                this.RecordFirst(this.BindingSite(path, node.Identity), BindingRequirement.InvalidInlineLayout);
             }
         }
     }

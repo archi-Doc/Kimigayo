@@ -410,7 +410,7 @@
     Description="the match arm list follows its header"
     Phrase="match arm list"
 
-// Binding requirements (BindingFailure): a problem's inputs are the Cause facts that its check names (SPEC 23.1.2; Binding.InputsOf). Code
+// Binding requirements (BindingRequirement): a problem's inputs are the Cause facts that its check names (SPEC 23.1.2; Binding.InputsOf). Code
 // is the code a record of the requirement publishes; Binding.OriginRelation states none, since each of its records states its own
 // (RecordOrigin).
 

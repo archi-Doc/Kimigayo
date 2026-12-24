@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -61,7 +62,7 @@ public sealed partial class Binding
     private static int PartCount(InvocationKoto call) => call.ArgumentNodes.Count + (HirTables.CallStorage(call) is { Prepared: >= 0 } ? 1 : 0);
 
     // The part's own binding failure.
-    private BindingFailure FailureOf(in ArgumentPart part) => part.Node is { } node ? this.RecordedFailure(node) : BindingFailure.None;
+    private BindingRequirement FailureOf(in ArgumentPart part) => part.Node is { } node ? this.RecordedFailure(node) : BindingRequirement.None;
 
     private bool PartFailed(in ArgumentPart part) => part.Node is { } node && this.PartFailed(node);
 
@@ -100,8 +101,8 @@ public sealed partial class Binding
 
     // A prepared input is lent as a Temporary Value that has no syntax and is no receiver (BorrowableTemporary, unspelled; its Type is
     // never Never, the contract): shared; else nothing is lent.
-    private BindingFailure? OwnedLending(in ArgumentPart part, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
-        => part.Node is { } node ? this.OwnedLending(node, scope, exclusive, explicitBorrow, receiver, fixedExpectation) : exclusive ? null : BindingFailure.None;
+    private BindingRequirement? OwnedLending(in ArgumentPart part, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
+        => part.Node is { } node ? this.OwnedLending(node, scope, exclusive, explicitBorrow, receiver, fixedExpectation) : exclusive ? null : BindingRequirement.None;
 
     // A temporary's one path step is its Root, which adds no containment where a layer was dereferenced (ContainedOrigin).
     private BoundOrigin? PathReborrowOrigin(in ArgumentPart part, BoundOrigin? origin) => part.Node is { } node ? this.PathReborrowOrigin(node, origin) : origin;

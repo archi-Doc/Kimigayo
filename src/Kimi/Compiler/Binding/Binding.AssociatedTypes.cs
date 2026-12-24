@@ -130,7 +130,7 @@ public sealed partial class Binding
         var b = this.FactSite(second.Symbol.Declaration);
         this.Record(
             use,
-            BindingFailure.Ambiguous,
+            BindingRequirement.Ambiguous,
             [
                 new(ProblemFactKind.Related, a, 0),
                 new(ProblemFactKind.Instance, a, this.report.Keep(first.Contract.Type!)),
@@ -406,7 +406,7 @@ public sealed partial class Binding
                 }
 
                 recorded = qualified;
-                return this.FailMissing(qualified, scope, BindingFailure.MissingType, null, reference);
+                return this.FailMissing(qualified, scope, BindingRequirement.MissingType, null, reference);
             }
 
             qualifier = contract;
@@ -438,7 +438,7 @@ public sealed partial class Binding
         if (this.ProjectsThroughItsOwnClause(syntax, type, scope))
         {
             recorded = syntax;
-            return this.RecordPending(syntax, BindingFailure.Cycle, []);
+            return this.RecordPending(syntax, BindingRequirement.Cycle, []);
         }
 
         var associated = this.FindAssociated(type, scope, name, qualifier, syntax, out var search);
@@ -477,7 +477,7 @@ public sealed partial class Binding
         if (this.UnappliedFamily(associated.Declaration, applyingOrigins))
         {
             recorded = syntax;
-            return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
+            return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
         }
 
         var evidence = ProjectionEvidence(in search, qualifier);
@@ -634,11 +634,11 @@ public sealed partial class Binding
         var recovered = IsRecovery(clause, out _) || IsRecovery(clause.Left, out _);
         if (recovered)
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, this.FailedInput(clause.Left) is { } head ? [head] : []); // The head failed (SPEC F.6.2): the specification is judged no further.
+            this.Record(clause, BindingRequirement.InvalidConstraint, this.FailedInput(clause.Left) is { } head ? [head] : []); // The head failed (SPEC F.6.2): the specification is judged no further.
         }
         else if (clause.FormationType is not null)
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
+            this.Record(clause, BindingRequirement.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
             return null;
         }
 
@@ -662,7 +662,7 @@ public sealed partial class Binding
 
         if (parameters.Length != 0 && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.RecordPending(clause, BindingFailure.Unsupported, []);
+            this.RecordPending(clause, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -700,13 +700,13 @@ public sealed partial class Binding
                     return null;
                 }
 
-                return this.Record(clause, BindingFailure.InvalidAssociatedType, this.FailedInput(written) is { } input ? [input] : []); // SPEC 23.1.2
+                return this.Record(clause, BindingRequirement.InvalidAssociatedType, this.FailedInput(written) is { } input ? [input] : []); // SPEC 23.1.2
             }
 
             qualifier = owner.Declaration is ContractKoto ? this.NamedAncestor(owner.Contract!, bound, scope, clause, out _) : bound;
             if (qualifier is null)
             {
-                return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+                return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
             }
 
             CompleteQualifier(member.Left, selection, qualifier);
@@ -774,13 +774,13 @@ public sealed partial class Binding
         {
             // SPEC 23.1.2: FindAssociated may have recorded the Name's ambiguity at this clause first (SPEC 8.5.2) and found nothing, which
             // this verdict reads (probe q1). A miss over cut rows is the limit's (SPEC 8.3.3).
-            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.RecordFirst(clause, BindingFailure.InvalidAssociatedType);
+            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.RecordFirst(clause, BindingRequirement.InvalidAssociatedType);
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
         if (parameters.Length != (applied?.ArgumentNodes.Count ?? 0))
         {
-            return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+            return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
         }
 
         // SPEC 8.5.1, 8.5.5, 8.6.1: the projection carries the named group's representative's reference (`Iter<S.(HasItem).Item>` for a
@@ -829,7 +829,7 @@ public sealed partial class Binding
 
         if (first < 0)
         {
-            this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
+            this.Record(clause, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
             return null;
         }
 
@@ -844,7 +844,7 @@ public sealed partial class Binding
             // SPEC 8.8.1 (AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's test reads the
             // identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue (A1b's D row): held
             // block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
-            this.Record(clause, BindingFailure.Unsupported, []);
+            this.Record(clause, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -919,7 +919,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Record(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported, []);
+        this.Record(clause, named is null ? BindingRequirement.InvalidAssociatedType : BindingRequirement.Unsupported, []);
         return null;
     }
 
@@ -1100,7 +1100,7 @@ public sealed partial class Binding
                 {
                     if (ReferenceEquals(use, held.Clause))
                     {
-                        this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
+                        this.RecordNumbered(use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
                         return true;
                     }
 
@@ -1192,7 +1192,7 @@ public sealed partial class Binding
 
                     if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && !this.IsPathAssociated(path, identity))
                     {
-                        this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
+                        this.Record(clause, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
                     }
 
                     Collect(constraint, path);

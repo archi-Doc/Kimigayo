@@ -24,10 +24,10 @@ public sealed class BindingReportTest
 
     private static readonly SourceRef Subject = new(0, 5);
     private static readonly SourceRef Other = new(0, 6);
-    private static readonly DiagnosticRequirement Mismatch = DiagnosticRequirement.Binding(BindingFailure.TypeMismatch);
-    private static readonly DiagnosticRequirement Located = DiagnosticRequirement.Binding(BindingFailure.Unsupported);
-    private static readonly DiagnosticRequirement Internal = DiagnosticRequirement.Binding(BindingFailure.Internal);
-    private static readonly DiagnosticRequirement Unproven = DiagnosticRequirement.Binding(BindingFailure.UnprovenConstraint);
+    private static readonly DiagnosticRequirement Mismatch = DiagnosticRequirement.Binding(BindingRequirement.TypeMismatch);
+    private static readonly DiagnosticRequirement Located = DiagnosticRequirement.Binding(BindingRequirement.Unsupported);
+    private static readonly DiagnosticRequirement Internal = DiagnosticRequirement.Binding(BindingRequirement.Internal);
+    private static readonly DiagnosticRequirement Unproven = DiagnosticRequirement.Binding(BindingRequirement.UnprovenConstraint);
 
     [Fact]
     public void AKeyHasOneProblemAndKeepsItsFacts()
@@ -462,7 +462,7 @@ public sealed class BindingReportTest
         var first = c.Binding.Issues.First(static x => x.Node.ToString() == "missing1").Node;
         var value = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single().InitializerKoto!;
         var causes = c.Binding.RestingCauses(value);
-        Assert.Equal([first.KeyOf(DiagnosticRequirement.Binding(BindingFailure.MissingName))], causes!);
+        Assert.Equal([first.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.MissingName))], causes!);
     }
 
     // A side that is no Type is a row with, packed above it, a count: the record says what the check found, by the adapter's text alone.
@@ -565,7 +565,7 @@ public sealed class BindingReportTest
         var issue = Assert.Single(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnresolvedBinding_Kd);
         var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
         var problem = report.Problem(issue.Problem);
-        Assert.Equal((BindingState.Unresolved, DiagnosticRequirement.Binding(BindingFailure.MissingName), (ushort)0), (issue.Node.StateOf(), problem.Requirement, problem.Condition));
+        Assert.Equal((BindingState.Unresolved, DiagnosticRequirement.Binding(BindingRequirement.MissingName), (ushort)0), (issue.Node.StateOf(), problem.Requirement, problem.Condition));
     }
 
     // SPEC 22.6, 23.1.2, DIAGNOSTICS 4.3 (R7-E5 b1, RecordAtOrdinal): an import's failed rows are fact-less problems of its Attribute, each its

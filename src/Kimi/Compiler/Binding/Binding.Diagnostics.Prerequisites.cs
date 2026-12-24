@@ -108,14 +108,14 @@ public sealed partial class Binding
     // virtual or override function's admission (SPEC 6.4.1, FunctionKoto.VirtualAdmission), which slot eligibility reads. The one
     // query of that rule: ValidateVirtualDeclarations fails the slot by it, IsDerived derives the failure and DerivedKeys names
     // the record.
-    internal static bool RestsOnSyntaxRecord(Koto node, BindingFailure requirement, out DiagnosticKey record)
+    internal static bool RestsOnSyntaxRecord(Koto node, BindingRequirement requirement, out DiagnosticKey record)
     {
-        if (IsRecovery(node, out record) && requirement != BindingFailure.Duplicate)
+        if (IsRecovery(node, out record) && requirement != BindingRequirement.Duplicate)
         {
             return true; // A Duplicate check compares only what declarations declare (their names, signatures, targets), never the form's syntax.
         }
 
-        if (requirement == BindingFailure.VirtualDeclaration && node is FunctionKoto { VirtualAdmission: { } admission })
+        if (requirement == BindingRequirement.VirtualDeclaration && node is FunctionKoto { VirtualAdmission: { } admission })
         {
             record = admission;
             return true;
@@ -148,7 +148,7 @@ public sealed partial class Binding
     /// <returns>Whether a check that reads the node rests on a Binding cause.</returns>
     internal bool HasFailureCauses(Koto node)
         => this.RecordedState(node) != BindingState.Resolved &&
-            (IsRecovery(node, out _) || this.RecordedFailure(node) != BindingFailure.None || this.HasUnresolvedPrerequisite(node));
+            (IsRecovery(node, out _) || this.RecordedFailure(node) != BindingRequirement.None || this.HasUnresolvedPrerequisite(node));
 
     // SPEC 23.1.2 (PLAN G1073): the declaration part that gives a slot its Type, where Binding records that Type's failure: a
     // parameter's written Type, an accessor parameter's annotation or Property Type; a definition's result: an accessor's executing
@@ -282,7 +282,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (this.HasFailureCauses(node) || this.RecordedFailure(node) != BindingFailure.None)
+        if (this.HasFailureCauses(node) || this.RecordedFailure(node) != BindingRequirement.None)
         {
             failed = node;
             return true;
@@ -563,7 +563,7 @@ public sealed partial class Binding
     // a recovery, so a miss names it (FailUnselected). A node an earlier check failed keeps that check's record and gains no read.
     private void ReadForFailure(Koto node, Koto? read)
     {
-        if (read is not null && this.RecordedFailure(node) == BindingFailure.None && this.IsUnresolvedPrerequisite(read))
+        if (read is not null && this.RecordedFailure(node) == BindingRequirement.None && this.IsUnresolvedPrerequisite(read))
         {
             this.Rest(node, RestRole.Read, read);
         }
@@ -764,7 +764,7 @@ public sealed partial class Binding
     // check's) has that record as its cause, whose derivation reads its own inputs (IsDerived), not the site. The context reader
     // (InvalidDeclarationCause) reads no rest, so the declaration keeps its context (KeepsPremiseErrorContext).
     private bool IsUnresolvedRest(Koto node, RestCause rest)
-        => (rest.Role != RestRole.Identity || this.RecordedFailure(node) == BindingFailure.None) && this.IsUnresolvedPrerequisite(rest.Input);
+        => (rest.Role != RestRole.Identity || this.RecordedFailure(node) == BindingRequirement.None) && this.IsUnresolvedPrerequisite(rest.Input);
 
     /// <summary>Gets the check keys that explain why a node did not resolve: its own failure, or what it rests on.</summary>
     /// <param name="node">The unresolved node.</param>
@@ -791,13 +791,13 @@ public sealed partial class Binding
     private bool FailureReported(Koto node) => this.ReportedRecord(node) is not null;
 
     // Whether a node has no failure of its own and rests on a reported record (FailureReported): a reader of it rests on it (rule W).
-    private bool OnlyRests(Koto node) => this.RecordedFailure(node) == BindingFailure.None && this.FailureReported(node);
+    private bool OnlyRests(Koto node) => this.RecordedFailure(node) == BindingRequirement.None && this.FailureReported(node);
 
     // The node whose record explains an input's failure: the input, a recovery or holding its own record, else the first such node
     // its prerequisites reach, directly or through failures resting on them (the records CauseKeys names); null for an input
     // that reaches only parts without a record, which rests on what is not decided yet.
     private Koto? ReportedRecord(Koto node)
-        => this.RestHolding(node, static (binding, cause) => IsRecovery(cause, out _) || binding.RecordedFailure(cause) != BindingFailure.None);
+        => this.RestHolding(node, static (binding, cause) => IsRecovery(cause, out _) || binding.RecordedFailure(cause) != BindingRequirement.None);
 
     // SPEC 23.1.2 (DECISIONS R7-M243): whether the problem judged (CollectIssues) is derived, the one place of the rule (AGENTS Diagnostics
     // over the problem's own inputs, whatever its failure): derived when its subject rests on the parser's record its requirement reads

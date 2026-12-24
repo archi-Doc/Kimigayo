@@ -103,7 +103,7 @@ public sealed partial class Binding
             var node = this.nodes[i];
             // API and constraint validation can invalidate a target or Type after call selection; a node whose own selection calls a
             // declaration that failed (CallPlan.Called: a call's target, a Property use's accessors) rests on that failure (SPEC 23.1.2).
-            if (this.InvalidCalledDeclaration(node) is { } invalidTarget && this.RecordedFailure(node) == BindingFailure.None)
+            if (this.InvalidCalledDeclaration(node) is { } invalidTarget && this.RecordedFailure(node) == BindingRequirement.None)
             {
                 this.CompleteDependent(node, invalidTarget);
             }
@@ -112,12 +112,12 @@ public sealed partial class Binding
                 // A call's verdict at its use (VerdictUse); a synthesized call rests on its failed consumer, failed before or by this verdict.
                 // DECISIONS BU-240 (G812 ruling 159): an obligation whose premise was Unknown at a split's mark rests (CallPlan.PremiseReadsMark).
                 var consumer = this.synthesizedCalls.GetValueOrDefault(invocation);
-                if ((consumer is null || this.RecordedFailure(consumer) == BindingFailure.None) && !call.PremiseReadsMark)
+                if ((consumer is null || this.RecordedFailure(consumer) == BindingRequirement.None) && !call.PremiseReadsMark)
                 {
                     this.RequireCallVerdicts(node, call, mode);
                 }
 
-                if (consumer is not null && this.RecordedFailure(consumer) != BindingFailure.None)
+                if (consumer is not null && this.RecordedFailure(consumer) != BindingRequirement.None)
                 {
                     this.CompleteDependent(node, consumer);
                 }
@@ -155,7 +155,7 @@ public sealed partial class Binding
             // Whose conditions a use owes that has several paths by now is not worked out: a limit, unless the loop refused the use (PLAN G2794).
             if (this.VerdictUse(undecided) is var use && !this.Refused(use))
             {
-                this.RecordPending(use, BindingFailure.Unsupported, []);
+                this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
         }
 
@@ -211,7 +211,7 @@ public sealed partial class Binding
     // Type: an invocation's (or a call its own selection failed) is itself, a synthesized call's its consumer, whose witness call it is
     // (an iteration's entry or step, an index, a view, a range, a requirement, a write, a Property use's accessor call), at its span.
     private Koto VerdictUse(Koto node)
-        => this.RecordedFailure(node) == BindingFailure.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
+        => this.RecordedFailure(node) == BindingRequirement.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
             ? consumer : node;
 
     // Whether the Final check refused `use`, or a part of the written Type that it is.
@@ -232,7 +232,7 @@ public sealed partial class Binding
         foreach (var call in this.synthesizedOrder)
         {
             var consumer = this.synthesizedCalls.GetValueOrDefault(call)!;
-            if (this.RecordedFailure(call) != BindingFailure.None && this.RecordedFailure(consumer) == BindingFailure.None)
+            if (this.RecordedFailure(call) != BindingRequirement.None && this.RecordedFailure(consumer) == BindingRequirement.None)
             {
                 this.CompleteUntyped(consumer, call);
             }
@@ -291,9 +291,9 @@ public sealed partial class Binding
             }
 
             var problem = this.report.Problem(i);
-            BindingIssue issue = new(node, problem.Code) { Failure = (BindingFailure)problem.Requirement.Kind, Problem = i };
+            BindingIssue issue = new(node, problem.Code) { Failure = (BindingRequirement)problem.Requirement.Kind, Problem = i };
             (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
-            limited |= resolved && issue.Failure is not (BindingFailure.OriginRelation or BindingFailure.OriginContract or BindingFailure.OwningLayerBorrow);
+            limited |= resolved && issue.Failure is not (BindingRequirement.OriginRelation or BindingRequirement.OriginContract or BindingRequirement.OwningLayerBorrow);
         }
 
         return limited;

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -40,7 +41,7 @@ public sealed partial class Binding
             return this.originDeclarations.GetValueOrDefault(signature);
         }
 
-        this.Record(use, BindingFailure.Unsupported, []);
+        this.Record(use, BindingRequirement.Unsupported, []);
         return null;
     }
 
@@ -160,7 +161,7 @@ public sealed partial class Binding
         for (var i = 0; i < function.TypeConstraints.Count; i++)
         {
             var clause = (IsKoto)function.TypeConstraints[i];
-            if (!IsRecovery(clause, out _) && HirTables.Constraint(clause) is null && this.RecordedFailure(clause) == BindingFailure.None)
+            if (!IsRecovery(clause, out _) && HirTables.Constraint(clause) is null && this.RecordedFailure(clause) == BindingRequirement.None)
             {
                 return false;
             }

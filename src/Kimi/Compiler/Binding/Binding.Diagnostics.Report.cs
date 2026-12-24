@@ -36,7 +36,7 @@ public sealed partial class Binding
             if (!this.Result.IsComplete && !diagnostics.HasErrorsThrough(DiagnosticPartition.Binding) && this.FirstIncompleteNode() is { } first)
             {
                 var failure = this.RecordedFailure(first);
-                first.ReportDerivedIn(this.compilation.StoreOf(first), DiagnosticRequirement.Binding(failure == BindingFailure.None ? BindingFailure.MissingType : failure), [DiagnosticKey.Unresolved]);
+                first.ReportDerivedIn(this.compilation.StoreOf(first), DiagnosticRequirement.Binding(failure == BindingRequirement.None ? BindingRequirement.MissingType : failure), [DiagnosticKey.Unresolved]);
             }
         }
     }
@@ -51,12 +51,12 @@ public sealed partial class Binding
     // The limit a Resource record of Binding names (SPEC 8.3.3 Limits, 23.1.1): each implementation limit Binding records at a node is a row;
     // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument: a
     // problem's Reason fact names it, and one without facts is the premise closure's (RefuseProof's, the identity table's Limit class).
-    private static (long Limit, string? Bound) ImplementationLimit(BindingFailure failure)
+    private static (long Limit, string? Bound) ImplementationLimit(BindingRequirement failure)
         => failure switch
         {
-            BindingFailure.TypeHeightLimit => (TypeHeightLimit, null),
-            BindingFailure.AnalysisLimit => AnalysisLimitOf(AnalysisBound.PremiseClosure),
-            BindingFailure.ResolutionWorkLimit => (ResolutionWorkLimit, null),
+            BindingRequirement.TypeHeightLimit => (TypeHeightLimit, null),
+            BindingRequirement.AnalysisLimit => AnalysisLimitOf(AnalysisBound.PremiseClosure),
+            BindingRequirement.ResolutionWorkLimit => (ResolutionWorkLimit, null),
             _ => throw new InvalidOperationException("An implementation limit without a row of ImplementationLimit (InternalInvariant)."),
         };
 
@@ -114,7 +114,7 @@ public sealed partial class Binding
         var entry = this.compilation.SyntaxOf(this.FactOf(index, ProblemFactKind.Related)!.Value.Site);
         var subject = this.report.Constraint(this.FactOf(index, ProblemFactKind.Constraint)!.Value).Subject!;
         var name = HirTables.Symbol(entry)!.Name;
-        var evidence = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnsatisfiedConstraint
+        var evidence = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.UnsatisfiedConstraint
             ? new object?[] { DiagnosticTypeName(subject), name, DiagnosticTypeName(subject.Components[0]), DiagnosticTypeName(subject.Components[1]) } : null;
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: evidence, related: [("entry", entry, name)], condition: problem.Condition);
     }

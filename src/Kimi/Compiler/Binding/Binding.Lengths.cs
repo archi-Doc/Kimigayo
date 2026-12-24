@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -524,7 +525,7 @@ public sealed partial class Binding
         if (IsRecovery(syntax, out _))
         {
             this.BindNode(syntax, scope);
-            this.RecordFirst(syntax, BindingFailure.InvalidTypeFormation); // SPEC 23.1.2: rests on the recovery's record.
+            this.RecordFirst(syntax, BindingRequirement.InvalidTypeFormation); // SPEC 23.1.2: rests on the recovery's record.
             return null;
         }
 
@@ -537,7 +538,7 @@ public sealed partial class Binding
         if (!this.LengthTypeEvidence(syntax, scope, ref type) ||
             !this.EvaluateLength(syntax, scope, type ?? BoundType.ISize, out var value, out var symbolic))
         {
-            this.RecordFirst(syntax, BindingFailure.InvalidTypeFormation); // SPEC 23.1.2: rests on the length name's record where it stands at this node (BindLengthName).
+            this.RecordFirst(syntax, BindingRequirement.InvalidTypeFormation); // SPEC 23.1.2: rests on the length name's record where it stands at this node (BindLengthName).
             return null;
         }
 
@@ -548,7 +549,7 @@ public sealed partial class Binding
             // obligation reaches Final unproven (DECISIONS BU-85).
             if ((scope.Function is not { } function || !IsSignatureLength(syntax, function)) && !this.ProveLength(symbolic, scope.Function))
             {
-                this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
+                this.Record(syntax, BindingRequirement.InvalidTypeFormation, []);
                 return null;
             }
 
@@ -558,7 +559,7 @@ public sealed partial class Binding
 
         if (!TryLiteral(BoundType.ISize, value, false, out _))
         {
-            this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
+            this.Record(syntax, BindingRequirement.InvalidTypeFormation, []);
             return null;
         }
 
@@ -605,7 +606,7 @@ public sealed partial class Binding
         }
 
         var established = this.BindLengthName(syntax, scope);
-        if (established is not { IsInteger: true, Semantics: SemanticsKind.Owner } || this.RecordedFailure(syntax) != BindingFailure.None ||
+        if (established is not { IsInteger: true, Semantics: SemanticsKind.Owner } || this.RecordedFailure(syntax) != BindingRequirement.None ||
             (type is not null && !ReferenceEquals(type, established)))
         {
             return false;
@@ -655,7 +656,7 @@ public sealed partial class Binding
         }
         else if (syntax is IdentifierNameKoto or MemberAccessKoto or TypeSemanticsKoto { Type: null })
         {
-            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || this.RecordedFailure(syntax) != BindingFailure.None)
+            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || this.RecordedFailure(syntax) != BindingRequirement.None)
             {
                 return false;
             }
@@ -689,7 +690,7 @@ public sealed partial class Binding
                         this.BindNode(variable, symbol.Scope);
                     }
 
-                    if (this.RecordedFailure(variable) != BindingFailure.None ||
+                    if (this.RecordedFailure(variable) != BindingRequirement.None ||
                         !this.EvaluateLength(initializer, symbol.Scope, type, out value, out symbolic))
                     {
                         return false;

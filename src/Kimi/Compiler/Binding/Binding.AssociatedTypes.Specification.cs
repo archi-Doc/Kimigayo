@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -1331,7 +1332,7 @@ public sealed partial class Binding
 
         var start = this.bindingScratch.Count;
         var selection = this.OuterSelection(receiver, projection, classes, -1);
-        var refused = selection.Limited ? this.RefuseProof(scope, BindingFailure.AnalysisLimit) : null; // a read past the limit (SPEC 8.3.3 Limits)
+        var refused = selection.Limited ? this.RefuseProof(scope, BindingRequirement.AnalysisLimit) : null; // a read past the limit (SPEC 8.3.3 Limits)
         var outcome = this.SelectedOutcome(start, receiver, selection with { Error = selection.Error ?? refused }, named);
         this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
         return outcome;

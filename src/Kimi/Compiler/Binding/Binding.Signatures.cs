@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -254,7 +255,7 @@ public sealed partial class Binding
     {
         if (symbol.Property is not null && symbol.Type is null)
         {
-            this.RecordPending(symbol.Declaration, BindingFailure.Cycle, []);
+            this.RecordPending(symbol.Declaration, BindingRequirement.Cycle, []);
             this.FailQuery(symbol, DeclQueryKind.Signature);
         }
     }
@@ -292,8 +293,8 @@ public sealed partial class Binding
                             {
                                 // SPEC 23.1.2: a declaration that already failed, such as one whose receiver forms no Type, keeps its first
                                 // failure, the input this mismatch rests on.
-                                this.RecordFirst(fa, BindingFailure.ReceiverShapeMismatch);
-                                this.RecordFirst(b.Declaration, BindingFailure.ReceiverShapeMismatch);
+                                this.RecordFirst(fa, BindingRequirement.ReceiverShapeMismatch);
+                                this.RecordFirst(b.Declaration, BindingRequirement.ReceiverShapeMismatch);
                             }
                         }
                     }
@@ -359,10 +360,10 @@ public sealed partial class Binding
                     {
                         // SPEC 23.1.2: as a member group's mismatch, a requirement that already failed keeps its first failure, the input
                         // this mismatch rests on.
-                        this.RecordFirst(contract, BindingFailure.ReceiverShapeMismatch);
+                        this.RecordFirst(contract, BindingRequirement.ReceiverShapeMismatch);
                         if (ReferenceEquals(members[i].Symbol.Declaration.Parent, contract))
                         {
-                            this.RecordFirst(members[i].Symbol.Declaration, BindingFailure.ReceiverShapeMismatch);
+                            this.RecordFirst(members[i].Symbol.Declaration, BindingRequirement.ReceiverShapeMismatch);
                         }
                     }
                 }

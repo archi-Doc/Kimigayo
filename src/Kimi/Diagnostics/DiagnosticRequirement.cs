@@ -3,7 +3,6 @@
 #pragma warning disable SA1402 // The requirement and its vocabulary are one unit.
 
 using System.Diagnostics.CodeAnalysis;
-using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Diagnostics;
@@ -54,6 +53,161 @@ public enum OwnershipRequirement : byte
     SpecializationBound,
 }
 
+/// <summary>The requirement kinds of the Binding partition: the Kind of a requirement named <c>Binding.&lt;Kind&gt;</c>, each with its
+/// row in the requirement table; None is the partition's own requirement (<c>Binding</c>). Invariant: the one kind enumeration of its
+/// partition, which a Binding check records as its failure (DECISIONS R7-M1, RQ9). Prohibitions: no copy or mapping in a check; a member is
+/// removed with its last producer, and none is added without the owner's approval (PD21).</summary>
+internal enum BindingRequirement : byte
+{
+    None,
+    MissingName,
+    MissingType,
+    QualificationRequired,
+    Ambiguous,
+    Duplicate,
+    TypeMismatch,
+    NotCallable,
+    NoApplicableCandidate,
+    Cycle,
+    Unsupported,
+    CaseLimit,
+    TypeHeightLimit,
+    AnalysisLimit,
+    ResolutionWorkLimit,
+    InvalidAssignment,
+    InvalidLiteral,
+    Access,
+    Capture,
+    InvalidOrigin,
+    MissingOrigin,
+    InvalidTypeFormation,
+    InvalidConstraint,
+    InvalidSelfClause,
+    NotObjectPayload,
+    UnprovenConstraint,
+    UnsatisfiedConstraint,
+    MissingImplementation,
+    IncompatibleImplementation,
+    InvalidAssociatedType,
+    AssociatedInference,
+    InvalidPattern,
+    NonExhaustiveMatch,
+    InvalidTestDefinition,
+    InvalidLayoutAttribute,
+    ConflictingLayout,
+    InvalidLibraryImport,
+    MissingNativeRequirement,
+    InvalidImportSignature,
+    ConflictingImportSignature,
+    ConflictingRuntimeSymbol,
+    ConflictingImportSupply,
+    DirectCallFunctionValue,
+    UnavailableReservedImport,
+    SplitCLayoutStorage,
+    InvalidInlineLayout,
+
+    // SPEC 15.1.5 lending rule: a bare Non-Copy Place needs @move, and a directly owned Place needs @uniq.
+    TransferRequired,
+    ExclusiveBorrowRequired,
+
+    // SPEC 15.1.6: a value assigned to a pattern or for binding that is a reference into a Shared or Exclusive Subject.
+    SharedBindingAssignment,
+    ExclusiveBindingAssignment,
+
+    // SPEC 3.4, 15.1.5: the layer of a Place's path that denies the requested capability.
+    SharedPathAccess,
+    ExclusivePathTake,
+
+    // SPEC 5.7 (J4): an exclusive borrow of an owning raw layer's Place, on every path and in an unsafe context too.
+    OwningLayerBorrow,
+
+    // SPEC 7.3: one receiver shape per function group fixed by member lookup.
+    ReceiverShapeMismatch,
+
+    // SPEC 11.3: an accessor receiver has the shape of its operation, ref/Self for an instance get and uniq/Self for an instance set.
+    AccessorReceiverShape,
+
+    // SPEC 7.4: the functions of one Name acquire corresponding parameters of overlapping Types in one mode.
+    ParameterShapeMismatch,
+
+    // SPEC 10.5: a reference without a fixed expected call signature needs every Type parameter bound explicitly.
+    UnboundTypeArgument,
+
+    /// <summary>Independent call evidence does not establish a required acquisition correlation.</summary>
+    UnprovenAcquisitionCorrelation,
+
+    /// <summary>Fixing inferred constructor arguments changes or cannot verify selection.</summary>
+    ConstructorSelectionChanged,
+
+    /// <summary>A virtual or override declaration violates slot eligibility.</summary>
+    VirtualDeclaration,
+    MissingOverrideTarget,
+    AmbiguousOverrideTarget,
+    OverrideContractMismatch,
+    DuplicateOverride,
+    UnprovenOverrideCondition,
+    BaseCall,
+
+    // SPEC 7.3: value.method without invocation forms no bound-method value.
+    BoundMethodValue,
+
+    // SPEC 15.6.1: a fit whose structural part holds and whose Origin part is Refuted or not proven.
+    OriginRelation,
+
+    // SPEC 10.7, 15.6.1: a common Function conversion whose signatures match structurally and whose Origin contract is not proven.
+    OriginContract,
+
+    // SPEC 13.5.3: a bare owning shorthand is not an operation, and @copy requires a proven-Copy operand.
+    BareOwningShorthand,
+    NonCopyOperand,
+
+    // SPEC 13.2, 13.3.1: an arithmetic, bitwise, shift or sign operand is numeric; bool, Unit, char and
+    // string have no such operators. %, the bitwise and shift operators also need an integer or
+    // wrapping integer operand, and a shift count an integer Type.
+    NonNumericOperand,
+    NonIntegerOperand,
+    OperatorNotDefined,
+    InvalidShiftCount,
+
+    // SPEC 13.5.4-4: @wrap converts integer and wrapping integer values only; @bits pairs a floating-point Type with a
+    // same-width integer Type and needs both Types fixed.
+    InvalidWrapConversion,
+    InvalidBitConversion,
+    GenericBitConversion,
+
+    MissingSpecializationTarget,
+    SpecializationInputMismatch,
+    DuplicateDictionaryKey,
+
+    // SPEC 8.7: the conforming Types of an intrinsic or closed Contract are fixed by the language.
+    ClosedContractConformance,
+    ArithmeticConformance,
+    ArithmeticSelection,
+    ArithmeticDirection,
+
+    // SPEC 4.7.1: element indexing needs an Indexable conformance, and range indexing applies only to the sequence Types.
+    NotIndexable,
+
+    // SPEC 8.11.1, 8.11.4: an effect item that declares no bound.
+    InvalidEffectBound,
+
+    // SPEC 4.3.1: an initialized local annotation obtains every written hole from consistent initializer evidence.
+    ArrayAnnotationInference,
+    NoInit,
+
+    // SPEC 21.3.2: a state that valid input never reaches, such as a library declaration the catalog guarantees; a compiler fault.
+    Internal,
+
+    // SPEC 17.3 (the owner's O-563 (a)): a try's checks, each its own requirement: its operand, its failure path's return target, and the
+    // fit of its normal value into its use. The error's fit into F is an ordinary TypeMismatch.
+    TryOperand,
+    TryReturnTarget,
+    TryPayload,
+
+    // SPEC 7.2.3 (O-563 (a)): a default's bare Move of a preceding argument.
+    DefaultArgumentMove,
+}
+
 /// <summary>
 /// The requirement a fact concerns (docs/dev/DIAGNOSTICS.md §4.1): the partition of the phase that judges it and the
 /// analysis-specific kind. Its stable name, such as <c>Binding.MissingName</c>, is public vocabulary like a code name.
@@ -95,7 +249,7 @@ public readonly record struct DiagnosticRequirement(DiagnosticPartition Partitio
     /// <summary>Gets the requirement of a Binding failure.</summary>
     /// <param name="failure">The failure.</param>
     /// <returns>The requirement.</returns>
-    internal static DiagnosticRequirement Binding(BindingFailure failure) => new(DiagnosticPartition.Binding, (ushort)failure);
+    internal static DiagnosticRequirement Binding(BindingRequirement failure) => new(DiagnosticPartition.Binding, (ushort)failure);
 }
 
 /// <summary>The requirement vocabulary: stable names from each partition's kind enumeration with their descriptions, and for
@@ -121,7 +275,7 @@ public static class DiagnosticRequirements
         }
 
         (Entries, Anomalies) = Load(bytes);
-        foreach (var failure in Enum.GetValues<BindingFailure>())
+        foreach (var failure in Enum.GetValues<BindingRequirement>())
         {
             if (Entries.TryGetValue(DiagnosticRequirement.Binding(failure).Name, out var entry))
             {
@@ -141,7 +295,7 @@ public static class DiagnosticRequirements
                 yield return DiagnosticRequirement.SyntaxOf(form);
             }
 
-            foreach (var failure in Enum.GetValues<BindingFailure>())
+            foreach (var failure in Enum.GetValues<BindingRequirement>())
             {
                 yield return DiagnosticRequirement.Binding(failure);
             }
@@ -167,7 +321,7 @@ public static class DiagnosticRequirements
     {
         DiagnosticPartition.Input => "Input",
         DiagnosticPartition.Syntax => requirement.Kind == 0 ? "Syntax" : "Syntax." + (SyntaxForm)requirement.Kind,
-        DiagnosticPartition.Binding => requirement.Kind == 0 ? "Binding" : "Binding." + (BindingFailure)requirement.Kind,
+        DiagnosticPartition.Binding => requirement.Kind == 0 ? "Binding" : "Binding." + (BindingRequirement)requirement.Kind,
         DiagnosticPartition.Startup => "Startup",
         DiagnosticPartition.ControlFlow => "ControlFlow",
         DiagnosticPartition.Ownership => "Ownership." + (OwnershipRequirement)requirement.Kind,
@@ -204,7 +358,7 @@ public static class DiagnosticRequirements
     /// whose records state their own) is never asked.</summary>
     /// <param name="failure">The Binding requirement's kind.</param>
     /// <returns>The code.</returns>
-    internal static DiagnosticCode Code(BindingFailure failure)
+    internal static DiagnosticCode Code(BindingRequirement failure)
         => BindingCodes[(int)failure] ?? throw new InvalidOperationException($"Binding.{failure} states no code (InternalInvariant; R7-E5 b1).");
 
     /// <summary>Loads a requirement table and lists its anomalies: unknown, duplicate and missing names, empty descriptions,
@@ -254,7 +408,7 @@ public static class DiagnosticRequirements
             {
                 anomalies.Add($"{entry.Name}: only a syntax form has a phrase.");
             }
-            else if ((isBinding && entry.Name != DiagnosticRequirement.Binding(BindingFailure.OriginRelation).Name) != Enum.IsDefined(entry.Code))
+            else if ((isBinding && entry.Name != DiagnosticRequirement.Binding(BindingRequirement.OriginRelation).Name) != Enum.IsDefined(entry.Code))
             {
                 anomalies.Add(Enum.IsDefined(entry.Code) ? $"{entry.Name}: only a Binding requirement but Binding.OriginRelation states a Code." : $"{entry.Name}: the Binding requirement has no Code.");
             }

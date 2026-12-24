@@ -173,12 +173,12 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3, 8.3.1: the one table of a proof's outcome to its failure. A Proven outcome is no failure: its record is a broken contract.
-    private static BindingFailure ConstraintFailureOf(ConstraintProof proof) => proof switch
+    private static BindingRequirement ConstraintFailureOf(ConstraintProof proof) => proof switch
     {
-        ConstraintProof.Refuted => BindingFailure.UnsatisfiedConstraint,
-        ConstraintProof.Unknown => BindingFailure.UnprovenConstraint,
-        ConstraintProof.Error => BindingFailure.InvalidConstraint,
-        _ => BindingFailure.Internal,
+        ConstraintProof.Refuted => BindingRequirement.UnsatisfiedConstraint,
+        ConstraintProof.Unknown => BindingRequirement.UnprovenConstraint,
+        ConstraintProof.Error => BindingRequirement.InvalidConstraint,
+        _ => BindingRequirement.Internal,
     };
 
     // Whether a node is written Type syntax: a Type-syntax node, an Origin application or a Type application (a GenericsKoto bound to a
@@ -192,7 +192,7 @@ public sealed partial class Binding
     {
         if (node is not TypeSemanticsKoto { SemanticsParameter: { } name })
         {
-            node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
+            node.ReportIn(store, DiagnosticRequirement.Binding(BindingRequirement.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
         }
 
@@ -301,7 +301,7 @@ public sealed partial class Binding
         // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
         // of a pair is judged.
-        this.validationStep = this.RecordedFailure(scope.Owner) == BindingFailure.None ? scope.Owner : null;
+        this.validationStep = this.RecordedFailure(scope.Owner) == BindingRequirement.None ? scope.Owner : null;
         var state = HirTables.State(scope.Owner);
         var contradictions = this.ValidateArithmeticDirections(scope);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
@@ -754,7 +754,7 @@ public sealed partial class Binding
             // its body's inference is judged only after that Origin's solve (ConstructorType, A5): until then the located limit (as
             // Calls' pending effects), not a Proof record. A Refuted or Error verdict keeps its record.
             this.EndSite(frame);
-            this.RecordConstraint(written, BindingFailure.Unsupported, [], BindingState.Invalid);
+            this.RecordConstraint(written, BindingRequirement.Unsupported, [], BindingState.Invalid);
         }
         else
         {
@@ -966,16 +966,16 @@ public sealed partial class Binding
 
         if ((causes & TypeRoleCause.MissingSlot) == 0)
         {
-            this.RecordFirst(obligation.Use, BindingFailure.UnprovenConstraint);
+            this.RecordFirst(obligation.Use, BindingRequirement.UnprovenConstraint);
             return;
         }
 
         this.formationCauses[obligation.Use] = causes;
-        this.RecordNumbered(obligation.Use, BindingFailure.MissingOrigin, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)admitted)]);
+        this.RecordNumbered(obligation.Use, BindingRequirement.MissingOrigin, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)admitted)]);
 
         if ((causes & TypeRoleCause.Role) != 0)
         {
-            this.Record(obligation.Use, BindingFailure.UnprovenConstraint, []);
+            this.Record(obligation.Use, BindingRequirement.UnprovenConstraint, []);
         }
     }
 
@@ -983,8 +983,8 @@ public sealed partial class Binding
     // clause's specified Type, whose Origins its formation left open, and a Field's that a call or fit reads (UnformedFieldRead).
     private Koto? UnformedInput(Koto node) => this.RecordedFailure(node) switch
     {
-        BindingFailure.InvalidOrigin when node is IsKoto { IsAssociatedConstraint: true, Right: { } specified } => this.formationCauses.ContainsKey(specified) ? specified : null,
-        BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch => this.UnformedFieldRead(node),
+        BindingRequirement.InvalidOrigin when node is IsKoto { IsAssociatedConstraint: true, Right: { } specified } => this.formationCauses.ContainsKey(specified) ? specified : null,
+        BindingRequirement.NoApplicableCandidate or BindingRequirement.TypeMismatch => this.UnformedFieldRead(node),
         _ => null,
     };
 
@@ -1056,7 +1056,7 @@ public sealed partial class Binding
             : this.RecordConstraint(use, ConstraintFailureOf(proof), facts, state);
 
     // The rule above for a failure already mapped (an erasure's Owned record, RecordErasure).
-    private BoundType? RecordConstraint(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, BindingState state)
+    private BoundType? RecordConstraint(Koto use, BindingRequirement failure, ReadOnlySpan<ProblemFact> facts, BindingState state)
         => this.AddProblem(use, failure, facts, this.NumberOf(use, failure, facts), state);
 
     // SPEC 23.1.2: the outcome of a proof at an owner whose failed part it judged: the part's requirement again, resting on the part and, for an
@@ -1140,7 +1140,7 @@ public sealed partial class Binding
         for (var i = proof == ConstraintProof.Proven ? -1 : this.FirstProblem(use); i >= 0; i = this.report.Next(i))
         {
             var problem = this.report.Problem(i);
-            if (!IsResource(problem.Code) && (proof == ConstraintProof.Unknown || problem.Requirement != DiagnosticRequirement.Binding(BindingFailure.Duplicate)))
+            if (!IsResource(problem.Code) && (proof == ConstraintProof.Unknown || problem.Requirement != DiagnosticRequirement.Binding(BindingRequirement.Duplicate)))
             {
                 this.EndSite(frame);
                 return true;
@@ -1191,7 +1191,7 @@ public sealed partial class Binding
 
         if (fact?.Failure.Kind == ComparisonFailureKind.Limit)
         {
-            return this.RecordConstraint(use, BindingFailure.Unsupported, [], state);
+            return this.RecordConstraint(use, BindingRequirement.Unsupported, [], state);
         }
 
         if (fact is not { Clause: { } clause } || !fact.Failure.IsCondition)
@@ -1223,7 +1223,7 @@ public sealed partial class Binding
         {
             if (this.impls.InPass.Paths[i] is { Needed: true } path)
             {
-                this.RecordConstraint(path.Use, BindingFailure.Unsupported, [], BindingState.Invalid);
+                this.RecordConstraint(path.Use, BindingRequirement.Unsupported, [], BindingState.Invalid);
             }
         }
     }

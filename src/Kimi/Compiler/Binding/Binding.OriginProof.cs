@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -837,7 +838,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Record(row.Use, BindingFailure.Unsupported, []);
+        this.Record(row.Use, BindingRequirement.Unsupported, []);
         return false;
     }
 

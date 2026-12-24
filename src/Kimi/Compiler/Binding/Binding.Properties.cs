@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -222,7 +223,7 @@ public sealed partial class Binding
             for (var i = start; i < visitor.Snapshots.Count; i++)
             {
                 var node = visitor.Snapshots[i].Node;
-                if (this.RecordedFailure(node) != BindingFailure.None)
+                if (this.RecordedFailure(node) != BindingRequirement.None)
                 {
                     this.RecordCopy(setter.Binder, node);
                 }
@@ -275,7 +276,7 @@ public sealed partial class Binding
             }
 
             // SPEC 23.1.2 (E3e Revision 2): a Property whose written Type holds a failed occurrence rests on it at its certificate.
-            var failedType = this.RecordedFailure(syntax) == BindingFailure.None ? this.FailedWrittenType(syntax) : null;
+            var failedType = this.RecordedFailure(syntax) == BindingRequirement.None ? this.FailedWrittenType(syntax) : null;
             if (failedType is not null)
             {
                 this.CompleteDependent(syntax, failedType);
@@ -283,7 +284,7 @@ public sealed partial class Binding
 
             var proof = this.ValidateAccessor(property.Getter);
             proof = CombineProof(proof, this.ValidateAccessor(property.Setter), true);
-            property.IsVerified = proof == ConstraintProof.Proven && this.RecordedFailure(syntax) == BindingFailure.None && failedType is null && !this.InvalidDeclarationContext(syntax);
+            property.IsVerified = proof == ConstraintProof.Proven && this.RecordedFailure(syntax) == BindingRequirement.None && failedType is null && !this.InvalidDeclarationContext(syntax);
 
             // SPEC 23.1.2: an accessor's own declaration Error explains the Property's failed verification; a second record at
             // the Property would restate it, as one of a Property that already failed for want of a Type would. Every other failure is the
@@ -291,7 +292,7 @@ public sealed partial class Binding
             var explainedByAccessor = proof == ConstraintProof.Error &&
                 ((property.Getter.Declaration is { } getter && (HirTables.State(getter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(getter))) ||
                 (property.Setter.Declaration is { } setter && (HirTables.State(setter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(setter))));
-            if (proof != ConstraintProof.Proven && !explainedByAccessor && (property.Type is not null || this.RecordedFailure(syntax) == BindingFailure.None))
+            if (proof != ConstraintProof.Proven && !explainedByAccessor && (property.Type is not null || this.RecordedFailure(syntax) == BindingRequirement.None))
             {
                 this.RequireConstraint(syntax, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(property.Symbol.Scope.Owner) ?? this.InvalidDeclarationContextCause(syntax) : null);
             }
@@ -319,7 +320,7 @@ public sealed partial class Binding
         {
             // SPEC 11.3.2: a word broader than its Property's: no declaration's accessibility fails to cover a use, so no fact (the
             // Property bounds the word, not RecordAccess' role 0).
-            this.RecordNumbered(syntax, BindingFailure.Access, []);
+            this.RecordNumbered(syntax, BindingRequirement.Access, []);
             return ConstraintProof.Error;
         }
 
@@ -331,7 +332,7 @@ public sealed partial class Binding
                 ? !this.IsReceiverType(accessor.Receiver, HirTables.Symbol(owner)!)
                 : accessor.Receiver is not null)
             {
-                this.Record(syntax!, BindingFailure.InvalidTypeFormation, []);
+                this.Record(syntax!, BindingRequirement.InvalidTypeFormation, []);
                 return ConstraintProof.Error;
             }
 
@@ -339,7 +340,7 @@ public sealed partial class Binding
             // declaration error adds no body errors; a use that only the written shape rejects rests on it (ReceiverRestsOnAccessorShape).
             if (instance && AccessorReceiverShapeMismatch(accessor))
             {
-                this.Record(syntax!, BindingFailure.AccessorReceiverShape, []);
+                this.Record(syntax!, BindingRequirement.AccessorReceiverShape, []);
                 return ConstraintProof.Error;
             }
         }

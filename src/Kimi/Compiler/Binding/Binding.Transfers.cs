@@ -17,6 +17,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -75,7 +76,7 @@ public sealed partial class Binding
             {
                 if (nodes[id] is { } node && this.TransferSubject(node))
                 {
-                    this.FailAcquisition(node, BindingFailure.TransferRequired, node);
+                    this.FailAcquisition(node, BindingRequirement.TransferRequired, node);
                     failed = true;
                 }
             }
@@ -95,7 +96,7 @@ public sealed partial class Binding
             {
                 if (nodes[id] is { } node && this.TransferSubject(node))
                 {
-                    this.Record(node, BindingFailure.Internal, []);
+                    this.Record(node, BindingRequirement.Internal, []);
                 }
             }
         }
@@ -114,7 +115,7 @@ public sealed partial class Binding
         }
 
         if (op is HirOp.Unset or HirOp.Error || HirTables.PlaceOf(node).Kind is HirPlaceKind.Unset or HirPlaceKind.Value ||
-            this.RecordedFailure(node) != BindingFailure.None)
+            this.RecordedFailure(node) != BindingRequirement.None)
         {
             return false;
         }
@@ -144,7 +145,7 @@ public sealed partial class Binding
     private bool ByValueSource(Koto node)
     {
         var place = KotoHelper.UnwrapParentheses(node);
-        if (node.Parent is ParenthesizedKoto || this.RecordedFailure(node) != BindingFailure.None || this.RecordedFailure(place) != BindingFailure.None ||
+        if (node.Parent is ParenthesizedKoto || this.RecordedFailure(node) != BindingRequirement.None || this.RecordedFailure(place) != BindingRequirement.None ||
             HirTables.State(node) == BindingState.Invalid || HirTables.State(place) == BindingState.Invalid ||
             (HirTables.TypeOf(place) is { } stored && this.StoresExclusiveReference(place, stored)))
         {
@@ -196,7 +197,7 @@ public sealed partial class Binding
                     facts.Add(this.Cause(input)); // The failed Type or the refused analysis (SPEC 8.3.3) the proof rests on.
                 }
 
-                this.RecordCapture(function, BindingFailure.TransferRequired);
+                this.RecordCapture(function, BindingRequirement.TransferRequired);
                 failed = true;
             }
         }

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -106,7 +107,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < evaluation.Count; i++)
         {
-            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto failed && this.RecordedFailure(failed) is BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch)
+            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto failed && this.RecordedFailure(failed) is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch)
             {
                 return failed;
             }
@@ -658,7 +659,7 @@ public sealed partial class Binding
         if (fails)
         {
             return canonical.Kind == CallSelection.Ambiguous ? this.FailAmbiguous(in evaluation, canonical.Applied)
-                : this.FailWaitingSelection(call, canonical.Kind == CallSelection.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.NoApplicableCandidate);
+                : this.FailWaitingSelection(call, canonical.Kind == CallSelection.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.NoApplicableCandidate);
         }
 
         // The canonical run's winner indexes this evaluation's candidates: both evaluate the call's one group (GroupOf) in RentCandidates'
@@ -693,7 +694,7 @@ public sealed partial class Binding
         }
 
         return (this.FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed)
-            : this.RecordPending(call, BindingFailure.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
+            : this.RecordPending(call, BindingRequirement.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
     }
 
     // DECISIONS BU-240 with rule W (G812 rulings 143, 156; SPEC 23.1.2): argument `a` of a named call on the split, awaiting the call, at the

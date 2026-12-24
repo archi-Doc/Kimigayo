@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -242,7 +243,7 @@ public class UnresolvedConstraintBindingTest
         var c = Parse(source);
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() is BindingFailure.MissingType or BindingFailure.InvalidConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() is BindingRequirement.MissingType or BindingRequirement.InvalidConstraint);
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.False(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }

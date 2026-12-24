@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -93,7 +94,7 @@ public sealed partial class Binding
             // The parser's guess of a rejected form: its operands were checked on their own, above, and its combination is not
             // (DIAGNOSTICS.md §4.3). The Error keeps the guess for what it names (InaccessibleConstraint).
             result = this.InternConstraint(new(ConstraintKind.Error, left: result));
-            this.Record(node, BindingFailure.InvalidConstraint, []);
+            this.Record(node, BindingRequirement.InvalidConstraint, []);
         }
         else if (result.Kind == ConstraintKind.Error)
         {

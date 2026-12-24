@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -139,7 +140,7 @@ public sealed partial class Binding
 
         conformance.Invalid = true;
         conformance.Overridden();
-        this.RecordNumbered(conformance.Use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(conformance.Use), (long)AnalysisBound.InferenceStates)]);
+        this.RecordNumbered(conformance.Use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(conformance.Use), (long)AnalysisBound.InferenceStates)]);
         FailClause(conformance);
         return ConstraintProof.Error;
     }
@@ -200,7 +201,7 @@ public sealed partial class Binding
             {
                 return this.JoinOrSettle(ConstraintProof.Unknown, limit, null); // BU-22's settle (SPEC 8.3.3): the clause's root rested on a limit
             }
-            else if (this.RecordedFailure(conformance.RootPath.Use) != BindingFailure.None)
+            else if (this.RecordedFailure(conformance.RootPath.Use) != BindingRequirement.None)
             {
                 this.failedCause ??= conformance.RootPath; // The evidence: the failed root the proof read.
             }
@@ -269,7 +270,7 @@ public sealed partial class Binding
                         // The premise's own record; the conditional's and the conformance use's derive from it (RecordAccessOwner).
                         this.RecordAccess(clause, inaccessible, null);
                         this.RecordAccessOwner(premises.Parent!, clause);
-                        proof = CombineProof(proof, Invalid(BindingFailure.Access, [this.Cause(clause)]), true);
+                        proof = CombineProof(proof, Invalid(BindingRequirement.Access, [this.Cause(clause)]), true);
                     }
                 }
             }
@@ -341,15 +342,15 @@ public sealed partial class Binding
 
                         if (binding.Problem is InferenceProblem.Missing or InferenceProblem.Ambiguous)
                         {
-                            proof = CombineProof(proof, Invalid(binding.Problem == InferenceProblem.Missing ? BindingFailure.MissingImplementation : BindingFailure.Ambiguous, [Rel(identity.Symbol.Declaration)]), true);
+                            proof = CombineProof(proof, Invalid(binding.Problem == InferenceProblem.Missing ? BindingRequirement.MissingImplementation : BindingRequirement.Ambiguous, [Rel(identity.Symbol.Declaration)]), true);
                             continue;
                         }
 
-                        proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, this.InferenceFacts(identity, binding)), true);
+                        proof = CombineProof(proof, Invalid(BindingRequirement.AssociatedInference, this.InferenceFacts(identity, binding)), true);
                         continue;
                     }
 
-                    proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [Rel(identity.Symbol.Declaration)]), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.InvalidAssociatedType, [Rel(identity.Symbol.Declaration)]), true);
                     continue;
                 }
 
@@ -363,7 +364,7 @@ public sealed partial class Binding
                 {
                     // SPEC 9.4.4 (any exposed binding), 9.4.6: the use is located, the declaration related; the binding is the Container's
                     // specification or an inferred one, outside the use's syntax, so no part (RecordAccess' rule).
-                    proof = CombineProof(proof, Invalid(BindingFailure.Access, [this.AccessFact(inaccessible)]), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.Access, [this.AccessFact(inaccessible)]), true);
                 }
             }
 
@@ -489,7 +490,7 @@ public sealed partial class Binding
                     var propertyProof = this.VerifyPropertyRequirement(conformance, property, self, scope);
                     if (propertyProof is ConstraintProof.Error or ConstraintProof.Refuted)
                     {
-                        proof = CombineProof(proof, Invalid(BindingFailure.IncompatibleImplementation, [Rel(requirement.Declaration)]), true);
+                        proof = CombineProof(proof, Invalid(BindingRequirement.IncompatibleImplementation, [Rel(requirement.Declaration)]), true);
                         continue;
                     }
 
@@ -506,7 +507,7 @@ public sealed partial class Binding
                 var match = this.IdentifyRequirement(conformance, identity);
                 if (match.State == RequirementMatchState.Ambiguous)
                 {
-                    proof = CombineProof(proof, Invalid(BindingFailure.Ambiguous, [Rel(function)]), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.Ambiguous, [Rel(function)]), true);
                     continue;
                 }
 
@@ -519,7 +520,7 @@ public sealed partial class Binding
 
                 if (match.State == RequirementMatchState.Missing)
                 {
-                    proof = CombineProof(proof, Invalid(BindingFailure.MissingImplementation, [Rel(function)]), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.MissingImplementation, [Rel(function)]), true);
                     continue;
                 }
 
@@ -531,8 +532,8 @@ public sealed partial class Binding
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
                     // and the requirement (role 1); any other incompatibility names the requirement alone.
                     var incompatible = bound is null
-                        ? Invalid(BindingFailure.IncompatibleImplementation, [Rel(function)])
-                        : Invalid(BindingFailure.IncompatibleImplementation, [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]);
+                        ? Invalid(BindingRequirement.IncompatibleImplementation, [Rel(function)])
+                        : Invalid(BindingRequirement.IncompatibleImplementation, [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]);
                     proof = CombineProof(proof, incompatible, true);
                     continue;
                 }
@@ -557,7 +558,7 @@ public sealed partial class Binding
                     this.AddPendingPrerequisite(conformance.Use, limit.Use); // a pending part: its state is read at publication
                     this.InferenceFacts(limit.Identity, limit.Binding);
                     this.inferenceFacts.Add(this.Cause(limit.Use));
-                    proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, CollectionsMarshal.AsSpan(this.inferenceFacts)), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.AssociatedInference, CollectionsMarshal.AsSpan(this.inferenceFacts)), true);
                 }
             }
             else if (specification is { } specified)
@@ -567,7 +568,7 @@ public sealed partial class Binding
             else if (failedRequirement is not null)
             {
                 this.Rest(conformance.Use, RestRole.Part, failedRequirement);
-                proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [this.Cause(failedRequirement)]), true);
+                proof = CombineProof(proof, Invalid(BindingRequirement.InvalidAssociatedType, [this.Cause(failedRequirement)]), true);
             }
 
             proof = proof == ConstraintProof.Proven && !witnessed ? ConstraintProof.Unknown : proof; // No evidence withholds a Proven (CombineProof).
@@ -606,7 +607,7 @@ public sealed partial class Binding
         // path checks its own requirements at the same use before the child checks its own, so two failed requirements of one code
         // (two IncompatibleImplementation problems, a premise's and another's) are two problems; an equal one is its first's. The
         // verdict's cause is this use, so the clause's own verdict record is none (RequireConstraint's same-node input).
-        ConstraintProof Invalid(BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
+        ConstraintProof Invalid(BindingRequirement failure, ReadOnlySpan<ProblemFact> facts)
         {
             conformance.Invalid = true;
             this.RecordNumbered(conformance.Use, failure, facts);
@@ -649,7 +650,7 @@ public sealed partial class Binding
                 (facts[0], facts[1]) = (Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0));
             }
 
-            return Invalid(BindingFailure.InvalidAssociatedType, facts[(requirement is null ? 2 : 0)..(clause.Right is null ? 3 : 4)]);
+            return Invalid(BindingRequirement.InvalidAssociatedType, facts[(requirement is null ? 2 : 0)..(clause.Right is null ? 3 : 4)]);
         }
 
         // The requirement an own check failed (Related, role 1), so each failed requirement is its own record (RecordNumbered).

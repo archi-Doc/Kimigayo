@@ -433,7 +433,7 @@ public sealed partial class Binding
                 this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(waiting), 1));
             }
 
-            return this.RecordSelection(call, BindingFailure.UnboundTypeArgument);
+            return this.RecordSelection(call, BindingRequirement.UnboundTypeArgument);
         }
         finally
         {

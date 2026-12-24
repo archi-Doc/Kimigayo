@@ -103,15 +103,15 @@ public sealed partial class Binding
     {
         if (failure.IsCondition)
         {
-            _ = this.RecordErasure(node, BindingFailure.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
+            _ = this.RecordErasure(node, BindingRequirement.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
         }
         else if (failure.Kind == ComparisonFailureKind.Limit)
         {
-            _ = this.RecordErasure(node, BindingFailure.Unsupported, []);
+            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []);
         }
         else if (failure.Kind != ComparisonFailureKind.Shape)
         {
-            this.Record(node, BindingFailure.Internal, []);
+            this.Record(node, BindingRequirement.Internal, []);
         }
     }
 

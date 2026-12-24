@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -30,7 +31,7 @@ public sealed partial class Binding
                 var member = group.Members[i];
                 if (member.Declaration is not FunctionKoto { GenericArguments.Count: 0 } function || function.Origins.Count != 0)
                 {
-                    return this.Record(use, BindingFailure.Unsupported, []);
+                    return this.Record(use, BindingRequirement.Unsupported, []);
                 }
 
                 var contract = group.Contracts[i];
@@ -74,7 +75,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.Record(use, pending ? BindingFailure.UnprovenConstraint : matches == 0 ? BindingFailure.NoApplicableCandidate : BindingFailure.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
+                this.Record(use, pending ? BindingRequirement.UnprovenConstraint : matches == 0 ? BindingRequirement.NoApplicableCandidate : BindingRequirement.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
                 this.candidateFacts.Clear();
                 return null;
             }
@@ -87,7 +88,7 @@ public sealed partial class Binding
 
         if (DirectCallOnly((FunctionKoto)selected!.Symbol!.Declaration))
         {
-            return this.Record(use, BindingFailure.DirectCallFunctionValue, []);
+            return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
         }
 
         if (this.CompleteFunctionItem(use, selected) is null)

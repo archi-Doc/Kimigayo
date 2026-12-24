@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -53,7 +54,7 @@ public sealed partial class Binding
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
-            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingFailure.None ? binder : null;
+            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingRequirement.None ? binder : null;
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;
@@ -134,7 +135,7 @@ public sealed partial class Binding
         (declaration.Forming.FailedClauses ??= new(1)).Add((left, right));
         if (IsRecovery(clause, out _))
         {
-            this.Record(clause, BindingFailure.InvalidOrigin, []);
+            this.Record(clause, BindingRequirement.InvalidOrigin, []);
         }
         else
         {

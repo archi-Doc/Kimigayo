@@ -388,7 +388,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsVirtual || this.RecordedFailure(function) != BindingFailure.None)
+            if (!function.IsVirtual || this.RecordedFailure(function) != BindingRequirement.None)
             {
                 continue;
             }
@@ -454,7 +454,7 @@ public sealed partial class Binding
         named = found;
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
-            if (this.RecordedFailure(syntax) == BindingFailure.None && ContractApplication(syntax) is { } written)
+            if (this.RecordedFailure(syntax) == BindingRequirement.None && ContractApplication(syntax) is { } written)
             {
                 for (var i = 0; i < written.TypeArguments.Count; i++)
                 {
@@ -518,7 +518,7 @@ public sealed partial class Binding
                 name = null;
                 break;
             default:
-                this.Record(effect, BindingFailure.Internal, []);
+                this.Record(effect, BindingRequirement.Internal, []);
                 return null;
         }
 
@@ -629,7 +629,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Count, SourceRef.Of(effect), rejection.Count);
         }
 
-        this.Record(effect, BindingFailure.InvalidEffectBound, facts[..count]);
+        this.Record(effect, BindingRequirement.InvalidEffectBound, facts[..count]);
     }
 
     // SPEC 8.11.1: a rejection's record from its problem's facts: the Reason names the cause, the Note its path and the related locations

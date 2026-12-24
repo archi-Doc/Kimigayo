@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -639,7 +640,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.RefuseProof(scope, BindingFailure.AnalysisLimit) is { } refused && node is not null && !ReferenceEquals(refused, node))
+        if (this.RefuseProof(scope, BindingRequirement.AnalysisLimit) is { } refused && node is not null && !ReferenceEquals(refused, node))
         {
             this.RestOnPart(node, refused);
         }
@@ -1173,23 +1174,23 @@ public sealed partial class Binding
             var (worst, waiting, limited) = own.OwnError(scope.Parent is { } parent ? this.OwnClasses(parent) : null, this.identityGroups);
             var failure = worst switch
             {
-                IdentityClasses.One when waiting && mode == BindingMode.Final => BindingFailure.Unsupported,
-                IdentityClasses.One => BindingFailure.None,
-                IdentityClasses.Unproven => BindingFailure.UnprovenConstraint,
-                IdentityClasses.Unsupported => BindingFailure.Unsupported,
-                IdentityClasses.Limit => BindingFailure.AnalysisLimit, // R7-C2c2 c2-4: the binding grounds' closure limit (SPEC 8.3.3)
-                _ => BindingFailure.InvalidConstraint,
+                IdentityClasses.One when waiting && mode == BindingMode.Final => BindingRequirement.Unsupported,
+                IdentityClasses.One => BindingRequirement.None,
+                IdentityClasses.Unproven => BindingRequirement.UnprovenConstraint,
+                IdentityClasses.Unsupported => BindingRequirement.Unsupported,
+                IdentityClasses.Limit => BindingRequirement.AnalysisLimit, // R7-C2c2 c2-4: the binding grounds' closure limit (SPEC 8.3.3)
+                _ => BindingRequirement.InvalidConstraint,
             };
 
-            if (failure == BindingFailure.None)
+            if (failure == BindingRequirement.None)
             {
                 return false;
             }
 
-            var owned = this.RecordedFailure(scope.Owner) == BindingFailure.None;
+            var owned = this.RecordedFailure(scope.Owner) == BindingRequirement.None;
             var clauses = this.identityClauses.Count;
             this.identityRecorded.Add(scope, (owned, limited, null, (clauses, 0)));
-            if (failure is BindingFailure.AnalysisLimit or BindingFailure.Unsupported)
+            if (failure is BindingRequirement.AnalysisLimit or BindingRequirement.Unsupported)
             {
                 this.RecordNumbered(scope.Owner, failure, []); // a problem of its own where the owner's first failure is another check's (SPEC 23.1.2)
                 return true;
@@ -1244,7 +1245,7 @@ public sealed partial class Binding
             // this one at the owner of the environment emptying the set (JudgeFacts), read at publication (IsDerived). A group that reads
             // no emptied set is a problem of its own at its site, also where a dependent one stands there (PLAN G1400).
             var emptier = own.EmptiedPair(group) is { } whole ? this.EmptyingOwner(scope, whole) : null;
-            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.InvalidConstraint, emptier is null || ReferenceEquals(emptier, site) ? [] : [this.Cause(emptier)]);
+            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.InvalidConstraint, emptier is null || ReferenceEquals(emptier, site) ? [] : [this.Cause(emptier)]);
             if (emptier is not null && !ReferenceEquals(emptier, site))
             {
                 this.AddPendingPrerequisite(site, emptier);
@@ -1386,7 +1387,7 @@ public sealed partial class Binding
     private bool KeepsPremiseErrorContext(Koto declaration)
         => this.scopes.TryGetValue(declaration, out var scope) && scope.Constraints is { } environment &&
             ((this.identityRecorded.TryGetValue(scope, out var recorded) && recorded.Own) ||
-                ReferenceEquals(environment.FailedPremise?.Use, declaration) || this.RecordedFailure(declaration) == BindingFailure.ArithmeticDirection);
+                ReferenceEquals(environment.FailedPremise?.Use, declaration) || this.RecordedFailure(declaration) == BindingRequirement.ArithmeticDirection);
 
     // SPEC 8.3.3 Limits: whether a declaration's premise closure (its own premises or an enclosing declaration's) reached the limit,
     // whatever its first failure: a class past it is cut, so a judgment through it depends on the limited analysis. Binding.CaseLimits'

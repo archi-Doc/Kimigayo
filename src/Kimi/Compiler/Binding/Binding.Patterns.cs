@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -334,7 +335,7 @@ public sealed partial class Binding
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
             plan.Invalid = true;
-            this.Record(syntax, BindingFailure.InvalidPattern, []);
+            this.Record(syntax, BindingRequirement.InvalidPattern, []);
             return index;
         }
 
@@ -352,7 +353,7 @@ public sealed partial class Binding
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
                 if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
                 {
-                    this.Record(binding, BindingFailure.InvalidAssignment, []);
+                    this.Record(binding, BindingRequirement.InvalidAssignment, []);
                 }
 
                 if (reach.Access == PatternAccessMode.Exclusive)
@@ -411,7 +412,7 @@ public sealed partial class Binding
                         }
                         else
                         {
-                            this.Record(children[i], BindingFailure.InvalidPattern, []);
+                            this.Record(children[i], BindingRequirement.InvalidPattern, []);
                         }
 
                         unread ??= children[i];
@@ -467,7 +468,7 @@ public sealed partial class Binding
         if (position.Kind == BoundPatternKind.Invalid)
         {
             plan.Invalid = true;
-            this.Record(syntax, BindingFailure.InvalidPattern, []);
+            this.Record(syntax, BindingRequirement.InvalidPattern, []);
         }
         else
         {
@@ -633,7 +634,7 @@ public sealed partial class Binding
                 // SPEC 14.8.4: the reason a match lacks as a Reason, its Case's declaration index plus one packed above its byte (0 for
                 // none; R7-E3 E3c-2). B1 none: this runs once, after the positions' checks, which fail positions, never the match.
                 var coverage = plan.Coverage;
-                this.Record(plan.Syntax, BindingFailure.NonExhaustiveMatch, [new(ProblemFactKind.Reason, SourceRef.Of(plan.Syntax), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8))]);
+                this.Record(plan.Syntax, BindingRequirement.NonExhaustiveMatch, [new(ProblemFactKind.Reason, SourceRef.Of(plan.Syntax), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8))]);
             }
 
             // Publish coverage warnings only after all Pattern Type checks have completed.
@@ -878,7 +879,7 @@ public sealed partial class Binding
                 else if (node is SyntaxFormKoto { Akind: KotoKind.CasePattern } pattern && pattern.Operands[0] is MemberAccessKoto member &&
                     binding.CaseQualifier(member, this.scope!) is null)
                 {
-                    binding.Record(node, BindingFailure.InvalidPattern, []);
+                    binding.Record(node, BindingRequirement.InvalidPattern, []);
                     this.failure = node;
                 }
                 else
@@ -886,7 +887,7 @@ public sealed partial class Binding
                     binding.RestOnFailure(node, outer);
                 }
             }
-            else if (binding.RecordedFailure(node) != BindingFailure.None)
+            else if (binding.RecordedFailure(node) != BindingRequirement.None)
             {
                 this.failure = node;
             }

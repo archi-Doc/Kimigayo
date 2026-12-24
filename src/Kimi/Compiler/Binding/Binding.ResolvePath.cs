@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -414,10 +415,10 @@ public sealed partial class Binding
                     HirTables.WriteState(step.Use, BindingState.Resolved);
                     break;
                 case NameStepKind.AmbiguousRole:
-                    this.RecordPending(step.Use, BindingFailure.Ambiguous, []);
+                    this.RecordPending(step.Use, BindingRequirement.Ambiguous, []);
                     break;
                 case NameStepKind.Unsupported:
-                    this.RecordPending(step.Use, BindingFailure.Unsupported, []); // As the base's miss path fails the Name.
+                    this.RecordPending(step.Use, BindingRequirement.Unsupported, []); // As the base's miss path fails the Name.
                     break;
                 case NameStepKind.HiddenMember:
                     HirTables.WriteSymbol((MemberAccessKoto)step.Use, step.Symbol);
@@ -460,7 +461,7 @@ public sealed partial class Binding
             case PathEnd.Selected:
                 return targetFailed ? null : path.Symbol;
             case PathEnd.Ambiguous:
-                this.RecordPending(path.Use, BindingFailure.Ambiguous, []);
+                this.RecordPending(path.Use, BindingRequirement.Ambiguous, []);
                 return null;
             case PathEnd.QualificationStop:
                 this.RecordQualificationStop(path.Use, path.Stop);
@@ -645,7 +646,7 @@ public sealed partial class Binding
     {
         valueType = null;
         var side = this.ReceiverMember(step, name, scope, receiver, out _);
-        if (this.ValuePathFailure(side, step, receiver, scope) != BindingFailure.None || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
+        if (this.ValuePathFailure(side, step, receiver, scope) != BindingRequirement.None || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
         {
             return null;
         }
@@ -688,7 +689,7 @@ public sealed partial class Binding
     private BindingSymbol? TypePathMember(MemberAccessKoto step, BindingSymbol? qualifier, BoundType? type, string name, BindingScope scope)
     {
         var side = this.QualifierSelection(step, qualifier, name, scope, type);
-        return this.TypePathFailure(side, scope, out _) == BindingFailure.None ? side.Member : null;
+        return this.TypePathFailure(side, scope, out _) == BindingRequirement.None ? side.Member : null;
     }
 
     // A qualifier declaration's own Type, whose members lookup reads (arguments and Origins never change a selection): a Type's

@@ -11,6 +11,7 @@
 // Must not resolve syntax again or change the facts each Op guarantees (Binding.HasFacts).
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -62,7 +63,7 @@ public sealed partial class Binding
     // or, for `=`, the undecided placement (Undecided), and the bare Place a failed call's absent spelling names an Error under that call
     // (DECISIONS R7-M269).
     private bool BindingRejected(Koto node)
-        => this.RecordedFailure(node) != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || this.MisfitWrite(node) is not null;
+        => this.RecordedFailure(node) != BindingRequirement.None || HirTables.State(node) == BindingState.Invalid || this.MisfitWrite(node) is not null;
 
     // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a literal the lexer
     // could not read, which keeps its Type and lacks only its value (its published absence, CharLiteralKoto.Value), or Binding's rejection

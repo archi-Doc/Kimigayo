@@ -48,7 +48,7 @@ public sealed partial class DiagnosticOwnerTest
         var document = new SourceDocument("main.kimi", "abc");
         var target = owner.GetOrAddCollection("main.kimi").For(document);
         target.Add(new(0, 3), DiagnosticCode.SemicolonNotAllowed_Kd);
-        var bound = target.KeyOf(new SourceRef(0, binding), new(0, 3), document, DiagnosticRequirement.Binding(BindingFailure.MissingName));
+        var bound = target.KeyOf(new SourceRef(0, binding), new(0, 3), document, DiagnosticRequirement.Binding(BindingRequirement.MissingName));
         target.Report(DiagnosticPartition.Binding, bound, new(0, 3), DiagnosticCode.UnresolvedBinding_Kd, null, null, null, null, document);
         var started = target.KeyOf(new SourceRef(0, startup), new(0, 3), document, DiagnosticRequirement.Startup);
         target.Report(DiagnosticPartition.Startup, started, new(0, 3), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, document);
@@ -61,7 +61,7 @@ public sealed partial class DiagnosticOwnerTest
         var c = Compilation.CreateForTest();
         var document = new SourceDocument("main.kimi", "value");
         var target = c.Kotonoha.DiagnosticCollection;
-        var key = target.KeyOf(new SourceRef(0, 1), new(0, 5), document, DiagnosticRequirement.Binding(BindingFailure.MissingName));
+        var key = target.KeyOf(new SourceRef(0, 1), new(0, 5), document, DiagnosticRequirement.Binding(BindingRequirement.MissingName));
         target.Report(DiagnosticPartition.Binding, key, new(0, 5), DiagnosticCode.UnresolvedBinding_Kd, null, null, null, null, document);
         c.Kotonoha.DiagnosticCollection.Add(new(0, 5), DiagnosticCode.IndentationLevelMismatch_Kd, sourceDocument: document);
         c.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.ProjectPreparationFailed_Kd, "App.kimiproj", note: "kept");
@@ -279,7 +279,7 @@ public sealed partial class DiagnosticOwnerTest
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", "consume(resource)\n");
         var target = owner.GetOrAddCollection("main.kimi").For(document);
-        var key = new DiagnosticKey(default, 0, 8, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 8, 8, DiagnosticRequirement.Binding(BindingRequirement.TransferRequired));
         target.Report(DiagnosticPartition.Binding, key, new(8, 8), DiagnosticCode.TransferRequired_Kd, null, null, null, null, document, repairs:
             [new(RepairKind.Transfer, ["resource", "consume(value: Resource)"], [target.Edit(new(16, 0), "@move")], RepairConditionSet.Take, RepairConditionSet.UsageLegality)]);
         var result = owner.Finalize();
@@ -419,7 +419,7 @@ public sealed partial class DiagnosticOwnerTest
         var document = new SourceDocument("main.kimi", text);
         var target = owner.GetOrAddCollection("main.kimi").For(document);
         var common = new string('A', 120);
-        var mismatch = target.KeyOf(new SourceRef(0, 1), new(0, 5), document, DiagnosticRequirement.Binding(BindingFailure.TypeMismatch));
+        var mismatch = target.KeyOf(new SourceRef(0, 1), new(0, 5), document, DiagnosticRequirement.Binding(BindingRequirement.TypeMismatch));
         target.Report(DiagnosticPartition.Binding, mismatch, new(0, 5), DiagnosticCode.TypeMismatch_Kd, null, null, null, null, document, [$"Pair<{common}, i32>", $"Pair<{common}, bool>"]);
 
         // A derived problem spanning many lines with more prerequisites than the limit.

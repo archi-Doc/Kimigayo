@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -136,7 +137,7 @@ public sealed partial class Binding
     // against the expected Type, checked at each candidate's Type first (FitChecked; IsCheckedCall), and a Function or Reference one
     // that 10.5.4 checks by its header or at S; a Join keeps its own rows (FitArgument, CompleteAtSelectedParameters).
     private bool Awaits(Koto core, KindRecord record)
-        => (record.Relation & CallRelation.Awaits) != 0 && HirTables.TypeOf(core) is null && this.RecordedFailure(core) == BindingFailure.None;
+        => (record.Relation & CallRelation.Awaits) != 0 && HirTables.TypeOf(core) is null && this.RecordedFailure(core) == BindingRequirement.None;
 
     // SPEC 10.5.1: whether the part awaits its call, from its producer's record (Awaits): the one query of call waiting.
     private bool AwaitsCall(in ArgumentPart part) => this.AwaitedKind(part) is not null;
@@ -720,7 +721,7 @@ public sealed partial class Binding
             this.CandidateFacts(solution.Function, trial.ConstraintFailure);
         }
 
-        this.FailWaitingSelection(evaluation.Call, pending ? BindingFailure.UnprovenConstraint : BindingFailure.NoApplicableCandidate);
+        this.FailWaitingSelection(evaluation.Call, pending ? BindingRequirement.UnprovenConstraint : BindingRequirement.NoApplicableCandidate);
         return false;
     }
 

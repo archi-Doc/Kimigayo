@@ -388,7 +388,7 @@ internal sealed class BindingReport
     // -1, Add's value for it.
     private int Defect(in BindingProblem problem)
     {
-        this.Add(new(DiagnosticCode.InternalInvariant_Kd, DiagnosticRequirement.Binding(BindingFailure.Internal), problem.Subject, 0));
+        this.Add(new(DiagnosticCode.InternalInvariant_Kd, DiagnosticRequirement.Binding(BindingRequirement.Internal), problem.Subject, 0));
         return -1;
     }
 }

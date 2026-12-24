@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -141,9 +142,9 @@ public sealed partial class Binding
                 {
                     this.FormEvidence([row], at, stated: false);
                 }
-                else if (path.InheritedFrom is null && this.RecordedFailure(path.Use) == BindingFailure.None && !this.ProvesPlaced(path, at, row))
+                else if (path.InheritedFrom is null && this.RecordedFailure(path.Use) == BindingRequirement.None && !this.ProvesPlaced(path, at, row))
                 {
-                    this.Record(path.Use, BindingFailure.Unsupported, []);
+                    this.Record(path.Use, BindingRequirement.Unsupported, []);
                 }
             }
         }

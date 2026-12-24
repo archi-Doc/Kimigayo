@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -126,7 +127,7 @@ public sealed partial class Binding
         if ((generic?.TypeArguments.Count ?? 0) != container.GenericParameterNodes.Count)
         {
             this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax, scope).Nested);
-            this.Record(syntax, BindingFailure.TypeMismatch, []);
+            this.Record(syntax, BindingRequirement.TypeMismatch, []);
             return null;
         }
 
@@ -196,7 +197,7 @@ public sealed partial class Binding
 
         if (reference.OriginArguments.Count != declaration.Schema!.Origins.Count || reference.OriginArguments.Contains(null!))
         {
-            this.Record(syntax, BindingFailure.InvalidOrigin, []);
+            this.Record(syntax, BindingRequirement.InvalidOrigin, []);
             return null;
         }
 

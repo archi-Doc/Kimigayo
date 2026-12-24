@@ -48,7 +48,7 @@ public class TestAttributeCertificateBindingTest
         Assert.Equal(
             ["InvalidTestDefinition_Kd", "UnresolvedBinding_Kd"],
             CompilationTestHelper.BindingErrors(c).Select(x => x.Code).Order());
-        Assert.Equal(BindingFailure.None, c.Kotonoha.RootKoto.NestedContainers.Single().FailureOf());
+        Assert.Equal(BindingRequirement.None, c.Kotonoha.RootKoto.NestedContainers.Single().FailureOf());
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public class TestAttributeCertificateBindingTest
         Assert.Equal(
             ["InvalidLayoutAttribute_Kd", "InvalidTestDefinition_Kd"],
             CompilationTestHelper.BindingErrors(c).Select(x => x.Code).Order());
-        Assert.Equal(BindingFailure.None, c.Kotonoha.RootKoto.NestedContainers.Single().FailureOf());
+        Assert.Equal(BindingRequirement.None, c.Kotonoha.RootKoto.NestedContainers.Single().FailureOf());
     }
 
     [Fact]
@@ -99,23 +99,23 @@ public class TestAttributeCertificateBindingTest
 
     // SPEC 6.7/23.1.2: rejecting the marker invalidates its target without inventing a second failed requirement.
     [Theory]
-    [InlineData("func e(#Test x: i32) => ()", false, nameof(BindingFailure.None))]
-    [InlineData("func e(#Test x: i32) => ()", true, nameof(BindingFailure.None))]
-    [InlineData("#Test\nstruct S", false, nameof(BindingFailure.None))]
-    [InlineData("#Test\nstruct S", true, nameof(BindingFailure.None))]
-    [InlineData("#Test\ngroup G", false, nameof(BindingFailure.None))]
-    [InlineData("#Test\ngroup G", true, nameof(BindingFailure.None))]
-    [InlineData("struct S\n    #Test\n    let value: i32", false, nameof(BindingFailure.InvalidConstraint))]
-    [InlineData("struct S\n    #Test\n    let value: i32", true, nameof(BindingFailure.InvalidConstraint))]
-    [InlineData("struct S\n    #Test\n    var value: i32", false, nameof(BindingFailure.InvalidConstraint))]
-    [InlineData("struct S\n    #Test\n    var value: i32", true, nameof(BindingFailure.InvalidConstraint))]
-    [InlineData("#Test\nfunc e(x: i32) => ()", false, nameof(BindingFailure.None))]
-    [InlineData("#Test\nfunc e(x: i32) => ()", true, nameof(BindingFailure.None))]
-    [InlineData("#Test\n#Test\nfunc e() => ()", false, nameof(BindingFailure.None))]
-    [InlineData("#Test\n#Test\nfunc e() => ()", true, nameof(BindingFailure.None))]
+    [InlineData("func e(#Test x: i32) => ()", false, nameof(BindingRequirement.None))]
+    [InlineData("func e(#Test x: i32) => ()", true, nameof(BindingRequirement.None))]
+    [InlineData("#Test\nstruct S", false, nameof(BindingRequirement.None))]
+    [InlineData("#Test\nstruct S", true, nameof(BindingRequirement.None))]
+    [InlineData("#Test\ngroup G", false, nameof(BindingRequirement.None))]
+    [InlineData("#Test\ngroup G", true, nameof(BindingRequirement.None))]
+    [InlineData("struct S\n    #Test\n    let value: i32", false, nameof(BindingRequirement.InvalidConstraint))]
+    [InlineData("struct S\n    #Test\n    let value: i32", true, nameof(BindingRequirement.InvalidConstraint))]
+    [InlineData("struct S\n    #Test\n    var value: i32", false, nameof(BindingRequirement.InvalidConstraint))]
+    [InlineData("struct S\n    #Test\n    var value: i32", true, nameof(BindingRequirement.InvalidConstraint))]
+    [InlineData("#Test\nfunc e(x: i32) => ()", false, nameof(BindingRequirement.None))]
+    [InlineData("#Test\nfunc e(x: i32) => ()", true, nameof(BindingRequirement.None))]
+    [InlineData("#Test\n#Test\nfunc e() => ()", false, nameof(BindingRequirement.None))]
+    [InlineData("#Test\n#Test\nfunc e() => ()", true, nameof(BindingRequirement.None))]
     public void RejectedMarkersOwnTheFailureInEitherBuildMode(string source, bool testBuild, string failure)
     {
-        var expectedFailure = Enum.Parse<BindingFailure>(failure);
+        var expectedFailure = Enum.Parse<BindingRequirement>(failure);
         var c = CompilationTestHelper.ParseSuccess(source);
         c.IsTestBuild = testBuild;
         var markers = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<AttributeKoto>().ToArray();
@@ -135,7 +135,7 @@ public class TestAttributeCertificateBindingTest
                 Assert.Equal(expectedFailure, target.FailureOf());
                 var causes = c.Binding.FailureCauses(target)!;
                 var cause = Assert.Single(causes);
-                if (expectedFailure == BindingFailure.None)
+                if (expectedFailure == BindingRequirement.None)
                 {
                     Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, target));
                     Assert.Contains(c.SyntaxOf(cause.Subject), markers);
@@ -189,15 +189,15 @@ public class TestAttributeCertificateBindingTest
     // Product excludes a Test body; Test mode also reaches virtual pending, whose limit reads no marker: its record stands beside the
     // marker's (SPEC 6.4.1, 23.1.2).
     [Theory]
-    [InlineData("", false, nameof(BindingFailure.Unsupported), "Unsupported_Kd", "virtual")]
-    [InlineData("", true, nameof(BindingFailure.Unsupported), "Unsupported_Kd", "virtual")]
-    [InlineData("#Unknown", false, nameof(BindingFailure.Unsupported), "UnresolvedBinding_Kd", "Unknown")]
-    [InlineData("#Unknown", true, nameof(BindingFailure.Unsupported), "UnresolvedBinding_Kd", "Unknown")]
-    [InlineData("#Test", false, nameof(BindingFailure.None), "InvalidTestDefinition_Kd", "#Test")]
-    [InlineData("#Test", true, nameof(BindingFailure.Unsupported), "InvalidTestDefinition_Kd", "#Test")]
+    [InlineData("", false, nameof(BindingRequirement.Unsupported), "Unsupported_Kd", "virtual")]
+    [InlineData("", true, nameof(BindingRequirement.Unsupported), "Unsupported_Kd", "virtual")]
+    [InlineData("#Unknown", false, nameof(BindingRequirement.Unsupported), "UnresolvedBinding_Kd", "Unknown")]
+    [InlineData("#Unknown", true, nameof(BindingRequirement.Unsupported), "UnresolvedBinding_Kd", "Unknown")]
+    [InlineData("#Test", false, nameof(BindingRequirement.None), "InvalidTestDefinition_Kd", "#Test")]
+    [InlineData("#Test", true, nameof(BindingRequirement.Unsupported), "InvalidTestDefinition_Kd", "#Test")]
     public void ARejectedMarkerSurvivesVirtualPendingBinding(string marker, bool testBuild, string failure, string code, string text)
     {
-        var expectedFailure = Enum.Parse<BindingFailure>(failure);
+        var expectedFailure = Enum.Parse<BindingRequirement>(failure);
         var attribute = marker.Length == 0 ? string.Empty : "    " + marker + "\n";
         var c = CompilationTestHelper.ParseSuccess("open struct S\n" + attribute + "    public virtual func f(self: objuniq/Self) => ()");
         c.IsTestBuild = testBuild;
@@ -209,17 +209,17 @@ public class TestAttributeCertificateBindingTest
             Assert.Equal(expectedFailure, function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
             var key = Assert.Single(c.Binding.FailureCauses(function)!);
-            if (expectedFailure == BindingFailure.None)
+            if (expectedFailure == BindingRequirement.None)
             {
                 Assert.Same(function.AttributeChain, c.SyntaxOf(key.Subject));
             }
             else
             {
-                Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(BindingFailure.Unsupported)), key);
+                Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
             }
 
             function.ReportDerived(DiagnosticRequirement.Startup, [key]);
-            (string Code, string? Text)[] records = marker.Length != 0 && expectedFailure != BindingFailure.None ? [(code, text), ("Unsupported_Kd", "virtual")] : [(code, text)];
+            (string Code, string? Text)[] records = marker.Length != 0 && expectedFailure != BindingRequirement.None ? [(code, text), ("Unsupported_Kd", "virtual")] : [(code, text)];
             Assert.Equal(records, CompilationTestHelper.BindingErrors(c).Select(x => (x.Code, x.Text)));
         }
     }
@@ -227,18 +227,18 @@ public class TestAttributeCertificateBindingTest
     [Theory]
     [InlineData(
         "struct Box<T>\n    func f<U>(x: T) => ()\n    #Unknown\n    func f<V>(x: V) => ()",
-        nameof(BindingFailure.ParameterShapeMismatch),
+        nameof(BindingRequirement.ParameterShapeMismatch),
         "ParameterShapeMismatch_Kd",
         1)]
     [InlineData(
         "struct S\n    public func f(self: uniq/Self, x: ref/i32) -> i32 => 1\n" +
         "    #Unknown\n    public func f(self: ref/Self, x: uniq/i64) -> i32 => 2",
-        nameof(BindingFailure.ReceiverShapeMismatch),
+        nameof(BindingRequirement.ReceiverShapeMismatch),
         "ReceiverShapeMismatch_Kd",
         2)]
     [InlineData(
         "#Unknown\nfunc f<a/A, b/B>(p: a/A, q: b/B) -> ()\n    _ = p@move\n    _ = q@move",
-        nameof(BindingFailure.CaseLimit),
+        nameof(BindingRequirement.CaseLimit),
         "OwnershipCaseLimit_Kd",
         1)]
     public void IndependentSignatureFailuresRemainDirectBesideAMarker(string source, string failure, string code, int count)
@@ -249,7 +249,7 @@ public class TestAttributeCertificateBindingTest
         {
             Assert.False(c.Bind().IsComplete);
             Assert.Equal(BindingState.Invalid, function.StateOf());
-            Assert.Equal(Enum.Parse<BindingFailure>(failure), function.FailureOf());
+            Assert.Equal(Enum.Parse<BindingRequirement>(failure), function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
             Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(function.FailureOf())), Assert.Single(c.Binding.FailureCauses(function)!));
             var errors = CompilationTestHelper.BindingErrors(c);
@@ -272,10 +272,10 @@ public class TestAttributeCertificateBindingTest
         {
             Assert.False(c.Bind().IsComplete);
             Assert.Equal(BindingState.Unresolved, function.StateOf());
-            Assert.Equal(BindingFailure.Unsupported, function.FailureOf());
+            Assert.Equal(BindingRequirement.Unsupported, function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function)); // The limit reads no result Type.
             var key = Assert.Single(c.Binding.FailureCauses(function)!);
-            Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(BindingFailure.Unsupported)), key);
+            Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
             function.ReportDerived(DiagnosticRequirement.Startup, [key]);
             var errors = CompilationTestHelper.BindingErrors(c);
             Assert.Equal([("Unsupported_Kd", "virtual"), ("UnresolvedBinding_Kd", "Missing")], errors.Select(x => (x.Code, x.Text)));
@@ -297,14 +297,14 @@ public class TestAttributeCertificateBindingTest
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.False(c.Bind().IsComplete);
-            var original = Assert.Single(functions, x => x.FailureOf() == BindingFailure.ParameterShapeMismatch);
+            var original = Assert.Single(functions, x => x.FailureOf() == BindingRequirement.ParameterShapeMismatch);
             Assert.Equal(BindingState.Invalid, original.StateOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, original));
             Assert.Equal(BindingState.Unresolved, pending.StateOf());
-            Assert.Equal(BindingFailure.Unsupported, pending.FailureOf());
+            Assert.Equal(BindingRequirement.Unsupported, pending.FailureOf());
             Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, pending));
             var key = Assert.Single(c.Binding.FailureCauses(pending)!);
-            Assert.Equal(pending.KeyOf(DiagnosticRequirement.Binding(BindingFailure.Unsupported)), key);
+            Assert.Equal(pending.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
             pending.ReportDerived(DiagnosticRequirement.Startup, [key]);
             var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
             Assert.Equal("ParameterShapeMismatch_Kd", error.Code);
@@ -325,7 +325,7 @@ public class TestAttributeCertificateBindingTest
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         complete.Invoke(c.Binding, [function, c.Kotonoha.RootKoto]);
         Assert.Equal(BindingState.Invalid, function.StateOf());
-        Assert.Equal(BindingFailure.None, function.FailureOf());
+        Assert.Equal(BindingRequirement.None, function.FailureOf());
         Assert.Same(marker, c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(function)!).Subject));
         Assert.Equal("InvalidTestDefinition_Kd", Assert.Single(CompilationTestHelper.BindingErrors(c)).Code);
     }

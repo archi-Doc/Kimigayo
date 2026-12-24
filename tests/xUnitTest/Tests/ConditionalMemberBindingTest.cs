@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -24,7 +25,7 @@ public class ConditionalMemberBindingTest
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.False(c.Bind().IsComplete);
-            Assert.Equal(BindingFailure.CaseLimit, function.FailureOf());
+            Assert.Equal(BindingRequirement.CaseLimit, function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
             Assert.Equal(!rejected, call.CallOf() is not null);
             Assert.Equal(

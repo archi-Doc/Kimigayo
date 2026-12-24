@@ -9,6 +9,7 @@
 // prepared (InLaterDefault, read by the capture diagnostics and the HIR tables, HirRes.PreparedParam).
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -293,7 +294,7 @@ public sealed partial class Binding
             var receiver = function.Parameters[symbol.ReceiverIndex];
             if (!this.IsReceiverType(new FnSig(function).Input(symbol.ReceiverIndex), HirTables.Symbol(symbol.Scope.Owner)!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
             {
-                this.Record(function, BindingFailure.InvalidTypeFormation, []);
+                this.Record(function, BindingRequirement.InvalidTypeFormation, []);
             }
         }
 

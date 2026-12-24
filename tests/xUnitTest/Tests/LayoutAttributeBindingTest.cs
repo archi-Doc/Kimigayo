@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -24,7 +25,7 @@ public partial class LayoutAttributeBindingTest
             {
                 Assert.False(c.Bind().IsComplete);
                 Assert.Equal(BindingState.Invalid, type.StateOf());
-                Assert.Equal(BindingFailure.None, type.FailureOf());
+                Assert.Equal(BindingRequirement.None, type.FailureOf());
                 var marker = Assert.IsType<AttributeKoto>(c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
                 Assert.Equal(BindingState.Invalid, marker.StateOf());
                 Assert.False(type.SymbolOf()!.Adt!.IsCLayout);
@@ -70,8 +71,8 @@ public partial class LayoutAttributeBindingTest
         {
             Assert.False(c.Bind().IsComplete);
             Assert.Equal(BindingState.Invalid, type.StateOf());
-            Assert.Equal(BindingFailure.None, type.FailureOf());
-            var conflicting = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<AttributeKoto>().Single(static x => x.FailureOf() != BindingFailure.None);
+            Assert.Equal(BindingRequirement.None, type.FailureOf());
+            var conflicting = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<AttributeKoto>().Single(static x => x.FailureOf() != BindingRequirement.None);
             var key = Assert.Single(c.Binding.FailureCauses(type)!);
             Assert.Equal(conflicting.KeyOf(Kimi.Diagnostics.DiagnosticRequirement.Binding(conflicting.FailureOf())), key);
             var codes = CompilationTestHelper.BindingErrors(c).Select(x => x.Code).Order(StringComparer.Ordinal);

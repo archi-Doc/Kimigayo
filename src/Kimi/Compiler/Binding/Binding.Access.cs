@@ -245,7 +245,7 @@ public sealed partial class Binding
             facts[1] = new(ProblemFactKind.Related, this.FactSite(part), 1);
         }
 
-        this.RecordNumbered(subject, BindingFailure.Access, part is null ? facts[..1] : facts);
+        this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
     }
 
     // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
@@ -253,7 +253,7 @@ public sealed partial class Binding
     // it failed. A Cause and no part of the owner (RestOnPart), which every other failure of the owner would read as its input too (a
     // struct's contradicting clauses, a function's limit, beside an inaccessible clause).
     private void RecordAccessOwner(Koto owner, Koto part)
-        => this.RecordNumbered(owner, BindingFailure.Access, [new(ProblemFactKind.Cause, this.FactSite(part), -1)]);
+        => this.RecordNumbered(owner, BindingRequirement.Access, [new(ProblemFactKind.Cause, this.FactSite(part), -1)]);
 
     // An Access problem's role 0: the declaration whose accessibility does not cover the use (RecordAccess; ContractMatching's binding).
     private ProblemFact AccessFact(BindingSymbol inaccessible) => new(ProblemFactKind.Related, this.FactSite(inaccessible.Declaration), 0);

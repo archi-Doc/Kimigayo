@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -92,7 +93,7 @@ public sealed partial class Binding
         // The Variable kind's re-entry rule (Binding.DeclQuery; SPEC 9): pending, withdrawn where the interrupted binding completes the declaration.
         if (this.BeginQuery(symbol, DeclQueryKind.Variable) == DeclState.Running)
         {
-            return this.RecordPending(variable, BindingFailure.Cycle, []);
+            return this.RecordPending(variable, BindingRequirement.Cycle, []);
         }
 
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
@@ -217,10 +218,10 @@ public sealed partial class Binding
             this.BindPropertyParts(property, scope); // A stored one's are bound with the bodies (BindStoredParts, PLAN G2426).
         }
 
-        if (symbol.Type is null && this.RecordedFailure(variable) == BindingFailure.None)
+        if (symbol.Type is null && this.RecordedFailure(variable) == BindingRequirement.None)
         {
             // SPEC 23.1.2: the variable reads its written Type (a Property's is bound with its header), else its initializer.
-            this.RecordPending(variable, BindingFailure.MissingType, this.FailedInput(variable.TypeKoto ?? variable.InitializerKoto) is { } input ? [input] : []);
+            this.RecordPending(variable, BindingRequirement.MissingType, this.FailedInput(variable.TypeKoto ?? variable.InitializerKoto) is { } input ? [input] : []);
         }
 
         return rests ? null : symbol.Type is { } formed ? Complete(variable, formed) : this.CompleteUntyped(variable, variable.TypeKoto, variable.InitializerKoto);

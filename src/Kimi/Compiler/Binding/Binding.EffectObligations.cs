@@ -69,7 +69,7 @@ public sealed partial class Binding
             var original = function.IsVirtual ? function : this.virtualOverrides.GetValueOrDefault(function).Slot.Original;
             var bounded = original is not null && this.virtualEffectBounds.GetValueOrDefault(original) is not null;
 
-            if (bounded && HirTables.Symbol(function) is { } symbol && this.RecordedFailure(function) == BindingFailure.None)
+            if (bounded && HirTables.Symbol(function) is { } symbol && this.RecordedFailure(function) == BindingRequirement.None)
             {
                 var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.VirtualEffectBound);
                 var code = DiagnosticCode.UnsatisfiedEffectBound_Kd;
@@ -176,7 +176,7 @@ public sealed partial class Binding
 
         var premises = this.EffectPremises(this.ConstraintScope(use.Use).Function is { } function ? HirTables.Symbol(function) : null);
         var answer = this.AvailableCallableEffects(type, use.Signature, use.Receiver, premises);
-        if (answer == ConstraintProof.Unknown && this.RecordedRefusal(premises, BindingFailure.AnalysisLimit) is null)
+        if (answer == ConstraintProof.Unknown && this.RecordedRefusal(premises, BindingRequirement.AnalysisLimit) is null)
         {
             throw new InvalidOperationException($"The bound of `{type}` at a selected use was refused over cut rows with no refusal recorded in the run (InternalInvariant; SPEC 8.3.3).");
         }

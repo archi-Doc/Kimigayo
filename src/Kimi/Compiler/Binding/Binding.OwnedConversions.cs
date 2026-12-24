@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -52,7 +53,7 @@ public sealed partial class Binding
     {
         if (this.ErasureOf(implementation, required) is not { } erasure)
         {
-            this.Record(use, BindingFailure.Internal, []);
+            this.Record(use, BindingRequirement.Internal, []);
             return true;
         }
 
@@ -252,7 +253,7 @@ public sealed partial class Binding
     // `subject` is the obligation's Type `actual`.
     private void JudgeDeferredErasure(Koto node, BoundType actual, BoundType? subject, BoundType? erased, ExecutableBody body)
     {
-        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { } slot } && this.RecordedFailure(slot) != BindingFailure.None)
+        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { } slot } && this.RecordedFailure(slot) != BindingRequirement.None)
         {
             // R7-O2 O2-F: the conversion's target Type names a slot refuted at Final, so the check read a failed part: a derived
             // failure with no record (BU-75), the value's Type kept for MIR's published inputs.
@@ -281,9 +282,9 @@ public sealed partial class Binding
     {
         if (part is null)
         {
-            this.Record(use, BindingFailure.Internal, []);
+            this.Record(use, BindingRequirement.Internal, []);
         }
-        else if (this.RecordErasure(use, BindingFailure.InvalidConstraint, [this.Cause(part)]))
+        else if (this.RecordErasure(use, BindingRequirement.InvalidConstraint, [this.Cause(part)]))
         {
             (this.derivedUses ??= []).Add((use, part));
         }
@@ -300,7 +301,7 @@ public sealed partial class Binding
             if (HirTables.State(cause) != BindingState.Invalid)
             {
                 this.ClearFailure(use);
-                this.Record(use, BindingFailure.Internal, []);
+                this.Record(use, BindingRequirement.Internal, []);
             }
         }
     }

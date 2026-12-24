@@ -258,14 +258,14 @@ public class ErasureOwnedDiagnosticTest
         var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "g");
         var part = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single();
         typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [use, part]);
-        Assert.Equal(BindingFailure.InvalidConstraint, c.Semantics.FailureOf(use));
+        Assert.Equal(BindingRequirement.InvalidConstraint, c.Semantics.FailureOf(use));
         typeof(Binding).GetMethod("SettleDerivedUses", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, []);
-        Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
+        Assert.Equal(BindingRequirement.Internal, c.Semantics.FailureOf(use));
 
         // R7-E5 b2-int: the broken contract is the check's own record, the use's one problem.
         var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
         var subject = SourceRef.Written(use);
-        var problem = report.Find(subject, DiagnosticRequirement.Binding(BindingFailure.Internal), 0);
+        var problem = report.Find(subject, DiagnosticRequirement.Binding(BindingRequirement.Internal), 0);
         Assert.True(problem >= 0);
         Assert.Equal((problem, -1, DiagnosticCode.InternalInvariant_Kd), (report.First(subject), report.Next(problem), report.Problem(problem).Code));
     }

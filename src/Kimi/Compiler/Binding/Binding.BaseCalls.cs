@@ -108,13 +108,13 @@ public sealed partial class Binding
         var selected = selection.Member;
         if (selection.Pending)
         {
-            this.RecordPending(reference, BindingFailure.Unsupported, []);
+            this.RecordPending(reference, BindingRequirement.Unsupported, []);
             return null;
         }
 
         if (selection.Ambiguous)
         {
-            this.RecordPending(member, BindingFailure.Ambiguous, []); // MemberSelection keeps a flag, not the candidates.
+            this.RecordPending(member, BindingRequirement.Ambiguous, []); // MemberSelection keeps a flag, not the candidates.
             recorded = member;
             return null;
         }
@@ -145,5 +145,5 @@ public sealed partial class Binding
     // SPEC 6.4.4: the family's one record, its cause a Reason (R7-E3 E3c-2). B1 none at each site: each returns at once, no earlier
     // statement fails `reference`, and BaseMember's runs after BindNode(reference) returned a Type with the reference current.
     private BoundType? FailBaseCall(BaseReferenceKoto reference, BaseCallCause cause)
-        => this.Record(reference, BindingFailure.BaseCall, [new(ProblemFactKind.Reason, SourceRef.Of(reference), (long)cause)]);
+        => this.Record(reference, BindingRequirement.BaseCall, [new(ProblemFactKind.Reason, SourceRef.Of(reference), (long)cause)]);
 }

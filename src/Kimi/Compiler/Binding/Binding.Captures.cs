@@ -81,7 +81,7 @@ public sealed partial class Binding
             if (RepeatedEntry(captures, i) is >= 0 and var earlier)
             {
                 this.CaptureFacts(function, CaptureProblem.Repeat, captures[i].Span, earlier, null);
-                this.RecordCapture(function, BindingFailure.Duplicate);
+                this.RecordCapture(function, BindingRequirement.Duplicate);
                 repeats = true;
                 continue;
             }
@@ -91,7 +91,7 @@ public sealed partial class Binding
                 if (function.Parameters[p].InternalName == captures[i].Name)
                 {
                     this.CaptureFacts(function, CaptureProblem.ParameterRepeat, function.Parameters[p].ExternalNameSpan, i, null);
-                    this.RecordCapture(function, BindingFailure.Duplicate);
+                    this.RecordCapture(function, BindingRequirement.Duplicate);
                     repeats = true;
                     break;
                 }
@@ -161,7 +161,7 @@ public sealed partial class Binding
         {
             if (entry is not null)
             {
-                this.Record(entry, BindingFailure.Capture, []);
+                this.Record(entry, BindingRequirement.Capture, []);
             }
 
             return null;
@@ -195,7 +195,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.Record(function, BindingFailure.Unsupported, []);
+                this.Record(function, BindingRequirement.Unsupported, []);
             }
 
             return null;
@@ -208,7 +208,7 @@ public sealed partial class Binding
         if (entry is { Operation: Constants.UniqKeyword } && !Reassignable(source))
         {
             this.CaptureFacts(entry, CaptureProblem.Entry, entry.Span, Array.IndexOf(function.Captures!, entry), source);
-            this.RecordCapture(entry, BindingFailure.InvalidAssignment);
+            this.RecordCapture(entry, BindingRequirement.InvalidAssignment);
             return null;
         }
 
@@ -359,7 +359,7 @@ public sealed partial class Binding
     // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
     private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
     {
-        for (var i = 0; this.RecordedFailure(function) == BindingFailure.None && i < plan.Storage.Count; i++)
+        for (var i = 0; this.RecordedFailure(function) == BindingRequirement.None && i < plan.Storage.Count; i++)
         {
             var (source, environment) = plan.Storage[i];
             if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { MayNameOrigin: true })
@@ -387,7 +387,7 @@ public sealed partial class Binding
     // receiver too, so its binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan
     // Reborrows the layer: the bare Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an
     // enclosing local's or parameter's keeps its Type (BU-28).
-    private BindingFailure? CaptureEntry(FunctionKoto function, CaptureKoto capture, BindingSymbol source, BindingSymbol environment)
+    private BindingRequirement? CaptureEntry(FunctionKoto function, CaptureKoto capture, BindingSymbol source, BindingSymbol environment)
     {
         var type = source.Type!;
         switch (capture.Operation)
@@ -400,7 +400,7 @@ public sealed partial class Binding
                 var bare = this.BareAcquire(type, function, out _);
                 if (bare == HirAcquire.Move)
                 {
-                    return BindingFailure.TransferRequired;
+                    return BindingRequirement.TransferRequired;
                 }
 
                 environment.CaptureAcquisition = bare == HirAcquire.Copy ? CaptureAcquisition.Copy : bare == HirAcquire.ByCase ? CaptureAcquisition.Bare : CaptureAcquisition.Reborrow;
@@ -430,7 +430,7 @@ public sealed partial class Binding
         if (IsContextualBinding(symbol) && use is IdentifierNameKoto)
         {
             this.CaptureFacts(use, CaptureProblem.Contextual, use.Span, -1, symbol).Add(new(ProblemFactKind.Related, this.FactSite(symbol.Declaration), 0));
-            this.RecordCapture(use, BindingFailure.Capture);
+            this.RecordCapture(use, BindingRequirement.Capture);
             return null;
         }
 
@@ -448,7 +448,7 @@ public sealed partial class Binding
             }
         }
 
-        this.Record(use, BindingFailure.Capture, []);
+        this.Record(use, BindingRequirement.Capture, []);
         return null;
     }
 }

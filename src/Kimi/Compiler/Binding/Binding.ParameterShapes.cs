@@ -197,8 +197,8 @@ public sealed partial class Binding
     // returned value P8 fails, keeps its definition and so its signature.
     private bool KeepsSignature(Koto declaration)
         => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
-            (this.RecordedFailure(declaration) is var failure && (failure == BindingFailure.CaseLimit ||
-            (declaration is FunctionKoto && failure is BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch) ||
+            (this.RecordedFailure(declaration) is var failure && (failure == BindingRequirement.CaseLimit ||
+            (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch) ||
             (declaration is FunctionKoto { IsAnonymous: true } literal && BoundClosure.Of(literal) is not null)));
 
     // SPEC 7.4: the acquisition modes a parameter may require (one per admitted case) and its matching key.
@@ -425,7 +425,7 @@ public sealed partial class Binding
 
                 if (found)
                 {
-                    this.RecordNumbered(subject, BindingFailure.ParameterShapeMismatch, this.ParameterShapeFacts(subject, later.Parameters[j].Type, facts));
+                    this.RecordNumbered(subject, BindingRequirement.ParameterShapeMismatch, this.ParameterShapeFacts(subject, later.Parameters[j].Type, facts));
                 }
             }
         }
@@ -559,7 +559,7 @@ public sealed partial class Binding
             return false;
         }
 
-        this.RecordNumberedPending(use, BindingFailure.ParameterShapeMismatch, this.ParameterShapeFacts(use, use is MemberAccessKoto access ? access.Right : use, facts));
+        this.RecordNumberedPending(use, BindingRequirement.ParameterShapeMismatch, this.ParameterShapeFacts(use, use is MemberAccessKoto access ? access.Right : use, facts));
         return true;
     }
 

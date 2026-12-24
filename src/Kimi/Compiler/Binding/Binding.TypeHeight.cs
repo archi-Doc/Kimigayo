@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 //   site frame, opened at its node by the outermost proof scope where none is open (BeginProof, OpenQuerySite; R7-C6 a), and a pass
 //   step's element that forms Types outside a proof, where none is open (OpenQuerySite; PLAN G651 a2, F2). A frame is a site only
 //   while the pass produces its failures (RunSite).
-// - Outputs: the site's failure (BindingFailure.TypeHeightLimit, one record a site); a refused node publishes no Type, so a node
+// - Outputs: the site's failure (BindingRequirement.TypeHeightLimit, one record a site); a refused node publishes no Type, so a node
 //   reading it rests on it (SPEC 23.1.2, 8.3.3 Limits) and a later failure of the same node is not recorded; inside a capability work's
 //   evaluation during the run, the proof's limit, the site's declaration's refusal (RefuseProof: one record a declaration and limit),
 //   so a verdict cached with it gives every later reader that record (R7-C6 a: the capability proof's limit; a proof keeps no growth
@@ -206,7 +206,7 @@ public sealed partial class Binding
     // RefusedConformance's condition, which the conformance's own check reads without the reader effect (CheckConformance's guard;
     // G1141-B2).
     private bool HeightRefused(BoundConformancePath path)
-        => this.RecordedFailure(path.Declaration) == BindingFailure.TypeHeightLimit || this.RecordedFailure(path.RootPath.Declaration) == BindingFailure.TypeHeightLimit ||
+        => this.RecordedFailure(path.Declaration) == BindingRequirement.TypeHeightLimit || this.RecordedFailure(path.RootPath.Declaration) == BindingRequirement.TypeHeightLimit ||
             path is { InheritedFrom: not null, Premises: not null, DeclaredSelf: null };
 
     /// <summary>Opens the retention input site (PLAN G651 U2b R11 OP1 Rev 2): input <paramref name="slot"/> of a callee's contract (-1: its
@@ -308,13 +308,13 @@ public sealed partial class Binding
     {
         if (this.producing && this.capabilityConsumer is { } work)
         {
-            this.RefuseProof(this.RunSite is { } judged ? this.ConstraintScope(judged) : work.Scope, BindingFailure.TypeHeightLimit);
+            this.RefuseProof(this.RunSite is { } judged ? this.ConstraintScope(judged) : work.Scope, BindingRequirement.TypeHeightLimit);
             return null;
         }
 
         if (this.RunSite is { } site)
         {
-            return this.Record(site, BindingFailure.TypeHeightLimit, []);
+            return this.Record(site, BindingRequirement.TypeHeightLimit, []);
         }
 
         if (this.answer.Open)
@@ -328,7 +328,7 @@ public sealed partial class Binding
             // SPEC 23.1.1, IMPL 21.3.2: no nearer owner in the run. An accessor's function stands for its accessor, a node of the pass that
             // CountStates visits, as in its substitution (OriginBinder).
             var at = former is FunctionKoto function ? OriginBinder(function) : former;
-            this.RecordBeside(at, BindingFailure.TypeHeightLimit, []);
+            this.RecordBeside(at, BindingRequirement.TypeHeightLimit, []);
             return null;
         }
 
@@ -343,10 +343,10 @@ public sealed partial class Binding
         var over = OverHeight(type);
         if (over)
         {
-            this.Record(node, BindingFailure.TypeHeightLimit, []);
+            this.Record(node, BindingRequirement.TypeHeightLimit, []);
         }
 
-        if (!over && this.RecordedFailure(node) != BindingFailure.TypeHeightLimit)
+        if (!over && this.RecordedFailure(node) != BindingRequirement.TypeHeightLimit)
         {
             return type;
         }

@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -199,7 +200,7 @@ public sealed partial class Binding
     private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
         => this.Record(
             at,
-            kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch,
+            kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingRequirement.Unsupported : BindingRequirement.TypeMismatch,
             GuessedInput(at) is { } guess ? [this.Cause(guess)] : []);
 
     // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; F's ruling 46): whether a join that is no conflict

@@ -30,7 +30,7 @@ public sealed partial class Binding
     private BoundType? RecordOrigin(Koto node, in OriginRecord record)
     {
         var (code, failure) = record.Relation is { } relation
-            ? (OriginRelationCode(relation), BindingFailure.OriginRelation) : (DiagnosticCode.UnprovenOriginContract_Kd, BindingFailure.OriginContract);
+            ? (OriginRelationCode(relation), BindingRequirement.OriginRelation) : (DiagnosticCode.UnprovenOriginContract_Kd, BindingRequirement.OriginContract);
         ReadOnlySpan<ProblemFact> facts = [this.OriginFact(node, record)];
         return this.AddProblem(node, failure, facts, this.report.Condition(new(code, DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 0), facts), BindingState.Invalid, code);
     }

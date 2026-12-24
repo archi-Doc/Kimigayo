@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -4484,7 +4485,7 @@ public sealed partial class Binding
         record.Body = BodyOwner(region.Binder!);
         record.Publish([], BorrowPattern.None);
         (record.Equality, record.Merged) = (false, false);
-        record.FixedBy = this.RecordedFailure(region.Binder!) == BindingFailure.None ? RegionFixing.Declaration : RegionFixing.None;
+        record.FixedBy = this.RecordedFailure(region.Binder!) == BindingRequirement.None ? RegionFixing.Declaration : RegionFixing.None;
         this.regionSteps++;
         if (value.IsEmpty)
         {
@@ -4584,7 +4585,7 @@ public sealed partial class Binding
                 var atom = entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[i] : entry.Origin;
                 Debug.Assert(
                     !(SlotRegion(atom) && !IsMutableDeclaration(atom.Binder) && this.Region(atom) is { FixedBy: RegionFixing.None } && !this.Waiting(atom) &&
-                        this.RecordedFailure(atom.Binder!) == BindingFailure.None),
+                        this.RecordedFailure(atom.Binder!) == BindingRequirement.None),
                     "A value names a `let` slot region its declaration has not fixed (InternalInvariant): the declaration fixes every region of its initializer before a later mint reads it (FixDeclaredRegions).");
                 if (IsCallRegion(atom) && this.WrittenRegion(atom) is { FixedBy: RegionFixing.None } row)
                 {
@@ -5696,7 +5697,7 @@ public sealed partial class Binding
     {
         if (this.producing)
         {
-            this.Record(region.Binder!, BindingFailure.Unsupported, []);
+            this.Record(region.Binder!, BindingRequirement.Unsupported, []);
         }
 
         return this.OriginAtom(region.Binder!, OriginKind.Unbound, region.Slot);

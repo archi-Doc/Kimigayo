@@ -404,7 +404,7 @@ public partial class ClosureResultOriginTest
         // Binding judges no body relation, so it is complete (R7-O1 H, F-H1-5); A5's record rejects the program and nothing is generated.
         Assert.True(c.Binding.Result.IsComplete);
         Assert.Contains(c.Problems, static x => x.Code == DiagnosticCode.UnsatisfiedOriginRelation_Kd);
-        Assert.DoesNotContain(c.Binding.Issues, x => x.Failure == BindingFailure.Unsupported);
+        Assert.DoesNotContain(c.Binding.Issues, x => x.Failure == BindingRequirement.Unsupported);
         Assert.False(c.Generate(TextWriter.Null));
     }
 

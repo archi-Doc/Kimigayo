@@ -31,7 +31,7 @@ public sealed partial class Binding
         var operand = this.BindNode(attempt.Expression, scope);
         if (operand is null)
         {
-            return this.RecordPending(attempt, BindingFailure.Unsupported, this.FailedInput(attempt.Expression) is { } input ? [input] : []); // SPEC 23.1.2: a failed operand is the try's input.
+            return this.RecordPending(attempt, BindingRequirement.Unsupported, this.FailedInput(attempt.Expression) is { } input ? [input] : []); // SPEC 23.1.2: a failed operand is the try's input.
         }
 
         var option = operand.Symbol == this.Library.Option;
@@ -39,7 +39,7 @@ public sealed partial class Binding
         {
             return this.Record(
                 attempt,
-                BindingFailure.TryOperand,
+                BindingRequirement.TryOperand,
                 [this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, this.FactSite(attempt.Expression), operand)]);
         }
 
@@ -144,7 +144,7 @@ public sealed partial class Binding
                 var site = this.FactSite(attempt);
                 this.RecordBeside(
                     attempt,
-                    BindingFailure.TypeMismatch,
+                    BindingRequirement.TypeMismatch,
                     [this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, error), this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected)]);
             }
         }
@@ -158,7 +158,7 @@ public sealed partial class Binding
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, operand);
         this.RecordBeside(
             attempt,
-            BindingFailure.TryReturnTarget,
+            BindingRequirement.TryReturnTarget,
             result is null ? [read] : [read, this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, result)]);
     }
 
@@ -168,7 +168,7 @@ public sealed partial class Binding
     {
         object?[]? evidence;
         string? note = null;
-        if ((BindingFailure)problem.Requirement.Kind == BindingFailure.TryPayload)
+        if ((BindingRequirement)problem.Requirement.Kind == BindingRequirement.TryPayload)
         {
             var plan = HirTables.TryPlanOf(attempt);
             evidence = plan is null ? null : [plan.Value.Name];
@@ -178,7 +178,7 @@ public sealed partial class Binding
         else
         {
             var operand = this.report.Value(this.FactOf(index, ProblemFactKind.Actual)!.Value).Name;
-            evidence = (BindingFailure)problem.Requirement.Kind == BindingFailure.TryOperand ? [operand]
+            evidence = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.TryOperand ? [operand]
                 : this.FactOf(index, ProblemFactKind.Expected) is { } result ? [operand, this.report.Value(result).Name] : null;
         }
 

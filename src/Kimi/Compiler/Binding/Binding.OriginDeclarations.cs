@@ -224,7 +224,7 @@ public sealed partial class Binding
     private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
 
     // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
-    private bool RepeatedSet(TypeSemanticsKoto set) => this.RecordedFailure(set) == BindingFailure.Duplicate;
+    private bool RepeatedSet(TypeSemanticsKoto set) => this.RecordedFailure(set) == BindingRequirement.Duplicate;
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
@@ -829,11 +829,11 @@ public sealed partial class Binding
         ProblemFact named = new(ProblemFactKind.Related, this.FactSite(at), role);
         if (part is { } span)
         {
-            this.Record(set, BindingFailure.Duplicate, [named, LocatedFact(at, span)]);
+            this.Record(set, BindingRequirement.Duplicate, [named, LocatedFact(at, span)]);
         }
         else
         {
-            this.Record(set, BindingFailure.Duplicate, [named]);
+            this.Record(set, BindingRequirement.Duplicate, [named]);
         }
     }
 
@@ -842,9 +842,9 @@ public sealed partial class Binding
     // it, rests on that DuplicateBinding_Kd and reports nothing of its own; it never resolves to the outer name.
     private void RestOnRepeatedSet(Koto use, TypeSemanticsKoto set)
     {
-        if (this.RecordedFailure(use) == BindingFailure.None)
+        if (this.RecordedFailure(use) == BindingRequirement.None)
         {
-            this.RecordPending(use, BindingFailure.MissingName, this.FailedInput(set) is { } input ? [input] : []);
+            this.RecordPending(use, BindingRequirement.MissingName, this.FailedInput(set) is { } input ? [input] : []);
         }
     }
 
@@ -1539,7 +1539,7 @@ public sealed partial class Binding
                 HirTables.WriteMeaning(node, resolved);
                 if (!OriginVisible(resolved, node))
                 {
-                    binding.Record(node, BindingFailure.InvalidOrigin, []);
+                    binding.Record(node, BindingRequirement.InvalidOrigin, []);
                 }
             }
 

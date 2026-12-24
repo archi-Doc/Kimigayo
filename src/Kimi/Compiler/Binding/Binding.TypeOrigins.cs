@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -165,7 +166,7 @@ public sealed partial class Binding
         {
             if (type.Symbol?.Schema is not { Origins.Count: > 0 })
             {
-                return this.Record(use, BindingFailure.InvalidOrigin, []);
+                return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
             HirTables.WriteState(annotation!.OriginExpression!, BindingState.Resolved);
@@ -177,7 +178,7 @@ public sealed partial class Binding
         if (written && annotation!.IsSlotBinding && !HasOpenSlot(type))
         {
             _ = this.WrittenOrigin(annotation, use, scope);
-            return this.Record(use, BindingFailure.InvalidOrigin, []);
+            return this.Record(use, BindingRequirement.InvalidOrigin, []);
         }
 
         // A written Type parameter here is a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
@@ -185,7 +186,7 @@ public sealed partial class Binding
         {
             if (annotation?.OriginArguments is not null)
             {
-                return this.Record(use, BindingFailure.InvalidOrigin, []);
+                return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
             var origin = written ? this.WrittenOrigin(annotation!, use, scope) : type.Origin;
@@ -224,7 +225,7 @@ public sealed partial class Binding
             // it exists.
             if (written && IsExclusive(type.Semantics) && SpellsStatic(annotation!))
             {
-                return this.Record(use, BindingFailure.InvalidOrigin, []);
+                return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
             var supplied = !ReferenceEquals(origin, type.Origin);
@@ -285,7 +286,7 @@ public sealed partial class Binding
             // above); it adds no borrow layer.
             if (written && annotation!.OriginArguments is not null)
             {
-                return this.Record(use, BindingFailure.InvalidOrigin, []);
+                return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
             var completes = count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!))));
@@ -913,7 +914,7 @@ public sealed partial class Binding
             // unrelated slot is a hidden Origin, judged once every declaration completed.
             if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
-                this.Record(expression, BindingFailure.InvalidOrigin, []);
+                this.Record(expression, BindingRequirement.InvalidOrigin, []);
             }
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
@@ -931,7 +932,7 @@ public sealed partial class Binding
 
                 if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, property))
                 {
-                    this.RecordPending(node, BindingFailure.Unsupported, []);
+                    this.RecordPending(node, BindingRequirement.Unsupported, []);
                 }
             }
         }

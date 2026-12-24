@@ -397,7 +397,7 @@ public class SpecializationBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         var specialization = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Single(static x => x.IsSpecialization);
-        Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Compiler.BindingFailure.None), (specialization.StateOf(), specialization.FailureOf()));
+        Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Diagnostics.BindingRequirement.None), (specialization.StateOf(), specialization.FailureOf()));
         Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => ReferenceEquals(x.Node, specialization));
         Assert.Equal((row, records), (row, string.Join('|', MirTargetSide.MirSide(c).OrderBy(static x => x.Node.Span.Start).Select(static x => $"{x.Code}: {x.Node}"))));
     }

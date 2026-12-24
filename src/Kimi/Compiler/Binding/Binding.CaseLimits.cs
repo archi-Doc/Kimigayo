@@ -108,7 +108,7 @@ public sealed partial class Binding
             {
                 if (binder.Bit == BorrowPattern.All || (MixesOwner(binder.Admitted) && binder.NotOwner(binder.Admitted) == BorrowPattern.All))
                 {
-                    this.Record(binder.Target.Declaration, BindingFailure.Unsupported, []);
+                    this.Record(binder.Target.Declaration, BindingRequirement.Unsupported, []);
                 }
             }
         }
@@ -117,17 +117,17 @@ public sealed partial class Binding
         {
             if (this.EmptyingEnvironment(this.ConstraintScope(definition)) is not { Use: var failed })
             {
-                this.Record(definition, BindingFailure.Internal, []);
+                this.Record(definition, BindingRequirement.Internal, []);
             }
             else if (!ReferenceEquals(failed, definition))
             {
                 this.AddPrerequisite(definition, failed);
-                this.Record(definition, BindingFailure.InvalidConstraint, this.FailedInput(failed) is { } input ? [input] : []);
+                this.Record(definition, BindingRequirement.InvalidConstraint, this.FailedInput(failed) is { } input ? [input] : []);
             }
         }
         else if (count > PairBinder.CaseBound)
         {
-            this.Record(definition, BindingFailure.CaseLimit, []);
+            this.Record(definition, BindingRequirement.CaseLimit, []);
         }
     }
 
@@ -142,7 +142,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.Record(at, BindingFailure.Unsupported, []);
+            this.Record(at, BindingRequirement.Unsupported, []);
         }
     }
 
@@ -155,7 +155,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (this.RecordedFailure(definition) == BindingFailure.None)
+        if (this.RecordedFailure(definition) == BindingRequirement.None)
         {
             this.CheckCaseBound(definition);
         }
@@ -174,12 +174,12 @@ public sealed partial class Binding
     {
         var owner = definition is PropertyAccessorKoto accessor ? accessor.Parent! : definition;
         var (own, its) = (this.RecordedFailure(definition), this.RecordedFailure(owner));
-        if (own == BindingFailure.None && its == BindingFailure.None && HirTables.State(owner) != BindingState.Invalid)
+        if (own == BindingRequirement.None && its == BindingRequirement.None && HirTables.State(owner) != BindingState.Invalid)
         {
             return true;
         }
 
-        if (own == BindingFailure.Unsupported || its == BindingFailure.Unsupported || this.ResourceFailed(definition) || this.ResourceFailed(owner) ||
+        if (own == BindingRequirement.Unsupported || its == BindingRequirement.Unsupported || this.ResourceFailed(definition) || this.ResourceFailed(owner) ||
             this.PremiseClosureLimited(owner))
         {
             return false;
@@ -192,7 +192,7 @@ public sealed partial class Binding
     // SPEC 8.3.4: a Semantics requirement read from a set that admits no case (a case adaptation's rows, a pair layer's follow or
     // selection) is the Error of the environment that emptied it, its one record: the node rests on it, never a record of its own.
     private BoundType? RestOnEmptiedSet(Koto node, BindingScope scope)
-        => this.EmptyingEnvironment(scope) is { Use: var failed } ? this.CompleteDependent(node, failed) : this.Record(node, BindingFailure.Internal, []);
+        => this.EmptyingEnvironment(scope) is { Use: var failed } ? this.CompleteDependent(node, failed) : this.Record(node, BindingRequirement.Internal, []);
 
     // The failed environment on a scope chain, as the cause a reader rests on (its premise failure, whose Use is the node that failed it):
     // a set its premises empty is an Error proof, which fails those premises (ValidateConstraintEnvironments, FailPremise; R7-C3 gate 2),
@@ -285,7 +285,7 @@ public sealed partial class Binding
             return emptied;
         }
 
-        if (this.RecordedFailure(definition) == BindingFailure.None)
+        if (this.RecordedFailure(definition) == BindingRequirement.None)
         {
             this.CheckCaseBound(definition);
         }

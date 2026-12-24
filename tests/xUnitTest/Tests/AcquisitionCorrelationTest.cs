@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -39,8 +40,8 @@ public class AcquisitionCorrelationTest
     public void WholeGroupCorrelationPrecedesApplicability(string call)
     {
         var c = MinimalEmissionTest.Analyze(Crossed + call);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.UnprovenAcquisitionCorrelation);
-        Assert.DoesNotContain(c.Binding.Issues, x => x.Failure == BindingFailure.ParameterShapeMismatch);
+        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.UnprovenAcquisitionCorrelation);
+        Assert.DoesNotContain(c.Binding.Issues, x => x.Failure == BindingRequirement.ParameterShapeMismatch);
     }
 
     [Fact]
@@ -205,7 +206,7 @@ public class AcquisitionCorrelationTest
             : "func pick<T>(value: T, witness: Tag<T>) => ()\nfunc pick<T>(value: T, witness: Tag<ref/T>) => ()\n";
         var source = "struct Tag<T>\n    public init() => ()\n" + group + "let witness = Tag<ref/i32>.init()\n" + (constructor ? "let item = Item.init" : "pick") + "(42, witness)";
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.UnprovenAcquisitionCorrelation);
+        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.UnprovenAcquisitionCorrelation);
     }
 
     // SPEC 7.4.4: an equal Type that a typed argument gives along another structural path, or through an extra source, is no
@@ -258,7 +259,7 @@ public class AcquisitionCorrelationTest
     public void EvidenceAlongAnotherPathIsNoCorrelation(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.UnprovenAcquisitionCorrelation);
+        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.UnprovenAcquisitionCorrelation);
     }
 
     // SPEC 7.4.4, 23.3: where both candidates bind the slot, from typed sources along different structural paths (the Elements row
@@ -526,7 +527,7 @@ public class AcquisitionCorrelationTest
         var same = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => same &= c.Bind().IsComplete == complete));
         Assert.True(same);
-        Assert.Equal(!complete, c.Binding.Issues.Any(x => x.Failure == BindingFailure.UnprovenAcquisitionCorrelation));
+        Assert.Equal(!complete, c.Binding.Issues.Any(x => x.Failure == BindingRequirement.UnprovenAcquisitionCorrelation));
     }
 
     // A whole at a bare slot over one path of the results, a construction's owner Type, two paths, and without an expected result.

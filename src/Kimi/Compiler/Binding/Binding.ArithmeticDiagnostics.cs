@@ -85,7 +85,7 @@ public sealed partial class Binding
     private int ValidateArithmeticDirections(BindingScope scope)
     {
         if (scope.Constraints is not { Facts.Count: > 0 } ||
-            this.report.Find(SourceRef.Written(scope.Owner), DiagnosticRequirement.Binding(BindingFailure.ArithmeticDirection), 0) >= 0)
+            this.report.Find(SourceRef.Written(scope.Owner), DiagnosticRequirement.Binding(BindingRequirement.ArithmeticDirection), 0) >= 0)
         {
             return 0;
         }
@@ -178,7 +178,7 @@ public sealed partial class Binding
                 var (here, there) = (this.FactSite(this.PremiseUse(ordinary, scope)), this.FactSite(this.PremiseUse(reverse, scope)));
                 this.RecordNumbered(
                     scope.Owner,
-                    BindingFailure.ArithmeticDirection,
+                    BindingRequirement.ArithmeticDirection,
                     [
                         new(ProblemFactKind.Related, here, 0),
                         new(ProblemFactKind.Instance, here, this.report.Keep(ordinary.Symbol!.Type!)),
@@ -318,7 +318,7 @@ public sealed partial class Binding
             facts[3 + (2 * i)] = new(ProblemFactKind.Instance, source, this.report.Keep(plan.Candidates[i].Type!));
         }
 
-        return this.Record(use, BindingFailure.ArithmeticSelection, facts);
+        return this.Record(use, BindingRequirement.ArithmeticSelection, facts);
     }
 
     // The selection's record from its facts (RecordArithmeticSelection): the operator and Contract from the requirement's Contract, the

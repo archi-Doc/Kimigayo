@@ -205,7 +205,7 @@ public sealed partial class Binding
     // names the one input it read (R7-E5 c4-node): of the lookup's statement (Member's receiver or projection) and the site's own read
     // (FirstRest) or part, the first that failed (FailedRead), else the first, whose record may be decided later. A failed use keeps
     // its first failure.
-    private BoundType? FailUnselected(Koto name, BindingFailure missing, Koto? recorded)
+    private BoundType? FailUnselected(Koto name, BindingRequirement missing, Koto? recorded)
     {
         if (this.KeepsFirst(name))
         {
@@ -223,7 +223,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var stop = missing is BindingFailure.MissingName or BindingFailure.MissingType ? this.QualificationStop(name) : null;
+        var stop = missing is BindingRequirement.MissingName or BindingRequirement.MissingType ? this.QualificationStop(name) : null;
         if (stop is not { } qualification)
         {
             var stated = ReferenceEquals(recorded, name) ? null : recorded;
@@ -244,7 +244,7 @@ public sealed partial class Binding
             this.EndSite(outer);
         }
 
-        this.Record(name, BindingFailure.QualificationRequired, CollectionsMarshal.AsSpan(this.candidateFacts));
+        this.Record(name, BindingRequirement.QualificationRequired, CollectionsMarshal.AsSpan(this.candidateFacts));
         this.candidateFacts.Clear();
         return null;
     }

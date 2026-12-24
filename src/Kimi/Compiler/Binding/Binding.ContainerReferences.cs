@@ -163,7 +163,7 @@ public sealed partial class Binding
         {
             if (QualifierSlot(qualified, i) is { } origin && InferenceAtom(origin) is not null)
             {
-                this.Record(member.Left, BindingFailure.Unsupported, []);
+                this.Record(member.Left, BindingRequirement.Unsupported, []);
                 return true;
             }
         }
@@ -240,7 +240,7 @@ public sealed partial class Binding
 
                 if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
                 {
-                    return this.RecordPending(member, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
+                    return this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 }
 
                 environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax);

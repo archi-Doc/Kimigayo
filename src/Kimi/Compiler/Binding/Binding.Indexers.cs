@@ -3,6 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -113,7 +114,7 @@ public sealed partial class Binding
                     // record until PLAN G1252 chooses one record for every index no conformance fits and fits a literal key per conformance.
                     // A failed key is that record's input (SPEC 23.1.2, PLAN G1141), not a rule-W wildcard (BU-79): it selects no conformance.
                     result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, scope, site)
-                        : this.Record(source, BindingFailure.Ambiguous, this.FailedInput(source.Right) is { } input ? [input] : []);
+                        : this.Record(source, BindingRequirement.Ambiguous, this.FailedInput(source.Right) is { } input ? [input] : []);
                     return true;
                 }
 
@@ -232,7 +233,7 @@ public sealed partial class Binding
             throw new InvalidOperationException("An ambiguous selection has two members (InternalInvariant; R7-C3 C3b-3).");
         }
 
-        var result = this.Record(source, BindingFailure.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
+        var result = this.Record(source, BindingRequirement.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
         this.candidateFacts.Clear();
         return result;
     }

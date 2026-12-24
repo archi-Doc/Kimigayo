@@ -529,7 +529,7 @@ public partial class OriginRelationDiagnosticTest
         var source = body + Main;
         // A meet's further operands are published with it; A5 records no twin, since a declaration's relation has no body row (BU-26).
         var record = Assert.Single(MirTargetSide.MirSide(MinimalEmissionTest.Analyze(source)));
-        Assert.Equal(DiagnosticRequirement.Binding(BindingFailure.OriginRelation), record.Requirement);
+        Assert.Equal(DiagnosticRequirement.Binding(BindingRequirement.OriginRelation), record.Requirement);
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(relations.Select(static x => $"requires {x}, which is not proven"), errors.Select(static x => x.Label));
         Assert.All(errors, x => Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), text, "wellFormed"), (x.Code, Text(source, x.Span), x.Reason![3].Value)));

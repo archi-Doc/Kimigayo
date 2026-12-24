@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -84,7 +85,7 @@ public sealed partial class Binding
         };
         if (!valid)
         {
-            result = this.Record(source, BindingFailure.MissingName, []);
+            result = this.Record(source, BindingRequirement.MissingName, []);
             return true;
         }
 
@@ -201,7 +202,7 @@ public sealed partial class Binding
 
         if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
         {
-            return this.Record(source, BindingFailure.TypeMismatch, []);
+            return this.Record(source, BindingRequirement.TypeMismatch, []);
         }
 
         return this.FinishResult(source, result);
@@ -219,7 +220,7 @@ public sealed partial class Binding
         {
             // SPEC 23.1.2: the boundary's input is the entry or step call that did not bind.
             var input = this.FailedInput(HirTables.EntryCall(source)) ?? this.FailedInput(HirTables.Iteration(source)!.Next);
-            return this.Record(source, BindingFailure.Unsupported, input is { } failed ? [failed] : []);
+            return this.Record(source, BindingRequirement.Unsupported, input is { } failed ? [failed] : []);
         }
 
         // SPEC 4.6.4: a range Subject's record relates its selected entry (role 2, "entry") and keeps the proposition, whose boundary Types
@@ -304,7 +305,7 @@ public sealed partial class Binding
 
         var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, operand, scope);
         HirTables.WriteEntryCall(source, call);
-        return this.RecordedFailure(call) == BindingFailure.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
+        return this.RecordedFailure(call) == BindingRequirement.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }
 
     // SPEC 14.6.2: only the selected entry conformance authorizes enumeration. A declared or abstract entry is the ordinary member call,
@@ -338,7 +339,7 @@ public sealed partial class Binding
                 this.CallOf(iteration.Next) is { } next &&
                 !(this.SelectsWitness(call.Target, subject, entry) && this.SelectsWitness(next.Target, iterator, this.Library.LendingIterator)))
             {
-                this.Record(loop, BindingFailure.Ambiguous, []);
+                this.Record(loop, BindingRequirement.Ambiguous, []);
             }
         }
     }
@@ -449,7 +450,7 @@ public sealed partial class Binding
         if (HirTables.TypeOf(plan.Next) is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
             option.Components.Count != 1 || !ReferenceEquals(option.Components[0], item))
         {
-            this.Record(source, BindingFailure.TypeMismatch, []);
+            this.Record(source, BindingRequirement.TypeMismatch, []);
             return null;
         }
 

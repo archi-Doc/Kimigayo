@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -190,7 +191,7 @@ public sealed partial class Binding
     // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
     // its erasure reported for an unformed split (ErasesToFunction).
     private bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
-        => this.RecordedFailure(node) == BindingFailure.Unsupported && IsErasure(actual, expected);
+        => this.RecordedFailure(node) == BindingRequirement.Unsupported && IsErasure(actual, expected);
 
     // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
     // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
@@ -225,7 +226,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
             if (!this.FailErasedOwned(node, actual, expected))
             {
-                _ = this.RecordErasure(node, BindingFailure.Unsupported, [], unresolved: true);
+                _ = this.RecordErasure(node, BindingRequirement.Unsupported, [], unresolved: true);
             }
 
             failure = ComparisonFailure.Shape;
@@ -283,7 +284,7 @@ public sealed partial class Binding
 
         if (independence == ConstraintProof.Error)
         {
-            _ = this.RecordErasure(node, BindingFailure.Unsupported, []); // A retention past its limits decides nothing: the located limit.
+            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []); // A retention past its limits decides nothing: the located limit.
         }
 
         if (part == ErasurePart.Condition && fits)
@@ -321,12 +322,12 @@ public sealed partial class Binding
     // the use). A try's failure value has no node: while its failure path's own check judges the error's erasure (ErasingFailurePath,
     // FailureType withheld), the try keeps its value, which comes from its operand alone (SPEC 17.3), the failure path fails in its
     // stead (its erasure withdrawn, ErrorFit), and the record is beside the try, a limit located there, a derived failure none.
-    private bool RecordErasure(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
+    private bool RecordErasure(Koto use, BindingRequirement failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
     {
         if (ErasingFailurePath(use) is { FailureType: null } plan)
         {
             plan.ErrorFit = default;
-            if (failure != BindingFailure.InvalidConstraint)
+            if (failure != BindingRequirement.InvalidConstraint)
             {
                 this.RecordBeside(use, failure, facts.IsEmpty ? [LocatedFact(use, use.Span)] : facts);
             }
@@ -334,7 +335,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (failure == BindingFailure.OriginContract)
+        if (failure == BindingRequirement.OriginContract)
         {
             this.RecordNumbered(use, failure, facts); // RecordOrigin's record: its node's failure, then the record numbered from 0.
         }
@@ -385,7 +386,7 @@ public sealed partial class Binding
     // fit (a declaration, a join, a store, a return) is identity and the conversion's comparison has one judge; otherwise its own.
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
-        if (this.RecordedFailure(node) == BindingFailure.OriginContract || this.RestsOnErasure(node, actual, expected) ||
+        if (this.RecordedFailure(node) == BindingRequirement.OriginContract || this.RestsOnErasure(node, actual, expected) ||
             (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
         {
             return null;

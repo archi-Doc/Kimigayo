@@ -33,6 +33,7 @@
 //   Binding.Captures.cs, Binding.CaptureDiagnostics.cs).
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -212,7 +213,7 @@ public sealed partial class Binding
                 var parameter = function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? inputs.Components[i] : this.BindType(function.Parameters[i].Type, scope);
                 if (parameter is null)
                 {
-                    return this.Record(function, BindingFailure.TypeMismatch, [this.Cause(function.Parameters[i].Type)]);
+                    return this.Record(function, BindingRequirement.TypeMismatch, [this.Cause(function.Parameters[i].Type)]);
                 }
 
                 types[i] = parameter;
@@ -222,7 +223,7 @@ public sealed partial class Binding
             var result = function.ReturnType is not null ? this.FormNestedResult(this.ClosureResultType(function, inputs, scope), function.ReturnType) : restated.Components[1];
             if (result is null)
             {
-                return this.Record(function, BindingFailure.TypeMismatch, [this.Cause(function.ReturnType!)]);
+                return this.Record(function, BindingRequirement.TypeMismatch, [this.Cause(function.ReturnType!)]);
             }
 
             return this.FailMismatch(function, function, this.HeaderSignature(types.AsSpan(0, count), result), expected, ComparisonFailure.Shape);
@@ -401,7 +402,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.ClassifyMove();
         foreach (var use in effects.Unlisted)
         {
-            this.Record(use, BindingFailure.Internal, []);
+            this.Record(use, BindingRequirement.Internal, []);
         }
     }
 
@@ -557,7 +558,7 @@ public sealed partial class Binding
 
             if (this.Lookup(capture.Name, scope.Parent!, function).Symbol is not { } source)
             {
-                this.Record(capture, BindingFailure.Capture, []); // An unresolved name, without facts.
+                this.Record(capture, BindingRequirement.Capture, []); // An unresolved name, without facts.
                 failed ??= capture;
                 continue;
             }
@@ -568,7 +569,7 @@ public sealed partial class Binding
                 // SPEC 7.7.2, 6.3, 16.3: an explicit capture obeys the construction and destruction restrictions, under
                 // which self is reached only through its Fields (Receiver).
                 this.CaptureFacts(capture, CaptureProblem.Receiver, capture.Span, i, source);
-                this.RecordCapture(capture, BindingFailure.Capture);
+                this.RecordCapture(capture, BindingRequirement.Capture);
                 failed ??= capture;
                 continue;
             }

@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -391,13 +392,13 @@ public sealed partial class Binding
     // The running site a retention step opened (OpenRetentionSite: the input's written Type during the check, else the check's query site),
     // and whether it had taken Binding's height limit before the step.
     private (Koto? At, bool Refused) RunningLimit()
-        => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingFailure.TypeHeightLimit) : (null, false);
+        => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingRequirement.TypeHeightLimit) : (null, false);
 
     // Whether the step at site `at` took Binding's height limit (its TypeHeightLimit_Kd, the record's one carrier; `refused`: taken before
     // the step), kept once as the fact's Limit there.
     private bool Limited(Koto? at, bool refused)
     {
-        if (at is null || refused || this.RecordedFailure(at) != BindingFailure.TypeHeightLimit)
+        if (at is null || refused || this.RecordedFailure(at) != BindingRequirement.TypeHeightLimit)
         {
             return false;
         }

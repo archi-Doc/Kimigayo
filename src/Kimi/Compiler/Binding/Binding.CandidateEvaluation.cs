@@ -374,12 +374,12 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Record(left.Source!, BindingFailure.Internal, []);
+        this.Record(left.Source!, BindingRequirement.Internal, []);
         return false;
     }
 
     // A failed selection: its omitted header Types wait, and its record is the selection's (RecordSelection) with the parties built.
-    private BoundType? FailWaitingSelection(InvocationKoto call, BindingFailure failure)
+    private BoundType? FailWaitingSelection(InvocationKoto call, BindingRequirement failure)
     {
         this.MarkWaitingHeaders(call);
         return this.RecordSelection(call, failure);
@@ -396,13 +396,13 @@ public sealed partial class Binding
     // candidate's re-runs (CheckDefaulted, the waiting re-trial; G944) and at the fixed-binding query (ValidateFixedConstruction, R7-M181
     // as G944 amends it), so a limit any of them reads stays the call's limit.
     private BoundType? RestSelection(InvocationKoto call, Koto? cause)
-        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingFailure.InvalidConstraint, []);
+        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingRequirement.InvalidConstraint, []);
 
     // The selection's one recorder (SPEC 10.1, 10.4, 23.1.2): the facts its caller built since the last record, recorded at a call
     // without a failure; a call that already failed keeps its first failure and drops them (KeepsFirst). The scratch is cleared
     // either way, its capacity kept. Its callers' B1 statement (R7-E3 E3b delta 2.4): every check before each verdict that fails the call
     // returns, so the one input that can hold an earlier failure is the call's own, which Calls' NoneApplicable arm read before.
-    private BoundType? RecordSelection(Koto use, BindingFailure failure)
+    private BoundType? RecordSelection(Koto use, BindingRequirement failure)
     {
         if (!this.KeepsFirst(use))
         {
@@ -421,7 +421,7 @@ public sealed partial class Binding
         this.MarkWaitingHeaders(call);
         this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(judgment.Part!), 6)); // An EnvironmentResult judgment names its argument and slot.
         this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(judgment.Slot!.Declaration), 7));
-        return this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+        return this.RecordSelection(call, BindingRequirement.UnprovenConstraint);
     }
 
     // The pending judgment's record from its facts (FailPendingJudgment), read by role: the argument (role 6) and the slot's Type parameter

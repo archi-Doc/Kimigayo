@@ -27,6 +27,7 @@
 // - Prohibitions: no judgment of the callee's body; no second copy of the substitution (Binding.Storage's SubstituteStoredOrigins).
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -46,7 +47,7 @@ public sealed partial class Binding
 
     // What one formation of a value call's callee acquisition gives (FormValueCallee): formed; formed, lending the callee's or the handle's
     // Place, whose static root AcquireValueCallee judges in the call's mode (JudgeSelectedInput); or the failure whose record it makes at the
-    // call on its callee: a write, an object authority, a required transfer or a located limit. A BindingFailure cannot carry it:
+    // call on its callee: a write, an object authority, a required transfer or a located limit. A BindingRequirement cannot carry it:
     // AccessFailure's Unsupported is not RecordLocated's limit.
     private enum CalleeOutcome : byte
     {
@@ -369,7 +370,7 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingFailure.None);
+        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingRequirement.None);
         var adapted = (BoundType?)null;
         if (!unsupported && receiver == SemanticsKind.Ref)
         {
@@ -411,7 +412,7 @@ public sealed partial class Binding
             case CalleeOutcome.TransferRequired:
                 if (!this.ProofRestsOnLimit(call, copy))
                 {
-                    this.FailAcquisition(call, BindingFailure.TransferRequired, call.Method!);
+                    this.FailAcquisition(call, BindingRequirement.TransferRequired, call.Method!);
                 }
 
                 return false;
@@ -499,7 +500,7 @@ public sealed partial class Binding
         // the receiver checks below read the bound callee, which a generic application never is.
         if (call.Method is GenericsKoto)
         {
-            return this.Record(call, BindingFailure.NoApplicableCandidate, []);
+            return this.Record(call, BindingRequirement.NoApplicableCandidate, []);
         }
 
         // SPEC 7.7.3, 10.1.1, 23.1.2: the callee's acquisition and the argument match (MapValueCallArguments) are independent requirements
@@ -509,7 +510,7 @@ public sealed partial class Binding
         var acquired = this.AcquireValueCallee(call, scope, receiver, out var receiverOperation);
         if (!row.ArgumentMap.Valid)
         {
-            return this.Record(call, BindingFailure.NoApplicableCandidate, []);
+            return this.Record(call, BindingRequirement.NoApplicableCandidate, []);
         }
 
         if (!acquired)
@@ -633,7 +634,7 @@ public sealed partial class Binding
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
                     if (failure.Kind == ComparisonFailureKind.Shape && !erasure && this.RestedFit(at, parameter, failure) is null)
                     {
-                        this.Record(call, BindingFailure.NoApplicableCandidate, []); // One record, however many parts misfit.
+                        this.Record(call, BindingRequirement.NoApplicableCandidate, []); // One record, however many parts misfit.
                     }
                     else
                     {
@@ -807,7 +808,7 @@ public sealed partial class Binding
         if (!this.AdaptInput(source, FixedPattern.Open(parameter), actual, scope, null, null, out var adapted, out var quality, out var kind, deferAcquisition: true) ||
             (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source)))
         {
-            this.Record(call, BindingFailure.NoApplicableCandidate, []); // One record, however many parts misfit.
+            this.Record(call, BindingRequirement.NoApplicableCandidate, []); // One record, however many parts misfit.
             formed = false;
             return;
         }
@@ -849,7 +850,7 @@ public sealed partial class Binding
         var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
         if ((atoms & CallAtoms.Foreign) != 0)
         {
-            return this.Record(call, BindingFailure.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
+            return this.Record(call, BindingRequirement.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
         }
 
         if (ownBinder is null)
@@ -861,7 +862,7 @@ public sealed partial class Binding
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
         var images = new PerCallImages(inputs, image, resultImage);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
-            ? this.Record(call, BindingFailure.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
+            ? this.Record(call, BindingRequirement.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
             this.FormResultPremises(closure!, result, imaged, call, default);

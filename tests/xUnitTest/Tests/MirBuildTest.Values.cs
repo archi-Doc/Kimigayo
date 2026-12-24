@@ -498,7 +498,7 @@ public sealed partial class MirBuildTest
         Assert.Equal((2, 2), (calls.Length, indexes.Length));
         HirTables.PlanFor(call, written: false).Plan = null; // After Binding the facts go missing; CheckBound publishes them as they are.
         HirTables.PlanFor(calls[1], written: false).Plan = null;
-        typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [calls[1], BindingFailure.TypeMismatch, false]); // Rejected by Binding as well.
+        typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [calls[1], BindingRequirement.TypeMismatch, false]); // Rejected by Binding as well.
         HirTables.PlanFor(c.Binding.IndexerCall(indexes[0], exclusive: false)!, written: false).Plan = null;
         HirTables.PlanFor(c.Binding.ViewRangeCall(indexes[1])!, written: false).Plan = null;
         HirTables.Of(local).Symbols[local.SyntaxId] = null;
@@ -770,7 +770,7 @@ public sealed partial class MirBuildTest
         var c = Compile(Source);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
         var field = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "field");
         Assert.Single(field.Statements.ToArray(), static x => x.Rvalue.Kind == MirRvalueKind.Ref);
         Assert.Empty(Opaques(field));

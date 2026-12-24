@@ -189,14 +189,14 @@ public class ArchitectureRulesTest
         @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y]|JudgeCallClause[s]|JudgeLocalClaus[e]|FormCallRelatio[n])\b";
 
     // The R7-R9 plan's §10.1 item 2 (R7-X1a; the Front's X1-1): the names R7 deleted that were already at 0 when X1 began, and R7's mark, so
-    // nothing regrows. They are the synthetic Koto classes (R5-M9, R7-M203, R7-M210, R7-M214, R9-M37), the requirement
+    // nothing regrows. They are Binding's requirement enumeration under its old name (R7-M1, RQ9), the synthetic Koto classes (R5-M9, R7-M203, R7-M210, R7-M214, R9-M37), the requirement
     // callee materializer (R5-M22, R7-M127), the closure context's second substitution (R5-M36), the root helpers R7-T2 moved into TyCtxt,
     // BoundType, Binding and Abi or deleted (R4-M192, BU-130, R7-M56, R7-M132, R8-M20, R8-M21, BU-177; the commits of R7-T2 U1 and U2) and the
     // storage-nesting capability row (R7-M54's c4 part, R7-T1 c4). The capability row counts only qualified, its bare name being a test name.
     // A letter in brackets keeps the pattern from matching its source. The root helper names are ordinary words a test or comment may use, so
     // they are in DeletedByR7InSources and only the sources and the project file must not name them.
     private const string DeletedByR7 =
-        @"\b(?:StorageSubs[t]|InstantiateRequirementCal[l]|(?:Synthetic|RequirementCallee|Evaluated|Formatting)Kot[o])\b|" +
+        @"\b(?:StorageSubs[t]|InstantiateRequirementCal[l]|(?:Synthetic|RequirementCallee|Evaluated|Formatting)Kot[o]|BindingFailur[e])\b|" +
         @"\bCapabilityGap\.StorageNestin[g]\b|\bTransitional\(""R[7]\b";
 
     // The root helper names R7-T2 moved or deleted (R7-X1a, the Front's X1-2).

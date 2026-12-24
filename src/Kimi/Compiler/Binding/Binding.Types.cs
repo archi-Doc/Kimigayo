@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -205,7 +206,7 @@ public sealed partial class Binding
 
         if (!this.resolvingTypes.Add(syntax))
         {
-            return this.RecordPending(syntax, BindingFailure.Cycle, []);
+            return this.RecordPending(syntax, BindingRequirement.Cycle, []);
         }
 
         // A Type expression is checked like an expression: the components that failed are its prerequisites. A Type a local owns is
@@ -243,7 +244,7 @@ public sealed partial class Binding
                 if (FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
-                    return this.Record(syntax, BindingFailure.Unsupported, this.ProjectionCauses(syntax, uses, applied));
+                    return this.Record(syntax, BindingRequirement.Unsupported, this.ProjectionCauses(syntax, uses, applied));
                 }
 
                 this.withheldTypes++;
@@ -342,7 +343,7 @@ public sealed partial class Binding
                         var parameter = this.PublishPath(this.ResolveName(semantics.SemanticsParameter, scope, syntax, LookupRole.TypeSemantics, 0), mark);
                         if (parameter?.Kind != BindingSymbolKind.SemanticsParameter)
                         {
-                            return this.RecordFirst(syntax, BindingFailure.InvalidTypeFormation); // SPEC 23.1.2: rests on the name's ambiguity where it stands at this node (PublishPath).
+                            return this.RecordFirst(syntax, BindingRequirement.InvalidTypeFormation); // SPEC 23.1.2: rests on the name's ambiguity where it stands at this node (PublishPath).
                         }
 
                         HirTables.WriteSymbol(syntax, parameter);
@@ -382,7 +383,7 @@ public sealed partial class Binding
                         }
                         else if (inner.Semantics != SemanticsKind.Owner || ReferenceEquals(inner, BoundType.Never))
                         {
-                            return this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
+                            return this.Record(syntax, BindingRequirement.InvalidTypeFormation, []);
                         }
                         else if (this.ClausesOpen)
                         {
@@ -419,7 +420,7 @@ public sealed partial class Binding
                 if (length is null)
                 {
                     return HirTables.State(array.Length) != BindingState.Resolved
-                        ? this.CompleteDependent(array, array.Length) : this.Record(array, BindingFailure.InvalidTypeFormation, []);
+                        ? this.CompleteDependent(array, array.Length) : this.Record(array, BindingRequirement.InvalidTypeFormation, []);
                 }
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
@@ -528,7 +529,7 @@ public sealed partial class Binding
         var symbol = head.Symbol;
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)
         {
-            return this.BindAssociatedProjection(projection, scope, context, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
+            return this.BindAssociatedProjection(projection, scope, context, out var recorded) ?? this.FailMissing(syntax, scope, BindingRequirement.MissingType, null, recorded);
         }
 
         AssociatedSearch search = default;
@@ -540,26 +541,26 @@ public sealed partial class Binding
 
         if (symbol is null)
         {
-            return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingFailure.MissingType, search.MissRead, recorded);
+            return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingRequirement.MissingType, search.MissRead, recorded);
         }
 
         HirTables.WriteSymbol(syntax, symbol);
         if (symbol.Kind is BindingSymbolKind.Container or BindingSymbolKind.SemanticsParameter || symbol.IsContract)
         {
-            return this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
+            return this.Record(syntax, BindingRequirement.InvalidTypeFormation, []);
         }
 
         if (symbol.Kind == BindingSymbolKind.AssociatedType)
         {
             if (this.UnappliedFamily(symbol.Declaration, applyingOrigins))
             {
-                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
+                return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
             }
 
             var self = this.EnclosingContractSelf(scope);
             if (self is null)
             {
-                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
+                return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
             }
 
             symbol = this.FindAssociated(self, scope, symbol.Name, null, syntax, out search);
@@ -601,8 +602,8 @@ public sealed partial class Binding
             // A missing Name, a head that is no Type or a wrong arity (the symbol's own: a Self has none) forms no application (SPEC 9.5,
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
-            return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic, out var recorded), scope, BindingFailure.MissingType, null, recorded)
-                : container is null or ContractKoto ? this.Record(generic, BindingFailure.InvalidTypeFormation, [])
+            return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic, out var recorded), scope, BindingRequirement.MissingType, null, recorded)
+                : container is null or ContractKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 
@@ -620,7 +621,7 @@ public sealed partial class Binding
         // (Related role 1, read by its adapter row; R7-E5 b2).
         if (own is not null && this.UnformedLoan(definition, own.Components))
         {
-            return this.Record(generic, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Related, this.FactSite(generic.TypeArguments[0]), 1)]);
+            return this.Record(generic, BindingRequirement.InvalidTypeFormation, [new(ProblemFactKind.Related, this.FactSite(generic.TypeArguments[0]), 1)]);
         }
 
         return own is null ? null : this.PublishType(generic, this.BindContainerReference(generic, definition, scope, context, (BoundType[])own.Components));

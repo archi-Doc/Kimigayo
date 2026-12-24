@@ -80,7 +80,7 @@ public sealed partial class Binding
             return this.OwnFrame(use, fact?.Epoch) ? fact : null;
         }
 
-        this.Record(use, BindingFailure.Internal, []);
+        this.Record(use, BindingRequirement.Internal, []);
         return null;
     }
 
@@ -180,7 +180,7 @@ public sealed partial class Binding
         var owner = ForeignClauseOwner(clause, declaration ?? HirTables.Symbol(use)?.Declaration);
         var subject = ClauseSubject(this.report.Constraint(facts[1])) is { } type ? DiagnosticTypeName(type) : null;
         var text = clause.ToString();
-        var outcome = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnsatisfiedConstraint ? "is refuted" : "cannot be proven";
+        var outcome = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.UnsatisfiedConstraint ? "is refuted" : "cannot be proven";
         var role = owner is not null ? $"required by {owner}" : declaration is not null ? "required by the called declaration" : "required by the referenced declaration";
         var note = $"{(declaration is not null ? "Call" : "Function Item")} {member}{(owner is null ? null : ": " + owner)} requires {text}; this condition {outcome}" +
             (subject is null ? " under the supplied bindings" : $" for {subject}");
@@ -205,7 +205,7 @@ public sealed partial class Binding
     private void ReportProposition(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var proposition = this.report.Constraint(this.report.Facts(index)[0]);
-        var unknown = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnprovenConstraint;
+        var unknown = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.UnprovenConstraint;
         var (subject, contract) = (DiagnosticTypeName(proposition.Subject!), proposition.Contract!.Name);
         use.ReportIn(
             store,
