@@ -337,6 +337,7 @@ public sealed partial class Binding
         // the height limit is refused where it is formed, the limit's one Resource record, which the proof rests on (SPEC 8.3.3 Limits,
         // Binding.TypeHeight; R7-C6 a, PLAN G200). No guard of the proof's own: whether the limit is reached depends on the Type alone.
         var key = this.CapabilityKey(type, intrinsic, scope, derivation, slot);
+        this.scopeAnswers++;
         if (!this.capabilityNodes.TryGetValue(key, out var work))
         {
             work = new(type, intrinsic, scope, derivation, slot);
