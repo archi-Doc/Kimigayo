@@ -868,7 +868,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Reason: the Type of a base is decided by one reader, whichever way it is spelled; dev judges such a declaration by its first run and accepts invalid programs (PLAN G3268).
   - Rejected (B): no second run, a second reader of the `associate` lines for bases alone (two readers for one decision; it refuses the spellings it has no rule for); (C): the present form as an exception of R7's exit.
 - **Q39 The rest of R7-C2 and PLAN G1459's second judge move to the phase of repairs; two arrangements that R7 was to remove stay** (2026-12-24, the owner in K's dialog, O-1167, O-1168 and O-1169, all (A), verbatim 「すべてA」)
-  - R7-C2 ends in R7 with commits 3 and 5 of C2 c3-3 (`artifacts/units/r7-c2c3/`). Commits 4, 6, 6b, 7, 8 and 9 go to the repairs: the removal of the premises that a use supplies by naming a constrained Type in a body needs a reading of the premises by the question's Types first, or 13 VALID programs that dev accepts are lost. Until then two ways to supply a premise stand beside each other, VALID programs such as `p-c9/mem-id-1` are refused and INVALID ones such as `p-c33b/inner-dup-1` accepted. No other piece of R7 or R9 waits for it. Rejected (B): all of it in R7 (about +400 -320 in five to six landings behind one hand).
+  - R7-C2 ends in R7 with commits 3 and 5 of C2 c3-3 (`artifacts/units/r7-c2c3/`). Both landed with Q-1538 (R7-M654). Commits 4, 6, 6b, 7, 8 and 9 go to the repairs: the removal of the premises that a use supplies by naming a constrained Type in a body needs a reading of the premises by the question's Types first, or 13 VALID programs that dev accepts are lost. Until then two ways to supply a premise stand beside each other, VALID programs such as `p-c9/mem-id-1` are refused and INVALID ones such as `p-c33b/inner-dup-1` accepted. No other piece of R7 or R9 waits for it. Rejected (B): all of it in R7 (about +400 -320 in five to six landings behind one hand).
   - The formation step's Origin part (`BeginTypeFormation` -> `CheckTypeOriginRelations`, PLAN G1459), a temporary second judge of a written Type's Origins, goes in the repairs, not in R7-E5. It only adds a condition, so no invalid program is accepted by it; `f(v@ref, v@ref)` with `T is ref/i32 during a` stays refused until then. Rejected (B): its removal in R7 (a design, a review and a generated set of its own).
   - The sweep over the pair inputs (`BindSemanticsPremises`, PLAN G2207) and the three questions of a join in an argument (`ClassifiedByCall`, `ConflictWaits`, `PartDefault`, PLAN G383) stay. They are no second arrangement beside the present one: R7-M212, R7-M314 and R7-M342 removed the old side, and R7-D2 d3's design would write the sweep again in another place. Supersedes the stages "removed at R7-D2 d3" of R7-M372 for the sweep and BU-80's removal for the three. Rejected (B): both written anew in R7, without a program that changes.
 
@@ -25431,8 +25431,8 @@ Closure row of `MirCases.Branch`).
     that closedness judges. A Contract's own supply reads the Supplied column as every use does, so a Contract's premises include its
     Contract-argument input conditions and implementation requirements. One refuted for every binding is a premise error at the
     Contract (R7-M111 F-2 (a)'s path; PLAN G1671 asks whether that holds when nothing queries it). One that feeds itself at a closed
-    subject (`Q is D<Option<U>>` in `contract D<U>`) grows in the solver's walk to the Type height limit, a limit report at the
-    Contract (8.3.3), where the Error at Q's declarations is lost (PLAN G1672). No valid program reaches that walk: a closed Type
+    subject (`Q is D<Option<U>>` in `contract D<U>`) ends at 2,048 premises at one Type, a limit report at the Contract (8.3.3;
+    R7-M654), where the Error at Q's declarations is lost (`ex-v`, PLAN G1672). No valid program reaches that walk: a closed Type
     declares finitely many conformances, each with a closed reference (8.6.1, 8.8.1), and 8.3.3's Expanding recursion and Recursion
     close the other routes.
   - **A clause without a condition** (unbound, or Error without a subject) has no role. Closedness reads its form (neither an
@@ -25520,7 +25520,7 @@ Closure row of `MirCases.Branch`).
       G1418-O1).
     - Rejected on both, the record moves (class 4; 7): sc-v2, both-v, st-x (`InvalidConstraint_Kd` at the declaration; PLAN G1671);
       both-n (D and W's `Self is D<S>`); cp-n (the use rests on D: `UnsatisfiedConstraint_Kd` 17:10 to `InvalidConstraint_Kd`
-      16:6); ex-v and bl-cyc (`TypeHeightLimit_Kd` at `contract D<U>`, Language to Resource, option (a), checking about 3.4x as long: ex-v 1.86 s on dev to 6.40 s at the head, its use exv-use 1.80 s to 5.94 s, means of 3 wall-clock samples each; PLAN G1672).
+      16:6); ex-v and bl-cyc (`TypeHeightLimit_Kd` at `contract D<U>`, Language to Resource, option (a), checking about 3.4x as long: ex-v 1.86 s on dev to 6.40 s at the head, its use exv-use 1.80 s to 5.94 s, means of 3 wall-clock samples each; PLAN G1672). (`AnalysisLimit_Kd` since R7-M654.)
     - Invalid, rejected on both, a dependent record goes (23.1.2; 2): rc-par (`contract L<E> : Missing` with a recovery clause:
       `InvalidConstraint_Kd` 4:1 at `struct S` goes, commits 1 to #4b: the supplied recovery Error keeps L's premise context, so
       S's conformance no longer reads L as failed; L's record now names the premise); rc-two-anc (`InvalidConstraint_Kd` at
@@ -41868,3 +41868,27 @@ current plan's prefix (R7-M* during R7).
     that its check does not read (a dispatch limit, an omitted capture list), the first `InvalidAssociatedType_Kd` of a cycle of
     associated Types. Dependent ones go: an `InvalidConstraint_Kd` at a use over a failed declaration, a `TypeMismatch_Kd` of a
     Case construction over an invalid enum and of an interpolated write over its failed writer.
+- **R7-M654 A walk past 2,048 premises at one Type is cut, and a cut is its declaration's limit whatever the answer** (Back, 2026-12-24;
+  R7-C2 c3-3, commits 3 and 5, Q-1538; the owner's O-1173 (A); Major, an acceptance mover; pages `artifacts/units/r7-c2c3/design-1224.md`, `form-5-6.md`,
+  `gap-1224.md`) SPEC 8.3.2, 8.3.3 (Limits, Finality), 10.5.2, 23.1.1.
+  - **Cause.** A Contract over its own argument (`A is K<Self, Option<B>>`) supplies premises without end. The walk ended only at the Type
+    height limit, after 14 to 24 s for one such declaration (PLAN G1672), or not at all (`swing`, `swing-legal`).
+  - **Rule.** A link of a walk holds at most `LinkRowLimit` (1 << 11) rows. The first link past it ends every supply of its request, which
+    walks once more over the listed facts alone, so what is left is a function of the premises and not of their order.
+    `RefuseCut` records the declaration's one `AnalysisLimit_Kd` at once, at the request's site: for a reader that found exactly one
+    candidate, inside a proof that ends Proven, and inside a candidate trial, whoever wins. No accepted program has a cut supply.
+  - **Why a Proven answer does not leave the limit unread.** 8.3.2 makes contradictory evidence for a queried proposition an Error. The half
+    that the walk lists proves the proposition; the other half may lie behind the cut. An invalid and a valid program that differ only there
+    look alike, so the limit is the declaration's and no single judgment's. SPEC 8.3.3 and IMPL 21.3.2 say so since this unit.
+  - `TryCallable` answers several signatures over a cut supply (10.5.2): that the one it found is the only one rests on the missing rows.
+    A reader's table is Limited (`CutClasses`), so a miss writes no Language record. What is formed over a cut walk is not kept (`LinkCuts`).
+  - **One former of a scope's supply** (commit 3, behavior unchanged): `ExpandScopeContractPremises` forms all that a scope's premises
+    supply, a Contract's own `Self is C` clauses first.
+  - **Moves.** The price: a finite supply of more than 2,048 premises at one Type gets the limit, valid programs included (8.3.3 allows an
+    implementation limit; by name in `artifacts/units/r7-c2c3/docs-1538.md`, "Price"). `ex-v` and `bl-cyc`: `TypeHeightLimit_Kd` at
+    `contract D<U>` becomes `AnalysisLimit_Kd` there. `cut-dir-i`: the limit in place of `ArithmeticDirection_Kd`, whose check reads the cut
+    supply directly.
+  - **Rejected:** the limit as the proof's, read only by an Unknown (accepts the contradiction behind the cut: `x-*-i-d`, `l-*-i-d`); a cut
+    supply that gives no evidence (closes none of them; the atoms' own judges answer too); a refusal at each reader (a hit was forgotten
+    three times); a clause of the validation step, and a flag on a filed closure (redundant once the walk records).
+  - **Not cured:** a supply that also grows its mates at every link (PLAN G3251). `PremiseClosureLimit` keeps its rule (PLAN G3308).
