@@ -451,6 +451,24 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.True(accepted);
     }
 
+    // SPEC 23.1.2 (Q-1562 p3): scopes that state no fact share the premise rows of the Struct or the Contract around them, but a supply whose
+    // Type the limit refuses is recorded at the use that walks it: each function's own use is recorded, not the first one's alone.
+    [Theory]
+    [InlineData("struct S<T>\n    T is C8<{0}>\n    public func a(self: ref/Self, x: ref/T) => G.needs(x)\n    public func b(self: ref/Self, x: ref/T) => G.needs(x)\n", "T", "G.needs(x)")]
+    [InlineData("contract Z: C8<{0}>\n    func a(self: ref/Self, w: ref/W<Self>)\n    func b(self: ref/Self, w: ref/W<Self>)\n", "Self", "W<Self>")]
+    public void ASupplyPastTheLimitIsRecordedAtEachScopesUse(string form, string subject, string use)
+    {
+        var contracts = "contract Base\ncontract C0<X>: Base\n" + string.Concat(Enumerable.Range(1, 8).Select(static i => $"contract C{i}<X>: C{i - 1}<{Tuples(1000, "X")}>\n")) +
+            "group G\n    public func needs<U>(x: ref/U)\n        U is Base\n        ()\nstruct W<U>\n    U is Base\n    var w: i32\n";
+        this.AssertAccepted(contracts + form.Replace("{0}", Tuples(150, subject), StringComparison.Ordinal) + Main);
+
+        var source = contracts + form.Replace("{0}", Tuples(195, subject), StringComparison.Ordinal) + Main;
+        var records = this.Compile(source).Records;
+        Assert.All(records, AssertHeightCode);
+        var a = source.IndexOf(use, contracts.Length, StringComparison.Ordinal);
+        Assert.Equal([a, source.IndexOf(use, a + 1, StringComparison.Ordinal)], records.Select(static x => x.Span.Start).Where(x => x >= a).Order());
+    }
+
     // DECISIONS BU-153: a Type's display does not recurse on the Type, so a record naming a Type under H, or a closure whose
     // display nests a chain of closure signatures (an edge the height does not count, BU-71), is reported on the caller's stack. The
     // CLI runs the display in tier-0 code: dev's recursion overflowed its 1.5 MB stack from about 820 layers (1,856 B a frame). This
