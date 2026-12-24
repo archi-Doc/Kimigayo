@@ -107,7 +107,7 @@ public sealed partial class Binding
     private static int SlotVariableIndex(BoundOrigin origin) => SlotVariableKey - origin.Slot;
 
     // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947): whether an Origin is a waited part's region at an invariant position (PartRegion): the place's own
-    // variable, which the fits equate, so no call fixes it before the last of them (FixCallRegions).
+    // variable, which the part's fit equates with the Origin of the place's Type there (CallCandidate).
     private static bool IsPlaceVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceVariableKey and > PlaceVariableKey - MaxPartRegions;
 
     // Whether an Origin is a waited part's region at a covariant position (PartRegion), which every bound of the part has reached once it is bound.

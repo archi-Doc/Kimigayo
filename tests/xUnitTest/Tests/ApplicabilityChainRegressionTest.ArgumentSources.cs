@@ -743,7 +743,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U4", "n1-f", Sources + SourcesBody + "    let fx: [2 of i32] = [y, y]\n    let j = if c => fx else => [2 of 1]\n    return r\n", "")]
     // SPEC 14.9.2 steps 2-4, 15.3.6 (PLAN G2947): a waiting source beside a typed one has a Type of its own (AWaitingSourceTakesPartInItsPlacesType), a region
     // at each position of the place: at an invariant one the place's own variable, which the fits equate (iv); one at each of two like positions (pt); a
-    // contextual Case's two arguments apart (j1, c1: PLAN G1960; res2). con-tup: a contravariant difference is PLAN G1421's limit at the waiting source too.
+    // contextual Case's two arguments apart (j1, c1: PLAN G1960; res2). con-tup: a contravariant difference is a region of the place at the waiting source too.
     // bad-*: the source is bound once and fitted once, so each failure in it has one record and no Origin record beside it (SPEC 23.1.2; bad-shape and
     // bad-two hold two failures).
     [InlineData("G2947", "iv-v", "func f(c: bool, y: ref/i32, p: Option<uniq/Option<ref/i32 during y> during m>, o: uniq/Option<ref/i32 during y> during n) -> i32\n    let d = if c => p@move else => .Some(o@move)\n    return 0\n", "")]
@@ -754,7 +754,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2947", "c1", "func me(v: ref/i64 during a) -> Result<i64, ref/i64 during a> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64) -> ()\n    let g = func [n, m] (q: bool)\n        if q => return .Err(n)\n        return me(m)\n    let r = g(c)\n", "")]
     [InlineData("guard", "res2-v", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref/i32 during n, ref/i32 during m>, x: ref/i32) -> Result<ref/i32 during n, ref/i32 during m>\n    origin x outlives n\n    let j = if c => .Ok(x) else => p\n    return j\n", "")]
     [InlineData("G2947", "res2-i", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref/i32 during n, ref/i32 during m>, x: ref/i32) -> Result<ref/i32 during n, ref/i32 during m>\n    origin x outlives m\n    let j = if c => .Ok(x) else => p\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
-    [InlineData("G1421", "con-tup", "struct Con {a}\n    public let f: (ref/i32 during a) -> i32\n    public init(f: (ref/i32 during a) -> i32) => self.f = f@move\nfunc f(c: bool, y: ref/i32, w: ref/i32, p: (i32, Con{k1}), k: Con{k2}) -> i32\n    origin k1.a == y\n    origin k2.a == w\n    let d = if c => p@move else => (2, k@move)\n    return 0\n", "Unsupported_Kd: let d = if c => p@move else => (2, k@move)")]
+    [InlineData("G1421", "con-tup", "struct Con {a}\n    public let f: (ref/i32 during a) -> i32\n    public init(f: (ref/i32 during a) -> i32) => self.f = f@move\nfunc f(c: bool, y: ref/i32, w: ref/i32, p: (i32, Con{k1}), k: Con{k2}) -> i32\n    origin k1.a == y\n    origin k2.a == w\n    let d = if c => p@move else => (2, k@move)\n    return 0\n", "")]
     [InlineData("guard", "bad-name", WaitedJoin + "    let d = if c => p else => .Some(nope)\n    return use(d)\n", "UnresolvedBinding_Kd: let d = if c => p else => .Some(nope)")]
     [InlineData("G2947", "bad-type", WaitedJoin + "    let d = if c => p else => .Some(true)\n    return use(d)\n", "TypeMismatch_Kd: let d = if c => p else => .Some(true)")]
     [InlineData("guard", "bad-nest", WaitedJoin + "    let d = if c => p else => (if c2 => .Some(nope) else => .None)\n    return use(d)\n", "UnresolvedBinding_Kd: let d = if c => p else => (if c2 => .Some(nope) else => .None)")]

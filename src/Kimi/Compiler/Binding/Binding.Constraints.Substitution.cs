@@ -198,6 +198,6 @@ public sealed partial class Binding
 
         return false;
 
-        bool Waits(BoundConstraint? of) => of is not null && ((of.Subject is { } subject && this.ReadRegionState(this.RegionValuesAt(subject, JudgedAt(scope))) != RegionValueState.None) || Waits(of.Left) || Waits(of.Right));
+        bool Waits(BoundConstraint? of) => of is not null && ((of.Subject is { } subject && this.HasLocalRegion(this.RegionValuesAt(subject, JudgedAt(scope)))) || Waits(of.Left) || Waits(of.Right));
     }
 }
