@@ -9,7 +9,7 @@ namespace Kimi.Compiler;
 // Binding.ArithmeticDiagnostics: SPEC 13.3's arithmetic records. Responsibility: the typed facts of a fixed provider route's failed
 // selection and of an explicitly declared conformance's ineligibility (13.3.3), and SPEC 13.3.4's direction contradiction
 // (ValidateArithmeticDirections). Inputs of the direction check, for a scope with premises of its own: every parameter or projection
-// occurring in an available premise of its view's chain (AbstractParts; written, or until C3 one level from a written Contract premise),
+// occurring in an available premise of its view's chain (AbstractParts; written, or until the phase of repairs one level from a written Contract premise),
 // their premises as ContractSolver's rows (FirstRows), the opposite premise likewise (OppositeRow), the pair by Binding.TypeIdentity's
 // judge (IdentityProven), and the parent's view for the report site (MetInParent). Output: one ArithmeticDirection record per pair up to
 // identity at the owner, once per pass (the report's record), with both premises' uses, and the pairs met, whose own written premises the step
@@ -18,7 +18,7 @@ namespace Kimi.Compiler;
 // facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until R7-C2e2's
 // Closure(view) publishes the view's premises at every depth
 // (PLAN dm1's class 1 row; it removes the seed rule): a pair whose two Types occur in no premise of the chain, only inside Contracts'
-// clauses below the premises' Types (y3n, y3s; after C3 also y3d), and an identity supplied only at depth, no ground of the judge (x41i).
+// clauses below the premises' Types (y3n, y3s; after the phase of repairs also y3d), and an identity supplied only at depth, no ground of the judge (x41i).
 // The seeds are exact up to identity only with PLAN G881's row (5) (EnumerateMates): until it lands, a clause instance at a class mate's
 // projection prefix is no row of a seed.
 public sealed partial class Binding
