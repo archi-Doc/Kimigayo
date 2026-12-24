@@ -472,6 +472,30 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192; `q1570/c5/pr`, 91 for 7 before): what a call hands at a projection of a known Self stands where the associated
+    // Type of the conformance that the call proves says, also where the reference that the projection names carries Origins: `F.(Cn<G>).Pl` is Im's G, so
+    // what comes at G is in x. Where Pl is H, another slot of the subject, x holds nothing of c.
+    [Theory]
+    [InlineData("func hop<F, G>(f: ref/F, p: uniq/(F.(Cn<G>).Pl) during u, g: G)\n    F is Cn<G>\n    f.push(p, g@move)", "hop(f@ref, x@uniq, c@follow[0]@ref)", true)]
+    [InlineData("func hop<F, G>(f: ref/F, p: uniq/(F.(Cn<G>).Pl) during u, g: G)\n    F is Cn<G>\n    f.push(p, g@move)", "hop(f@ref, x@uniq, c@follow[0]@ref)", false)]
+    [InlineData("func res<F, G>(f: ref/F, g: G) -> F.(Cn<G>).Pl\n    F is Cn<G>\n    return f.mk(g@move)", "x = res(f@ref, c@follow[0]@ref)", true)]
+    [InlineData("func res<F, G>(f: ref/F, g: G) -> F.(Cn<G>).Pl\n    F is Cn<G>\n    return f.mk(g@move)", "x = res(f@ref, c@follow[0]@ref)", false)]
+    [InlineData("func res<F, G>(f: ref/F, g: G) -> (F.(Cn<G>).Pl, i32)\n    F is Cn<G>\n    return (f.mk(g@move), 1)", "x = res(f@ref, c@follow[0]@ref).0", true)]
+    [InlineData("func rel<F, G, B>(f: ref/F, g: G, s: uniq/B)\n    F is Ho<G, B>\n    s@follow = F.un(F.mk(g@move))", "rel(f@ref, c@follow[0]@ref, x@uniq)", true)]
+    public void AProjectionOfAKnownSelfStandsWhereItsConformanceSays(string callee, string call, bool same)
+    {
+        var (bound, from) = same ? ("G", "w") : ("H", "q");
+        var source = "contract Cn<G>\n    associate Pl\n    func push(self: ref/Self, p: uniq/(Self.Pl) during q, g: G)\n    func mk(self: ref/Self, g: G) -> Self.Pl\n" +
+            "contract Ho<G, B>\n    associate W\n    func mk(g: G) -> Self.W\n    func un(w: Self.W) -> B\n" +
+            $"struct Im<G, H>\n    Self is Cn<G>\n    associate Pl is {bound}\n    public init() => ()\n    public func push(self: ref/Self, p: uniq/{bound} during q, g: G) => {(same ? "p@follow = g@move" : "()")}\n" +
+            $"    public func mk(self: ref/Self, g: G) -> {bound} => {(same ? "g@move" : "$abort(\"none\")")}\n" +
+            "struct Id<G, H>\n    Self is Ho<G, G>\n    associate Ho<G, G>.W is G\n    public init() => ()\n    public func mk(g: G) -> G => g@move\n    public func un(w: G) -> G => w@move\n" +
+            $"{callee}\nfunc k(c: uniq/Array<i32> during {from}, o: ref/i32 during w) -> i32\n    var x: ref/i32 during w = o\n" +
+            $"    let f = {(callee.Contains("Ho<", StringComparison.Ordinal) ? "Id" : "Im")}<ref/i32 during {from}, ref/i32 during w>.init()\n    {call}\n";
+        Assert.Equal(same ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    c@follow = [1, 2, 3, 4]\n    return x@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = x@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
     // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
     // `stated`: give's r may hold c's Loan where each clause names A and B itself, whether give names Tg or its child C0. D is Ng<A> by the
     // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a

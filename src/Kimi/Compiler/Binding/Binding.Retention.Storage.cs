@@ -92,7 +92,7 @@ public sealed partial class Binding
     {
         if (view.Premises is { } premises && type.HasAbstractPart)
         {
-            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(type, premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
+            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(this.KnownForm(type), premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
         }
 
         return this.CaseType(type, view.Cases);
@@ -1201,12 +1201,37 @@ public sealed partial class Binding
         return forms[type] = form;
     }
 
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192): a Type of a contract's instance with each projection whose Self declares the conformance in the form that its associated Type has there.
+    // The call proves `Self is reference`, which makes the two references one, but the instance may name other Origins in the projection's (TyCtxt.NumberedInstance),
+    // so that no complete Type selects the conformance (KnownConformance).
+    private BoundType KnownForm(BoundType type)
+    {
+        if (!type.NamesAssociatedProjection)
+        {
+            return type;
+        }
+
+        var parts = new KnownRewrite(this);
+        var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
+        return form is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } && this.KnownConformance(self, reference, out _) is { } known
+            ? this.ContractType(this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, known.Reference], originArguments: [.. form.OriginArguments]), this.ConstraintScope(owner.Declaration))
+            : form;
+    }
+
     // CalleeForm's rewrite of each part; an Origin stays as it is.
     private readonly struct CalleeRewrite(Binding binding, RetentionView view) : IPartRewrite
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
         public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.CalleeForm(part, view);
+    }
+
+    // KnownForm's rewrite of each part.
+    private readonly struct KnownRewrite(Binding binding) : IPartRewrite
+    {
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
+
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.KnownForm(part);
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type
