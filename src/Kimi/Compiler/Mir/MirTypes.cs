@@ -61,7 +61,7 @@ internal static partial class MirTypes
     // The composite pairs one outermost Agree call met (PLAN G492-a (ii)): Types are DAGs, so a pair met on several paths is decided once.
     // Sound because a disagreement ends the walk with false and an ancestor never recurs in an acyclic Type, so a pair met again agreed.
     // Only the outermost call clears it, at its entry and its exit, so no Type stays reachable from it after the call; AgreePart and
-    // AgreeComponents never call Agree. Reused per thread (warm 0 B). Removed with R7-Y5 (MIR Types are the identical Types, PLAN G355),
+    // AgreeComponents never call Agree. Reused per thread (warm 0 B). Removed with PLAN G355 (MIR Types are the identical Types),
     // where Agree is the reference test again.
     [ThreadStatic]
     private static HashSet<(BoundType Left, BoundType Right)>? agreedParts;

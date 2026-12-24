@@ -143,8 +143,9 @@ public sealed partial class Binding
     // opens with its unresolved declaration context and its Origin clauses; `site` is the walk's (a part's: Nested).
     private ConstraintProof? BeginTypeFormation(BoundType type, BindingScope scope, QuerySite site)
     {
-        if (type.Symbol is { } symbol && this.InvalidDeclarationContext(symbol.Declaration))
+        if (type.Symbol is { } symbol && this.InvalidDeclarationContextCause(symbol.Declaration) is { } failed)
         {
+            this.ErrorFrom(failed);
             return null;
         }
 
@@ -244,17 +245,9 @@ public sealed partial class Binding
     // A callee's declared signature, formed in its own scope by the declaration walk, at a call's candidate evaluation and a function
     // reference. Its Proven is a declaration query (DeclQueryKind.SignatureVerdict; PLAN G375), which leaves nothing to its reader. Any
     // other answer depends on who asks (a cause written to the channel), so each use computes it in its own scope (PLAN G375, until R7-C2).
-    // A requirement's is its declaration's too, whatever reference a candidate is tried under (SPEC 8.6.4; DeclaredImage's rule). A demand
-    // before the gate (contractHeadersReady; DECISIONS BU-120's line, PLAN G949 S1-r2) forms the signature without entering the row, so no
-    // Running state is set and no Done is read before the gate, for every subject, and it counts as a walk.
+    // A requirement's is its declaration's too, whatever reference a candidate is tried under (SPEC 8.6.4; DeclaredImage's rule).
     private ConstraintProof CheckSignatureTypeConstraints(FunctionKoto function, QuerySite site)
     {
-        if (!this.contractHeadersReady)
-        {
-            this.signatureWalks++; // A pre-gate demand counts its walk, as the query's did (the S1-r2 note's C4).
-            return this.FormSignature(function, site);
-        }
-
         var symbol = HirTables.Symbol(function)!;
         switch (this.BeginQuery(symbol, DeclQueryKind.SignatureVerdict))
         {
@@ -307,9 +300,6 @@ public sealed partial class Binding
 
     private ConstraintProof FormSignature(FunctionKoto function, QuerySite site)
     {
-        // The callee's own declaration check, not part of typing a header that calls it (SPEC 11.6, 15.3.5): its requests walk nothing.
-        var inferring = this.inferringHeader;
-        this.inferringHeader = false;
         var scope = this.scopes[function];
         var proof = HirTables.Symbol(function)?.Type is { } result ? this.CheckDeclaredTypeConstraints(result, scope, site) : ConstraintProof.Unknown;
         for (var i = 0; i < function.Parameters.Count; i++)
@@ -320,7 +310,6 @@ public sealed partial class Binding
                 true);
         }
 
-        this.inferringHeader = inferring;
         return proof;
     }
 

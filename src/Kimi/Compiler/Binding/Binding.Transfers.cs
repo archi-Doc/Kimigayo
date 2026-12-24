@@ -183,13 +183,19 @@ public sealed partial class Binding
                 continue;
             }
 
+            this.failedCause = null;
             if (this.ProveCopy(type, this.ConstraintScope(EvaluatedAt(function)), QuerySite.Owing(function, function)) == ConstraintProof.Proven)
             {
                 environment.CaptureAcquisition = CaptureAcquisition.Copy;
             }
             else
             {
-                this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, source);
+                var facts = this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, source);
+                if (this.TakeFailedCause().Use is { } input && !ReferenceEquals(input, function))
+                {
+                    facts.Add(this.Cause(input)); // The failed Type or the refused analysis (SPEC 8.3.3) the proof rests on.
+                }
+
                 this.RecordCapture(function, BindingFailure.TransferRequired);
                 failed = true;
             }

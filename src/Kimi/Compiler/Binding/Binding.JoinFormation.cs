@@ -210,7 +210,7 @@ public sealed partial class Binding
         internal bool HasTyped { get; set; }
 
         // Whether the join takes what its sources' forms give it: Binding infers its result, and no written array shape gave it its Type
-        // (SPEC 4.3.1; until R7-I2 e2).
+        // (SPEC 4.3.1; until PLAN G1947).
         internal bool TakesForms => this.Inferred && this.ArrayShape is null;
 
         // What its sources' forms gave the join, which an enclosing join takes from it as its source (AddSource).

@@ -31,7 +31,7 @@ public sealed partial class Binding
         var operand = this.BindNode(attempt.Expression, scope);
         if (operand is null)
         {
-            return this.RecordPending(attempt, BindingFailure.Unsupported, []); // SPEC 23.1.2: a failed operand is the try's prerequisite.
+            return this.RecordPending(attempt, BindingFailure.Unsupported, this.FailedInput(attempt.Expression) is { } input ? [input] : []); // SPEC 23.1.2: a failed operand is the try's input.
         }
 
         var option = operand.Symbol == this.Library.Option;

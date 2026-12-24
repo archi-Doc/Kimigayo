@@ -344,7 +344,7 @@ public sealed class G950KeptPathTest
         Assert.False(unstepped.Drops.Holds(Assert.Single(unstepped.Bodies.ToArray(), static x => x.Source.IsLibrary && x.Key.Decl?.Name == "initCapacity").Ordinal));
     }
 
-    // C-536 C1 (DECISIONS R9-Bx's stated difference; B's ruling 7): a refused library instance a run reaches after the version's last stop
+    // C-536 C1 (DECISIONS R9-M14's stated difference; B's ruling 7): a refused library instance a run reaches after the version's last stop
     // ends built and not held, where the earlier rule's missed run had reached it before the step. capacity91 after X3 (capacity91 valid
     // and rejected as row K1-K; X3 valid, SPEC 10.5.3 and 7.7.4): the first run stops before Stopwatch.start's body, which X3's adapter
     // first demands, long before the chain's f19 requests Array.initCapacity; a later run builds and refuses it with no step after it, so

@@ -241,21 +241,35 @@ public sealed partial class Binding
 
     // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: its arity, its and its
     // enum's declarations not invalid, a qualified reference's member on the Type side, no labelled argument and every payload Type
-    // bound. E-free; the publisher's TypeMismatch otherwise.
-    private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call)
+    // bound. E-free; the publisher's TypeMismatch otherwise, whose input `failed` is where the test that refused read one (SPEC 23.1.2): an
+    // argument at which the parser recovered (the arity is then its guess), an invalid declaration, a payload Type that did not form.
+    private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call, out Koto? failed)
     {
         var enumeration = symbol.EnumCase!;
         var payload = enumeration.Payload;
-        if (!EnumArityMatches(payload.Length, call) || HirTables.State(symbol.Declaration) == BindingState.Invalid ||
-            HirTables.State(enumeration.Owner.Declaration) == BindingState.Invalid || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
+        if (!EnumArityMatches(payload.Length, call))
+        {
+            failed = call is null ? null : GuessedPart(call);
+            return false;
+        }
+
+        failed = HirTables.State(symbol.Declaration) == BindingState.Invalid ? symbol.Declaration
+            : HirTables.State(enumeration.Owner.Declaration) == BindingState.Invalid ? enumeration.Owner.Declaration : null;
+        if (failed is not null || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
         {
             return false;
         }
 
         for (var i = 0; i < payload.Length; i++)
         {
-            if (call!.GetArgumentLabel(i) is not null || HirTables.TypeOf(payload[i]) is null)
+            if (call!.GetArgumentLabel(i) is not null)
             {
+                return false;
+            }
+
+            if (HirTables.TypeOf(payload[i]) is null)
+            {
+                failed = payload[i];
                 return false;
             }
         }
@@ -358,7 +372,7 @@ public sealed partial class Binding
         try
         {
             var misfit = ComponentPath.AtShape; // SPEC 6.5.2: the Case does not resolve in the Type's enum or take its arguments.
-            if (target is not { } found || !this.CaseTakes(reference, found.Case, call) || !this.FitsConstructionAt(found, call, result, scope, node, out misfit))
+            if (target is not { } found || !this.CaseTakes(reference, found.Case, call, out _) || !this.FitsConstructionAt(found, call, result, scope, node, out misfit))
             {
                 return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: misfit);
             }
@@ -442,9 +456,9 @@ public sealed partial class Binding
         var declaration = (EnumKoto)enumeration.Owner.Declaration;
         var payload = enumeration.Payload;
         var count = call is null ? 0 : PartCount(call);
-        if (!this.CaseTakes(reference, symbol, call))
+        if (!this.CaseTakes(reference, symbol, call, out var failed))
         {
-            return this.Fail(use, BindingFailure.TypeMismatch);
+            return this.Record(use, BindingFailure.TypeMismatch, this.FailedInput(failed) is { } input ? [input] : []);
         }
 
         var owner = target.Owner;
@@ -472,7 +486,7 @@ public sealed partial class Binding
         {
             if (!this.FixConstructionSlots(target, inferred, expected, frame, origins))
             {
-                return this.Fail(use, BindingFailure.TypeMismatch);
+                return this.Record(use, BindingFailure.TypeMismatch, []);
             }
 
             // SPEC 6.5.2 step 2, 9.7.1, 10.8: the slots the qualifier and the expected Type fix before any evidence; each payload's adaptation
@@ -521,7 +535,7 @@ public sealed partial class Binding
                     this.MarkWaitingHeaders(call);
                 }
 
-                return this.RecordPending(use, BindingFailure.MissingType, []);
+                return this.RecordPending(use, BindingFailure.MissingType, call is not null && this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (F1, DECISIONS R4-M164 U4): a construction is a call. The Origins that its expected Type leaves
@@ -539,8 +553,7 @@ public sealed partial class Binding
             // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
             // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
             // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
-            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)); a region
-            // that would leave as an Origin of the stored Type is the Property's record (Binding.StoredInitializerType; SPEC 15.3.2, 11.6).
+            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
             this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
@@ -814,14 +827,14 @@ public sealed partial class Binding
         if (!inferred)
         {
             this.wholes.RemoveRange(wholes, this.wholes.Count - wholes);
-            this.Fail(use, BindingFailure.TypeMismatch);
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
             return false;
         }
 
         // A payload join that differs only in Origins (SlotSolution.OriginsAlone) keeps the Type mismatch: PLAN open issue (P7-F15 3).
         if (!solution.BindWholes(wholes, late) || solution.OriginsAlone)
         {
-            this.Fail(use, BindingFailure.TypeMismatch);
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
             return false;
         }
 
@@ -865,7 +878,7 @@ public sealed partial class Binding
 
             if (fit is CandidateApplicability.Inapplicable or CandidateApplicability.Pending)
             {
-                this.Fail(use, BindingFailure.TypeMismatch);
+                this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
                 return false;
             }
 

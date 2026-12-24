@@ -750,8 +750,11 @@ public sealed partial class Binding
                 // SPEC 10.8: structural matching compares normalized Types, so two spellings of one Function Type, whose per-call
                 // inputs have distinct binders, are one binding. The expected result's match agrees with the slot's binding in structure
                 // alone, here and with an atom above: an Origin relation never ends it, so the slots after this one are filled, and the
-                // relation is judged at the destination (SPEC 10.1 step 4, 10.3, 15.6.1; PLAN G2349).
+                // relation is judged at the destination (SPEC 10.1 step 4, 10.3, 15.6.1; PLAN G2349). So does a function reference's part of S
+                // with a slot fixed before S is matched, by a written argument or its container (InferReferenceSlots): the slot keeps that Type,
+                // and the selected reference's erasure or Callable proof judges it (PLAN G379 (b)).
                 if (ReferenceEquals(previous, actual) || (!structural && inferOrigins && this.FitsStructuralPart(actual, previous)) ||
+                    (reference && frame.FixedTypes[slot] is not null && this.SameStructuralPart(previous, actual)) ||
                     (structural && previous.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function &&
                     this.IsSubtype(actual, previous) && this.IsSubtype(previous, actual)))
                 {

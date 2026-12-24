@@ -77,7 +77,7 @@ internal sealed partial class HoverBuilder
 
         if (declaration is PropertyKoto property && query.SymbolOf(property)?.Property is { IsVerified: true } contract)
         {
-            var text = new StringBuilder(property.TypeKoto is null ? "Inferred type: " : "Type: ").Append(this.TypeName(contract.Type!));
+            var text = new StringBuilder("Type: ").Append(this.TypeName(contract.Type!));
             Accessor(contract.Getter);
             Accessor(contract.Setter);
             return text.ToString();

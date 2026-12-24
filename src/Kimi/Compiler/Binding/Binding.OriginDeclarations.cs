@@ -844,8 +844,7 @@ public sealed partial class Binding
     {
         if (use.BindingFailure == BindingFailure.None)
         {
-            this.RecordRead(use, set);
-            this.Fail(use, BindingFailure.MissingName, true);
+            this.RecordPending(use, BindingFailure.MissingName, this.FailedInput(set) is { } input ? [input] : []);
         }
     }
 

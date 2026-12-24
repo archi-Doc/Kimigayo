@@ -196,7 +196,7 @@ public sealed partial class Binding
     // DECISIONS BU-156 as amended (R7-P7b-2 commit 2): the record of a join or waited source that forms no Type, by its failure's kind
     // (JoinFailure): Origins alone (Position, Limit) are the located Unsupported until G443, any other kind a Type mismatch.
     private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
-        => kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? this.Record(at, BindingFailure.Unsupported, []) : this.Fail(at, BindingFailure.TypeMismatch);
+        => this.Record(at, kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, []);
 
     // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; F's ruling 46): whether a join that is no conflict
     // waits for the Type a later decider fixes: a typed one holding a failed source, under its call's argument probe; or one whose
@@ -269,8 +269,14 @@ public sealed partial class Binding
         }
         else if (structural.CanComplete(body))
         {
-            // DIAGNOSTICS §4.4: the completion of a body the parser supplied is a guess, which decides no inferred Target Result Type.
-            this.AddSource(context, null, context.Target is null && IsRecovery(body, out _) ? null : BoundType.Unit);
+            // DIAGNOSTICS §4.4, SPEC 23.1.2: the completion of a body the parser supplied is a guess: it is no Unit result, for an inferred
+            // Target Result Type or a known one, and the join rests on that body.
+            var guess = IsRecovery(body, out _);
+            this.AddSource(context, null, guess ? null : BoundType.Unit);
+            if (guess)
+            {
+                context.RestOn(body);
+            }
         }
     }
 
