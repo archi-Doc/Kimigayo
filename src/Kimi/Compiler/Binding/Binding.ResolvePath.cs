@@ -293,39 +293,24 @@ public sealed partial class Binding
     private ResolvedPath NamePath(Koto syntax, BindingScope scope, int arity = 0)
     {
         var mark = this.nameSteps.Count;
-        var path = this.EvaluateUse(syntax, scope, arity, out var early);
-        return this.PublishLookup(syntax, path, mark, early, scope, arity);
+        return this.PublishLookup(syntax, this.EvaluateUse(syntax, scope, arity), mark);
     }
 
     // NamePath's evaluation: the use's lookup in its row, its steps above the caller's mark, unpublished; or the published one, read. A
     // member access's left takes it before the access selects the left's reading (SPEC 9.6, Member).
-    private ResolvedPath EvaluateUse(Koto syntax, BindingScope scope, int arity, out bool early)
+    private ResolvedPath EvaluateUse(Koto syntax, BindingScope scope, int arity)
     {
         var use = UseNode(syntax);
-        early = false;
-        if (HirTables.LookupOf(use) is var published and not PathEnd.None)
-        {
-            return this.PublishedPath(use, published);
-        }
-
-        var reads = this.notReadyReads;
-        var path = this.ResolvePath(use, scope, UseRow(use), arity);
-        early = reads != this.notReadyReads;
-        return path;
+        return HirTables.LookupOf(use) is var published and not PathEnd.None ? this.PublishedPath(use, published) : this.ResolvePath(use, scope, UseRow(use), arity);
     }
 
     // NamePath's publication of an evaluated lookup (its steps above `mark`) on the use, once; a read one is returned as it is.
-    private ResolvedPath PublishLookup(Koto syntax, in ResolvedPath path, int mark, bool early, BindingScope scope, int arity)
+    private ResolvedPath PublishLookup(Koto syntax, in ResolvedPath path, int mark)
     {
         var use = UseNode(syntax);
         if (HirTables.LookupOf(use) != PathEnd.None)
         {
             return path;
-        }
-
-        if (early)
-        {
-            this.earlyReads[use] = new(scope, UseRow(use), arity, path.Symbol, null);
         }
 
         var symbol = this.PublishPath(path, mark);
@@ -334,18 +319,11 @@ public sealed partial class Binding
     }
 
     // An unqualified value name (SPEC 9.5 in the Value namespace), for a form that selects now, published: its selection and where the
-    // walk recorded a failure (Recorded). A lookup that saw a base clause not ready is an early read, noted as NamePath's (BaseLayers)
-    // with its name: a value use need not spell it (a capture's source is looked up at its function).
+    // walk recorded a failure (Recorded).
     private ResolvedPath Lookup(string name, BindingScope scope, Koto use)
     {
         var mark = this.nameSteps.Count;
-        var reads = this.notReadyReads;
         var path = this.ResolveValue(name, scope, use);
-        if (reads != this.notReadyReads)
-        {
-            this.earlyReads[use] = new(scope, LookupRole.Value, 0, path.Symbol, name);
-        }
-
         return path with { Symbol = this.PublishPath(path, mark) };
     }
 
@@ -501,7 +479,7 @@ public sealed partial class Binding
         this.RecordAccess(member, hidden, null);
     }
 
-    // An unqualified value Name completed (SPEC 9.5 in the Value namespace): judged (Supported) as Lookup reads it and ReadAgain reads it again.
+    // An unqualified value Name completed (SPEC 9.5 in the Value namespace): judged (Supported) as Lookup reads it.
     private ResolvedPath ResolveValue(string name, BindingScope scope, Koto use) => this.Supported(this.ResolveName(name, scope, use, LookupRole.Value, 0));
 
     // The evaluation alone of a spelling the program does not contain (a repair's check that a qualifier names its Container alone): what
@@ -538,7 +516,7 @@ public sealed partial class Binding
     private LeftReading ReadLeft(MemberAccessKoto member, string name, BindingScope scope, out ResolvedPath qualifierPath)
     {
         var mark = this.nameSteps.Count;
-        qualifierPath = this.EvaluateUse(member.Left, scope, OmittedBeforeMember, out var early);
+        qualifierPath = this.EvaluateUse(member.Left, scope, OmittedBeforeMember);
         var step = this.nameSteps.Count;
         var typed = qualifierPath.End == PathEnd.Selected ||
             (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.EvaluateProjection(projection, scope, mark, ref step) is not null);
@@ -577,7 +555,7 @@ public sealed partial class Binding
             return reading;
         }
 
-        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark, early, scope, OmittedBeforeMember);
+        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark);
         return reading;
     }
 
@@ -870,16 +848,6 @@ public sealed partial class Binding
         }
 
         return PathEnd.None;
-    }
-
-    // An early read (BaseLayers) evaluated again as it was read, judged as it was and publishing nothing: a value name by its name (Lookup's
-    // ResolveValue), a Type name by its syntax (NamePath's ResolvePath).
-    private BindingSymbol? ReadAgain(Koto use, in EarlyRead read)
-    {
-        var mark = this.nameSteps.Count;
-        var path = read.Name is { } name ? this.ResolveValue(name, read.Scope, use) : this.ResolvePath(use, read.Scope, read.Role, read.Arity);
-        this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
-        return path.Symbol;
     }
 
     // A Type path's component, completed: judged (Supported) before ResolveMember hands it on as a qualifier or the path ends with it.

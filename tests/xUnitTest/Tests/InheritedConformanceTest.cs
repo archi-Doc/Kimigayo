@@ -552,16 +552,15 @@ public class InheritedConformanceTest
             Records(source));
 
     // SPEC 8.6.2 (PLAN G602): a conformance whose requirement returns Self is not inherited, through a projected base as through a nominal
-    // one: the two programs have the same records.
+    // one: the two programs have the same record. It is one failed requirement at one place (SPEC 23.1.2; DECISIONS Q13): the second that each
+    // had was a duplicate, since a base clause's judgment has two owners (PLAN G1279, open).
     [Fact]
     public void AConformanceReturningSelfIsNotInheritedAcrossAProjectedBase()
     {
         const string Make = "contract HasBase\n    associate Parent\n    func make() -> Self\nopen struct Root\n    public init() => ()\nopen struct Middle\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public func make() -> Self => Self.init()\n    public init() => ()\n";
         const string Use = "struct D: Source.(HasBase).Parent\n    public init(): base() => ()\n";
         var projected = Records(Make + "struct S0\n    Self is HasBase\n    associate HasBase.Parent is Middle\n    public func make() -> Self => Self.init()\n" + ProjectedSource + Use);
-        Assert.Equal(
-            "UnsatisfiedConstraint_Kd Source.(HasBase).Parent",
-            projected);
+        Assert.Equal("UnsatisfiedConstraint_Kd Source.(HasBase).Parent", projected);
         Assert.Equal(Records(Make + "open struct Source: Middle\n    public init(): base() => ()\n" + Use), projected);
     }
 

@@ -181,7 +181,7 @@ public sealed partial class Binding
     // conformance declarations registered (its candidates come from the conformance table) and finds one now names an existing member;
     // its conformance declaration bound before the table filled, which is an analysis limit: a located Unsupported_Kd that stays
     // unresolved, so the clause and the Type rest on it, never a missing member. One that still finds none keeps its missing-Type
-    // record, which VerifyEarlyReads may read again. A qualified projection searches its Contract, so it finds an existing member before
+    // record. A qualified projection searches its Contract, so it finds an existing member before
     // registration. A nested Type whose 9.7.3 judgment (AlsoAssociated) found no evidence, or was read while its scope's clauses were
     // open, is judged again by AlsoAssociated: here, once the proofs answer (BindDeclarations, after VerifyConformances) and where a
     // document-local rank's clauses close (BindBodyFunctionConstraints; G2588 r2.4): one that resolves both ways is ambiguous, the record its
@@ -211,8 +211,8 @@ public sealed partial class Binding
         this.earlyProjections.RemoveRange(0, noted);
     }
 
-    // SPEC 8.7.3: derived structs inherit the opt-out. Nominal bases are read here, before headers bind, so that every later object
-    // formation sees the effective state; a clause not ready ends the chain, and this runs again once clauses are bindable.
+    // SPEC 8.7.3: derived structs inherit the opt-out. Every base is final here in the run that stands (LearnBases), so every
+    // later object formation sees the effective state.
     private void PublishInheritedOptOuts()
     {
         for (var n = 0; n < this.nodes.Count; n++)
@@ -225,8 +225,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.7.3: an object form over a concrete Type formed while the Constraints bind, before the opt-outs are published, is judged
-    // again by the same rule once they are (an early read of the opt-out, as BaseLayers' early reads; removed with them at R7-D2 d3, when
-    // a declaration's opt-out is read by demand).
+    // again by the same rule once they are and the clauses bound (ClausesOpen): the opt-out clauses are Self clauses, bound with the forms.
     private void VerifyEarlyObjectForms()
     {
         if (this.earlyObjectForms is not { Count: > 0 } forms)

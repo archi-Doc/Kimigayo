@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 //   room for sixteen kinds; a seventeenth fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
 //   it (Signature, owned by BindHeader: the symbol's and its parameters' Types). Error is a failed query's answer: its kind's rule
 //   recorded the failure at the declaration (SPEC 23.1.2), and each reader of the failed answer its row names rests on that record
-//   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167).
+//   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167). DirectBase's alone is no failure and has no
+//   record: the base was read too early (its row).
 // - Invariants: a state set in an earlier pass reads NotStarted (no per-symbol reset), up to the stamp's uint copy: a state not written
 //   in any of the 2^32 - 1 passes before a read aliases one 2^32 passes old (about 4.3 * 10^9 Binds of one Binding). NotStarted
 //   becomes Running only through BeginQuery, which answers the prior state (the caller computes only on NotStarted); Running becomes
@@ -39,14 +40,14 @@ namespace Kimi.Compiler;
 //   verification, so the answer is the declaration's own. A Proven stays read after a later failure. Frozen, not Done: formed at each
 //   use in the user's scope, writing nothing: the per-use path reads a frozen verdict and never completes it (PLAN G375's per-use
 //   form, never a kept "nothing"; G949 ruling 187). DirectBase
-//   (Binding.BaseLayers): output AdtDef.DirectBase, a clean read's name or a failed clause's; a bound clause's Type answers first.
-//   Re-entry: the chain ends there, counted (SPEC 9.5). Not ready: abandoned and counted; a read that moved the count stores nothing
-//   (interim until R7-D2 d3). Frozen: never asked (no library struct has a base clause, so DirectBase returns before its query).
+//   (Binding.BaseLayers): output AdtDef.DirectBase, the struct the clause names by itself; a bound or known clause's Type answers
+//   first. Re-entry: from the clause's own names the chain ends (SPEC 9.5); from another declaration's, Error. Error's writer: DirectBase,
+//   also for a clause that names no struct by itself; its reader: LearnBases, which learns the clause's Type and runs the declarations
+//   again, or leaves the clause's own record. Frozen: never asked (no library struct has a base clause, so DirectBase returns before its query).
 //   InheritedConformances (Binding.InheritedConformances, SPEC 8.6.2): output the struct's inherited paths in ImplTable, its answer
 //   whether it is Done; demanded by every by-type read of ImplTable once clauses are bindable. Re-entry: not Done, so the heir is
 //   abandoned; on a base cycle every member stays NotStarted for the pass, and the records are the base walk's and formation's, none
-//   here. Not ready: a reading of its clause by DirectBase that moved the not-ready count (BaseLayers' answer: in progress or not
-//   ready), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
+//   here. Not ready: its clause in progress or read too early (BaseLayers' BaseType), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
 //   Environment (Binding.Closures' FormEnvironment; PLAN G230-H (i)): output a Closure literal's written parameter Types on their
 //   symbols and its written entries in its plan and scope, demanded by its binding after its header and by a local of its body bound
 //   before it (BindVariable). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
@@ -172,7 +173,8 @@ public sealed partial class Binding
         }
     }
 
-    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry or a failed computation, as its row names).
+    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry or a failed computation, as its row names); DirectBase's
+    // means read too early and records nothing (its row).
     private void FailQuery(BindingSymbol symbol, DeclQueryKind kind)
     {
         Debug.Assert(this.QueryState(symbol, kind) == DeclState.Running, "Only a running query fails.");

@@ -96,6 +96,12 @@ public sealed partial class Binding
             var type = this.BindType(syntax, scope);
             var parent = type is { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto declaration } ? declaration : null;
             valid = type is not null && ((HirTables.State(syntax) != BindingState.Invalid && this.RecordedFailure(syntax) == BindingRequirement.None) || this.ResourceFailed(syntax));
+            if (valid && parent is null && type!.Kind == BoundTypeKind.AssociatedProjection && this.ContractType(type, scope).Symbol?.Declaration is StructKoto)
+            {
+                this.Record(syntax, BindingRequirement.Unsupported, []); // SPEC 8.5.5: a base that inference determines is valid, and no rule here forms it.
+                valid = false;
+            }
+
             if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(HirTables.Symbol(parent)!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
             {
                 this.Record(syntax, BindingRequirement.InvalidTypeFormation, parent is null ? [] : [new(ProblemFactKind.Related, this.FactSite(parent), 0)]);
@@ -646,20 +652,18 @@ public sealed partial class Binding
                 return new(null, null, null, Hidden: hidden);
             }
 
-            // A clause not ready is not bound here; the walk reaching a clause under binding is the cycle BindType reports (SPEC 9.5).
-            var next = this.DirectBase(structure);
-            var baseType = HirTables.TypeOf(syntax) ?? (next is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(syntax, scope) : this.resolvingTypes.Contains(syntax) ? this.BindType(syntax, scope) : null);
+            var baseType = this.BaseType(structure, syntax);
             if (baseType is null || this.KeptType(baseType, layer) is not { } substituted)
             {
                 return new(null, layer, path, Pending: true);
             }
 
-            if (next?.Declaration is not StructKoto)
+            if (baseType.Symbol is not { Declaration: StructKoto } next)
             {
                 return new(null, null, null, Hidden: hidden);
             }
 
-            if (walk.Repeats(next!))
+            if (walk.Repeats(next))
             {
                 return new(null, layer, path, true);
             }

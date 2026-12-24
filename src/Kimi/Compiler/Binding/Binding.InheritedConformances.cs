@@ -12,13 +12,13 @@ namespace Kimi.Compiler;
 //   8.6.2, 8.1.3), in the certain view or as its eligibility entry's held judge (HeldInheritedVerdict: nothing kept on the path, a Proven
 //   state's witness set its own; O-639 (e) A1e), with the one read of a Proven path's witnesses (ProvenWitnesses), and building its
 //   conformance scope.
-// - Inputs: the struct's base clause read through DirectBase, the base's paths in ImplTable. Outputs: the paths in ImplTable.
+// - Inputs: the struct's base clause read through BaseType, the base's paths in ImplTable. Outputs: the paths in ImplTable.
 // - Invariants: once clauses are bindable every by-type read demands the query first; a Done query has filled the table, and a read
 //   after an abandoned demand sees it without the struct's inherited paths, which no final reading has given yet. Before, a read sees
-//   what pass 0's sweep registered. Whether a reading of the clause is final is BaseLayers' answer (its not-ready count), never here.
+//   what pass 0's sweep registered. A run whose base reads were not final is no standing run (LearnBases).
+//   The accessors' clausesBindable condition and the pass-0 sweep stay (DECISIONS R7-M640): before the clauses are bound a demand by Type
+//   would bind a projected clause too early.
 // - Prohibitions: no record (ValidateBaseDeclaration and the verifications' callers own them); no read of a query state.
-// - Removal: the accessors' clausesBindable condition, the pass-0 sweep and the not-ready path's read of BaseLayers' notReadyReads
-//   go at R7-D2 d3 with R7-M9's temporaries.
 public sealed partial class Binding
 {
     // The witness sets a held eligibility evaluation fills (HeldInheritedVerdict; O-639 (e) A1e): rented per evaluation, kept by a Proven
@@ -71,7 +71,7 @@ public sealed partial class Binding
     }
 
     // DeclQueryKind.InheritedConformances (SPEC 8.6.2): a struct's inherited paths, its base's paths under the base clause, registered
-    // once its base's are. Not ready: a reading of the clause that moved BaseLayers' not-ready count, or a base whose own query is not
+    // once its base's are. Not ready: a clause in progress or read too early (BaseType), or a base whose own query is not
     // Done; abandoned. Re-entry (a base cycle): the base reads as not Done. Done with none: no base clause, a final reading that names no
     // struct, or a clause whose Type names none. Each reading of a clause counts in InheritedConformanceWork.
     private bool InheritedConformances(BindingSymbol type)
@@ -108,26 +108,18 @@ public sealed partial class Binding
 
     private bool ComputeInheritedConformances(BindingSymbol type, StructKoto declaration, Koto syntax)
     {
-        // The clause is read by DirectBase, the one reading (R7-M9). A read that moved its not-ready count (a clause in progress or not
-        // ready) stores nothing and is read again at the next demand, so no heir registers paths through a clause in progress; a read
-        // naming no struct without moving it is final.
+        // A clause in progress, or read too early, registers nothing and is asked again at the next demand, so no heir registers paths
+        // through it.
         this.inheritedSteps++;
-        var reads = this.notReadyReads;
-        var direct = this.DirectBase(declaration);
-        if (reads != this.notReadyReads)
+        var open = this.resolvingTypes.Contains(syntax);
+        var written = open ? null : this.BaseType(declaration, syntax);
+        if (written is null && (open || !this.clausesBindable))
         {
             this.AbandonQuery(type, DeclQueryKind.InheritedConformances);
             return false;
         }
 
-        if (direct?.Declaration is not StructKoto)
-        {
-            this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
-            return true;
-        }
-
-        var written = HirTables.TypeOf(syntax) ?? this.BindType(syntax, this.scopes[declaration]);
-        if (written is null || this.StoredType(written, this.SelfType(type)) is not { Symbol: { } parent } baseType)
+        if (written?.Symbol?.Declaration is not StructKoto || this.StoredType(written, this.SelfType(type)) is not { Symbol: { } parent } baseType)
         {
             this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
             return true;

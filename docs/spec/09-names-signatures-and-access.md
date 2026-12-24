@@ -246,6 +246,22 @@ group Outer
 
 Named aliases join stage 5 in the Type namespace with their target's Qualifier role; they are not Cores. A selected alias lacking a later member never falls back. In one SourceDocument, two named aliases with one name must denote the same reference (normalized arguments included), even if unused.
 
+Resolving an alias's target may need a lookup that reaches stage 5, such as that of `D`'s base clause for `alias D.G` when `G` is inherited. The alias **rests on** that lookup and, in turn, on every lookup that an alias supplying its result rests on. The lookup is made without the aliases, explicit and default, that rest on it, and must find the same declarations with them. If it does not, or if several choices of targets satisfy this rule, the aliases form an unresolvable dependency cycle.
+
+```kimi
+alias D.G             // Valid: D's base is Names.Q with and without this alias.
+alias Names
+
+group Names
+    public open struct Q
+        public group G
+            public func one() -> i32 => 1
+
+struct D : Q          // Would be an error if G also contained a struct Q.
+
+let x = one()         // Valid: Names.Q.G.one.
+```
+
 Members opened by opening aliases ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)) are checked for collisions at use. A function group gathered there from several sources must satisfy [§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape) and have one task-slot shape ([§24.2.3](24-suspension-and-asynchronous-tasks.md#2423-not-a-parameter-one-shape-per-function-group)); otherwise every use is an error, and `A.f` selects one source.
 
 ## 9.6. Qualified and inherited lookup
