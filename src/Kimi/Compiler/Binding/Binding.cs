@@ -319,7 +319,7 @@ public sealed partial class Binding
         this.ComputeSlotProperties();
         // SPEC 8.3.3, 23.1.2 (PLAN G2588, G2628): the steps over the Container declarations' ranks, the gates a body reads among them (the
         // capabilities, the proofs from ValidateConformances, the groups' shape contracts), all before any body a document-local
-        // declaration demands. The one body bound before them is the initializer of a static that a header's length names (EarlyInferredBody).
+        // declaration demands. Before them only a length's constant arithmetic binds (MayBeConstant).
         this.StateContainerClauses(); // SPEC 8.5.4 (PLAN G2498): before any comparison or inheritance reads a signature's relations.
         this.ValidateInlineLayouts();
         this.ValidateSignatures(DeclarationRank, DeclarationRank);

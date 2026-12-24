@@ -1126,11 +1126,6 @@ public sealed partial class Binding
             this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
             return true;
         }
-        else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final && this.EarlyInferredBody)
-        {
-            this.Record(use, BindingFailure.Unsupported, []); // The closed gate's located limit (EarlyInferredBody).
-            return true;
-        }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)
         {
             this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Invalid, proposition);

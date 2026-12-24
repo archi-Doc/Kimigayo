@@ -681,6 +681,11 @@ public sealed partial class Binding
                     // Its ordinary arithmetic Types must remain fixed during evaluation.
                     if (HirTables.State(variable) != BindingState.Resolved)
                     {
+                        if (!this.MayBeConstant(initializer, symbol.Scope))
+                        {
+                            return false; // The length's own failure; the initializer binds with the bodies.
+                        }
+
                         this.BindNode(variable, symbol.Scope);
                     }
 
@@ -752,6 +757,27 @@ public sealed partial class Binding
         Complete(syntax, type);
         return true;
     }
+
+    // SPEC 4.2, 8.3.3: whether an initializer uses only the forms of a Constant-readable Binding, asked before it is bound: a header's length may name its
+    // static before the proofs answer, and integer constants and their arithmetic ask none. A question only: it publishes no lookup and records nothing
+    // (ProbePath), since a member's left may be a value (SPEC 9.6), which its own binding decides. Each name's declared Type is read (DeclaredValueType), not
+    // its value; a cycle is the header's (ReenterHeader) or the evaluation's (activeLengthConstants). A recovery node's binding keeps its record's place.
+    private bool MayBeConstant(Koto initializer, BindingScope scope) => initializer switch
+    {
+        NumberLiteralKoto number => number.IsInteger,
+        ParenthesizedKoto grouped => this.MayBeConstant(grouped.Operand, scope),
+        UnaryKoto { Akind: KotoKind.PrefixPlus or KotoKind.PrefixMinus } unary => this.MayBeConstant(unary.Operand, scope),
+        BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent } binary =>
+            this.MayBeConstant(binary.Left, scope) && this.MayBeConstant(binary.Right, scope),
+        IdentifierNameKoto name => this.NamesInteger(this.ProbePath(name.IdentifierName, scope, name, LookupRole.Value)),
+        MemberAccessKoto { Right: IdentifierNameKoto right } member =>
+            this.ProbePath(member.Left, scope, LookupRole.Qualifier, OmittedBeforeMember) is { Declaration: GroupKoto { IsRoot: false } } group &&
+            this.NamesInteger(this.LookupMember(this.OwnType(group)!, right.IdentifierName, scope, LookupRole.Value).Member),
+        _ => IsRecovery(initializer, out _),
+    };
+
+    private bool NamesInteger(BindingSymbol? symbol)
+        => symbol is not null && this.DeclaredValueType(symbol) is { IsInteger: true, Semantics: SemanticsKind.Owner };
 
     private BoundType? BindLengthName(Koto syntax, BindingScope scope)
     {
