@@ -188,7 +188,10 @@ public sealed partial class Binding
 
         FormedTypeRows.Add(syntax, this.formingBody);
         Complete(syntax, reference);
-        return this.BoundContractReference(reference);
+        var site = this.OpenQuerySite(syntax); // IMPL 21.3.2: an ancestor's image past the height limit is refused at the written reference.
+        var bound = this.BoundContractReference(reference);
+        this.CloseQuerySite(site);
+        return bound;
     }
 
     // SPEC 8.4.1, 8.6.1, 9.7.1 (PLAN G837, G2646): a Contract symbol stands for one bound reference, its Type, and each reference Type has
