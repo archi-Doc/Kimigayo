@@ -196,8 +196,8 @@
 //   (GroundsEntry) keeps no request's rows: a closure's first walk over it keeps its root's whole walk there (e2-7 (ii), G1406-43
 //   (3): the root's rows and the identity rows the walk recorded, ViewIndex.Walks), which a later walk over the entry replays at its
 //   memo miss on the root (Enumerate).
-// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and both keepers, PremiseRefines and FirstRows, ask
-//   through RowsRequest), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
+// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for both keepers, PremiseRefines and FirstRows,
+//   ReadKept and PrepareRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete walk: every availability read it made was Complete (W6, W8). Nested demands never read or fill
 //   the rows.
 // - Not pinned by a row (located invariants; R7-C2e2 e2-3a's implementation review and its W-224 merge review): the admission (each
@@ -418,7 +418,7 @@ public sealed partial class Binding
     // the phase's first publication forgets.
     private bool KeepsAcrossRequests => this.capabilitiesReady;
 
-    // R7-M20's kept region, the one rule every kept table asks (Reading's readings, PremiseRefines' rows): a table may outlive the
+    // R7-M20's kept region, the one rule every kept table asks (Reading's readings, ReadKept's rows): a table may outlive the
     // request, and no associated normalization is under way (its context is in no key; a ClassForm starts no request, R7-C2c2 c2-4b).
     private bool KeptRegion => this.KeepsAcrossRequests && this.normalizingAssociated.Count == 0;
 
