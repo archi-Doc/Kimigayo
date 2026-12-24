@@ -229,8 +229,10 @@ public sealed partial class Binding
         }
 
         // PLAN G924 AF-3b v3-A (Binding.OpenSlots; SPEC 10.8 Unbound slots, 8.3.2): an operand holding an open atom is an unbound slot's,
-        // so its Constraint is not judged: the prover's one intake guard (UnsolvedSlots keeps a candidate's own Constraints from it).
-        if (proposition.Subject is { ContainsOpenSlot: true } || proposition.RequiredType is { ContainsOpenSlot: true })
+        // so its Constraint is not judged: the prover's one intake guard (UnsolvedSlots keeps a candidate's own Constraints from it). A
+        // Semantics atom asks its subject's outermost layer alone, which no slot inside a subject that is no atom itself can change.
+        if ((proposition.Subject is { ContainsOpenSlot: true } open && (proposition.Kind != ConstraintKind.Semantics || IsOpenAtom(open))) ||
+            proposition.RequiredType is { ContainsOpenSlot: true })
         {
             return ConstraintProof.Unknown;
         }

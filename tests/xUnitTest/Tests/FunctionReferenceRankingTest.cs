@@ -57,6 +57,7 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string Take = "let z = 1\nfunc take<Z, T>(z: Z, t: T, p: {0}) -> i32 => 0\nfunc call<t/U>(m: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return ";
     private const string Layer = Lend + "func f<s/W, U>(m: s/W, n: s/Option<U> during static) -> () => ()\n";
     private const string Lend = "func lend<V>(v: V) -> ref/V during static => $abort(\"unused\")\n";
+    private const string OwnerLayer = "func f<s/W>(m: s/W, n: s/Option<i32> during static) -> ()\n    s is owner\n    return ()\n";
     private const string Pair = Lend + "func f<s/W>(m: s/W) -> s/W => m@move\n";
     private const string PairLayer = Lend + "func f<s/W>(m: s/W, n: s/i32 during static) -> s/i32 during static\n    s is owner or ref\n    return n@move\n";
     private const string LengthResult = "func f<length N>(a: ref/[N of i32]) -> [N of i32] => $abort(\"unused\")\n";
@@ -280,6 +281,8 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("parameter-length-first-i", TwiceFirst + RunsOfLength, "([4 of i32], [M of i32]) -> ()", "([4 of i32], [2 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "AmbiguousBinding_Kd")]
     [InlineData("parameter-layer-beside", LayerBesideItem + TwoRuns, "(T, T, Source, string) -> ()", "(i32, Option<i32>, Source, i32) -> ()", "f", "run({0}, 1)", "")]
     [InlineData("parameter-layer-beside-i", LayerBesideItem + TwoRuns, "(T, T, Source, i32) -> ()", "(i32, Option<i32>, Source, i32) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-layer-constraint", OwnerLayer + TwoRuns, "(T, ref/Option<i32> during static) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
+    [InlineData("parameter-layer-constraint-i", OwnerLayer + TwoRuns, "(T, Option<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("result-layer-slot", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Array<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "")]
     [InlineData("result-layer-slot-i", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Option<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("result-part-misfit", "func f<U>(a: i32) -> Array<U> => $abort(\"n\")\n" + TwoRuns, "(i32) -> Option<T>", "(i32) -> Array<i32>", "f", "run({0}, 1)", "")]
