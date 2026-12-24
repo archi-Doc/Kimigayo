@@ -753,8 +753,6 @@ public sealed class BindingSymbol
 
     internal BindingSymbol? Next { get; set; }
 
-    internal bool Resolving { get; set; }
-
     /// <summary>Gets or sets a declaration container's published closed-clause check (Binding.SourceStates): Unknown while pending or under check.</summary>
     internal ConstraintProof SourceState { get; set; }
 

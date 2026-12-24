@@ -75,7 +75,7 @@ public sealed partial class Binding
     private readonly AdaptationRows adaptations;
 
     /// <summary>Gets whether an expression of Type <c>ref/T</c> or <c>uniq/T</c> is read as its Copy referent where a <c>T</c> is expected (SPEC 3.5.3).</summary>
-    /// <param name="node">The bound expression; its BoundType remains the reference Type.</param>
+    /// <param name="node">The bound expression; its Type remains the reference Type.</param>
     /// <returns>Whether the expression's value is the copied referent.</returns>
     public bool ReadsReferent(Koto node) => this.adaptations.TryGetValue(node, out var adaptation) && adaptation.Kind == ExpectedAdaptationKind.ReferentRead;
 

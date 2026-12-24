@@ -37,7 +37,7 @@ All 652 examples also receive tree and source-range invariant checks (selected e
 | Existing documentation suites | All 17 declaration targets consume independent syntax; collection on/off compilation invokes the product facade, item classification, HTML and diagnostics before verifying identical generated IR. Old product tests now assert the adopted limited profile, including lowercase items and omitted reference links/named entities. |
 
 The syntax-integration adapter remains test-only and obtains receiver roles from
-`BoundSymbol.ReceiverIndex`. The product facade now obtains the same real Binding
+the bound symbol's `ReceiverIndex`. The product facade now obtains the same real Binding
 facts independently; output tests verify ordinary `self` parameters, explicit
 receiver exclusion, and querying before/after Binding. No spelling-based receiver
 exclusion is used. Markdig is a private dependency of tests/benchmarks only.
