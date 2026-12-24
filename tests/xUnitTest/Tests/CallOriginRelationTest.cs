@@ -755,9 +755,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
     [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycsCall + "    return r\n", "")]
     [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
-    // their I twins without `h outlives p`: one record, at the reading of r; inside the Closure body two, one for each of the call's
-    // regions that r's Origin names, q's and u's, which the clauses make one variable (SPEC 15.3.6; PLAN G2336, counted, DECISIONS Q13)
-    [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r|UnprovenOriginRelation_Kd@r")]
+    // their I twins without `h outlives p`: one record, at the reading of r, inside the Closure body too: r's Origin is the one value of q's
+    // and u's regions, which the clauses make one variable (SPEC 15.3.6; blind .93, 1225ef)
+    [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r")]
     [InlineData(Cyc + CycOut + CycCall + "    return r\n", "UnprovenOriginRelation_Kd@r")]
     // the direct form: a direct call's opening run is a first solve too, and its waiting part (the erased Function value f1) completes at
     // that run's spelling; before, `(q's region and r1's)`, with no opening (Unsupported_Kd at `.Some(f1@move)`); its I twin, one record

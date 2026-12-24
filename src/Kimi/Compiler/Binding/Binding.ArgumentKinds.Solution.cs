@@ -44,8 +44,9 @@ public sealed partial class Binding
 
     // SPEC 6.5.2, 10.8.1: a Case construction's solution: the enum owns its slots and binds its Origins; it has no Self, declaring Type,
     // explicit Type argument or input Origin, and its Type is never inferred apart from its slots. A Case without payload has no call,
-    // and its Mapping is empty, so no reader reaches it.
+    // and its Mapping is empty, so no reader reaches it; `use`, the construction, is where its Origins are solved in either form.
     private SlotSolution Solution(
+        Koto use,
         InvocationKoto? call,
         BoundEnumCase enumCase,
         BindingScope scope,
@@ -55,6 +56,7 @@ public sealed partial class Binding
         {
             Binding = this,
             Call = call!,
+            Construction = use,
             Binder = enumCase.Owner.Declaration,
             Signature = new(enumCase),
             Scope = scope,
@@ -128,6 +130,7 @@ public sealed partial class Binding
     {
         internal Binding Binding;
         internal InvocationKoto Call;
+        internal Koto? Construction; // A Case construction's node, the binder of its regions: the call, or a payload-free Case's member or leading-dot node; null for every other solution, whose regions Call binds.
         internal QuerySite Site; // A candidate's (CallEvaluation.Site): where its applicability is asked (Prove); default for every other solution.
         internal Koto Binder;
         // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf), a Case construction's (its
@@ -237,7 +240,7 @@ public sealed partial class Binding
                 throw new InvalidOperationException("A call or construction that solves Origins keeps its solve state's slot (InternalInvariant; PLAN G1078).");
             }
 
-            return this.Kept[0] ??= this.Binding.RentInference(this.Call, this.Binder);
+            return this.Kept[0] ??= this.Binding.RentInference(this.Construction ?? this.Call, this.Binder);
         }
 
         // This run's solve, begun over the candidate's state at its first bound.

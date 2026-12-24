@@ -1222,7 +1222,7 @@ public sealed partial class Binding
     // (ChainSet.Gathered; ChainEnds, RegionTable.Binders).
     private void CloseChains(int own, BoundOrigin asked, Koto? body, BorrowPattern borrows)
     {
-        var (ends, start, resting, conditions, passed, owns) = (this.gatheredEnds, this.gatheredEnds.Count, default(BoundOrigin), BorrowPattern.None, this.passedEnds.Count, false);
+        var (ends, start, resting, conditions, passed, owns, open) = (this.gatheredEnds, this.gatheredEnds.Count, default(BoundOrigin), BorrowPattern.None, this.passedEnds.Count, false, false);
         for (var m = own; m < this.endStack.Count; m++)
         {
             var row = this.Region(this.endStack[m]);
@@ -1251,7 +1251,7 @@ public sealed partial class Binding
                 if (inner && this.endIndex[(read, borrows)] is >= 0 and var closed)
                 {
                     var set = this.endSets[closed];
-                    (resting, conditions, owns) = (resting ?? set.Resting, conditions | set.Conditions, owns || set.Own);
+                    (resting, conditions, owns, open) = (resting ?? set.Resting, conditions | set.Conditions, owns || set.Own, open || set.Open);
                     for (var k = set.Start; k < set.Start + set.Count; k++)
                     {
                         Add(this.keptEnds[k].End, this.keptEnds[k].Length + 1);
@@ -1299,6 +1299,7 @@ public sealed partial class Binding
         var members = this.endMembers.Count;
         foreach (var member in CollectionsMarshal.AsSpan(this.endStack)[own..])
         {
+            open |= member.IsOpenStandIn && !this.CallRegionComplete(member);
             if (member.Kind == OriginKind.Inference && (this.NodeOf(member, asked.Body) & RelationNode.End) == 0)
             {
                 this.endMembers.Add(member);
@@ -1306,7 +1307,7 @@ public sealed partial class Binding
         }
 
         this.endStack.RemoveRange(own, this.endStack.Count - own);
-        this.endSets.Add(new(first, kept, this.keptEnds.Count - first, resting, conditions, members, this.endMembers.Count - members, owns));
+        this.endSets.Add(new(first, kept, this.keptEnds.Count - first, resting, conditions, members, this.endMembers.Count - members, owns, open));
 
         void Add(BoundOrigin origin, int length)
         {
@@ -1332,7 +1333,8 @@ public sealed partial class Binding
 
     // A closed set of the walk (ChainsOf): its kept ends, the range of keptEnds from Start, then to Gathered the ends it gathered and did not
     // keep and, with length 0, a link to each set it reaches (the reached node: what its comparisons may read in another case, ChainEnds),
-    // the first end met that rests on a failure, the Conditions of every relation met from it, present in its case or not, and the regions of
-    // the variable it is (the range of endMembers; EndsIn's exclusion).
-    private readonly record struct ChainSet(int Start, int Count, int Gathered, BoundOrigin? Resting, BorrowPattern Conditions, int Members, int MemberCount, bool Own);
+    // the first end met that rests on a failure, the Conditions of every relation met from it, present in its case or not, the regions of
+    // the variable it is (the range of endMembers; EndsIn's exclusion), and whether a relation met from it is an own one (Own) or it passes a
+    // call's region that a later relation may still bound (Open; CallRegionComplete), whose value is then read in the region's place (CallEnds).
+    private readonly record struct ChainSet(int Start, int Count, int Gathered, BoundOrigin? Resting, BorrowPattern Conditions, int Members, int MemberCount, bool Own, bool Open);
 }
