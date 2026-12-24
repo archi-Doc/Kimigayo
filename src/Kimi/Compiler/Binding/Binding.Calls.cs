@@ -286,7 +286,7 @@ public sealed partial class Binding
             {
                 // Both namespaces can supply a spelling. Do not silently choose a kind before candidate-local dual-namespace binding is
                 // available.
-                return this.Fail(call, BindingFailure.Unsupported, true);
+                return this.RecordPending(call, BindingFailure.Unsupported, []);
             }
 
             // SPEC 10.6 (ArgFlow ruling 188): the call's resolution, its selection and every run of it on BU-240's split, is one count,
@@ -330,7 +330,7 @@ public sealed partial class Binding
             if (selection == CallSelection.OriginsAlone)
             {
                 // SPEC 15.6.1, 10.1 (P7-F14 2, temporary until G443): the selection rests on Origins alone: one located Unsupported_Kd.
-                return this.Fail(call, BindingFailure.Unsupported, true);
+                return this.RecordPending(call, BindingFailure.Unsupported, []);
             }
 
             if (selection == CallSelection.UnformedSplit)
@@ -601,7 +601,7 @@ public sealed partial class Binding
                 // Pending effect verification is an implementation boundary, not a
                 // completed public NotProven guarantee (SPEC 12.7).
                 var pendingEffects = receiverOperation.ObjectCompatibility == ConstraintProof.Unknown;
-                return this.Fail(call, pendingEffects ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, pendingEffects);
+                return pendingEffects ? this.RecordPending(call, BindingFailure.Unsupported, []) : this.Record(call, BindingFailure.UnprovenConstraint, []);
             }
         }
 

@@ -44,7 +44,7 @@ public sealed partial class Binding
         var verdict = this.CheckAdaptationCase(conversion, scope, source, target, operation, []);
         if (verdict != true)
         {
-            return verdict is null ? this.Fail(conversion, BindingFailure.Unsupported) : Complete(conversion, null);
+            return verdict is null ? this.Record(conversion, BindingFailure.Unsupported, []) : Complete(conversion, null);
         }
 
         return this.BindObjectCreationCall(conversion, scope, source, target);

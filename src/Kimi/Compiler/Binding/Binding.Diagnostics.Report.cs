@@ -146,11 +146,9 @@ public sealed partial class Binding
         }
         else if (issue.Failure == BindingFailure.Unsupported)
         {
-            // SPEC 23.1.1: a form outside the implemented subset is located only: at the part its check recorded, a function at its
-            // signature.
-            var span = this.LocatedPart(issue.Problem) ??
-                (issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
-            issue.Node.ReportIn(store, requirement, issue.Code, condition: this.ConditionOf(issue.Problem), span: span);
+            // SPEC 23.1.1: a problem-less Unsupported slot, the bare Fail of a site not converted yet (R7-E5 b2-unsup-2, b2-unsup-3 and b2-else; the
+            // last deletes this arm), located as ReportProblem's Unsupported row locates a problem (UnsupportedSpan).
+            issue.Node.ReportIn(store, requirement, issue.Code, span: this.UnsupportedSpan(issue.Node, issue.Problem));
         }
         else if (ImplementationLimit(issue.Failure) is { } limit)
         {

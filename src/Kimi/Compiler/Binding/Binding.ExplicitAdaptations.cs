@@ -146,7 +146,7 @@ public sealed partial class Binding
                 ref creationTarget);
             if (verdict != true)
             {
-                return verdict is null ? this.Fail(conversion, BindingFailure.Unsupported) : null;
+                return verdict is null ? this.Record(conversion, BindingFailure.Unsupported, []) : null;
             }
         }
         finally
