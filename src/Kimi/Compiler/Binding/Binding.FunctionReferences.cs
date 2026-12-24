@@ -545,7 +545,7 @@ public sealed partial class Binding
                 // candidate's verdict after its comparison (FunctionReferenceApplicability).
                 var part = this.CallMemberPattern(written, container);
                 open |= this.HasOpenApplication(part, binder.SlotOwner, frame);
-                if (!this.InferReferencePart(part, last ? required.Components[1] : parameters.Components[i], binder, frame, commonOrigins) &&
+                if (!this.InferReferencePart(part, last ? RequiredResult(part, required.Components[1]) : parameters.Components[i], binder, frame, commonOrigins) &&
                     !RefutedPart(wildcards ??= this.RefutedSignatureParts(function), i))
                 {
                     return false;
@@ -685,7 +685,7 @@ public sealed partial class Binding
             fromResult.ClearLengths(FrameWidth(function));
             this.SeedReferenceContainer(function, container, fromResult);
             if (signature.Result is not { } writtenResult ||
-                !this.Infer(this.CallMemberPattern(writtenResult, container), opened.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
+                !this.Infer(this.CallMemberPattern(writtenResult, container), RequiredResult(writtenResult, opened.Components[1]), new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
             {
                 return null;
             }

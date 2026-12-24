@@ -143,7 +143,7 @@ public sealed partial class Binding
 
             var last = binding.EvidenceMark;
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
-                binding.Infer(memberSignature.Components[1], result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
+                binding.Infer(RequiredResult(result, memberSignature.Components[1]), result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
             fits = binding.AtPlace(last, returns) && fits;
             if (!fits || pattern.Kind == BoundTypeKind.Function)
             {
@@ -204,7 +204,7 @@ public sealed partial class Binding
                 var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
                 binding.unformedWrites = mark;
                 var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
-                if (!binding.Infer(memberSignature, actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
+                if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
                 {
                     operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
@@ -584,7 +584,9 @@ public sealed partial class Binding
                 }
             }
 
-            pattern = binding.SubstituteStoredOrigins(pattern, binder, this.Origins.Slice(0, this.OriginCount), this.InputSpan());
+            // SPEC 10.8, 10.7, 3.8: an erasure is matched as its fit relates it (ErasureSignatureFits), at the formed Function Type; a value of a
+            // common Function Type by subtyping, its result Never a Type like any other.
+            pattern = binding.SubstituteStoredOrigins(IsErasure(callee, formed) ? binding.CompatibleSignature(actual, formed) : pattern, binder, this.Origins.Slice(0, this.OriginCount), this.InputSpan());
             if (part.Relations)
             {
                 return true;

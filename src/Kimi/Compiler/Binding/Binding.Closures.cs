@@ -282,8 +282,8 @@ public sealed partial class Binding
             return true;
         }
 
-        var result = this.ClosureResultType(function, inputs, scope);
-        return expected.Components[1].ContainsOpenSlot ? result is not null && this.FitsStructuralPart(result, expected.Components[1]) : TyCtxt.StorageMatches(expected.Components[1], result);
+        return this.ClosureResultType(function, inputs, scope) is { } result && RequiredResult(result, expected.Components[1]) is var required &&
+            (required.ContainsOpenSlot ? this.FitsStructuralPart(result, required) : TyCtxt.StorageMatches(required, result));
     }
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)

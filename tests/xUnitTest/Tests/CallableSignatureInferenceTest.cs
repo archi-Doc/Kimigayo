@@ -24,6 +24,19 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string NeverDeclarations = "func stopAt(x: i32) -> Never => $abort(\"stop\")\nfunc stopB(x: bool) -> Never => $abort(\"stop\")\nfunc h(f: (i32) -> i32) -> i32 => f(1)\nfunc cb<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return f(1)\n";
 
+    // Sources whose known result is Never, and a control, for the rows of O-1158 (A).
+    private const string NeverSources = "func stop() -> Never => $abort(\"stop\")\nfunc one() -> i32 => 1\nfunc die<U>(u: U) -> Never => $abort(\"die\")\n";
+
+    private const string NeverBoth = NeverSources + "func both<T, F, G>(a: ref/F, b: ref/G) -> i32\n    F is Callable<() -> T>\n    G is Callable<() -> T>\n    return 0\n";
+
+    private const string NeverTuple = NeverSources + "func beside<T>(p: (Option<T>, () -> T)) -> i32 => 0\nfunc alone<T>(p: (() -> T, i32)) -> i32 => 0\n";
+
+    private const string NeverCase = NeverSources + "enum E<T>\n    Beside(() -> T, T)\n    Alone(() -> T)\n    N\n";
+
+    private const string NeverArgument = NeverSources + "func beside<T>(value: Option<T>, other: () -> T) -> i32 => 0\nfunc alone<T>(other: () -> T) -> i32 => 0\n";
+
+    private const string NeverLayer = NeverSources + "func layer<s/U, T>(m: s/U, g: s/(() -> T), x: T) -> i32\n    s is owner or ref\n    return 0\nfunc late<s/U, T>(g: s/(() -> T), x: T, m: s/U) -> i32\n    s is owner or ref\n    return 0\nfunc inner<s/U, T>(m: s/U, g: s/(() -> Option<T>), x: T) -> i32\n    s is owner or ref\n    return 0\n";
+
     private const string ItemDeclarations = "func twice(v: i64) -> i64 => v\nfunc g<T>(x: T) -> i32 => 0\nfunc k(c1: bool, c2: bool) -> i32\n";
 
     private const string ItemIdentity = "func identity<T>(value: T) -> T => value@move\n" + ItemDeclarations;
@@ -141,32 +154,98 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         Assert.Contains(note, error.Note, StringComparison.Ordinal);
     }
 
+    // SPEC 10.8, 10.7 (O-1158 (A)): a known signature's result Never by its source and its position. Where it need only be compatible, at F
+    // and `ref/F` and for an erasure at `() -> T`, it supplies no evidence: T is what the Option gives, and unbound without it. A value of a
+    // common Function Type (`h`, a nested call's result) at `() -> T` is related by subtyping: T = Never, which the Option contradicts.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ASignatureCanInferNeverWithoutExecutingItsCallable(bool common)
+    [InlineData("stop", "() -> T", false)]
+    [InlineData("stop", "ref/F", false)]
+    [InlineData("stop", "F", false)]
+    [InlineData("c", "() -> T", false)]
+    [InlineData("c", "ref/F", false)]
+    [InlineData("c", "F", false)]
+    [InlineData("h", "() -> T", true)]
+    [InlineData("h", "ref/F", false)]
+    [InlineData("h", "F", false)]
+    [InlineData("mk()", "() -> T", true)]
+    [InlineData("mk()", "ref/F", false)]
+    [InlineData("mk()", "F", false)]
+    public void ANeverResultIsEvidenceOnlyWhereSubtypingRelatesIt(string source, string position, bool evidence)
     {
-        var source = "func stop() -> Never => $abort(\"unreachable\")\n" +
-            (common ? "func accept<T>(f: () -> T) => ()\n" : "func accept<T, F>(f: ref/F)\n    F is Callable<() -> T>\n    return\n") +
-            "accept(stop)\nConsole.writeLine(\"alive\")";
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.CallOf()?.Target.Name == "accept");
-        Assert.Same(BoundType.Never, call.CallOf()!.TypeArguments[0]);
-        ScalarEmissionTest.EmitFixture("CallableSignatureNever" + common, source, "alive\n");
+        var (slots, body) = position == "() -> T" ? ("<T>", " => 0\n") : ("<T, F>", "\n    F is Callable<() -> T>\n    return 0\n");
+        var argument = source is "c" or "h" && position != "ref/F" ? source + "@move" : source;
+        var declarations = $"func stop() -> Never => $abort(\"stop\")\nfunc mk() -> (() -> Never) => stop\nfunc beside{slots}(value: Option<T>, other: {position}) -> i32{body}func alone{slots}(other: {position}) -> i32{body}" +
+            "func k(x: Option<i32>, h: () -> Never) -> i32\n    let c = func () => stop()\n    return ";
+        Assert.Multiple(
+            () => Row($"beside(x@move, {argument})", evidence ? "NoApplicableOverload_Kd" : null),
+            () => Row($"alone({argument})", evidence ? null : "UnboundTypeArgument_Kd"));
+
+        void Row(string call, string? code)
+            => CompilationTestHelper.AssertRecordsAtLines(call, declarations + call + "\n()", code is null ? string.Empty : $"{code}: return {call}");
     }
 
+    // SPEC 10.8, 10.7 (O-1158 (A)): the same rule wherever a known signature is matched: in a Tuple literal, a Case payload and the arms of a
+    // selection; two signatures at one slot in either order; a written header; a generic reference; a layer `s/(() -> T)`, matched as formed.
+    // Never at a parameter of the signature or inside its result is a Type like any other, matched by identity (in-*, par). An overload that
+    // only its Never result refused competes (ov-*).
+    [Theory]
+    [InlineData("tup-item-x", NeverTuple + "func k(x: Option<i32>) -> i32 => beside((x@move, stop))\n", "")]
+    [InlineData("tup-item-a", NeverTuple + "func k() -> i32 => alone((stop, 1))\n", "UnboundTypeArgument_Kd: func k() -> i32 => alone((stop, 1))")]
+    [InlineData("tup-val-x", NeverTuple + "func k(x: Option<i32>, h: () -> Never) -> i32\n    return beside((x@move, h@move))\n", "NoApplicableOverload_Kd: return beside((x@move, h@move))")]
+    [InlineData("tup-val-a", NeverTuple + "func k(h: () -> Never) -> i32 => alone((h@move, 1))\n", "")]
+    [InlineData("case-item-x", NeverCase + "func k(n: i32)\n    let e = E.Beside(stop, n)\n", "")]
+    [InlineData("case-val-x", NeverCase + "func k(n: i32, h: () -> Never)\n    let e = E.Beside(h@move, n)\n", "TypeMismatch_Kd: let e = E.Beside(h@move, n)")]
+    [InlineData("case-val-a", NeverCase + "func k(h: () -> Never)\n    let e = E.Alone(h@move)\n", "")]
+    [InlineData("case-head", NeverSources + "enum E<s/T, Y>\n    s is owner or ref\n    Y is Owned\n    P(() -> s/Option<Y>, s/T, Y)\n    N\nfunc k(n: i64, y: i32)\n    let e = E.P(func () -> Never => stop(), n@move, y@move)\n", "")]
+    [InlineData("join-item-x", NeverArgument + "func k(x: Option<i32>, b: bool) -> i32 => beside(x@move, if b => stop else => stop)\n", "")]
+    [InlineData("join-item-a", NeverArgument + "func k(b: bool) -> i32\n    return alone(if b => stop else => stop)\n", "UnboundTypeArgument_Kd: return alone(if b => stop else => stop)")]
+    [InlineData("join-val-x", NeverArgument + "func k(x: Option<i32>, b: bool, h: () -> Never, g: () -> Never) -> i32\n    return beside(x@move, if b => h@move else => g@move)\n", "NoApplicableOverload_Kd: return beside(x@move, if b => h@move else => g@move)")]
+    [InlineData("join-val-a", NeverArgument + "func k(b: bool, h: () -> Never, g: () -> Never) -> i32 => alone(if b => h@move else => g@move)\n", "")]
+    [InlineData("nv-both-one-v", NeverBoth + "func k() -> i32 => both(one, stop)\n", "")]
+    [InlineData("nv-both-one-vs", NeverBoth + "func k() -> i32 => both(stop, one)\n", "")]
+    [InlineData("nv-both-two-i", NeverBoth + "func k() -> i32 => both(stop, stop)\n", "UnboundTypeArgument_Kd: func k() -> i32 => both(stop, stop)")]
+    [InlineData("head-expl", NeverArgument + "func k() -> i32 => alone<i32>(func () -> Never => stop())\n", "")]
+    [InlineData("gen-fix", NeverSources + "func f(g: (i32) -> i32) -> i32 => 0\nfunc k() -> i32 => f(die)\n", "")]
+    [InlineData("gen-ref", NeverSources + "func f<F>(g: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc k() -> i32 => f(die)\n", "")]
+    [InlineData("gen-arg", NeverSources + "func map<T>(x: i32, f: (i32) -> T, d: T) -> i32 => 0\nfunc k(d: i64) -> i32 => map(1, die, d)\n", "")]
+    [InlineData("layer", NeverLayer + "func k(n: i64, x: i32) -> i32 => layer(n@move, stop, x)\n", "")]
+    [InlineData("layer-s", NeverLayer + "func k(n: i64, x: i32) -> i32 => late(stop, x, n@move)\n", "")]
+    [InlineData("layer-in", NeverLayer + "func k(n: i64, x: i32) -> i32 => inner(n@move, stop, x)\n", "")]
+    [InlineData("layer-one", NeverLayer + "func k(n: i64, x: i32) -> i32 => layer(n@move, one, x)\n", "")]
+    [InlineData("in-v", "func none() -> Option<Never> => .None\nfunc accept<T, F>(f: ref/F) -> i32\n    F is Callable<() -> Option<T>>\n    return 0\nfunc k() -> i32 => accept(none)\n", "")]
+    [InlineData("in-i", "func none() -> Option<Never> => .None\nfunc beside<T, F>(value: Option<T>, f: ref/F) -> i32\n    F is Callable<() -> T>\n    return 0\nfunc k(x: Option<Option<i32>>) -> i32 => beside(x@move, none)\n", "NoApplicableOverload_Kd: func k(x: Option<Option<i32>>) -> i32 => beside(x@move, none)")]
+    [InlineData("par", "func eat(n: Never) -> i32 => 0\nfunc accept<T, F>(f: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 0\nfunc k() -> i32 => accept(eat)\n", "")]
+    [InlineData("ov-int", NeverSources + "func run<T>(f: () -> T, d: T) -> i32 => 1\nfunc run(f: () -> bool, d: i32) -> i32 => 2\nfunc k(x: i32) -> i32 => run(stop, x)\n", "AmbiguousBinding_Kd: func k(x: i32) -> i32 => run(stop, x)")]
+    [InlineData("ov-head", NeverSources + "func on(f: () -> i32) -> i32 => 1\nfunc on(f: () -> Never) -> i32 => 2\nfunc k() -> i32 => on(func () -> Never => stop())\n", "AmbiguousBinding_Kd: func k() -> i32 => on(func () -> Never => stop())")]
+    public void ANeverResultIsMatchedAsItsFitRelatesIt(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
     [Fact]
-    public void SignatureMatchingDoesNotUseNeverSubtypingToHideConflictingEvidence()
+    public void ANeverResultLeavesTheSlotToTheOtherArgument()
     {
-        const string Source = "func stop() -> Never => $abort(\"stop\")\nfunc accept<T, F>(f: ref/F, value: T)\n    F is Callable<() -> T>\n    return\nlet number: i32 = 7\naccept(stop, number)";
+        const string Source = "func stop() -> Never => $abort(\"unreachable\")\nfunc accept<T, F>(f: ref/F, value: T)\n    F is Callable<() -> T>\n    return\nlet number: i32 = 7\naccept(stop, number)\nConsole.writeLine(\"alive\")";
         var c = MinimalEmissionTest.Analyze(Source);
-        Assert.False(c.Binding.Result.IsComplete);
-        c.Binding.ReportDiagnostics();
-        var error = Assert.Single(TestDiagnostics.Of(c));
-        Assert.Equal("NoApplicableOverload_Kd", error.Code);
-        Assert.Contains("() -> Never", error.Note, StringComparison.Ordinal);
-        Assert.Contains("() -> i32", error.Note, StringComparison.Ordinal);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.CallOf()?.Target.Name == "accept");
+        Assert.Same(BoundType.I32, call.CallOf()!.TypeArguments[0]);
+        ScalarEmissionTest.EmitFixture("CallableSignatureNever", Source, "alive\n");
+    }
+
+    // SPEC 10.7: a callable of result Never called where F's signature says i32 or string: it runs by its own signature, no result is stored
+    // and nothing after the call runs (SPEC 3.8). The three sources of a known signature, a result in a register and one in a result slot.
+    [Theory]
+    [InlineData("Item", "stop", "i32", "7")]
+    [InlineData("Closure", "c", "i32", "7")]
+    [InlineData("Value", "h", "i32", "7")]
+    [InlineData("ItemSlot", "stop", "string", "\"seven\"")]
+    [InlineData("ClosureSlot", "c", "string", "\"seven\"")]
+    [InlineData("ValueSlot", "h", "string", "\"seven\"")]
+    public void ANeverCallableRunsAtAnotherResult(string name, string callable, string type, string value)
+    {
+        const string Stop = "func stop() -> Never => ";
+        var source = Stop + "$abort(\"stop\")\nfunc run<F, T>(f: ref/F, x: T) -> T\n    F is Callable<() -> T>\n    return f()\nlet c = func () => stop()\nlet h: () -> Never = stop\n" +
+            $"let x: {type} = {value}\nConsole.writeLine(\"before\")\nlet r: {type} = run({callable}, x@move)\nConsole.writeLine(\"after\")";
+        ScalarEmissionTest.EmitFixture("CallableSignatureNeverCall" + name, source, "before\n", 1, $"Hello.kimi:1:{Stop.Length + 1}: abort KIMI_E_ABORT: stop\n");
     }
 
     [Fact]
@@ -705,8 +784,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // parameter (n3b...) and a common Function Type relates only by subtyping (n3suba; SPEC 3.8's `let` form is NeverContinuationTest's).
     [InlineData("guard", "n3item", NeverDeclarations + "func k() -> i32\n    let f: (i32) -> i32 = stopAt\n    return 0\n", "")]
     [InlineData("guard", "n3arg", NeverDeclarations + "func k() -> i32\n    return h(stopAt)\n", "")]
-    [InlineData("I3", "n3cl", NeverDeclarations + "func k() -> i32\n    let f: (i32) -> i32 = func [] (x: i32) -> Never => $abort(\"no\")\n    return 0\n", "", Explicit = true)]
-    [InlineData("I3", "n3cla", NeverDeclarations + "func k() -> i32\n    return h(func [] (x: i32) -> Never => $abort(\"no\"))\n", "", Explicit = true)]
+    [InlineData("O-1158", "n3cl", NeverDeclarations + "func k() -> i32\n    let f: (i32) -> i32 = func [] (x: i32) -> Never => $abort(\"no\")\n    return 0\n", "")]
+    [InlineData("O-1158", "n3cla", NeverDeclarations + "func k() -> i32\n    return h(func [] (x: i32) -> Never => $abort(\"no\"))\n", "")]
     [InlineData("guard", "n3cb", NeverDeclarations + "func k() -> i32\n    return cb(stopAt)\n", "")]
     [InlineData("guard", "n3cbv", NeverDeclarations + "func k() -> i32\n    let c = func [] (x: i32) -> Never => $abort(\"no\")\n    return cb(c)\n", "")]
     [InlineData("guard", "n3cbl", NeverDeclarations + "func k() -> i32\n    return cb(func [] (x: i32) -> Never => $abort(\"no\"))\n", "")]
