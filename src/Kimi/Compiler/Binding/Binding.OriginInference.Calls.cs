@@ -990,7 +990,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.GatheredEnds(this.ChainsOf(end, region, body, borrows), borrows, into);
+                    this.GatheredEnds(this.ChainsOf(end, region, body, borrows), borrows, work); // Each is read as any other: the class itself, reached through a recorded value, is none.
                 }
             }
         }

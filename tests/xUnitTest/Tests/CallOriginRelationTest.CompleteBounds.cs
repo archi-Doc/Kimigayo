@@ -27,6 +27,10 @@ public partial class CallOriginRelationTest
 
     internal const string SomeWy = "    let g: Option<ref/i32 during t> = .Some(wy)\n    return 0\n";
 
+    private const string OneByClauses = "struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+        "func both<s2/U>(p: Option<E{h}>, q: Option<ref/i32 during b1>, w: s2/U during a0) -> ref/i32 during b1\n    s2 is owner or ref\n    origin b1 outlives h.s\n    origin h.s outlives a0\n    origin a0 outlives h.s\n" +
+        "    return $abort(\"no\")\nfunc f<s/T>(x: ref/i32, z: ref/i32, v: s/i32 during a) -> i32\n    s is owner or ref\n";
+    private const string InInitializer = "    let t = both<s/i32>(Option<E{y}>.None, Option<ref/i32 during y.s>.None, v@move)\n";
     private const string BoxedAtB = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pickc<s2/U>(p: Option<D{h}>, w: s2/U during a0, q: ref/i32 during b) -> ref/i32 during b\n    s2 is owner or ref\n    origin h.s outlives b\n    origin a0 outlives b\n    return q\n" +
         "func f<s/T>(x: ref/i32, v: s/i32 during a, z: ref/i32) -> i32\n    s is owner or ref\n";
 
@@ -555,4 +559,16 @@ public partial class CallOriginRelationTest
             CompilationTestHelper.AssertRecordsAtLines(form, BoxedAtB + given + body + Main, records);
         }
     }
+
+    // SPEC 8.15.2 ("Cases are never merged"), 15.3.6, 15.6.4 step 3: y.s, both's h.s and b1 are one by both's clauses; where s is a borrow that is a, where it is an owner it has no candidate. So y.s
+    // reads the call's region in the one case and the call's region names y.s in the other: neither value is read in a case where the other's names it back, nor names its own region.
+    // Labels, blind: .87, .95, .93, .88 (b1225eg); that of before-i is the author's.
+    [Theory]
+    [InlineData("read-v", InInitializer + "    let k = func [t] () -> ref/i32 during y.s => t\n", "")]
+    [InlineData("read-i", InInitializer + "    let k = func [t] () -> ref/i32 during z => t\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t")]
+    [InlineData("unread-v", InInitializer, "")]
+    [InlineData("later-i", InInitializer + "    let e: Option<ref/i32 during y.s> = .Some(x)\n", "UnprovenOriginRelation_Kd: let e: Option<ref/i32 during y.s> = .Some(x)")]
+    [InlineData("before-i", "    let e: (Option<E{y}>, Option<ref/i32 during y.s>) = (.None, .None)\n    let t = both<s/i32>(e.0@move, e.1, v@move)\n    let k = func [t] () -> ref/i32 during z => t\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t")]
+    public void TwoRegionsThatNameEachOtherInDifferentCasesAreReadInEach(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, OneByClauses + body + "    return 0\n" + Main, records);
 }
