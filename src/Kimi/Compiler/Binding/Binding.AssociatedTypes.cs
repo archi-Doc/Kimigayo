@@ -403,11 +403,12 @@ public sealed partial class Binding
         BindingSymbol? qualifier = null;
         if (receiver is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified)
         {
-            // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed recorded that failure, and the projection rests on it, forming
-            // nothing; one naming no Contract is the path's failing step, missing there.
+            // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed holds that failure, its own record or a part's
+            // (BindContractReference), and the projection rests on it, forming nothing; one naming no Contract is the path's failing step,
+            // missing there.
             if (this.ProjectionQualifier(qualified, scope) is not { } contract)
             {
-                if (WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } reference)
+                if (WrittenReference(qualified.Right) is { } reference && this.FailureReported(reference))
                 {
                     recorded = reference;
                     return null;
@@ -696,11 +697,22 @@ public sealed partial class Binding
         {
             name = member.Right;
             var selection = this.TypeName(member.Left, scope);
-            if (selection is not { IsContract: true } || WrittenReference(member.Left) is not { } written ||
+            Koto? written = null;
+            if (selection is not { IsContract: true } || (written = WrittenReference(member.Left)) is null ||
                 this.QualifierReference(written, selection, scope) is not { } bound)
             {
                 pending = this.PendingReference(member.Left, selection, scope);
-                return pending ? null : this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+                if (pending)
+                {
+                    return null;
+                }
+
+                if (written is not null)
+                {
+                    this.AddPrerequisite(clause, written); // SPEC 23.1.2: the clause's verdict reads its failed reference directly.
+                }
+
+                return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
             }
 
             qualifier = owner.Declaration is ContractKoto ? this.NamedAncestor(owner.Contract!, bound, scope, clause, out _) : bound;

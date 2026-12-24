@@ -25,7 +25,7 @@ namespace Kimi.Compiler;
 // every rejection the pass decides is recorded (an inherited binding's included), never in a provisional pass; the fact is read under
 // the check's query site at the declaration (OpenQuerySite; G651 a2, F2), so what it forms has a running site and a part past Binding's
 // height limit that a judgment needs is the located TypeHeightLimit_Kd at the input's written Type (OpenRetentionSite), which the check
-// fails again on a memo hit (the fact's Limits; Fail is idempotent); an Error proof rests on the failed part it read, with no record.
+// records again on a memo hit (the fact's Limits; an equal record is the one kept); an Error proof rests on the failed part it read, with no record.
 // Must not: read a body or a raw pointer (SPEC 5: outside the analysis; where the contract does not show the lending, 5.2.2's
 // obligation), judge at a call (O-844's (B), rejected), read raw layers again (retention's), or re-run a proof to explain itself.
 public sealed partial class Binding
@@ -97,7 +97,7 @@ public sealed partial class Binding
     }
 
     // Each row of one contract's fact not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd. A
-    // limit site the fact took is failed again (a memo hit's record).
+    // limit site the fact took is recorded again (a memo hit's record).
     private void JudgeLending(Koto owner, SharedLendingFact? fact, int shift)
     {
         if (fact is null)
@@ -107,7 +107,7 @@ public sealed partial class Binding
 
         foreach (var limit in fact.Limits)
         {
-            _ = this.Fail(limit, BindingFailure.TypeHeightLimit);
+            _ = this.Record(limit, BindingFailure.TypeHeightLimit, []);
         }
 
         foreach (var input in fact.Unsupported)
