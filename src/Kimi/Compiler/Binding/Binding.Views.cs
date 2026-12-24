@@ -48,7 +48,7 @@ public sealed partial class Binding
             }
         }
 
-        result = Complete(source, range ? (shared is null ? null : HirTables.TypeOf(shared)) : this.LentElement(shared));
+        result = (range ? (shared is null ? null : HirTables.TypeOf(shared)) : this.LentElement(shared)) is { } viewed ? Complete(source, viewed) : this.CompleteUntyped(source, shared);
         return true;
     }
 

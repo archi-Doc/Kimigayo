@@ -87,7 +87,7 @@ public sealed partial class Binding
         var element = this.BindNode(fill.Elements[0], scope, expected?.Kind == BoundTypeKind.FixedArray ? expected.Components[0] : null);
         if (length is not null && element is null && this.Deferred(fill.Elements[0]))
         {
-            return Complete(fill, null); // SPEC 14.9.2 step 3 (DECISIONS BU-43): its element waits for its position's Type, and so does the fill.
+            return this.CompleteUntyped(fill); // SPEC 14.9.2 step 3 (DECISIONS BU-43): its element waits for its position's Type, and so does the fill.
         }
 
         if (length is null || element is null)
@@ -180,7 +180,7 @@ public sealed partial class Binding
             return this.Record(literal, BindingFailure.TypeMismatch, []);
         }
 
-        return Complete(literal, complete ? this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length) : null);
+        return complete ? Complete(literal, this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length)) : this.CompleteUntyped(literal, this.FirstFailedPart(literal));
     }
 
     private void InferArrayAnnotation(Koto syntax, Koto initializer, BindingScope scope)
@@ -323,7 +323,7 @@ public sealed partial class Binding
 
         // SPEC 23.1.2: an element that fails at the formed Type leaves the literal no Type, as a Dictionary literal's part and a
         // contextual literal's element do (BindDictionaryLiteral, BindContextualArrayLiteral).
-        return Complete(literal, complete ? type : null);
+        return complete ? Complete(literal, type) : this.CompleteUntyped(literal, this.FirstFailedPart(literal));
     }
 
     // SPEC 4.3.1 Places, 14.9.2 steps 2-3, 23.1.2 (R7-I2 e1): a collecting literal's root, an array or Dictionary literal no expected Type

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -197,7 +198,7 @@ public sealed partial class Binding
         }
     }
 
-    private bool TryBorrowedTupleElement(BinaryKoto source, out BoundType? element, out int position)
+    private bool TryBorrowedTupleElement(BinaryKoto source, [NotNullWhen(true)] out BoundType? element, out int position)
     {
         element = null;
         position = -1;
@@ -213,7 +214,7 @@ public sealed partial class Binding
         return false;
     }
 
-    private bool TryType(BinaryKoto source, out BoundType? element, out int position)
+    private bool TryType(BinaryKoto source, [NotNullWhen(true)] out BoundType? element, out int position)
     {
         element = null;
         position = -1;

@@ -417,7 +417,7 @@ public sealed partial class Binding
                     this.RecordPending(step.Use, BindingFailure.Ambiguous, []);
                     break;
                 case NameStepKind.Unsupported:
-                    this.Fail(step.Use, BindingFailure.Unsupported, unresolved: true); // As the base's miss path fails the Name.
+                    this.RecordPending(step.Use, BindingFailure.Unsupported, []); // As the base's miss path fails the Name.
                     break;
                 case NameStepKind.HiddenMember:
                     HirTables.WriteSymbol((MemberAccessKoto)step.Use, step.Symbol);

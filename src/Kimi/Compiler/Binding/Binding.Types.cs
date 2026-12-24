@@ -102,7 +102,12 @@ public sealed partial class Binding
     // BindAssociatedName; AsWritten's input, SPEC 8.6.1).
     private BoundType? PublishType(Koto syntax, BoundType? type)
     {
-        if (type is null || !this.Withholds(type))
+        if (type is null)
+        {
+            return this.CompleteUntyped(syntax, this.UntypedPart(syntax));
+        }
+
+        if (!this.Withholds(type))
         {
             return Complete(syntax, type);
         }
@@ -217,18 +222,13 @@ public sealed partial class Binding
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
                 RestPendingOn(originDeclaration, syntax);
-                return this.PublishType(syntax, null);
+                return this.CompleteUntyped(syntax);
             }
 
             if (type is null)
             {
                 RestPendingOn(originDeclaration, syntax);
-                if (HirTables.State(syntax) == BindingState.Resolved)
-                {
-                    HirTables.WriteState(syntax, BindingState.Unresolved); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
-                }
-
-                return null;
+                return this.CompleteUntyped(syntax, this.UntypedPart(syntax)); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
             }
 
             var withheld = this.Withholds(type);
@@ -240,7 +240,7 @@ public sealed partial class Binding
                 if (FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
-                    return this.Fail(syntax, BindingFailure.Unsupported);
+                    return this.Record(syntax, BindingFailure.Unsupported, []);
                 }
 
                 this.withheldTypes++;
@@ -256,7 +256,7 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            _ = withheld ? Complete(syntax, type) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
+            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
             this.CompleteOriginDeclaration(originDeclaration);
             return HirTables.TypeOf(syntax);
         }
@@ -441,6 +441,43 @@ public sealed partial class Binding
         recorded = path.Recorded;
         return path.End is PathEnd.Unresolved or PathEnd.Refused && StoppedAtQualifier(path.Use, syntax) ? path.Use
             : syntax is GenericsKoto generic ? generic.Identifier : syntax;
+    }
+
+    // SPEC 23.1.2: the part a written Type that formed no Type rests on: the site its lookup failed at (UnselectedTypeSite), else its first
+    // failed written component (Koto.TypeComponent), else its first failed written Origin, else the declaration its Name selected, whose
+    // own Type is missing.
+    private Koto? UntypedPart(Koto syntax)
+    {
+        if (this.UnselectedTypeSite(syntax, out _) is var site && !ReferenceEquals(site, syntax) && this.ReadFailed(site))
+        {
+            return site;
+        }
+
+        for (var i = 0; i < syntax.TypeComponentCount; i++)
+        {
+            if (syntax.TypeComponent(i) is var part && this.ReadFailed(part))
+            {
+                return part;
+            }
+        }
+
+        if (syntax is TypeSemanticsKoto { HasOrigin: true } annotation)
+        {
+            if (annotation.OriginExpression is { } origin && this.ReadFailed(origin))
+            {
+                return origin;
+            }
+
+            foreach (var argument in annotation.OriginArguments ?? [])
+            {
+                if (this.ReadFailed(argument.Value))
+                {
+                    return argument.Value;
+                }
+            }
+        }
+
+        return HirTables.Symbol(syntax)?.Declaration;
     }
 
     // The named Type a use's one lookup selected: the lookup published on the use (a requirement's, a qualifier's, a Contract parent's,

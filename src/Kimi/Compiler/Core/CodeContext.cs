@@ -20,7 +20,6 @@ public sealed class CodeContext
     // DIAGNOSTICS.md §4.3: synthesized syntax that parser recovery kept in place of a rejected form, with the key of the
     // syntax error it stands for. It lives with the nodes it maps and exists only after a recovery.
     private Dictionary<Koto, DiagnosticKey>? recoveries;
-    private object? sourceIdentity;
     private Kotonoha? sourceModule;
     private DiagnosticCollection? diagnosticCollection; // Null once the frozen library is detached (Detach).
 
@@ -166,16 +165,11 @@ public sealed class CodeContext
         }
     }
 
-    // A source-less parse entry has its own provenance identity. Only relocation needs a token that survives its owner.
     internal CodeContext ForModule(CodeContext destination)
         => new(destination.Kotonoha, destination.DiagnosticCollection, this.SourceDocument)
         {
-            sourceIdentity = this.SourceDocument is null ? this.sourceIdentity ??= new object() : null,
             sourceModule = this.SourceModule,
         };
-
-    internal bool HasSameSource(CodeContext other)
-        => ReferenceEquals(this.SourceDocument ?? this.sourceIdentity ?? this, other.SourceDocument ?? other.sourceIdentity ?? other);
 
     /// <summary>Gets the syntax error that a recovered node stands for; a check that depends on the node's guessed form rests on it.</summary>
     /// <param name="node">The node.</param>

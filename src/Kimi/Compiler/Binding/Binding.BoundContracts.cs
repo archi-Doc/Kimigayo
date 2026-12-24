@@ -145,7 +145,7 @@ public sealed partial class Binding
             reference = this.FormContractReference(syntax, unwrapped, generic, declaration, scope);
             if (reference is null)
             {
-                Complete(syntax, null); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
+                this.CompleteUntyped(syntax, this.UntypedPart(syntax)); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
             }
         }
         finally

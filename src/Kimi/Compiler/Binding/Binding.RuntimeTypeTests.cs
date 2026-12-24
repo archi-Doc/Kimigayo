@@ -67,7 +67,7 @@ public sealed partial class Binding
         var target = this.BindType(test.Right, scope);
         if (operand is null || target is null)
         {
-            return Complete(test, null);
+            return this.CompleteUntyped(test, test.Left, test.Right);
         }
 
         // Written annotations are invalid even when the otherwise formed target has an unsupported dependency.

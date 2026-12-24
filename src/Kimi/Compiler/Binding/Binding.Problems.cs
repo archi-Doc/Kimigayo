@@ -251,7 +251,7 @@ public sealed partial class Binding
         => problem >= 0 && this.FactOf(problem, ProblemFactKind.Span) is { } fact ? LocatedPart(fact) : null;
 
     // SPEC 23.1.1 (DIAGNOSTICS rule 3): where an Unsupported record is located, its one rule: the part its check recorded (its Span fact),
-    // else a function at its signature, else its node (null). `problem` is -1 for a slot without one (ReportIssue's Unsupported arm).
+    // else a function at its signature, else its node (null).
     private SourceSpan? UnsupportedSpan(Koto node, int problem)
         => this.LocatedPart(problem) ?? (node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
 
@@ -312,9 +312,13 @@ public sealed partial class Binding
                 break;
             case BindingFailure.Capture or BindingFailure.TransferRequired or BindingFailure.InvalidAssignment or BindingFailure.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:
-                // A capture record (RecordCapture), ahead of these requirements' other rows: no other recorder of the four records a Span,
-                // so they scope the discriminator, which another requirement's record shares (an override's, VirtualOverrides).
+                // A capture record (RecordCapture), ahead of these requirements' other rows: no other recorder of the four records a Span with
+                // a Reason (a binding set's Duplicate has a Span alone, RecordReusedName), so they scope the discriminator, which another
+                // requirement's record shares (an override's, VirtualOverrides).
                 this.ReportCapture(node, store, index, problem);
+                break;
+            case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 or 2 } named:
+                this.ReportDuplicateBindingSet((TypeSemanticsKoto)node, store, index, problem, named); // A binding set's reused name (RecordReusedName).
                 break;
             case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { } first:
                 ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site));

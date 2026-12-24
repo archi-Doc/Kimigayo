@@ -774,7 +774,7 @@ public sealed partial class Binding
             // the inherited contract's, which the input row above cannot give (an input's nested layer is an error): a located limit
             // until a Type argument position of its own completes it. A restated input whose target is found inherits the layer
             // instead (CompleteImplementationOrigins rebinds it).
-            this.Fail(use, BindingFailure.Unsupported);
+            this.Record(use, BindingFailure.Unsupported, []);
             return null;
         }
 
@@ -836,7 +836,7 @@ public sealed partial class Binding
                 {
                     // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
                     // the default unknown: a located limit, as a specialization argument's below.
-                    this.Fail(use, BindingFailure.Unsupported);
+                    this.Record(use, BindingFailure.Unsupported, []);
                     return null;
                 }
             }
@@ -859,7 +859,7 @@ public sealed partial class Binding
                 // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
                 // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
                 // instead of this syntax walk (InSpecializationArgument).
-                this.Fail(use, BindingFailure.Unsupported);
+                this.Record(use, BindingFailure.Unsupported, []);
                 return null;
             }
 
@@ -899,7 +899,7 @@ public sealed partial class Binding
                 return this.OpenOrigin(use, aggregateSlot);
             }
 
-            _ = this.Fail(use, BindingFailure.Unsupported);
+            _ = this.Record(use, BindingFailure.Unsupported, []);
             return null;
         }
 

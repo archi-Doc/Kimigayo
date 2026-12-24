@@ -503,11 +503,11 @@ public sealed partial class Binding
                 top = node;
             }
 
-            Complete(node, null);
+            WriteCompletion(node, null);
             for (var place = node; !ReferenceEquals(place, top); place = place.Parent!)
             {
                 this.RecordRead(place.Parent!, place);
-                Complete(place.Parent!, null);
+                WriteCompletion(place.Parent!, null);
             }
 
             return null;
@@ -515,6 +515,58 @@ public sealed partial class Binding
 
         ref var entry = ref this.ForeignEntry(node);
         entry.State = CompletedState(entry.State, null);
+        return null;
+    }
+
+    // SPEC 23.1.2 (rule W; R7-E5 c4-node): a node's end without a Type, from what its check read (`reads`, in their order). A node rests
+    // on the first read that failed (ReadFailed; RestInput); one whose reads all hold waits for what a later step decides, names none and
+    // keeps the rest it has; a node that holds a failure, is a recovery or rests on a failure already keeps it (FailureReported: one
+    // verdict per node) and names nothing here. Complete takes a Type, CompleteDependent the one failed input its caller found.
+    private BoundType? CompleteUntyped(Koto node, params ReadOnlySpan<Koto?> reads)
+    {
+        if (!this.FailureReported(node))
+        {
+            foreach (var read in reads)
+            {
+                if (read is not null && this.ReadFailed(read))
+                {
+                    return this.CompleteDependent(node, this.RestInput(read));
+                }
+            }
+        }
+
+        WriteCompletion(node, null);
+        return null;
+    }
+
+    // SPEC 23.1.2: whether a check that read `read` read a failed input: a node with a cause Binding recorded (HasFailureCauses), or a part
+    // its own decider failed, typed or not (PartFailed).
+    private bool ReadFailed(Koto read) => this.HasFailureCauses(read) || this.PartFailed(read);
+
+    // The first failed part of a call (its positions, PartAt) or of a Tuple, array or Dictionary literal (LiteralPart), in source order;
+    // inside a literal part that waits, its own: the call that ends without a Type never bound that literal (PrepareComposite).
+    private Koto? FirstFailedPart(Koto whole)
+    {
+        var call = whole as InvocationKoto;
+        var count = call is null ? LiteralPartCount(whole) : PartCount(call);
+        for (var i = 0; i < count; i++)
+        {
+            if ((call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node) is not { } part)
+            {
+                continue;
+            }
+
+            if (this.ReadFailed(part))
+            {
+                return part;
+            }
+
+            if (HirTables.TypeOf(part) is null && PartCore(part) is var literal && LiteralPartCount(literal) > 0 && this.FirstFailedPart(literal) is { } failed)
+            {
+                return failed;
+            }
+        }
+
         return null;
     }
 

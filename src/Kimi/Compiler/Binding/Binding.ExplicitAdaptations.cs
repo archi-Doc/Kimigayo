@@ -52,7 +52,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left);
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -156,7 +156,7 @@ public sealed partial class Binding
 
         if (creationSource is not null && this.BindObjectCreationCall(conversion, scope, creationSource, creationTarget!, selectedCase: true) is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, HirTables.CreationStorage(conversion));
         }
 
         var plan = HirTables.AdaptationStorage(conversion);

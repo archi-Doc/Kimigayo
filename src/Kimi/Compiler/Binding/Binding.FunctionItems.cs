@@ -366,7 +366,7 @@ public sealed partial class Binding
         var group = this.GroupOf(use, symbol);
         if (UnsupportedGroup(group, unbound, declaring))
         {
-            return this.Fail(use, BindingFailure.Unsupported); // No later context makes the form a value (SPEC 23.1.1).
+            return this.Record(use, BindingFailure.Unsupported, []); // No later context makes the form a value (SPEC 23.1.1).
         }
 
         var count = 0;
@@ -377,7 +377,7 @@ public sealed partial class Binding
             var function = (FunctionKoto)candidate.Declaration;
             if (function.GenericArguments.Count == 0 && function.TypeConstraints.Count != 0 && !ContainerBound(candidate, declaring))
             {
-                return this.Fail(use, BindingFailure.Unsupported, true);
+                return this.RecordPending(use, BindingFailure.Unsupported, []);
             }
 
             (only, count) = (function, count + 1);
@@ -445,7 +445,7 @@ public sealed partial class Binding
 
             if (UnsupportedReference(candidate, unbound, declaring))
             {
-                return this.Fail(use, BindingFailure.Unsupported);
+                return this.Record(use, BindingFailure.Unsupported, []);
             }
 
             selected = candidate;

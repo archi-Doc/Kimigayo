@@ -669,7 +669,7 @@ public sealed partial class Binding
 
         if (parameters.Length != 0 && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.Fail(clause, BindingFailure.Unsupported, true);
+            this.RecordPending(clause, BindingFailure.Unsupported, []);
             return null;
         }
 
@@ -857,7 +857,7 @@ public sealed partial class Binding
             // SPEC 8.8.1 (AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's test reads the
             // identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue (A1b's D row): held
             // block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
-            this.Fail(clause, BindingFailure.Unsupported);
+            this.Record(clause, BindingFailure.Unsupported, []);
             return null;
         }
 
@@ -932,7 +932,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Fail(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported);
+        this.Record(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported, []);
         return null;
     }
 

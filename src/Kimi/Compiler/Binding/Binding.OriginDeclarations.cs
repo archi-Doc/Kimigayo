@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -144,6 +145,42 @@ public sealed partial class Binding
 
     // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
     private static bool RepeatedSet(TypeSemanticsKoto set) => set.BindingFailure == BindingFailure.Duplicate;
+
+    // The binding a scope holds under a name, as BeginOriginDeclaration's check finds it (an Origin, then a value, then a set): an Origin of
+    // the schema of the scope's declaration, that declaration and the slot's span (role 2); another Origin of the scope (an associated Type's
+    // Origin parameter, a specialization's inherited name), the scope's declaration; a parameter, its function and its name's span; a
+    // capture, its written entry, else the variable it holds; a local, its declaration; else the set (role 1). Read by RecordReusedName's
+    // caller.
+    private static (Koto At, SourceSpan? Part, int Role) ScopeBinding(BindingScope scope, BoundOrigin? origin, BindingSymbol? value, TypeSemanticsKoto? set)
+    {
+        if (origin is not null)
+        {
+            var slots = HirTables.Symbol(scope.Owner)?.Schema?.Origins ?? [];
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (ReferenceEquals(slots[i].Origin, origin))
+                {
+                    return (scope.Owner, slots[i].Span, 2);
+                }
+            }
+
+            return (scope.Owner, null, 1);
+        }
+
+        while (value is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto closure } && CaptureEntryOf(closure, value.Name) is null)
+        {
+            value = HirTables.ClosureStorage(closure)!.Storage[value.Slot].Source; // An omitted list declares no name (SPEC 7.7.2).
+        }
+
+        return value switch
+        {
+            { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } when (uint)slot < (uint)function.Parameters.Count
+                => (function, function.Parameters[slot].InternalNameSpan, 1),
+            { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal } => (CaptureEntryOf(literal, value.Name)!, null, 1),
+            { } other => (other.Declaration, null, 1),
+            null => (set!, null, 1),
+        };
+    }
 
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
     // numbers the local's other regions after them.
@@ -605,19 +642,22 @@ public sealed partial class Binding
 
             if (annotation.BindingSetName is { } label)
             {
-                var declaration = this.OriginDeclarationFor(owner);
-                if (!declaration.Forming.Sets.TryAdd(label, annotation))
-                {
-                    this.Fail(annotation, BindingFailure.Duplicate);
-                }
-
+                // SPEC 15.3.1, 15.3.4, 23.1.2 (R7-E5 b2-set; PLAN G1375): a set repeating a set its declaration, or its local's block, names
+                // first is one DuplicateBinding_Kd naming the set it repeats, its declaration's own before its block's (RecordReusedName).
+                var sets = this.OriginDeclarationFor(owner).Forming.Sets;
+                var repeated = sets.TryAdd(label, annotation) ? null : sets[label];
                 if (owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local)
                 {
                     local.Scope.OriginSets ??= new(StringComparer.Ordinal);
                     if (!local.Scope.OriginSets.TryAdd(label, annotation))
                     {
-                        this.Fail(annotation, BindingFailure.Duplicate);
+                        repeated ??= local.Scope.OriginSets[label];
                     }
+                }
+
+                if (repeated is not null)
+                {
+                    this.RecordReusedName(annotation, repeated, null, 1);
                 }
 
                 continue;
@@ -755,22 +795,46 @@ public sealed partial class Binding
         {
             for (var current = scope; current is not null; current = current.Parent)
             {
-                var scalar = current.Origins?.ContainsKey(entry.Key) == true;
+                var scalar = current.Origins?.GetValueOrDefault(entry.Key);
                 var value = current.Values.TryGetValue(entry.Key, out var symbol) && symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture &&
-                    (symbol.Kind != BindingSymbolKind.Local || symbol.Declaration.Span.Start <= owner.Span.Start);
+                    (symbol.Kind != BindingSymbolKind.Local || symbol.Declaration.Span.Start <= owner.Span.Start) ? symbol : null;
                 // Like a value, a local's set is visible only to declarations that follow it (SPEC 15.3.1, 15.4.4).
                 var local = current.OriginSets?.GetValueOrDefault(entry.Key);
                 var set = this.originDeclarations.GetValueOrDefault(current.Owner)?.Set(entry.Key) ??
                     (local is not null && OriginOwner(local) is { } localOwner && localOwner.Span.Start <= owner.Span.Start ? local : null);
-                if (scalar || value || (set is not null && !ReferenceEquals(set, entry.Value)))
+                if (scalar is not null || value is not null || (set is not null && !ReferenceEquals(set, entry.Value)))
                 {
-                    this.Fail(entry.Value, BindingFailure.Duplicate);
+                    // SPEC 15.3.4 (R7-E5 b2-set; PLAN G1375): the innermost scope that binds the name holds the binding the set would hide, and the
+                    // record names it. A set repeating an earlier set has its one record from the pass's start (PrepareOriginDeclarations).
+                    if (!RepeatedSet(entry.Value))
+                    {
+                        var (at, part, role) = ScopeBinding(current, scalar, value, set);
+                        this.RecordReusedName(entry.Value, at, part, role);
+                    }
+
                     break;
                 }
             }
         }
 
         return declaration;
+    }
+
+    // SPEC 15.3.1, 15.3.4, 23.1.2 (R7-E5 b2-set; PLAN G1375, DECISIONS BU-298): a binding set that reuses a name is one DuplicateBinding_Kd at
+    // the set naming the binding its check hit: a Related fact at that binding's node, role 2 for an Origin slot, else role 1 for a
+    // declaration of the name (the first in the declaration or scope where the check found it: each of their tables keeps its first), with
+    // a Span fact where the binding is a part of that node (a slot, a parameter's name). ReportDuplicateBindingSet renders these facts alone.
+    private void RecordReusedName(TypeSemanticsKoto set, Koto at, SourceSpan? part, int role)
+    {
+        ProblemFact named = new(ProblemFactKind.Related, this.FactSite(at), role);
+        if (part is { } span)
+        {
+            this.Record(set, BindingFailure.Duplicate, [named, LocatedFact(at, span)]);
+        }
+        else
+        {
+            this.Record(set, BindingFailure.Duplicate, [named]);
+        }
     }
 
     // SPEC 15.3.1, 23.1.2: a name that resolves to a binding set that failed as a repeat names neither that set nor the outer

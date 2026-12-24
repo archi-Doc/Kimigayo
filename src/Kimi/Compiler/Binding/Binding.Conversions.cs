@@ -359,7 +359,7 @@ public sealed partial class Binding
             var reference = this.BindNode(conversion.Left, scope);
             if (reference is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             if (ReferenceEquals(reference, BoundType.Never))
@@ -416,7 +416,7 @@ public sealed partial class Binding
             var actual = this.BindNode(conversion.Left, scope);
             if (pattern is null || actual is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Right, conversion.Left);
             }
 
             if (this.IsNeverValue(conversion.Left, actual))
@@ -506,7 +506,7 @@ public sealed partial class Binding
             var transferred = this.BindNode(conversion.Left, scope);
             if (transferred is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             Complete(conversion.Right, transferred);
@@ -519,7 +519,7 @@ public sealed partial class Binding
             var copied = this.BindNode(conversion.Left, scope);
             if (copied is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             Complete(conversion.Right, copied);
@@ -549,7 +549,7 @@ public sealed partial class Binding
             var operandType = this.BindNode(conversion.Left, scope, operandExpectation);
             if (operandType is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             if (IsExclusive(semantics))
@@ -681,7 +681,7 @@ public sealed partial class Binding
 
         if (source is null || target is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left, conversion.Right);
         }
 
         // A conversion of a Never operand passes it on (Abrupt); its same-Type acquisition of a Place is an Identity (IsNeverValue).

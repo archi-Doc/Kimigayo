@@ -247,10 +247,11 @@ public sealed partial class Binding
             // 20.4); the selected row links neither another row's reserved supply or symbol nor a kind outside its Kinds (IMPL 20.4, 21.2;
             // SPEC 22 ¶1). A target without a row is never built, so it reports neither. A later import's conflict above replaces its
             // limit, the edge's and the row's alike (T's ruling 1a, BU-92).
-            if ((reserved is null && !ReferenceEquals(attribute.CodeContext.Kotonoha, this.compilation.Kotonoha)) ||
-                (row is not null && !RowLinks(row, reserved, symbol, kind)))
+            if (HirTables.State(attribute) != BindingState.Invalid &&
+                ((reserved is null && !ReferenceEquals(attribute.CodeContext.Kotonoha, this.compilation.Kotonoha)) ||
+                (row is not null && !RowLinks(row, reserved, symbol, kind))))
             {
-                this.Fail(attribute, BindingFailure.Unsupported);
+                this.Record(attribute, BindingFailure.Unsupported, []);
             }
 
             // A failure above already made the attribute Invalid; Complete keeps that state.
