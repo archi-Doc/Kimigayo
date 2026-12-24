@@ -966,7 +966,7 @@ public sealed partial class Binding
 
         if ((causes & TypeRoleCause.MissingSlot) == 0)
         {
-            this.Fail(obligation.Use, BindingFailure.UnprovenConstraint);
+            this.RecordFirst(obligation.Use, BindingFailure.UnprovenConstraint);
             return;
         }
 

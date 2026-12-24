@@ -137,16 +137,13 @@ public sealed partial class Binding
     {
         if (!this.ErasesToFunction(part, actual, erased, out var failure))
         {
-            // Transitional, R7-E5 (D-924; B's E3a-2 ruling): the erasure recorded its failed Origin condition, Owned part or limit at the
-            // part (ErasesToFunction), so a mismatch here is that conversion's second record; the part keeps its first failure, as a Fail
-            // does, until R7-E5's per-problem inputs (CallableOriginForwardingTest's erasure rows; probes g1-g3).
-            if (this.RecordedFailure(part) != BindingFailure.None)
+            // The erasure recorded its failed Origin condition, Owned part or limit at the part (ErasesToFunction), so a mismatch here is
+            // that conversion's second record (CallableOriginForwardingTest's erasure rows; probes g1-g3).
+            if (!this.KeepsFirst(part))
             {
-                this.Fail(part, BindingFailure.TypeMismatch);
-                return false;
+                this.FailMismatch(part, part, actual, erased, failure); // The erasure's published failure (DecideErasure; OE-419).
             }
 
-            this.FailMismatch(part, part, actual, erased, failure); // The erasure's published failure (DecideErasure; OE-419).
             return false;
         }
 

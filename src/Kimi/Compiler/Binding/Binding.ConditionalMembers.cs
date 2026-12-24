@@ -110,7 +110,7 @@ public sealed partial class Binding
                     this.BindAssociatedSpecification(clause, scope, HirTables.Symbol(owner)!);
                     if (scope.ConformancePath is null || this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is null)
                     {
-                        this.Fail(clause, BindingFailure.InvalidAssociatedType); // Bare (SPEC 23.1.2): rests on the specification's own record where it stands at this clause.
+                        this.RecordFirst(clause, BindingFailure.InvalidAssociatedType); // SPEC 23.1.2: rests on the specification's own record where it stands at this clause.
                     }
                 }
             }

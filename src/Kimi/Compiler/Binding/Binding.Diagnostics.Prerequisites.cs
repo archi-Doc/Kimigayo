@@ -440,7 +440,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // The change signal's one writer: Fail, FailPremise, FailFacts and an evidence record made Invalid with no failure of its own call it.
+    // The change signal's one writer: Fail, KeepsFirst, FailPremise, FailFacts and an evidence record made Invalid with no failure of its own call it.
     private void Invalidated() => this.invalidations++;
 
     // The recorder: records the failure it is given and decides none (a miss's qualification is the resolver's, FailUnselected).

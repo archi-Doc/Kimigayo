@@ -773,9 +773,8 @@ public sealed partial class Binding
         if (associated is null)
         {
             // SPEC 23.1.2: FindAssociated may have recorded the Name's ambiguity at this clause first (SPEC 8.5.2) and found nothing, which
-            // this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe q1). A miss
-            // over cut rows is the limit's (SPEC 8.3.3).
-            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.Fail(clause, BindingFailure.InvalidAssociatedType);
+            // this verdict reads (probe q1). A miss over cut rows is the limit's (SPEC 8.3.3).
+            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.RecordFirst(clause, BindingFailure.InvalidAssociatedType);
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);

@@ -292,8 +292,8 @@ public sealed partial class Binding
                             {
                                 // SPEC 23.1.2: a declaration that already failed, such as one whose receiver forms no Type, keeps its first
                                 // failure, the input this mismatch rests on.
-                                this.Fail(fa, BindingFailure.ReceiverShapeMismatch);
-                                this.Fail(b.Declaration, BindingFailure.ReceiverShapeMismatch);
+                                this.RecordFirst(fa, BindingFailure.ReceiverShapeMismatch);
+                                this.RecordFirst(b.Declaration, BindingFailure.ReceiverShapeMismatch);
                             }
                         }
                     }
@@ -359,10 +359,10 @@ public sealed partial class Binding
                     {
                         // SPEC 23.1.2: as a member group's mismatch, a requirement that already failed keeps its first failure, the input
                         // this mismatch rests on.
-                        this.Fail(contract, BindingFailure.ReceiverShapeMismatch);
+                        this.RecordFirst(contract, BindingFailure.ReceiverShapeMismatch);
                         if (ReferenceEquals(members[i].Symbol.Declaration.Parent, contract))
                         {
-                            this.Fail(members[i].Symbol.Declaration, BindingFailure.ReceiverShapeMismatch);
+                            this.RecordFirst(members[i].Symbol.Declaration, BindingFailure.ReceiverShapeMismatch);
                         }
                     }
                 }

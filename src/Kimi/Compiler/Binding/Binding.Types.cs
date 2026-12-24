@@ -342,7 +342,7 @@ public sealed partial class Binding
                         var parameter = this.PublishPath(this.ResolveName(semantics.SemanticsParameter, scope, syntax, LookupRole.TypeSemantics, 0), mark);
                         if (parameter?.Kind != BindingSymbolKind.SemanticsParameter)
                         {
-                            return this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the name's ambiguity where it stands at this node (PublishPath).
+                            return this.RecordFirst(syntax, BindingFailure.InvalidTypeFormation); // SPEC 23.1.2: rests on the name's ambiguity where it stands at this node (PublishPath).
                         }
 
                         HirTables.WriteSymbol(syntax, parameter);

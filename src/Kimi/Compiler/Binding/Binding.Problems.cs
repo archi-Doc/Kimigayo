@@ -184,6 +184,25 @@ public sealed partial class Binding
     // cause. The problem is derived only where the part's record is reported at publication (IsDerived).
     private ProblemFact Cause(Koto part) => new(ProblemFactKind.Cause, this.FactSite(part), -1);
 
+    // SPEC 23.1.2: the one first-failure rule. A verdict whose check may read, at its own node, the failure that the node holds, or cannot
+    // tell itself from it, adds no record there: the node keeps its first failure, and the verdict is a change signal as every failing one
+    // (Invalidated). True where the node keeps it. A verdict that would be independent of that failure loses its record here (PLAN G262).
+    [Transitional("PLAN G262", Reason = "One rule for every caller, until PLAN G262 decides each caller: it rests on the failure it reads, or it records beside it.")]
+    private bool KeepsFirst(Koto node)
+    {
+        if (this.RecordedFailure(node) == BindingFailure.None)
+        {
+            return false;
+        }
+
+        this.Invalidated();
+        return true;
+    }
+
+    // A verdict without facts under that rule.
+    private BoundType? RecordFirst(Koto node, BindingFailure failure, bool pending = false)
+        => this.KeepsFirst(node) ? null : this.AddProblem(node, failure, [], 0, pending ? BindingState.Unresolved : BindingState.Invalid);
+
     // SPEC 23.1.2 (PLAN G1141): a node that takes another node's failure code (ConstraintValidation's implementing Type over its invalid
     // conformance clause, Properties' signature-less setter over its re-bound Type syntax) records it with that node as its one input,
     // so the copy is derived.
