@@ -23521,6 +23521,10 @@ Closure row of `MirCases.Branch`).
     also asks until the family's last unit deletes it; an identity premise's limit at a function is therefore at its signature, no
     longer over the whole function. A tuple element whose receiver's failure is reported rests on it, as an indexing does. Rejected: a
     Span fact at the node itself (the node's own span).
+    **b2-unsup-2 and -3 (M's patches, F; Q-1551).** A limit whose check reads no other verdict at its node records its own problem
+    beside a failure that stands there; every limit at one write is one record. `ReportIssue`'s Unsupported arm went: every Unsupported
+    slot has its problem. Three refused programs gain the limit that their valid twin reports (`div-let`, `access-set`,
+    `accessor-failed`).
     **b2-rest 1 (F; Q-1546).** A reached implementation limit is a problem of its node like every failure; its record names the bound
     by the Reason fact, the premises' closure without one.
     **b2-set (B's design, F; related places only; Q-1549; PLAN G1375).** The check that finds a binding set's reused name records the
