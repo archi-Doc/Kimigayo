@@ -251,7 +251,7 @@ public sealed partial class Binding
         => problem >= 0 && this.FactOf(problem, ProblemFactKind.Span) is { } fact ? LocatedPart(fact) : null;
 
     // SPEC 23.1.1 (DIAGNOSTICS rule 3): where an Unsupported record is located, its one rule: the part its check recorded (its Span fact),
-    // else a function at its signature, else its node (null). `problem` is -1 for a slot without one (ReportIssue's Unsupported arm).
+    // else a function at its signature, else its node (null).
     private SourceSpan? UnsupportedSpan(Koto node, int problem)
         => this.LocatedPart(problem) ?? (node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
 

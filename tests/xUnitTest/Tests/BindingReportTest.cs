@@ -219,6 +219,10 @@ public sealed class BindingReportTest
     [InlineData("let x: i32 = true", "TypeMismatch_Kd", true)]
     [InlineData(Import, "Unsupported_Kd", true)]
     [InlineData("let x: i128 = 1\nx@f64", "Unsupported_Kd", true)] // A conversion's limit, its own pending problem (R7-E5 b2-unsup-1).
+    [InlineData("struct W\n    public let n: i32\n    public init() => self.n = 1\nstruct V\n    public let G: W\n    public init() => self.G = W.init()\nstruct T\n    public group G\n        public let n: i32 = 1\nfunc f(T: V) -> i32 => T.G.n", "Unsupported_Kd", true)] // A member's (b2-unsup-2): one at `T.G`, the outer member's is derived.
+    [InlineData("func f(x: i128, y: i128) -> i128 => x / y", "Unsupported_Kd", true)] // An operator's (b2-unsup-3).
+    [InlineData("func o<T>(x: ref/i32, z: T) -> i32\n    T is Owned\n    return 0\nspecialize func o<ref/i32 during x>(x: ref/i32, z: ref/i32 during x) -> i32 => 1", "Unsupported_Kd", true)] // A function's, at its signature.
+    [InlineData("func g<s/T>(value: s/T, x: s/i128) -> ()\n    s is owner or uniq\n    x@move@follow /= 1\n    return", "Unsupported_Kd", true)] // A write's and its operator's: one record.
     [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", true)]
     [InlineData("struct Holder {source}\n    let loan: Loan<i32>\n    let target: ref/i32 during source\n", "InvalidTypeFormation_Kd", true)]

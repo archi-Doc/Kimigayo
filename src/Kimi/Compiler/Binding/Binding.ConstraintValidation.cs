@@ -792,7 +792,7 @@ public sealed partial class Binding
             // its body's inference is judged only after that Origin's solve (ConstructorType, A5): until then the located limit (as
             // Calls' pending effects), not a Proof record. A Refuted or Error verdict keeps its record.
             this.DropConsultation(frame);
-            this.Fail(written, BindingFailure.Unsupported);
+            this.RecordConstraint(written, BindingFailure.Unsupported, [], BindingState.Invalid);
         }
         else
         {
@@ -1084,7 +1084,8 @@ public sealed partial class Binding
     // FailIterationSubject's outcomes, FunctionReferences' fact-less pending proof and its Error without a held cause, a Pattern Type's
     // check and recheck (Patterns), a construction's late Type formation (Enums; R7-E3 E3c-2), the Owned conversion's record (RecordOwned
     // through RecordErasure) and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection
-    // (RecordCallableConstraint; R7-E4 E4e). A record of the two Stated rows names its judgment frame's inputs (ConstraintInputs).
+    // (RecordCallableConstraint; R7-E4 E4e), and the limit of a proof at its use (FailUnprovenConstraint, JudgeOccurrence, JudgeConformancePath,
+    // PublishNeededLimits; RecordErasure's). A record of the two Stated rows names its judgment frame's inputs (ConstraintInputs).
     // FailClauseRecord records always (E2-5b) but at a use that already holds its judged proposition (G1782).
     // CheckConformance's RecordRefuted records always beside the check's own record (S1 C1).
     // `state` is the record's (Invalid, or Unresolved where a later pass may resolve it), passed unchanged to the adder.
@@ -1185,7 +1186,7 @@ public sealed partial class Binding
 
         if (fact?.Failure.Kind == ComparisonFailureKind.Limit)
         {
-            return this.Fail(use, BindingFailure.Unsupported, state == BindingState.Unresolved);
+            return this.RecordConstraint(use, BindingFailure.Unsupported, [], state);
         }
 
         if (fact is not { Clause: { } clause } || !fact.Failure.IsCondition)
@@ -1217,7 +1218,7 @@ public sealed partial class Binding
         {
             if (this.impls.InPass.Paths[i] is { Needed: true } path)
             {
-                this.Fail(path.Use, BindingFailure.Unsupported);
+                this.RecordConstraint(path.Use, BindingFailure.Unsupported, [], BindingState.Invalid);
             }
         }
     }

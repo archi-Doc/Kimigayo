@@ -124,7 +124,7 @@ public sealed partial class Binding
             {
                 this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
                 this.ClearRests(use);
-                this.Fail(use, BindingFailure.Unsupported, true);
+                this.RecordPending(use, BindingFailure.Unsupported, []);
             }
         }
 

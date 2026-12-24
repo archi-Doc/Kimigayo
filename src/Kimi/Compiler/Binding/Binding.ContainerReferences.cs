@@ -164,7 +164,7 @@ public sealed partial class Binding
         {
             if (QualifierSlot(qualified, i) is { } origin && InferenceAtom(origin) is not null)
             {
-                this.Fail(member.Left, BindingFailure.Unsupported);
+                this.Record(member.Left, BindingFailure.Unsupported, []);
                 return true;
             }
         }

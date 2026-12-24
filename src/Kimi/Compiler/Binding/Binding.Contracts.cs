@@ -723,7 +723,7 @@ public sealed partial class Binding
         this.DropConsultation(frame);
         if (final && conformance.InheritedFrom is null)
         {
-            this.Fail(conformance.Use, BindingFailure.Unsupported); // SPEC 12.7, 23.1.1: the limit's one location
+            this.RecordConstraint(conformance.Use, BindingFailure.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }

@@ -143,12 +143,6 @@ public sealed partial class Binding
         {
             // Its facts are the record (Binding.Problems).
         }
-        else if (issue.Failure == BindingFailure.Unsupported)
-        {
-            // SPEC 23.1.1: a problem-less Unsupported slot, the bare Fail of a site not converted yet (R7-E5 b2-unsup-2, b2-unsup-3 and b2-else; the
-            // last deletes this arm), located as ReportProblem's Unsupported row locates a problem (UnsupportedSpan).
-            issue.Node.ReportIn(store, requirement, issue.Code, span: this.UnsupportedSpan(issue.Node, issue.Problem));
-        }
         else if (ImplementationLimit(issue.Failure) is { } limit)
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);

@@ -932,7 +932,7 @@ public sealed partial class Binding
 
                 if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, property))
                 {
-                    this.Fail(node, BindingFailure.Unsupported, true);
+                    this.RecordPending(node, BindingFailure.Unsupported, []);
                 }
             }
         }

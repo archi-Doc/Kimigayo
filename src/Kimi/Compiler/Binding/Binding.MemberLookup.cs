@@ -232,8 +232,8 @@ public sealed partial class Binding
                 // A member-access left of both readings: its value is its own access's selection, which publishes as it selects, so the
                 // value path is not evaluated first (BU-117's remainder, PLAN's row: until a member access's value Type is evaluated
                 // before publication).
-                this.Fail(member.Left, BindingFailure.Unsupported);
-                this.Fail(member, BindingFailure.Unsupported);
+                this.Record(member.Left, BindingFailure.Unsupported, []);
+                this.Record(member, BindingFailure.Unsupported, []);
                 recorded = member;
                 return null;
             case LeftReading.Ambiguous:
@@ -432,7 +432,7 @@ public sealed partial class Binding
             }
             else if (this.TypePathFailure(typeSide, scope, out var restsOn) == BindingFailure.Unsupported)
             {
-                this.Fail(member, BindingFailure.Unsupported); // TypePathFailure's unread identity: the located Unsupported_Kd.
+                this.Record(member, BindingFailure.Unsupported, []); // TypePathFailure's unread identity: the located Unsupported_Kd.
             }
             else if (restsOn is not null)
             {

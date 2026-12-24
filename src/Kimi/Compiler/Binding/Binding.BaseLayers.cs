@@ -169,7 +169,7 @@ public sealed partial class Binding
                 this.ClearRests(use);
             }
 
-            this.Fail(use, BindingFailure.Unsupported, missing);
+            _ = missing ? this.RecordPending(use, BindingFailure.Unsupported, []) : this.Record(use, BindingFailure.Unsupported, []);
         }
 
         if (!again)

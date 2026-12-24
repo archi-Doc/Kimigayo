@@ -393,7 +393,7 @@ public sealed partial class Binding
         {
             // A valid wide division remains an implementation boundary, independently of operator applicability.
             return left.Width == 128 && operation is KotoKind.Slash or KotoKind.Percent
-                ? this.Fail(binary, BindingFailure.Unsupported, true) : Complete(binary, result);
+                ? this.RecordPending(binary, BindingFailure.Unsupported, []) : Complete(binary, result);
         }
 
         // The operator table admits no other left here (OperatorApplicabilityOf): a Never left has no provider at the decision.
