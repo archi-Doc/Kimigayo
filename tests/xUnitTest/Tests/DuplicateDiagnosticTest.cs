@@ -64,13 +64,27 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     // beside a repeated target (d3c: M1, the Semantics name's record was lost), two Contracts named as an inherited Type member (d1c2) and
     // two root Contracts named `Kimi` (d2c2). A Contract pair has one record, at its first declaration (R7-E5 b2-else: beside that one's
     // inherited Name too); its later has none (PLAN G1297). Each record is its code and its related locations' labels, in result order.
+    // A struct whose member has an inherited Name rests on the member's record and adds none (R7-E5 a1; SPEC 23.1.2: d1c2, inh2, gr3).
     [Theory]
     [InlineData("func f<T, T/U, U>() -> () => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d3c
     [InlineData("func f<T, U>() -> () => ()\n", "")] // d3t
-    [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    contract N\n    contract N\n    public init(): base() => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d1c2
+    [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    contract N\n    contract N\n    public init(): base() => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d1c2
     [InlineData("contract Kimi\ncontract Kimi\n", "DuplicateBinding_Kd")] // d2c2
+    [InlineData("struct S {a, a}\n    public init() => ()\nstruct S {a}\n    public init() => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // oo2: the header's repeated Origin beside its group's
+    [InlineData("struct S\n    public init() => ()\nstruct S\n    public init() => ()\nstruct S\n    public init() => ()\n", "DuplicateBinding_Kd, first declaration|DuplicateBinding_Kd, first declaration")] // 3s
+    [InlineData("open struct Base\n    public func f(self: ref/Self) -> i32 => 1\n    public init() => ()\nstruct S : Base\n    public func f(self: ref/Self) -> i32 => 2\n    public init() => ()\nstruct S\n    public init() => ()\n", "DuplicateBinding_Kd, first declaration|DuplicateBinding_Kd, first declaration")] // inh2
+    [InlineData("struct Early: D.N\n    public init(): base() => ()\nopen struct B\n    public init() => ()\n    public struct N\n        public init() => ()\nopen struct B2\n    public init() => ()\n    public func m(self: ref/Self) -> i32 => 1\nstruct D: B\n    public init(): base() => ()\n    public open struct N: B2\n        public init(): base() => ()\n        public func m(self: ref/Self) -> i32 => 2\n", "DuplicateBinding_Kd, first declaration|DuplicateBinding_Kd, first declaration")] // gr3: N's own over B.N, and m's over B2.m
     public void AFurtherDuplicateProblemKeepsItsOwnKey(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics.Select(static x => x.Code + string.Concat(x.Related?.Select(static r => ", " + r.Label) ?? []))));
+
+    // SPEC 9.1, 23.1.2 (R7-E5 a1): a function that repeats a parameter name records it at itself where the name is declared, so another
+    // failure that stands there first (a second `self`, 7.3; a repeated capture, 7.7.2) does not hide it, as none does at a plain function.
+    [Theory]
+    [InlineData("func f(x: i32, x: i32) -> i32 => 1\n", "1*DuplicateBinding_Kd 1*DuplicateExternalParameterName_Kd")]
+    [InlineData("struct S\n    func f(self: ref/Self, self: ref/Self) -> i32 => 1\n    public init() => ()\n", "1*DuplicateBinding_Kd 1*DuplicateExternalParameterName_Kd 1*InvalidTypeFormation_Kd")]
+    [InlineData("func h() -> i32\n    let k: i32 = 1\n    let g = func [k, k] (x: i32, x: i32) -> i32 => k\n    return g(1, 2)\n", "2*DuplicateBinding_Kd")]
+    public void ARepeatedParameterNameStandsBesideAnotherFailure(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 
     // SPEC 8.6.1, 8.6.3, 23.1.2 (G1141-B2): a duplicated conformance's first declaration is verified and reports its own failed
     // requirements; its later declarations are the group's (DuplicateBinding_Kd). The first is the group's earliest, so a conditional

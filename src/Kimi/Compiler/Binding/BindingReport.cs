@@ -255,6 +255,16 @@ internal sealed class BindingReport
         return added;
     }
 
+    /// <summary>Gives a problem the facts its check knew only after it recorded the problem (a duplicate declaration's, once its group is
+    /// whole), in place of those it was recorded with.</summary>
+    /// <param name="problem">The problem's index.</param>
+    /// <param name="facts">Its facts.</param>
+    internal void Complete(int problem, ReadOnlySpan<ProblemFact> facts)
+    {
+        this.rows[problem] = this.rows[problem] with { Start = this.facts.Count, Count = facts.Length };
+        this.facts.AddRange(facts);
+    }
+
     /// <summary>Unlinks a subject's problems: the attempt that found them is retried.</summary>
     /// <param name="subject">The subject.</param>
     /// <returns>Its chain, which <see cref="Restore"/> links back, or <see cref="NoChain"/>.</returns>

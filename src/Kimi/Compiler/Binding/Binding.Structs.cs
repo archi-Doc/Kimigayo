@@ -312,7 +312,7 @@ public sealed partial class Binding
         if (!scope.Values.TryAdd("self", receiver))
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
-            // the function may also be a Signature group's first or later, whose record RecordDuplicateGroups numbers beside this one.
+            // the function may also be a Signature group's first or later, whose record is numbered beside this one (FailDuplicate).
             this.RecordNumbered(function, BindingFailure.Duplicate, []);
         }
     }
