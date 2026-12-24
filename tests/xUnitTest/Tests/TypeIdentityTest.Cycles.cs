@@ -853,7 +853,7 @@ public partial class TypeIdentityTest
 
     // R7-C2c3 (SPEC 8.3.3 Limits and Finality, 23.1.1): a link past Binding.LinkRowLimit premises ends every supply of its request, which
     // walks once more over the listed facts, so its declaration has the limit's one record whatever the order of its clauses and of its
-    // uses: never an acceptance of an invalid program, nor a Language record a dropped premise answers. fan-*: a finite chain of Contracts
+    // uses: in these rows no acceptance of an invalid program, nor a Language record a dropped premise answers. fan-*: a finite chain of Contracts
     // (Fan), the largest supply within the limit (in: its answers stand) and one level more (out, and every other row); recursive-*: a
     // Contract over its own argument, which supplies without end (before the limit: no end, or TypeHeightLimit_Kd). Labels: -v valid (refused
     // at the limit, which 8.3.3 allows), the others invalid.
@@ -882,8 +882,11 @@ public partial class TypeIdentityTest
     };
 
     // A reader that finds one candidate has an answer, not a miss: with the second candidate behind the cut (`cut`) its use has the limit's
-    // record, and with both listed (small) its own rule's: 8.6.4 (member, type-member), 8.5.2 (associate), 8.10 (receiver). Each with its
-    // valid twin (-v), whose third chain states nothing more: refused at the limit alone.
+    // record, and with both listed (small) its own rule's: 8.6.4 (member, type-member, property), 8.5.2 (associate, and in a Contract's own
+    // scope: contract), 8.10 (receiver), 4.7.1 (index). Each with its valid twin (-v), whose third chain states nothing more: refused at the
+    // limit alone. signature*: 10.5.2, one signature found over the cut is no S of the candidate, whose Constraint is then Unknown (10.1): with
+    // another candidate (signature-i, ambiguous whatever its Constraint gives) and alone, where the row behind the cut proves it (-v) or no row
+    // does (-i). joined-*: the cut is in the walk of an identity's other member (T is that of U.(E).El.(H).Y), whose closure is filed.
     public static TheoryData<string, string, string> OneCandidateRows()
     {
         var rows = new TheoryData<string, string, string>();
@@ -893,15 +896,35 @@ public partial class TypeIdentityTest
             ("type-member", Makes, "S1", "S2", string.Empty, $"return {Below}.mk()", "AmbiguousBinding_Kd"),
             ("associate", Associates, "S1", "S2", string.Empty, $"let x = make<{Below}.El>()", "AmbiguousBinding_Kd"),
             ("receiver", string.Empty, "Callable<ref, () -> i32>", "Callable<uniq, () -> i64>", $"    var x = make<{Below}>()\n", "return x()", "ReceiverShapeMismatch_Kd"),
+            ("property", "contract S1\n    property count: i32 has get\ncontract S2\n    property count: i32 has get\n", "S1", "S2", $"    let x = make<{Below}>()\n", "return x.count", "Unsupported_Kd"),
+            ("index", string.Empty, "Indexable<i32>", "Indexable<i64>", $"    let x = make<{Below}>()\n", "let y = x[1]@ref", "AmbiguousBinding_Kd"),
+            ("contract", Associates, "S1", "S2", "    return 0\ncontract Z: K1, K2, K3\n", "Self.(H0).X.(A1).Y.El is i32", "InvalidConstraint_Kd AmbiguousBinding_Kd"),
         })
         {
             foreach (var cut in new[] { true, false })
             {
                 var tail = $"{body}    {use}\n{(use.StartsWith("let", StringComparison.Ordinal) ? "    return 0\n" : string.Empty)}";
                 var (row, limit) = (cut ? form : form + "-small", $"AnalysisLimit_Kd: {use}");
-                rows.Add(row + "-i", Three(cut, contracts, first, last, tail), cut ? limit : $"{failure}: {use}");
+                rows.Add(row + "-i", Three(cut, contracts, first, last, tail), cut ? limit : string.Join(" | ", failure.Split(' ').Select(x => $"{x}: {use}")));
                 rows.Add(row + "-v", Three(cut, contracts, first, string.Empty, tail), cut ? limit : string.Empty);
             }
+        }
+
+        const string Picks = "func pick<F, R>(f: ref/F, a: ref/R, c: i32 = 0) -> i32\n    F is Callable<ref, () -> Option<R>>\n    return 1\n";
+        const string Other = "func pick<F, R>(f: ref/F, a: ref/R, d: i64 = 0) -> i32\n    return 2\n";
+        const string Use = "return pick(x, v@ref)";
+        const string Listed = "Callable<ref, () -> i32>";
+        const string Behind = "Callable<ref, () -> Option<i64>>";
+        const string Declared = "AnalysisLimit_Kd: func f<T, U, V>(x: ref/T) -> i32";
+        foreach (var cut in new[] { true, false })
+        {
+            var small = cut ? string.Empty : "-small";
+            var call = $"    let x = make<{Below}>()\n    let v: i64 = 1\n    {Use}\n";
+            rows.Add($"signature{small}-i", Three(cut, Picks + Other, Listed, Behind, call), (cut ? "AnalysisLimit_Kd: func f<T>() -> i32 | " : string.Empty) + $"AmbiguousBinding_Kd: {Use}");
+            rows.Add($"signature-alone{small}-v", Three(cut, Picks, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : string.Empty);
+            rows.Add($"signature-alone{small}-i", Three(cut, Picks, Listed, string.Empty, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"NoApplicableOverload_Kd: {Use}");
+            rows.Add($"joined{small}-i", Joined(cut, "    V is S2\n"), cut ? Declared : "AmbiguousBinding_Kd: return x.show()");
+            rows.Add($"joined{small}-v", Joined(cut, string.Empty), cut ? Declared : string.Empty);
         }
 
         return rows;
@@ -960,6 +983,13 @@ public partial class TypeIdentityTest
                 $"contract A{c + 1}: H\n    Self.(H).Y is C{c}L0<Self.(H).Y, i32>\n" + (clause.Length == 0 ? string.Empty : $"    Self.(H).Y is {clause}\n") +
                 $"contract K{c + 1}: H0\n    Self.(H0).X is A{c + 1}\n")) +
             "func make<Z>() -> Z\n    return make<Z>()\nfunc f<T>() -> i32\n    T is K1\n    T is K2\n    T is K3\n" + body;
+
+    // f<T, U, V> with `T is S1` and `last`, whose T and V are one class through the third chain of U's associate alone (Three's chains).
+    private static string Joined(bool cut, string last)
+        => Shows + "contract H\n    associate Y\ncontract E\n    associate El is H\ncontract D1<A, W>\n    A is H\n    A.(H).Y is Option<W>\ncontract D0<A, W>\n    A is D1<A, W>\n" +
+            string.Concat(Enumerable.Range(0, 3).Select(c => Chain($"C{c}L", cut ? int.Log2(Binding.LinkRowLimit) - 2 : 2) +
+                $"contract K{c + 1}{(c == 2 ? "<W>" : string.Empty)}: E\n    Self.(E).El is C{c}L0<Self.(E).El, i32>\n" + (c == 2 ? "    Self.(E).El is D0<Self.(E).El, W>\n" : string.Empty))) +
+            $"func f<T, U, V>(x: ref/T) -> i32\n    T is S1\n{last}    U is K1\n    U is K2\n    U is K3<V>\n    U.(E).El.(H).Y is Option<T>\n    return x.show()\n";
 
     // f over the first parameter's F0 premise and `premises`, asking `X is G` of `first`, then of `second`.
     private static string FanOf(string parameters, string? first, string? second = null, string premises = "")

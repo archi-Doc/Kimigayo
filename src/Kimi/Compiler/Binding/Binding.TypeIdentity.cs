@@ -132,8 +132,9 @@ public sealed partial class Binding
     // it is kept for, -1 if not kept (E27-BOUND (P), G1406-30: its walk read only what is final in the publication, CloseRoot's
     // WalkComplete, and so did its key's; read by Keeps alone, ForgetUnkeptClosures); and the first proof limit its CloseRoot frame
     // wrote (W6: its tables' builds and walks, its key's closure joined), its key's when it wrote none, which each read joins
-    // (CloseAsked), as the asker that closed it did.
-    private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit);
+    // (CloseAsked), as the asker that closed it did; and whether its walk or its key's was cut at LinkRowLimit (Limited then), which each
+    // read refuses as the walk did (RefuseCut), since the reader that closed it may have dropped the refusal.
+    private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit, bool Cut);
 
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
     internal static bool HasTypeIdentity(BindingScope scope)
@@ -325,6 +326,11 @@ public sealed partial class Binding
             var filed = this.identityClosures[closure];
             this.ScopeReads.Limit ??= filed.Limit; // W6: the limit its closure wrote (a fresh closure's frame joined it already)
             limited |= filed.Limited;
+            if (filed.Cut)
+            {
+                this.RefuseCut(scope);
+            }
+
             if ((filed.Pair >= 0 || filed.Count != 0) && this.identityAsked.IndexOf(closure, start, this.identityAsked.Count - start) < 0)
             {
                 this.identityAsked.Add(closure);
@@ -377,9 +383,10 @@ public sealed partial class Binding
         var known = this.identityRoots.TryGetValue((scope, key), out var closure);
         spent += known ? this.identityClosures[closure].Spent : 0;
         var limit = this.ScopeReads.Limit ?? (known ? this.identityClosures[closure].Limit : null);
+        var cut = this.enumerateCut || (known && this.identityClosures[closure].Cut);
         if (spent > PremiseClosureLimit && !ReferenceEquals(entry, key))
         {
-            return File(entry, new(entry, -1, 0, 0, spent, true, serial, limit));
+            return File(entry, new(entry, -1, 0, 0, spent, true, serial, limit, cut));
         }
 
         if (!known)
@@ -398,7 +405,7 @@ public sealed partial class Binding
                 }
             }
 
-            closure = File(key, new(key, -1, start, this.identityClosed.Count - start, spent, spent > PremiseClosureLimit, serial, limit));
+            closure = File(key, new(key, -1, start, this.identityClosed.Count - start, spent, spent > PremiseClosureLimit, serial, limit, cut));
             FileMembers(closure, last);
             var (members, on) = (this.enumerateMates.Count, false);
             goals?.DecidingProjections(key, this.enumerateMates); // goals is a round's table, so the last round's is set (ExtendRound)
@@ -623,7 +630,7 @@ public sealed partial class Binding
     // and the requirement's record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
-    // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
+    // FindAssociated), except below every one of them a supply cut at LinkRowLimit (RefuseCut), the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
     // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
     // over a closed table whose own-selection read passed PremiseClosureLimit (RefuseProof at the query's or reading scope; the owner's
     // O-652 (a); the route since O-639 (e) A4-2); a choice between valid alternatives

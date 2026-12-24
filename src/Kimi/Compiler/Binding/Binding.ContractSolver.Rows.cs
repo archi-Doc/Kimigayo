@@ -71,8 +71,8 @@ public sealed partial class Binding
     /// <summary>The rows one link of a walk holds before every supply of its request ends (SPEC 8.3.3 Limits; the class header's Closure).</summary>
     internal const int LinkRowLimit = 1 << 11;
 
-    // The walks that ended at LinkRowLimit in this compilation (EnumerateClosed, which refuses each). A former that takes it before and
-    // after its own requests learns whether one was cut: what it formed is then not kept, and its answer is Limited.
+    // The cut supplies met in this compilation (RefuseCut). A former that takes it before and after its own requests learns whether one was
+    // cut: what it formed is then not kept, and its answer is Limited.
     internal int LinkCuts { get; private set; }
 
     // R7-C2c2 c2-2: the extension rounds of this compilation (the scaling rows' measure of the loop's bound).
@@ -469,11 +469,8 @@ public sealed partial class Binding
             if (this.enumerateCut != cut)
             {
                 // A link passed LinkRowLimit: the request walks once more over the listed facts alone, its rows and identity rows so far
-                // dropped, so they are a function of the premises and not of the link that passed it first. The cut is refused here, for
-                // every reader at once (RefuseProof): outside every proof a found answer rests on the missing rows as a miss does ("the only
-                // candidate"), so the declaration is refused; inside one it is the proof's limit, which a proof from other evidence leaves.
+                // dropped, so they are a function of the premises and not of the link that passed it first.
                 cut = true;
-                this.LinkCuts++;
                 this.enumerateMemo.Clear();
                 this.enumerateSeed.Clear();
                 for (var r = identities; r < this.enumerateIdentities.Count; r++)
@@ -487,7 +484,7 @@ public sealed partial class Binding
                 this.enumerateJoinKeys.Clear();
                 this.enumerateJoins.Clear();
                 this.ScopeReads.Limit = null;
-                this.RefuseProof(view.Premises, BindingFailure.AnalysisLimit);
+                this.RefuseCut(view.Premises);
                 continue;
             }
 
@@ -502,6 +499,16 @@ public sealed partial class Binding
             this.enumerateMemo.Clear();
             this.EnumerateRounds++;
         }
+    }
+
+    // SPEC 8.3.3 Limits: the one refusal of a supply cut at LinkRowLimit, by the walk that is cut (EnumerateClosed) and by each read of a
+    // closure filed over one (CloseAsked). Outside every proof a found answer rests on the missing rows as a miss does ("the only
+    // candidate"), so the declaration is refused; inside one it is the proof's limit, which a proof from other evidence leaves. A losing
+    // trial drops it (SettleSelected), so no answer that decides applicability there may rest on it unread (TryCallable's `several`).
+    private void RefuseCut(BindingScope scope)
+    {
+        this.LinkCuts++;
+        this.RefuseProof(scope, BindingFailure.AnalysisLimit);
     }
 
     // R7-C2c2 c2-3b, c2-5b, c2-5b2: SPEC 8.3.2's Exact assumption over the rows, Supply's one rows reader, for a proposition about S

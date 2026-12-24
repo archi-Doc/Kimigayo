@@ -339,8 +339,8 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
-        // SPEC 8.3.3 Limits: the step's judgments are proofs, and one that the listed facts prove leaves a cut walk's refusal unread
-        // (EnumerateClosed), with what the missing rows would contradict, so the declaration of these premises reaches the limit whatever its
+        // SPEC 8.3.3 Limits: the step's judgments are proofs, and one that the listed facts prove leaves a cut supply's refusal unread
+        // (RefuseCut), with what the missing rows would contradict, so the declaration of these premises reaches the limit whatever its
         // own judgments found, which stand.
         if (this.LinkCuts != cuts)
         {
