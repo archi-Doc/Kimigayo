@@ -218,9 +218,11 @@ public sealed class BindingReportTest
     [Theory]
     [InlineData("let x: i32 = true", "TypeMismatch_Kd", true)]
     [InlineData(Import, "Unsupported_Kd", true)]
+    [InlineData("let x: i128 = 1\nx@f64", "Unsupported_Kd", true)] // A conversion's limit, its own pending problem (R7-E5 b2-unsup-1).
     [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", true)]
     [InlineData("struct Holder {source}\n    let loan: Loan<i32>\n    let target: ref/i32 during source\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("let entries = [1: true, +1: false]", "DuplicateDictionaryKey_Kd", true)]
     [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
     [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
     [InlineData("struct Holder {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run(h: ref/Holder{x}) -> i32\n    return (Holder{x}).peek(h)\n", "DuplicateBinding_Kd", true)]
@@ -233,12 +235,13 @@ public sealed class BindingReportTest
 
     // SPEC 23.1.2 rule W (R7-E5 b2-sel): a site whose record is at another node rests on it and holds no issue: `A.B` on its ambiguous
     // `A` (p4), a projection on its failed qualifier, and a callee bound as a value that only rests, on which its call rests: a
-    // parenthesized miss (p6) and an inferred Case on its failed expected Type (icr, SPEC 9.5).
+    // parenthesized miss (p6) and an inferred Case on its failed expected Type (icr, SPEC 9.5); and a tuple element on its failed receiver.
     [Theory]
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "A.B", "AmbiguousBinding_Kd A")]
     [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "T.(Nope).X", "UnresolvedBinding_Kd T.(Nope)")]
     [InlineData("func f() -> i32\n    return (missing)(1)\n", "(missing)", "UnresolvedBinding_Kd missing")]
     [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", ".Some", "UnresolvedBinding_Kd Missing")]
+    [InlineData("func f() -> i32\n    return missing.0\n", "missing.0", "UnresolvedBinding_Kd missing")]
     public void ASiteRestingOnAnotherNodesRecordHoldsNoIssue(string source, string site, string record)
     {
         var c = MinimalEmissionTest.Analyze(source);

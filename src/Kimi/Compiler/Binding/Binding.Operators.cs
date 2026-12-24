@@ -171,7 +171,7 @@ public sealed partial class Binding
         {
             this.BindNode(binary.Left, scope);
             this.BindType(binary.Right, scope);
-            return this.Fail(binary, BindingFailure.Unsupported, true);
+            return this.RecordPending(binary, BindingFailure.Unsupported, []);
         }
 
         // SPEC 12.3: a literal-only operation takes the expected Type whole, below; so do `and` and `or`, whose operands take bool.

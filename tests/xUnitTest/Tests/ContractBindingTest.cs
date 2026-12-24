@@ -14,6 +14,7 @@ namespace XunitTest;
 public class ContractBindingTest
 {
     private const string Labels = "    func f(self: ref/Self, x: i32) -> i32\n    func f(self: ref/Self, y: i32) -> i32\n";
+    private const string OuterC = "struct Outer<T>\n    public contract C\n        associate X\n";
     private const string Projected = "Self is Iter<S.(HasItem).Item>\n    associate Tag is bool";
     private const string Uses = "func f(a: ref/B<SrcI>, b: ref/B<Src>) -> ()\n    use(a)\n    use(b)";
     private const string NameKey = "struct Name\n    Self is Copy\n    public let id: isize\n    public init(id: isize) => self.id = id\n";
@@ -208,13 +209,28 @@ public class ContractBindingTest
     // R7-E2 E2-5a (the Front's B1; probes a1, a2, q1, labelled from SPEC first): a refinement's reference without its Type arguments
     // (9.7.1) and a specification's Name ambiguous among its owner's conformances (8.5.2) are each one failed requirement at that node;
     // its verdict that nothing was formed rests on it and adds no record (the slot's first failure until R7-E5, D-924). Regression rows
-    // for the records E2-5a's first commit published there, as `Code: span`; a2 keeps dev's records, a dependent one at `K<i32>` among them
-    // (D-924's E5 row); the twins are valid. q1-held: the same Name ambiguity on a held clause, judged after completion, is that one
-    // record; the bindings it would name rest on it (rule W).
+    // for the records E2-5a's first commit published there, as `Code: span`; the twins are valid. q1-held: the same Name ambiguity on a
+    // held clause, judged after completion, is that one record; the bindings it would name rest on it (rule W).
+    // R7-E5 W3 (SPEC 9.7.1, 9.7.3): a reference failed by a part holds that part's failure in every position, and neither it nor the
+    // projection, parent, requirement or specification over it adds a record: failed Type arguments (arg), below a root name (root), a
+    // failed qualifier (qual), a member path that resolves both ways (amb), each beside its valid twin.
     [Theory]
     [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K")]
     [InlineData("a1t", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "")]
-    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "InvalidConstraint_Kd: K<i32> | InvalidConstraint_Kd: contract | TypeMismatch_Kd: K<i32>")]
+    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K<i32>")]
+    [InlineData("parent-arg", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<Missing>", "InvalidConstraint_Kd: contract | UnresolvedBinding_Kd: Missing")]
+    [InlineData("parent-qual", OuterC + "contract D: Outer<Missing>.C", "InvalidConstraint_Kd: contract | UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-arg", "contract C<V, W>\n    associate X\nfunc f<T>(x: T.(C<Missing1, Missing2>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing1 | UnresolvedBinding_Kd: Missing2")]
+    [InlineData("projection-root", "contract C<V>\n    associate X\nfunc f<T>(x: T.(::C<Missing>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-qual", OuterC + "func f<T>(x: T.(Outer<Missing>.C).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-qual-v", OuterC + "func f<T>(x: T.(Outer<i32>.C).X) -> i32\n    T is Outer<i32>.C\n    return 0", "")]
+    [InlineData("projection-amb", "contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "AmbiguousBinding_Kd: S.Item")]
+    [InlineData("projection-amb-v", "struct S\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    T is S.Item<i32>\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "")]
+    [InlineData("requirement-qual", OuterC + "struct S<U>\n    U is Outer<Missing>.C", "InvalidConstraint_Kd: struct | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-arity", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | TypeMismatch_Kd: C")]
+    [InlineData("specification-arg", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C<Missing>.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-qual", OuterC + "struct S\n    Self is Outer<i32>.C\n    associate Outer<Missing>.C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is Outer<i32>.C | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-when", "contract C<V>\n    associate X\nstruct W<T>\n    Self is C<i32> when T is Copy\n        associate C<Missing>.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | UnresolvedBinding_Kd: Missing")]
     [InlineData("q1", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    Self is C<i64>\n    associate Item is i32", "AmbiguousBinding_Kd: Item | AssociatedTypeInferenceFailed_Kd: Self is C<i32> | AssociatedTypeInferenceFailed_Kd: Self is C<i64>")]
     [InlineData("q1t", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    associate Item is i32", "")]
     [InlineData("q1-held", "contract HasItem\n    associate Item\nstruct Vi\n    Self is HasItem\n    associate HasItem.Item is i32\ncontract C<E>\n    associate X\nstruct S\n    Self is C<Vi.(HasItem).Item>\n    Self is C<u8>\n    associate X is bool", "AmbiguousBinding_Kd: X")]

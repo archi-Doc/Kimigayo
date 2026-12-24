@@ -626,8 +626,8 @@ public sealed partial class Binding
                 return this.Record(conversion, BindingFailure.InvalidAssignment, []);
             }
 
-            this.Fail(conversion.Right, BindingFailure.Unsupported, true);
-            return this.Fail(conversion, BindingFailure.Unsupported, true);
+            this.RecordPending(conversion.Right, BindingFailure.Unsupported, []);
+            return this.RecordPending(conversion, BindingFailure.Unsupported, []);
         }
 
         if (syntax is TypeSemanticsKoto { ConversionOperation: { } operation, Type: GenericsKoto written })
@@ -755,7 +755,7 @@ public sealed partial class Binding
 
         if (!plain)
         {
-            return this.Fail(conversion, BindingFailure.Unsupported, true);
+            return this.RecordPending(conversion, BindingFailure.Unsupported, []);
         }
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
@@ -809,7 +809,7 @@ public sealed partial class Binding
                     return Complete(conversion, target);
                 }
 
-                return this.Fail(conversion, BindingFailure.Unsupported, true);
+                return this.RecordPending(conversion, BindingFailure.Unsupported, []);
             }
 
             HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Integer);
@@ -835,7 +835,7 @@ public sealed partial class Binding
                 return this.FailMismatch(conversion, conversion, source, target, identity);
 
             default:
-                return this.Fail(conversion, BindingFailure.Unsupported, true);
+                return this.RecordPending(conversion, BindingFailure.Unsupported, []);
         }
     }
 }

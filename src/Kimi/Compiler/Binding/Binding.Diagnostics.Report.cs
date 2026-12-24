@@ -49,9 +49,8 @@ public sealed partial class Binding
         => receiver switch { SemanticsKind.Ref => "Shared calls only", SemanticsKind.Uniq => "Shared and Exclusive calls only", _ => "every call" };
 
     // The limit a Resource record of Binding names (SPEC 8.3.3 Limits, 23.1.1): each implementation limit Binding records at a node is a row;
-    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument. A
-    // failure without facts is the premise closure's (RefuseProof's, the identity table's Limit class); a problem names its bound by its
-    // Reason fact (ReportProblem).
+    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument: a
+    // problem's Reason fact names it, and one without facts is the premise closure's (RefuseProof's, the identity table's Limit class).
     private static (long Limit, string? Bound)? ImplementationLimit(BindingFailure failure)
         => failure switch
         {
@@ -146,11 +145,9 @@ public sealed partial class Binding
         }
         else if (issue.Failure == BindingFailure.Unsupported)
         {
-            // SPEC 23.1.1: a form outside the implemented subset is located only: at the part its check recorded, a function at its
-            // signature.
-            var span = this.LocatedPart(issue.Problem) ??
-                (issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
-            issue.Node.ReportIn(store, requirement, issue.Code, condition: this.ConditionOf(issue.Problem), span: span);
+            // SPEC 23.1.1: a problem-less Unsupported slot, the bare Fail of a site not converted yet (R7-E5 b2-unsup-2, b2-unsup-3 and b2-else; the
+            // last deletes this arm), located as ReportProblem's Unsupported row locates a problem (UnsupportedSpan).
+            issue.Node.ReportIn(store, requirement, issue.Code, span: this.UnsupportedSpan(issue.Node, issue.Problem));
         }
         else if (ImplementationLimit(issue.Failure) is { } limit)
         {
