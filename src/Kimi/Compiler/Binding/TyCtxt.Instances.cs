@@ -19,9 +19,11 @@
 // Invariants: true exactly when the definition or a declaration enclosing it on its scope chain has a Type, Semantics or length slot, even an
 // unused one (SPEC 6.1.3). A specialization declares no slot (SPEC 8.13.1), so one in a generic container, and every declaration nested in
 // it, is generic in the container's slots, its instance key holding the container's arguments (SPEC 8.13.3). Origin slots never count.
-// Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, or prove
-// anything on an erased value (proofs read Origins; an instance's proofs run on its representative). A held closure's context holds its
-// Type's instance with its Origins (HeldContext, O-560 (a)); its key is that context erased.
+// Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, or prove on an
+// erased value what Origins decide (Binding's proofs, which read them). An instance's Types are read erased (InstanceCollector.TypeOf), where
+// a stored projection still selects its conformance: a condition is positive (SPEC 8.8.1), so erasing loses none, and two paths that
+// Origins alone tell apart give one associated Type (SPEC 8.9.2). A held closure's context holds its Type's instance with its Origins
+// (HeldContext, O-560 (a)); its key is that context erased.
 
 using Kimi.Compiler.Parsing;
 

@@ -925,9 +925,11 @@ public sealed partial class RecursiveContractTest
     // G1418's selection (SPEC 6.1.4, 8.2.3): a projection whose subject or Contract reference names an input, an Origin included, waits
     // for its substitution, so a stored Field is selected once the instance closes it: at `User during static` (org-v) or under a declared
     // `origin q == static` (orgeq-v) it is D's binding, as at `User<i32>` (ts-v). A use whose condition D does not declare is the use's
-    // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i).
+    // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i). In a body without Type parameters too an instance's
+    // Types are erased (InstanceCollector.TypeOf), so User's constructor, whose own `a` stays open, lays out the Field as D's binding (orgctor-v).
     [InlineData("G1418", "org-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during static) => ()\n", "")]
     [InlineData("G1418", "orgeq-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q)\n    origin q == static\n    ()\n", "")]
+    [InlineData("G1418", "orgctor-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: Option<D.(Sel<ref/i32 during a>).Item>\n    public init() => self.p = .None\nfunc hold(x: User during q) -> i32\n    origin q == static\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
     [InlineData("G1418", "ts-v", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i32>) => ()\n", "")]
     [InlineData("G1418", "ts-i", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i64>) => ()\n", "UnsatisfiedConstraint_Kd: func hold(x: User<i64>) => ()")]
     [InlineData("G1418", "orgnp-i", SelStatic + "struct User {a}\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during static) => ()\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<ref/i32 during a>).Item>")]
