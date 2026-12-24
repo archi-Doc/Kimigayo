@@ -1189,3 +1189,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G3324** (12-25) `artifacts/units/g2515/p/r2-rc-con-v`: no defect of its own; SPEC 7.7.4 refuses it until the owner's O-1112 question 1 (A) lands, so it stands in G2986.
 - **G3191** (class 1, native; Middle) a store through a borrow that a call gave, of a value made before that call, passed nothing on where the value stood in the same slot before; `d[1] = k@move` of a Dictionary read freed memory. Closed by 53316754ea (Q-1574, DECISIONS R7-M662).
 - **G3192** (class 1, native; Middle) a projection of a known Self whose Contract reference names Origins had no place in the callee's graph, nor in a requirement's clause. Closed by 5f4b1ba4e2 (Q-1577, DECISIONS R7-M665).
+- **G3193** (class 1, native; Middle) a projection's own part did not see what its subject and arguments name. Closed by 0f664a5b89 (Q-1575, DECISIONS R7-M663); five INVALID programs of the family stay: G3356.

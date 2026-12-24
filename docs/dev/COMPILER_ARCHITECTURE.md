@@ -334,6 +334,7 @@ is restricted to Parsing/Binding.
     read at the request's least case where no operand varies; removed, the end itself taking its place, by PLAN G2705, now that a published position reads its
     entries in turn (R7-M527) and the oracle of a nested body reads an open call's region without a source (R7-M501).
   - RR-1 c2's (DECISIONS R7-M417): `ContractRelations.ComparedFit`'s own readings beside `FitOrigin` (a required per-call Origin related only through the required signatures' well-formedness or the comparison's row; a meet operand by operand), removed when `FitOrigin` reads them at every comparison with 0 moves; `StoredOrigin.Held`, read only by `InputPremises.SkipNestedLayer`, removed when that reads the held part from the walk (both PLAN G3329); `ContractRelations.RestsOnSplit`, BU-240's verdict, removed with it (PLAN G886 (R)).
+  - Q-1575's (DECISIONS R7-M663): the first of A5's two runs of a view with a projection that names Origins (`MirBorrows.AddGroupEnds`, `MirBorrows.Outliving`); removed when the origin judge has the three relations of SPEC 15.6.4 that it owes (PLAN G3360).
   - O-757 C1's (DECISIONS R7-M422): `WellFormedPremises.TypeClauses`' formation rows beside the same Type only (ArchitectureRulesTest
     site `Binding.WellFormedPremises.cs:TypeClauses=1 sufficient`, the owner's O-870 (A)), removed when one published fact "the argument
     covers this Type's rows" is read by both walks (PLAN G3330); L1's located `Unsupported_Kd` at a formation root held before `PublishFormations`
