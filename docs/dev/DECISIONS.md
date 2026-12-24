@@ -41907,3 +41907,17 @@ current plan's prefix (R7-M* during R7).
     supply that gives no evidence (closes none of them; the atoms' own judges answer too); a refusal at each reader (a hit was forgotten
     three times); a clause of the validation step, and a flag on a filed closure (redundant once the walk records).
   - **Not cured:** a supply that also grows its mates at every link (PLAN G3251). `PremiseClosureLimit` keeps its rule (PLAN G3308).
+- **R7-M655 What a pair of conformance paths asks is asked in lent scopes, and SPEC 15.5's lending fact is kept by its declaration (Q-1562,
+  4995b6370b, 1b2005a807)** (2026-12-24; Middle; Minor; memory alone, no verdict, record or order moves) Amends R7-M271 and O-639 (e) A3 (where the
+  overlaps are kept) and R7-M418 (the fact's key).
+  - **Lent scopes.** SPEC 8.9.2's agreement of two paths asks its questions in an overlap view and a collision view per side; each pair kept its
+    four scopes for good. They come from one pool (`LendScope`), empty and with a view of their own, and go back at the end of the pair's
+    questions (`ReturnScopes`). The overlap of two references as written stays lent for the pass, which its agreement entries read.
+  - **Why a lent scope is not read stale.** A store keyed by a scope checks its view's serial, which every change of a lent scope moves (its
+    owner's and its declaration's too), but three answer without one: a capability's works, a closed root's filings and
+    `contractRests`. A pair that gave one of them an answer keeps its scopes until the next pass empties them (`scopeAnswers`). Without that path an
+    INVALID program is accepted (a test row holds it).
+  - **The lending fact's key** is the declaration's symbol, its Type (a Closure's own, an accessor's erased signature) and the retention state, 24
+    bytes for the nine parts of a `RetentionKey`: it is asked with no Subst and in no case, so these three fix the rest.
+  - **Rejected.** No overlap scope within one reference, one-object mappings first, disjoint facts first: each loses or doubles a limit's record
+    that stands today. A second table for callees alone: 0.25 % of one program for a second store of one concept.
