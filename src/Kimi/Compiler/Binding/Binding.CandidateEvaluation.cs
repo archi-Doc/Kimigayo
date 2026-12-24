@@ -405,6 +405,7 @@ public sealed partial class Binding
     [Transitional("R7", Reason = "Records only at a call without a failure, so the call keeps its first failure (d2: f<Missing>(1) records no fact-less NoApplicableOverload_Kd; h57: an unbound slot at a call already NoApplicableOverload_Kd records none), until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? RecordSelection(Koto use, BindingFailure failure)
     {
+        failure = AcquisitionRequirement(use, failure);
         if (this.RecordedFailure(use) == BindingFailure.None)
         {
             this.RecordPending(use, failure, CollectionsMarshal.AsSpan(this.candidateFacts));

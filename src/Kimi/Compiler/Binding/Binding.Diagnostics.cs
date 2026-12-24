@@ -289,6 +289,11 @@ public sealed partial class Binding
     private static bool RestsOnSupplier(BoundType? expected, [NotNullWhen(true)] Koto? supplier)
         => expected is null && supplier is not null && HirTables.State(supplier) != BindingState.Resolved;
 
+    // SPEC 7.2.3: the requirement a bare Place's acquisition record breaks: a default's Move of a preceding argument where the record's
+    // subject is rooted in one, else the missing spelling's.
+    private static BindingFailure AcquisitionRequirement(Koto node, BindingFailure failure)
+        => failure == BindingFailure.TransferRequired && PreparedRoot(node) ? BindingFailure.DefaultArgumentMove : failure;
+
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
     // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order), then the
     // declaration as the count's input (Cause) where it is a recovery, such as one SyntaxNesting emptied (SPEC 23.1.2): the count reads
@@ -547,7 +552,7 @@ public sealed partial class Binding
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases
     // its bare acquisition moves in (R7-E4 ruling 6, D1), the judgments the adapter once made at publication, made here at the failure.
     private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false)
-        => this.RecordNumbered(node, failure, this.AcquisitionRecord(node, failure, place, @object));
+        => this.RecordNumbered(node, AcquisitionRequirement(node, failure), this.AcquisitionRecord(node, failure, place, @object));
 
     // The facts of a bare Place's acquisition record, appended to `facts` (FailAcquisition's scratch, or the selection's when a call's
     // selection records it through RecordSelection's one guard).

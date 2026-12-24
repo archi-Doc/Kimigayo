@@ -67,6 +67,10 @@ public partial class OptionalTryDiscardTest
     // nothing (rule W). A valid form has none.
     [Theory]
     [InlineData("ret-i", "Library", "func source() -> i32? => .None\nfunc run() -> i32 => try source()", "InvalidTryReturn_Kd@2:22")]
+    [InlineData("oper-i", "Library", "func count() -> i32 => 1\nfunc run() -> Result<(), string>\n    let n = try count()\n    return .Ok(())", "InvalidTry_Kd@3:13")]
+    [InlineData("rangepos-i", "Library", "func b() -> Option<bool> => .Some(true)\nfunc run() -> Option<i32>\n    let r = 0..try b()\n    return .None", "TryPayloadMismatch_Kd@3:16")] // A range boundary's Type satisfies Position (SPEC 4.6.2).
+    [InlineData("prem-opt", "Library", "func f<T>(x: Option<T>) -> i32\n    T is Option<i32>\n    T is Option<string>\n    let g = func [x@move] () -> Option<string> => try x@move\n    return 0", "InvalidConstraint_Kd@3:5")] // The premises make i32 and string one Type: one error, never again at a use (SPEC 8.2.3).
+    [InlineData("tg-bool", "Library", "func f<T>(x: Option<T>) -> i32\n    T is Option<i32>\n    T is Option<string>\n    let g = func [x@move] () -> bool => try x@move\n    return 0", "InvalidConstraint_Kd@3:5|InvalidTryReturn_Kd@4:41")] // The return target is refused whatever T is, so it does not rest on the premises (SPEC 23.1.2).
     [InlineData("both-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> bool => try source()", "InvalidTryReturn_Kd@2:23|TryPayloadMismatch_Kd@2:23")]
     [InlineData("optres-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> Result<i32, i32> => .Ok(try source())", "InvalidTryReturn_Kd@2:39")]
     [InlineData("lambda-i", "Library", "func getOpt() -> Option<i32> => .Some(1)\nfunc run()\n    let f = func () => try getOpt()", "InvalidTryReturn_Kd@3:24")]
@@ -114,6 +118,17 @@ public partial class OptionalTryDiscardTest
         var actual = LocalOriginClauseTest.Records(source, kind);
         Assert.True(records == actual, $"{name}: {actual}");
     }
+
+    // SPEC 17.3, 7.2.3 (the owner's O-563 (a); R7-E5 b1-2): each check of a try, and a default's Move of a preceding argument, records its own
+    // requirement with its one code; the error's fit is an ordinary Type mismatch. Compared in the order of the requirements, not of the records.
+    [Theory]
+    [InlineData("func count() -> i32 => 1\nfunc run() -> Result<(), string>\n    let n = try count()\n    return .Ok(())", "TryOperand InvalidTry_Kd")]
+    [InlineData("func source() -> i32? => .Some(1)\nfunc run() -> bool => try source()", "TryReturnTarget InvalidTryReturn_Kd|TryPayload TryPayloadMismatch_Kd")]
+    [InlineData("func source() -> Result<i32, string> => .Err(\"bad\")\nfunc run() -> Result<i32, i32> => .Ok(try source())", "TypeMismatch TypeMismatch_Kd")]
+    [InlineData("func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run(c: ref/i32) -> Result<string, () -> ()> => try fail(func [c] () => ())", "UnprovenConstraint UnprovenConstraint_Kd|TryPayload TryPayloadMismatch_Kd")] // Two independent failures at one try, in no order the specification gives.
+    [InlineData("func g(x: string, y: string = x) => ()", "DefaultArgumentMove DefaultArgumentMove_Kd")]
+    public void EachCheckRecordsItsOwnRequirement(string source, string records)
+        => Assert.Equal(records, string.Join("|", MinimalEmissionTest.Analyze(source, output: OutputKind.Library).Binding.Issues.OrderBy(static x => x.Failure).Select(static x => $"{x.Failure} {x.Code}")));
 
     // SPEC 17.3 Inference, 23.1.2 (PLAN G1761; R7-I2 g's twins, artifacts/units/r7-i2g): in an anonymous function that infers its result, a
     // try's failure return supplies no candidate and is checked against the result the body decides, as a written `return .None` is (t1c),

@@ -109,6 +109,9 @@ public static class DiagnosticRequirements
     // The Binding rows' Inputs by failure, read at each derived test without a name lookup.
     private static readonly RequirementInputs[] BindingInputs = new RequirementInputs[byte.MaxValue + 1];
 
+    // The Binding rows' Code by failure; null where the row states none (OriginRelation).
+    private static readonly DiagnosticCode?[] BindingCodes = new DiagnosticCode?[byte.MaxValue + 1];
+
     static DiagnosticRequirements()
     {
         var assembly = typeof(DiagnosticRequirements).Assembly;
@@ -126,6 +129,7 @@ public static class DiagnosticRequirements
             if (Entries.TryGetValue(DiagnosticRequirement.Binding(failure).Name, out var entry))
             {
                 BindingInputs[(int)failure] = entry.Inputs;
+                BindingCodes[(int)failure] = Enum.IsDefined(entry.Code) ? entry.Code : null;
             }
         }
     }
@@ -205,9 +209,16 @@ public static class DiagnosticRequirements
     /// <returns>The value.</returns>
     internal static RequirementInputs Inputs(BindingFailure failure) => BindingInputs[(int)failure];
 
+    /// <summary>Gets the code a record of a Binding requirement publishes: its row's <c>Code</c>. A row without one (an Origin relation's,
+    /// whose records state their own) is never asked.</summary>
+    /// <param name="failure">The Binding requirement's kind.</param>
+    /// <returns>The code.</returns>
+    internal static DiagnosticCode Code(BindingFailure failure)
+        => BindingCodes[(int)failure] ?? throw new InvalidOperationException($"Binding.{failure} states no code (InternalInvariant; R7-E5 b1).");
+
     /// <summary>Loads a requirement table and lists its anomalies: unknown, duplicate and missing names, empty descriptions,
     /// a syntax form without a phrase, a phrase on a requirement that is not a syntax form, and a Binding requirement without
-    /// Inputs or another requirement with them.</summary>
+    /// Inputs or Code, or another requirement with them.</summary>
     /// <param name="utf8">The table text, or <see langword="null"/> when the resource is missing.</param>
     /// <returns>The entries by stable name and the anomalies.</returns>
     internal static (Dictionary<string, DiagnosticRequirementEntry> Entries, string[] Anomalies) Load(byte[]? utf8)
@@ -256,6 +267,10 @@ public static class DiagnosticRequirements
             {
                 anomalies.Add(isBinding ? $"{entry.Name}: the Binding requirement has no Inputs." : $"{entry.Name}: only a Binding requirement has Inputs.");
             }
+            else if ((isBinding && entry.Name != DiagnosticRequirement.Binding(BindingFailure.OriginRelation).Name) != Enum.IsDefined(entry.Code))
+            {
+                anomalies.Add(Enum.IsDefined(entry.Code) ? $"{entry.Name}: only a Binding requirement but Binding.OriginRelation states a Code." : $"{entry.Name}: the Binding requirement has no Code.");
+            }
             else if (!descriptions.TryAdd(entry.Name, entry))
             {
                 anomalies.Add($"{entry.Name}: the entry is duplicated.");
@@ -291,6 +306,10 @@ internal sealed partial class DiagnosticRequirementEntry
 
     /// <summary>Gets what a Binding requirement's derived test reads; a Binding row must state it, and no other row may.</summary>
     public RequirementInputs Inputs { get; init; } = (RequirementInputs)byte.MaxValue;
+
+    /// <summary>Gets the code a Binding requirement's records publish; every Binding row but <c>Binding.OriginRelation</c> must state it, and no
+    /// other row may.</summary>
+    public DiagnosticCode Code { get; init; } = (DiagnosticCode)int.MaxValue;
 }
 
 /// <summary>What the derived test of a Binding requirement's problem reads (SPEC 23.1.2; PLAN G1141): the requirement table's
