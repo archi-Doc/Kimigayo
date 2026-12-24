@@ -155,14 +155,21 @@ public sealed partial class Binding
     // `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it (IdentityClasses.Same): the request is J1's form
     // and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by reference (R7-C2c3 P4).
     // Outside the class domain no table is the request's, and the same judge answers in the view of `scope` (IdentityProven): two references
-    // that differ in Origins alone, each pair proven equal.
+    // that differ in Origins alone, each pair proven equal. No judge is asked where a row is a refinement by itself.
     private bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract, BindingScope scope, IdentityClasses? classes)
     {
         for (var i = 0; rows is not null && i < rows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && (IsRefinement(row, contract) ||
-                (HasArguments(contract) && ReferenceEquals(row.Declaration, contract.Declaration) &&
-                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _)))))
+            if (rows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract))
+            {
+                return true;
+            }
+        }
+
+        for (var i = 0; rows is not null && HasArguments(contract) && i < rows.Count; i++)
+        {
+            if (rows[i] is { Available: true, Symbol: { } row } && ReferenceEquals(row.Declaration, contract.Declaration) &&
+                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _)))
             {
                 return true;
             }

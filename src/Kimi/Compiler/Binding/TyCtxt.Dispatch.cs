@@ -36,8 +36,8 @@
 // 8.6.2, 9.6.1): Signature's receiver slot reads it, and a default copy's receiver is projected by it (MirBuilder.Inline), as Binding's
 // ProjectReceiver projects a selected call's from the core's path; code generation projects nothing, since a base subobject is a layout
 // prefix (Layout.Of, X1).
-// Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, write a diagnostic, HIR or pass state, or prove on an
-// erased value.
+// Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, or write a diagnostic, HIR or pass state. The instance
+// collector asks it with an erased substitution, which selects as TyCtxt.Instances states.
 
 using Kimi.Compiler.Parsing;
 

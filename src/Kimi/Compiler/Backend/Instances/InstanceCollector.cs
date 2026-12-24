@@ -66,9 +66,10 @@
 // reads TyCtxt.Apply, the same substitution outside a formation, for code generation and a Type whose cause its site already read (Rest's
 // operand and environment, Agrees' signature under a witness's substitution whose Self the call's composition made, Bodyless's intrinsic
 // row's Type argument, a part of the Item Type its site made).
-// Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution, erased only into the key
-// (KD3), or Type; every Type of an instance is read erased (TypeOf, DECISIONS R7-M659). A request of a definition generic in its context
-// whose substitution does not carry the instance it instantiates in
+// Admission (K 4.6, X19): a new key is admitted once; its representative is its erased substitution, or the first Type that requests it.
+// What a body writes, a Type (TypeOf, In) or a callee's substitution (Edge), is erased first and then put in the instance, so nothing after
+// Binding selects by an Origin (DECISIONS R7-M659). A request of a definition generic in its context whose substitution does not carry the
+// instance it instantiates in
 // (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a
 // generic container's group static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without
 // a MIR body (Called) are the capability table's gaps (an access of a static of a generic container's group is none: its declaration is,
@@ -207,16 +208,17 @@ internal sealed partial class InstanceCollector
     }
 
     /// <summary>Gets a Type of an item's body in the item's instance (S2-S4 X2), the one instance rule of the collector's edges and layout
-    /// obligations and of code generation (R5 C0b1): the Type for a closed item, else its instance under the representative, the substitution
-    /// alone (TyCtxt.Apply; a site reads its cause, In), erased (TyCtxt.Erase): Origins decide nothing after Binding (SPEC 8.13.3), and no
-    /// scope's premises are left to prove two of them equal, so a stored projection selects its conformance as erased; none for none.</summary>
+    /// obligations and of code generation (R5 C0b1): the Type erased (TyCtxt.Erase), for a closed item, else that Type's instance under the
+    /// representative, the substitution alone (TyCtxt.Apply; a site reads its cause, In). Origins decide nothing after Binding (SPEC
+    /// 8.13.3), no scope's premises are left to prove two of them equal, and an erased representative binds none, so they go before a
+    /// projection selects its conformance (DECISIONS R7-M659); none for none.</summary>
     /// <param name="item">The item.</param>
     /// <param name="type">A Type of its body; none for a local of no Type (a slot Binding failed, PLAN G1073), which a body of a rejected
     /// program alone has, so code generation, which runs on an accepted one, never meets it.</param>
     /// <returns>The Type in the instance, or null where the substitution does not form it or it has no Type.</returns>
     internal BoundType? TypeOf(int item, BoundType? type)
-        => (type is not null && this.Set.Items[item].Representative is { } representative ? this.types.Apply(type, representative).Type : type) is { } instance
-            ? this.types.Erase(instance) : null;
+        => type is null ? null : this.Set.Items[item].Representative is { } representative
+            ? this.types.Apply(this.types.Erase(type), representative).Type : this.types.Erase(type);
 
     /// <summary>Gets a length of an item's body in the item's instance (SPEC 4.4.1: a Length constant's value), TypeOf's rule for a length:
     /// the length itself for a closed item, else its instance under the representative (TyCtxt.InstanceLength).</summary>
@@ -330,8 +332,8 @@ internal sealed partial class InstanceCollector
             return this.TypeOf(item, type);
         }
 
-        var (instance, cause) = this.types.Answered(type, representative);
-        return this.Formed(cause, item, subject, subject) ? this.types.Erase(instance!) : null;
+        var (instance, cause) = this.types.Answered(this.types.Erase(type), representative);
+        return this.Formed(cause, item, subject, subject) ? instance : null;
     }
 
     // SPEC 23.1.2, DIAGNOSTICS rules 1 and 9 (DECISIONS R5-M151, amending BU-38's guard): the collector's one record path, with the record's

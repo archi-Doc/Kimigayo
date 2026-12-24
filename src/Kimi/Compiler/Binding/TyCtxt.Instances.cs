@@ -20,10 +20,11 @@
 // unused one (SPEC 6.1.3). A specialization declares no slot (SPEC 8.13.1), so one in a generic container, and every declaration nested in
 // it, is generic in the container's slots, its instance key holding the container's arguments (SPEC 8.13.3). Origin slots never count.
 // Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, or prove on an
-// erased value what Origins decide (Binding's proofs, which read them). An instance's Types are read erased (InstanceCollector.TypeOf), where
-// a stored projection still selects its conformance: a condition is positive (SPEC 8.8.1), so erasing loses none, and two paths that
-// Origins alone tell apart give one associated Type (SPEC 8.9.2). A held closure's context holds its Type's instance with its Origins
-// (HeldContext, O-560 (a)); its key is that context erased.
+// erased value what Origins decide (Binding's proofs, which read them). The instance collector erases what a body writes before it puts it
+// in its instance (InstanceCollector.TypeOf, Edge; DECISIONS R7-M659), where a projection and a requirement still select their conformance:
+// no Origin that the instance leaves unbound stands in that selection, a condition is positive (SPEC 8.8.1) and `static` outlives every
+// Origin (SPEC 15.2.2), so one that holds holds erased, and paths that meet there have one Item (SPEC 8.9.2). A held closure's context holds
+// its Type's instance with its Origins (HeldContext, O-560 (a)); its key is that context erased.
 
 using Kimi.Compiler.Parsing;
 
@@ -142,6 +143,28 @@ internal sealed partial class TyCtxt
     // a substitution.
     internal Subst? Erase(Subst subst) => this.Instantiates(subst.Target) ? this.EraseBindings(subst) : null;
 
+    // A substitution with its bindings erased: its Types, Self and declaring Type erased, no Origin bound, lengths kept (a callee's as a
+    // body writes it, InstanceCollector.Edge, whether or not it instantiates).
+    internal Subst EraseBindings(Subst subst)
+    {
+        if (!this.erasedSubsts.TryGetValue(subst, out var erased))
+        {
+            var types = subst.Types.Length == 0 ? [] : new BoundType?[subst.Types.Length];
+            for (var i = 0; i < types.Length; i++)
+            {
+                types[i] = subst.Types[i] is { } type ? this.Erase(type) : null;
+            }
+
+            var self = subst.Self is { } conforming ? this.Erase(conforming) : null;
+            var declaring = subst.Declaring is { } owner ? this.Erase(owner) : null;
+            erased = this.Intern(subst.Target, self, declaring, types, subst.Lengths, [], []);
+            this.erasedSubsts.Add(subst, erased);
+            this.erasedSubsts.TryAdd(erased, erased);
+        }
+
+        return erased;
+    }
+
     // Whether a Type's own Origin erases: a reference's or a Slice's, written or inferred, or any written one.
     private static bool HasOwnOrigin(BoundType type) => type.Origin is not null || type.Kind == BoundTypeKind.Slice ||
         (type.Kind == BoundTypeKind.Semantics && type.Semantics is SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq);
@@ -199,27 +222,6 @@ internal sealed partial class TyCtxt
             type.LengthExpression,
             context,
             type.LengthArguments);
-    }
-
-    // A substitution with its bindings erased: its Types, Self and declaring Type erased, no Origin bound, lengths kept.
-    private Subst EraseBindings(Subst subst)
-    {
-        if (!this.erasedSubsts.TryGetValue(subst, out var erased))
-        {
-            var types = subst.Types.Length == 0 ? [] : new BoundType?[subst.Types.Length];
-            for (var i = 0; i < types.Length; i++)
-            {
-                types[i] = subst.Types[i] is { } type ? this.Erase(type) : null;
-            }
-
-            var self = subst.Self is { } conforming ? this.Erase(conforming) : null;
-            var declaring = subst.Declaring is { } owner ? this.Erase(owner) : null;
-            erased = this.Intern(subst.Target, self, declaring, types, subst.Lengths, [], []);
-            this.erasedSubsts.Add(subst, erased);
-            this.erasedSubsts.TryAdd(erased, erased);
-        }
-
-        return erased;
     }
 
     // Count static Origins, from one array that only grows.

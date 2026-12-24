@@ -77,20 +77,20 @@ internal sealed partial class InstanceCollector
     }
 
     // The item of a callee body requested at a site of an item's body (its located subject), admitted once per key (KD1): keyed by its
-    // definition and, when it instantiates, its erased substitution, represented by the substitution itself (KD3). A definition whose
-    // substitution does not carry the instance it instantiates in (CarriesInstance) is a capability gap, and a new key's instance needs its
-    // local Types (Instantiable); one past a limit is GenerationResourceLimit_Kd; a representative that leaves its body open is a broken
+    // definition and, when it instantiates, its erased substitution, which represents it. A definition whose substitution does not carry the
+    // instance it instantiates in (CarriesInstance) is a capability gap, and a new key's instance needs its local Types (Instantiable); one
+    // past a limit is GenerationResourceLimit_Kd; a representative that leaves its body open is a broken
     // contract. A target with a finding is refused without a record after the checks that read only the request (Requested): what reads its
     // body rests on the finding (DECISIONS R5-M183). -1 when refused.
     private int Admit(int parent, SourceRef site, MirBody target, Subst? subst)
     {
         var set = this.Set;
-        if (!this.Requested(site, target.Key.Decl, subst, out var erased) || target.HasFinding)
+        if (!this.Requested(site, target.Key.Decl, subst, out var representative) || target.HasFinding)
         {
             return -1;
         }
 
-        var key = new MonoKey(MonoKind.Body, new(target.Key, erased), null, null, 0, null);
+        var key = new MonoKey(MonoKind.Body, new(target.Key, representative), null, null, 0, null);
         if (set.Find(key) is >= 0 and var found)
         {
             return found;
@@ -101,7 +101,6 @@ internal sealed partial class InstanceCollector
             return -1; // Refused once, with its one record (DECISIONS R5-M170).
         }
 
-        var representative = erased is null ? null : subst;
         if (representative is not null && !this.Instantiable(parent, target, representative, site))
         {
             return -1;
@@ -122,7 +121,7 @@ internal sealed partial class InstanceCollector
 
     // K 4.3, 4.8: the item of a type-driven key (its kind, a property witness's Field and a shim's variant) requested at a site, admitted
     // once per erased Type (the key's own when preset: a comparison item's node Type, DECISIONS R5-M166) whose layout verdict is Ok, a DropGlue's with its collection elements' (X34; a failure is the Type's record, or
-    // derived), and represented by the first unerased Type that requests it, which is closed (an open one is a broken contract,
+    // derived), and represented by the first Type that requests it, which is closed (an open one is a broken contract,
     // InternalInvariant_Kd), and by that request's substitution, a shim's: its admitting call's, whose formation the call's edge read
     // (Formed), so TypeOf gives the shim's signature in its instance (DECISIONS R5-M126); null for another kind. A Type higher than the
     // height cap is, like a Layout limit, a use of its erased Type over a limit in the requesting declaration (MirReport.Limit, R5-M171),
@@ -194,7 +193,7 @@ internal sealed partial class InstanceCollector
             }
 
             var source = body.Locals[i].Source;
-            var (instance, cause) = this.types.Answered(local, representative);
+            var (instance, cause) = this.types.Answered(this.types.Erase(local), representative);
             if (!this.Formed(cause, parent, body.Subject(source), this.Subject(site, body, source)))
             {
                 return false;
