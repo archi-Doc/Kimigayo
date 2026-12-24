@@ -335,7 +335,7 @@ public sealed partial class Binding
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
         this.SettlePublishedConformances();
         this.PrepareSpecializations(DeclarationRank, DeclarationRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
-        this.RecordDuplicateGroups(DeclarationRank, DeclarationRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
+        this.CompleteDuplicateGroups(DeclarationRank, DeclarationRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).
         this.FormLibrarySignatures();
         this.BindDocumentLocalDeclarations(mode);
@@ -365,7 +365,7 @@ public sealed partial class Binding
         this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
         this.SettlePremiseFailures(mode, RootRank, BodyRank);
         this.PrepareSpecializations(RootRank, BodyRank);
-        this.RecordDuplicateGroups(RootRank, BodyRank);
+        this.CompleteDuplicateGroups(RootRank, BodyRank);
     }
 
     // DeclarationRank's headers, in declaration order; a later rank's symbol goes to laterHeaders. The pass's function and Property nodes

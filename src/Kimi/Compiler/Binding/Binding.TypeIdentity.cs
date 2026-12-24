@@ -271,12 +271,18 @@ public sealed partial class Binding
     // of A past the bound, or an asked part ContractTypes answered past the limit, CloseAsked), read by its judge alone (ReadIdentityLimit).
     // A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, out Completion completion)
+        => this.ClassesOf(scope, asked, cut: false, out completion);
+
+    // The reading of a request whose walk was cut (LinkRowLimit; FirstRows): ClassesOf's with the Limited bit, whatever its closures.
+    private IdentityClasses? CutClasses(BindingScope scope, ReadOnlySpan<BoundType?> asked) => this.ClassesOf(scope, asked, cut: true, out _);
+
+    private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, bool cut, out Completion completion)
     {
         var (start, serial) = (this.identityAsked.Count, SerialOf(scope));
         try
         {
             var limited = this.enumerateDepth == 0 && this.enumerateWalking == 0 && this.identityBuilding.Count == 0 && this.CloseAsked(scope, serial, asked, start);
-            return this.ReadingOf(scope, serial, start, limited, out completion);
+            return this.ReadingOf(scope, serial, start, limited || cut, out completion);
         }
         finally
         {
@@ -368,6 +374,7 @@ public sealed partial class Binding
     // held (SPEC 8.3.3: the identities obtained before it are kept).
     private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion, IdentityClasses? goals)
     {
+        this.scopeAnswers++;
         var known = this.identityRoots.TryGetValue((scope, key), out var closure);
         spent += known ? this.identityClosures[closure].Spent : 0;
         var limit = this.ScopeReads.Limit ?? (known ? this.identityClosures[closure].Limit : null);
@@ -532,6 +539,7 @@ public sealed partial class Binding
         {
             var classes = kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses();
             var outer = this.SetAsideLimit(); // The build's own first limit is the table's (W6).
+            var cuts = this.LinkCuts;
             this.AddViewRows(scope);
             for (var a = start; a < this.identityAsked.Count; a++)
             {
@@ -553,7 +561,7 @@ public sealed partial class Binding
 
             var limit = this.TakeOwnLimit(outer);
             completion = classes.Completion;
-            var memo = classes.Final && Keeps(scope, serial) ? serial : -1; // -1: kept, not memoized
+            var memo = classes.Final && Keeps(scope, serial) && this.LinkCuts == cuts ? serial : -1; // -1: kept, not memoized
             if (based)
             {
                 this.identityClasses[scope] = (memo, classes, limit);
@@ -606,17 +614,20 @@ public sealed partial class Binding
     // The identity limit (SPEC 8.3.3, 23.1.1; DECISIONS R7-M38, BU-22; G1406-64). Owner: Binding.TypeIdentity, over Proofs' RefuseProof.
     // Input: the reading a judgment's own answer read (the IdentityClasses of IdentityRead, FirstRows, PremiseRows or
     // SearchAssociatedUse.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
-    // PremiseClosureLimit (CloseAsked; its refusal the same one). Output: false, and nothing, unless the reading is Limited; then true,
-    // and the declaration's one refusal reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
+    // PremiseClosureLimit (CloseAsked; its refusal the same one) or the walk behind the rows was cut (LinkRowLimit, CutClasses).
+    // Output: false, and nothing, unless the reading is Limited; then true, and the declaration's one refusal reached at `node`
+    // (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
     // Callers: a judgment's record writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record,
     // which it then omits (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and
     // settles as R7-M38 says; a requirement's own judge outside a proof (ContractAgreement's KeyRefused, O-639 (e) OE-189) with no node and
     // no frame open, so the refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt),
     // and the requirement's record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
-    // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
-    // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
-    // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
+    // Limited reading stands, and past the round bound nothing is recorded for it; past LinkRowLimit the walk itself has recorded the
+    // limit, whatever its reader answers (RefuseCut), so here a node only comes to rest on that record. Prohibited: a reader or search step
+    // refusing (FirstRows, PremiseRows, TryCallable, RequirementMember, FindAssociated), except the walk below them that is cut, the
+    // retention verdict's one, HandedSignatures' in-pass refusal over a Limited reading (G1406-65 11b; the contract carries the cut as a part
+    // past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
     // over a closed table whose own-selection read passed PremiseClosureLimit (RefuseProof at the query's or reading scope; the owner's
     // O-652 (a); the route since O-639 (e) A4-2); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers
@@ -684,10 +695,10 @@ public sealed partial class Binding
 
         try
         {
-            var outer = this.SetAsideLimit();
+            var (outer, cuts) = (this.SetAsideLimit(), this.LinkCuts);
             var classes = this.ClassesOver(kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses(), scope, this.identityRows, this.identityRows.Count, this.identitySeeds.Count);
             var limit = this.TakeOwnLimit(outer);
-            this.identityGrounds[scope] = (classes.Final && Keeps(scope, serial) ? serial : -1, classes, limit);
+            this.identityGrounds[scope] = (classes.Final && Keeps(scope, serial) && this.LinkCuts == cuts ? serial : -1, classes, limit);
             return classes;
         }
         finally

@@ -85,6 +85,7 @@ public sealed partial class Binding
         this.obligationSet.Clear();
         this.contractRests.Clear();
         this.ResetCapabilities(mode);
+        this.lentScopes = 0; // no store holds an answer under a lent scope now (scopeAnswers)
         this.ResetContracts();
         foreach (var scope in this.scopes.Values.In(this.pass))
         {
