@@ -917,6 +917,11 @@ public sealed partial class Binding
                 return new(partner); // "Unless fixed by equality"
             }
 
+            if (IsPlaceVariable(row.Region!) && this.Region(row.Region!)?.Place is { } equal)
+            {
+                return new(equal); // "The proven equality", which the part's fit to its place gives (PartRegion).
+            }
+
             var (upper, form) = position == OriginVariance.Contravariant ? default : this.CallUpper(at);
             if (row.Waits)
             {
@@ -932,8 +937,9 @@ public sealed partial class Binding
             var (lower, waits) = this.CallLower(at);
             return waits ? new(null) { Waits = true } : lower is null ? Form() : new(lower) { Lower = true };
 
-            // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone.
-            CallValue Form() => form is null ? default : new(form) { Recorded = true };
+            // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone; without any end of its own, a waited
+            // part's region is read as the Origin of its place (LocalRegion.Place; O-1175 (A)).
+            CallValue Form() => (form ?? (row.Lowers.Count == 0 ? this.Region(row.Region!)?.Place : null)) is { } read ? new(read) { Recorded = true } : default;
         }
     }
 

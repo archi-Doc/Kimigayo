@@ -53,6 +53,12 @@ public sealed partial class Binding
         Standing = 4,
     }
 
+    // SPEC 14.9.2 step 2, 15.4.4: whether `origin` is a place's region that its end valued by one of its lower bounds. The region of the whole statement could
+    // take one more, so where the value does not have a relation that asks one, the relation is not decided (A5's located limit).
+    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G9999).
+    internal bool AsksPlace(BoundOrigin origin)
+        => IsPlaceRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call, Published: [{ Lower: true }, ..] };
+
     // SPEC 14.9.2 step 2, 4.3.1 Places: the place that `root`, a join or a literal, forms its Type at. A function's inferred result is a contract
     // (15.8.2), whose place nobody owns: `root` a function, or an expression whose value is its result.
     private static PlaceSite PlaceAt(Koto root)
@@ -113,12 +119,6 @@ public sealed partial class Binding
 
         return type;
     }
-
-    // SPEC 14.9.2 step 2, 15.4.4: whether `origin` is a place's region that its end valued by one of its lower bounds. The region of the whole statement could
-    // take one more, so where the value does not have a relation that asks one, the relation is not decided (A5's located limit).
-    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G9999).
-    internal bool AsksPlace(BoundOrigin origin)
-        => IsPlaceRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call, Published: [{ Lower: true }, ..] };
 
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
     // reads only `conflict`'s Shape) (the contract above); `standing` is the Type a part or the slot's binding at a place above stands
