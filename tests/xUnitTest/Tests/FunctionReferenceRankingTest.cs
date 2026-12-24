@@ -41,6 +41,8 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string OfOption = "func f<T, U>(a: Option<ref/T during x>, b: U) -> ";
     private const string AtOption = "let z = 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref/i32 during p>, i32) -> i32 = f\n    return 0\n";
     private const string AtRuns = "let z = 1\nfunc run(g: (Option<ref/i32 during k>, i32) -> i32, n: i32, w: ref/i32 during k) -> i32 => 0\nfunc run(g: (i32, i32) -> i32, n: i64, w: ref/i32) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\n";
+    private const string UnknownLength = "func f<length N, T>(a: [(N * 2) of T], b: [N of i32]) -> i32\n    T is Owned\n    return 0\n";
+    private const string AtLength = "let z = 1\nfunc host(p: ref/i32) -> i32\n    let g: ([5 of Option<ref/i32 during p>], [2 of i32]) -> i32 = f\n    return 0\n";
     private const string Inv = "let z = 1\nstruct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n";
     private const string UnknownTwice = Inv + "func f<T>(a: T, b: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Inv<ref/i32 during x>, b: Inv<ref/i32 during y>) -> i32 => 1\n";
     private const string View = "let z = 1\nstruct View {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc keep<T>(value: T) -> i32\n    T is Owned\n    return 0\n";
@@ -245,16 +247,20 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
 
     // SPEC 10.1, 10.4 (PLAN G1745): a function whose Constraint is Unknown at S is compared and ranked like any other, so a better function
     // is selected beside it (view, option), one that ties with it is ambiguous (tie-i, origin-*-i, whose Unknown function an Origin alone
-    // parts from S), and a misfit of its shape drops it (misfit). Only the selected function's Unknown Constraint is a record, its own or
-    // its container's (view-i, container-*). Before, every row but the guards was UnprovenConstraint_Kd. Guards: view-i, misfit, misfit-i,
-    // outer-*, twice-*, container-*. outer-not-i: an outer candidate is not dropped by a tie with a function whose Constraint a region of
-    // the body refutes (x is static, so `T is not Owned` fails and one `f` fits at both `run`).
+    // parts from S), and a misfit of its shape drops it (len-*: 5 is not N * 2 at N = 2, a length that its comparison checks once N is
+    // bound), which drops an outer candidate too (len-out-v). Only the selected function's Unknown Constraint is a record, its own or its
+    // container's (view-i, container-*). Before, every row but the guards was UnprovenConstraint_Kd (len-out-v: AmbiguousBinding_Kd).
+    // Guards: view-i, misfit, misfit-i, outer-*, twice-*, container-*. outer-not-i: an outer candidate is not dropped by a tie with a function
+    // whose Constraint a region of the body refutes (x is static, so `T is not Owned` fails and one `f` fits at both `run`).
     [Theory]
     [InlineData("view", View + "func keep(value: View) -> i32 => 0\n" + AtView, "")]
     [InlineData("view-i", View + AtView, "UnprovenConstraint_Kd: let h: (View during x) -> i32 = keep")]
     [InlineData("option", "let z = 1\nfunc f<T>(a: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Option<ref/i32 during x>) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref/i32 during p>) -> i32 = f\n    return 0\n", "")]
     [InlineData("misfit", UnknownWide + OfOption + "i32 => 1\n" + AtOption, "")]
     [InlineData("misfit-i", UnknownWide + OfOption + "i64 => 1\n" + AtOption, "NoApplicableOverload_Kd: let g: (Option<ref/i32 during p>, i32) -> i32 = f")]
+    [InlineData("len-mis-v", UnknownLength + "func f(a: [5 of Option<ref/i32 during x>], b: [2 of i32]) -> i32 => 1\n" + AtLength, "")]
+    [InlineData("len-mis-i", UnknownLength + AtLength, "TypeMismatch_Kd: let g: ([5 of Option<ref/i32 during p>], [2 of i32]) -> i32 = f")]
+    [InlineData("len-out-v", UnknownLength + "let z = 1\nfunc f(a: [5 of Option<ref/i32 during x>], b: [3 of i32]) -> i32 => 1\nfunc run(g: ([5 of Option<ref/i32 during k>], [2 of i32]) -> i32, n: i32, w: ref/i32 during k) -> i32 => 0\nfunc run(g: ([5 of Option<ref/i32 during k>], [3 of i32]) -> i32, n: i64, w: ref/i32 during k) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\n", "")]
     [InlineData("tie-i", Unknown + OfOption + "i32 => 1\n" + AtOption, "AmbiguousBinding_Kd: let g: (Option<ref/i32 during p>, i32) -> i32 = f")]
     [InlineData("outer-i", Unknown + AtRuns, "AmbiguousBinding_Kd: return run(f, 1, p)")]
     [InlineData("outer-not-i", "let z = 1\nfunc f<T>(a: (T, i32)) -> ()\n    T is not Owned\nfunc f<T, U>(a: (T, U)) -> () => ()\nfunc run<T>(x: T, g: ((T, i32)) -> ()) -> () => ()\nfunc run<T>(x: T, g: ((i64, T)) -> ()) -> () => ()\nfunc make() -> ref/i32 during static => $abort(\"unused\")\nfunc host() -> ()\n    let x = make()\n    run(x, f)\n", "AmbiguousBinding_Kd: run(x, f)")]
@@ -269,6 +275,15 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("container-callable-i", Box + "return apply(Box<ref/i32 during p>.g)\n", "UnprovenConstraint_Kd: return apply(Box<ref/i32 during p>.g)")]
     public void AnUnknownConstraintIsTheObligationOfTheSelectedReference(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 10.1, 23.3 (PLAN G1745): a tie names its functions by their call signatures alone. The first one's Constraint is Unknown, so no
+    // text calls it refuted.
+    [Fact]
+    public void AnAmbiguousReferenceNamesNoUnknownConstraint()
+    {
+        var error = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(Unknown + OfOption + "i32 => 1\n" + AtOption)));
+        Assert.Equal(["f: callable signature (T, i32) -> i32", "f: callable signature (Option<ref/T>, U) -> i32"], error.Related!.Select(static x => x.Label));
+    }
 
     [Trait("Purpose", "Allocation")]
     [Theory]

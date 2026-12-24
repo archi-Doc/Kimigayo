@@ -241,7 +241,9 @@ public sealed partial class Binding
                         var candidate = evaluated[i].Symbol!;
                         var item = this.types.Intern(BoundTypeKind.FunctionItem, candidate, SemanticsKind.Owner, []);
                         var pair = this.FunctionItemSignature(item) is { } signature ? (use, signature, required) : ((Koto, BoundType, BoundType?)?)null;
-                        this.CandidateFacts((FunctionKoto)candidate.Declaration, evaluated[i].ConstraintFailure, CandidateFlags.CallableSignature | CandidateFlags.ReferenceSignature, pair);
+
+                        // A function of a tie has no refuted clause: its own is Unknown at most (PLAN G1745), as at a call.
+                        this.CandidateFacts((FunctionKoto)candidate.Declaration, applicable == 0 ? evaluated[i].ConstraintFailure : null, CandidateFlags.CallableSignature | CandidateFlags.ReferenceSignature, pair);
                     }
                 }
 
@@ -409,7 +411,8 @@ public sealed partial class Binding
             });
 
     // SPEC 10.5: a generic candidate's own slots are bound by matching its parameter Types against those of S and its result
-    // against the result of S, without adaptations; it applies when every slot is bound and its Constraints are Proven.
+    // against the result of S, without adaptations; true when every slot is bound and its Constraints are Proven, while `proof` is Unknown
+    // where one is Unknown, with which the trial goes on (FunctionReferenceApplicability).
     // Origins are left to the per-call solver, and a per-call Origin of S never becomes part of a bound argument. Explicit Type
     // arguments bind first (InferReferenceSlots) and are then compared with the binding as normalized Types, so equivalent Function
     // Types with distinct binders agree.
@@ -831,7 +834,7 @@ public sealed partial class Binding
                     return CandidateApplicability.Inapplicable;
                 }
 
-                row.ConstraintFailure = proof == ConstraintProof.Error ? null : ClauseFailure(this.TakeClauseFact(use), null); // The fact ReferenceArgumentProof left at the trial's verdict.
+                row.ConstraintFailure = proof == ConstraintProof.Error ? null : ClauseFailure(this.TakeClauseFact(use), null); // The fact ReferenceArgumentProof left, taken before the comparison's proofs drop it.
             }
 
             // SPEC 10.1, 10.4 (PLAN G1745): at a closed S a row with an Unknown Constraint is compared and ranked like any other, so that it
@@ -841,14 +844,15 @@ public sealed partial class Binding
                 // SPEC 15.6.1: an Origin relation never changes a selection, so the reference's applicability takes the comparison's
                 // region conjuncts and drops them; the erasure at the value forms them (ErasesToFunction). The candidate reads its
                 // signature's verdict below, so its parts that failed where written are wildcards of the comparison (rule W). Until
-                // PLAN G379 (b) compares every row by its structure alone, an Unknown row that only an Origin parts from S stays.
+                // PLAN G379 (b) compares every row by its structure alone, a row whose own slots' Constraint is Unknown stays where only an
+                // Origin parts it from S (a container's clause is proven after the comparison).
                 var rows = this.comparisonRows.Count;
                 var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
                 this.DropComparisonRows(rows);
                 if (owed.Proof != ConstraintProof.Proven && (proof == ConstraintProof.Proven || owed.Failure.Kind == ComparisonFailureKind.Shape))
                 {
                     row.ReferenceFailure = row.ReferenceFailure with { Contract = owed.Failure }; // PLAN G515: kept where it fails.
-                    (row.PremiseUnknown, row.ConstraintFailure) = (proof == ConstraintProof.Unknown, null);
+                    (row.PremiseUnknown, row.ConstraintFailure) = (proof == ConstraintProof.Unknown, null); // The flag at a misfit is SplitStateRests' alone.
                     return CandidateApplicability.Inapplicable;
                 }
             }
