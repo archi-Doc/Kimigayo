@@ -409,8 +409,9 @@ public sealed partial class MirBorrowsTest
     // variable is, and is Owned, the length written (c-way, c-read) or not; the Borrow itself stays unproven (ownone-v above). What the storage of p
     // lasts for is owed by the unsafe code that formed the Borrow (5.2.2). What is stored must outlive `static`: a value held during the Borrow does
     // where x does (-v, c-before-xs-v), and is told at its value where nothing says so of x (-i). `unowned`: the call's own failure beside it, in
-    // another case (SPEC 23.1.2): where s is ref, k bounds t too, which x must outlive; where s is owner, t has the Borrow alone (v-raw-x-i, d-onew-x-i,
-    // v-hop-x-i). `owed`: each value and its place in it ("": all of it).
+    // another case (SPEC 23.1.2): where s is ref, k bounds t too, which x must outlive; where s is owner, t has the Borrow alone (v-raw-x-i, v-hop-x-i).
+    // Through a `var` w the argument is w's region, not m's: "the relation that leads into its last end fails" (15.6.5), so x fails where w, which has the
+    // candidate `static`, takes m (d-late-x-i), and nowhere but at the call's own Constraint where m alone bounds w (d-onew-x-i). `owed`: each value and its place in it ("": all of it).
     [Theory]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(s: ref/i32 during static, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        var w = s\n        w = u\n        need(w)\n" + Main, null)] // c-after
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(s: ref/i32 during static, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        var w = s\n        need(w)\n        w = u\n" + Main, null)] // c-asked-first: the second question, once the store is recorded
@@ -428,9 +429,9 @@ public sealed partial class MirBorrowsTest
     [InlineData(Keep + "func both(r: ref/i32 during (a and b), a0: ref/i32 during a, b0: ref/i32 during b) -> ref/i32 during (a and b)\n    return r\nfunc f(x: ref/i32, t: ref/i32, s: ref/i32 during static, s2: ref/i32 during static, p: raw/i32, p2: raw/i32) -> () -> i32\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        var v: ref/i32 = s2\n        let m = both(x, u, v)\n        return keep(m, rd)\n" + Main, null)] // b-call-v2
     [InlineData(Keep + "func both(r: ref/i32 during (a and b), a0: ref/i32 during a, b0: ref/i32 during b) -> ref/i32 during (a and b)\n    return r\nfunc f(x: ref/i32, t: ref/i32, s: ref/i32 during static, s2: ref/i32 during static, p: raw/i32, p2: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        var v: ref/i32 = s2\n        let m = both(x, u, v)\n        return keep(m, rd)\n" + Main, null, "both(x, u, v)", "")] // b-call-i
     [InlineData(Keep + Id2 + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let t = id2(.Some(if s@follow > 0 => s else => u))\n        let m: ref/i32 during t = x\n        return keep(m, rd)\n" + Main, null, "during t = x", "x")] // latejoin-i
-    [InlineData(Open + OpenHeld + "        var w = sv\n        let t = g(.Some(w), z@move)\n        w = m\n        return keep(t, rd)\n" + Main, null, "(w), z@move)", "w")] // d-late-x-i
+    [InlineData(Open + OpenHeld + "        var w = sv\n        let t = g(.Some(w), z@move)\n        w = m\n        return keep(t, rd)\n" + Main, null, "w = m", "m")] // d-late-x-i
     [InlineData(Open + OpenHeld + "        let t = g(.Some(m), z@move)\n        return keep(t, rd)\n" + Main, "keep(t, rd)", "(m), z@move)", "m")] // v-raw-x-i
-    [InlineData(Open + OpenHeld + "        var w = m\n        let t = g(.Some(w), z@move)\n        return keep(t, rd)\n" + Main, "keep(t, rd)", "(w), z@move)", "w")] // d-onew-x-i
+    [InlineData(Open + OpenHeld + "        var w = m\n        let t = g(.Some(w), z@move)\n        return keep(t, rd)\n" + Main, "keep(t, rd)")] // d-onew-x-i
     [InlineData(Open + OpenHeld + "        let t = g(.Some(m), z@move)\n        let t2 = g(.Some(t), z2@move)\n        return keep(t2, rd)\n" + Main, "keep(t2, rd)", "(m), z@move)", "m")] // v-hop-x-i
     public void ARawBorrowGivesAVariableWithAnotherSourceNothing(string source, string? unowned, params string[] owed)
         => MirTargetSide.Check(source, [

@@ -886,7 +886,8 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd r0@move|UnprovenOriginRelation_Kd r0@move"
         },
-        // rn3g (invalid three times, review): rn3k at an argument.
+        // rn3g (invalid twice): rn3k at an argument. Slot 2 fixes the call's region of d at c, "read as the value the call fixed" (SPEC 15.6.4), so that
+        // d against c fails at the argument d alone.
         {
             "rn3g",
             """
@@ -904,7 +905,7 @@ public partial class TypeBindingTest
 
             public func main() => ()
             """,
-            "UnprovenOriginContract_Kd r0@move|UnprovenOriginRelation_Kd d|UnprovenOriginRelation_Kd r0@move"
+            "UnprovenOriginContract_Kd r0@move|UnprovenOriginRelation_Kd d"
         },
         // rn3h (invalid twice, review): rn3k at an assignment.
         {
