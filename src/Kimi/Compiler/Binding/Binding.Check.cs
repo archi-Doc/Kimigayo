@@ -234,7 +234,7 @@ public sealed partial class Binding
             var consumer = this.synthesizedCalls.GetValueOrDefault(call)!;
             if (call.BindingFailure != BindingFailure.None && consumer.BindingFailure == BindingFailure.None)
             {
-                this.CompleteDependent(consumer, call);
+                this.CompleteUntyped(consumer, call);
             }
         }
     }

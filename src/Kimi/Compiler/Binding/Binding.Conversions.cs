@@ -325,7 +325,7 @@ public sealed partial class Binding
 
                 if (!this.Accessible(property.Symbol, scope, property.Setter.Access, source is MemberAccessKoto accessed ? HirTables.TypeOf(accessed.Left) : null))
                 {
-                    return this.Fail(conversion, BindingFailure.Access);
+                    return this.Record(conversion, BindingFailure.Access, []);
                 }
             }
 
@@ -388,7 +388,7 @@ public sealed partial class Binding
                 // SPEC 13.5.5: a pair layer is followed only when its admitted set lies in value or valueborrow.
                 if (this.FollowablePair(reference, scope, out var pairTarget) is not { } admitted)
                 {
-                    return this.Fail(conversion, BindingFailure.UnprovenConstraint);
+                    return this.Record(conversion, BindingFailure.UnprovenConstraint, []);
                 }
 
                 if (admitted == SemanticsMask.None)

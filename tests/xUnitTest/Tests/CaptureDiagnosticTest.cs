@@ -156,6 +156,17 @@ public class CaptureDiagnosticTest
         Assert.Equal(("declaration", "capture entry", source.IndexOf(beforeEntry, StringComparison.Ordinal) + beforeEntry.Length), (related.Role, related.Label, related.Span!.Value.Start));
     }
 
+    // SPEC 7.7.2, 14.9.2, 23.1.2 (R7-E5 b2-else): a repeated name and a conflict of the literal's own returns are two failures of one
+    // literal, one read from the list and one from the returns' Types, as where the conflict is an inner join's.
+    [Fact]
+    public void ARepeatStandsBesideAConflictOfTheReturns()
+    {
+        const string Source = "let c = true\nlet a: i32 = 1\nlet g = func [c, a, a] ()\n    if c => return a\n    return c";
+        Assert.Equal(
+            [(nameof(DiagnosticCode.TypeMismatch_Kd), Source.IndexOf("func [", StringComparison.Ordinal)), (nameof(DiagnosticCode.DuplicateBinding_Kd), Source.IndexOf("a] (", StringComparison.Ordinal))],
+            DiagnosticCorpus.Check(Source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start)).ToArray());
+    }
+
     // The entry's record and the repeat reach the command rendering and both language-server placements as two records.
     [Fact]
     public void ARepeatAndAnotherEntryArePublished()

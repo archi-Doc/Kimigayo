@@ -147,12 +147,6 @@ public sealed partial class Binding
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
         }
-        else if (issue.Code == DiagnosticCode.TypeMismatch_Kd && issue.Problem >= 0)
-        {
-            // The subject stays the failed node; the location is the syntax that shows the two Types.
-            var mismatch = this.Mismatch(issue.Problem);
-            issue.Node.ReportIn(store, requirement, issue.Code, at: mismatch.At, evidence: [DiagnosticTypeName(mismatch.Actual), DiagnosticTypeName(mismatch.Expected)], condition: this.ConditionOf(issue.Problem));
-        }
         else if (issue.Failure == BindingFailure.InvalidConstraint)
         {
             // A plain Fail(node, InvalidConstraint) keeps no problem until its site records one (R7-E3's call sites; until R7-E5,
@@ -166,18 +160,13 @@ public sealed partial class Binding
         }
     }
 
-    // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived), and the pass's siteless height
-    // refusal: ReportDiagnostics over the composed views, and the library's freeze over the library pass's own lists while its
-    // explanation tables stand (PLAN G949 Stage 2 U2a, C1). Generic, so a composed view is read without boxing.
+    // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived): ReportDiagnostics over the
+    // composed views, and the library's freeze over the library pass's own lists while its explanation tables stand (PLAN G949 Stage 2
+    // U2a, C1). Generic, so a composed view is read without boxing.
     private void ReportFailures<TIssues, TDerived>(TIssues issues, TDerived derivedIssues)
         where TIssues : IReadOnlyList<BindingIssue>
         where TDerived : IReadOnlyList<BindingIssue>
     {
-        if (this.sitelessHeightRefusal)
-        {
-            this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.Input); // Binding.TypeHeight.cs
-        }
-
         for (var i = 0; i < issues.Count; i++)
         {
             this.ReportIssue(issues[i]);

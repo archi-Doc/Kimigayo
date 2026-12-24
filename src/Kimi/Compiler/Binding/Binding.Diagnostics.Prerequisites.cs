@@ -78,8 +78,8 @@ public sealed partial class Binding
     // The pass's change signal (ValidateConstraintEnvironments): advanced by every write of what an environment's judgment reads, in the
     // step that writes it: each Fail call, whether or not the node held a failure already (a conformance's, an identity's or an Access
     // path's Invalid is written with one); each premise failed (FailPremise, FailFacts); and an inference consumer made Invalid under
-    // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no Fail at each ValidateConformances,
-    // only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written through Fail
+    // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no Fail at VerifyConformances and
+    // ValidateConformances, only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written through Fail
     // by ValidateClosedTypeConstraints, which the rounds' condition runs before the walk (InvalidateProjectionCertificates).
     private int invalidations;
 
@@ -192,13 +192,13 @@ public sealed partial class Binding
         {
             var accessor = Accessor(accessorSyntax);
             var annotation = ReferenceEquals(symbol, accessor.SelfSymbol) ? accessorSyntax.ReceiverType : accessorSyntax.ValueType;
-            return annotation ?? accessor.Property.Declaration.TypeKoto ?? accessor.Property.Declaration;
+            return annotation ?? accessor.Property.Declaration.TypeKoto!;
         }
 
         if (symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto definition })
         {
             return HirTables.Accessor(definition)?.Declaration is PropertyAccessorKoto executed
-                ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto ?? Accessor(executed).Property.Declaration
+                ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto!
                 : definition.ReturnType ?? definition;
         }
 
@@ -339,9 +339,9 @@ public sealed partial class Binding
         return ref family(ref facts).Ref(row, this);
     }
 
-    // A foreign node's entry, listed at the pass's first write to it with its columns as they stood (State and Before the state its own
-    // pass counted): a node a check cleared (ClearFailure) and fails again keeps its one entry with that first state (review-s1r1b N2),
-    // so a node enters the list once per pass.
+    // A foreign node's entry, listed at the pass's first write to it or first problem beside it (RecordBeside), with its columns as they
+    // stood (State and Before the state its own pass counted): a node a check cleared (ClearFailure) and fails again keeps its one entry
+    // with that first state (review-s1r1b N2), so a node enters the list once per pass.
     private ref (Koto Node, BindingState Before, BindingState State, BindingFailure Failure) ForeignEntry(Koto node)
     {
         var i = this.IndexOfForeign(node);
@@ -354,7 +354,7 @@ public sealed partial class Binding
         return ref CollectionsMarshal.AsSpan(this.foreignFailures)[i];
     }
 
-    // The running pass's entry of a node, or -1: linear in the list, which no program fills today, and at once while the pass has no
+    // The running pass's entry of a node, or -1: linear in the list, which no known program fills, and at once while the pass has no
     // entry (every read and write of the recorder asks it first, the walks' per node).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int IndexOfForeign(Koto node)
@@ -518,20 +518,24 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2 (rule W; R7-E5 c4-node): a node's end without a Type, from what its check read (`reads`, in their order). A node rests
-    // on the first read that failed (ReadFailed; RestInput); one whose reads all hold waits for what a later step decides, names none and
+    // SPEC 23.1.2 (rule W; R7-E5 c4-node): a node's end without a Type, from what its check read: `reads` in their order, then the parts
+    // of a call or a composite literal, which every check of it reads and no caller names. A node rests on the first read that failed
+    // (FailedRead; RestInput), whether it fails or waits; one whose reads all hold waits for what a later step decides, names none and
     // keeps the rest it has; a node that holds a failure, is a recovery or rests on a failure already keeps it (FailureReported: one
     // verdict per node) and names nothing here. Complete takes a Type, CompleteDependent the one failed input its caller found.
     private BoundType? CompleteUntyped(Koto node, params ReadOnlySpan<Koto?> reads)
     {
         if (!this.FailureReported(node))
         {
-            foreach (var read in reads)
+            Koto? failed = null;
+            for (var i = 0; failed is null && i < reads.Length; i++)
             {
-                if (read is not null && this.ReadFailed(read))
-                {
-                    return this.CompleteDependent(node, this.RestInput(read));
-                }
+                failed = this.FailedRead(reads[i]);
+            }
+
+            if ((failed ?? this.FirstFailedPart(node)) is { } input)
+            {
+                return this.CompleteDependent(node, this.RestInput(input));
             }
         }
 
@@ -543,31 +547,27 @@ public sealed partial class Binding
     // its own decider failed, typed or not (PartFailed).
     private bool ReadFailed(Koto read) => this.HasFailureCauses(read) || this.PartFailed(read);
 
-    // The first failed part of a call (its positions, PartAt) or of a Tuple, array or Dictionary literal (LiteralPart), in source order;
-    // inside a literal part that waits, its own: the call that ends without a Type never bound that literal (PrepareComposite).
+    // The failed input that a read gives its reader: the read itself, or the first failed part of one that no check has bound yet: a literal
+    // of a call that ended before it (PrepareComposite), a Case that waits with its payloads prepared (AwaitsCallAtResult). One that a
+    // check has bound has named its own.
+    private Koto? FailedRead(Koto? read)
+        => read is null ? null : this.ReadFailed(read) ? read : PartCore(read) is var core && HirTables.State(core) == BindingState.Unvisited ? this.FirstFailedPart(core) : null;
+
+    // The first failed part of a call (its positions, PartAt) or of a Tuple, array or Dictionary literal (LiteralPart), in source order,
+    // a fill's length last; null for any other node.
     private Koto? FirstFailedPart(Koto whole)
     {
         var call = whole as InvocationKoto;
         var count = call is null ? LiteralPartCount(whole) : PartCount(call);
         for (var i = 0; i < count; i++)
         {
-            if ((call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node) is not { } part)
-            {
-                continue;
-            }
-
-            if (this.ReadFailed(part))
-            {
-                return part;
-            }
-
-            if (HirTables.TypeOf(part) is null && PartCore(part) is var literal && LiteralPartCount(literal) > 0 && this.FirstFailedPart(literal) is { } failed)
+            if (this.FailedRead(call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node) is { } failed)
             {
                 return failed;
             }
         }
 
-        return null;
+        return whole is ArrayLiteralKoto { FillLength: { } length } ? this.FailedRead(length) : null;
     }
 
     // Whether `parent` is a group around `place` or a Place whose path's next step is `place` (NextPathStep, the one enumeration of a
@@ -702,7 +702,8 @@ public sealed partial class Binding
     // node's prerequisite: a header that a set Type demands is its declaration's (BindType), a part an unselected call binds on its
     // own is read by no check of that call (CompleteUnselected; DECISIONS U4b), and the binding result of a declaration that a container
     // or a Property contains is read by no verdict of it (BindContainedDeclarations, BindVariableCore; DECISIONS G52-1). It suspends the
-    // running site too: a refusal in it has no site. ResumeConsultation reopens the frame.
+    // running site too: a height refusal in it that no nearer frame takes is recorded beside its binder (RefuseHeight).
+    // ResumeConsultation reopens the frame.
     private (int Start, QuerySite Site, bool Held, Koto? Judged) SuspendConsultation() => this.BeginSite(default);
 
     // Closes a stretch that keeps no reads, and only such a stretch (BeginSite's, OpenQuerySite's and SuspendConsultation's): the enclosing

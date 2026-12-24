@@ -113,7 +113,7 @@ public sealed partial class Binding
 
         if (writerType?.Symbol?.LibraryDeclaration != KimiDeclarationId.Utf8Writer)
         {
-            return this.Fail(syntax, BindingFailure.TypeMismatch);
+            return this.Record(syntax, BindingFailure.TypeMismatch, []);
         }
 
         var plan = BoundFormatting.Begin(syntax);

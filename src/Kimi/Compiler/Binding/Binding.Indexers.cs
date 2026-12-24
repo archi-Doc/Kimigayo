@@ -162,7 +162,7 @@ public sealed partial class Binding
 
         if (element is null)
         {
-            result = this.CompleteUntyped(source, shared);
+            result = this.CompleteUntyped(source, this.indexerCalls.TryGetValue((source, false), out var call) ? call : null); // `shared` is null for a failed one.
             return true;
         }
 

@@ -130,7 +130,7 @@ public sealed partial class Binding
     // R7-N5 E: the DuplicateDeclarations family's one accessor (DECISIONS BU-220): a declaration's group row, its parent toward the
     // group's first (the first itself at the first) and, at the first, its earliest later declaration; Parent null: absent. Pass: written
     // and read only by the pass's pairwise checks and RecordDuplicateGroups, and read by CheckConformance's guard (FirstDuplicateDeclaration,
-    // G1141-B2: a conformance clause's group is whole before the final run's checks read it, joined by ContractAgreement's
+    // G1141-B2: a conformance clause's group is whole before ValidateConformances' checks read it, joined by ContractAgreement's
     // VerifyCollisions at completion's end, which drops the verdicts kept before it (O-639 (e) A1b));
     // the library pass writes none (a library Duplicate refuses it: FreezeLibrary). Stored by the recorder's decision (RecordedFact, SetRecordedFact): FailDuplicate fails both declarations
     // first, so a library declaration (a library clause RegisterConformanceDeclaration pairs with a program use) has the pass's entry
