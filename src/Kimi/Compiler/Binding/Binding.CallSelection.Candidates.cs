@@ -13,7 +13,7 @@ public sealed partial class Binding
     // Bindings), so a nested call bound while it is evaluated keeps its own. The trial writes its verdict and facts into `row`, whose
     // ArgumentMap its caller wrote: State, DefaultsUsed, Unsolved (the required structural slots that no evidence binds, SPEC 10.8: an
     // Applicable or Waiting candidate with such slots stays rankable, and its selection is the inference-boundary record,
-    // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown, OriginsAlone and Acquisition, each on
+    // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown and Acquisition, each on
     // every path. It runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
     // SPEC 7.4.4, 10.1 (DECISIONS R7-M441): a trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by
     // step 2 or by an argument's failed match, since the call's contract reads its evidence before candidates are filtered. The first
@@ -56,17 +56,6 @@ public sealed partial class Binding
             // verdict over an unformed split (BU-240, PLAN G886; SPEC 10.1's unproven candidate): a trial that formed a Type no binding
             // represents rests on it (Pending, UnformedSplit) only where every check reading no unformed Type passed; an inapplicable
             // candidate is judged without it, its writes dropped. A proof's Error without one stays (InvalidDeclarationContext).
-            // SPEC 15.6.1, 10.1 (P7-F14 2): the same verdict, judged first, over a trial whose places differ only in Origins (Pending,
-            // OriginsAlone); it never sets the unformed count.
-            row.OriginsAlone = solution.OriginsAlone && state is not (CandidateApplicability.Inapplicable or CandidateApplicability.Error);
-            if (row.OriginsAlone)
-            {
-                this.trialPending = new(PendingJudgmentKind.OriginsAlone, solution.Function) { Epoch = this.frameEpoch };
-                row.PremiseUnknown = false;
-                row.State = CandidateApplicability.Pending;
-                return;
-            }
-
             if (this.UnformedSince(unformedMark) && state is not (CandidateApplicability.Inapplicable or CandidateApplicability.Error))
             {
                 this.trialPending = new(PendingJudgmentKind.UnformedSplit, solution.Function) { Epoch = this.frameEpoch };

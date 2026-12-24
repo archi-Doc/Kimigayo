@@ -15,9 +15,8 @@ namespace Kimi.Compiler;
 // - Outputs: per bare slot, the Type met order-free from every whole (SPEC 4.3.1: a typed part's Type at its place, the literals' formed
 //   Type in the skeleton a standing Type fixes), recorded through Infer as one of the slot's evidence bindings at a
 //   covariant position (SlotBinding, polarity 1 by 4.3.1), so the call's one solve values its Origins with the slot's other bindings
-//   (SPEC 10.8, R7-M73); the candidate inapplicable where the places disagree in structure; where they differ only in Origins (Position
-//   or Limit, SPEC 15.6.1), no binding: the slot keeps the standing Type, or binds by the first source's structure, and the trial's
-//   OriginsAlone stands (R7-P7b-2 C1, until G443).
+//   (SPEC 10.8, R7-M73), a contravariant Origin in which they differ a variable of that solve (PlaceEvidence); the candidate inapplicable
+//   where the places disagree in structure.
 // - Invariants: a whole is a tree of places (its root; a Tuple component; an array's or fill's one element place shared by every
 //   element; a Dictionary's key and value places). At a place the typed parts meet as 14.9.2 step 2 finds a common Type, its sentence on
 //   safe reference layers over one read Type with or without a literal beside them (SelectCommonType; the owner's O-352 (a)); a part's Type, or the slot's binding, at a place stands at each place below it (4.3.1 Places, ruling 27), and the Types at
@@ -150,8 +149,7 @@ public sealed partial class Binding
     {
         // SPEC 10.5.1, 10.8 Solving: at the end of a pass, each slot's wholes recorded since `mark` and the slot's binding from the other
         // evidence meet once (PlaceType) and bind the slot where no place is a hole; false when they disagree in structure (the candidate
-        // is inapplicable). A place whose Types differ only in Origins binds by structure and sets OriginsAlone (SPEC 15.6.1, C1).
-        // Removes the wholes it read.
+        // is inapplicable). Removes the wholes it read.
         internal bool BindWholes(int mark, bool late)
         {
             var binding = this.Binding;
@@ -176,19 +174,18 @@ public sealed partial class Binding
                 }
 
                 var conflict = ComparisonFailureKind.None;
-                var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, first, ref conflict);
+                var site = this.EvidencePlace(first);
+                var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, site, ref conflict);
+                this.KeepPlace(site);
                 binding.ClosePosition(place);
-                var alone = conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
-                this.OriginsAlone |= alone;
                 if (type is not null && !late)
                 {
                     this.Frame.SetWhole(OwnSlot(slot, this.SlotOwner)); // Read by the call contract (SPEC 7.4.4), a refused candidate's too.
                 }
 
                 // SPEC 4.3.1, 10.8 (G378): the formed Type is one of the slot's evidence bindings at a covariant position (polarity 1, nothing
-                // computed); a place differing only in Origins gives none: the standing Type, else its structure, binds as before (C1, G443).
-                bound &= (conflict == ComparisonFailureKind.None || alone) &&
-                    (type is null || binding.Infer(slot, alone ? standing ?? type : type, this.Solve, this.Frame, lengths: true, relateLater: !alone));
+                // computed).
+                bound &= conflict == ComparisonFailureKind.None && (type is null || binding.Infer(slot, type, this.Solve, this.Frame, lengths: true, relateLater: true));
             }
 
             wholes.RemoveRange(mark, wholes.Count - mark);

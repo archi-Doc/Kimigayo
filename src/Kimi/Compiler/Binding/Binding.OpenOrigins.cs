@@ -53,6 +53,10 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 2 (PLAN G1421): the top of the keys of a place's own regions (PlaceRegion), below PlaceVariable's range, one for each path of its root.
     private const int PlaceRegionKey = PlaceVariableKey - MaxPartRegions;
 
+    // SPEC 10.8, 4.3.1 (PLAN G1421): the keys of a call's variables for the positions of the places of its evidence (PlaceEvidence), one for each number of a
+    // position (PlaceCommonType), below every key of a signature's Origin.
+    private const int PlaceEvidenceKey = int.MinValue;
+
     // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
     // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
     private const int EveryPosition = 2;
@@ -317,7 +321,7 @@ public sealed partial class Binding
         var (row, shared) = (this.WrittenRegion(region), ReferenceEquals(left.Binder, site.Root) ? this.Region(left) : null);
         if (!ReferenceEquals(row.Place, region))
         {
-            // `left` may be the region that this position shared with another one while the parts were the same at both (placeForms): its bounds so far are this one's.
+            // `left` may be the region that this position shared with another one while the parts were the same at both (placeTypes): its bounds so far are this one's.
             for (var i = 0; !ReferenceEquals(shared, row) && i < (shared?.BelowCount ?? 1); i++)
             {
                 _ = this.RecordTarget(region, row, shared?.Below(i) ?? new(left));
@@ -595,10 +599,30 @@ public sealed partial class Binding
         return this.SlotVariable(call, index);
     }
 
-    // The evidence occurrence and key an evidence variable stands for (EvidenceVariable); null for any other Origin.
+    // SPEC 10.8, 4.3.1 Places, 15.3.6 (PLAN G1421): the variable of the call's solve `solve` at the contravariant position `site` of a place of its evidence,
+    // the same one for the same parts (a slot variable, OfSkeleton), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
+    // `layer`'s outer slot; every case for an Origin argument.
+    private BoundOrigin PlaceEvidence(PlaceSite site, OriginInference solve, BoundType? layer, BoundOrigin left, BoundOrigin right)
+    {
+        var variable = this.EvidenceVariable(solve.Use, site.Root!, PlaceEvidenceKey + site.At);
+        solve.SlotVariableCount = Math.Max(solve.SlotVariableCount, this.EvidenceVariableCount(solve.Use));
+        var condition = layer is null ? BorrowPattern.None : SlotCondition(layer, this, solve.Use, solve.Comparison);
+        foreach (var part in (ReadOnlySpan<BoundOrigin>)[left, right])
+        {
+            if (!ReferenceEquals(part, variable))
+            {
+                this.AddOriginBound(solve, variable, part, -1, condition is { } cases ? new RegionCases(cases) : null, result: false, known: null);
+            }
+        }
+
+        return variable;
+    }
+
+    // The evidence occurrence and key an evidence variable stands for (EvidenceVariable); null for any other Origin, a place's variable (PlaceEvidence) too,
+    // which stands for no signature's Origin.
     private (Koto Occurrence, int Key)? EvidenceOf(BoundOrigin origin)
-        => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count
-            ? minted[SlotVariableIndex(origin)] : null;
+        => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count &&
+            minted[SlotVariableIndex(origin)] is { Key: >= PlaceEvidenceKey + MaxPartRegions } found ? found : null;
 
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
     // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.

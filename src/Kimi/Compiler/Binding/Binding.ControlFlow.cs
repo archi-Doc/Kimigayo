@@ -41,7 +41,7 @@ public sealed partial class Binding
     };
 
     // SPEC 14.9.2 step 2, 15.6.1 (R7-P7b-2 STOP 8 N4): the failure of several comparisons, independent of their order: Shape over any
-    // other kind, then the kinds the interim does not cover, then Limit, then Position (a total order; equal ranks by enum value).
+    // other kind, Limit under every one (a total order; equal ranks by enum value).
     internal static ComparisonFailureKind JoinFailure(ComparisonFailureKind a, ComparisonFailureKind b)
         => (FailureRank(a), a).CompareTo((FailureRank(b), b)) >= 0 ? a : b;
 
@@ -50,7 +50,7 @@ public sealed partial class Binding
     /// <param name="scope">The join's view, which forms the sources and supplies read-Type Constraints.</param>
     /// <param name="site">The place, at the site of the judgment that needs the answer (PlaceSite).</param>
     /// <param name="failure">The join's failure where no single supplied Type accepts all sources, else None (SPEC 14.9.2 step 2,
-    /// 15.6.1): Shape where a source's structural part differs from the first source's, else the first failing pair's kind.</param>
+    /// 15.6.1): Shape where a source's structural part differs from the first source's, else the kind of the walk over them.</param>
     /// <returns>The common Type, or null when none is supplied or the sources conflict.</returns>
     internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, PlaceSite site, out ComparisonFailureKind failure)
     {
@@ -91,45 +91,23 @@ public sealed partial class Binding
         // SPEC 14.9.2 step 2, 4.3.1 Places (PLAN G758, G443's Origins half for sources that differ in Origins alone): their common Type
         // meets the Origins as a place's variables (PlaceCommonType, PLAN G1379), a pair layer's slot included, and joins differing raw
         // Origins unstated: each source's fit to it forms its relations with that source's premises; a contravariant difference is Limit,
-        // the located Unsupported_Kd. This does not search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape
+        // the located Unsupported_Kd, at nobody's place alone (PlaceCandidate). This does not search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape
         // exactly where a source's structural part differs from the first source's (SPEC 15.6.1, SameStructuralPart, symmetric, so
-        // independent of order), judged from the first failing pair on; otherwise the first failing pair's kind, a PlaceCommonType Shape on
-        // a pair SameStructuralPart holds being Position.
-        BoundType? first = null, common = null;
-        for (var i = 0; i < types.Count; i++)
+        // independent of order); otherwise the one of the walk over them.
+        types.RemoveAll(static type => ReferenceEquals(type, BoundType.Never));
+        var difference = default(ComparisonFailure);
+        var common = types.Count == 0 ? null : this.PlaceCommonType(CollectionsMarshal.AsSpan(types), site, out difference);
+        if (common is null && accepted is null)
         {
-            var type = types[i];
-            if (ReferenceEquals(type, BoundType.Never))
+            // No common base is searched; unrelated sources require an annotation.
+            failure = difference.Kind;
+            foreach (var type in types)
             {
-                continue;
-            }
-
-            if (first is null)
-            {
-                first = common = type;
-                continue;
-            }
-
-            if (failure == ComparisonFailureKind.None)
-            {
-                if ((common = this.PlaceCommonType(common!, type, site, out var pair)) is not null)
-                {
-                    continue;
-                }
-
-                failure = pair.Kind == ComparisonFailureKind.Shape ? ComparisonFailureKind.Position : pair.Kind;
-            }
-
-            if (!this.SameStructuralPart(first, type))
-            {
-                failure = ComparisonFailureKind.Shape;
-                break;
+                failure = this.SameStructuralPart(types[0], type) ? failure : ComparisonFailureKind.Shape;
             }
         }
 
-        // No common base is searched; unrelated sources require an annotation.
-        (failure, common) = failure != ComparisonFailureKind.None && accepted is not null ? (ComparisonFailureKind.None, accepted) : (failure, common);
-        return failure == ComparisonFailureKind.None ? common : null;
+        return common ?? accepted;
     }
 
     /// <summary>Gets whether Binding inferred Unit for a result target that no declaration, construct rule or expected Type
@@ -145,15 +123,10 @@ public sealed partial class Binding
     private static int FailureRank(ComparisonFailureKind kind) => kind switch
     {
         ComparisonFailureKind.None => 0,
-        ComparisonFailureKind.Position => 1,
-        ComparisonFailureKind.Limit => 2,
-        ComparisonFailureKind.Shape => 4,
-        _ => 3,
+        ComparisonFailureKind.Limit => 1,
+        ComparisonFailureKind.Shape => 3,
+        _ => 2,
     };
-
-    // SPEC 14.9.2 step 2, 3.8: the fold's first source (SelectCommonType's `first`; Never fits every Type), whose structure every source
-    // shares where the fold's failure is Position or Limit (R7-P7b-2 C1).
-    private static BoundType? FirstSource(List<BoundType> types) => types.Find(static t => !ReferenceEquals(t, BoundType.Never));
 
     // SPEC 14.5.2, 14.9.1 (DECISIONS BU-101): the construct a transfer goes to (TransferTarget), which the jump binding writes
     // to the jump's target row. A null row is a jump the HIR lints record as invalid (rows 9-10): it supplies no result source and its
@@ -193,10 +166,10 @@ public sealed partial class Binding
         return result is null ? null : this.BodyForm(result, scope);
     }
 
-    // DECISIONS BU-156 as amended (R7-P7b-2 commit 2): the record of a join or waited source that forms no Type, by its failure's kind
-    // (JoinFailure): Origins alone (Position, Limit) are the located Unsupported until G443, any other kind a Type mismatch.
+    // SPEC 14.9.2 step 2, 15.6.1: the record of a join that forms no Type, by its failure's kind (JoinFailure): the Limit, a contravariant
+    // difference at nobody's place (PlaceCandidate), is the located Unsupported_Kd, any other kind a Type mismatch.
     private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
-        => this.Record(at, kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, []);
+        => this.Record(at, kind == ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, []);
 
     // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; F's ruling 46): whether a join that is no conflict
     // waits for the Type a later decider fixes: a typed one holding a failed source, under its call's argument probe; or one whose

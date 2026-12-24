@@ -4765,9 +4765,9 @@ public sealed partial class Binding
             {
                 regions.Work.Add(origin);
             }
-            else if (IsPlaceRegion(origin) && this.Region(origin) is { BelowCount: not 0 } && HirTables.TypeOf(origin.Binder!) is not null && !this.placeRoots[SourceRef.Of(origin.Binder!)].Ended)
+            else if (IsPlaceRegion(origin) && this.Region(origin) is { BelowCount: not 0 } && !this.placeRoots[SourceRef.Of(origin.Binder!)].Ended && HirTables.TypeOf(origin.Binder!) is { } type && this.SummaryOf(type).Nodes.Contains(origin))
             {
-                this.Record(origin.Binder!, BindingFailure.Internal, []); // Its root has a Type that nobody ended (EndPlace).
+                this.Record(origin.Binder!, BindingFailure.Internal, []); // Its root's Type names it, and nobody ended the place (EndPlace).
             }
         }
 
