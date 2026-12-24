@@ -68,7 +68,8 @@ public sealed partial class Binding
 
     // The answers that a store took under a scope that its readers then trust with no view serial: RequestCapability's works (to the next
     // publication), FileClosure's filings and ContractTypes' contractRests (to the next pass). A scope one of them names keeps its view so
-    // long (ReturnScopes); every other store keyed by a scope checks its view's serial, which a changed view moves.
+    // long (ReturnScopes). Every other store keyed by a scope checks its view's serial, which a changed view moves, but enumerateSupplies: it
+    // reads of the scope only the Self of the Contract around it, which its key's Type and shape name.
     private int scopeAnswers;
 
     // SPEC 8.9.2 as revised (O-639 (e) A1a's screen, A1c; DECISIONS R7-M271): whether `a` and `b` store one object for `key` (equal stored

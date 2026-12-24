@@ -33,12 +33,11 @@ internal enum MirEffect : ushort
     StaticRead = 1 << 0, // A static read or shared-borrowed.
     StaticWrite = 1 << 1, // A static written, moved, destroyed or exclusively borrowed.
     StaticInit = 1 << 2, // staticEnsure: the static's first-access initialization, an edge to its StaticInit body.
-    RawStaticRead = 1 << 3, // An immutable static whose value holds a raw pointer, an rc handle or a Weak of one, read.
-    IntToPointer = 1 << 4,
-    Environment = 1 << 5, // State outside the program.
-    Abort = 1 << 6, // A failed check or an abort.
-    Allocation = 1 << 7,
-    Unknown = 1 << 8, // An Opaque value, caused by its site.
+    IntToPointer = 1 << 3,
+    Environment = 1 << 4, // State outside the program.
+    Abort = 1 << 5, // A failed check or an abort.
+    Allocation = 1 << 6,
+    Unknown = 1 << 7, // An Opaque value, caused by its site.
 }
 
 /// <summary>A row of the descriptor table: the access a kind makes, its effects, and for an intrinsic its arity (-1: the declaration
@@ -457,20 +456,9 @@ internal static class MirUses
         visitor.Place(place, access, kind);
         if (place.IsStatic && ~place.Root < body.Statics.Length)
         {
-            ref readonly var entry = ref body.Statics[~place.Root];
             var writes = (access & (MirAccess.Writes | MirAccess.Moves | MirAccess.DropUse | MirAccess.Kills)) != 0 ||
                 ((access & MirAccess.Borrows) != 0 && kind is MirRefKind.Uniq or MirRefKind.TwoPhaseUniq);
-            MirEffect effect;
-            if (writes)
-            {
-                effect = MirEffect.StaticWrite;
-            }
-            else
-            {
-                effect = entry.RawHolding && !entry.Mutable ? MirEffect.StaticRead | MirEffect.RawStaticRead : MirEffect.StaticRead;
-            }
-
-            Effect(effect, ~place.Root, ref visitor);
+            Effect(writes ? MirEffect.StaticWrite : MirEffect.StaticRead, ~place.Root, ref visitor);
         }
     }
 
