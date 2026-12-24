@@ -2182,8 +2182,15 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         c.Binding.CheckStartup(OutputKind.Application);
         c.Analyze();
         var codes = c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(c.Problems.Select(static x => x.Code.ToString()));
-        Assert.Equal(["MissingOriginBinding_Kd", "UnprovenOriginRelation_Kd"], codes.Order());
+        Assert.Equal(["MissingOriginBinding_Kd", .. Enumerable.Repeat("UnprovenOriginRelation_Kd", binders + 1)], codes.Order());
         Assert.NotEqual(0, metrics.ChainWork);
+
+        // Each at its place: the last edge's own relation and one for each binder's omitted Origin, related to the binder, at the one Type.
+        var text = source.ToString();
+        var edge = text.IndexOf("ref/(ref/i32 during x.s) during a", StringComparison.Ordinal);
+        Assert.Equal(
+            [("UnprovenOriginRelation_Kd", edge, -1), .. Enumerable.Range(1, binders).Select(i => ("UnprovenOriginRelation_Kd", edge, text.IndexOf($"s{i}/T{i}", StringComparison.Ordinal))), ("MissingOriginBinding_Kd", text.IndexOf("zz", StringComparison.Ordinal), -1)],
+            DiagnosticCorpus.Check(text).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Related is [var related] ? related.Span!.Value.Start : -1)));
         return metrics.ChainWork;
     }
 

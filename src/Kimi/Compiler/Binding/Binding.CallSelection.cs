@@ -553,9 +553,10 @@ public sealed partial class Binding
     }
 
     // SPEC 7.5, 10.1 steps 1 and 5: whether a clause fails the candidate over what the call fixes beside its arguments, the written Type
-    // arguments and the declaring Type, so no argument decides it: refuted, or unproven, which the mended call would owe (one on a limit or a
-    // failed declaration is an Error, EndProof). A slot that the arguments infer is open: a clause over it is not judged (SPEC 10.8). A
-    // trial that ended at an argument never read its clauses (EvaluatedCandidate.HeadFits).
+    // arguments and the declaring Type, so no argument decides it: refuted, or unproven, which the mended call would owe. One on a failed
+    // declaration is an Error (EndProof); one on a refused limit is unproven here, since a selection settles no refusal (JoinOrSettle). A
+    // slot that the arguments infer is open: a clause over it is not judged (SPEC 10.8). A trial that ended at an argument never read its
+    // clauses (EvaluatedCandidate.HeadFits).
     private bool FailsAsWritten(in CallEvaluation evaluation, int candidate, FunctionKoto function, BoundType? declaringType)
     {
         if (function.IsConstructor && this.InfersConstruction(evaluation.Call))

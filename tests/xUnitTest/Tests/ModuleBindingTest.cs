@@ -600,7 +600,8 @@ public partial class ModuleBindingTest
     [InlineData(true, "private", true)]
     public void ImportedInheritedNamesUseTheDerivedModulesAccess(bool defaults, string access, bool valid)
     {
-        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "struct S: Base\n    public func f() => ()", "public group Api\n    public open struct Base\n        " + access + " func f(self: ref/Self) => ()", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
+        var library = "public group Api\n    public open struct Base\n        " + access + " func f(self: ref/Self) => ()";
+        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "struct S: Base\n    public func f() => ()", library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
         {
@@ -608,6 +609,10 @@ public partial class ModuleBindingTest
         }
 
         Verify();
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(
+            valid ? [] : [("DuplicateBinding_Kd", "root.kimi", "f()", "declaration", library.IndexOf("f(self", StringComparison.Ordinal))],
+            TestDiagnostics.Of(c).Select(static x => (x.Code, x.Path!, x.Text!, Assert.Single(x.Related!).Role, x.Related![0].Span!.Value.Start)));
         void Verify()
         {
             Assert.Equal(valid, c.Bind().IsComplete);
@@ -615,7 +620,7 @@ public partial class ModuleBindingTest
             Assert.Equal(valid ? BindingState.Resolved : BindingState.Invalid, structure.StateOf());
             if (!valid)
             {
-                Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, structure) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+                BindingReportTest.AssertAnInheritedNameIsRepeated(c, structure);
             }
         }
     }

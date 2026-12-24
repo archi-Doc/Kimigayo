@@ -661,6 +661,19 @@ public sealed class BindingReportTest
         return c;
     }
 
+    // SPEC 6.2.2, 23.1.2: a member that repeats an inherited name has the Bind's one record; its struct's names the member as its Cause, so
+    // it is derived.
+    internal static void AssertAnInheritedNameIsRepeated(Compilation c, DeclarationContainerKoto structure)
+    {
+        var member = structure.Members.OfType<FunctionKoto>().Single();
+        var own = Assert.Single(c.Binding.Issues);
+        Assert.Same(member, own.Node);
+        var derived = Assert.Single(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, structure));
+        Assert.Equal((DiagnosticCode.DuplicateBinding_Kd, DiagnosticCode.DuplicateBinding_Kd), (own.Code, derived.Code));
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        Assert.Same(member, c.SyntaxOf(Assert.Single(report.Causes(derived.Problem).ToArray()).Site));
+    }
+
     // The latest Bind's records, each with its reason, related locations, Note and repairs, as the check's JSON writes them.
     private static string Records(Compilation c)
     {
