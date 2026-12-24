@@ -9948,6 +9948,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     rejected (b)); the owner's `BoundSymbol` (a Transitional read; the callee's symbol names the same declaration). Sites in B7's
     row after B8b: no `TyCtxt`; with B7c and B8a, no table of Binding's own that G1342 names remains.
   - Amended by R7-M230 (PLAN G814-L part 1): the `adaptations` family's row is that of the node its consumer takes (`Grouped`, R4-M145), so a group and the operands it delivers share one row.
+  - Amended by R7-M657: the table keeps room for nodes outside the tree, and the receiver operation's column holds the index of its row.
 - **BU-221 A call's bounds never hold a nested Function Type's own per-call Origin (PLAN G913)** (2026-11-15; Front, Binding;
   Q17 class 1; Major, an acceptance mover; the owner's O-348 (a) 「両方とも (a)」 and O-350 (a) 「O-350 は推奨の (a) でよいです」;
   the Middle's C-356 CONSENT WITH CONDITIONS, C1 and C3 met) SPEC 15.3.4, 15.3.6 (its invariant row, revised under O-348 (a) and
@@ -14909,6 +14910,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     unit that would lift it).
   - Temporary: the readings (the "as read" half, formed by `Reading`) go when R7-C2c2 c2-4 removes `Reading`'s binding completion;
     c2-1 added the class keys beside them and kept `Reading`.
+  - Amended by R7-M657: outside the class domain a scope that states nothing reads the entry of its nearest stating scope.
 - **R7-M29 `Closure(view)` has a row per fact kind its readers read by subject; the closure validators read it; SPEC 8.2.3's premise
   error has one owner** (Front, 2026-11-14; R7-C2e2 part e2-2, parts e2-2b then e2-2a, and e2-2c closed by its design; Major; C2's
   group reviewer: design, implementation and the c2-2 merge reviews; the Middle's C-329 CONSENT, records only) SPEC 8.2.3, 8.9.1,
@@ -15309,6 +15311,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     rest (PLAN G778's trigger).
   - Amended by R7-M267 (I2D2-51 item 1): `ScopeStop` reads `ScopeOf(current)`, and `ConstraintScope` returns `scope`: one scope reader for
     every caller, so a premise anchor below a top-level statement stops there.
+  - Amended by R7-M657: a session holds at most sixteen environments, so one may be formed again; those held are cleared when their opener returns.
 - **R7-M40 A candidate's trial owns its frame, and a solve's invariant marks are its frame's** (Front, 2026-11-18; R7-I2 c, plan
   §5.0's I2 part c, revision 95; design `front\notes\I2\design-c.md` phases 1-2: design review REVISE (B1-B3), the re-check REVISE
   (R1), the delta check ACCEPT; implementation review ACCEPT WITH CONDITIONS, C1 met; F's I2 ruling-c 1-9; Major: commit 1
@@ -15557,6 +15560,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     effect-bound readers, `HandedSignatures`) read `Available` directly with no shadow, so a Pending read inside a round by one of them
     is owed with C3's fail-first row (F's rulings 55-57).
   - Temporary: none new; R7-C2e2 e2-5a's four (R7-M33) are removed by e2-3b (R7-M47).
+  - Amended by R7-M657: kept rows also answer the silent scopes below the scope that states them; the rows of a walk that recorded or met a limit answer the asking scope alone.
 - **R7-M47 An answer depends on the conformance being verified exactly where its evidence rests on it: the evidence image** (Front,
   2026-11-19; R7-C2e2 parts e2-3b (cached half) and e2-5b's n-forms; Major; the owner's O-415 (a), O-420 (a) and O-427 (c); PLAN G629,
   G995 (D-774); G1001 (D-780) stays open) SPEC 8.3.3 Recursion and Finality, 8.5.1, 8.5.2, 8.6.1-8.6.3. Supersedes e2-5a's reading
@@ -18517,6 +18521,7 @@ Closure row of `MirCases.Branch`).
   insertions + activations at most 2.25x per doubling, environments constant.
   - Superseded in part by R7-M120 (R7-O1 f): `originStateVersion` is not deleted, so it stays the comparison environments' key.
   - Amended by R7-M485: what a request cuts from a comparison's environment is its ends with R5 and, after the order of a candidate's ends, the body's relations.
+  - Amended by R7-M657: an environment is formed again where more than sixteen are asked for, and the pool holds at most sixteen.
 - **R7-M99 After Binding's run a height refusal and every read of one go to the innermost after-run owner; R5-M171's limit table is
   MirReport's (PLAN G651 U2b)** (Back, 2026-11-25; Q-734, D-1255; Major: design `back\notes\g651-u2b\design.md` Revision 2 with B's
   rulings 1-34; design reviews C-495 (the Front, the Middle); implementation reviews and delta reads C-510 (the Front's Binding hunks,
@@ -20884,6 +20889,7 @@ Closure row of `MirCases.Branch`).
     or a copy per write); a rebuild on either version (R7-M120's rejected key, which turns a broken contract into a silent rebuild);
     making every region write move `originStateVersion` (it widens G74's and the oracle's throws to every region write in a
     request).
+  - Amended by R7-M657: the check reads only an environment that is still held; one formed again takes the region graph as it stands.
 - **R7-M175 The storage of every Arg but a PreparedInput ends with the parameters scope, as a StorageDead after its destruction** (Middle,
   2026-11-29; PLAN G1549; Major) SPEC 15.6, 15.6.4, 15.6.5, 15.6.6, 16.2.1, 16.2.2, 16.3.1-16.3.2, 7.2.3.
   - **Cause:** only Var and Temp locals registered a StorageDead (`MirBuilder.Allocated`), so an Arg's only end in MIR was a Drop, built
@@ -33561,6 +33567,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended by R7-M417 (Q-1316): D2's `proofSubject` is gone. The comparison names the literal it judges (`CallableInstance.Literal`), and `DefinitionProves` asks with `excluded`. The meet that `InstanceOutlives` tried operand by operand with the request's sink set aside is `ContractRelations.ComparedFit`'s, so the rows are still read from the environment's comparison: the whole meet is not handed to `FitOrigin` (ComparedFit's removal condition).
   - Its temporary parts ("The decision on 8.6.3 and 8.6.1 (O-820), temporary" with its Removal) are superseded by DECISIONS R7-M460 (2026-12-23): every row of a comparison assumes the conformance's conditions, since each use of it owes them.
   - Amended by R7-M468: the conforming Type's declared clauses are premises of every row of a conformance's comparison, which is made in that declaration; `AddConformingPremises` gives the conformance's own conditions alone (R7-M460), and a clause that the comparison is made at adds none of its other paths'.
+  - Amended by R7-M657: a request for one operand of a meet keeps the request's sink and says that it leaves no row (`CallableInstance.MeetOperand`).
 
 - **R7-M381 An Origin that a local's initializer omits is bounded by what the body making the fit classes, and by what a literal's body publishes** (Middle, 2026-12-16; Q-1277, D-1926; PLAN G2269; class 1) SPEC 15.4.4, 15.3.4, 15.3.6, 15.3.7, 15.8.2, 8.10.
   - **Rule.** A fit of an open initializer takes its longer end as a bound only where `ClassedIn` classes it in the body making the fit (`BoundedInitializer`, one condition for the recording fit and its answer); every other fit is the pure proof, so a Function Type's per-call Origin never bounds. A fit made in a body inside the initializer bounds the Origin with what that body publishes of the longer end (`PublishedBound`, over `ResolveLocalResultOrigins` and `AdmissibleSources`, the part of `PublishedOrigin` that finds the sources), read when the local's declaration closes. Of that the Origin takes only what its own body classes, never itself, and a Closure's receiver only where that Closure's body is its body or encloses it. With no source there is no bound, never an invented `static`.
@@ -41973,3 +41980,29 @@ current plan's prefix (R7-M* during R7).
   - **Exception, pre-existing.** The rule does not reach a slot that is fixed before evidence (an explicit Type argument, a reference's written argument, the container): PLAN G3286.
   - Closes PLAN G2843: a written header `-> Never` fits a common Function Type before and after selection by one rule with a typed Closure.
   - **Rejected:** an arm for Never in `Infer` (it does not know which relation the later fit takes); a test 'is it a value of a common Function Type' (the late fit's own `IsErasure` answers it); matching at the formed Function Type (above); judging `S`'s closed parts at each argument's match (7c3da2170b: `run(take, hb)` was refused where `run(h: hb, g: take)` was accepted); a second meaning of `ClosureReceiver` for a receiver refused at the match; the receiver judged beside the conjunction and joined to its proof (c3ebf0b180: no clause fact carried the refusal, so an Unknown clause was named as refuted, `rv3-o1158/r-unk`, and a clause refuted only so far stayed owed, `rv4-o1158/so-1`).
+- **R7-M657 What a cold Bind keeps for its premises, its nodes and its receiver operations grows with what is stated, not with the declarations (Q-1562)** (2026-12-24; Front; Minor; memory alone, no verdict, record or order moves) SPEC 8.3.2, 8.3.3, 15.3.6, 23.1.2.
+  - **A premise session holds at most sixteen environments** (54f71d873a, fbb3a229a5). The next takes the place of the earliest formed. None in use gives way: only a request at depth 0 takes one. An environment is a function of its
+    key, whichever request forms it: a request for one operand of a meet keeps the comparison's row sink and says that it leaves no row (`CallableInstance.MeetOperand`, read by `LeavesBodyRows` alone). The number decides work and
+    storage, never an answer: a comparison that its nested ones interrupt is formed again at most once in sixteen formations, the declaration judge forms an anchor's twice where it visits more than sixteen.
+  - A try outside a session reads the owed rows too, as one inside did before. An operand that they prove ends the tries, so an Origin that an open initializer omits takes no bound from a later operand, and that bound can decide a
+    program. No program is known in which a try holds by an owed row alone: a call opens no variable that a function value's input bounds from below (`Openable`), and a region without a candidate is `Unsupported_Kd` at that argument.
+    If either changes, the try's reading is SPEC 15.3.6's.
+  - Supersedes in part **R7-M39** ("built once"; "cleared when its opener returns" holds for those still held), **R7-M98** ("built once per Origin state"; "Pool holds at most the distinct keys one session meets"), **R7-M174** ("covered by
+    construction": the check reads only an environment still held; one formed again takes the region graph as it stands) and **R7-M380** ("`InstanceOutlives` sets the request's sink aside to try one operand of a meet").
+  - **A scope that states nothing reads the rows of the nearest stating scope** (db4fa9114d), outside the class domain (`Stating`). There no class and no reading enters the rows: they are a function of the chain's facts and,
+    where a supply holds a Contract's Self, of the Contract around the scope, at which `Stating` stops. Before, each scope kept an entry of Closure(view), so its storage grew with the functions.
+    What a walk shows its asker is no function of the view: a supply whose Type the height limit refuses is recorded at the use, a limit rests on the asker's read. The rows of such a walk (`enumerateSited`, or it wrote a limit) are
+    kept for the asking scope alone, in its own view's entry, so each scope's first use makes its own records; a later walk that is not sited replaces them. A walk cut at `LinkRowLimit` keeps nothing and refuses its **asker's**
+    declaration: `EnumerateClosed` takes the asking scope, never the view's (R7-M654).
+    Amends **R7-M28** (an entry a view: of the scope, or of its nearest stating scope) and **R7-M46** with its e2-7 entry (whom kept rows answer); **R7-M122** (a kept row's limit is replayed) stands.
+  - **One value holds a request for premise rows** (db4fa9114d): `RowsTerms` in `Binding.ContractSolver.Rows.cs`: the asking scope, the subject, its key, the view the walk reads, its serial, the classes, whether the keys are final.
+    Reason: since a view may be another scope's, a request has two scopes, and each step needs the right one: the view's to read, the asker's to record, refuse and keep a sited walk's rows (`Own`, `AtOwnView`). It is a request's as
+    `ContractQuery` is a query's. It removes the tuple of six that `RowsRequest` returned, the separate parameters of `EnterRows`, `PrepareRows` and `KeepRows`, and the second copy of the test for a kept hit: `ReadKept` is the one,
+    which PremiseRefines and FirstRows each had. `KeptRows` (rows, limit, sited) names the pair that an entry kept for a link.
+  - **A numbering leaves room for an eighth of the tree's nodes** (6dc178bd09), at least as many as stood outside it before; a growth adds a quarter. One line under **BU-220**: a column has the table's room, so the first node outside the
+    tree grows none. Properties512 stands 180 ids below a second growth.
+  - **The receiver operation's column holds its row's index** (66c953ffb3), as `MemberSelections`' does. Amends **BU-220's B2a-2 line** (R7-N5): the family stays a Work column released at the freeze; its slot is an index, its rows the
+    accessor's list, emptied by each pass's reset. About one use fell to a page of eight 64-byte rows.
+  - **Rejected.** The sink as a column of the session's key, and the request's own rows (R7-M380 measured that this loses result-v). A larger number of environments: it only moves the size at which the fault showed. The shared rows without the mark: the
+    `TypeHeightLimit_Kd` of every silent scope but the first was lost. Sharing in the class domain as well: classes and readings are formed at the scope that asks. A stored stating scope: a scope that gets its first fact becomes its
+    own, so it is computed at each request.
