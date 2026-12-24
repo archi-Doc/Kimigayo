@@ -483,9 +483,9 @@ public sealed partial class Binding
         return type is { } formed ? Complete(node, formed) : this.CompleteUntyped(node, context);
     }
 
-    // SPEC 23.1.2 (rule W): a result target's end without a Type: it rests on its cause, else on its first failed source; one that rests
-    // already, as a closure on its capture, keeps that rest.
+    // SPEC 23.1.2 (rule W): a result target's end without a Type: it rests on its cause, else on its first failed source. A join's cause
+    // replaces the source that it waited for before (DecideWaiting); a function that rests already, as on its capture, keeps that rest.
     private BoundType? CompleteUntyped(Koto node, ResultContext context)
-        => context.Cause is { } cause && !this.FailureReported(node) ? this.CompleteDependent(node, cause)
+        => context.Cause is { } cause && !(node is FunctionKoto && this.FailureReported(node)) ? this.CompleteDependent(node, cause)
             : this.CompleteUntyped(node, CollectionsMarshal.AsSpan(context.SourceNodes));
 }
