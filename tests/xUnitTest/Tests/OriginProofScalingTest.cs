@@ -1117,21 +1117,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.6 ("each case keeps its own bounds and the premises of its proofs"; "a lower bound proven to outlive every other lower bound"), 8.15.2: a call that names no
-    // binder still has the cases of a premise that orders two of its ends. c outlives q and m; `w: s/(ref/i32 during q) during m` proves that q outlives m where s is a borrow, so c is
+    // binder still has the cases of a premise that orders two of its ends. e.s (c in the measured call) outlives q and m; `w: s/(ref/i32 during q) during m` proves that q outlives m where s is a borrow, so e.s is
     // q there and outlives m but not p (invalid at p). `w` at p orders no two ends of the call, which is solved once then, in half the steps.
     [Fact]
     public void ACallHasTheCasesOfAPremiseThatOrdersItsEnds()
     {
+        const string Slot = "func strong(n: Option<F{e}>, f: F{a}, g: F{b}) -> F{d}\n    origin d.s == e.s\n    origin e.s outlives a.s\n    origin e.s outlives b.s\n";
+        const string Variable = "func strong(n: Option<ref/i32 during c>, f: F{a}, g: F{b}) -> F{d}\n    origin d.s == c\n    origin c outlives a.s\n    origin c outlives b.s\n";
         var (once, cases) = (Steps("p"), Steps("m"));
         output.WriteLine($"steps of the call: {once}, in the two cases {cases}");
         Assert.Equal(2 * once, cases);
-        Assert.Equal(["UnprovenOriginRelation_Kd: let z: Option<s/(ref/i32 during u.s) during p> = .None"], CompilationTestHelper.RecordsAtLines(OrderedEnds("m", "p")));
+        Assert.Equal(["UnprovenOriginRelation_Kd: let z: Option<s/(ref/i32 during u.s) during p> = .None"], CompilationTestHelper.RecordsAtLines(OrderedEnds(Slot, "m", "p")));
 
-        static long Steps(string at) => CarriedMetrics(Carried(OrderedEnds(at, "m"))).CallCaseSteps;
+        // PLAN G__h: owed, the record at z's Type; a `let`'s region also has the lower bounds that its declaration's relations lead to through a region without a candidate (SPEC 15.3.6).
+        Assert.Empty(CompilationTestHelper.RecordsAtLines(OrderedEnds(Variable, "m", "p")));
 
-        static string OrderedEnds(string at, string outlived)
+        static long Steps(string at) => CarriedMetrics(Carried(OrderedEnds(Variable, at, "m"))).CallCaseSteps;
+
+        static string OrderedEnds(string strong, string at, string outlived)
             => "public func main() => ()\nstruct F {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-                "func strong(n: Option<ref/i32 during c>, f: F{a}, g: F{b}) -> F{d}\n    origin d.s == c\n    origin c outlives a.s\n    origin c outlives b.s\n    return $abort(\"no\")\n" +
+                strong + "    return $abort(\"no\")\n" +
                 $"func f<s/T>(p: ref/i32, q: ref/i32, m: ref/i32, w: s/(ref/i32 during q) during {at}, kq: F, km: F) -> i32\n" +
                 "    s is owner or ref\n    origin kq.s == q\n    origin km.s == m\n    let t: F{u} = strong(.None, kq@move, km@move)\n" +
                 $"    let z: Option<s/(ref/i32 during u.s) during {outlived}> = .None\n    return 0\n";
