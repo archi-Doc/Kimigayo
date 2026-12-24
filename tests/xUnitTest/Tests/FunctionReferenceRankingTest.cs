@@ -33,7 +33,9 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string Pick = "func f(a: i32) -> () => ()\nfunc f(a: i64) -> () => ()\n";
     private const string Closed = "func f(a: i32, b: i32) -> () => ()\nfunc f(a: bool) -> () => ()\n";
     private const string Empty = "func empty<U>() -> Option<U> => .None\nfunc wrap<V>(v: V) -> Option<V> => .Some(v@move)\n";
-    private const string Items = "contract HasItem\n    associate Item\nstruct Source\n    Self is HasItem\n    associate HasItem.Item is i32\n    public init() => ()\n" +
+    private const string ItemOfSource = "contract HasItem\n    associate Item\nstruct Source\n    Self is HasItem\n    associate HasItem.Item is i32\n    public init() => ()\n";
+    private const string LayerBesideItem = ItemOfSource + "func f<s/W, V>(a: s/W, b: s/Option<i32> during static, c: V, d: V.Item) -> ()\n    V is HasItem\n    return ()\n";
+    private const string Items = ItemOfSource +
         "func f<U, V>(a: V, b: V.Item) -> Option<U>\n    V is HasItem\n    return .None\n";
 
     private const string SplitLayer = "func f<s/W>(m: s/W, n: s/i32) -> i32 => 0\n";
@@ -251,7 +253,7 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // SPEC 10.5.3, 10.8 (Unbound slots; PLAN G1747): while S is open, in a parameter Type (parameter-*) or in its result (result-*), the
     // functions are matched against the closed parts of S. Where none can fit, by its arity, a parameter Type, its result, a projection of a
     // bound slot, a Constraint of one or the target of a layer whose binder waits (*-layer-*), the reference does not check and the outer
-    // candidate drops out. Any other reference waits, also where one function is best (result-best) or rests on a split (parameter-split),
+    // candidate drops out; a layer that waits leaves the other parts compared (parameter-layer-beside*). Any other reference waits, also where one function is best (result-best) or rests on a split (parameter-split),
     // and is judged at the closed S after selection. A slot that no closed part binds waits, also one that no S could bind (slot-unnamed).
     // The direct argument and a Tuple literal's part answer alike; before, in most rows they did not: the direct form of a valid row was
     // ambiguous, or the Tuple form of a waiting one was accepted or had no applicable candidate. Guards, which answered so before in both
@@ -276,6 +278,8 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("parameter-length", TwiceLast + RunsOfLength, "([M of i32], [4 of i32]) -> ()", "([2 of i32], [6 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "")]
     [InlineData("parameter-length-i", TwiceLast + RunsOfLength, "([M of i32], [4 of i32]) -> ()", "([2 of i32], [4 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "AmbiguousBinding_Kd")]
     [InlineData("parameter-length-first-i", TwiceFirst + RunsOfLength, "([4 of i32], [M of i32]) -> ()", "([4 of i32], [2 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-layer-beside", LayerBesideItem + TwoRuns, "(T, T, Source, string) -> ()", "(i32, Option<i32>, Source, i32) -> ()", "f", "run({0}, 1)", "")]
+    [InlineData("parameter-layer-beside-i", LayerBesideItem + TwoRuns, "(T, T, Source, i32) -> ()", "(i32, Option<i32>, Source, i32) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("result-layer-slot", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Array<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "")]
     [InlineData("result-layer-slot-i", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Option<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("result-part-misfit", "func f<U>(a: i32) -> Array<U> => $abort(\"n\")\n" + TwoRuns, "(i32) -> Option<T>", "(i32) -> Array<i32>", "f", "run({0}, 1)", "")]

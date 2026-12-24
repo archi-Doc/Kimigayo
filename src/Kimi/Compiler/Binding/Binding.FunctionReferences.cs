@@ -416,17 +416,15 @@ public sealed partial class Binding
 
     // SPEC 10.5: a generic candidate's own slots are bound by matching its parameter Types against those of S and its result
     // against the result of S, without adaptations; true when every slot is bound, with the `proof` of its Constraints. While S is open a slot
-    // that no closed part of it binds waits (HoldReferenceSlots), and `waits` tells that nothing told an application's pair binder, so
-    // that the signature has a part without a Type yet: the row is Unknown and is not compared.
+    // that no closed part of it binds waits (HoldReferenceSlots).
     // Two parts of S that bind one slot, and an explicit argument with them (InferReferenceSlots), agree in structure alone: an Origin of
     // a slot drops no row (SPEC 15.6.1), and the selected one's slots are asked for it (FailReferenceSlots).
-    private bool BindReferenceArguments(Koto use, ref EvaluatedCandidate row, FunctionKoto function, BoundType required, SlotFrame frame, BindingScope scope, QuerySite site, GenericsKoto? explicitReference, BoundType? container, out ConstraintProof proof, out bool waits)
+    private bool BindReferenceArguments(Koto use, ref EvaluatedCandidate row, FunctionKoto function, BoundType required, SlotFrame frame, BindingScope scope, QuerySite site, GenericsKoto? explicitReference, BoundType? container, out ConstraintProof proof)
     {
         proof = ConstraintProof.Proven;
         var opened = this.OpenedSignature(required, null); // The comparison's S (ContractComparison).
-        var matched = this.InferReferenceSlots(row.Signature, function, opened, frame, container, true, explicitReference, out waits) &&
+        var matched = this.InferReferenceSlots(row.Signature, function, opened, frame, container, true, explicitReference) &&
             (explicitReference is null || this.ExplicitReferenceAgrees(explicitReference, frame, function.GenericArguments.Count, function, scope));
-        waits &= opened.ContainsOpenSlot;
         if (matched && opened.ContainsOpenSlot)
         {
             this.HoldReferenceSlots(function, frame);
@@ -452,7 +450,6 @@ public sealed partial class Binding
 
             // At a contravariant place another Type than the bindings' may meet the clause: an Unknown over theirs is no answer, but the limit.
             proof = proof == ConstraintProof.Unknown && slots.Differs == OriginVariance.Contravariant ? ConstraintProof.Proven : proof;
-            proof = waits && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
             row.ReferenceFailure = new(proof is not (ConstraintProof.Proven or ConstraintProof.Unknown), slots.Differs, holdsInput);
             return true;
         }
@@ -555,8 +552,7 @@ public sealed partial class Binding
     // (FixCallSlots): a written Type argument is its slot's fixed binding before S is matched, so S's parts agree with it in structure
     // alone (Infer) and are no evidence for a binder it fixes (IsSource); one that omits an Origin is the binding from S, which solves
     // that Origin (SPEC 15.4.4), so its slot is bound from S and compared after (ExplicitReferenceAgrees), as a written length is.
-    // `open`: whether a part still holds an application of a pair binder that nothing told.
-    private bool InferReferenceSlots(in FnSig signature, FunctionKoto function, BoundType required, SlotFrame frame, BoundType? container, bool result, GenericsKoto? explicitReference, out bool open)
+    private bool InferReferenceSlots(in FnSig signature, FunctionKoto function, BoundType required, SlotFrame frame, BoundType? container, bool result, GenericsKoto? explicitReference)
     {
         frame.ClearTypes(FrameWidth(function));
         frame.ClearLengths(FrameWidth(function));
@@ -577,6 +573,7 @@ public sealed partial class Binding
         var binder = new SolveBinder(function);
         ulong? wildcards = null; // The parts that failed where written (RefutedSignatureParts), asked at the first misfit.
         int sourced;
+        bool open; // A part held an application of a pair binder that nothing had told.
         do
         {
             open = false;
@@ -735,7 +732,7 @@ public sealed partial class Binding
         var fromResult = this.infer.Rent(FrameWidth(function), use, scope);
         try
         {
-            if (!this.InferReferenceSlots(signature, function, opened, frame, container, false, explicitReference, out _))
+            if (!this.InferReferenceSlots(signature, function, opened, frame, container, false, explicitReference))
             {
                 return null;
             }
@@ -824,7 +821,9 @@ public sealed partial class Binding
     // SPEC 10.4, 10.5.3, 10.7, 15.6.1 (PLAN G379 (b)): whether the signature of `symbol`, its slots those of `frame`, fits S in structure, part by
     // part, every Origin equal: an input is S's Type, where Never is a Type like any other (SameStructuralPart), and the result fits S's as a
     // value does (FitsStructuralPartAt). `operations` takes the inputs, by whose structure SelectBest ranks the rows that fit. A part that failed where
-    // written is compared with nothing and has no operation (RefutedSignatureParts): the reader reads that verdict itself (rule W).
+    // written is compared with nothing and has no operation (RefutedSignatureParts): the reader reads that verdict itself (rule W). While S is
+    // open, so is a part that holds an application of a pair binder that nothing told: it has no Type yet (SPEC 10.5.3, 10.8), and the others
+    // are compared.
     // `misfit` is the first part's own failure, none where the parts that do not fit rest on a limit's record (RelationWalk.Held) or form no Type.
     private bool ReferenceSignatureFits(Koto use, BindingSymbol symbol, BoundType required, BoundType? container, SlotFrame? frame, Span<BoundArgumentOperation> operations, out ComparisonFailure misfit)
     {
@@ -845,6 +844,11 @@ public sealed partial class Binding
             // leaves the row to that search (SplitState).
             this.EnterSplitPart();
             var written = i < count ? this.ParameterOf(signature, i) : symbol.Type;
+            if (required.ContainsOpenSlot && written is not null && frame is { } slots && this.HasOpenApplication(written, function, slots))
+            {
+                continue;
+            }
+
             if (this.ReferencePart(written, function, container, frame, use) is not { } part)
             {
                 return false;
@@ -960,10 +964,10 @@ public sealed partial class Binding
         SlotFrame? frame = generic == 0 ? null : boundFrame ?? this.infer.Rent(FrameWidth(function), use, scope);
         try
         {
-            var (proof, waits) = (ConstraintProof.Proven, false);
+            var proof = ConstraintProof.Proven;
             if (frame is { } bound)
             {
-                if (!this.BindReferenceArguments(use, ref row, function, required, bound, scope, site, explicitReference, container, out proof, out waits))
+                if (!this.BindReferenceArguments(use, ref row, function, required, bound, scope, site, explicitReference, container, out proof))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
@@ -975,7 +979,7 @@ public sealed partial class Binding
             // SPEC 10.1, 10.4 (PLAN G1745): a row with an Unknown Constraint is compared, and at a closed S ranked, like any other, so that it
             // neither wins nor refuses the reference by a missing proof; the selected one's is judged by BindFunctionReference. A row that
             // misfits keeps the flag for the split search alone (SplitStateRests).
-            if (!waits && proof is ConstraintProof.Proven or ConstraintProof.Unknown && !this.ReferenceSignatureFits(use, symbol, required, container, frame, operations, out var misfit))
+            if (proof is ConstraintProof.Proven or ConstraintProof.Unknown && !this.ReferenceSignatureFits(use, symbol, required, container, frame, operations, out var misfit))
             {
                 row.ReferenceFailure = row.ReferenceFailure with { Contract = misfit }; // PLAN G515: kept where it fails.
                 (row.PremiseUnknown, row.ConstraintFailure) = (proof == ConstraintProof.Unknown, null);
