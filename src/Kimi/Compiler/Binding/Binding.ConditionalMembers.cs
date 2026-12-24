@@ -44,9 +44,9 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
 
-        if (this.ReadFailedDeclaration(declaration) is not null || this.ReadFailedDeclaration(member.Declaration) is not null)
+        if ((this.ReadFailedDeclaration(declaration) ?? this.ReadFailedDeclaration(member.Declaration)) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         declaringType ??= this.SelfType(HirTables.Symbol(member.Scope.Owner)!);

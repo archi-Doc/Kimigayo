@@ -147,12 +147,6 @@ public sealed partial class Binding
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
         }
-        else if (issue.Code == DiagnosticCode.TypeMismatch_Kd && issue.Problem >= 0)
-        {
-            // The subject stays the failed node; the location is the syntax that shows the two Types.
-            var mismatch = this.Mismatch(issue.Problem);
-            issue.Node.ReportIn(store, requirement, issue.Code, at: mismatch.At, evidence: [DiagnosticTypeName(mismatch.Actual), DiagnosticTypeName(mismatch.Expected)], condition: this.ConditionOf(issue.Problem));
-        }
         else if (issue.Failure == BindingFailure.InvalidConstraint)
         {
             // A plain Fail(node, InvalidConstraint) keeps no problem until its site records one (R7-E3's call sites; until R7-E5,

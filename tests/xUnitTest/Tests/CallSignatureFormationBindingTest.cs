@@ -95,16 +95,15 @@ public class CallSignatureFormationBindingTest
         }));
     }
 
-    // G949 S1-r2's rule (b) (DECISIONS BU-120; SPEC 4.2, 4.4): a SignatureVerdict demand before the proof gate (contractHeadersReady) forms the
-    // signature outside the query and counts its walk. A length in a header binds the static it names, with its initializer, before that gate, so
-    // the initializer's calls demand their callees' verdicts there: one walk for each demand and none kept. Behind the literal length the same
-    // initializer binds with the bodies: one walk for the callee. `G.n` is no constant, so the length alone is refused.
+    // SPEC 4.2, 4.4 (PLAN G2975 (b2)): a header's length asks its constant's form before it binds it, and a call is no form of a constant, so the
+    // initializer binds with the bodies whatever names it in a length: its calls ask their callees' verdicts there, one walk for the callee, as
+    // behind the literal length. `G.n` is no constant, so the length alone is refused.
     [Theory]
-    [InlineData("Q.one(Q.one(3))", 2)]
-    [InlineData("Q.some((1..4).tryResolve(10))", 3)]
-    public void APreGateVerdictDemandFormsTheSignatureOutsideTheQuery(string initializer, int demands)
+    [InlineData("Q.one(Q.one(3))")]
+    [InlineData("Q.some((1..4).tryResolve(10))")]
+    public void ALengthsConstantAsksItsCalleesVerdictsWithTheBodies(string initializer)
     {
-        Assert.Equal((demands, 1), (Walks("G.n", initializer, complete: false), Walks("3", initializer, complete: true)));
+        Assert.Equal((1, 1), (Walks("G.n", initializer, complete: false), Walks("3", initializer, complete: true)));
 
         static int Walks(string length, string initializer, bool complete)
         {
@@ -115,12 +114,12 @@ public class CallSignatureFormationBindingTest
     }
 
     // SPEC 5.7, 23.1.2 (PLAN G375): a signature's Type fails with S's inline layout, before the bodies, so neither a call of `mk` nor its Function
-    // Item in a body reads an answer kept from before that failure.
+    // Item in a body reads an answer kept from before that failure: each rests on the failed declaration, whose record is the one record.
     [Theory]
     [InlineData("let b = mk(2)\n        let c: string = b")]
     [InlineData("let g: (i32) -> S = mk")]
     public void NoSignatureAnswerIsKeptBeforeTheInlineLayoutsFailure(string use)
-        => Assert.Equal("1*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd", DiagnosticCorpus.RecordProfile("public struct S\n    public var next: S\npublic group Api\n    public func mk(x: i32) -> S => $abort(\"no\")\n    public func other() -> i32\n        " + use + "\n        return 1\n"));
+        => Assert.Equal("1*InvalidInlineLayout_Kd", DiagnosticCorpus.RecordProfile("public struct S\n    public var next: S\npublic group Api\n    public func mk(x: i32) -> S => $abort(\"no\")\n    public func other() -> i32\n        " + use + "\n        return 1\n"));
 
     private static InvocationKoto Call(Compilation c)
         => Assert.IsType<InvocationKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single(x => x.Name == "call").ExpressionBody);

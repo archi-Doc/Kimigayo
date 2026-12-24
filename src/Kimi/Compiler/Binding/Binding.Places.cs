@@ -206,7 +206,7 @@ public sealed partial class Binding
             // SPEC 4.3.1 Places, 10.8: the Type the literals form meets the typed parts' as two bindings of a slot do; each child place has
             // judged that they agree in structure. Where they differ at a contravariant Origin that is not the same or `static`, no meet is
             // formed yet (PlaceCandidate's Limit; the fold reads no premises): the typed parts' Type stands and the literal's fit judges it
-            // (contra-strong-v, contra-v of the unit's programs), until R7-I2 d.
+            // (contra-strong-v, contra-v of the unit's programs), until PLAN G1421.
             var types = this.partTypes;
             types.Clear();
             types.Add(common);
