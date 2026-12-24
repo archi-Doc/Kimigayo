@@ -16973,6 +16973,14 @@ Closure row of `MirCases.Branch`).
     R5-M68's Composite node (`decisions/R5-R6.md`), whose "a Tuple or a safe `ref` layer" it widens. Rejected: a `uniq` row beside the
     Composed row (a second copy) and a value read of the key to its referent (SPEC 12.4.3 keeps the key's Type). A qualifying pair layer
     is not covered: it is scoped (SPEC 8.3.4), and its reading is open (`artifacts/units/gdk/p/kp-v`).
+  - Amended by R7-C9 unit 1 (Q-1529, 46a487bc25): the Composed row's proof and the primitive refutation left `ResolveConformance`
+    for `ConformanceEvidence`, private beside its one caller `ProveConformance`; what stays staged is 8.7.4's supplies to `T` itself
+    (PLAN G1235).
+  - Amended by R7-C9 unit 4 (Q-1532, 90d77c891d): the Entailed kind also holds `Wrapping<T>`'s Equatable and Comparable, by its head
+    (SPEC 3.1.1, 8.7.4); the premise that stated them in `ProveConformance` is gone.
+  - R7-C9 units 2 and 5 (823f376591, 5aa444d459): "T is C here" is asked by `ProveConstraint(subject, contract, ...)`, which forms the
+    proposition; `ClosedContractProof`, `ProveIntrinsic` and `ProvePrimitiveInteger` are gone, and `ProveSealed` and `ConformsHere` ask it
+    as `ProveCopy` and `ProveOwned` do; `ResultSemantics` keeps the leaf request (R7-M224).
 - **R7-M75 Family 2's problems record through `Record`; a fact-less own site records `Record(node, X, [])`** (Back, 2026-11-21;
   R7-E3 E3a-1, Q-629, D-1025; Major unit of a Major design, R7 plan §5.1 E3; design `back\notes\r7-e3\e3-design.md` §§2-4 with B's
   E3 rulings 1-7; the Front's design review on C-439, ACCEPT WITH CONDITIONS, C1 for this unit) SPEC 23.1.2, 23.3.
@@ -23960,6 +23968,7 @@ Closure row of `MirCases.Branch`).
     Finality and 8.5.5, which use each binding as soon as the facts it depends on hold: it rejects mut-ref, own-ref and inf-x, which
     current SPEC accepts); a verdict enum beside `Invalid` and `IsVerified` (two states for one fact); a published round number per
     binding (r5's `EstablishedRound`: a schedule of its own beside Finality's held relation).
+  - Its unifier has a file of its own since R7-C9 F1 (1a9dfb3477): `Binding.Unification.cs`, moved unchanged.
 - **R7-M251 A Closure's published slot whose region has no single exact Origin across Semantics cases is the located limit (the owner's O-653 (A), O-656 (A); PLAN G1801, G1812)** (Middle with the Front; 2026-12-05; Major, an acceptance narrowing; Q-1107, D-1702; design `artifacts/units/r5-case-c/design.md` r4, its recheck ACCEPT WITH CONDITIONS, the re-scope read `rescope.md` (SPLIT) and M's rulings 1-5; b3b69bfbf) SPEC 8.15.2, 15.3.6, 15.6.5, 15.8.2, 23.1. Builds on R7-M249 and R7-M247.
   - **Rule.** RegionPosition's Pairs (OriginDeclarations' walk: `PairOccurrences`, the pair layers whose outer slot the occurrences are,
     one per binder by its target symbol; (amended by R7-M265: every occurrence's weakest case; no Many, no Unread)) give each region of a Closure's body its occurrences' weakest cases, numbered by the body (WeakestCases: 0 where an
