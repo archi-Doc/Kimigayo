@@ -375,8 +375,9 @@ public sealed partial class Binding
             case BindingFailure.AssociatedInference when this.FactOf(index, ProblemFactKind.Reason) is not null:
                 this.ReportAssociatedInference(node, store, index, problem);
                 break;
-            case BindingFailure.AnalysisLimit when this.FactOf(index, ProblemFactKind.Reason) is { } bound:
-                var (limitValue, limitText) = AnalysisLimitOf((AnalysisBound)bound.Value);
+            case BindingFailure.TypeHeightLimit or BindingFailure.AnalysisLimit or BindingFailure.ResolutionWorkLimit:
+                var (limitValue, limitText) = this.FactOf(index, ProblemFactKind.Reason) is { } bound
+                    ? AnalysisLimitOf((AnalysisBound)bound.Value) : ImplementationLimit((BindingFailure)problem.Requirement.Kind)!.Value;
                 node.ReportIn(store, problem.Requirement, problem.Code, limitValue, limitText, condition: problem.Condition);
                 break;
             case BindingFailure.CaseLimit: // CheckCaseBound's record, fact-less: its count is the adapter's (Binding.CaseLimits' contract).

@@ -838,18 +838,12 @@ public sealed partial class Binding
     private bool ResourceFailed(Koto node)
         => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.SlotCode(failure, this.SlotProblem(node)));
 
-    // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when its slot's failure is Resource (ResourceFailed: a
-    // Binding limit whose record may be its slot alone, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
-    // problems is, whatever its first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit),
-    // read only at publication and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the
-    // read (ConstraintInputs); a valid program has no problem and pays the slot's test alone.
+    // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when one of its problems is Resource, whatever its
+    // first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit), read only at publication
+    // and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs); a
+    // valid program has no problem and pays the count's test alone.
     private bool HoldsLimit(Koto node)
     {
-        if (this.ResourceFailed(node))
-        {
-            return true;
-        }
-
         for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node)); i >= 0; i = this.report.Next(i))
         {
             if (IsResource(this.report.Problem(i).Code))
