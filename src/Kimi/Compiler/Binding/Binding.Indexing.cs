@@ -712,7 +712,7 @@ public sealed partial class Binding
                 {
                     if (symbol.ReceiverIndex >= 0)
                     {
-                        this.Fail(function, BindingFailure.InvalidTypeFormation);
+                        this.RecordNumbered(function, BindingFailure.InvalidTypeFormation, []);
                     }
 
                     symbol.ReceiverIndex = p;

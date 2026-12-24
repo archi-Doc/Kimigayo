@@ -180,6 +180,16 @@ public class SpecializationBindingTest
             "1*IncompatibleContractImplementation_Kd 1*InvalidConstraint_Kd",
             DiagnosticCorpus.RecordProfile(Ordinary + "specialize func weight<i32>(value: ref/i32) -> i32\n    i32 is Copy\n    return 2\npublic func main() => ()\n", "Application"));
 
+    // SPEC 7.3, 8.13, 23.1.2 (R7-E5 b2-else): a specialization's receiver is judged from its parameters and its length argument from its value,
+    // so a second `self` or a `self` that is no receiver has a record of its own at the function, beside the header's formation, which rests on
+    // the length's record: two problems of one requirement at two keys, never a compiler defect. With a receiver the length's record is alone.
+    [Theory]
+    [InlineData("self: ref/Self, self: ref/Self", "1*DuplicateExternalParameterName_Kd 2*InvalidTypeFormation_Kd")] // sp3b
+    [InlineData("self: i32, v: [2 of i32]", "2*InvalidTypeFormation_Kd")] // sp4
+    [InlineData("self: ref/Self, v: [2 of i32]", "1*InvalidTypeFormation_Kd")] // sp4v
+    public void AReceiversFailureIsReportedBesideAFailedLength(string parameters, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct S\n    public init() => ()\n    public func f<length N>(self: ref/Self, v: [N of i32]) -> i32 => 1\n    specialize func f<(-1)>(" + parameters + ") -> i32 => 2\npublic func main() => ()\n", "Application"));
+
     // SPEC 8.13.2, 15.4.2 (PLAN G863): a Type argument's omitted Origin slots are the original's, each call's, and the restated
     // inputs and result inherit them: a ref, Slice and uniq slot, one nested in a Type argument, Tuple, array or Slice element, a
     // related pair, one argument in several inputs or only in the result, a method original, a restated binder; Origins bound
