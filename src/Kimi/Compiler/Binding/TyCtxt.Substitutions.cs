@@ -159,10 +159,10 @@ internal sealed partial class TyCtxt
     // Origins, O-560 (a)); a closure no instance closed is in the identity of the declaration whose instance it holds
     // (EnclosingDeclaration), a function or a Type, else in its own, as a generic container's group static is, whose group has no
     // instance (R5-M82, X33 (a)), so the instance collector reports it as the EnclosingInstance gap (R5-M157). The closure is the Type's
-    // definition (BoundClosure.Of; DECISIONS R5-M63, R4-M152).
+    // definition (ClosureDef.Of; DECISIONS R5-M63, R4-M152).
     internal Subst? SubstOfClosure(BoundType closure)
     {
-        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || BoundClosure.Of(literal) is null)
+        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || ClosureDef.Of(literal) is null)
         {
             return null;
         }

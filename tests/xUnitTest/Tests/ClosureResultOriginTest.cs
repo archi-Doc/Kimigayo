@@ -164,7 +164,7 @@ public partial class ClosureResultOriginTest
     // returned Closure literal that P8 fails, a maker's expression body at any nesting, keeps its definition: its record is at the literal,
     // as the block form's `return` places it, and the returned value stays callable, with no derived NotCallable_Kd or UnresolvedBinding_Kd
     // (review 2's B1: v2, a08, f03 = G273's p8_param_bad, f04, f07; each with its block-form twin). A reader reaching a closure through its
-    // Type reads its definition (BoundClosure.Of), whatever its literal's creation outcome. The record is A5's one, at the literal in either
+    // Type reads its definition (ClosureDef.Of), whatever its literal's creation outcome. The record is A5's one, at the literal in either
     // form (R7-O1 H; its twin at the literal or the block form's `return`, H5, R4-M108, went with Binding's). P8's relation is A5's
     // record, so Binding is complete, and P9 images the Closure's call result atom, a per-call Origin (SPEC 15.8.2), as its call's own
     // call result region in the calling body (B1; P9's Unbound image went with R7-O1 H): a value read in place, called after its `let` or

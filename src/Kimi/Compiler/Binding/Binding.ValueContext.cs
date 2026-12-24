@@ -9,7 +9,7 @@ namespace Kimi.Compiler;
 //   selection whose result is required (IsResultRequiringSelection); the construct a transfer goes to (TransferTarget, DECISIONS BU-101).
 // - Inputs: the attached syntax tree, through Syntax's own rules (KotoHelper.TransfersControl, IsSelectionBody,
 //   IsParameterDefault), and Binding's facts: a written result Type resolved to Unit, a function's bound result Type, and whether an
-//   anonymous function's body infers it (BoundClosure.InfersResult, DECISIONS BU-109).
+//   anonymous function's body infers it (ClosureDef.InfersResult, DECISIONS BU-109).
 // - Outputs: the four answers, read by Binding only: the jump binding, result sources and Structural Completion, bare acquisition and
 //   discarded Places, the Adjust rule, the HIR publication and the lints.
 // - Invariants: expected Unit alone does not discard a value. A body is discarded only by its declaration's form (a generated

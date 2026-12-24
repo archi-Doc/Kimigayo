@@ -185,7 +185,7 @@ public sealed partial class Binding
     }
 
     // A captured binding that now carries the helper borrow, which only a region's later source can bring: that source fails.
-    private void JudgeHelperCapture(FunctionKoto closure, BoundClosure plan, BoundOrigin helper)
+    private void JudgeHelperCapture(FunctionKoto closure, ClosureDef plan, BoundOrigin helper)
     {
         for (var i = 0; i < plan.Storage.Count; i++)
         {
@@ -894,7 +894,7 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            if (node is FunctionKoto closure && BoundClosure.Of(closure) is { } plan)
+            if (node is FunctionKoto closure && ClosureDef.Of(closure) is { } plan)
             {
                 binding.JudgeHelperCapture(closure, plan, this.helper);
             }

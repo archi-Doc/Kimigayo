@@ -15,7 +15,7 @@
 //   definition's (CallPlan.DeclaredSignature). A Closure's atoms reach a value call's result only through that Closure's own call, which
 //   images them, so a result naming an atom of a Closure that does not enclose the call is a broken contract, the located
 //   InternalInvariant_Kd (F1's former limit; C-488 C3, R7-M53).
-// - Inputs: the call, the callee's call signature (TryCallable; a Closure Type's definition, BoundClosure.Of) and its receiver mode.
+// - Inputs: the call, the callee's call signature (TryCallable; a Closure Type's definition, ClosureDef.Of) and its receiver mode.
 //   Outputs: the call's plan (CallPlan.SetValue, SetCaseReceiver) and its result Type, or a failure at the call.
 // - Invariants: a bound call's result names no input or reserved atom of its callee's binder (otherwise the call is Unsupported_Kd);
 //   the images are this call's alone. A value call selects no callee, so an argument's failed acquisition (a bare Place without its
@@ -250,7 +250,7 @@ public sealed partial class Binding
     private BoundType? CallableClosure(BoundType type, BindingScope scope)
     {
         var owner = CallableCore(type)!;
-        if (BoundClosure.Of(owner) is not null)
+        if (ClosureDef.Of(owner) is not null)
         {
             return owner;
         }
@@ -271,7 +271,7 @@ public sealed partial class Binding
 
     // SPEC 8.10, 10.5: the one call signature of a callable value. Distinct Callable signatures on one F are call candidates
     // (`several`); with them there is no single signature S, nor with one found over a cut supply (LinkRowLimit). A Closure Type's
-    // signature and receiver are its definition's (BoundClosure.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
+    // signature and receiver are its definition's (ClosureDef.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
     // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
     // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its
     // call's result premises read (WellFormedPremises' input contract).
@@ -299,7 +299,7 @@ public sealed partial class Binding
         if (this.CallableClosure(owner, scope) is { } closureType)
         {
             signature = this.ClosureSignature(closureType)!;
-            receiver = BoundClosure.Of(closureType)!.Receiver;
+            receiver = ClosureDef.Of(closureType)!.Receiver;
             return true;
         }
 
@@ -540,7 +540,7 @@ public sealed partial class Binding
         // holds wherever an exclusive one does, SPEC 15.6.2; its static root is judged once, above), so its failure is a broken contract
         // (DECISIONS BU-102).
         var closureType = this.CallableClosure(this.CalledThrough(HirTables.TypeOf(call.Method!)!, scope), scope);
-        var decider = receiver == SemanticsKind.Uniq && closureType is not null && BoundClosure.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
+        var decider = receiver == SemanticsKind.Uniq && closureType is not null && ClosureDef.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
         var sharedReceiver = default(BoundArgumentOperation);
         if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) is not (CalleeOutcome.Formed or CalleeOutcome.LendsCallee or CalleeOutcome.LendsHandle))
         {
@@ -846,7 +846,7 @@ public sealed partial class Binding
         OriginInference? solved)
     {
         var result = signature.Components[1];
-        var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && BoundClosure.Of(binder) is not null ? binder : null;
+        var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && ClosureDef.Of(binder) is not null ? binder : null;
         var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
         if ((atoms & CallAtoms.Foreign) != 0)
         {

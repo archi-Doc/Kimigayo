@@ -84,7 +84,7 @@ public sealed partial class Binding
     }
 
     // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its conversion binding, a
-    // clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
+    // clause's constraint and runtime test, and a Closure literal's plan (ClosureDef.ResetPass).
     private static void ResetRow(Koto node)
     {
         HirTables.Reset(node);

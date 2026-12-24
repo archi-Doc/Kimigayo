@@ -280,11 +280,11 @@ public sealed partial class Binding
         if (proposition.Kind == ConstraintKind.Callable)
         {
             var subject = proposition.Subject!;
-            var closure = BoundClosure.Of(subject);
+            var closure = ClosureDef.Of(subject);
             if (closure is { Signature: null })
             {
                 // A Closure value proved Callable has a Signature; a definition without one (a failed slot) is no value (PLAN G1110).
-                throw new InvalidOperationException("A Callable subject's Closure definition has no Signature (InternalInvariant; BoundClosure.Of).");
+                throw new InvalidOperationException("A Callable subject's Closure definition has no Signature (InternalInvariant; ClosureDef.Of).");
             }
 
             var signature = this.ClosureSignature(subject) ?? this.FunctionItemSignature(subject) ?? (subject.Kind == BoundTypeKind.Function ? subject : null);

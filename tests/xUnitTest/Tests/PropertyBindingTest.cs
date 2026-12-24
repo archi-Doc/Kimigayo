@@ -757,7 +757,7 @@ public partial class PropertyBindingTest
         "struct W\n    public var e: E<Source> = .B\n        get() -> E<Source> => storage\n    public init() => ()\n";
 
     // SPEC 23.1.2, 15.1.6 (D-823, PLAN G1076): a match's, `try`'s or `for`'s Subject Place keeps the Type its binding read
-    // (BoundMatch.SubjectType) over a late rest of its Subject, as a local keeps its Type over a late-rested initializer, so each form
+    // (PatternPlan.SubjectType) over a late rest of its Subject, as a local keeps its Type over a late-rested initializer, so each form
     // keeps the records it gave before D-823, the independent records in its arms or body included (MovedPlace_Kd, TransferRequired_Kd
     // of an unrelated owned local `a`; a binding `q` of the Subject at a result), with no InternalInvariant_Kd. The walk rests nothing of a
     // Subject borrowed in place; a Subject held by value (a `try`'s operand, a temporary) rests as an initializer does, the Places built
@@ -791,7 +791,7 @@ public partial class PropertyBindingTest
     [InlineData(NonCopyP + OwnedR + PosGetter + RunWithLocal + "    return match w.pos.o\n        .Some(let n) => n\n        .None => take(a@move) + take(a@move)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage; MovedPlace_Kd a")]
     // c1r, c1rloop (D-1163 R1.6): a plan the late recheck refutes over a late-rested Subject (SPEC 9.4.4: E's Constraint names a
     // non-public contract; 11.1: the getter returns non-Copy storage) is published with its positions' kind and test, and its Subject
-    // Place keeps the Type its binding read (BoundMatch.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
+    // Place keeps the Type its binding read (PatternPlan.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
     // recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's failed clause, is gone: G1321's late form,
     // a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's G1278-1 Q-B (a)): a match never judges its
     // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes. R7-P8b (DECISIONS R7-M194, Q13): `var e`

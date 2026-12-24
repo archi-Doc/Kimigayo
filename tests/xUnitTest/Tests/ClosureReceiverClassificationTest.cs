@@ -738,7 +738,7 @@ public class ClosureReceiverClassificationTest
         var operations = (BoundArgumentOperation[])typeof(CallPlan).GetField("argumentOperations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(CallPlan.Of(c.Binding, call))!;
         var use = operations[0].Source!;
         operations[0] = operations[0] with { Source = call.Method };
-        typeof(Binding).GetMethod("ClassifyReceiver", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [closure, BoundClosure.Of(closure)!]);
+        typeof(Binding).GetMethod("ClassifyReceiver", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [closure, ClosureDef.Of(closure)!]);
         Assert.Equal(BindingRequirement.Internal, c.Semantics.FailureOf(use));
 
         // R7-E5 b2-int: the unlisted use records its broken contract as its own problem.
@@ -759,7 +759,7 @@ public class ClosureReceiverClassificationTest
         var function = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsAnonymous);
         for (var pass = 0; pass < 2; pass++)
         {
-            var closure = BoundClosure.Of(function)!;
+            var closure = ClosureDef.Of(function)!;
             Assert.Equal((true, SemanticsKind.Uniq, SemanticsKind.Uniq, "n"), (closure.Classified, closure.CaseFreeReceiver, closure.Receiver, closure.ExclusiveUse?.ToString()));
             Assert.Equal(bound, c.Bind().IsComplete); // A rebind gives Binding's first verdict again.
         }
@@ -818,7 +818,7 @@ public class ClosureReceiverClassificationTest
     private static string Records(string source) => string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {(x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)}"));
 
     // SPEC 7.7.3: the receiver of one admitted case, read from the published facts as a view of that case reads it.
-    private static SemanticsKind CaseReceiver(Compilation c, BoundClosure closure, PairCase semantics)
+    private static SemanticsKind CaseReceiver(Compilation c, ClosureDef closure, PairCase semantics)
     {
         if (closure.CaseFreeReceiver != SemanticsKind.Ref)
         {

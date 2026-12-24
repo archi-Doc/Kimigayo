@@ -21,7 +21,7 @@
 // the Closure of such an atom is B or encloses it.
 // - Inputs: an Origin as the caller has it at its use, and the body that formed the relation (an obligation's Body, or the forming body
 //   while binding; no body after binding); the formation context (BoundOrigin.Body, BindingSymbol.DeclaringBody, Binding.ExecutableBodies.cs)
-//   and whether a Closure is classified (BoundClosure.Classified).
+//   and whether a Closure is classified (ClosureDef.Classified).
 // - Outputs: the class, read by the judge (Binding.OriginProof.cs, Binding.LocalRegions.cs), the row former (FormBodyRelation,
 //   Binding.Obligations.cs), the declaration judge's records (Binding.OriginClauses.cs), the view (Binding.OriginRows.Atoms.cs,
 //   ClassifyAtom; its oracle, Binding.OriginRows.Oracle.cs), a local's region Types (Binding.LocalRegions.Types.cs), a Closure's
@@ -35,7 +35,7 @@
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedBy, read once no
 //   body is being bound), and the capture formation's with the regions' values (RegionValue),
 //   CarriedIn's walk formed once per Closure
-//   per region-graph version once no body is being bound (BoundClosure.Walk, its one memo), and while a body is bound its admission over
+//   per region-graph version once no body is being bound (ClosureDef.Walk, its one memo), and while a body is bound its admission over
 //   the own entries alone (AdmittedEntry, shared with the walk); the set of the cases that carry a region is formed and read here alone,
 //   each reader asking its own cases of it (PatternsIn); a pending atom is tested before any other class.
 // - Prohibitions: no proof, judgment or record, and no state but the walk's memo and its pooled path list; no class derived from syntax;
@@ -367,7 +367,7 @@ public sealed partial class Binding
     // a set of the borrow patterns of `varying` (PatternsIn's bits), the binders its definition's cases vary (VaryingBinders; none where
     // that definition has no analyzed case: one case with every binder a borrow), 0 where no case carries it. The one test of
     // carried regions, read once no body is being bound (Final, A5; the owner's O-471 (a)): the Closure's walk (CarriedRegions), formed once
-    // per region-graph version (BoundClosure.Walk, WalkVersion; D3: one walk).
+    // per region-graph version (ClosureDef.Walk, WalkVersion; D3: one walk).
     // While a body is bound no walk is read, so no reader sees a set formed from incomplete candidates: an own entry's region answers when
     // the walk's admission admits it (AdmittedEntry: in turn through the evaluating Closures' own entries, each recorded before its header,
     // R7-O2 O2-H, the owner's O-487 (a)), which reads no candidate; its `let` value is complete at its declaration (SPEC 15.4.4) and its
@@ -458,7 +458,7 @@ public sealed partial class Binding
     }
 
     // The capture plan of `function` where it is a Closure (its literal's), the walk's owner; null for any other body.
-    private static BoundClosure? ClosurePlan(Parsing.Koto? function)
+    private static ClosureDef? ClosurePlan(Parsing.Koto? function)
         => function is Parsing.FunctionKoto { IsAnonymous: true } literal ? HirTables.ClosureStorage(literal) : null;
 
     // Joins `cases` into the set of the cases that carry `region` in a walk being formed. A region that gains a case moves to the end, so
@@ -564,7 +564,7 @@ public sealed partial class Binding
 
     // CarriedIn's walk, the plan's Walk, formed where the region-graph version moved since it was (WalkVersion, cleared first), read only
     // once no body is being bound: each region its Closure's
-    // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
+    // own entries name (ClosureDef.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue); each region once, with
     // the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2), its requests the pattern alone, as StaticOrigin's are: the regions own entries name there, under
@@ -572,7 +572,7 @@ public sealed partial class Binding
     // it (PathRegions, each case variable once in a pattern; the owner's O-730 (A)); a lower row's candidate is replaced above a case, and an exact row's value differs above it (RS-7f c2, R-2), so a
     // walk's cases are no up-set: each value is read over the pattern's own case (Exact(borrows, varying): the varying binders outside
     // its borrows no borrow).
-    private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(BoundClosure plan, Parsing.Koto function)
+    private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(ClosureDef plan, Parsing.Koto function)
     {
         if (plan.WalkVersion == this.regionVersion)
         {

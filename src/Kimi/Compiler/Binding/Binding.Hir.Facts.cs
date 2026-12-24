@@ -97,11 +97,11 @@ public sealed partial class Binding
             case HirOp.Interpolation:
                 return HirTables.Meaning(node) is not null && HirTables.Formatting(node) is { Writes.Count: > 0 } format && Formats(node, format);
             case HirOp.For:
-                return HirTables.Meaning(node) is not null && BoundMatch.Of(this, node) is not null && CallPlan.Of(this, node) is { } entry &&
+                return HirTables.Meaning(node) is not null && PatternPlan.Of(this, node) is not null && CallPlan.Of(this, node) is { } entry &&
                     CallPlan.Of(this, node, 1) is { Receiver: { } receiver } step && Complete(entry) && Complete(step) && HirTables.Symbol(receiver) is not null &&
                     this.SlotsStated(node);
             case HirOp.Match:
-                return BoundMatch.Of(this, node) is { IsCurrent: true } && this.SlotsStated(node);
+                return PatternPlan.Of(this, node) is { IsCurrent: true } && this.SlotsStated(node);
             case HirOp.Try: // A failure path not rejected has its Target by construction (Binding.CheckFailurePath).
                 return HirTables.TryPlanOf((TryKoto)node) is not null && HirTables.TypeOf(node) is not null;
             case HirOp.DictionaryLiteral:
@@ -146,7 +146,7 @@ public sealed partial class Binding
         // case-free, and its two acquisitions take one callee (both Sources null for an owned callee) at one Origin, the result's receiver
         // image (Binding.ReceiverImage); a call without a decider has no Shared acquisition.
         static bool ByCase(CallPlan call) => call.CaseDecider is not { } decider ? call.SharedReceiver == default
-            : call is { Kind: CalleeKind.Value, ReceiverKind: SemanticsKind.Uniq } && BoundClosure.Of(decider) is { CaseFreeReceiver: SemanticsKind.Ref, Receiver: SemanticsKind.Uniq } &&
+            : call is { Kind: CalleeKind.Value, ReceiverKind: SemanticsKind.Uniq } && ClosureDef.Of(decider) is { CaseFreeReceiver: SemanticsKind.Ref, Receiver: SemanticsKind.Uniq } &&
                 ReferenceEquals(call.SharedReceiver.Source, call.ReceiverOperation.Source) && ReferenceEquals(call.SharedReceiver.AdaptedType?.Origin, call.ReceiverOperation.AdaptedType?.Origin);
 
         static bool Sourced(ReadOnlySpan<BoundArgumentOperation> operations, int prepared)
@@ -234,7 +234,7 @@ public sealed partial class Binding
     // The facts a Closure's parts are published with (HirPublisher.Parts; DECISIONS R5-M63 (1) as amended by PLAN G1110): the definition
     // this binding published and every slot of the literal stated, whatever the creation. The creation (HasFacts' Closure row) also needs
     // its own Type, which the literal's binding completes only when no slot and no environment failed.
-    private bool ClosureParts(FunctionKoto literal) => BoundClosure.Of(literal) is not null && this.SlotsStated(literal);
+    private bool ClosureParts(FunctionKoto literal) => ClosureDef.Of(literal) is not null && this.SlotsStated(literal);
 
     // PLAN G1073 (SPEC 23.1.2): whether every slot a node declares is stated (Stated): a declared local's; a definition's result and
     // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's or a
@@ -257,7 +257,7 @@ public sealed partial class Binding
                 var bound = Accessor(accessor);
                 return this.Stated(CallPlan.Accessor(this, accessor)) && (bound.SelfSymbol is not { } self || this.Stated(self)) &&
                     (bound.ValueSymbol is not { } value || this.Stated(value));
-            case FunctionKoto function when HirTables.Symbol(function) is { } symbol && (!function.IsAnonymous || BoundClosure.Of(function) is not null):
+            case FunctionKoto function when HirTables.Symbol(function) is { } symbol && (!function.IsAnonymous || ClosureDef.Of(function) is not null):
                 if (!this.Stated(symbol))
                 {
                     return false;
@@ -273,7 +273,7 @@ public sealed partial class Binding
 
                 return true;
             default:
-                var positions = BoundMatch.Of(this, node)?.Positions;
+                var positions = PatternPlan.Of(this, node)?.Positions;
                 for (var i = 0; i < positions?.Count; i++)
                 {
                     if (positions[i].BodySymbol is { } binding && !this.Stated(binding))

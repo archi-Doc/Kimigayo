@@ -28,7 +28,7 @@ internal static class SemanticQueryTestExtensions
 
     internal static BoundRuntimeTypeTest? RuntimeTestOf(this IsKoto node) => Query(node).RuntimeTestOf(node);
 
-    internal static BoundClosure? ClosureOf(this FunctionKoto node) => Query(node).ClosureOf(node);
+    internal static ClosureDef? ClosureOf(this FunctionKoto node) => Query(node).ClosureOf(node);
 
     internal static (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(this ConversionKoto node) => Query(node).ConversionOf(node);
 

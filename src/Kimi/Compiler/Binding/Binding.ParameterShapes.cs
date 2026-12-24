@@ -199,7 +199,7 @@ public sealed partial class Binding
         => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
             (this.RecordedFailure(declaration) is var failure && (failure == BindingRequirement.CaseLimit ||
             (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch) ||
-            (declaration is FunctionKoto { IsAnonymous: true } literal && BoundClosure.Of(literal) is not null)));
+            (declaration is FunctionKoto { IsAnonymous: true } literal && ClosureDef.Of(literal) is not null)));
 
     // SPEC 7.4: the acquisition modes a parameter may require (one per admitted case) and its matching key.
     private ParameterShape ShapeOf(BoundType type, Koto function, bool sameGenerics)

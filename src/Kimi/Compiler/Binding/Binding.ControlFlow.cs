@@ -485,7 +485,7 @@ public sealed partial class Binding
             return this.FailJoin(node, context.ConflictKind);
         }
 
-        if (node is MatchKoto match && BoundMatch.Of(this, match) is { Coverage.State: MatchCoverageState.NonExhaustive })
+        if (node is MatchKoto match && PatternPlan.Of(this, match) is { Coverage.State: MatchCoverageState.NonExhaustive })
         {
             context.Withhold();
             return this.CompleteUntyped(node);

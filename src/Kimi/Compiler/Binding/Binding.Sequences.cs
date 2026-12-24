@@ -350,7 +350,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.userIterations.Count; i++)
         {
-            var plan = BoundMatch.Of(this, this.userIterations[i].Loop);
+            var plan = PatternPlan.Of(this, this.userIterations[i].Loop);
             for (var p = 0; plan is not null && p < plan.PositionStorage.Count; p++)
             {
                 if (plan.PositionStorage[p].Kind == BoundPatternKind.Binding)
@@ -444,7 +444,7 @@ public sealed partial class Binding
 
     // SPEC 14.6.2: Some delivers one owned item, independently of the entry mode. Reuse the ordinary match decomposition and its
     // acquisition validation; the synthetic nodes never replace source parents. The plan starts with its Some position, owned.
-    private BoundMatch? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow, BoundType? subject)
+    private PatternPlan? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow, BoundType? subject)
     {
         var plan = HirTables.Iteration(source)!;
         if (HirTables.TypeOf(plan.Next) is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
@@ -473,7 +473,7 @@ public sealed partial class Binding
 
     // The None position and the two arms after the item's positions; a parenthesized binding of an item that is no Tuple of its
     // arity leaves the plan not current (the loop reports the mismatch).
-    private void EndIterationStep(ForKoto source, BoundMatch match, BoundType? tuple)
+    private void EndIterationStep(ForKoto source, PatternPlan match, BoundType? tuple)
     {
         if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
         {

@@ -12,7 +12,7 @@
 // class its map does not name.
 //
 // The class-dependent slots by Koto class:
-// - FunctionKoto, a closure literal: Plan, its BoundClosure (ClosureStorage; BoundClosure.Of publishes it); an accessor's execution view
+// - FunctionKoto, a closure literal: Plan, its ClosureDef (ClosureStorage; ClosureDef.Of publishes it); an accessor's execution view
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
 //   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement); an `=`: Flag, its HolderWrite.
@@ -72,9 +72,9 @@ internal partial struct HirTables
     // The formatting plan active in this pass, null when the node has none or an earlier pass's (ResetRow clears Active).
     internal static BoundFormatting? Formatting(Koto node) => PlanOf(node).Formatting is { Active: true } plan ? plan : null;
 
-    internal static BoundClosure? ClosureStorage(FunctionKoto literal) => PlanOf(literal).Plan as BoundClosure;
+    internal static ClosureDef? ClosureStorage(FunctionKoto literal) => PlanOf(literal).Plan as ClosureDef;
 
-    internal static void WriteClosureStorage(FunctionKoto literal, BoundClosure? plan) => PlanFor(literal, plan is not null).Plan = plan;
+    internal static void WriteClosureStorage(FunctionKoto literal, ClosureDef? plan) => PlanFor(literal, plan is not null).Plan = plan;
 
     // The view is outside the tree, so no pass resets its row; a renumbering keeps it with its plan row (SyntaxTable.Number).
     internal static BoundAccessor? Accessor(FunctionKoto view) => PlanOf(view).Second as BoundAccessor;

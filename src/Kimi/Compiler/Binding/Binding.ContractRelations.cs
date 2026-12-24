@@ -323,7 +323,7 @@ public sealed partial class Binding
     // Whether the comparison of `actual` with `required` whose row sink is `rows` publishes supplies to it (CallableInstance.Supplies): a value that is no Closure is called in
     // shared mode, as a nested Function Type is, and a call of a Closure needs its own mode.
     private bool Supplies(BoundType required, List<BindingObligation>? rows, BoundType? actual)
-        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref);
+        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref);
 
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a callable that a body converts or hands on relates by this comparison is a source in that body, also where
     // the comparison's premises prove it, so that no row asks it: each relation that holds is published to the comparison's row sink, marked (SupplyOnly), where the

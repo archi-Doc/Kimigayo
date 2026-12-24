@@ -56,7 +56,7 @@ public sealed partial class Binding
         shift = 0;
         if (owner is FunctionKoto { IsAnonymous: true } literal)
         {
-            if (HirTables.TypeOf(literal) is not { Kind: BoundTypeKind.Closure } closure || BoundClosure.Of(closure)?.Signature is null)
+            if (HirTables.TypeOf(literal) is not { Kind: BoundTypeKind.Closure } closure || ClosureDef.Of(closure)?.Signature is null)
             {
                 return null;
             }

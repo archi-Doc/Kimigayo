@@ -255,7 +255,7 @@ public sealed partial class Binding
     // read its At alone, with no layer mapped. OriginArgumentVariance's held arm reads HeldOccurrence, which maps them (SelectedOccurrences'
     // Cost).
     private (RegionPosition Position, DeclarationSchema? Schema) HeldSlotPosition(BoundType type, int slot)
-        => BoundClosure.Of(type) is { Signature: not null, EnvironmentType: { } definition } closure &&
+        => ClosureDef.Of(type) is { Signature: not null, EnvironmentType: { } definition } closure &&
             this.types.EnclosingDeclaration(type.Symbol!) is { Kind: BindingSymbolKind.Type } declaration
             ? (this.SlotOf(closure, definition.OriginArguments.Count + slot).Every, declaration.Schema)
             : (new(OriginVariance.Unused, default), null);

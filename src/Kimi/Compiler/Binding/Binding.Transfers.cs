@@ -168,7 +168,7 @@ public sealed partial class Binding
     // Omitted kind, numbered by its storage row), whatever the Closure's slot already holds (SPEC 7.7.2 "each must be Copy", 23.1.2);
     // each proven one is a Copy, set explicitly. True when a capture failed the creation, which then has no Type (PublishClosure, as a
     // failed written entry's, R7-M150).
-    private bool JudgeOmittedCaptures(FunctionKoto function, BoundClosure plan)
+    private bool JudgeOmittedCaptures(FunctionKoto function, ClosureDef plan)
     {
         var failed = false;
         if (function.Captures is not null)

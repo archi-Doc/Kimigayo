@@ -151,7 +151,7 @@ public sealed partial class Binding
         }
 
         var definition = this.ConstraintScope(use.Use).Function is { } function ? HirTables.Symbol(function) : null;
-        var owner = use.Receiver == SemanticsKind.Owner && BoundClosure.Of(type) is { Receiver: not SemanticsKind.Owner };
+        var owner = use.Receiver == SemanticsKind.Owner && ClosureDef.Of(type) is { Receiver: not SemanticsKind.Owner };
         rows.Add(new(SourceRef.Of(use.At), code, requirement, definition, type, use.Receiver, owner, EffectRule.Confined));
     }
 

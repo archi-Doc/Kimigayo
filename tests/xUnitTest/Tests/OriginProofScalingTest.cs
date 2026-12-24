@@ -1535,7 +1535,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // of the two above (dag: two carried paths per level, 2^n paths in all; the code review's N5). Both are `var`: a `let` binding is p in
     // each nested body under the owner's O-948 (3), PLAN G2514, read in turn, and carries nothing to walk (ALetChainIsReadInTurnToItsEnd,
     // ALetDagIsReadAsItsValuesLinearly). Each Closure's carried regions are walked once per region-graph version once no body is being bound
-    // (BoundClosure.Walk, which the body's oracle reads too) and each body's oracle reads each region once, in turn included: the region
+    // (ClosureDef.Walk, which the body's oracle reads too) and each body's oracle reads each region once, in turn included: the region
     // reads grow linearly with n (the row asserts them; the time is printed). n is 15, 30, 60 for the chain and 5, 10, 20 for the dag; the
     // `var` dag has no knee (base c0f914716: 3.6 s at 40, 4.4 s at 80, CLI CPU time with about 2.6 s of start-up).
     [Theory]

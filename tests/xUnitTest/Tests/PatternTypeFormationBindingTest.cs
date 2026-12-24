@@ -222,11 +222,11 @@ public class PatternTypeFormationBindingTest
         }));
     }
 
-    private static BoundMatch Plan(Compilation c)
+    private static PatternPlan Plan(Compilation c)
     {
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var match = Assert.IsType<MatchKoto>(function.ExpressionBody);
         Assert.True(c.Binding.TryGetMatch(match, out var plan));
-        return Assert.IsType<BoundMatch>(plan);
+        return Assert.IsType<PatternPlan>(plan);
     }
 }

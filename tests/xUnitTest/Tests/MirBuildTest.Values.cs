@@ -558,8 +558,8 @@ public sealed partial class MirBuildTest
         c.Binding.ParameterSymbol(functions["param"], 0).Type = null;
         c.Binding.ParameterSymbol(functions["guarded"], 1).Type = null; // Rejected by Binding (no inherited slot to override, SPEC 6.4.2).
         HirTables.Symbol(local)!.Type = null;
-        BoundMatch.Of(c.Binding, match)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
-        BoundMatch.Of(c.Binding, loop)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
+        PatternPlan.Of(c.Binding, match)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
+        PatternPlan.Of(c.Binding, loop)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
         c.Binding.ParameterSymbol(literals[0], 0).Type = null; // A Closure's parameter and result slots (PLAN G1110).
         HirTables.Symbol(literals[1])!.Type = null;
         c.Binding.CheckBound();

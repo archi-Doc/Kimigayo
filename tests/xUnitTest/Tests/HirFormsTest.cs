@@ -542,7 +542,7 @@ public sealed partial class HirFormsTest
         ];
         Assert.Equal(expected, plans);
         var loop = Reachable(c.Kotonoha).OfType<ForKoto>().Single();
-        Assert.NotNull(BoundMatch.Of(c.Binding, loop));
+        Assert.NotNull(PatternPlan.Of(c.Binding, loop));
         Assert.Equal(("intoIterator", "next"), (CallPlan.Of(c.Binding, loop)!.Target.Name, CallPlan.Of(c.Binding, loop, 1)!.Target.Name));
     }
 
@@ -565,7 +565,7 @@ public sealed partial class HirFormsTest
         var loop = Reachable(c.Kotonoha).OfType<ForKoto>().Single();
         var subject = HirTables.AdjustOf(loop.Iterable);
         Assert.Equal(expected, $"{CallPlan.Of(c.Binding, loop)?.Target.Name} {CallPlan.Of(c.Binding, loop, 1)?.Target.Name} {c.Binding.ReadsReferent(loop.Iterable)} {subject.Acquire}/{subject.Adaptation}");
-        Assert.NotNull(BoundMatch.Of(c.Binding, loop));
+        Assert.NotNull(PatternPlan.Of(c.Binding, loop));
     }
 
     // SPEC 4.7.1, 4.7.2, 5.2, 7.3, 10.2, 13.5.5, 15.6.2 (DECISIONS BU-8): a user index whose element Place's use needs write or exclusive
@@ -1252,7 +1252,7 @@ public sealed partial class HirFormsTest
                 return $"{call.Method} -";
             }
 
-            var closure = BoundClosure.Of(decider)!;
+            var closure = ClosureDef.Of(decider)!;
             Assert.Equal((SemanticsKind.Uniq, SemanticsKind.Ref, SemanticsKind.Uniq), (plan.ReceiverKind, closure.CaseFreeReceiver, closure.Receiver));
             Assert.Same(plan.ReceiverOperation.Source, plan.SharedReceiver.Source);
             Assert.Same(plan.ReceiverOperation.AdaptedType?.Origin, plan.SharedReceiver.AdaptedType?.Origin);

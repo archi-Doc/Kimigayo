@@ -86,7 +86,7 @@ public sealed partial class Binding
         // generic argument of a Closure too. An inherited member is kept as read, the record's Actual fact: its Type, or its Origin,
         // which is reported as an Origin that is not static (SPEC 15.2.3).
         var (part, partOrigin, index) = CapabilityParts.At(implementation, this.InheritedArguments(implementation) ?? BoundType.Unit, i);
-        var (kind, kept) = index != implementation.Components.Count ? (BoundClosure.Of(implementation) is not null ? OwnedMemberKind.Capture : OwnedMemberKind.TypeArgument, -1L)
+        var (kind, kept) = index != implementation.Components.Count ? (ClosureDef.Of(implementation) is not null ? OwnedMemberKind.Capture : OwnedMemberKind.TypeArgument, -1L)
             : part is null ? (OwnedMemberKind.InheritedOrigin, this.report.Keep(partOrigin!)) : (OwnedMemberKind.InheritedTypeArgument, this.report.Keep(part));
         this.RecordOwned(at, use, implementation, (kind, kind == OwnedMemberKind.TypeArgument ? index : i, kept), origin, owned.Refuted, null);
         return true;
@@ -117,7 +117,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted, LongerNode: this.StandInNode(origin)), null)));
         }
 
-        var captures = member.Kind == OwnedMemberKind.Capture ? BoundClosure.Of(subject)!.Captures : null;
+        var captures = member.Kind == OwnedMemberKind.Capture ? ClosureDef.Of(subject)!.Captures : null;
         var captured = captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer }
             ? KotoHelper.UnwrapParentheses(initializer) : null;
         if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(HirTables.TypeOf(borrow)?.Origin, origin))

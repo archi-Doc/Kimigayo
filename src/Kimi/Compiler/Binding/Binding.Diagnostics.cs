@@ -631,7 +631,7 @@ public sealed partial class Binding
         var callee = HirTables.TypeOf(target) is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } reference ? reference.Components[0] : HirTables.TypeOf(target);
         var objectCallee = call && ((HirTables.TypeOf(target) is { Kind: BoundTypeKind.Semantics } layer && IsObjectSemantics(layer.Semantics)) ||
             (KotoHelper.UnwrapParentheses(target) is ConversionKoto payload && HirTables.Conversion(payload) == ConversionBinding.PayloadFollow));
-        var plan = BoundClosure.Of(callee);
+        var plan = ClosureDef.Of(callee);
         var consuming = call && HirTables.TypeOf(target) is { } calleeType && this.TryCallable(calleeType, this.ConstraintScope(node), out _, out var calleeReceiver) && calleeReceiver == SemanticsKind.Owner;
         var callNote = !call ? null : consuming ? objectCallee
             ? "The call is Consuming (SPEC 7.7.3): it may move values out of the callee's environment, and an object payload offers no Take (SPEC 13.5.5)"

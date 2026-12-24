@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Capture formation (SPEC 7.7.2): which binding a capture entry or a use in an omitted-list Closure captures, the environment binding
-// it initializes and how (CaptureAcquisition), the enclosing regions its entries name (BoundClosure.Carried, its own entries' regions;
+// it initializes and how (CaptureAcquisition), the enclosing regions its entries name (ClosureDef.Carried, its own entries' regions;
 // CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedIn, which admits them and reads what is carried in turn), and the
 // repeated names of a written list. A literal's written header is bound only in the scope ClosureHeaderScope gives (R7-O2 O2-H), which
 // records first the literal's evaluating body and the regions its written entries name, in its Carried and in each enclosing omitted
@@ -252,14 +252,14 @@ public sealed partial class Binding
         return environment;
     }
 
-    // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (BoundClosure.Carried): each local region an entry's Type names
+    // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (ClosureDef.Carried): each local region an entry's Type names
     // (the source's: an entry's binding holds it, by value or under a borrow of its slot) that the evaluating body reads as its value, a
     // region of that body or one it carries, under the Condition of the slot it stands at (SPEC 8.15.2: each case has its own complete
     // Type), numbered by the pair binders of `literal`, those of every Closure of its definition; each distinct part of the Type once
     // (DECISIONS BU-19), as a pair layer's target is in every case. The case Types of an adaptation family's binding (SemanticsAdaptation)
     // are read in every case: no program is known where one of them alone names a region. Then each carried region's back-relation, a
     // relation of its own body where the Closure body reads its value otherwise (RecordCarriedWithin; SPEC 15.6.5; PLAN G2167).
-    private void CarryRegions(BoundClosure plan, BoundType type, FunctionKoto literal)
+    private void CarryRegions(ClosureDef plan, BoundType type, FunctionKoto literal)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         var use = new UseScope(literal);
@@ -283,7 +283,7 @@ public sealed partial class Binding
     // of a named nested function's value names its signature's fixed Origins (15.2.3, 15.3.4), so its signature (ClosureSignature,
     // FunctionItemSignature) is one more part; a Closure's own Origin arguments are atoms the signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
     // definition is a located limit (CheckCaseBound).
-    private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
+    private void CarryPart(ClosureDef plan, BoundType type, ref UseScope use, uint query)
     {
         if (!type.MayNameOrigin)
         {
@@ -314,7 +314,7 @@ public sealed partial class Binding
     // Each region slot `origin` names under `condition`, kept minimal (MergeEntry): the Closure's own entries' regions alone, with no test of
     // whether one is carried; the walk admits them, and reads what is carried in turn through their values, once no body is being bound
     // (CarriedRegions; R7-O2 A1+A2: the capture formation reads no candidate).
-    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, BorrowPattern condition)
+    private void CarryOrigin(ClosureDef plan, BoundOrigin? origin, BorrowPattern condition)
     {
         if (origin is null)
         {
@@ -357,7 +357,7 @@ public sealed partial class Binding
     // judged again once every body is bound (ProduceFailures), where its Type may name an Origin: a conditional Copy may rest on Owned over a
     // region that a later line bounds. Its record is the creation's own: the literal's, or the entry's, of which the
     // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
-    private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
+    private void JudgeCopiedCaptures(FunctionKoto function, ClosureDef plan)
     {
         for (var i = 0; this.RecordedFailure(function) == BindingRequirement.None && i < plan.Storage.Count; i++)
         {

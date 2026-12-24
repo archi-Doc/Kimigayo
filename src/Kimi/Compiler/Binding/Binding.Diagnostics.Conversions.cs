@@ -157,7 +157,7 @@ public sealed partial class Binding
         var inherited = this.FactOf(index, ProblemFactKind.Actual);
         var member = kind switch
         {
-            OwnedMemberKind.Capture => BoundClosure.Of(subjectType)!.Captures[n].Environment.Name,
+            OwnedMemberKind.Capture => ClosureDef.Of(subjectType)!.Captures[n].Environment.Name,
             OwnedMemberKind.TypeArgument => $"{Ordinal(n + 1)} Type argument",
             OwnedMemberKind.InheritedTypeArgument => $"inherited Type argument `{DiagnosticTypeName(this.report.Value(inherited!.Value))}`",
             _ => $"inherited Origin `{this.report.OriginSide(inherited!.Value).Name}`",

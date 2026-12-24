@@ -176,9 +176,9 @@ public sealed partial class Binding
     private static bool IsErasure(BoundType actual, BoundType expected)
         => actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && expected.Kind == BoundTypeKind.Function;
 
-    // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (BoundClosure.Receiver, classified with its body);
+    // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (ClosureDef.Receiver, classified with its body);
     // an Item, or a Closure with no signature, has none.
-    private static bool SharedReceiver(BoundType actual) => (BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
+    private static bool SharedReceiver(BoundType actual) => (ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
 
     // SPEC 7.7.4, 17.3: the plan of a try at `use` whose failure path erases its error (ErrorFit (Move, Erasure)), a failure value with
     // no node. The failure path's own check judges that erasure with FailureType withheld, published once it passes (CheckErrorFit at

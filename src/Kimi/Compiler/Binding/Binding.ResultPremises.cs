@@ -758,7 +758,7 @@ public sealed partial class Binding
     // (AddReceiverPremises). A relation of one that ends at a raw anchor of the evaluating body has no statement yet (EndsAtAnchor): the
     // Closure's creation states it, a row at `literal` in the layer's Semantics cases, so what the body gives back at the anchor is judged
     // (A5's chains read an anchor as an inner node). Every other relation is its binding's (FormInferredType).
-    private void RelateCarriedAnchors(BoundClosure plan, FunctionKoto literal)
+    private void RelateCarriedAnchors(ClosureDef plan, FunctionKoto literal)
     {
         for (var i = 0; i < plan.Storage.Count; i++)
         {

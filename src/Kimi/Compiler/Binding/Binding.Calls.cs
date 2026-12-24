@@ -508,7 +508,7 @@ public sealed partial class Binding
         for (var i = 0; i < PartCount(call); i++)
         {
             var argument = PartAt(call, i);
-            if (this.KindOf(argument) == PartKind.Function && Core(argument).Node! is FunctionKoto literal && BoundClosure.Of(literal) is { } closure &&
+            if (this.KindOf(argument) == PartKind.Function && Core(argument).Node! is FunctionKoto literal && ClosureDef.Of(literal) is { } closure &&
                 this.TryCallable(this.ParameterOf(evaluation.Evaluated[winner].Signature, mapping[i])!, this.ConstraintScope(selected), out _, out var required) &&
                 !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
             {

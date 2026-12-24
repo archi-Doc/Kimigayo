@@ -26,7 +26,7 @@ public sealed partial class Binding
     /// <param name="match">The selected match syntax.</param>
     /// <param name="plan">The current plan, or null if the syntax was replaced.</param>
     /// <returns>Whether the current Binding pass indexed this match.</returns>
-    public bool TryGetMatch(MatchKoto match, out BoundMatch? plan) => this.matches.TryGetValue(match, out plan);
+    public bool TryGetMatch(MatchKoto match, out PatternPlan? plan) => this.matches.TryGetValue(match, out plan);
 
     // A pattern's syntax node no check typed has the Unit Type (PatternMarker's rule; also the Case Name a member step settles).
     private static void CompletePatternSyntax(Koto node) => Complete(node, BoundType.Unit);
@@ -308,7 +308,7 @@ public sealed partial class Binding
         return this.types.Rebuild(subject, (BoundType[])subject.Components, region, (BoundOrigin[])subject.OriginArguments);
     }
 
-    private int BindPattern(Koto syntax, BoundType matched, BindingScope outer, BoundMatch plan, int parent, int element, PatternReach reach)
+    private int BindPattern(Koto syntax, BoundType matched, BindingScope outer, PatternPlan plan, int parent, int element, PatternReach reach)
     {
         if (syntax is ParenthesizedKoto grouping)
         {
@@ -483,7 +483,7 @@ public sealed partial class Binding
     // nearest Case position it is that Case's declared payload at the position's element (the Case holds the layer); with none, the Subject
     // Place's stored part in its stored Field (PathOrigin; an explicit borrow's operand); each Tuple position selects its element in place
     // (StoredPart), so a part past a reference has none. Only HoldsHolder of the declared part is read, so no substitution is needed.
-    private (BoundType? Stored, Koto? Layer) PositionStored(BoundMatch plan, int index)
+    private (BoundType? Stored, Koto? Layer) PositionStored(PatternPlan plan, int index)
     {
         var position = plan.PositionStorage[index];
         if (position.Parent < 0)
@@ -596,7 +596,7 @@ public sealed partial class Binding
     // records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's scope includes,
     // or, for a call result (its site is in the callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an
     // Unknown recorded at Final there.
-    private bool ReadSubjectTypeVerdict(BoundMatch plan, Koto syntax, BoundType type, BindingScope scope)
+    private bool ReadSubjectTypeVerdict(PatternPlan plan, Koto syntax, BoundType type, BindingScope scope)
     {
         var proof = this.CheckTypeConstraints(type, scope, syntax);
         plan.Invalid |= proof != ConstraintProof.Proven;
@@ -655,7 +655,7 @@ public sealed partial class Binding
     // recheck, so any other verdict there is a broken contract (F's C8 ruling 27, amending R4-M179). Its plan stays buildable and its
     // coverage stays the Patterns' (Invalid means a located Pattern or guard failure, or a Subject Type refuted or unproven at its
     // formation site; SPEC 14.8.4, 23.1.2).
-    private void AcquireBinding(BoundMatch plan, int index)
+    private void AcquireBinding(PatternPlan plan, int index)
     {
         var position = plan.PositionStorage[index];
         var acquisition = position.AccessMode != PatternAccessMode.Owned ? PatternAcquisition.Borrow
@@ -688,7 +688,7 @@ public sealed partial class Binding
     // step selected, before the opening.
     // Linear in distinct parts; never a region per position (identical parts merge, R8-M56) or per binding (two bindings of one variable
     // would differ, 14.8.3).
-    private void FormBindingTypes(BoundMatch plan, Koto construct, Koto subject, BoundType? held)
+    private void FormBindingTypes(PatternPlan plan, Koto construct, Koto subject, BoundType? held)
     {
         var opening = new HeldOpening(this, construct, subject);
         var declares = false;
@@ -751,7 +751,7 @@ public sealed partial class Binding
     // SPEC 15.1.6: a binding reached with shared or exclusive access borrows the Place its step selected, which its access alone decides
     // (AcquireBinding reads no Copy proof for it): it is acquired where its plan's Patterns are bound. Check acquires every binding again,
     // the owned ones by AcquireBinding's rule.
-    private void AcquireReferenceBindings(BoundMatch plan)
+    private void AcquireReferenceBindings(PatternPlan plan)
     {
         for (var i = 0; i < plan.PositionStorage.Count; i++)
         {
@@ -762,7 +762,7 @@ public sealed partial class Binding
         }
     }
 
-    private void CalculateMatchCoverage(BoundMatch plan, BoundType? subject)
+    private void CalculateMatchCoverage(PatternPlan plan, BoundType? subject)
     {
         // A failed Subject leaves the coverage Pending; an Invalid plan's is Invalid.
         if (subject is null || plan.Invalid)
@@ -902,11 +902,11 @@ public sealed partial class Binding
     /// Its members keep the names its readers use.</summary>
     private readonly struct MatchRows(Binding binding)
     {
-        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, b) => HirTables.In(table).Families.Matches.Enumerate(b));
+        internal FamilyRows<PatternPlan?> Values => new(binding, static (table, b) => HirTables.In(table).Families.Matches.Enumerate(b));
 
-        internal BoundMatch this[MatchKoto match] => this.TryGetValue(match, out var plan) ? plan : throw new KeyNotFoundException($"`{match}` was not indexed in this pass.");
+        internal PatternPlan this[MatchKoto match] => this.TryGetValue(match, out var plan) ? plan : throw new KeyNotFoundException($"`{match}` was not indexed in this pass.");
 
-        internal void Add(MatchKoto match, BoundMatch plan)
+        internal void Add(MatchKoto match, PatternPlan plan)
         {
             ref var row = ref HirTables.Of(match).Families.Matches.Ref(match.SyntaxId, binding);
             row = row is null ? plan : throw new ArgumentException($"`{match}` was already indexed in this pass.", nameof(match));
@@ -914,7 +914,7 @@ public sealed partial class Binding
 
         internal bool ContainsKey(MatchKoto match) => this.TryGetValue(match, out _);
 
-        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out BoundMatch? plan)
+        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out PatternPlan? plan)
             => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.Matches.Get(match.SyntaxId, binding) : null) is not null;
     }
 
@@ -923,9 +923,9 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct MatchPlanRows(Binding binding)
     {
-        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, _) => HirTables.In(table).Families.MatchPlans.Enumerate());
+        internal FamilyRows<PatternPlan?> Values => new(binding, static (table, _) => HirTables.In(table).Families.MatchPlans.Enumerate());
 
-        internal void Add(MatchKoto match, BoundMatch plan)
+        internal void Add(MatchKoto match, PatternPlan plan)
         {
             ref var row = ref HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId);
             row = row is null ? plan : throw new ArgumentException($"`{match}` already keeps a plan.", nameof(match));
@@ -933,7 +933,7 @@ public sealed partial class Binding
 
         internal void Remove(MatchKoto match) => HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId) = null;
 
-        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out BoundMatch? plan)
+        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out PatternPlan? plan)
             => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.MatchPlans.Get(match.SyntaxId) : null) is not null;
     }
 
