@@ -495,12 +495,12 @@ public sealed partial class Binding
         return path;
     }
 
-    private BindingSymbol? ProbePath(Koto syntax, BindingScope scope, LookupRole role, int arity)
+    private ResolvedPath ProbePath(Koto syntax, BindingScope scope, LookupRole role, int arity)
     {
         var mark = this.nameSteps.Count;
         var path = this.ResolvePath(syntax, scope, role, arity);
         this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
-        return path.Symbol;
+        return path;
     }
 
     // SPEC 9.6: the reading of a member access's left that selects its member, decided before either reading publishes. The left's
@@ -993,8 +993,8 @@ public sealed partial class Binding
     // SPEC 9.3, 7.2.3, 15.8.2: whether a value binding is visible at `use`, one row per kind: a local only after its declaration (its
     // initializer sees the outer scope), a parameter as ParameterVisible says, an environment binding only in its literal's body (the
     // literal's own header names resolve among its parameters and enclosing scopes, never to environment bindings; F's G230H-13), any
-    // other binding of the scope always. The one visibility rule of a value lookup (ValueStage), of a written Origin name
-    // (OriginCandidate) and of a literal's capture test (CanCapture, Binding.Captures). A use reaching a literal's scope lies in the
+    // other binding of the scope always. The one visibility rule of a value lookup (ValueStage) and of a written
+    // Origin name (OriginCandidate). A use reaching a literal's scope lies in the
     // literal, so one comparison with its body's start places it.
     private bool VisibleAt(BindingSymbol candidate, Koto use) => candidate switch
     {

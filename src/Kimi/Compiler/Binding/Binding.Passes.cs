@@ -200,9 +200,9 @@ public sealed partial class Binding
     // Verify (writes no library fact; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is
     // written): the library pass asked for no rerun (it is the same in every run, so a rerun would ask again); it publishes no record of
     // any kind through the per-record steps, which run on every library pass while its tables stand (ReportFailures: its issues, the
-    // Origin records outside them, its derived issues and a siteless height refusal; ReportNonFailingRecords: warnings and lints; no list
-    // is counted beside them. Each is the pass's: the program pass's reset empties the lists and clears the siteless flag, so a layer
-    // record would be dropped or explained by another pass's tables. A startup record is never the library pass's: CheckStartup runs
+    // Origin records outside them and its derived issues; ReportNonFailingRecords: warnings and lints; no list is counted beside them. Each
+    // is the pass's: the program pass's reset empties the lists, so a layer record would be dropped or explained by another pass's tables. A
+    // startup record is never the library pass's: CheckStartup runs
     // after a Final Bind, outside every pass, over the source modules only), and, from PLAN G949 Stage 2 U2a (C1 (x)), no record is in
     // the library module's syntax list; else it is refused: what the steps published is kept as typed facts in the layer's refusal
     // (LibraryLayer.Refusal; a syntax record stays its module's list's, which the refusal only notes: form (R)), false returned and
@@ -382,7 +382,8 @@ public sealed partial class Binding
     // (selectableEffectClauses), so no pass reads another pass's part of the previous Bind. Two forms of access, by meaning: a composed
     // list, a collection found by the find and a per-pass memo (EnumerateIndex) are handed over as the fields their steps write or read
     // (EnterPass); a previous-run list (PreviousPatternNodes, PreviousCandidateScopes) is read through the running pass's part
-    // (this.pass.Part). ForeignFailures lists the nodes of a module the pass does not bind that it wrote, each with its state before
+    // (this.pass.Part). ForeignFailures lists the nodes of a module the pass does not bind that it wrote or recorded a problem
+    // beside, each with its state before
     // and the state and failure the pass recorded in place of the node's columns (the recorder, Binding.Diagnostics.Prerequisites.cs):
     // their records and counts are the failing pass's (CountStates). Counts is the pass's contribution to the Bind's Result
     // (ComposeResult), not a tally of the part's nodes, which only the views count: a program pass's own nodes plus each foreign node's

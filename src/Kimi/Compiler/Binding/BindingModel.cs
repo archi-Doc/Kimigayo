@@ -1555,8 +1555,8 @@ internal sealed class BindingScope(Koto owner)
     /// <summary>The cause a check reading the failed node `node` (a node of the running pass whose record the check rests on: a stored
     /// Type's syntax or the failed operand context it names, the failed part an Origin end rests on, a rested projection's or a Language
     /// rest's record, a definition's CaseLimit; in this scope, ConstraintScope's) rests on (PremiseFailure; SPEC 23.1.2, G2204): made at
-    /// its first read and kept across passes and Binds (warm Bind allocates nothing, BU-64), as ConstraintEnvironment.Cause and CauseOf;
-    /// not state: no view-keyed table reads it. Every cause with no Origin that a read makes for such a node is this one (G2588 r2.2).</summary>
+    /// its first read and kept across passes and Binds (warm Bind allocates nothing, BU-64), as ConstraintEnvironment.Cause; not state:
+    /// no view-keyed table reads it. Every cause that a read makes for such a node is this one (G2588 r2.2).</summary>
     /// <param name="node">The failed node.</param>
     /// <returns>The node's one cause.</returns>
     internal PremiseFailure FailedCause(Koto node)
@@ -1569,7 +1569,7 @@ internal sealed class BindingScope(Koto owner)
             }
         }
 
-        var made = new PremiseFailure(node, null);
+        var made = new PremiseFailure(node);
         this.failedCauses.Add(made);
         return made;
     }

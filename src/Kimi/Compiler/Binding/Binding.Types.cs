@@ -455,7 +455,13 @@ public sealed partial class Binding
 
         for (var i = 0; i < syntax.TypeComponentCount; i++)
         {
-            if (syntax.TypeComponent(i) is var part && this.ReadFailed(part))
+            var part = syntax.TypeComponent(i);
+            if (HirTables.State(part) == BindingState.Unvisited)
+            {
+                part = this.UntypedPart(part) ?? part; // A parameter list or a rooted Name, of which its parts alone are bound.
+            }
+
+            if (this.ReadFailed(part))
             {
                 return part;
             }

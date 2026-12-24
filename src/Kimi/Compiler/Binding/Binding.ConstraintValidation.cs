@@ -299,7 +299,7 @@ public sealed partial class Binding
 
         var changed = false;
         // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass,
-        // so the certificate rounds terminate: directionRecorded, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
+        // so the certificate rounds terminate: the direction's record, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
         // proofs are independent: all are judged on the premises as the step found them, none reading a failure this step records against
         // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
@@ -987,8 +987,9 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot, with the binder's admitted set as its
     // Reason (a SemanticsMask), judged here, and keeps an unproven target role of the same occurrence as a separate record; every final
-    // check recomputes the causes. The role is a proof in the use's declaration context, so in a failed one (ReadFailedDeclaration) it
-    // rests on that declaration's record and keeps none of its own; a Language cause stays the occurrence's own.
+    // check recomputes the causes. The record is numbered beside an earlier one at the use, and a recheck's equal record adds none. The
+    // role is a proof in the use's declaration context, so in a failed one (ReadFailedDeclaration) it rests on that declaration's record
+    // and keeps none of its own; a Language cause stays the occurrence's own.
     private void FailTypeRole(BindingObligation obligation)
     {
         var causes = this.TypeRoleCauses(obligation, out var admitted);
@@ -1009,18 +1010,7 @@ public sealed partial class Binding
         }
 
         this.formationCauses[obligation.Use] = causes;
-        if (this.RecordedFailure(obligation.Use) == BindingFailure.None)
-        {
-            this.Record(obligation.Use, BindingFailure.MissingOrigin, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)admitted)]);
-        }
-        else
-        {
-            // Transitional, R7-E5 (E4c, N1; PLAN's second independent failure at an occupied Origin key): the use already holds a
-            // record, so the formation cause is not recorded (a Record would add a record under the other code and be a Defect under
-            // the same one), until RecordNumbered per failure. The guard takes every earlier failure at the use: L11's meet (the
-            // occurrence's own Origin row recorded first), CheckBound's recheck (F14: the first check's record stands) and any other.
-            this.Fail(obligation.Use, BindingFailure.MissingOrigin);
-        }
+        this.RecordNumbered(obligation.Use, BindingFailure.MissingOrigin, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)admitted)]);
 
         if ((causes & TypeRoleCause.Role) != 0)
         {
@@ -1125,11 +1115,6 @@ public sealed partial class Binding
         else if (proof == ConstraintProof.Refuted)
         {
             this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
-            return true;
-        }
-        else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final && this.EarlyInferredBody)
-        {
-            this.Record(use, BindingFailure.Unsupported, []); // The closed gate's located limit (EarlyInferredBody).
             return true;
         }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)

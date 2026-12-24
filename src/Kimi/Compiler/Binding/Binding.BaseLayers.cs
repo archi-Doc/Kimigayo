@@ -102,7 +102,7 @@ public sealed partial class Binding
         }
 
         var frame = this.BeginSite(clause);
-        shape.DirectBase = this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0);
+        shape.DirectBase = this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0).Symbol;
         this.ResumeConsultation(frame);
         if (this.QueryRecord(symbol, DeclQueryKind.DirectBase) is null && shape.DirectBase?.Declaration is not StructKoto)
         {

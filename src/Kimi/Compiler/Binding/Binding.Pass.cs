@@ -50,13 +50,11 @@ public sealed partial class Binding
         this.storageStack.Clear();
         this.issues.Clear();
         this.foreignFailures.Clear();
-        this.sitelessHeightRefusal = false;
         this.ResetSites();
         this.lints.Clear();
         this.importDeclarations.Clear();
         this.libraryImports.Clear();
         this.environmentsJudged = -1;
-        this.directionRecorded.Clear();
         this.ResetPrerequisites();
         this.ResetMatches();
         this.ResetSplits();

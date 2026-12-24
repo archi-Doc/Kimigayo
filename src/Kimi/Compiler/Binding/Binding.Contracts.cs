@@ -18,13 +18,6 @@ public sealed partial class Binding
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
 
-    // SPEC 8.3.3 Finality, 11.6 (PLAN G2588, G381, G552): whether the forming body binds before the proof gate opens (contractHeadersReady),
-    // where the gate's Unknown is no proof's: only the initializer of a static that a header's length names (BindLength).
-    // A reader that would defer or record on that Unknown records one located Unsupported_Kd instead, final, so no
-    // later binding meets it: the Unproven selection, the waiting re-trial's Pending (CheckDefaulted) and the final unproven
-    // requirement (RequireConstraint). An Unknown applicability left to Check records nothing. Removal: PLAN G2975 (b).
-    private bool EarlyInferredBody => !this.contractHeadersReady && this.formingBody.IsBody;
-
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>
     /// <param name="type">The nominal or constructed conforming Type.</param>
     /// <param name="contract">The required Contract identity.</param>
@@ -838,9 +831,8 @@ public sealed partial class Binding
                 if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint && (this.InaccessibleConstraint(constraint, shape.Symbol) ??
                     (HirTables.TypeOf(shape.ClauseStorage[i].Left) is { } subject ? this.InaccessibleType(subject, shape.Symbol, shape.Symbol) : null)) is { } inaccessible)
                 {
-                    // The clause's own record; the Contract keeps its failure beside it until R7-E5 (ValidateConstraintProjectionAccess' y2).
                     this.RecordAccess(shape.ClauseStorage[i], inaccessible, null);
-                    this.Fail(contract, BindingFailure.Access);
+                    this.RecordAccessOwner(contract, shape.ClauseStorage[i]);
                 }
             }
 
