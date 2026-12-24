@@ -220,13 +220,8 @@ public sealed partial class Binding
 
         if (symbol.Type is null && variable.BindingFailure == BindingFailure.None)
         {
-            if (variable.TypeKoto is { } written)
-            {
-                // A property's written Type is bound with its header; the variable consulted it all the same.
-                this.Consulted(written);
-            }
-
-            this.RecordPending(variable, BindingFailure.MissingType, []);
+            // SPEC 23.1.2: the variable reads its written Type (a Property's is bound with its header), else its initializer.
+            this.RecordPending(variable, BindingFailure.MissingType, this.FailedInput(variable.TypeKoto ?? variable.InitializerKoto) is { } input ? [input] : []);
         }
 
         return rests ? null : symbol.Type is { } formed ? Complete(variable, formed) : this.CompleteUntyped(variable, variable.TypeKoto, variable.InitializerKoto);

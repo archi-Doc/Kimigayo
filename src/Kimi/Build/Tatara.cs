@@ -117,8 +117,10 @@ internal sealed unsafe partial class Tatara
     internal static ObjectFacts Facts(Inspection inspection)
     {
         var forms = inspection.Forms;
-        var (undefined, defined) = (Blocks(inspection.Undefined), Blocks(inspection.Defined));
-        var (comdats, directives) = (Blocks(inspection.Comdats), Blocks(inspection.Directives));
+        var undefined = Blocks(inspection.Undefined);
+        var defined = Blocks(inspection.Defined);
+        var comdats = Blocks(inspection.Comdats);
+        var directives = Blocks(inspection.Directives);
         var members = new ObjectMember[forms.Length / 2];
         for (var i = 0; i < members.Length; i++)
         {
@@ -327,8 +329,8 @@ internal sealed unsafe partial class Tatara
             ReadOnlySpan<byte> rest = bytes;
             var sha256 = Line(ref rest);
             var flags = Line(ref rest);
-            if (sha256.Length != 64 || sha256.ContainsAnyExcept("0123456789abcdef"u8) || flags.Length != 9 || !flags.StartsWith("flags "u8) ||
-                !IsFlag(flags[6]) || flags[7] != ' ' || !IsFlag(flags[8]))
+            if (sha256.Length != 64 || sha256.ContainsAnyExcept("0123456789abcdef"u8) || !flags.StartsWith("flags "u8) ||
+                flags[6..] is not [(byte)'0' or (byte)'1', (byte)' ', (byte)'0' or (byte)'1'])
             {
                 throw Malformed("its header");
             }
@@ -337,8 +339,8 @@ internal sealed unsafe partial class Tatara
             for (var i = 0; i < texts.Length; i++)
             {
                 var frame = Line(ref rest);
-                if (frame.Length < 3 || frame[0] != '0' + Kinds[i] || frame[1] != ' ' ||
-                    !int.TryParse(frame[2..], NumberStyles.None, CultureInfo.InvariantCulture, out var length) || length > rest.Length)
+                if (frame is not [var kind, (byte)' ', .. var count] || kind != '0' + Kinds[i] ||
+                    !int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var length) || length > rest.Length)
                 {
                     throw Malformed($"kind {Kinds[i]}'s frame");
                 }
@@ -381,8 +383,6 @@ internal sealed unsafe partial class Tatara
             rest = rest[(end + 1)..];
             return line;
         }
-
-        private static bool IsFlag(byte value) => value is (byte)'0' or (byte)'1';
 
         private static InvalidOperationException Malformed(string part) => new($"A stored inspection is malformed: {part}.");
     }

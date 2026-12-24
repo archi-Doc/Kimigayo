@@ -123,12 +123,12 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
     public void TheDispatchLimitIsItsOwnRecordBesideTheDeclarationsOtherFailures(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
-    // SPEC 6.4.1 and 23.1.2 keep the limit independent here too, but today it is lost: these rows pin that, never as the correct outcome,
-    // until R7-E5 judges each problem by its own inputs. An override pending on a failed original (own Type parameters, a base that is not
-    // open) holds a plain Unsupported, which the pending declarations' guard only marks Unresolved, so its limit is not recorded (pg, pn).
+    // SPEC 6.4.1 and 23.1.2 keep the limit independent at an override of a failed original too: of one in a base that is not open it is
+    // recorded (pn). Of one with Type parameters of its own (pg) it is still lost, which this row pins, never as the correct outcome: the
+    // override holds a plain Unsupported, which the pending declarations' guard only marks Unresolved (R7-E5).
     [Theory]
     [InlineData("pg", "open struct S\n    public virtual func f<T>(self: objuniq/Self) -> i32 => 1\nstruct D : S\n    override func f(self: objuniq/Self) -> i32 => 2", "InvalidVirtualDeclaration_Kd: public virtual func f<T>(self: objuniq/Self) -> i32 => 1 | Unsupported_Kd: public virtual func f<T>(self: objuniq/Self) -> i32 => 1")]
-    [InlineData("pn", "struct S\n    public virtual func f(self: objuniq/Self) -> i32 => 1\nstruct D : S\n    override func f(self: objuniq/Self) -> i32 => 2", "InvalidVirtualDeclaration_Kd: public virtual func f(self: objuniq/Self) -> i32 => 1 | Unsupported_Kd: public virtual func f(self: objuniq/Self) -> i32 => 1 | InvalidTypeFormation_Kd: struct D : S")]
+    [InlineData("pn", "struct S\n    public virtual func f(self: objuniq/Self) -> i32 => 1\nstruct D : S\n    override func f(self: objuniq/Self) -> i32 => 2", "InvalidVirtualDeclaration_Kd: public virtual func f(self: objuniq/Self) -> i32 => 1 | Unsupported_Kd: public virtual func f(self: objuniq/Self) -> i32 => 1 | InvalidTypeFormation_Kd: struct D : S | Unsupported_Kd: override func f(self: objuniq/Self) -> i32 => 2")]
     public void ADispatchLimitAtANodeRestingOnAnotherFailureIsLostUntilE5(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
