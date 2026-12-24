@@ -23530,6 +23530,9 @@ Closure row of `MirCases.Branch`).
     the variable that it holds; a written one relates its entry. A Related fact, role 2 for an Origin slot, else role 1, with a Span
     fact where the binding is a part of its node (a slot, a parameter's name). The report's own walk went. Rejected: the walk at the
     check with a followed role (two encodings of 15.3.4); a row keyed by the node; a record without facts.
+    **c4-node 1 (F; Q-1550).** `Complete` publishes a Type and takes no null; `CompleteUntyped(node, reads)` ends a node without one,
+    which rests on the first of its check's reads that failed; a node that holds a failure or rests on one keeps it. The frames' reads
+    still replace the name until c4-node 2.
   - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
     Four declaration checks read a published input in place of the node's first failure (rule W; SPEC 23.1.2). (1) An override's result
     comparison (`CheckVirtualOverrideSignature` returns its verdict) and Origin completion record nothing over a failed premise of the
