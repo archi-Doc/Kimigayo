@@ -305,7 +305,7 @@ public sealed partial class Binding
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
         // of a pair is judged.
         this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
-        var state = HirTables.State(scope.Owner);
+        var (state, cuts) = (HirTables.State(scope.Owner), this.LinkCuts);
         var contradictions = this.ValidateArithmeticDirections(scope);
         changed |= state != HirTables.State(scope.Owner);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
@@ -339,6 +339,11 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
+        // SPEC 8.3.3 Limits: where a walk of the step was cut (LinkRowLimit), the declaration's premises have a consequence no judgment here
+        // read, a contradiction as well as a proof, so the declaration reaches the limit whatever its own judgments found, which stand.
+        state = HirTables.State(scope.Declaration);
+        this.RefuseCut(scope, cuts);
+        changed |= state != HirTables.State(scope.Declaration);
         this.validationStep = null;
         return changed;
     }

@@ -88,21 +88,25 @@
 //   the walks of the root's Dec members (row (5), β), a lower key of its own round table restarting it, at most
 //   PremiseClosureLimit rounds and restarts together, one budget that never resets (an entry spends a
 //   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
-//   Limited closure is filed for the publication as a Complete one is. Each reading reads one table, R(A) (Binding.TypeIdentity's
+//   Limited closure is filed for the publication as a Complete one is. A link of any walk holds at most LinkRowLimit rows (a Contract
+//   over its own argument, `A is K<Self, Option<B>>`, supplies without end): past it every supply of the request ends, the request walks
+//   once more over the listed facts alone, and it is Limited: a judge without evidence refuses (RefuseCut), a reader of rows gets the
+//   Limited twin of its table (CutClasses), a closure is filed Limited, the declaration's validation step refuses, and nothing formed
+//   over the walk is kept (LinkCuts). Each reading reads one table, R(A) (Binding.TypeIdentity's
 //   ReadingOf: the grounds, the use supply and its asked closures' pair rows and E's rows, G1406-16 B1 as amended by R7-C2c3 Dec), Limited
 //   when an asked closure is: a judgment it leaves unproven is refused (RefuseProof: AnalysisLimit, Resource, at the use whose check
 //   asked, else at the scope's owner), one other evidence proves stands, and a query after the pass keeps Unknown; a kept entry is a
 //   closed root's, and it answers. What it proves reads the use supply bound before it, so it can depend on spelling and the order of
-//   checks: a known limit against SPEC 8.3.3 (STATUS) until R7-C3 removes the syntax-triggered supply (O-413 (a)). A nested request,
-//   walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
+//   checks: a known limit against SPEC 8.3.3 (STATUS, R7-M44) until the phase of repairs removes the syntax-triggered supply (O-1167). A
+//   nested request, walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which
 //   only Reading calls (J1's canonical reading of a fact, the owner's O-1029 (A)), and of a leaf row's atom, which only the reader
 //   normalizes (ExactAssumption: as the proposition's intake reads it, NormalizeProofConstraint);
 //   Enumerate's walk and what it calls never
 //   reach ProveConformance, ProveConstraint, ResolveAssociated, NormalizeProof*, ClassForm or RequestCapability
 //   (ArchitectureRulesTest); no mode or bool parameter; no answer kept across requests but a Complete reading and the kept rows,
-//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets. From C3
-//   (C1 §5), broken until then by the eager derivation moved here: no Binding writes, syntax-triggered supply, DerivedFacts or
+//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets. From the phase
+//   of repairs (O-1167; C1 §5), broken until then by the eager derivation moved here: no Binding writes, syntax-triggered supply, DerivedFacts or
 //   fallback scan.
 //
 // The view and its closure (DECISIONS R7-C2e1). ViewOf names the state of a scope's chain: the serial changes when an environment's
@@ -436,9 +440,10 @@ public sealed partial class Binding
         }
 
         this.readingFormations++;
+        var cuts = this.LinkCuts;
         var reading = this.NormalizeProofConstraint(fact, scope, out var completion);
         serial = SerialOf(scope);
-        if (completion == Completion.Complete && serial == before)
+        if (completion == Completion.Complete && serial == before && this.LinkCuts == cuts)
         {
             this.readings[key] = (before, reading);
             this.readingStores++;
@@ -619,7 +624,7 @@ public sealed partial class Binding
 
                 if (!this.enumerateMemo.TryGetValue((link, view, serial), out var rows))
                 {
-                    if (index.Walks.TryGetValue(link, out var walk))
+                    if (!this.enumerateCut && index.Walks.TryGetValue(link, out var walk))
                     {
                         (rows, var limit) = index.Rows[link]; // a closure's kept whole walk from the link (e2-7 (ii))
                         this.ScopeReads.Limit ??= limit;
@@ -742,7 +747,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < rows.Count; i++)
         {
-            this.AddSupplyRows(rows, rows[i], subject, subject, view); // Row (2) at the link itself, over its rows as they grow.
+            this.AddSupplyRows(rows, rows[i], subject, subject, view); // Row (2) at the link itself, over its rows as they grow, to LinkRowLimit.
         }
 
         return rows;
@@ -758,7 +763,8 @@ public sealed partial class Binding
     // failure, rule W).
     private void AddSupplyRows(List<PremiseRow> rows, PremiseRow source, BoundType root, BoundType subject, EvidenceView view)
     {
-        if (source.Symbol?.Contract is not { } shape)
+        this.enumerateCut |= rows.Count > LinkRowLimit; // before the leaf test: the own loop's last call sees the link's last row
+        if (this.enumerateCut || source.Symbol?.Contract is not { } shape)
         {
             return;
         }

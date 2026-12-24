@@ -686,6 +686,23 @@ public partial class TypeDagScalingTest
                 "    return\npublic func main() -> ()\n    return\n";
     }
 
+    // R7-C2c3 (SPEC 8.3.3 Limits): no source of these rows reaches Binding.LinkRowLimit, and a Contract over its own argument, whose supply
+    // has no end, reaches it a fixed number of times a use (nothing formed over a cut walk is kept, so each use walks again).
+    [Fact]
+    public void OnlyASupplyWithoutEndReachesTheRowLimit()
+    {
+        string[] sources = [MateSource("mates", 64), MateSource("chained", 64), KeySource("members", 64), IdentitySource("pairs", 16), PremiseChainSource(16), GroundChainSource(8), ConditionalChainSource(8), CrossingChainSource(6)];
+        Assert.All(sources, static x => Assert.Equal(0, Cuts(x)));
+        var (one, many) = (Cuts(Uses(1)), Cuts(Uses(16)));
+        Assert.True(one > 0 && many <= 16 * one, $"{one} at 1 use, {many} at 16");
+
+        static int Cuts(string source) => MinimalEmissionTest.Analyze(source).Binding.LinkCuts;
+
+        static string Uses(int n)
+            => "contract G\ncontract K<A, B>\n    A is K<Self, Option<B>>\nfunc needG<X>() -> ()\n    X is G\n    ()\nfunc f<T>() -> ()\n    T is K<T, i32>\n" +
+                string.Concat(Enumerable.Repeat("    needG<T>()\n", n)) + "public func main() => ()\n";
+    }
+
     private static string MateSource(string shape, int n)
     {
         if (shape == "members")

@@ -411,6 +411,18 @@ public class UserArithmeticOperatorTest
         Assert.All(result.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ArithmeticDirection_Kd)), x => Assert.Equal(program.IndexOf(at!, StringComparison.Ordinal), x.Span!.Value.Start));
     }
 
+    // SPEC 13.3.4 through a premise two Contracts below a written one: the pair is met; behind a supply past Binding.LinkRowLimit (8.3.3
+    // Limits) the direction it lacks is no answer, so the declaration has the limit's record, never an acceptance (R7-C2c3).
+    [Theory]
+    [InlineData(false, "ArithmeticDirection_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
+    [InlineData(true, "AnalysisLimit_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
+    public void ADirectionBelowAContractIsMetOrTheLimits(bool cut, string records)
+    {
+        var program = TypeIdentityTest.Fan(0) + "contract Two<A, C>\n    A is Three<A, C>\ncontract Three<A, C>\n    A is Addable<C>\nfunc f<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Two<T, U>\n    U is LeftAddable<T>\n" +
+            (cut ? "    T is F0<T, i32>\n" : string.Empty) + "    return 0\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"direction, cut {cut}", program, records);
+    }
+
     // PLAN G882's scaling row: the direction check asks the rows once per written arithmetic premise of a view (OppositeRow), so the
     // pairs Closure(view) indexes grow linearly in one declaration's premises and in the declarations. Valid (SPEC 13.3.4, 8.2.3): each
     // identity joins S{i} to R{i}, whose pairs (L{i}, R{i}) and (M{i}, R{i}) differ (a1w).
