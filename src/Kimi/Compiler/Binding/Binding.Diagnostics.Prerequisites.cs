@@ -57,7 +57,6 @@ public sealed partial class Binding
     private readonly List<DiagnosticKey> prerequisiteKeys = [];
     private readonly PrerequisiteVisitRows prerequisiteVisits;
     private readonly Stack<Koto> prerequisitePending = new();
-    private readonly Stack<Koto> derivationInputs = new();
 
     // The running walk's number (PrerequisiteVisitRows): a row carrying it is a node this walk visited, any other row one it did not.
     private uint prerequisiteWalk = FirstQuery;
@@ -467,43 +466,6 @@ public sealed partial class Binding
     private Koto? UnresolvedPart(Koto node)
         => this.FirstRest(node) is { } part && this.IsUnresolvedPrerequisite(part) ? part : null;
 
-    // SPEC 23.1.2 rule W (R7-N6, F's N6-4): the node's part when it is an input of the issue's problem (Problem -1: a problem-less slot).
-    // The part is an input of every problem at the node, except where a problem there names it as its own Cause (NamesPart); it is then
-    // that problem's input alone.
-    private Koto? InputPart(Koto node, in BindingIssue issue)
-    {
-        if (this.FirstRest(node) is not { } part)
-        {
-            return null;
-        }
-
-        for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node)); i >= 0; i = this.report.Next(i))
-        {
-            if (this.NamesPart(i, part))
-            {
-                return i == issue.Problem ? part : null;
-            }
-        }
-
-        return part;
-    }
-
-    // A problem names the node's part as its own Cause (a rest's record: RestOnCause's, a conformance's): the part, or the clause whose
-    // Right it is (the part's one mover, SettleSpecificationLinks in Binding.AssociatedInference, moves a specification rest's part from
-    // the clause to its Right).
-    private bool NamesPart(int problem, Koto part)
-    {
-        foreach (var cause in this.report.Causes(problem))
-        {
-            if (this.compilation.SyntaxOf(cause.Site) is { } named && (ReferenceEquals(named, part) || (named is IsKoto { Right: var specified } && ReferenceEquals(specified, part))))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // A dependent takes Complete's state for no Type; a node of a module the pass does not bind takes it in its entry and keeps its
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
     // Check's on a called declaration validation failed) takes them with it: each enclosing group, and each Place whose path's next step
@@ -791,50 +753,21 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 (PLAN G1141): whether the problem judged (CollectProblem: the slot's or a further one's) is derived, by what its
-    // requirement's Inputs column names (DiagnosticRequirements.Inputs): a Node row's node's recorded inputs (RestsOnNodeInputs) or its
-    // missing-information cause (MissingInformationCause, R7-M62); a Stated row's own inputs (RestsOnStatedInputs); a Declared row's
+    // requirement's Inputs column names (DiagnosticRequirements.Inputs): a Stated row's own inputs (RestsOnStatedInputs); a Declared row's
     // none, since its check compares only what declarations declare (their names, normalized signatures, conformance targets or
     // specialization arguments), never what the node's own binding consulted, so it is never derived.
     private bool IsDerived(Koto node, in BindingIssue issue) => DiagnosticRequirements.Inputs(issue.Failure) switch
     {
-        RequirementInputs.Node => this.RestsOnNodeInputs(node, issue) || this.MissingInformationCause(issue) is not null,
         RequirementInputs.Stated => this.RestsOnStatedInputs(node, issue),
         RequirementInputs.Declared => false,
         _ => throw new InvalidOperationException("A Binding requirement without Inputs (InternalInvariant; the requirement table's load anomaly)."),
     };
-
-    // A Node row's derived test. A node whose own requirement rests on the parser's record (RestsOnSyntaxRecord: a recovery, or a verdict
-    // that requirement reads) derives from it, and so does every failure of a check that consulted a recovery node, directly or through
-    // unresolved operands: the parser's guess explains what the check combined (DIAGNOSTICS.md §4.3). A failure explained by the Origin
-    // rule, or any other definite failure, is direct.
-    // A constraint proof that a declaration-level check found failing because a part it read failed, such as the invalid
-    // declaration context of a Property (AddPrerequisite), is a consequence of that part. A Type mismatch over a Type in an erroneous
-    // identity class rests on the premise error recorded at the declaration (SPEC 8.2.3: never again at uses). The issue is the problem
-    // judged: its requirement, its record's code, and its own inputs, the node's part only where it is that problem's input (InputPart),
-    // read once for every row.
-    [Transitional("R7", Reason = "The Node rows' derived test, until the last Node row of the requirement table turns Stated (R7-E5 c2-rw; PLAN G1141).")]
-    private bool RestsOnNodeInputs(Koto node, in BindingIssue issue)
-    {
-        var part = this.InputPart(node, issue);
-        return RestsOnSyntaxRecord(node, issue.Failure, out _) || this.RestsOnRecoveryOrLimit(node, part, issue.Code) ||
-            (part is not null && (this.RecordedState(part) == BindingState.Invalid || this.HasFailureCauses(part))); // InvalidConstraint is the last Node row.
-    }
 
     // SPEC 8.2.3, 8.3.3 (Limits), 23.1.2 (rule W): whether a mismatch rests on `part`, the failed input that its Types hold
     // (IdentityPremiseErrorRead): a declaration that keeps its context over its premise error, a recovery or a reached limit. A failed
     // specification decides no head: `S<ZBad.(ZC).X>` is no string whatever `X` is.
     private bool RestsMismatch(Koto part)
         => this.KeepsPremiseErrorContext(part) || this.RestHolding(part, static (binding, cause) => IsRecovery(cause, out _) || binding.HoldsLimit(cause)) is not null;
-
-    // SPEC 23.1.2, 8.3.3 (Limits): a check whose evidence read, directly or through failures resting on it, a recovery node or a node
-    // holding a reached implementation limit (HoldsLimit) derives every outcome, Unproven, Invalid or any other, from that record and
-    // adds none; a refusal at its own site stays its own record: a problem whose own code is Resource is never derived from a limit,
-    // and a Language problem beside a limit at one node is judged by its own inputs (the problem's code, not its node's first failure;
-    // for the slot's issue the two are one), the judged node's part only where it is that problem's input (`part`, InputPart). The one
-    // place of the rule; the walk reuses the prerequisite storage of PrerequisiteKeys; both run only at publication, and the walk also
-    // by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs).
-    private bool RestsOnRecoveryOrLimit(Koto node, Koto? part, DiagnosticCode code)
-        => this.PushPrerequisites(node, part, this.prerequisitePending) && this.ReachesRecoveryOrLimit(node, code);
 
     // The walk of RestsOnRecoveryOrLimit from the causes pending in prerequisitePending (a node's prerequisites, or a constraint-family
     // record's frame read, ConstraintInputs), which it empties: whether one of them, or a failure resting on one, is a recovery or holds a
@@ -1025,7 +958,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2, 10.5.1 (AGENTS Diagnostics; PLAN G924, ruling 115 B2; G812 rulings 163-164): whether an input's own record, or the
     // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait and a split call's completion
-    // (CompleteOnSplit) read it of a part, and a record's derivation (InputsReported) of each of its inputs; nothing is allocated.
+    // (CompleteOnSplit) read it of a part, and nothing is allocated. A record's derivation walks its inputs by AddInputKeys.
     private bool FailureReported(Koto node) => this.ReportedRecord(node) is not null;
 
     // Whether a node has no failure of its own and rests on a reported record (FailureReported): a reader of it rests on it (rule W).
@@ -1048,121 +981,103 @@ public sealed partial class Binding
             return true;
         }
 
-        this.InputsOf(issue.Node, issue.Problem, this.derivationInputs);
-        return this.InputsReported(node, issue.Problem);
-    }
-
-    // Whether an input pending in derivationInputs, which this empties, has its own record, or the record it rests on, reported: a
-    // recovery's, one recorded before `problem`, or a later one that names no input. A later one that names inputs is asked for them: one
-    // that failed by reading `node`, the record judged, is none of its inputs, so a cycle's first record stands and the others rest on it.
-    // Later ones whose inputs never come back to `node` failed apart from it, and one of them is reported (their cycle's first).
-    private bool InputsReported(Koto node, int problem)
-    {
-        var inputs = this.derivationInputs;
-        var visits = this.prerequisiteVisits;
-        visits.Add(node);
-        var reported = false;
-        var (later, returns) = (false, false);
-        while (inputs.TryPop(out var input))
-        {
-            if (!visits.Add(input))
-            {
-                returns |= ReferenceEquals(input, node);
-                continue;
-            }
-
-            var failed = this.RecordedFailure(input) != BindingFailure.None;
-            var own = failed ? this.SlotProblem(input) : -1;
-            if (IsRecovery(input, out _) || (failed && (own < problem || this.report.Causes(own).IsEmpty)))
-            {
-                reported = true;
-                inputs.Clear();
-            }
-            else if (failed)
-            {
-                later = true;
-                this.InputsOf(input, own, inputs);
-            }
-            else
-            {
-                this.PushPrerequisites(input, this.UnresolvedPart(input), inputs);
-            }
-        }
-
-        visits.Clear();
-        return reported || (later && !returns);
+        var keys = this.AddInputKeys(issue);
+        var reported = keys.Exists(static key => !key.IsUnresolved);
+        keys.Clear();
+        return reported;
     }
 
     // PLAN G1141 (G1141-in): a Stated problem's inputs, pushed so that they pop in fact order: the nodes its check named as Cause facts,
-    // each a failed node it read, never its own node. Read for Stated rows only: a Node row's Cause may explain its record rather than
-    // be its input (R7-M62), and a Declared row's, Duplicate's later, is read by the render alone.
+    // each a failed node it read; for its own node, what that node rests on (an earlier problem there leaves the check without one,
+    // AddProblem). Read for Stated rows only: a Declared row's, Duplicate's later, is read by the render.
     private void InputsOf(Koto node, int problem, Stack<Koto> inputs)
     {
         ReadOnlySpan<ProblemFact> causes = problem < 0 ? [] : this.report.Causes(problem);
         for (var i = causes.Length - 1; i >= 0; i--)
         {
-            if (this.compilation.SyntaxOf(causes[i].Site) is { } input && !ReferenceEquals(input, node))
+            if (this.compilation.SyntaxOf(causes[i].Site) is not { } input)
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(input, node))
+            {
+                this.PushPrerequisites(node, this.UnresolvedPart(node), inputs);
+            }
+            else
             {
                 inputs.Push(input);
             }
         }
     }
 
-    // The keys a derived problem rests on (ReportDerived), by its requirement's Inputs as IsDerived reads them: a Stated problem's
-    // subject's syntax record, else its inputs' (InputsOf); a Node problem's node's (PrerequisiteKeys over InputPart), or, where only its
-    // missing-information cause derives it (R7-M62), that cause's own key, or those of the records it only rests on.
+    // The keys a derived problem rests on (ReportDerived), as IsDerived reads them: its subject's syntax record, else its inputs' (InputsOf).
     private DiagnosticKey[] DerivedKeys(in BindingIssue issue)
     {
-        if (DiagnosticRequirements.Inputs(issue.Failure) != RequirementInputs.Stated)
-        {
-            if (this.MissingInformationCause(issue) is not { } cause || this.RestsOnNodeInputs(issue.Node, issue))
-            {
-                return this.PrerequisiteKeys(issue.Node, issue.Failure, this.InputPart(issue.Node, issue));
-            }
-
-            this.prerequisitePending.Push(cause);
-            return Published(this.AddPendingKeys(issue.Node));
-        }
-
         if (RestsOnSyntaxRecord(issue.Node, issue.Failure, out var own))
         {
             return [own];
         }
 
+        return Published(this.AddInputKeys(issue));
+    }
+
+    // The walk of a problem's inputs (IsDerived, DerivedKeys) into its reused list, which the caller clears.
+    private List<DiagnosticKey> AddInputKeys(in BindingIssue issue)
+    {
         this.InputsOf(issue.Node, issue.Problem, this.prerequisitePending);
-        return Published(this.AddPendingKeys(issue.Node));
+        return this.AddPendingKeys(issue.Node, issue.Problem);
     }
 
     // The walk of PrerequisiteKeys into its reused list, which the caller clears.
     private List<DiagnosticKey> AddPrerequisiteKeys(Koto node, Koto? part)
     {
         this.PushPrerequisites(node, part, this.prerequisitePending);
-        return this.AddPendingKeys(node);
+        return this.AddPendingKeys(node, int.MaxValue);
     }
 
-    // The walk from the causes pending in prerequisitePending (a node's prerequisites, or a Stated problem's inputs) into its reused list,
-    // which the caller clears.
-    private List<DiagnosticKey> AddPendingKeys(Koto node)
+    // The walk from the causes pending in prerequisitePending (a node's prerequisites, or a problem's inputs) into its reused list, which
+    // the caller clears. A failure recorded before `problem` explains it, and so does a later one that names no input; any other later one
+    // is asked for its inputs. Where they lead back to `node`, the record judged is its cycle's first and stands, whatever later one it reads;
+    // where they never do, they failed apart from it, and one of them is reported (their cycle's first). An input beyond a later failure
+    // (from `beyond` up) that failed nowhere is that failure's unresolved link, not `node`'s: the failure stands without it.
+    private List<DiagnosticKey> AddPendingKeys(Koto node, int problem)
     {
         var keys = this.prerequisiteKeys;
         var visits = this.prerequisiteVisits;
         var pending = this.prerequisitePending;
+        var (later, returns, beyond) = ((DiagnosticKey?)null, false, int.MaxValue);
         visits.Add(node);
         while (pending.TryPop(out var cause))
         {
+            beyond = pending.Count < beyond ? int.MaxValue : beyond;
             if (!visits.Add(cause))
             {
+                returns |= ReferenceEquals(cause, node);
                 continue;
             }
 
+            var failure = this.RecordedFailure(cause);
+            var own = failure == BindingFailure.None ? -1 : this.SlotProblem(cause);
             var key = IsRecovery(cause, out var syntax) ? syntax
-                : this.RecordedFailure(cause) is var failure && failure != BindingFailure.None ? cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(failure))
-                : this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending) || !this.IsUnresolvedPrerequisite(cause) ? (DiagnosticKey?)null
+                : failure != BindingFailure.None ? cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(failure))
+                : this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending) || !this.IsUnresolvedPrerequisite(cause) || beyond != int.MaxValue ? (DiagnosticKey?)null
                 : DiagnosticKey.Unresolved; // A named input that did not fail explains nothing.
-            if (key is { } found && !keys.Contains(found))
+            if (own > problem && !IsRecovery(cause, out _) && !this.report.Causes(own).IsEmpty)
+            {
+                later ??= key;
+                beyond = Math.Min(beyond, pending.Count);
+                this.InputsOf(cause, own, pending);
+            }
+            else if (key is { } found && !keys.Contains(found))
             {
                 keys.Add(found);
             }
+        }
+
+        if (!returns && later is { } apart && !keys.Contains(apart))
+        {
+            keys.Add(apart);
         }
 
         visits.Clear();

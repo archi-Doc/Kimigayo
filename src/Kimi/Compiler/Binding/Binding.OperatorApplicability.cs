@@ -15,7 +15,7 @@ public sealed partial class Binding
         ConstraintProof? Proof, BoundType? Operand, BoundType? Terminal)
     {
         // The cause an Error proof left (TakeFailedCause), taken raw at the decision (OperatorRequirement); read only by FailOperator, whose
-        // RestOnCause rests the operation's record on it when it is a failed node other than the operation. None for a composite
+        // record names it. None for a composite
         // comparison's proof (ComparisonProof).
         internal Koto? Cause { get; init; }
     }
@@ -316,8 +316,8 @@ public sealed partial class Binding
 
     // The one decision of every single-requirement operator (arithmetic, integer, shift count, negation, a non-composite comparison).
     // SPEC 8.2.3, 23.1.2 (rule W; PLAN G1356, B's ruling 7): an Error proof read a failed premise or Type context whose record is
-    // reported, so the decision takes the cause the proof left (TakeFailedCause) at once and carries it (Cause): FailOperator rests the
-    // record on it (RestOnCause, RequireClauses' rule, R7-C3 B1) and IsDerived's InvalidConstraint row derives it. A decision its caller
+    // reported, so the decision takes the cause the proof left (TakeFailedCause) at once and carries it (Cause): FailOperator's
+    // record names it, as RequireClauses' does (R7-C3 B1), and is derived. A decision its caller
     // discards (ComparisonApplicability's PrimitiveInteger probe) drops the cause it took, so none stays in the channel.
     private OperatorApplicability OperatorRequirement(BoundType subject, BindingSymbol contract, BindingScope scope, QuerySite site, BindingFailure refuted)
     {

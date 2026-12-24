@@ -60,7 +60,7 @@ public sealed partial class Binding
             return;
         }
 
-        var valid = true;
+        Koto? rejected = null;
         for (var i = 0; i < block.Items.Count; i++)
         {
             var member = block.Items[i];
@@ -74,14 +74,14 @@ public sealed partial class Binding
             };
             if (!allowed)
             {
-                this.Fail(member, BindingFailure.InvalidConstraint);
-                valid = false;
+                this.Record(member, BindingFailure.InvalidConstraint, []);
+                rejected ??= member;
             }
         }
 
-        if (!valid)
+        if (rejected is not null)
         {
-            this.Fail(syntax, BindingFailure.InvalidConstraint);
+            this.Record(syntax, BindingFailure.InvalidConstraint, [this.Cause(rejected)]);
             this.FailFacts(this.scopes[syntax], syntax); // R7-C3: the invalid block's premises fail with its judgment
         }
     }

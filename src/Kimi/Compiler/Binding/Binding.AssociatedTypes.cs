@@ -634,7 +634,7 @@ public sealed partial class Binding
         var recovered = IsRecovery(clause, out _) || IsRecovery(clause.Left, out _);
         if (recovered)
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // The head failed (SPEC F.6.2): the specification is judged no further.
+            this.Record(clause, BindingFailure.InvalidConstraint, this.FailedInput(clause.Left) is { } head ? [head] : []); // The head failed (SPEC F.6.2): the specification is judged no further.
         }
         else if (clause.FormationType is not null)
         {

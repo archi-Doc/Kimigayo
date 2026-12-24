@@ -45,7 +45,8 @@ public sealed partial class Binding
                 var proof = this.ProveConformance(group.Self, contract, scope, use);
                 if (proof == ConstraintProof.Error)
                 {
-                    return this.Fail(use, BindingFailure.InvalidConstraint);
+                    this.RequireConstraint(use, proof, this.capabilityMode);
+                    return null;
                 }
 
                 pending |= proof == ConstraintProof.Unknown;

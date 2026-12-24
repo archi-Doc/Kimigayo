@@ -1572,8 +1572,8 @@ public class ConformanceConditionTest
     // SPEC 8.6.1, 8.5.4: a Contract's clause that no binding holds keeps its condition where it is written: a Constraint's argument, a clause of its own.
     [Theory]
     [InlineData("a binding", "    associate L is (Zn<Self.In> during static).(Kk).X\n", "")]
-    [InlineData("a Constraint", "    associate L is Mk<(Zn<Self.In> during static).(Kk).X>\n", "InvalidConstraint_Kd (Zn<Self.In> during static).(Kk).X; UnprovenConstraint_Kd contract")]
-    [InlineData("a clause", "    associate L\n    Self.L is (Zn<Self.In> during static).(Kk).X\n", "InvalidConstraint_Kd (Zn<Self.In> during static).(Kk).X; UnprovenConstraint_Kd contract")]
+    [InlineData("a Constraint", "    associate L is Mk<(Zn<Self.In> during static).(Kk).X>\n", "UnprovenConstraint_Kd contract")]
+    [InlineData("a clause", "    associate L\n    Self.L is (Zn<Self.In> during static).(Kk).X\n", "UnprovenConstraint_Kd contract")]
     public void AContractsClauseOwesWhatNoBindingHolds(string form, string clause, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, $"{Zn}contract Mk<E>\ncontract Pa\n    associate In\n{clause}", records, null);
 

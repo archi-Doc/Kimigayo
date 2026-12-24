@@ -79,6 +79,7 @@ public sealed class BoundConstraint
         var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
         this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
         this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || left?.HasUnresolved == true || right?.HasUnresolved == true;
+        this.HasError = key.Kind == ConstraintKind.Error || left?.HasError == true || right?.HasError == true;
         this.Dependence = dependence | (left?.Dependence ?? ConstraintDependence.None) | (right?.Dependence ?? ConstraintDependence.None);
     }
 
@@ -103,6 +104,9 @@ public sealed class BoundConstraint
     internal bool HasAssociatedProjection { get; }
 
     internal bool HasUnresolved { get; }
+
+    // SPEC 23.1.2: whether it is or combines an Error, which its clause's binding failed: a proof's Error over it rests on that clause.
+    internal bool HasError { get; }
 
     // SPEC 6.1.4: the inputs it names, published once at insertion (Binding.InternConstraint), which the role reads (Binding.Role).
     internal ConstraintDependence Dependence { get; }

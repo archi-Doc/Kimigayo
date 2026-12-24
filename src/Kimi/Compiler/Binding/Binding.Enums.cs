@@ -1008,7 +1008,7 @@ public sealed partial class Binding
                 if (this.ProveCopy(operation.ParameterType!, scope, payloadSource) == ConstraintProof.Error)
                 {
                     plan.IsValid = false;
-                    this.Fail(use, BindingFailure.InvalidConstraint);
+                    this.RequireConstraint(use, ConstraintProof.Error, this.capabilityMode);
                 }
                 else if (this.BareAcquire(operation.SourceType!, payloadSource, out _) == HirAcquire.Move)
                 {

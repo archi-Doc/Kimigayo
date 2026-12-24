@@ -161,7 +161,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Reason, site, (long)clause.Cases);
         }
 
-        return this.AddProblem(use, failure, this.ConstraintInputs(use, failure, facts[..count]), 0, state);
+        return this.RecordConstraint(use, failure, facts[..count], state);
     }
 
     // SPEC 23.1.2, 8.3.3 Limits (PLAN G1141, G1141-B5a; DECISIONS R7-M243): the inputs of a constraint-family record at `use`

@@ -140,7 +140,7 @@ public sealed partial class Binding
                 if (explicitPath || agreement == ConstraintProof.Error)
                 {
                     // SPEC 8.9.2 (G1141-B2 W2): the agreement's failure is its first path's use's record, so that clause's own verdict.
-                    if (this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
+                    if (this.RequireConformance(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
                     {
                         HirTables.WriteClauseFailed(first.Declaration, true);
                     }
@@ -352,7 +352,7 @@ public sealed partial class Binding
         if (identity.Invalid)
         {
             this.RecordAgreementLimit(identity);
-            return ConstraintProof.Error;
+            return this.ErrorFrom(identity);
         }
 
         var proof = ConstraintProof.Proven;
@@ -409,18 +409,14 @@ public sealed partial class Binding
                         HirTables.WriteClauseFailed(b.Declaration, true);
                     }
 
-                    proof = CombineProof(proof, ConstraintProof.Error, true);
+                    proof = CombineProof(proof, this.ErrorFrom(identity), true);
                 }
                 else if (agree != ConstraintProof.Proven)
                 {
                     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): no requirement of the pair differs, so its answer rests on a condition's
                     // failed input (Error) or on a key's refusal (or a held key), never a disagreement: its use rests on the refusal in the
-                    // agreement's frame (ReadIdentityLimit, the record writer's form).
-                    proof = CombineProof(proof, ConstraintProof.Error, true);
-                    if (limit is { } at)
-                    {
-                        this.ReadIdentityLimit(a.Use, at.Joint, at.Read);
-                    }
+                    // agreement's frame (ReadIdentityLimit, the record writer's form), and the answer on that use.
+                    proof = CombineProof(proof, limit is { } at && this.ReadIdentityLimit(a.Use, at.Joint, at.Read) ? this.ErrorFrom(a.Use) : ConstraintProof.Error, true);
                 }
             }
         }

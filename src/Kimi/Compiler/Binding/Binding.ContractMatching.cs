@@ -182,11 +182,12 @@ public sealed partial class Binding
         // clause or the identity: the path's records, the clause's own verdict (ClauseFailed), TypeHeight's refusal, the Duplicate group
         // (a later member is the group's record; its first is verified), the premises and declaration contexts the check consults, and an
         // inferred binding of the clause on an inline cycle (InlineLayouts, SPEC 6.2).
+        PremiseFailure? premise = null;
         if (conformance.Invalid || HirTables.ClauseFailed(conformance.Declaration) || HeightRefused(conformance) ||
             !ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration) ||
-            (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && this.ConsultsFailedPremise(contractScope) is not null) ||
+            (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && (premise = this.ConsultsFailedPremise(contractScope)) is not null) ||
             this.InvalidDeclarationContext(conformance.Contract.Declaration) || this.InvalidDeclarationContext(conformance.Type.Declaration) ||
-            (!this.ChecksOwnSite(conformance.Use) && this.ConsultsFailedPremise(conformance.Scope.Parent) is not null) ||
+            (!this.ChecksOwnSite(conformance.Use) && (premise = this.ConsultsFailedPremise(conformance.Scope.Parent)) is not null) ||
             this.InlineCycleAtClause(conformance.RootPath))
         {
             conformance.IsVerified = false;
@@ -202,6 +203,18 @@ public sealed partial class Binding
             else if (conformance.RootPath.Use.BindingFailure != BindingFailure.None)
             {
                 this.failedCause ??= conformance.RootPath; // The evidence: the failed root the proof read (RestsOnRecoveryOrLimit).
+            }
+            else if ((this.InvalidDeclarationContextCause(conformance.Contract.Declaration) ?? this.InvalidDeclarationContextCause(conformance.Type.Declaration)) is { } context)
+            {
+                this.ErrorFrom(context); // The failed declaration the check reads.
+            }
+            else if (!ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration))
+            {
+                this.ErrorFrom(conformance.Use); // The repeated clause, whose record its group's is.
+            }
+            else if (premise is not null)
+            {
+                this.JoinOrSettle(ConstraintProof.Error, premise, null); // The failed premise the check would assume.
             }
 
             conformance.Overridden(); // BU-22's settle: a failed clause's Error over its kept limit decided the clause's verdict, once
@@ -592,12 +605,13 @@ public sealed partial class Binding
         // The conformance's problem at its use (SPEC 8.6, 23.1.2): its own record beside any other of the use, an inference hole's and an
         // undeclared Callable bound's with their facts, an own check's with its requirement (Rel), a rest's with its part (Cause). Numbered (RecordNumbered): a refinement's ancestor
         // path checks its own requirements at the same use before the child checks its own, so two failed requirements of one code
-        // (two IncompatibleImplementation problems, a premise's and another's) are two problems; an equal one is its first's.
+        // (two IncompatibleImplementation problems, a premise's and another's) are two problems; an equal one is its first's. The
+        // verdict's cause is this use, so the clause's own verdict record is none (RequireConstraint's same-node input).
         ConstraintProof Invalid(BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
         {
             conformance.Invalid = true;
             this.RecordNumbered(conformance.Use, failure, facts);
-            return ConstraintProof.Error;
+            return this.JoinOrSettle(ConstraintProof.Error, conformance, null);
         }
 
         // A part's verdict folded into the check's (CombineProof); a Refuted one is noted for RecordRefuted.
@@ -776,7 +790,9 @@ public sealed partial class Binding
                 // Both inputs as written, formed under the frozen premises (SPEC 8.5.5; design R3.3.2 B1, CC-62: reqfi's identification).
                 if (this.WrittenSignaturePart(demanded, i) is not { } required || this.WrittenSignaturePart(declared, i) is not { } actual)
                 {
-                    proof = CombineProof(proof, ConstraintProof.Unknown, true);
+                    // SPEC 8.3.3 Limits: an input that a reached limit left without its Type leaves the Unknown resting on it.
+                    proof = CombineProof(proof, this.Combined && implementation.Parameters[i].Type is { } written && this.ResourceFailed(written)
+                        ? this.JoinOrSettle(ConstraintProof.Unknown, this.ConstraintScope(written).FailedCause(written), null) : ConstraintProof.Unknown, true);
                     continue;
                 }
 

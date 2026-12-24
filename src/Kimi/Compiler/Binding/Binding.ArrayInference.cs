@@ -103,7 +103,7 @@ public sealed partial class Binding
         {
             if (!this.ProofRestsOnLimit(fill, copyProof))
             {
-                this.FailConstraint(fill);
+                this.FailConstraint(fill, copyProof == ConstraintProof.Error ? this.TakeFailedCause().Use : null);
             }
 
             return null;

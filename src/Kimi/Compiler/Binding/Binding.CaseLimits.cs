@@ -122,7 +122,7 @@ public sealed partial class Binding
             else if (!ReferenceEquals(failed, definition))
             {
                 this.AddPrerequisite(definition, failed);
-                this.Fail(definition, BindingFailure.InvalidConstraint);
+                this.Record(definition, BindingFailure.InvalidConstraint, this.FailedInput(failed) is { } input ? [input] : []);
             }
         }
         else if (count > PairBinder.CaseBound)

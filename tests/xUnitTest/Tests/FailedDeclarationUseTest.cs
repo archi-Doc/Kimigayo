@@ -80,8 +80,8 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    return r@follow\n", "InvalidOriginBinding_Kd@3:33 | InvalidOriginBinding_Kd@3:54")]
     [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func h(v: ref/i32 during r) -> i32 => 0\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    return 0\n", "CyclicBinding_Kd@2:5 | InvalidOriginBinding_Kd@3:30 | InvalidOriginBinding_Kd@4:33 | InvalidOriginBinding_Kd@4:54")]
     [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    func h(v: ref/i32 during r) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@3:33 | InvalidOriginBinding_Kd@3:54 | InvalidOriginBinding_Kd@4:30")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    let s = r\n    func pick(v: ref/i32 during s) -> ref/i32 during s => v\n    return r@follow\n", "PrerequisiteUnavailable_Kd@2:5 | PrerequisiteUnavailable_Kd@3:5 | InvalidOriginBinding_Kd@4:33 | InvalidOriginBinding_Kd@4:54")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let a = pick(p)\n    let b: ref/i32 during a = p\n    func pick(v: ref/i32 during b) -> i32 => 0\n    return 0\n", "PrerequisiteUnavailable_Kd@2:5 | PrerequisiteUnavailable_Kd@3:5 | InvalidOriginBinding_Kd@4:33")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    let s = r\n    func pick(v: ref/i32 during s) -> ref/i32 during s => v\n    return r@follow\n", "InvalidOriginBinding_Kd@4:33 | InvalidOriginBinding_Kd@4:54")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let a = pick(p)\n    let b: ref/i32 during a = p\n    func pick(v: ref/i32 during b) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@4:33")]
     [InlineData("func k(n: ref/i32 during n) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
     [InlineData("func k(x: Nosuch, n: ref/i32 during x) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:37")]
     [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref/i64 during x) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38 | InvalidOriginBinding_Kd@6:64")]
@@ -148,24 +148,57 @@ public sealed class FailedDeclarationUseTest
     // or over Box's premise naming a failed Contract (rce), and `Self` in a conditional conformance beside the conditional's own meeting
     // (encmeet: its two records stay); dev recorded each use again. A use whose own clause fails beside the failed premise keeps its record:
     // Refuted (occind's `i32 is Marker`, unk-r's `bool is Marker`) or Unknown (unk-s, unk-d2: nothing in f proves `U is Marker`, whichever
-    // clause is first; unk-s-v without the failed clause). Where the use's own clause holds (unk-e: f's premise `U is Marker`), only the
+    // clause is first; unk-s-v without the failed clause), at a call (mix-call) and at a base clause, whose Type is judged before it fails
+    // its struct (mix-base). Where the use's own clause holds (unk-e: f's premise `U is Marker`), only the
     // failed read is left, and the use rests. The occurrence inside the failed declaration itself keeps its record (encconf's `Self`, a
     // self-read: PLAN G1640), beside the conformance's own (R7-M63).
     [Theory]
     [InlineData("occx", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1 | UnresolvedBinding_Kd@2:10")]
+    [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "UnresolvedBinding_Kd@2:10")]
     [InlineData("occself", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m(self: ref/Self) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@2:5 | UnresolvedBinding_Kd@2:13 | InvalidConstraint_Kd@3:1")]
-    [InlineData("encmeet", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is not Marker\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@7:5 | InvalidConstraint_Kd@7:5")]
+    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@2:5 | UnresolvedBinding_Kd@2:13")]
+    [InlineData("encmeet", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is not Marker\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@7:5")]
     [InlineData("occind", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnsatisfiedConstraint_Kd@7:15")]
-    [InlineData("unk-r", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<bool>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | UnsatisfiedConstraint_Kd@6:15")]
-    [InlineData("unk-s", "contract Marker\nstruct Box<T, V>\n    V is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:18")]
+    [InlineData("unk-r", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<bool>) -> i32 => 0\n", "UnresolvedBinding_Kd@3:10 | UnsatisfiedConstraint_Kd@6:15")]
+    [InlineData("unk-s", "contract Marker\nstruct Box<T, V>\n    V is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "UnresolvedBinding_Kd@3:10 | UnprovenConstraint_Kd@6:18")]
     [InlineData("unk-s-v", "contract Marker\nstruct Box<T, V>\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "UnprovenConstraint_Kd@5:18")]
-    [InlineData("unk-d2", "contract Marker\nstruct Box<T>\n    T is Marker\n    T is Gone\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@4:10 | InvalidConstraint_Kd@6:18")]
-    [InlineData("unk-e", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32\n    U is Marker\n    return 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10")]
-    [InlineData("encconf", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@6:5 | InvalidConstraint_Kd@6:5")]
+    [InlineData("unk-d2", "contract Marker\nstruct Box<T>\n    T is Marker\n    T is Gone\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32 => 0\n", "UnresolvedBinding_Kd@4:10 | UnprovenConstraint_Kd@6:18")]
+    [InlineData("mix-call", "contract Marker\nfunc g<T, V>(x: ref/T, y: ref/V) -> i32\n    V is Gone\n    T is Marker\n    return 0\nfunc f<U>(u: ref/U) -> i32\n    let one: i32 = 1\n    return g(u, one@ref)\n", "UnresolvedBinding_Kd@3:10 | UnprovenConstraint_Kd@8:12 <- 2:6")]
+    [InlineData("mix-base", "contract Marker\nopen struct Box<T, V>\n    V is Gone\n    T is Marker\n    protected init() => ()\nstruct D<U>: Box<U, i32>\n    public init(): base() => ()\n", "UnresolvedBinding_Kd@3:10 | UnprovenConstraint_Kd@6:14")]
+    [InlineData("unk-e", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32\n    U is Marker\n    return 0\n", "UnresolvedBinding_Kd@3:10")]
+    [InlineData("encconf", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker\n", "InvalidConstraint_Kd@2:1")]
     public void AUseOfAnotherDeclarationsFailedPremiseRestsUnlessItFailsOnItsOwn(string form, string declarations, string sites)
         => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
+
+    // SPEC 8.2.3, 8.3.2, 23.1.2: two valid premises that contradict each other fail their declaration by themselves, also beside a premise whose
+    // Contract failed (P1's `Self.Q9`): in any order, through a child Contract, at any declaration, in one clause, through an identity and
+    // where a member's premise meets its Type's. So does a clause that is refuted by itself (refuted), on whose record its Contract and the
+    // Contract's child rest. Without a contradiction (alone), or where it would need what the failed Contract states (needed), the
+    // declaration rests on that Contract's record.
+    [Theory]
+    [InlineData("last", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("first", "func g<T>(x: ref/T) -> ()\n    T is P1\n    T is Copy\n    T is not Copy\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("around", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is P1\n    T is not Copy\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("child", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is D\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("type", "struct B<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    public init() => ()\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("type-first", "struct B<T>\n    T is P1\n    T is Copy\n    T is not Copy\n    public init() => ()\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("method", "struct B<T>\n    T is Copy\n    T is P1\n    public init() => ()\n    func m(self: ref/Self) -> ()\n        T is not Copy\n", " | InvalidConstraint_Kd@11:10")]
+    [InlineData("enum", "enum V<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    A(i32)\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("contract", "contract K\n    associate Y\n    Self.Y is Copy\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("parent", "contract K0\n    associate Y\n    Self.Y is Copy\ncontract K: K0\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@10:1")]
+    [InlineData("one clause", "func g<T>(x: ref/T) -> ()\n    T is Copy and not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("identity", "func g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("source", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is P2\n    T is Copy\n    T is not Copy\n", " | MissingContractImplementation_Kd@10:5 | InvalidConstraint_Kd@14:6")]
+    [InlineData("source, identity", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P2\n", " | MissingContractImplementation_Kd@10:5 | InvalidConstraint_Kd@14:6")]
+    [InlineData("refuted", "struct N\n    public init() => ()\ncontract K: P1\n    N is Copy\ncontract E: K\n", " | UnsatisfiedConstraint_Kd@10:5")]
+    [InlineData("alone", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is P1\n", "")]
+    [InlineData("needed", "func g<T>(x: ref/T) -> ()\n    T is not Copy\n    T is Pc\n", "")]
+    public void ADeclarationsOwnContradictionStandsBesideAFailedContract(string form, string declaration, string sites)
+    {
+        const string Contracts = "contract P1\n    Self.Q9 is i32\ncontract D: P1\ncontract Pc\n    Self is Copy\n    Self.Q9 is i32\n";
+        var program = Contracts + declaration;
+        Assert.Equal((form, "UnresolvedBinding_Kd@2:5 | UnresolvedBinding_Kd@6:5" + sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(program + "public func main() => ()\n"), program)));
+    }
 
     // DECISIONS G52-1 (G449): a container's or a Property's verdict reads no binding result of the declarations it contains, so a member or
     // accessor resting on a syntax recovery (a guessed relation operator) leaves the container's own record: the form is its valid-clause twin

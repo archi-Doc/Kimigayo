@@ -36,7 +36,7 @@ public sealed partial class Binding
                 var type = this.BindType(syntax, scope);
                 if (mode is { } bindingMode && type is not null)
                 {
-                    this.RequireBaseClauseConstraints(syntax, type, scope, bindingMode);
+                    this.RequireBaseClauseConstraints(syntax, UnwrapTransparentType(syntax)!, type, scope, bindingMode);
                 }
             }
         }
@@ -54,10 +54,14 @@ public sealed partial class Binding
 
     // The base clause's own check, Validity's for one struct (R7-D2 R-a): a Type its base clause names, the clause's own or a retained
     // projection's qualifier, has its constraints proven in the struct's scope (`scope`), recorded at the clause (`clause`, the struct's
-    // BaseClause) in `mode`. ValidateBaseDeclarations and ValidateBaseProjections call it in their walks' order; the SPEC 9.5 base rule
-    // (ValidateBaseDeclaration) is not this check.
-    private void RequireBaseClauseConstraints(Koto clause, BoundType type, BindingScope scope, BindingMode mode)
-        => this.RequireConstraint(clause, this.CheckTypeConstraints(type, scope, clause), mode);
+    // BaseClause) in `mode`, resting on the written Type that states the same requirement (`part`), whose own judgment comes first: it reads
+    // the struct's context, which this outcome fails. ValidateBaseDeclarations and ValidateBaseProjections call it in their walks' order;
+    // the SPEC 9.5 base rule (ValidateBaseDeclaration) is not this check.
+    private void RequireBaseClauseConstraints(Koto clause, Koto part, BoundType type, BindingScope scope, BindingMode mode)
+    {
+        this.JudgeOccurrence(clause, mode);
+        this.RequireOutcome(clause, this.CheckTypeConstraints(type, scope, clause), mode, part);
+    }
 
     // SPEC 6.2.2, 9.5, 23.1.2 (PLAN G1141, G1141-in B1): the base rule of a struct, by the walk's state of each declaration (1 in progress,
     // 2 available, 3 failed). The clause's own requirements (an open accessible struct whose access covers the heir) record at the clause

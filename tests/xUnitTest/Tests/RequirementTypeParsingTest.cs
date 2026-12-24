@@ -277,7 +277,7 @@ public class RequirementTypeParsingTest
     public void ConstantPathArgumentWaitsWithTheSameRecords()
     {
         const string Source = "group Sizes\n    public let N: isize = 2\nstruct Zbox<T>\nfunc g<T>(x: T)\n    T is Zbox<Sizes.N>\n    ()\npublic func main() => ()\n";
-        Assert.Equal("InvalidConstraint_Kd UnresolvedBinding_Kd", string.Join(' ', ContextualCaptureTest.PublishedRecords(Source).Select(static x => x.Code)));
+        Assert.Equal("UnresolvedBinding_Kd", string.Join(' ', ContextualCaptureTest.PublishedRecords(Source).Select(static x => x.Code)));
     }
 
     private static void AssertParents(Koto node)

@@ -415,7 +415,7 @@ public sealed partial class Binding
                 if (mode is { } bindingMode)
                 {
                     // The normalized base may no longer contain its projection qualifier.
-                    this.RequireBaseClauseConstraints(node, use.Type, this.scopes[structure], bindingMode);
+                    this.RequireBaseClauseConstraints(node, use.Use, use.Type, this.scopes[structure], bindingMode);
                 }
                 else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(structure)!) is { } inaccessible)
                 {
@@ -442,8 +442,8 @@ public sealed partial class Binding
                 if (mode is { } bindingMode)
                 {
                     var proof = this.CheckTypeConstraints(use.Type, this.scopes[enumeration], node);
-                    this.RequireConstraint(node, proof, bindingMode);
-                    this.RequireConstraint(enumeration, proof, bindingMode);
+                    this.RequireOutcome(node, proof, bindingMode, use.Use); // The Case's outcome is its projection's, and the enum's its Case's.
+                    this.RequireOutcome(enumeration, proof, bindingMode, node);
                 }
                 else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
                 {
@@ -520,7 +520,7 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            this.RequireConstraint(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode);
+            this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
         }
 
         this.ValidateEnumProjections(mode);

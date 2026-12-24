@@ -10,7 +10,6 @@ namespace Kimi.Compiler;
 // Prohibitions: the subject is judged by BindConstraint, never here.
 public sealed partial class Binding
 {
-    [Transitional("R7", Reason = "Its cause-less Error Fail keeps the node's first failure, which may be BindType's record of the complete Type at this node, until R7-E5 b2's InvalidConstraint family records the requirement's own problem (Binding.Diagnostics.Report's fact-less InvalidConstraint arm).")]
     private BoundConstraint BindRequirement(Koto node, BoundType? subject, bool semantics, BindingScope scope)
     {
         BoundConstraint result;
@@ -94,28 +93,16 @@ public sealed partial class Binding
             // The parser's guess of a rejected form: its operands were checked on their own, above, and its combination is not
             // (DIAGNOSTICS.md §4.3). The Error keeps the guess for what it names (InaccessibleConstraint).
             result = this.InternConstraint(new(ConstraintKind.Error, left: result));
-            this.Fail(node, BindingFailure.InvalidConstraint);
+            this.Record(node, BindingFailure.InvalidConstraint, []);
         }
         else if (result.Kind == ConstraintKind.Error)
         {
-            // SPEC 23.1.2: a transparent wrapper is the requirement it wraps, so the failure rests on that node; one that failed already
-            // keeps its own record, whatever wraps it. A failure whose check named the part it rests on records that cause; the cause-less
-            // Fail keeps the node's first failure, which may be the node's own earlier verdict (BindType's record of the complete Type above,
-            // at this node), until R7-E5's per-problem inputs (Transitional on BindRequirement, E2-5's O2). One with no failure that rests on
-            // a reported record (`S<Missing>`, BindType's rest) keeps that rest and adds none (rule W); the clause reads it, as at a Fail.
-            cause ??= this.UnsupportedPart(node);
-            var failed = UnwrapTransparentType(node)!;
-            if (cause is not null)
+            // SPEC 23.1.2: a transparent wrapper is the requirement it wraps, so the failure is that node's; where that node failed
+            // already or rests on a reported record (`S<Missing>`, BindType's rest), its own check is the input, and this one records nothing.
+            var stated = UnwrapTransparentType(node)!;
+            if (HirTables.State(stated) != BindingState.Invalid && !this.FailureReported(stated))
             {
-                this.RecordConstraint(failed, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)], BindingState.Invalid);
-            }
-            else if (this.OnlyRests(failed))
-            {
-                this.Consulted(failed);
-            }
-            else
-            {
-                this.Fail(failed, BindingFailure.InvalidConstraint);
+                this.FailConstraint(stated, cause ?? this.UnsupportedPart(node));
             }
         }
         else if (result.HasUnresolved && HirTables.State(node) != BindingState.Invalid)

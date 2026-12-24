@@ -356,6 +356,7 @@ public sealed partial class Binding
         }
 
         var valid = HirTables.State(contract) != BindingState.Invalid;
+        Koto? failed = null; // The first base, parent Contract or member that failed.
         var parents = contract.Bases;
         for (var i = 0; i < parents.Count; i++)
         {
@@ -363,7 +364,7 @@ public sealed partial class Binding
             if (!IsRefinementName(syntax))
             {
                 this.Record(syntax, BindingFailure.InvalidConstraint, []);
-                valid = false;
+                (valid, failed) = (false, failed ?? syntax);
                 continue;
             }
 
@@ -402,7 +403,7 @@ public sealed partial class Binding
                     this.Record(syntax, BindingFailure.InvalidConstraint, []);
                 }
 
-                valid = false;
+                (valid, failed) = (false, failed ?? syntax);
                 continue;
             }
 
@@ -412,7 +413,7 @@ public sealed partial class Binding
                 Complete(syntax, BoundType.Unit);
                 HirTables.WriteSymbol(name, parent);
                 Complete(name, BoundType.Unit);
-                valid = false;
+                (valid, failed) = (false, failed ?? parent.Declaration);
                 continue;
             }
 
@@ -432,7 +433,7 @@ public sealed partial class Binding
                 // SPEC 23.1.2: the reference holds its failure, its own record or a part's (BindContractReference); the parent, which only
                 // reads it, adds none.
                 RestOnInner(syntax, name);
-                valid = false;
+                (valid, failed) = (false, failed ?? syntax);
                 continue;
             }
 
@@ -481,7 +482,7 @@ public sealed partial class Binding
                 // An effect specification is checked with the bounds of the Contract (BindEffectBound); a misplaced specialization
                 // (SPEC F.6.2) is no member: it stands for its placement Error, so the Contract's verdict does not rest on it.
                 this.Record(member, BindingFailure.InvalidConstraint, []);
-                valid = false;
+                (valid, failed) = (false, failed ?? member);
             }
         }
 
@@ -511,9 +512,12 @@ public sealed partial class Binding
 
         if (!valid)
         {
-            // SPEC 23.1.2: invalid over a failed refinement or its own cycle, which it reads: the slot's first failure keeps it derived (no
-            // record of its own beside them) until R7-E5's per-problem inputs (D-924; probe c1).
-            this.Fail(contract, BindingFailure.InvalidConstraint);
+            // SPEC 23.1.2: invalid over a failed base or member, each with its record, or over its own cycle, a same-node input (probe c1).
+            if (failed is not null)
+            {
+                this.Record(contract, BindingFailure.InvalidConstraint, [this.Cause(failed)]);
+            }
+
             this.FailQuery(shape.Symbol, DeclQueryKind.Refinement);
             return false;
         }
@@ -706,7 +710,7 @@ public sealed partial class Binding
                 var use = this.projectionUses[i];
                 this.failedCause = null;
                 var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-                this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
+                this.RequireConformance(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
             }
         }
     }
@@ -747,7 +751,7 @@ public sealed partial class Binding
         var proof = this.VerifyConformance(conformance);
         if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
         {
-            if (this.RequireConstraintInFrame(conformance.Use, proof, mode, frame))
+            if (this.RequireConformance(conformance.Use, proof, mode, frame))
             {
                 HirTables.WriteClauseFailed(conformance.Declaration, true); // G1141-B2 W1b: the clause's requirement failed its use
             }

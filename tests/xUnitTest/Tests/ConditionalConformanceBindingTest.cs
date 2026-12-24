@@ -170,7 +170,7 @@ public class ConditionalConformanceBindingTest
     // Types are compared where the heads meet, whatever the conditions, so their disagreement is recorded beside it at both clauses.
     [Theory]
     [InlineData("associate X", "", "        associate P.X is i32\n", "        associate P.X is string\n", "IncompatibleContractImplementation_Kd: Self is A when V is Show | IncompatibleContractImplementation_Kd: Self is B when V is Bad | MissingContractImplementation_Kd: Self is Show")]
-    [InlineData("func f(self: ref/Self) -> i32", "    public func f(self: ref/Self) -> i32 => 1\n", "", "", "InvalidConstraint_Kd: Self is A when V is Show | MissingContractImplementation_Kd: Self is Show")]
+    [InlineData("func f(self: ref/Self) -> i32", "    public func f(self: ref/Self) -> i32 => 1\n", "", "", "MissingContractImplementation_Kd: Self is Show")]
     public void AFailedConditionLeavesTheAssociatedTypesCompared(string requirement, string member, string left, string right, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
             requirement,

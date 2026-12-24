@@ -841,41 +841,24 @@ public sealed partial class Binding
 
     private void FailConstraint(Koto use, Koto? diagnosticCause = null)
     {
-        // SPEC 23.1.1, 23.1.2 (rule W; R7-C3 b, F's ruling 5): a cause whose failure rests on a part that is missing information (a
-        // conformance on its unsupported specification, RestOnSpecification) carries that part's record, which this record then rests on.
-        if (!this.IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.FirstRest(diagnosticCause) is { } part &&
-            this.IsMissingInformation(part))
-        {
-            diagnosticCause = part;
-        }
-
-        if (!this.IsMissingInformation(diagnosticCause) && use is IsKoto clause && this.FindMissingConformanceName(clause) is { } missing)
-        {
-            diagnosticCause = missing; // What the outcome rests on is consulted; the record explains itself by missing information.
-        }
-
-        // SPEC 8.3, 23.1.2: an invalid Constraint, with the part its check named as the cause it rests on (a Cause fact, Value -1: a Binding
-        // cause at the site, never shown); a cause whose own record is missing information makes this record derived from that one
-        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node.
-        this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)], BindingState.Invalid);
+        // SPEC 8.3, 23.1.2: an invalid Constraint, with the failed input its check named (a Cause fact), else the missing name a conformance
+        // clause's requirement holds, else the part the use rests on. Later validators still see an invalid node.
+        diagnosticCause ??= (use is IsKoto clause ? this.MissingRequirementName(clause) : null) ?? this.UnresolvedPart(use);
+        this.RecordConstraint(use, BindingFailure.InvalidConstraint, diagnosticCause is null ? [] : [this.Cause(diagnosticCause)], BindingState.Invalid);
     }
+
+    // A node's InvalidConstraint problem, or -1.
+    private int ConstraintProblem(Koto node)
+        => this.report.Count == 0 ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(BindingFailure.InvalidConstraint), 0);
 
     // The part a node's InvalidConstraint problem names as its cause, or null.
     private Koto? ConstraintCause(Koto node)
     {
-        var problem = this.report.Count == 0 ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(BindingFailure.InvalidConstraint), 0);
+        var problem = this.ConstraintProblem(node);
         return problem >= 0 && this.report.Causes(problem) is [var cause, ..] ? this.compilation.SyntaxOf(cause.Site) : null;
     }
 
-    // R7-M62 (F's C2 ruling 306): an Error outcome's record whose one cause is named (FailConstraint's record, a requirement's named
-    // part, Constraints.Requirements) is derived from that cause when the cause's own record is missing information: that cause; null for
-    // any other problem. IsDerived reads it for a Node row after the node's inputs, and DerivedKeys keys such a record by it.
-    private Koto? MissingInformationCause(in BindingIssue issue)
-        => issue.Failure == BindingFailure.InvalidConstraint && issue.Problem >= 0 && this.report.Causes(issue.Problem) is [var named] &&
-            this.compilation.SyntaxOf(named.Site) is { } cause && this.IsMissingInformation(cause) ? cause : null;
-
-    // The adapter's InvalidConstraint row (F's C2 ruling 306), a direct record (a missing-information cause's derived record is
-    // ReportDerived's, MissingInformationCause): a declaration's premise error relates the premises that linked it (SPEC 8.2.3), read
+    // The adapter's InvalidConstraint row (F's C2 ruling 306), a direct record: a declaration's premise error relates the premises that linked it (SPEC 8.2.3), read
     // from their published Failed state (FailedPremiseClauses), never proved again.
     private void ReportConstraint(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition)
         => node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
@@ -898,24 +881,10 @@ public sealed partial class Binding
             }
         }
 
-        if (fact.Kind == ConstraintKind.Error && owner is DeclarationContainerKoto container)
-        {
-            for (var i = 0; i < container.ConstraintNodes.Count; i++)
-            {
-                var clause = container.ConstraintNodes[i];
-                if (ReferenceEquals(HirTables.Constraint(clause), fact) && this.FindMissingConformanceName(clause) is { } cause)
-                {
-                    return cause;
-                }
-            }
-        }
-
-        // Any other premise that itself holds a failed requirement, a conjunct's included, rests on the unsupported form which that rests
-        // on. A premise that another one contradicts holds none: its record is its own (SPEC 8.2.3), whatever stands beside it in its clause.
-        return HoldsError(fact) && this.PremiseUse(fact, this.scopes[owner]) is IsKoto stated ? this.UnsupportedPart(stated.Right) : null;
-
-        static bool HoldsError(BoundConstraint? premise)
-            => premise is not null && (premise.Kind == ConstraintKind.Error || HoldsError(premise.Left) || HoldsError(premise.Right));
+        // Any other premise that itself holds a failed requirement, a conjunct's included, rests on the name that its clause lacks, else on the
+        // unsupported form. A premise that another one contradicts holds none: its record is its own (SPEC 8.2.3), whatever stands beside it.
+        return fact.HasError && (this.scopes[owner].Constraints?.ClauseOf(fact) ?? this.PremiseUse(fact, this.scopes[owner])) is IsKoto stated
+            ? this.MissingRequirementName(stated) ?? this.UnsupportedPart(stated.Right) : null;
     }
 
     // SPEC 23.1.1, 23.1.2: the unsupported form a failed requirement holds, or rests on by the reads recorded for one of its written parts
@@ -969,9 +938,10 @@ public sealed partial class Binding
         return null;
     }
 
-    private Koto? FindMissingConformanceName(IsKoto clause)
+    // SPEC 23.1.2: the name a clause's requirement could not resolve, on which the clause's Error, and its owner's premise error by it, rests.
+    private Koto? MissingRequirementName(IsKoto clause)
     {
-        if (!DeclaresConformance(clause) || HirTables.Constraint(clause) is null)
+        if (HirTables.Constraint(clause) is null)
         {
             return null;
         }

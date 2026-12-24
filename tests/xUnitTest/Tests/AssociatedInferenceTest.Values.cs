@@ -387,7 +387,7 @@ public partial class AssociatedInferenceTest
     [InlineData("G1795", "ad-r4n", G1795R4n, "NoApplicableOverload_Kd: needTwo(x)")]
     [InlineData("A1b", "rest-order", RestOrder, "")]
     [InlineData("A1b", "rest-order-p", RestOrderP, "")]
-    [InlineData("A1b", "rest-order-nested-i", RestOrderNested, "InvalidConstraint_Kd: Self is H1 when V is E.(Kind).Tag | InvalidConstraint_Kd: Self is H2 when V is u8 | InvalidConstraint_Kd: Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item> | InvalidConstraint_Kd: associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool> | IncompatibleContractImplementation_Kd: Self is Kind | InvalidConstraint_Kd: public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")")]
+    [InlineData("A1b", "rest-order-nested-i", RestOrderNested, "InvalidConstraint_Kd: Self is H2 when V is u8 | IncompatibleContractImplementation_Kd: Self is Kind")]
     [InlineData("AD", "inf-id", AdInfId, "")]
     [InlineData("AD", "ad-v1", AdV1, "")]
     [InlineData("AD", "ext-id", AdExtId, "")]
@@ -436,19 +436,19 @@ public partial class AssociatedInferenceTest
     // specification derived); reach-b1-fam (D1 omits K.Y, which declares an Origin parameter, 8.5.4: one record at that conformance).
     [InlineData("Reach", "a1b-dec-id-agr", ReachAgrL + "i32" + ReachAgrS, "")]
     [InlineData("Reach", "tw-agr-u8", ReachAgrL + "u8" + ReachAgrS, "IncompatibleContractImplementation_Kd: Self is D1 when A is Marker | IncompatibleContractImplementation_Kd: Self is D2 when A is Describe")]
-    [InlineData("Reach", "tw-agr-self", ReachAgrL + "S<L>.(K).Y" + ReachAgrS, "AssociatedTypeInferenceFailed_Kd: Self is C | InvalidConstraint_Kd: public func get(self: ref/Self) -> S<L>.(K).Y => $abort(\"unused\") | InvalidConstraint_Kd: struct S<A> | InvalidConstraint_Kd: Self is D1 when A is Marker | InvalidConstraint_Kd: associate K.Y is A.(C).X | InvalidConstraint_Kd: Self is D2 when A is Describe")]
+    [InlineData("Reach", "tw-agr-self", ReachAgrL + "S<L>.(K).Y" + ReachAgrS, "AssociatedTypeInferenceFailed_Kd: Self is C")]
     [InlineData("Reach", "reach-b1-miss", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\ncontract Marker\ncontract Describe\nstruct S<A>\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n    Self is D1 when A is Marker\n        associate K.Y is Missing\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n", "UnresolvedBinding_Kd: associate K.Y is Missing")]
     [InlineData("Reach", "reach-b1-fam", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract K\n    associate Y(a)\ncontract D1: K\ncontract D2: K\ncontract Marker\ncontract Describe\nstruct S<A>\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n    Self is D1 when A is Marker\n    Self is D2 when A is Describe\n        associate K.Y(a) is i32\npublic func main() => ()\n", "InvalidAssociatedType_Kd: Self is D1 when A is Marker")]
     public void AHeldAgreementGroundsOnlyOnceProven(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 
-    // O-639 (e) A1c (twin a1c-c1, labelled from SPEC before any run): exactly S's two records and get's two resting on S's failed
-    // conformance, one per line. An exclusion reading the rival head's A as get's view's A fails the occurs check and lets D1 ground
+    // O-639 (e) A1c (twin a1c-c1, labelled from SPEC before any run): exactly S's two records, one per line; get's
+    // premise and its Type rest on S's failed conformance and add none (SPEC 23.1.2). An exclusion reading the rival head's A as get's view's A fails the occurs check and lets D1 ground
     // Option<bool>: a second InvalidConstraint_Kd on the premise's line, the clause-wide Conflict (a false record, DECISIONS Q13).
     [Fact]
     public void ARivalsHeadParametersAreItsOwnAtExclusion()
     {
-        CompilationTestHelper.AssertRecordsAtLines("a1c-c1 [A1c]", A1cC1, "IncompatibleContractImplementation_Kd: Self is D1 | IncompatibleContractImplementation_Kd: Self is D2<A> when A is Option<i32> | InvalidConstraint_Kd: public func get<V>(self: ref/Self, v: ref/V) -> i32 <- V.(C).X is Option<i64> | InvalidConstraint_Kd: V.(C).X is Option<i64>");
-        Assert.Equal("2*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(A1cC1, "Application"));
+        CompilationTestHelper.AssertRecordsAtLines("a1c-c1 [A1c]", A1cC1, "IncompatibleContractImplementation_Kd: Self is D1 | IncompatibleContractImplementation_Kd: Self is D2<A> when A is Option<i32>");
+        Assert.Equal("2*IncompatibleContractImplementation_Kd", DiagnosticCorpus.RecordProfile(A1cC1, "Application"));
     }
 }

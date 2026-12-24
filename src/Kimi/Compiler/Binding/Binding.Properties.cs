@@ -328,7 +328,7 @@ public sealed partial class Binding
                 this.RecordAccess(declaration!, inaccessible, use.Use);
             }
 
-            this.RequireConstraint(declaration!, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), declaration!), mode);
+            this.RequireOutcome(declaration!, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), declaration!), mode, use.Use); // The projection states its subject's requirement.
         }
 
         for (var i = 0; i < this.nodes.Count; i++)
@@ -358,13 +358,14 @@ public sealed partial class Binding
             property.IsVerified = proof == ConstraintProof.Proven && syntax.BindingFailure == BindingFailure.None && failedType is null && !this.InvalidDeclarationContext(syntax);
 
             // SPEC 23.1.2: an accessor's own declaration Error explains the Property's failed verification; a second record at
-            // the Property would restate it. Every other failure is the Property's own problem.
+            // the Property would restate it, as one of a Property that already failed for want of a Type would. Every other failure is the
+            // Property's own problem, or names the failed declaration context its accessors read.
             var explainedByAccessor = proof == ConstraintProof.Error &&
                 ((property.Getter.Declaration is { } getter && (HirTables.State(getter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(getter))) ||
                 (property.Setter.Declaration is { } setter && (HirTables.State(setter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(setter))));
-            if (proof != ConstraintProof.Proven && !explainedByAccessor)
+            if (proof != ConstraintProof.Proven && !explainedByAccessor && (property.Type is not null || syntax.BindingFailure == BindingFailure.None))
             {
-                this.RequireConstraint(syntax, proof, mode, this.ConformanceDiagnosticCause(property.Symbol.Scope.Owner));
+                this.RequireConstraint(syntax, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(property.Symbol.Scope.Owner) ?? this.InvalidDeclarationContextCause(syntax) : null);
             }
         }
     }

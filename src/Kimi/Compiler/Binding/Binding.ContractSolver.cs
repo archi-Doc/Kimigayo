@@ -1188,7 +1188,8 @@ public sealed partial class Binding
 
     // A Contract premise is available when the Contract and each ancestor (the deduplicated transitive closure) are valid sources: its
     // declaration context and its published source state (Binding.SourceStates). W6: the meet of the states it read (W8); a failed or
-    // unresolved context is Provisional. A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
+    // unresolved context is Provisional. A failed source supplies no evidence, so neither read of it is the cause of an Error that the valid
+    // facts give (SPEC 23.1.2). A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
     // and a table that keeps its answer keeps the limit too (the class header's Not replayed; R7-C2c2 c2-5b2).
     private bool AvailableContractPremise(BindingSymbol contract, out Completion completion)
     {
@@ -1197,13 +1198,14 @@ public sealed partial class Binding
         for (var i = -1; i < (ancestors?.Count ?? 0); i++)
         {
             var source = i < 0 ? contract : ancestors![i];
-            if (this.InvalidDeclarationContext(source.Declaration) || UnresolvedTypeDeclarationContext(source.Declaration))
+            var error = this.ScopeReads.Error;
+            var (state, read) = (ConstraintProof.Error, Completion.Provisional);
+            if (!this.InvalidDeclarationContext(source.Declaration) && !UnresolvedTypeDeclarationContext(source.Declaration))
             {
-                completion = Completion.Provisional;
-                return false;
+                state = this.ReadSourceState(source, QuerySite.Nested, out read); // The solver answers inside the proof that asks it.
             }
 
-            var state = this.ReadSourceState(source, QuerySite.Nested, out var read); // The solver answers inside the proof that asks it.
+            this.ScopeReads.Error = error;
             completion = Meet(completion, read);
             if (state != ConstraintProof.Proven)
             {

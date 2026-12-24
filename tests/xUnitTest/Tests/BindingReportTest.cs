@@ -193,7 +193,7 @@ public sealed class BindingReportTest
     // beside a failed payload Type (SPEC 6.5.2), and a name that a parent does not have beside its failed arguments, or a Struct or an
     // enum beside its failed Constraint; a qualifier that formed no Type was not searched. A written argument's misfit and the argument
     // count stay beside such an `if`. An omitted capture list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of
-    // associated Types the first record stands (SPEC 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
+    // associated Types the first record stands (SPEC 8.5.5), and its uses rest on it.
     [Theory]
     [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
     [InlineData("func f()\n    var y = 1\n    missing(y, func (a) => a)\n", "1*UnresolvedBinding_Kd")]
@@ -203,19 +203,19 @@ public sealed class BindingReportTest
     [InlineData("contract C<T>\n    associate Item\nstruct S<U>\n    Self is C<i32> when U is Copy\n        associate C.Item is i32\n", "1*AssociatedTypeInferenceFailed_Kd 1*TypeMismatch_Kd")]
     [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run(g: (string) -> i32) -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    return g(h.other)\n", "1*MissingOriginBinding_Kd")]
     [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run() -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    let o: Option<string> = .Some(h.other, 1)\n    return 0\n", "1*MissingOriginBinding_Kd")]
-    [InlineData("contract C\n    associate X\nstruct S\n    Self is C\n    associate C.X is S.(C).X\n", "1*InvalidAssociatedType_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("contract C\n    associate X\nstruct S\n    Self is C\n    associate C.X is S.(C).X\n", "1*InvalidAssociatedType_Kd")]
     [InlineData("contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n        associate C.X is A\nfunc needD<V>(v: ref/V) -> ()\n    V is D\nfunc f<U>(u: ref/U) -> ()\n    Box<U>.(C).X is D\n    needD(u)\n", "1*InvalidConstraint_Kd")]
-    [InlineData("enum G<T>\n    T is Missing\n    C(T)\nfunc f() -> ()\n    let a = G<i32>.C(1)\n", "1*InvalidConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("enum G<T>\n    T is Missing\n    C(T)\nfunc f() -> ()\n    let a = G<i32>.C(1)\n", "1*UnresolvedBinding_Kd")]
     [InlineData("enum E\n    A(Missing)\nfunc f() -> ()\n    let a = E.A(1)\n    let b = E.A(1, 2)\n", "1*TypeMismatch_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("enum E\n    B(i32, i32)\nfunc f() -> ()\n    let a: E = .B(1, , 2)\n", "1*ExpectedSyntax_Kd")]
     [InlineData("func g(w: Missing) -> ()\n    let r = $tryWrite(w, \"p\")\n", "1*UnresolvedBinding_Kd")]
-    [InlineData("struct N\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<N>\nfunc f() -> ()\n    let leaf = Leaf.init()\n", "2*UnsatisfiedConstraint_Kd")]
+    [InlineData("struct N\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<N>\nfunc f() -> ()\n    let leaf = Leaf.init()\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*UnprovenConstraint_Kd")]
-    [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd 5*InvalidConstraint_Kd")]
+    [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd")]
     [InlineData("contract D: Missing\n    X is i32\n    func f() -> X\n", "1*UnresolvedBinding_Kd")]
     [InlineData("contract C<T>\n    associate X\ncontract D: C<Missing>\n    X is i32\n    Z is i32\n", "2*UnresolvedBinding_Kd")]
-    [InlineData("contract P: Missing\ncontract D: P\n    X is i32\n", "1*InvalidConstraint_Kd 1*UnresolvedBinding_Kd")]
-    [InlineData("contract P<T>: Missing\n    func m(self: ref/Self) -> i32\nfunc u<T>(x: T) -> T.X\n    T is P<i32>\n    return x\n", "2*InvalidConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("contract P: Missing\ncontract D: P\n    X is i32\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("contract P<T>: Missing\n    func m(self: ref/Self) -> i32\nfunc u<T>(x: T) -> T.X\n    T is P<i32>\n    return x\n", "1*UnresolvedBinding_Kd")]
     [InlineData("struct N\n    public var v: i32 = 0\ngroup G\n    public struct Box<T>\n        T is Equatable\n        public init() => ()\nstruct Box<T>\n    T is Equatable\n    public init() => ()\nenum E<T>\n    T is Equatable\n    A(T)\nfunc f() -> ()\n    let a = Box<N>.nope()\n    let b = G.Box<N>.nope()\n    let c = E<N>.Nope(1)\n    let d = Box<N>.nope\n    let e = E<N>.Nope\n", "5*UnresolvedBinding_Kd 5*UnsatisfiedConstraint_Kd")]
     [InlineData("struct Box<T>\n    public init() => ()\nfunc f() -> ()\n    let a = Box<Missing>.nope()\n    let b = Box<Missing>.nope\n", "2*UnresolvedBinding_Kd")]
     [InlineData("func f(a: i32, b: bool, c: bool) -> ()\n    let x = if => a else => b\n    let y = if c => a else if => b else => a\n", "2*ExpectedSyntax_Kd")]
@@ -224,6 +224,52 @@ public sealed class BindingReportTest
     [InlineData("func g(x: i32, y: i32) -> () => ()\nfunc f(a: i32) -> ()\n    g(\"s\", if => a else => a)\n    g(a, a, if => a else => a)\n", "2*ExpectedSyntax_Kd 2*NoApplicableOverload_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
+    // SPEC 23.1.2 (R7-E5 c2-rw): an Error proof names what it read as failed, so its use's record goes where that input's is reported: over a
+    // Contract or a Type whose clause failed (SPEC 8.6.1), a cycle of parents (8.4.3), a duplicate clause (8.6.1), a layout cycle and an associated
+    // Type without its Origin; an enum's inferred argument, a specialization, a loop's Subject and a fill over a failed conformance; a method over
+    // its parameter's projection; and a height limit at the use (8.3.3). Two structs' cycles are two first records, whatever else the first reads.
+    // A clause's miss that names a Name no check failed stands, and the conformance conditional on it rests on it.
+    [Theory]
+    [InlineData("public contract C\npublic contract Marker: Copy\n    string is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "1*UnsatisfiedConstraint_Kd")]
+    [InlineData("contract Z\n    func z(self: ref/Self) -> i32\ncontract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    i32 is Z\n    public init() => ()\nstruct H\n    Self is C\n    associate C.Item is S\n    public init() => ()\n    public func get(self: ref/Self) -> S => S.init()\nfunc read<T>(t: ref/T) -> T.Item\n    T is C\n    return t.get()\nfunc use(h: ref/H) -> S => read(h)\n", "1*UnsatisfiedConstraint_Kd")]
+    [InlineData("contract A: A\ncontract B: A\n", "1*CyclicBinding_Kd")]
+    [InlineData("contract A\n    func f(self: ref/Self) -> i32\ncontract A: A\ncontract C: A\n", "1*CyclicBinding_Kd 1*DuplicateBinding_Kd")]
+    [InlineData("contract K<R>\n    associate X\n    func f(self: ref/Self, x: ref/R) -> Self.X\nstruct Inner<T>\n    let t: T\nstruct S<T>\n    Self is K<i32>\n    associate K<i32>.X is Inner<i32>\n    Self is K<T>\n    associate K<T>.X is Inner<T>\n    public func f(self: ref/Self, x: ref/i32) -> Inner<i32> => $abort(\"x\")\n", "1*DuplicateBinding_Kd")]
+    [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\n    public init() => self.next = .None\nstruct S\n    Self is C\n    associate C.Item is Box<S>\n", "1*InvalidInlineLayout_Kd")]
+    [InlineData("contract C\n    associate A\ncontract L\n    associate Item(step)\ncontract K\nstruct Y\nstruct W<T>\ngroup G\n    struct V<T>\nstruct Q\nstruct S<Z>\n    Self is K when Q.(L).Item(a) is K\n", "1*MissingOriginBinding_Kd 1*UnsatisfiedConstraint_Kd")]
+    [InlineData("contract K\n    func need(self: ref/Self) -> i32\nstruct Bad\n    public init() => ()\n    Self is K\nenum E<T>\n    T is K\n    A(T)\nfunc h() -> ()\n    let e = E.A(Bad.init())\n    return\n", "1*MissingContractImplementation_Kd")]
+    [InlineData("contract K\n    func need(self: ref/Self) -> i32\nstruct Bad\n    public init() => ()\n    Self is K\nfunc k<T>(x: T) -> i32\n    T is K\n    return 0\nspecialize func k<Bad>(x: Bad) -> i32 => 1\n", "1*MissingContractImplementation_Kd")]
+    [InlineData("struct Bad\n    public init() => ()\n    Self is IntoIterable\nfunc h(b: Bad) -> ()\n    for x in b@move\n        ()\n    return\n", "2*MissingContractImplementation_Kd")]
+    [InlineData("struct Bad\n    public init() => ()\n    Self is Copy\n    let v: Nope\nfunc h(b: Bad) -> ()\n    let a = [2 of b]\n    return\n", "1*UninitializedPlace_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("contract Has\n    associate Item\nstruct Box<T>\n    public init() => ()\n    T is Copy\n    Self is Has\n    associate Item is i32\nstruct NC\n    public init() => ()\nstruct S\n    public init() => ()\n    public func m(self: ref/Self, x: Box<NC>.(Has).Item) -> ()\n        return\n", "2*UnsatisfiedConstraint_Kd")]
+    [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is Future, T.(Future).Item is Copy\n", "2*UnresolvedBinding_Kd")]
+    [InlineData("contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is D<Option<U>>\n", "1*TypeHeightLimit_Kd")]
+    [InlineData("func need<T>(x: T)\n    T is Owned\n    ()\ncontract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: PH<W<i32>>\nfunc inspect(a: S)\n    need(a@move)\n", "1*InvalidInlineLayout_Kd")]
+    [InlineData("contract HasItem\n    associate Item\ncontract It2<T, U>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract H1: HasItem\n    Self.(HasItem).Item is i32\ncontract H2: HasItem\n    Self.(HasItem).Item is i32\nstruct Q<V>\n    Self is H1 when V is E.(Kind).Tag\n        public func one(self: ref/Self) -> i32 => 0\n        Self is H2 when V is u8\nstruct G\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"unused\")\nstruct S\n    Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>\n    associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool>\n    Self is It2<u8, i32>\n    associate It2<u8, i32>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")\n", "1*IncompatibleContractImplementation_Kd 1*InvalidConstraint_Kd")]
+    [InlineData("public contract Has\n    associate Item\n    associate Other\npublic struct Two<A, B>\n    public init() => ()\npublic struct U\n    public init() => ()\n    Self is Has\n    associate Item is Two<U.(Has).Other, V.(Has).Item>\n    associate Other is Option<U.(Has).Item>\npublic struct V\n    public init() => ()\n    Self is Has\n    associate Item is Option<V.(Has).Other>\n    associate Other is Option<V.(Has).Item>\n", "2*InvalidAssociatedType_Kd")]
+    public void AnErrorsRecordGoesWhereItsInputIsReported(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
+    // SPEC 8.3.3, 8.6.1, 23.1.2 (R7-E5 c2-rw): a conformance over a requirement, or over an implementation's parameter, that a limit left without
+    // its Type rests on the limit's record, so its clause adds none; the program's other failure stands beside it.
+    [Fact]
+    public void AConformanceOverALimitAddsNoRecord()
+    {
+        var chain = "contract HasItem\n    associate Item\nstruct D0<T>\n    Self is HasItem\n    associate HasItem.Item is (T, i32)\n";
+        for (var i = 1; i <= 13; i++)
+        {
+            chain += $"struct D{i}<T>\n    Self is HasItem\n    associate HasItem.Item is D{i - 1}<D{i - 1}<T>.Item>.Item\n";
+        }
+
+        chain += "contract HasPair\n    associate Item\n    func take(self: ref/Self, x: (Self.Item, i32))\nstruct W\n    Self is HasPair\n    associate HasPair.Item is D13<i32>.Item\n" +
+            "    public func take(self: ref/Self, x: (D13<i32>.Item, i32)) => ()\n    public func bad(self) -> i32 => true\n";
+        Assert.Equal("1*TypeHeightLimit_Kd 1*TypeMismatch_Kd", DiagnosticCorpus.RecordProfile(chain));
+
+        var doubled = "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\ncontract K\n    associate Y\ncontract D1: K\n    Self.(K).Y is " +
+            string.Concat(Enumerable.Repeat("B<", 34)) + "L" + new string('>', 34) + ".(C).X\ncontract D2: K\n    Self.(K).Y is i32\nstruct S\n    Self is D1\n    Self is D2\n";
+        Assert.Equal("2*AnalysisLimit_Kd", DiagnosticCorpus.RecordProfile(doubled));
+    }
 
     // An abandoned attempt (PropertyTypeVisitor's snapshot): the chain comes back with its index, and what the attempt recorded goes.
     [Fact]

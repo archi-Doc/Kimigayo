@@ -943,7 +943,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.Record(clause, BindingFailure.InvalidConstraint, []);
+            this.Record(clause, BindingFailure.InvalidConstraint, failedSubject && this.FailedInput(clause.Left) is { } named ? [named] : []);
         }
         else
         {
@@ -987,7 +987,7 @@ public sealed partial class Binding
         }
 
         this.AddPrerequisite(clause, clause.Right);
-        this.Record(clause, BindingFailure.InvalidConstraint, []);
+        this.Record(clause, BindingFailure.InvalidConstraint, this.FailedInput(clause.Right) is { } input ? [input] : []);
         return true;
     }
 
@@ -1071,6 +1071,13 @@ public sealed partial class Binding
         if (structural != ConstraintProof.Error && (positive || negative) && this.OperandContexts(proposition).Unresolved)
         {
             return ConstraintProof.Unknown;
+        }
+
+        if (positive && negative)
+        {
+            // SPEC 8.2.3, 8.3.2, 23.1.2: contradictory evidence is a failure of its own: valid facts give both answers, so it rests on no
+            // failed declaration that this proof read beside them, whatever the order of the premises.
+            this.ScopeReads.Error = null;
         }
 
         var verdict = structural == ConstraintProof.Error || (positive && negative) ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;

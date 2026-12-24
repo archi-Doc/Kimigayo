@@ -150,9 +150,10 @@ public sealed partial class Binding
         var type = HirTables.Symbol(container)!;
 
         // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-        if (type.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
+        var own = type.Schema!.GenericSlots.Count == 0 || premises.Operands.Length == 0;
+        if (own || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head)
         {
-            this.Record(syntax, BindingFailure.InvalidConstraint, []);
+            this.Record(syntax, BindingFailure.InvalidConstraint, !own && this.FailedInput(this.MissingRequirementName(target) ?? target) is { } failed ? [failed] : []);
             return;
         }
 

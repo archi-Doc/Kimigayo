@@ -378,29 +378,24 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 
     // SPEC 8.3.3 Recursion, Unbounded Types (DECISIONS BU-50): a conformance binding revisited while it is being resolved, directly
     // (`A.Item is A.Item`), through another binding (A and B) or with a growing argument (`G<T> { Item is G<G<T>>.Item }`, A<T> and B<T>),
-    // names no Type. The cycle's first conformance has its InvalidAssociatedType_Kd (SPEC 23.1.2: the others rest on it, none on its own
-    // record), and each specification on the cycle and its projection keep their InvalidConstraint_Kd records, as each use of the
-    // conformance (a parameter's Type, a call's) and the call's NoApplicableOverload_Kd do, and normalizing or storing an instance whose
-    // Field projects through it ends; the growing forms overflowed the stack before (ContractTypeCore at the call, KeptType in the MIR).
+    // names no Type. The cycle's first conformance has its InvalidAssociatedType_Kd (SPEC 23.1.2), on which the others, each specification
+    // on the cycle and each use of the conformance (a parameter's Type, a call's) rest, none on its own record; the call keeps its
+    // NoApplicableOverload_Kd. Normalizing or storing an instance whose Field projects through it ends; the growing forms overflowed the stack before (ContractTypeCore at the call, KeptType in the MIR).
     // A Field whose projection names no Type does not substitute (null), so the instance's storage is Rejected, a dependent of the
     // specification's record (SPEC 23.1.2, DECISIONS BU-38): the analysis, and on sel the collector, add no record (before, sel's `check`
     // added CheckFaulted_Kd, "Layout has no row for the Type Item").
     [Theory]
-    [InlineData("struct A\n    Self is HasItem\n    associate HasItem.Item is A.Item\n", "A", "A.Item")]
-    [InlineData("struct A\n    Self is HasItem\n    associate HasItem.Item is B.Item\nstruct B\n    Self is HasItem\n    associate HasItem.Item is A.Item\n", "A", "B.Item,A.Item")]
-    [InlineData("struct G<T>\n    Self is HasItem\n    associate HasItem.Item is G<G<T>>.Item\n", "G<i32>", "G<G<T>>.Item")]
-    [InlineData("struct A<T>\n    Self is HasItem\n    associate HasItem.Item is B<A<T>>.Item\nstruct B<T>\n    Self is HasItem\n    associate HasItem.Item is A<T>.Item\n", "A<i32>", "B<A<T>>.Item,A<T>.Item")]
-    public void ABindingThatUsesItselfNamesNoType(string declarations, string subject, string specifications)
+    [InlineData("struct A\n    Self is HasItem\n    associate HasItem.Item is A.Item\n", "A")]
+    [InlineData("struct A\n    Self is HasItem\n    associate HasItem.Item is B.Item\nstruct B\n    Self is HasItem\n    associate HasItem.Item is A.Item\n", "A")]
+    [InlineData("struct G<T>\n    Self is HasItem\n    associate HasItem.Item is G<G<T>>.Item\n", "G<i32>")]
+    [InlineData("struct A<T>\n    Self is HasItem\n    associate HasItem.Item is B<A<T>>.Item\nstruct B<T>\n    Self is HasItem\n    associate HasItem.Item is A<T>.Item\n", "A<i32>")]
+    public void ABindingThatUsesItselfNamesNoType(string declarations, string subject)
     {
         var source = "contract HasItem\n    associate Item\nstruct HA<S>\n    S is HasItem\n    var x: S.Item\n" +
             "    public init(x: S.Item) => self.x = x@move\n" + declarations + $"func f(h: HA<{subject}>) => ()\npublic func main() -> ()\n" +
             $"    var h = HA<{subject}>.init(null)\n    return\n";
         var c = MinimalEmissionTest.Analyze(source);
-        var use = $"InvalidConstraint_Kd HA<{subject}>";
-        Assert.Equal(
-            ["InvalidAssociatedType_Kd Self is HasItem", .. specifications.Split(',').SelectMany(static x => (string[])[$"InvalidConstraint_Kd associate HasItem.Item is {x}", $"InvalidConstraint_Kd {x}"]),
-                use, $"NoApplicableOverload_Kd HA<{subject}>.init(null)", use],
-            c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        Assert.Equal(["InvalidAssociatedType_Kd Self is HasItem", $"NoApplicableOverload_Kd HA<{subject}>.init(null)"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.Empty(c.Problems);
         Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
         var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
@@ -410,29 +405,24 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 
     // SPEC 8.3.3, 8.6.1 (DECISIONS BU-50): an inherited conformance binds what its base's binds, so where the base's binding is rejected
     // (`BaseA.Item is BaseA.Item`) a derived Type's projection names no Type either, one level down (inhcyc), two levels down or under a
-    // generic base's arguments: the base's specification and projection, each base clause and the use keep their records, each derived
-    // declaration's record names its failed clause and is derived (G1141-in B1, Q13 class 4: its InvalidTypeFormation_Kd -1), and the Field's storage is Rejected, a dependent (before, the inherited arm reported no rejection, so the Field kept
+    // generic base's arguments: the base's conformance has the one record, on which its specification and projection, each base clause, each
+    // derived declaration and the use rest (SPEC 23.1.2), and the Field's storage is Rejected, a dependent (before, the inherited arm reported no rejection, so the Field kept
     // `DerA.Item`, which sel's `check` faulted on: CheckFaulted_Kd, "Layout has no row for the Type Item"). The twin whose base binds `i32`
     // is valid, its Field i32.
     [Theory]
-    [InlineData(CyclicBaseA + "struct DerA : BaseA\n    var m: i32\n", "DerA", "BaseA.Item", "DerA:BaseA")]
-    [InlineData(CyclicBaseA + "open struct DerA : BaseA\n    var m: i32\nstruct DerB : DerA\n    var n: i32\n", "DerB", "BaseA.Item", "DerA:BaseA,DerB:DerA")]
-    [InlineData(CyclicBaseG + "struct DerG : BaseG<i32>\n    var m: i32\n", "DerG", "BaseG<T>.Item", "DerG:BaseG<i32>")]
-    [InlineData("open struct BaseA\n    Self is HasItem\n    associate HasItem.Item is i32\nstruct DerA : BaseA\n    var m: i32\n", "DerA", "", "")]
-    public void AnInheritedBindingKeepsItsBasesVerdict(string declarations, string subject, string specification, string derivations)
+    [InlineData(CyclicBaseA + "struct DerA : BaseA\n    var m: i32\n", "DerA", true)]
+    [InlineData(CyclicBaseA + "open struct DerA : BaseA\n    var m: i32\nstruct DerB : DerA\n    var n: i32\n", "DerB", true)]
+    [InlineData(CyclicBaseG + "struct DerG : BaseG<i32>\n    var m: i32\n", "DerG", true)]
+    [InlineData("open struct BaseA\n    Self is HasItem\n    associate HasItem.Item is i32\nstruct DerA : BaseA\n    var m: i32\n", "DerA", false)]
+    public void AnInheritedBindingKeepsItsBasesVerdict(string declarations, string subject, bool rejected)
     {
         var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\nstruct HA<S>\n    S is HasItem\n    var x: S.Item\n" + declarations +
             $"func f(h: HA<{subject}>) => ()\npublic func main() -> ()\n    return\n");
-        var use = $"InvalidConstraint_Kd HA<{subject}>";
-        var derived = derivations.Split(':', ',');
-        string[] records = specification.Length == 0 ? [] :
-            ["InvalidAssociatedType_Kd Self is HasItem", $"InvalidConstraint_Kd associate HasItem.Item is {specification}", $"InvalidConstraint_Kd {specification}",
-                .. derived.Chunk(2).Select(static x => $"InvalidConstraint_Kd {x[1]}"), use];
-        Assert.Equal(records, c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        Assert.Equal(rejected ? ["InvalidAssociatedType_Kd Self is HasItem"] : [], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.Empty(c.Problems);
         Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
         var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
-        var verdict = records.Length == 0 ? (Binding.StorageOutcome.Prepared, BoundType.I32) : (Binding.StorageOutcome.Rejected, null);
+        var verdict = rejected ? (Binding.StorageOutcome.Rejected, null) : (Binding.StorageOutcome.Prepared, BoundType.I32);
         Assert.Equal(verdict, (c.Binding.PrepareTypeStorage(holder), c.Types.StoredParts(holder, out _)[0]));
         Assert.Empty(c.BuildMir().Findings);
     }

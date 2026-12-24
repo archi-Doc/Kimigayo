@@ -28,7 +28,7 @@ public class ConstraintProjectionApiAccessBindingTest
     // nested in its syntax, so they differ in depth and the order is total; none is suppressed afterwards. The twin's public Contract is
     // valid.
     [Theory]
-    [InlineData("", "InvalidConstraint_Kd 5:9 T.(Hidden).Item|InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 6:9 T is Hidden, inaccessible declaration 'Hidden'")] // k3
+    [InlineData("", "InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 6:9 T is Hidden, inaccessible declaration 'Hidden'")] // k3
     [InlineData("public ", "")] // k3t
     public void AFunctionsRecordAtAProjectionClauseStandsBesideTheClausesOwn(string access, string records)
     {

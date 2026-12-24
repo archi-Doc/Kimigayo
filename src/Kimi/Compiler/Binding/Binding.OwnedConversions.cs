@@ -26,10 +26,9 @@ namespace Kimi.Compiler;
 // (DECISIONS BU-135).
 public sealed partial class Binding
 {
-    // The uses FailDerived failed in this pass, each with its held cause's node at failure (none for an operand context, recorded at
-    // once), settled in Binding.Check's Final prologue (DECISIONS BU-76, R7-M233; removed once the erasure's Owned failure is decided
-    // after the prologue).
-    private List<(Koto Use, Koto? Cause)>? derivedUses;
+    // The uses FailDerived failed in this pass, each with its cause's node at failure, checked in Binding.Check's Final prologue (DECISIONS
+    // BU-76, R7-M233; removed once the erasure's Owned failure is decided after the prologue).
+    private List<(Koto Use, Koto Cause)>? derivedUses;
 
     // SPEC 15.2.3, 7.7.4: the kind of the member an Owned record names, its Reason fact's row, with the member's ordinal above its byte: a
     // Closure's capture, an Item's bound Type argument (its component), or a nested definition's inherited Type argument or inherited
@@ -66,7 +65,7 @@ public sealed partial class Binding
         if (erasure.Owned.Cause is { } held)
         {
             held.Rest(); // SPEC 23.1.2: the failure is derived from the cause the erasure held.
-            this.FailDerived(use, held);
+            this.FailDerived(use, held.Use);
             return true;
         }
 
@@ -270,27 +269,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-75, BU-76): a conversion whose own check failed because a part it judged failed is a derived failure, with
-    // no record: the part is its prerequisite, and IsDerived's row (InvalidConstraint whose part is Invalid) classifies it. A held cause's
-    // use is listed and rests on the cause's node once it failed by Binding.Check's Final prologue (SettleDerivedUses), since a held
-    // cause's node fails only there (a Type node at the Definition deadline, a binding's specification or clause at its formation or
-    // verification, a limit's Use when the prologue fails it), after the erasure ran in body binding. The node is read at failure: a
-    // summary re-solved in a later epoch may hold another cause by then. Beside a try's failure value (RecordErasure) it has no record
-    // and no listing.
-    private void FailDerived(Koto use, ICheckCause held)
-    {
-        if (this.RecordErasure(use, BindingFailure.InvalidConstraint, []))
-        {
-            (this.derivedUses ??= []).Add((use, held.Use));
-        }
-    }
-
-    // An Owned failure no work judged rests on its subject's failed operand context, Invalid by construction (InvalidOperandContext),
-    // listed with no held cause. Without one, before the capability engine judges (an inferred Field's header, which binds its initializer
-    // before every capability), the subject was not judged: the use is the located Unsupported_Kd until Owned is judged during header
-    // binding (DECISIONS BU-107; R7-D2 d with C2/C6). After, an unjudged subject is one in an unresolved context: a broken contract
-    // (InternalInvariant_Kd) at once, which fails `use` with no recovery. The others are recorded through RecordErasure (beside a try,
-    // the limit located there, the derived failure with no record, and neither listed).
+    // SPEC 23.1.2 (DECISIONS BU-75, BU-76): a conversion whose own check failed because a part it judged failed records an InvalidConstraint
+    // that names that part (Cause), so it is derived: a subject's failed operand context (InvalidOperandContext), Invalid at once, or a held
+    // cause's node, which fails only by Binding.Check's Final prologue (a Type node at the Definition deadline, a binding's
+    // specification or clause at its formation or verification, a limit's Use when the prologue fails it), after the erasure ran in body
+    // binding; the node is read at failure, since a summary re-solved in a later epoch may hold another cause by then. Without a part,
+    // before the capability engine judges (an inferred Field's header, which binds its initializer before every capability), the subject was
+    // not judged: the use is the located Unsupported_Kd until Owned is judged during header binding (DECISIONS BU-107; R7-D2 d with
+    // C2/C6). After, an unjudged subject is one in an unresolved context: a broken contract (InternalInvariant_Kd) at once, which fails
+    // `use` with no recovery. The others are recorded through RecordErasure (beside a try, the limit located there, the derived failure
+    // with no record, and neither listed).
     private void FailDerived(Koto use, Koto? part)
     {
         var failure = part is not null ? BindingFailure.InvalidConstraint : this.capabilitiesReady ? BindingFailure.Internal : BindingFailure.Unsupported;
@@ -298,28 +286,21 @@ public sealed partial class Binding
         {
             this.Record(use, failure, []);
         }
-        else if (this.RecordErasure(use, failure, []) && part is not null)
+        else if (this.RecordErasure(use, failure, part is null ? [] : [this.Cause(part)]) && part is not null)
         {
-            this.AddPendingPrerequisite(use, part);
-            (this.derivedUses ??= []).Add((use, null));
+            (this.derivedUses ??= []).Add((use, part));
         }
     }
 
-    // DECISIONS BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
-    // use with no recorded part rests on its held cause's node, which failed (a part another site recorded first is kept, BU-61); a use
-    // whose part is not Invalid is a broken contract (BU-75), whose InternalInvariant_Kd replaces the use's own InvalidConstraint, which
-    // Fail keeps as a node's first failure. A cause is one node: no candidate list and no exception.
+    // DECISIONS BU-75, BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
+    // use whose cause is not Invalid is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, which Fail
+    // keeps as a node's first failure. A cause is one node: no candidate list and no exception.
     private void SettleDerivedUses()
     {
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
             var (use, cause) = uses[i];
-            if (cause is not null && HirTables.State(cause) == BindingState.Invalid && this.FirstRest(use) is null)
-            {
-                this.Rest(use, RestRole.Part, cause);
-            }
-
-            if (this.FirstRest(use) is not { } rest || HirTables.State(rest) != BindingState.Invalid)
+            if (HirTables.State(cause) != BindingState.Invalid)
             {
                 this.ClearFailure(use);
                 this.Record(use, BindingFailure.Internal, []);

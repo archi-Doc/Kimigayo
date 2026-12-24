@@ -943,9 +943,15 @@ public sealed partial class Binding
             while (supply.MoveNext())
             {
                 var (_, _, premise, clause) = supply.Current;
-                if (!available || premise is not { } item || (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is not null))
+                if (!available || premise is not { } item)
                 {
-                    continue; // A clause refused in its Contract's view (FailedClauseRead) supplies nothing: its record is the Contract's.
+                    continue;
+                }
+
+                if (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is { } refused)
+                {
+                    this.ScopeReads.Limit ??= refused; // A clause refused in its Contract's view supplies nothing: an Unknown over it rests on the Contract's record.
+                    continue;
                 }
 
                 var first = this.conjuncts.Count;
@@ -1222,13 +1228,13 @@ public sealed partial class Binding
             site ??= scope.Owner;
             first ??= site;
             atOwner |= ReferenceEquals(site, scope.Owner);
-            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.InvalidConstraint, []);
-
             // F's C2/C3 rulings 332, 333 (SPEC 8.3.4, 23.1.2, rule W): a group whose meets read a binder's emptied admitted set (PairHead's
             // 8.3.4 Error) read that failed input, so its record rests on the Error's, which the validation step's proof records after
-            // this one at the owner of the environment emptying the set (JudgeFacts): a pending prerequisite, read at publication
-            // (IsDerived). A group that reads no emptied set records at its site.
-            if (own.EmptiedPair(group) is { } whole && this.EmptyingOwner(scope, whole) is { } emptier && !ReferenceEquals(emptier, site))
+            // this one at the owner of the environment emptying the set (JudgeFacts), read at publication (IsDerived). A group that reads
+            // no emptied set is a problem of its own at its site, also where a dependent one stands there (PLAN G1400).
+            var emptier = own.EmptiedPair(group) is { } whole ? this.EmptyingOwner(scope, whole) : null;
+            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.InvalidConstraint, emptier is null || ReferenceEquals(emptier, site) ? [] : [this.Cause(emptier)]);
+            if (emptier is not null && !ReferenceEquals(emptier, site))
             {
                 this.AddPendingPrerequisite(site, emptier);
             }

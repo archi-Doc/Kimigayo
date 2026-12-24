@@ -191,9 +191,14 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        if (path.Invalid || path.Identity.Invalid || this.InvalidDeclarationContext(path.Type.Declaration))
+        if (path.Invalid || path.Identity.Invalid)
         {
-            return ConstraintProof.Error;
+            return path.Invalid ? this.JoinOrSettle(ConstraintProof.Error, path, null) : this.ErrorFrom(path.Identity);
+        }
+
+        if (this.InvalidDeclarationContextCause(path.Type.Declaration) is { } context)
+        {
+            return this.ErrorFrom(context);
         }
 
         if (path.IsVerified)

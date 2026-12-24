@@ -559,7 +559,7 @@ public class InheritedConformanceTest
         const string Use = "struct D: Source.(HasBase).Parent\n    public init(): base() => ()\n";
         var projected = Records(Make + "struct S0\n    Self is HasBase\n    associate HasBase.Parent is Middle\n    public func make() -> Self => Self.init()\n" + ProjectedSource + Use);
         Assert.Equal(
-            "UnsatisfiedConstraint_Kd Source.(HasBase).Parent|UnsatisfiedConstraint_Kd Source.(HasBase).Parent",
+            "UnsatisfiedConstraint_Kd Source.(HasBase).Parent",
             projected);
         Assert.Equal(Records(Make + "open struct Source: Middle\n    public init(): base() => ()\n" + Use), projected);
     }

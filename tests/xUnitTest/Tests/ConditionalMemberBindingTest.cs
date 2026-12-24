@@ -225,9 +225,8 @@ public class ConditionalMemberBindingTest
         Assert.Null(call.CallOf());
         Assert.NotEqual(BindingState.Resolved, call.StateOf());
 
-        // SPEC 23.1.2: the failed candidate declaration publishes its Error, and the call rests on it instead of repeating it.
-        Assert.Contains(c.Binding.Issues, x => x.Node is FunctionKoto { Name: "f" } && x.Code == DiagnosticCode.InvalidConstraint_Kd);
-        Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, call));
+        // SPEC 23.1.2: the failed candidate's clause publishes its missing name, and the declaration and the call rest on it.
+        Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(c.Binding.Issues).Code);
     }
 
     [Theory]

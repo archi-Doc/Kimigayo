@@ -528,7 +528,7 @@
 
   + Name="Binding.InvalidConstraint"
     Description="the Constraint is well formed"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidConstraint_Kd"
 
   + Name="Binding.InvalidSelfClause"

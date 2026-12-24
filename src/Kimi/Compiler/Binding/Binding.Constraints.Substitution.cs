@@ -52,14 +52,13 @@ public sealed partial class Binding
     }
 
     // R7-C3 (F's C2 rulings 271 (3), 273): a clause list judged at a use reads its declaration's clauses, each a premise of that
-    // declaration's environment, through the one consult (AvailableConstraintFact): a failed one is the obligation's Error resting on
-    // the declaration's record (JoinOrSettle), which yields to the list's independent obligations (CombineProof's conjunction, DECISIONS
-    // R7-M286: `S<i32>.f(1)` over f's `U is Missing`).
+    // declaration's environment: a failed one is the obligation's Error resting on the declaration's record (JoinOrSettle), which yields to
+    // the list's independent obligations (CombineProof's conjunction, DECISIONS R7-M286: `S<i32>.f(1)` over f's `U is Missing`). It is no
+    // limit of the list, as a premise consult's is (AvailableConstraintFact), so another clause's Unknown keeps its own record.
     // None at once while nothing failed (premiseFailures, the Failed state's census).
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
         => this.premiseFailures != 0 && clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
-            scope.Constraints is { } environment && environment.IsFailed(fact) && !this.AvailableConstraintFact(environment, fact, out _)
-            ? environment.FailedPremise : null;
+            scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
 
     // R7-C3 (SPEC 8.2.3 "never again at uses", 23.1.2; DECISIONS R7-M63 "its uses rest", R7-M286; G2200f, F rulings 6, 8 and 15): a use
     // whose clause list failed only on failed inputs rests on the failed node the channel's PremiseFailure names, whatever node that is,
