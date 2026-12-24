@@ -842,7 +842,7 @@ public sealed partial class Binding
 
         if (first < 0)
         {
-            this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.5.1: the qualifier names no conformance the search found
+            this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
             return null;
         }
 
@@ -1205,7 +1205,7 @@ public sealed partial class Binding
 
                     if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && !this.IsPathAssociated(path, identity))
                     {
-                        this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.8.1: a block specifies its conformance's associated Types.
+                        this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
                     }
 
                     Collect(constraint, path);

@@ -278,7 +278,7 @@ public sealed partial class Binding
     {
         if (operation == ConversionBinding.Identity && !this.CanSelectIdentity(source, scope, conversion, cases))
         {
-            this.Fail(conversion, BindingFailure.UnprovenConstraint);
+            this.Fail(conversion, BindingFailure.UnprovenConstraint); // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
             return false;
         }
 

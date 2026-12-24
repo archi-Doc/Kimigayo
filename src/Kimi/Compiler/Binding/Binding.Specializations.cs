@@ -208,7 +208,7 @@ public sealed partial class Binding
             // and its `!` boundary (ParseParameterList).
             if (function.TypeConstraints.Count != 0 || HasParameterDefaults(function))
             {
-                this.Fail(function, BindingFailure.IncompatibleImplementation);
+                this.Record(function, BindingFailure.IncompatibleImplementation, []);
                 continue;
             }
 
@@ -259,10 +259,11 @@ public sealed partial class Binding
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
             }
 
-            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed.
+            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed. Numbered: the
+            // receiver's record (a second `self`, or one of another form) may stand at the function.
             if (!closed || failedLength is not null)
             {
-                this.Record(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
+                this.RecordNumbered(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
                 continue;
             }
 
@@ -386,7 +387,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.Fail(function, BindingFailure.IncompatibleImplementation);
+                    this.Record(function, BindingFailure.IncompatibleImplementation, []);
                 }
 
                 continue;

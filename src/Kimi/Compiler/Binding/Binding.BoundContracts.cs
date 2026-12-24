@@ -126,7 +126,7 @@ public sealed partial class Binding
         if ((generic?.TypeArguments.Count ?? 0) != container.GenericParameterNodes.Count)
         {
             this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax, scope).Nested);
-            this.Fail(syntax, BindingFailure.TypeMismatch);
+            this.Record(syntax, BindingFailure.TypeMismatch, []);
             return null;
         }
 
