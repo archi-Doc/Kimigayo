@@ -23,6 +23,18 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string OneSlot = "func f<U>(a: U) -> U => a@move\n";
     private const string TwoOfOneSlot = "func f<U>(a: U, b: U) -> () => ()\n";
     private const string Container = "struct Holder<V>\n    public let v: V\n    public init(v: V) => self.v = v@move\n    public func conv<W>(a: V, b: W) -> () => ()\n";
+    // Two generic functions of which neither is better at an input `(i32, i32)`; at `(i64, i32)` the first alone fits, at `string` none.
+    private const string Tie = "func choose<T>(value: (T, i32)) -> () => ()\nfunc choose<T>(value: (i32, T)) -> () => ()\n";
+    private const string TieOfResults = "func pick<T>(value: (T, i32)) -> i32 => 0\nfunc pick<T>(value: (i32, T)) -> i64 => 1\n";
+
+    private const string TwoRuns = "func run<T>(p: {0}, x: T) -> () => ()\nfunc run(p: {1}, x: i32) -> () => ()\n";
+    private const string Closed = "func f(a: i32, b: i32) -> () => ()\nfunc f(a: bool) -> () => ()\n";
+    private const string Empty = "func empty<U>() -> Option<U> => .None\nfunc wrap<V>(v: V) -> Option<V> => .Some(v@move)\n";
+
+    private const string SplitLayer = "func f<s/W>(m: s/W, n: s/i32) -> i32 => 0\n";
+    private const string SplitOwner = "func f<W>(m: W, n: string) -> i32 => 1\n";
+    private const string Take = "let z = 1\nfunc take<Z, T>(z: Z, t: T, p: {0}) -> i32 => 0\nfunc call<t/U>(m: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return ";
+    private const string Layer = Lend + "func f<s/W, U>(m: s/W, n: s/Option<U> during static) -> () => ()\n";
     private const string Lend = "func lend<V>(v: V) -> ref/V during static => $abort(\"unused\")\n";
     private const string Pair = Lend + "func f<s/W>(m: s/W) -> s/W => m@move\n";
     private const string PairLayer = Lend + "func f<s/W>(m: s/W, n: s/i32 during static) -> s/i32 during static\n    s is owner or ref\n    return n@move\n";
@@ -147,13 +159,85 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 10.5.1 ("ambiguous at that expected Type does not check there"; PLAN G1747): at a closed S the reference is selected under each
+    // outer candidate, and one where no function fits or none is best drops the outer candidate, wherever the reference stands (an argument,
+    // a literal's part, a join's arm, a Case's payload, an initializer's argument). A row's records are the ones after the outer selection;
+    // before, every row but the guards was AmbiguousBinding_Kd (result-closed-by-context NoApplicableOverload_Kd). Guards: selects,
+    // selects-reverse, open-one-shape-i, both-best-i, payload-let-i, payload-unset-i, late-join-i.
+    [Theory]
+    [InlineData("tie-one", Tie + "func apply(action: ((i32, i32)) -> ()) -> () => ()\nfunc apply(action: ((i64, i32)) -> ()) -> () => ()\napply(choose)\n", "")]
+    [InlineData("tie-one-reverse", Tie + "func apply(action: ((i64, i32)) -> ()) -> () => ()\nfunc apply(action: ((i32, i32)) -> ()) -> () => ()\napply(choose)\n", "")]
+    [InlineData("selects", Tie + "func apply(action: ((i32, i32)) -> ()) -> bool => true\nfunc apply(action: ((i64, i32)) -> ()) -> i32 => 0\nlet r: i32 = apply(choose)\n", "")]
+    [InlineData("selects-reverse", Tie + "func apply(action: ((i64, i32)) -> ()) -> i32 => 0\nfunc apply(action: ((i32, i32)) -> ()) -> bool => true\nlet r: i32 = apply(choose)\n", "")]
+    [InlineData("selects-i", Tie + "func apply(action: ((i32, i32)) -> ()) -> bool => true\nfunc apply(action: ((i64, i32)) -> ()) -> i32 => 0\nlet r = apply(choose)\nlet z: bool = r\n", "TypeMismatch_Kd: let z: bool = r")]
+    [InlineData("tuple", Tie + "func apply(action: (((i32, i32)) -> (), i32)) -> () => ()\nfunc apply(action: (((i64, i32)) -> (), i32)) -> () => ()\napply((choose, 1))\n", "")]
+    [InlineData("join", Tie + "func apply(action: ((i32, i32)) -> ()) -> () => ()\nfunc apply(action: ((i64, i32)) -> ()) -> () => ()\nfunc use(c: bool) -> () => apply(if c => choose else => choose)\nuse(true)\n", "")]
+    [InlineData("payload", Tie + "func apply(action: Option<((i32, i32)) -> ()>) -> () => ()\nfunc apply(action: Option<((i64, i32)) -> ()>) -> () => ()\napply(.Some(choose))\n", "")]
+    [InlineData("initializer", Tie + "struct Holder\n    public var tag: i32\n    public init(action: ((i32, i32)) -> ()) => self.tag = 1\n    public init(action: ((i64, i32)) -> ()) => self.tag = 2\nlet h = Holder.init(choose)\n", "")]
+    [InlineData("result-closed-by-context", Tie + "func mk<T>(action: ((i32, i32)) -> T) -> T => $abort(\"unused\")\nfunc mk(action: ((i64, i32)) -> ()) -> () => ()\nfunc outer(v: ()) -> () => ()\nouter(mk(choose))\n", "")]
+    [InlineData("tie-single-i", Tie + "func apply(action: ((i32, i32)) -> ()) -> () => ()\napply(choose)\n", "NoApplicableOverload_Kd: apply(choose)")]
+    [InlineData("tie-single-tuple-i", Tie + "func apply(a: (((i32, i32)) -> (), i32)) -> () => ()\napply((choose, 1))\n", "NoApplicableOverload_Kd: apply((choose, 1))")]
+    [InlineData("tie-both-i", "func choose<T>(a: T, b: T) -> i32 => 0\nfunc choose<T, U>(a: T, b: U) -> i32 => 1\nfunc apply(action: (i32, i32) -> i32) -> () => ()\nfunc apply(action: (i64, i64) -> i32) -> () => ()\napply(choose)\n", "NoApplicableOverload_Kd: apply(choose)")]
+    [InlineData("open-one-shape-i", Tie + "func run<T>(p: Option<T>) -> () => ()\nrun(choose)\n", "AmbiguousBinding_Kd: run(choose)")]
+    [InlineData("both-best-i", Tie + "func choose(value: (i32, i32)) -> () => ()\nfunc apply(action: ((i32, i32)) -> ()) -> () => ()\nfunc apply(action: ((i64, i32)) -> ()) -> () => ()\napply(choose)\n", "AmbiguousBinding_Kd: apply(choose)")]
+    [InlineData("payload-let-i", Tie + "let a: Option<((i32, i32)) -> ()> = .Some(choose)\n", "AmbiguousBinding_Kd: let a: Option<((i32, i32)) -> ()> = .Some(choose)")]
+    [InlineData("payload-unset-i", Tie + "enum Two<T>\n    One(((T, i32)) -> (), T)\nlet a = Two.One(choose, 1@i32)\n", "AmbiguousBinding_Kd: let a = Two.One(choose, 1@i32)")]
+    [InlineData("late-join-i", Tie + "func use(c: bool, f: ((i32, i32)) -> ()) -> ()\n    let g = if c => f@move else => choose\n    g((1, 2))\nlet z = 1\n", "AmbiguousBinding_Kd: let g = if c => f@move else => choose")]
+    public void AReferenceWithoutABestCandidateAtItsPositionDropsTheOuterCandidate(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 10.5.3 (PLAN G1747): an S that holds an open slot, in a parameter Type (parameter-*) or in its result (result-*), is not ranked:
+    // a reference of which a function fits there waits, a tie (result-tie) and one best function (result-best) alike, and is judged at the
+    // closed S after selection, where a tie or a misfit refuses the call. The direct argument and a Tuple literal's part answer alike in
+    // these rows; where they do not yet is the unit of O-1161. Before, result-tie-same-i and parameter-tie-i as an argument were
+    // AmbiguousBinding_Kd at the reference, and parameter-generic-fits and result-constraint-i were accepted as a Tuple's part until an
+    // unbound slot of S held against any part (AnUnboundSlotOfTheExpectedSignatureHoldsAgainstAnyPart). Every other row is a guard.
+    [Theory]
+    [InlineData("parameter-fits", Closed + TwoRuns, "(T, i32) -> ()", "(i32, i32) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-generic-fits", "func f<U>(a: U, b: U) -> () => ()\n" + TwoRuns, "(T, i32) -> ()", "(i32, i32) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-layer-owner", Layer + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, Option<i32>) -> ()", "", "f", "run({0}, 1)", "")]
+    [InlineData("result-part-i", "func f<U>(a: i32) -> Array<U> => $abort(\"n\")\n" + TwoRuns, "(i32) -> Array<T>", "(i32) -> Array<i32>", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("result-constraint-i", "func f<U>(a: U) -> U\n    U is PrimitiveInteger\n    return a@move\n" + TwoRuns, "(i64) -> T", "(i32) -> i32", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-split", SplitLayer + SplitOwner + Take, "(Z, T) -> i32", "", "f", "take(u@move, \"\", {0})", "")]
+    [InlineData("parameter-split-reverse", SplitOwner + SplitLayer + Take, "(Z, T) -> i32", "", "f", "take(u@move, \"\", {0})", "")]
+    [InlineData("parameter-split-i", SplitLayer + SplitOwner + Take, "(Z, T) -> i32", "", "f", "take(u@move, true, {0})", "NoApplicableOverload_Kd")]
+    [InlineData("result-best", Empty + "func f(a: i32) -> i32 => a\nfunc f<U>(a: i32) -> Option<U> => .None\nfunc run<T>(p: {0}, x: T) -> () => ()\n", "(i32) -> T", "", "f", "run({0}, wrap(1))", "")]
+    [InlineData("result-best-i", Empty + "func f(a: i32) -> i32 => a\nfunc f<U>(a: i32) -> Option<U> => .None\nfunc run<T>(p: {0}, x: T) -> () => ()\n", "(i32) -> T", "", "f", "run({0}, true)", "NoApplicableOverload_Kd")]
+    [InlineData("slot-written", "func f<U>(a: i32) -> i32 => a\nfunc f(a: string) -> i32 => 0\n" + TwoRuns, "(i32) -> T", "(string) -> i32", "f<i32>", "run({0}, 1)", "")]
+    [InlineData("parameter-one", Closed + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, i32) -> ()", "", "f", "run({0}, 1)", "")]
+    [InlineData("parameter-one-i", Closed + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, string) -> ()", "", "f", "run({0}, 1)", "NoApplicableOverload_Kd")]
+    [InlineData("parameter-late-i", Closed + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, i32) -> ()", "", "f", "run({0}, true)", "NoApplicableOverload_Kd")]
+    [InlineData("parameter-tie-i", Tie + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T) -> ()", "", "choose", "run({0}, (1, 2))", "NoApplicableOverload_Kd")]
+    [InlineData("parameter-layer-i", Layer + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, Option<i32>) -> ()", "", "f", "run({0}, lend(1))", "NoApplicableOverload_Kd")]
+    [InlineData("result-slot-named", Empty + "func orElse<T>(p: {0}, x: T) -> T => x@move\nlet x = wrap(5)\nlet r = ", "() -> T", "", "empty", "orElse({0}, x)", "")]
+    [InlineData("result-slot-i", Empty + "func orElse<T>(p: {0}, x: T) -> T => x@move\nlet r = ", "() -> T", "", "empty", "orElse({0}, 5)", "NoApplicableOverload_Kd")]
+    [InlineData("result-tie", TieOfResults + "func run<T>(p: {0}, x: T) -> () => ()\n", "((i32, i32)) -> T", "", "pick", "run({0}, 1)", "")]
+    [InlineData("result-tie-i", TieOfResults + "func run<T>(p: {0}, x: T) -> () => ()\n", "((i32, i32)) -> T", "", "pick", "run({0}, \"\")", "NoApplicableOverload_Kd")]
+    [InlineData("result-tie-same-i", "func pick<T>(value: (T, i32)) -> i32 => 0\nfunc pick<T>(value: (i32, T)) -> i32 => 1\nfunc run<T>(p: {0}, x: T) -> () => ()\n", "((i32, i32)) -> T", "", "pick", "run({0}, 1)", "NoApplicableOverload_Kd")]
+    [InlineData("result-tie-two", Tie + "func only<T>(p: {0}) -> () => ()\nfunc only(p: {1}) -> () => ()\n", "((i32, i32)) -> T", "((i64, i32)) -> ()", "choose", "only({0})", "AmbiguousBinding_Kd")]
+    public void AReferenceWaitsWhereAnOpenSignatureDoesNotDecideIt(string form, string functions, string open, string closed, string reference, string use, string code)
+    {
+        foreach (var part in new[] { "{0}", "({0}, 1)" })
+        {
+            string Type(string type) => part == "{0}" ? type : $"({type}, i32)";
+            var call = use.Replace("{0}", part.Replace("{0}", reference, StringComparison.Ordinal), StringComparison.Ordinal);
+            var program = functions.Replace("{0}", Type(open), StringComparison.Ordinal).Replace("{1}", Type(closed), StringComparison.Ordinal) + call + "\n";
+            CompilationTestHelper.AssertRecordsAtLines(form, program, code.Length == 0 ? string.Empty : $"{code}: {program.Split('\n')[^2].Trim()}");
+        }
+    }
+
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WarmReferenceRankingReusesCandidateStorage(bool borrowed)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void WarmReferenceRankingReusesCandidateStorage(bool borrowed, bool argument)
     {
-        var c = MinimalEmissionTest.Analyze(VerificationWorkloads.FunctionReferenceRanking(borrowed));
+        // As an argument the group is ranked at the S of each of two outer candidates, inside their trials (PLAN G1747); at an open S one
+        // function that fits is enough (late).
+        var c = MinimalEmissionTest.Analyze(argument ? Tie + "func apply(action: ((i32, i32)) -> ()) -> () => ()\nfunc apply(action: ((i64, i32)) -> ()) -> () => ()\napply(choose)\n" +
+            "func late<T>(p: (((T, i32)) -> (), i32), x: T) -> () => ()\nlate((choose, 1), \"\")\n" :
+            VerificationWorkloads.FunctionReferenceRanking(borrowed));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));

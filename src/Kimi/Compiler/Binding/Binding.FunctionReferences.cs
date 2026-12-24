@@ -331,38 +331,50 @@ public sealed partial class Binding
         }
     }
 
-    // Whether one function of a group converts to a common Function Type. A form BindFunctionReference rejects with its own
-    // diagnostic (such as an unavailable container or requirement reference) counts as fitting, so that diagnostic is
-    // published after selection.
-    private bool FunctionGroupFits(Koto use, BindingSymbol symbol, BoundType required, BindingScope scope)
+    // SPEC 10.5.1 (PLAN G1747): how a group's own selection at S ends (10.4), asked for each outer candidate: Selected, NoneApplicable or
+    // Ambiguous, at which the reference does not check. An S that holds an open slot is not ranked: one function that fits is enough there,
+    // until the unit of O-1161 decides what an open S asks. A group that BindFunctionReference refuses with another record of its own
+    // (UnsupportedGroup, SlotVariables, an Error or a Pending row: PLAN G1745, G886) counts as Selected, so that record is published after
+    // the outer selection. The query owes nothing (its site is not Owing).
+    private CallSelection SelectReferenceAt(Koto use, BindingSymbol symbol, BoundType required, BindingScope scope)
     {
-        var unbound = this.UnboundMemberReference(use);
-        var declaring = this.ReferenceDeclaringType(use);
         var group = this.GroupOf(use, symbol);
-        if (UnsupportedGroup(group, unbound, declaring))
+        if (UnsupportedGroup(group, this.UnboundMemberReference(use), this.ReferenceDeclaringType(use)))
         {
-            return true;
+            return CallSelection.Selected;
         }
 
-        foreach (var candidate in group)
+        var evaluated = this.RentCandidates(group, new(symbol, null, null, false, [], null), scope, out var count);
+        var stride = required.Components[0].Components.Count + 1;
+        var operations = this.argumentOperationScratch.Rent(count * stride);
+        try
         {
-            this.BindHeader(candidate);
-            var row = new EvaluatedCandidate(candidate, default, null, 0, Accessible: this.Accessible(candidate, scope)) { Signature = new((FunctionKoto)candidate.Declaration) };
-            this.TryReferenceRow(use, ref row, required, scope, use, default);
-
-            // One that fails only at its failed signature fits no parameter, as an inapplicable one: the call's trial judges it (PLAN G375).
-            if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables ||
-                row.State is not (CandidateApplicability.Inapplicable or CandidateApplicability.FailedSignature))
+            var applicable = false;
+            for (var index = 0; index < count; index++)
             {
-                return true; // One that rests on the split leaves its writes: the trial that fits this part rests on it too.
+                ref var row = ref evaluated[index];
+                this.TryReferenceRow(use, ref row, required, scope, use, operations.AsSpan(index * stride, stride - 1));
+                applicable |= row.State == CandidateApplicability.Applicable; // A FailedSignature row fits no parameter (PLAN G375).
+                if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables || row.State is CandidateApplicability.Pending or CandidateApplicability.Error ||
+                    (applicable && required.ContainsOpenSlot))
+                {
+                    return CallSelection.Selected; // One that rests on the split leaves its writes: the trial that fits this part rests on it too.
+                }
             }
-        }
 
-        return false;
+            return !applicable ? CallSelection.NoneApplicable
+                : this.SelectBest(evaluated.AsSpan(0, count), operations, stride) >= 0 ? CallSelection.Selected
+                : CallSelection.Ambiguous;
+        }
+        finally
+        {
+            this.argumentOperationScratch.Return(operations, clearArray: true);
+            this.candidateScratch.Return(evaluated, clearArray: true);
+        }
     }
 
     // SPEC 10.5.3: one row of a reference's group at S, for its binding (BindFunctionReference) and for the query of each outer candidate
-    // (FunctionGroupFits): its trial, then an unformed split judged by its cases (SplitState; temporary, PLAN G886). It writes the row's
+    // (SelectReferenceAt): its trial, then an unformed split judged by its cases (SplitState; temporary, PLAN G886). It writes the row's
     // State and facts; a row that rests on the split leaves its writes. A row at the located limit (SlotVariables) is the reader's to refuse.
     private void TryReferenceRow(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations, SlotFrame? frame = null)
     {
