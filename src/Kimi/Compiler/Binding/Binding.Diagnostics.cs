@@ -72,9 +72,9 @@ public sealed partial class Binding
         var shorter = OriginDisplay(relation.Shorter, shorterBorrow, typeLevel, relation.ShorterNode);
         var operation = relation.Equality ? "==" : "outlives";
         // SPEC 23.1: a borrow or omitted end is also related at its syntax.
-        var longerAt = longer.Kind == "borrow" ? borrow ?? SubjectOf(relation.Longer) ?? relation.At : longer.Kind == "omitted" ? OmittedAt(relation.Longer)
+        var longerAt = longer.Kind == "borrow" ? borrow ?? SubjectOf(relation.Longer) ?? relation.At : longer.Kind == "omitted" ? OmittedAt(relation.Longer, relation.LongerNode)
             : longer.Kind == "closure" && RoleOf(relation.Longer) == ProjectionRole.ClosureValue ? relation.Longer.Binder : null; // ρ's literal.
-        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(relation.Shorter) : shorter.Kind == "borrow" ? shorterBorrow ?? SubjectOf(relation.Shorter) : null;
+        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(relation.Shorter, relation.ShorterNode) : shorter.Kind == "borrow" ? shorterBorrow ?? SubjectOf(relation.Shorter) : null;
         (string Role, Koto At, string? Label)[]? related = longerAt is not null && shorterAt is not null ? [("origin", longerAt, null), ("origin", shorterAt, null)]
             : longerAt is not null ? [("origin", longerAt, null)]
             : shorterAt is not null ? [("origin", shorterAt, null)]
@@ -146,10 +146,18 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 23.1: an omitted Origin is related at its Type occurrence. Closed annotation atoms and open local-input atoms name
-    // such occurrences; open call/evidence atoms do not. A local region is shown by the local's name.
-    private static Koto? OmittedAt(BoundOrigin origin)
-        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.Inference, Binder: { } occurrence } && !IsRegionOwner(occurrence) && !origin.IsOpenStandIn ? occurrence : null);
+    // SPEC 23.1, DIAGNOSTICS "Origin relations": the one node that shows an unnamed Origin, at which a record relates it: its Type occurrence;
+    // the Subject whose Place it is of (SubjectOf); the name of the local whose region it is (IsRegionOwner); or, for an Open stand-in, the
+    // node its fact names (`node`, StandInNode), else its Binder. Null for an Origin that has a name.
+    private static Koto? OmittedAt(BoundOrigin origin, Koto? node)
+        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.Inference, Binder: { } binder }
+            ? SubjectOf(origin) ?? binder switch
+            {
+                VariableKoto local => local.NameKoto,
+                SyntaxFormKoto { Akind: KotoKind.BindingPattern } pattern => pattern.Operands[0], // Its own span holds the `let` too.
+                _ => IsRegionOwner(binder) ? binder : node ?? binder,
+            }
+            : null);
 
     // SPEC 23.1: the input Type occurrence of a Function Type whose outer Origin is this per-call Origin; it has no name.
     private static Koto? OmittedInput(BoundOrigin origin)
@@ -181,7 +189,7 @@ public sealed partial class Binding
     // displays, the relation's source and the destination Type, in which only the Origin at the failed position is shown; a
     // borrow end is related at its syntax; the SPEC 15.4.3 elision Note follows an omitted result Origin.
     // SPEC 15.6.1, 23.1: the Reason names the comparison, the member, the relation and its two ends, rigid symbols of the comparison
-    // displayed as the required contract writes them; an omitted end is related at its Type occurrence.
+    // displayed as the required contract writes them; an omitted end is related at the node that shows it (OmittedAt).
     private static void ReportOriginContract(Koto node, DiagnosticCollection? store, in BindingProblem problem, OriginContractFact contract)
     {
         if (contract.Required is { } original)
@@ -201,8 +209,8 @@ public sealed partial class Binding
         // An erased closure's environment binding lies within its call receiver, which no Origin expression names (SPEC 15.8.2).
         var longer = ReceiverAtom(contract.Longer) ? new DiagnosticOrigin("closure", "call receiver") : OriginDisplay(contract.Longer, null, node: contract.LongerNode);
         var shorter = OriginDisplay(contract.Shorter, null, node: contract.ShorterNode);
-        var longerAt = longer.Kind == "omitted" ? OmittedAt(contract.Longer) : null;
-        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(contract.Shorter) : null;
+        var longerAt = longer.Kind == "omitted" ? OmittedAt(contract.Longer, contract.LongerNode) : null;
+        var shorterAt = shorter.Kind == "omitted" ? OmittedAt(contract.Shorter, contract.ShorterNode) : null;
         (string Role, Koto At, string? Label)[]? related = longerAt is not null && shorterAt is not null ? [("origin", longerAt, null), ("origin", shorterAt, null)]
             : longerAt is not null ? [("origin", longerAt, null)]
             : shorterAt is not null ? [("origin", shorterAt, null)]
