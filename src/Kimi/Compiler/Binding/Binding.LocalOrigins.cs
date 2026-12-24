@@ -37,8 +37,8 @@ public sealed partial class Binding
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
 
-    // The calls' regions whose published value names an Origin that an open initializer infers (ValueNamesOmitted): added by PublishCallValue, taken by the
-    // hand-over of the local that resolves it (HandOmittedBounds).
+    // The regions whose published value names an Origin that an open initializer infers (ValueNamesOmitted): added by KeepValue, taken by the hand-over
+    // of the local that resolves it (HandOmittedBounds).
     private readonly List<BoundOrigin> omittedValues = new();
 
     // PlaceInitializerOrigins' walk, made once.
@@ -340,7 +340,7 @@ public sealed partial class Binding
     // declarations are resolved: each end read as they resolve it (DeclaredAtUse, as a row's end is read at its use), then handed to the
     // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this. The row at each of those other ends, a meet's at
     // each of its operands (LocalRegion.MeetTargets), names the omitted Origin too, and is rewritten so: the candidate of a `var` that a branch borrows at the annotation's Type reads the slot there.
-    // So is the value that a call within the initializer has published, which names it by its own name (omittedValues; SPEC 15.6.4 step 3): a nested body reads the value alone.
+    // So is each value published within the initializer, a call's or a declaration's, which names it by its own name (omittedValues; SPEC 15.6.4 step 3): a nested body reads the value alone.
     private void HandOmittedBounds(VariableKoto owner)
     {
         this.initializerOrigins.TryGetValue(owner, out var initializer);
@@ -436,7 +436,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.4.4, 15.6.4: whether the value published for `region`, a call's, names an Origin that an initializer still infers (InitializerForms).
+    // A value published for `region`, a call's or a local's declared within the initializer: counted (regionValues), and kept for the hand-over where it names an omitted Origin.
+    private void KeepValue(BoundOrigin region)
+    {
+        this.regionValues++;
+        if (this.ValueNamesOmitted(region))
+        {
+            this.omittedValues.Add(region);
+        }
+    }
+
+    // SPEC 15.3.6, 15.4.4, 15.6.4: whether the value published for `region` names an Origin that an initializer still infers (InitializerForms).
     private bool ValueNamesOmitted(BoundOrigin region)
     {
         foreach (var entry in this.Region(region)!.Published)
