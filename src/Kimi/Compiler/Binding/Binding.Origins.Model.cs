@@ -703,8 +703,8 @@ internal readonly struct CallableInstance
     // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Requirement), no row sink and
     // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
     // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no
-    // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its one
-    // reader is LeavesBodyRows' Row: a conjunct it proves is exempt, any other conjunct over a body region is the body's relation.
+    // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its
+    // readers are LeavesBodyRows' Row, a conjunct it proves is exempt, any other conjunct over a body region is the body's relation, and SupposesMore.
     internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Requirement = this.Requirement, RequirementOnly = true };
 
     // Whether the request is RequirementAlone's: the premise session keys its environment apart (OriginPremiseSession.Environment) and

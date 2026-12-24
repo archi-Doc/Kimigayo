@@ -264,8 +264,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: OwnPlaceType's Origin at one position, over columnWork from `start`: what the bindings have there, each at its variance; a function of the set
-    // (ColumnOrder). Place, for the contract, which asks every binding against it: a name of the first row that has one, no region of the body where another
-    // name stands (PlaceVariable), the lower bounds' meet where none outlives every other. Read, for the Constraints: ReferenceSlots.Read. `Differs`: the
+    // (ColumnOrder). Place, for the contract, which asks every binding against it by S's own conditions too: a name of the first row that has one, no region of the
+    // body where another name stands (PlaceVariable), the lower bounds' meet where none outlives every other. Read, for the Constraints, by the use's premises alone: ReferenceSlots.Read. `Differs`: the
     // strongest row, in OriginVariance's order, whose names the place leaves apart. The range leaves the list.
     private (BoundOrigin Place, BoundOrigin Read) OwnPlaceOrigin(int start, ref ReferenceSlots slots)
     {
@@ -293,13 +293,20 @@ public sealed partial class Binding
             }
         }
 
-        var (place, one) = this.RowOrigin(end, at, ref slots);
-        place = at == OriginVariance.Contravariant && !one ? this.RowOrigin(end, OriginVariance.Covariant, ref slots).Best : place;
+        var (place, one) = this.RowOrigin(end, at, ref slots, slots.Contract);
+        place = at == OriginVariance.Contravariant && !one ? this.RowOrigin(end, OriginVariance.Covariant, ref slots, slots.Contract).Best : place;
         column.RemoveRange(end, column.Count - end);
+        for (var i = start; at == OriginVariance.Invariant && row - start > 1 && slots.Supposes() && i < row; i++)
+        {
+            // Where S supposes what the use does not prove, the bindings may be apart at the use, and the place, over which the environment of the Item is judged (SPEC
+            // 7.7.4) and an open candidate's Constraints are, is their meet: it is Owned only where each of them is, and one Origin with another only where each of them is.
+            place = this.Meet(place!, column[i].Origin);
+        }
+
         var apart = at == OriginVariance.Invariant ? named && !one : at == OriginVariance.Covariant && row - start > 1;
         for (var i = start; at == OriginVariance.Contravariant && !apart && i < row; i++)
         {
-            apart = !slots.Outlives(place!, column[i].Origin);
+            apart = !slots.Outlives(place!, column[i].Origin, slots.Contract);
         }
 
         (slots.Equates, slots.Differs) = (slots.Equates || (at == OriginVariance.Invariant && end - start > 1), apart && at > slots.Differs ? at : slots.Differs);
@@ -309,8 +316,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: the one former of a row's Origin, over columnWork from `start`, a function of the set (ColumnOrder): upper bounds' meet, the lower bound proven
-    // to outlive every other, an equality's least; none without an entry that stands in every case. `One`: every entry agrees with it.
-    private (BoundOrigin? Best, bool One) RowOrigin(int start, OriginVariance at, ref ReferenceSlots slots)
+    // to outlive every other, an equality's least; none without an entry that stands in every case. `One`: every entry agrees with it. `supposed`: the comparison whose
+    // conditions are premises too.
+    private (BoundOrigin? Best, bool One) RowOrigin(int start, OriginVariance at, ref ReferenceSlots slots, in CallableInstance supposed = default)
     {
         var column = this.columnWork;
         BoundOrigin? best = null;
@@ -319,14 +327,14 @@ public sealed partial class Binding
         {
             var (next, _, every) = column[i];
             best = !every ? best : best is null ? next : at == OriginVariance.Covariant ? this.CandidateMeet(best, next)
-                : at == OriginVariance.Contravariant && slots.Outlives(next, best) && !slots.Outlives(best, next) ? next : best;
+                : at == OriginVariance.Contravariant && slots.Outlives(next, best, supposed) && !slots.Outlives(best, next, supposed) ? next : best;
         }
 
         var one = best is not null;
         for (var i = start; one && i < column.Count; i++)
         {
             var entry = column[i].Origin;
-            one = (at == OriginVariance.Contravariant || slots.Outlives(entry, best!)) && (at == OriginVariance.Covariant || slots.Outlives(best!, entry));
+            one = (at == OriginVariance.Contravariant || slots.Outlives(entry, best!, supposed)) && (at == OriginVariance.Covariant || slots.Outlives(best!, entry, supposed));
         }
 
         return (best, one);
@@ -335,14 +343,16 @@ public sealed partial class Binding
     // SPEC 15.3.6 (PLAN G379 (b); the owner's O-1183 (B)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots), and the one
     // reading of every Type that the Constraints read where two parts of S bind one slot apart (Part). `Body`: whose regions are variables, the one bound or at
     // Final the use's. `Equates`: an equality binds two Origins. `Open`: a region without an answer yet was met, so nothing read here is an answer.
-    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance comparison) : IPartRewrite
+    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance contract) : IPartRewrite
     {
         internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.JudgedBody(binding.ConstraintScope(use));
+        internal readonly CallableInstance Contract = contract; // S's input conditions are premises of the comparison with S alone, and of no Constraint (SPEC 15.3.4, 15.6.1).
         internal OriginVariance Differs;
         internal bool Equates;
         internal bool Open;
         internal uint Query; // The live query of partForms that Part reads.
         private readonly int names = binding.columnNames.Count;
+        private bool? supposes;
         private int nones;
 
         // A Type as the Constraints read it at `variance`, each distinct part once for each variance: the outer Origin of a pair layer as OpenPart has it, and
@@ -381,8 +391,11 @@ public sealed partial class Binding
         // No candidate: a rigid Origin of the reference for the place alone (InputSlot), which no premise names, so a Constraint that needs its value is Unknown.
         internal BoundOrigin None() => binding.OriginAtom(use, OriginKind.Input, BoundOrigin.InputSlot(1, this.nones++));
 
-        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter)
-            => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, comparison);
+        // Whether S's input conditions say more than the use proves (SPEC 15.3.4, 15.6.1). While a region of the body has no answer, any relation on it is more.
+        internal bool Supposes() => this.supposes ??= binding.SupposesMore(use, this.Body, this.Contract);
+
+        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter, in CallableInstance supposed = default)
+            => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, supposed);
 
         // What the Constraints read at a position, whose column is columnWork from `start` in ColumnOrder: the Origin of the first row that gives something
         // (Give); where none does, the first row's as recorded (SPEC 15.3.6, "No candidate"), but lower bounds none. None() where its entries do not agree.
