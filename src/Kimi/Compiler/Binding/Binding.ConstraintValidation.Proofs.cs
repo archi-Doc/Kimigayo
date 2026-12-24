@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -82,7 +83,7 @@ public sealed partial class Binding
 
     // The site frame the outermost proof scope opened at its judgment's node (BeginProof, OpenQuerySite), closed with that scope (EndProof);
     // null: none opened.
-    private (int Start, QuerySite Site, bool Held, Koto? Judged)? proofSite;
+    private QuerySite? proofSite;
 
     // What the running judgment owes (QuerySite.Owed of its outermost scope); null for one that is asked once.
     private Koto? proofOwed;
@@ -104,14 +105,14 @@ public sealed partial class Binding
     private static ClauseFact? FirstAtVerdict(ClauseFact? best, ClauseFact clause) => clause.Rank > (best?.Rank ?? 0) ? clause : best;
 
     // The run's refusal of `limit` for `scope`'s declaration (its row), recorded or not; null while none was reached.
-    private static Refusal? RefusalOf(BindingScope scope, BindingFailure limit)
+    private static Refusal? RefusalOf(BindingScope scope, BindingRequirement limit)
         => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit);
 
     // Opens a proof scope: a connective's operand, a clause list, a disjunction of conformance paths, a conformance's own parts, a
     // capability request; a judgment combining parts is one scope, and each part's scope nests in it. It pushes a clear slot; the
     // enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
     // and first drops the facts the last one left untaken (r2-6). `site` is the judgment's (QuerySite; PLAN G651 a1): its opener names
-    // it, a nested scope Nested. The outermost scope of a judgment's query asked during the pass with no consultation frame open runs in
+    // it, a nested scope Nested. The outermost scope of a judgment's query asked during the pass with no site open runs in
     // a site frame at its node (OpenQuerySite, BU-161's third form; R7-C6 a), the one opener of that frame: what its proof forms past the
     // height limit, or a limit it reaches, is refused there (RefuseHeight, RefuseProof); its reads explain nothing.
     private void BeginProof(QuerySite site)
@@ -409,7 +410,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Record(use, BindingFailure.Internal, []);
+        this.Record(use, BindingRequirement.Internal, []);
         return false;
     }
 
@@ -525,7 +526,7 @@ public sealed partial class Binding
     // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, RefuseCut (a supply
     // cut at LinkRowLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit and ContractTypeCore's closed
     // read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
-    private Koto? RefuseProof(BindingScope scope, BindingFailure limit)
+    private Koto? RefuseProof(BindingScope scope, BindingRequirement limit)
     {
         if (!this.producing)
         {
@@ -558,7 +559,7 @@ public sealed partial class Binding
     // The node of the run's recorded refusal of `limit` that RefuseProof reaches for `scope` (its row, read here too), else null: the record
     // an after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer), and the record a held agreement's limited
     // answer rests on (HeldAgreementAnswer; O-639 (e) A4-2, DECISIONS R7-M275). The library holds no row.
-    private Koto? RecordedRefusal(BindingScope scope, BindingFailure limit)
+    private Koto? RecordedRefusal(BindingScope scope, BindingRequirement limit)
         => RefusalOf(scope, limit) is { Recorded: true } refusal ? refusal.Use : null;
 
     // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
@@ -705,7 +706,7 @@ public sealed partial class Binding
     // What a proof that read a refused analysis rests on (RefuseProof): a declaration's limit and the node it is recorded at, failed
     // where an answer resting on it is no longer combined within the pass (Settle; an equal record is the one kept); its declaration's
     // row of NodeColumns.Refusals.
-    internal sealed class Refusal(Binding binding, BindingFailure limit) : ICheckCause
+    internal sealed class Refusal(Binding binding, BindingRequirement limit) : ICheckCause
     {
         private ulong recorded; // The run (Binding.storageVersion) whose record Use holds, 0 before the first.
         private Refusal? other; // The declaration's refusal of another limit (Of), in the same row.
@@ -724,10 +725,10 @@ public sealed partial class Binding
         // The declaration's refusal of `reached`: each limit a declaration reaches is its own record (SPEC 23.1.2: independent). Its one
         // `other` slot covers exactly the two limits RefuseProof serves (AnalysisLimit, TypeHeightLimit); a third limit needs a
         // slot of its own (F's C8 ruling 29, note).
-        internal Refusal Of(BindingFailure reached) => reached == limit ? this : (this.other ??= new(binding, reached));
+        internal Refusal Of(BindingRequirement reached) => reached == limit ? this : (this.other ??= new(binding, reached));
 
         // Whether the run recorded the refusal of `reached` at `node` itself (RefusedAt's read; Of's slot is not made).
-        internal bool RecordedAt(Koto node, BindingFailure reached)
+        internal bool RecordedAt(Koto node, BindingRequirement reached)
             => reached == limit ? this.Recorded && ReferenceEquals(this.Use, node) : this.other?.RecordedAt(node, reached) == true;
 
         // A request of the declaration refused at `site` (RefuseProof).

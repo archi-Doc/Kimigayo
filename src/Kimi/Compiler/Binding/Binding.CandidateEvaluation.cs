@@ -372,12 +372,12 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Record(left.Source!, BindingFailure.Internal, []);
+        this.Record(left.Source!, BindingRequirement.Internal, []);
         return false;
     }
 
     // A failed selection: its omitted header Types wait, and its record is the selection's (RecordSelection) with the parties built.
-    private BoundType? FailWaitingSelection(InvocationKoto call, BindingFailure failure)
+    private BoundType? FailWaitingSelection(InvocationKoto call, BindingRequirement failure)
     {
         this.MarkWaitingHeaders(call);
         return this.RecordSelection(call, failure);
@@ -394,22 +394,17 @@ public sealed partial class Binding
     // candidate's re-runs (CheckDefaulted, the waiting re-trial; G944) and at the fixed-binding query (ValidateFixedConstruction, R7-M181
     // as G944 amends it), so a limit any of them reads stays the call's limit.
     private BoundType? RestSelection(InvocationKoto call, Koto? cause)
-        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingFailure.InvalidConstraint, []);
+        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingRequirement.InvalidConstraint, []);
 
     // The selection's one recorder (SPEC 10.1, 10.4, 23.1.2): the facts its caller built since the last record, recorded at a call
-    // without a failure; a call that already failed keeps its first failure and drops them (the slot's drop). The scratch is cleared
+    // without a failure; a call that already failed keeps its first failure and drops them (KeepsFirst). The scratch is cleared
     // either way, its capacity kept. Its callers' B1 statement (R7-E3 E3b delta 2.4): every check before each verdict that fails the call
     // returns, so the one input that can hold an earlier failure is the call's own, which Calls' NoneApplicable arm read before.
-    [Transitional("R7", Reason = "Records only at a call without a failure, so the call keeps its first failure (d2: f<Missing>(1) records no fact-less NoApplicableOverload_Kd; h57: an unbound slot at a call already NoApplicableOverload_Kd records none), until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? RecordSelection(Koto use, BindingFailure failure)
+    private BoundType? RecordSelection(Koto use, BindingRequirement failure)
     {
-        if (this.RecordedFailure(use) == BindingFailure.None)
+        if (!this.KeepsFirst(use))
         {
             this.RecordPending(use, failure, CollectionsMarshal.AsSpan(this.candidateFacts));
-        }
-        else
-        {
-            this.Fail(use, failure, true);
         }
 
         this.candidateFacts.Clear();
@@ -424,7 +419,7 @@ public sealed partial class Binding
         this.MarkWaitingHeaders(call);
         this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(judgment.Part!), 6)); // An EnvironmentResult judgment names its argument and slot.
         this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(judgment.Slot!.Declaration), 7));
-        return this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+        return this.RecordSelection(call, BindingRequirement.UnprovenConstraint);
     }
 
     // The pending judgment's record from its facts (FailPendingJudgment), read by role: the argument (role 6) and the slot's Type parameter
@@ -498,6 +493,11 @@ public sealed partial class Binding
         // SPEC 10.5.1: an inapplicable candidate's failed check of a part against its expected Type (TakeTrialChecked).
         internal CheckedPartFailure? CheckedFailure { get; set; }
 
+        // SPEC 10.1, 23.1.2: whether the candidate took what the arguments' Types do not decide: their number and names, the number of the
+        // Type arguments, the receiver as adapted, and the clauses over what the call fixes beside them (FailsAsWritten). Where it did not,
+        // no argument's Type decided its fall (GuessedArgument).
+        internal bool HeadFits { get; set; }
+
         // SPEC 10.5.1 bullet 1 (ArgFlow rulings 160 C3, 171 C2): the trial left a checked part unqueried at a classified position
         // (ClassifiedResultOpen), which gives the part no class: applicable, the candidate makes the call not independently typable
         // whatever the others give, so the call defers unranked (ClassifySelection, SolveSelected).
@@ -519,8 +519,8 @@ public sealed partial class Binding
 
     // SPEC 7.4.4, 10.1 (DECISIONS R7-M441): a candidate trial's first refusal, held while steps 3 and 4 run (TryCandidate): the facts a
     // selection reads of an inapplicable candidate, as they stood there: its row, its operations (a scratch copy), whether the split
-    // refused it (refusedOnSplit), the cause a proof had left (failedCause) and how many nodes the call's check had consulted.
-    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, bool OnSplit, ICheckCause? Cause, int Consulted);
+    // refused it (refusedOnSplit) and the cause a proof had left (failedCause).
+    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, bool OnSplit, ICheckCause? Cause);
 
     // DECISIONS BU-86: a judgment that leaves a candidate Pending before its proof, written once where TryCandidateCore decides it.
     // FailedTypeArgument: an explicit Type argument that did not bind (Part), on which the selection rests (SPEC 23.1.2).

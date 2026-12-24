@@ -129,7 +129,7 @@ public sealed partial class Binding
                     // an open atom, which ends at selection (Binding.OpenSlots), or a rested projection, which never outlives its query's
                     // consumers: the one validator of "no published Type holds one" (BoundTypeKind.RestedProjection; TyCtxt.Unrested's four
                     // publishers; the owner's O-690 (a)).
-                    var broken = (FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
+                    var broken = (binding.FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
                         HirTables.TypeOf(node) is { ContainsOpen: true } or { ContainsOpenSlot: true } or { ContainsRested: true };
 
                     ops[node.SyntaxId] = op;

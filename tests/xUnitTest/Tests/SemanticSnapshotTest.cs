@@ -289,7 +289,7 @@ public sealed class SemanticSnapshotTest
                 .Append(" ownership ").Append(ownership.IsVerified).Append(' ').Append(ownership.ErrorCount).Append('\n');
             foreach (var (requirement, code, node) in MirTargetSide.MirSide(compilation))
             {
-                text.Append(requirement is { } failure ? $"? binding {code} {(BindingFailure)failure.Kind} " : $"? mir {code} ")
+                text.Append(requirement is { } failure ? $"? binding {code} {(BindingRequirement)failure.Kind} " : $"? mir {code} ")
                     .Append(CompilationTestHelper.Location(node)).Append('+').Append(node.Span.Length).Append('\n');
             }
 
@@ -434,7 +434,7 @@ public sealed class SemanticSnapshotTest
                 text.Append(' ').Append(this.Query.StateOf(node));
             }
 
-            if (this.Query.FailureOf(node) != BindingFailure.None)
+            if (this.Query.FailureOf(node) != BindingRequirement.None)
             {
                 text.Append('/').Append(this.Query.FailureOf(node));
             }

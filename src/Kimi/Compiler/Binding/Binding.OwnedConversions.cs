@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -25,10 +26,9 @@ namespace Kimi.Compiler;
 // (DECISIONS BU-135).
 public sealed partial class Binding
 {
-    // The uses FailDerived failed in this pass, each with its held cause's node at failure (none for an operand context, recorded at
-    // once), settled in Binding.Check's Final prologue (DECISIONS BU-76, R7-M233; removed once the erasure's Owned failure is decided
-    // after the prologue).
-    private List<(Koto Use, Koto? Cause)>? derivedUses;
+    // The uses FailDerived failed in this pass, each with its cause's node at failure, checked in Binding.Check's Final prologue (DECISIONS
+    // BU-76, R7-M233; removed once the erasure's Owned failure is decided after the prologue).
+    private List<(Koto Use, Koto Cause)>? derivedUses;
 
     // SPEC 15.2.3, 7.7.4: the kind of the member an Owned record names, its Reason fact's row, with the member's ordinal above its byte: a
     // Closure's capture, an Item's bound Type argument (its component), or a nested definition's inherited Type argument or inherited
@@ -53,7 +53,7 @@ public sealed partial class Binding
     {
         if (this.ErasureOf(implementation, required) is not { } erasure)
         {
-            this.Record(use, BindingFailure.Internal, []);
+            this.Record(use, BindingRequirement.Internal, []);
             return true;
         }
 
@@ -65,7 +65,7 @@ public sealed partial class Binding
         if (erasure.Owned.Cause is { } held)
         {
             held.Rest(); // SPEC 23.1.2: the failure is derived from the cause the erasure held.
-            this.FailDerived(use, held);
+            this.FailDerived(use, held.Use);
             return true;
         }
 
@@ -86,7 +86,7 @@ public sealed partial class Binding
         // generic argument of a Closure too. An inherited member is kept as read, the record's Actual fact: its Type, or its Origin,
         // which is reported as an Origin that is not static (SPEC 15.2.3).
         var (part, partOrigin, index) = CapabilityParts.At(implementation, this.InheritedArguments(implementation) ?? BoundType.Unit, i);
-        var (kind, kept) = index != implementation.Components.Count ? (BoundClosure.Of(implementation) is not null ? OwnedMemberKind.Capture : OwnedMemberKind.TypeArgument, -1L)
+        var (kind, kept) = index != implementation.Components.Count ? (ClosureDef.Of(implementation) is not null ? OwnedMemberKind.Capture : OwnedMemberKind.TypeArgument, -1L)
             : part is null ? (OwnedMemberKind.InheritedOrigin, this.report.Keep(partOrigin!)) : (OwnedMemberKind.InheritedTypeArgument, this.report.Keep(part));
         this.RecordOwned(at, use, implementation, (kind, kind == OwnedMemberKind.TypeArgument ? index : i, kept), origin, owned.Refuted, null);
         return true;
@@ -117,7 +117,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted, LongerNode: this.StandInNode(origin)), null)));
         }
 
-        var captures = member.Kind == OwnedMemberKind.Capture ? BoundClosure.Of(subject)!.Captures : null;
+        var captures = member.Kind == OwnedMemberKind.Capture ? ClosureDef.Of(subject)!.Captures : null;
         var captured = captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer }
             ? KotoHelper.UnwrapParentheses(initializer) : null;
         if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(HirTables.TypeOf(borrow)?.Origin, origin))
@@ -253,7 +253,7 @@ public sealed partial class Binding
     // `subject` is the obligation's Type `actual`.
     private void JudgeDeferredErasure(Koto node, BoundType actual, BoundType? subject, BoundType? erased, ExecutableBody body)
     {
-        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { BindingFailure: not BindingFailure.None } slot })
+        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { } slot } && this.RecordedFailure(slot) != BindingRequirement.None)
         {
             // R7-O2 O2-F: the conversion's target Type names a slot refuted at Final, so the check read a failed part: a derived
             // failure with no record (BU-75), the value's Type kept for MIR's published inputs.
@@ -269,57 +269,39 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-75, BU-76): a conversion whose own check failed because a part it judged failed is a derived failure, with
-    // no record: the part is its prerequisite, and IsDerived's row (InvalidConstraint whose part is Invalid) classifies it. A held cause's
-    // use is listed and rests on the cause's node once it failed by Binding.Check's Final prologue (SettleDerivedUses), since a held
-    // cause's node fails only there (a Type node at the Definition deadline, a binding's specification or clause at its formation or
-    // verification, a limit's Use when the prologue fails it), after the erasure ran in body binding. The node is read at failure: a
-    // summary re-solved in a later epoch may hold another cause by then. Beside a try's failure value (RecordErasure) it has no record
-    // and no listing.
-    private void FailDerived(Koto use, ICheckCause held)
-    {
-        if (this.RecordErasure(use, BindingFailure.InvalidConstraint, []))
-        {
-            (this.derivedUses ??= []).Add((use, held.Use));
-        }
-    }
-
-    // An Owned failure no work judged rests on its subject's failed operand context, Invalid by construction (InvalidOperandContext),
-    // listed with no held cause. An unjudged subject without one is in an unresolved context: a broken contract (InternalInvariant_Kd) at
-    // once, which fails `use` with no recovery, since every erasure binds after the capabilities answer (a header binds no body but the
-    // initializer of a length's static, where it may be a constant: names and arithmetic at an integer Type, MayBeConstant). The other is
-    // recorded through RecordErasure (beside a try, with no record and not listed).
+    // SPEC 23.1.2 (DECISIONS BU-75, BU-76): a conversion whose own check failed because a part it judged failed records an InvalidConstraint
+    // that names that part (Cause), so it is derived: a subject's failed operand context (InvalidOperandContext), Invalid at once, or a held
+    // cause's node, which fails only by Binding.Check's Final prologue (a Type node at the Definition deadline, a binding's
+    // specification or clause at its formation or verification, a limit's Use when the prologue fails it), after the erasure ran in body
+    // binding; the node is read at failure, since a summary re-solved in a later epoch may hold another cause by then. Without a part the
+    // subject is in an unresolved context: a broken contract (InternalInvariant_Kd) at once, which fails `use` with no recovery, since every
+    // erasure binds after the capabilities answer (a header binds no body but the initializer of a length's static, where it may be a
+    // constant: names and arithmetic at an integer Type, MayBeConstant). The other is recorded through RecordErasure (beside a try, with no
+    // record and not listed).
     private void FailDerived(Koto use, Koto? part)
     {
         if (part is null)
         {
-            this.Record(use, BindingFailure.Internal, []);
+            this.Record(use, BindingRequirement.Internal, []);
         }
-        else if (this.RecordErasure(use, BindingFailure.InvalidConstraint, []))
+        else if (this.RecordErasure(use, BindingRequirement.InvalidConstraint, [this.Cause(part)]))
         {
-            this.AddPendingPrerequisite(use, part);
-            (this.derivedUses ??= []).Add((use, null));
+            (this.derivedUses ??= []).Add((use, part));
         }
     }
 
-    // DECISIONS BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
-    // use with no recorded part rests on its held cause's node, which failed (a part another site recorded first is kept, BU-61); a use
-    // whose part is not Invalid is a broken contract (BU-75), whose InternalInvariant_Kd replaces the use's own InvalidConstraint, which
-    // Fail keeps as a node's first failure. A cause is one node: no candidate list and no exception.
+    // DECISIONS BU-75, BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
+    // use whose cause is not Invalid is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, the
+    // node's first failure. A cause is one node: no candidate list and no exception.
     private void SettleDerivedUses()
     {
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
             var (use, cause) = uses[i];
-            if (cause is not null && HirTables.State(cause) == BindingState.Invalid && this.FirstRest(use) is null)
-            {
-                this.Rest(use, RestRole.Part, cause);
-            }
-
-            if (this.FirstRest(use) is not { } rest || HirTables.State(rest) != BindingState.Invalid)
+            if (HirTables.State(cause) != BindingState.Invalid)
             {
                 this.ClearFailure(use);
-                this.Record(use, BindingFailure.Internal, []);
+                this.Record(use, BindingRequirement.Internal, []);
             }
         }
     }

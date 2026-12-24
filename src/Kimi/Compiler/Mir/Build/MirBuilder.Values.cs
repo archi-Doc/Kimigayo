@@ -294,11 +294,11 @@ internal sealed partial class MirBuilder
 
     // SPEC 7.7.1, 7.7.2: creating a Closure evaluates its captures, not its body: each environment binding, in entry order, from the Place
     // of its source binding (Bound) as its entry acquires it, the Closure value their aggregate. A capture's source is a binding in scope
-    // (BoundClosure.Captures), so one not bound here is a broken contract.
+    // (ClosureDef.Captures), so one not bound here is a broken contract.
     // SPEC 12.2 (A3 E13 (2)): a capture before a later one whose acquisition builds code is secured where it is evaluated.
     private void Closure(MirPlace destination, FunctionKoto closure)
     {
-        var captures = BoundClosure.Of(closure)!.Captures;
+        var captures = ClosureDef.Of(closure)!.Captures;
         var start = this.arguments.Count;
         var last = -1;
         for (var i = 0; i < captures.Count; i++)

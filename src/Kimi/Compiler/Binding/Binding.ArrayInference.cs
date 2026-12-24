@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -62,7 +63,7 @@ public sealed partial class Binding
     {
         Span<ProblemFact> facts = [new(ProblemFactKind.Reason, SourceRef.Of(node), (long)reason), new(ProblemFactKind.Related, this.FactSite(related), 0), default, default];
         sides.CopyTo(facts[2..]);
-        this.Record(node, BindingFailure.ArrayAnnotationInference, facts[..(2 + sides.Length)]);
+        this.Record(node, BindingRequirement.ArrayAnnotationInference, facts[..(2 + sides.Length)]);
     }
 
     private Koto? MissingArrayElementCause(ArrayLiteralKoto literal)
@@ -96,14 +97,14 @@ public sealed partial class Binding
             // the formation failure.
             var failed = element is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
                 : length is null && HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
-            return failed is not null ? this.CompleteDependent(fill, failed) : this.Record(fill, BindingFailure.InvalidTypeFormation, []);
+            return failed is not null ? this.CompleteDependent(fill, failed) : this.Record(fill, BindingRequirement.InvalidTypeFormation, []);
         }
 
         if (this.ProveCopy(element, this.ConstraintScope(fill), this.CopySite(fill, fill.Elements[0])) is not ConstraintProof.Proven and var copyProof)
         {
             if (!this.ProofRestsOnLimit(fill, copyProof))
             {
-                this.FailConstraint(fill);
+                this.FailConstraint(fill, copyProof == ConstraintProof.Error ? this.TakeFailedCause().Use : null);
             }
 
             return null;
@@ -177,7 +178,7 @@ public sealed partial class Binding
 
         if (expected.Kind == BoundTypeKind.FixedArray && (expected.LengthExpression is not null || (expected.Length >= 0 && expected.Length != literal.Elements.Count)))
         {
-            return this.Record(literal, BindingFailure.TypeMismatch, GuessedPart(literal) is { } guess ? [this.Cause(guess)] : []);
+            return this.Record(literal, BindingRequirement.TypeMismatch, GuessedPart(literal, expected.Length) is { } guess ? [this.Cause(guess)] : []);
         }
 
         return complete ? Complete(literal, this.EndPlace(literal, this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length))!) : this.CompleteUntyped(literal);
@@ -368,7 +369,7 @@ public sealed partial class Binding
                     untyped = LiteralPart(literal, i, out _) is var part && HirTables.TypeOf(part) is null ? part : null;
                 }
 
-                return this.RecordPending(literal, BindingFailure.MissingType, this.FailedInput(untyped) is { } input ? [input] : []);
+                return this.RecordPending(literal, BindingRequirement.MissingType, this.FailedInput(untyped) is { } input ? [input] : []);
             }
 
             Span<BoundType> places = [type.Components[0], type.Components[type.Components.Count - 1]]; // An Array's one place, a Dictionary's two.

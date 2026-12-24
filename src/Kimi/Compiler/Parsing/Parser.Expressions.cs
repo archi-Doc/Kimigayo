@@ -548,7 +548,7 @@ Nest:
                     var unclosed = reader.ExpectCloser(TokenKind.CloseParenthesis, out var range);
                     if (arguments.Length > 0)
                     {
-                        RecoverItem(ref reader, arguments[^1], unclosed);
+                        BreakList(ref reader, arguments[^1], unclosed);
                     }
 
                     end = Math.Max(end, range.End);
@@ -624,13 +624,13 @@ Nest:
         var arguments = default(TemporaryKotoList);
         var labels = default(TemporaryList<string?>);
         var hasLabels = false;
-        Koto? last = null;
         argumentLabels = default;
 
         var tokenKind = reader.CurrentTokenKind;
         while (reader.CanRead &&
                tokenKind != TokenKind.CloseParenthesis)
         {
+            Koto last;
             if (tokenKind.IsIdentifierOrContextualKeyword() &&
                 reader.PeekKind(1) == TokenKind.Colon)
             {
@@ -686,12 +686,7 @@ Separator:
             {
                 // The list's shape is uncertain from here: the last argument is a recovery, so overload selection rests on the
                 // Error. The recovery stays on the list's line, up to its next comma or closer, never in a following statement.
-                var cause = reader.Expect(SyntaxForm.Comma);
-                if (last is not null)
-                {
-                    reader.CodeContext.RecordRecovery(last, cause);
-                }
-
+                BreakList(ref reader, last, reader.Expect(SyntaxForm.Comma));
                 reader.SkipListItem();
                 if (reader.TryConsume(TokenKind.Comma))
                 {

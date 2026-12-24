@@ -245,7 +245,7 @@ public sealed partial class Binding
             facts[1] = new(ProblemFactKind.Related, this.FactSite(part), 1);
         }
 
-        this.RecordNumbered(subject, BindingFailure.Access, part is null ? facts[..1] : facts);
+        this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
     }
 
     // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
@@ -253,7 +253,7 @@ public sealed partial class Binding
     // it failed. A Cause and no part of the owner (RestOnPart), which every other failure of the owner would read as its input too (a
     // struct's contradicting clauses, a function's limit, beside an inaccessible clause).
     private void RecordAccessOwner(Koto owner, Koto part)
-        => this.RecordNumbered(owner, BindingFailure.Access, [new(ProblemFactKind.Cause, this.FactSite(part), -1)]);
+        => this.RecordNumbered(owner, BindingRequirement.Access, [new(ProblemFactKind.Cause, this.FactSite(part), -1)]);
 
     // An Access problem's role 0: the declaration whose accessibility does not cover the use (RecordAccess; ContractMatching's binding).
     private ProblemFact AccessFact(BindingSymbol inaccessible) => new(ProblemFactKind.Related, this.FactSite(inaccessible.Declaration), 0);
@@ -415,7 +415,7 @@ public sealed partial class Binding
                 if (mode is { } bindingMode)
                 {
                     // The normalized base may no longer contain its projection qualifier.
-                    this.RequireBaseClauseConstraints(node, use.Type, this.scopes[structure], bindingMode);
+                    this.RequireBaseClauseConstraints(node, use.Use, use.Type, this.scopes[structure], bindingMode);
                 }
                 else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(structure)!) is { } inaccessible)
                 {
@@ -442,8 +442,8 @@ public sealed partial class Binding
                 if (mode is { } bindingMode)
                 {
                     var proof = this.CheckTypeConstraints(use.Type, this.scopes[enumeration], node);
-                    this.RequireConstraint(node, proof, bindingMode);
-                    this.RequireConstraint(enumeration, proof, bindingMode);
+                    this.RequireOutcome(node, proof, bindingMode, use.Use); // The Case's outcome is its projection's, and the enum's its Case's.
+                    this.RequireOutcome(enumeration, proof, bindingMode, node);
                 }
                 else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
                 {
@@ -520,7 +520,7 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            this.RequireConstraint(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode);
+            this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
         }
 
         this.ValidateEnumProjections(mode);

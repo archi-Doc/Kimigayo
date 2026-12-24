@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -423,7 +424,7 @@ public sealed partial class Binding
                 opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
                 if (evidence > MaxSlotVariables)
                 {
-                    binding.Record(this.Call, BindingFailure.Unsupported, []);
+                    binding.Record(this.Call, BindingRequirement.Unsupported, []);
                     return;
                 }
             }
@@ -466,7 +467,7 @@ public sealed partial class Binding
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
-                    binding.Record(this.Call, BindingFailure.Unsupported, []);
+                    binding.Record(this.Call, BindingRequirement.Unsupported, []);
                     return;
                 }
             }

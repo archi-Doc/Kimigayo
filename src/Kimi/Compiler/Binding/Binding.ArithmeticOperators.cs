@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -84,7 +85,7 @@ public sealed partial class Binding
             // restriction. Any other left takes no row by its Type, so its verdict stands: a Left premise naming it is the right's evidence.
             var decision = ordinary || numeric ? ArithmeticPairApplicability(left, leftCore, right, rightCore)
                 : this.OperatorApplicabilityOf(binary, left, right, scope);
-            result = decision.Failure == BindingFailure.None ? this.CompleteUntyped(binary, binary.Left, binary.Right)
+            result = decision.Failure == BindingRequirement.None ? this.CompleteUntyped(binary, binary.Left, binary.Right)
                 : this.FailOperator(binary, binary, decision);
             return true;
         }
@@ -101,7 +102,7 @@ public sealed partial class Binding
         }
 
         var restriction = ArithmeticPairApplicability(left, leftCore, right, rightCore);
-        if (restriction.Failure != BindingFailure.None)
+        if (restriction.Failure != BindingRequirement.None)
         {
             this.FailOperator(binary, binary, restriction);
             return true;
@@ -291,7 +292,7 @@ public sealed partial class Binding
             var proof = this.ProveConformance(self, candidate, scope, QuerySite.Owing(use, use));
             if (proof == ConstraintProof.Error)
             {
-                this.Fail(use, BindingFailure.InvalidConstraint);
+                this.RequireConstraint(use, proof, this.capabilityMode);
                 return null;
             }
 

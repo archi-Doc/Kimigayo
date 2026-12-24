@@ -41,34 +41,86 @@ public class IntrinsicCapabilityTest
         "func need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use(b: Box) -> i32\n    return need(b)\n";
 
     [Theory]
-    [InlineData("i32", true, true)]
-    [InlineData("bool", true, true)]
-    [InlineData("char", true, true)]
-    [InlineData("f64", true, true)]
-    [InlineData("()", true, true)]
-    [InlineData("string", false, true)]
-    [InlineData("ref/i32 during static", true, true)]
-    [InlineData("raw/i32", true, true)]
-    [InlineData("(i32, string)", false, true)]
-    [InlineData("(i32, bool)", true, true)]
-    [InlineData("[0 of string]", false, true)]
-    [InlineData("[16 of i32]", true, true)]
-    [InlineData("(i32) -> i32", false, true)]
-    [InlineData("Never", true, true)]
-    [InlineData("(i32, Never)", true, true)]
-    [InlineData("(string, Never)", false, true)]
-    [InlineData("[2 of Never]", true, true)]
-    [InlineData("Option<Never>", true, true)]
-    [InlineData("Array<Never>", false, true)]
-    public void ConcreteCapabilitiesFollowTheTypeRules(string type, bool copy, bool owned)
+    [InlineData("i32", true, true, true)]
+    [InlineData("bool", true, true, true)]
+    [InlineData("char", true, true, true)]
+    [InlineData("f64", true, true, true)]
+    [InlineData("()", true, true, true)]
+    [InlineData("string", false, true, true)]
+    [InlineData("ref/i32 during static", true, true, true)]
+    [InlineData("raw/i32", true, true, false)]
+    [InlineData("(i32, string)", false, true, true)]
+    [InlineData("(i32, bool)", true, true, true)]
+    [InlineData("[0 of string]", false, true, true)]
+    [InlineData("[16 of i32]", true, true, true)]
+    [InlineData("(i32) -> i32", false, true, false)]
+    [InlineData("Never", true, true, true)]
+    [InlineData("(i32, Never)", true, true, true)]
+    [InlineData("(string, Never)", false, true, true)]
+    [InlineData("[2 of Never]", true, true, true)]
+    [InlineData("Option<Never>", true, true, true)]
+    [InlineData("Array<Never>", false, true, true)]
+    [InlineData("rc/S", false, true, false)]
+    [InlineData("ref/(rc/S) during static", true, true, false)]
+    [InlineData("arc/S", false, true, true)]
+    [InlineData("obj/(raw/i32, i32)", false, true, false)]
+    [InlineData("arc/Open", false, true, false)] // A base-object view (SPEC 15.2.4, 3.3.1).
+    [InlineData("objref/Open during static", true, true, false)]
+    [InlineData("Array<string>", false, true, true)]
+    [InlineData("Dictionary<i32, rc/S>", false, true, false)]
+    [InlineData("Slice<i32> during static", true, true, true)]
+    [InlineData("Text.HeapBuffer", false, true, false)]
+    public void ConcreteCapabilitiesFollowTheTypeRules(string type, bool copy, bool owned, bool transferable)
     {
-        var c = CompilationTestHelper.ParseSuccess($"func inspect(x: {type}) => ()");
+        const string Declarations = "struct S\nopen struct Open\n";
+        var c = CompilationTestHelper.ParseSuccess($"{Declarations}func inspect(x: {type}) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var function = Function(c, "inspect");
         var bound = function.Parameters[0].Type.TypeOf()!;
         Assert.Equal(copy ? ConstraintProof.Proven : ConstraintProof.Refuted, c.Binding.ProveCopy(bound, function));
         Assert.Equal(owned ? ConstraintProof.Proven : ConstraintProof.Refuted, c.Binding.ProveOwned(bound, function));
+        Assert.Equal(transferable ? ConstraintProof.Proven : ConstraintProof.Refuted, CompilationTestHelper.Transferable(Declarations, type));
     }
+
+    // SPEC 15.2.4, 8.3.4, 3.3.1: an abstract Type is Transferable by a premise alone, every Semantics that a pair admits has to prove, and an
+    // object layer over an abstract target needs that target Sealed as well; no Origin counts.
+    [Theory]
+    [InlineData("U", "U is ObjectPayload", ConstraintProof.Unknown)]
+    [InlineData("U", "U is Transferable", ConstraintProof.Proven)]
+    [InlineData("U", "U is not Transferable", ConstraintProof.Refuted)]
+    [InlineData("U", "U is Portable", ConstraintProof.Proven)]
+    [InlineData("ref/(ref/U during a) during b", "U is Transferable", ConstraintProof.Proven)]
+    [InlineData("U.(Has).Out", "U is Has and Transferable", ConstraintProof.Unknown)]
+    [InlineData("U.(Has).Out", "U is Has\n    U.(Has).Out is Transferable", ConstraintProof.Proven)]
+    [InlineData("arc/U", "U is ObjectPayload and Transferable", ConstraintProof.Unknown)]
+    [InlineData("arc/U", "U is ObjectPayload and Transferable and Sealed", ConstraintProof.Proven)]
+    [InlineData("arc/U", "U is ObjectPayload and not Transferable", ConstraintProof.Refuted)]
+    [InlineData("rc/U", "U is ObjectPayload and Transferable and Sealed", ConstraintProof.Refuted)]
+    public void AnAbstractTypeIsTransferableByItsPremises(string type, string premises, ConstraintProof expected)
+        => Assert.Equal(expected, CompilationTestHelper.Transferable("contract Portable: Transferable\ncontract Has\n    associate Out\n", type, premises));
+
+    [Theory]
+    [InlineData("ref or uniq", "T is Transferable", "")]
+    [InlineData("owner or arc", "T is ObjectPayload and Transferable and Sealed", "")]
+    [InlineData("owner or arc", "T is ObjectPayload and Transferable", "UnprovenConstraint_Kd: needTransferable(x@move)")]
+    [InlineData("arc or rc", "T is ObjectPayload and Transferable and Sealed", "UnprovenConstraint_Kd: needTransferable(x@move)")]
+    [InlineData("rc or raw", "T is ObjectPayload and Transferable and Sealed", "NoApplicableOverload_Kd: needTransferable(x@move)")]
+    public void EverySemanticsOfAPairIsTransferable(string semantics, string premises, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(
+            semantics,
+            $"func needTransferable<T>(x: T)\n    T is Transferable\n    ()\nfunc ask<s/T>(x: s/T)\n    s is {semantics}\n    {premises}\n    needTransferable(x@move)\n()\n",
+            records);
+
+    // SPEC 8.7.1: no declaration states Transferable of itself, a Contract refines it as it refines any other, and a user's own Contract of
+    // that name gains nothing.
+    [Theory]
+    [InlineData("q16", "struct Box\n    Self is Transferable\n    var value: i32\n()\n", "InvalidConstraint_Kd: Self is Transferable")]
+    [InlineData("q17", "contract Sent\n    Self is Transferable\n    func get(self: ref/Self) -> i32\n()\n", "InvalidConstraint_Kd: Self is Transferable")]
+    [InlineData("q18", "contract Sent: Transferable\nstruct Box\n    Self is Sent\n    var value: i32\n()\n", "")]
+    [InlineData("q19", "contract Sent: Transferable\nstruct Item\nstruct Box\n    Self is Sent\n    var value: rc/Item\n()\n", "UnsatisfiedConstraint_Kd: Self is Sent")]
+    [InlineData("q20", "contract Transferable\nstruct Box\n    Self is Transferable\n    var value: raw/i32\nfunc a<T>(x: T)\n    T is Transferable\n    ()\nfunc b(x: Box) => a(x@move)\n()\n", "")]
+    public void TransferableIsDeclaredByNoType(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program, records);
 
     // SPEC 3.1.3: Never is Copy and is not Sealed, ObjectPayload, PrimitiveInteger or Callable, so a call whose only candidate requires
     // `T is not Copy` or one of those has no applicable overload.
@@ -460,12 +512,12 @@ public class IntrinsicCapabilityTest
     public void RecursiveCopyIsAnInvalidInlineLayout()
     {
         // A Copy proof can recurse only through by-value storage, which SPEC 21.3.2 rejects as an
-        // invalid inline layout; the cyclic declarations never prove themselves Copy.
+        // invalid inline layout; the cyclic declarations never prove themselves Copy: both clauses fail over those records (SPEC 23.1.2).
         var c = CompilationTestHelper.ParseSuccess("struct A\n    Self is Copy\n    let b: B\nstruct B\n    Self is Copy\n    let a: A");
         Assert.False(c.Bind().IsComplete);
         Assert.Equal(2, c.Binding.Issues.Count(x => x.Code == DiagnosticCode.InvalidInlineLayout_Kd));
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.UnprovenConstraint_Kd && x.Node is not Kimi.Compiler.Parsing.IsKoto);
-        Assert.Contains(c.Binding.Issues, x => x.Node is Kimi.Compiler.Parsing.IsKoto);
+        Assert.Equal(2, c.Binding.DerivedIssues.Count(x => x.Node is Kimi.Compiler.Parsing.IsKoto));
     }
 
     [Fact]

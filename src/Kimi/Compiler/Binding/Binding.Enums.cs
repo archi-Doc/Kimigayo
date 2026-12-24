@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -208,7 +209,7 @@ public sealed partial class Binding
         // SPEC 10.2, 10.8.1: the expected enum of a contextual Case at `ref/U` is U's.
         if (this.CaseAt(reference, scope, this.ExpectedTypeOf(expected), out var missing) is not { } member)
         {
-            _ = missing == BindingFailure.MissingType ? this.RecordPending(reference, missing, []) : this.Record(reference, missing, []);
+            _ = missing == BindingRequirement.MissingType ? this.RecordPending(reference, missing, []) : this.Record(reference, missing, []);
             return null;
         }
 
@@ -222,15 +223,15 @@ public sealed partial class Binding
     // SPEC 6.5.2: the Case that a contextual `.Name` names in the expected Type, a lookup that writes no node (InferredCase publishes
     // it). Null with why there is none: MissingType when the expected Type is no owned enum Type, MissingName when that enum has no
     // such Case.
-    private BindingSymbol? CaseAt(SyntaxFormKoto reference, BindingScope scope, BoundType? expected, out BindingFailure missing)
+    private BindingSymbol? CaseAt(SyntaxFormKoto reference, BindingScope scope, BoundType? expected, out BindingRequirement missing)
     {
-        missing = BindingFailure.MissingType;
+        missing = BindingRequirement.MissingType;
         if (expected is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: EnumKoto } || reference.Operands.Length != 1 || reference.Operands[0] is not IdentifierNameKoto name)
         {
             return null;
         }
 
-        missing = BindingFailure.MissingName;
+        missing = BindingRequirement.MissingName;
         return this.LookupMember(expected, name.IdentifierName, scope, LookupRole.EnumCase).Member;
     }
 
@@ -239,17 +240,26 @@ public sealed partial class Binding
     private ConstructionTarget PublishedTarget(Koto reference, BindingSymbol symbol, BoundType? expected)
         => new(symbol, reference is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType : this.ExpectedTypeOf(expected));
 
-    // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: its arity, its and its
-    // enum's declarations not invalid, a qualified reference's member on the Type side, no labelled argument and every payload Type
+    // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: no labelled argument, its
+    // arity, its and its enum's declarations not invalid, a qualified reference's member on the Type side and every payload Type
     // bound. E-free; the publisher's TypeMismatch otherwise, whose input `failed` is where the test that refused read one (SPEC 23.1.2): an
-    // argument at which the parser recovered (the arity is then its guess), an invalid declaration, a payload Type that did not form.
+    // argument at which the parser lost the list (the arity is then its guess), an invalid declaration, a payload Type that did not form.
     private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call, out Koto? failed)
     {
         var enumeration = symbol.EnumCase!;
         var payload = enumeration.Payload;
+        failed = null;
+        for (var i = 0; call is not null && i < PartCount(call); i++)
+        {
+            if (call.GetArgumentLabel(i) is not null)
+            {
+                return false;
+            }
+        }
+
         if (!EnumArityMatches(payload.Length, call))
         {
-            failed = call is null ? null : GuessedPart(call);
+            failed = call is null || payload.Length == 0 ? null : GuessedPart(call, payload.Length); // A payload-free Case takes no parentheses.
             return false;
         }
 
@@ -262,11 +272,6 @@ public sealed partial class Binding
 
         for (var i = 0; i < payload.Length; i++)
         {
-            if (call!.GetArgumentLabel(i) is not null)
-            {
-                return false;
-            }
-
             if (HirTables.TypeOf(payload[i]) is null)
             {
                 failed = payload[i];
@@ -449,7 +454,7 @@ public sealed partial class Binding
         {
             // design-casepath B4: the query of this qualified construction at this expected Type fixed another enum Type than its
             // publisher reaches: a broken contract between the two, never a second answer.
-            return this.Record(use, BindingFailure.Internal, []);
+            return this.Record(use, BindingRequirement.Internal, []);
         }
 
         expected = this.ExpectedTypeOf(expected); // SPEC 10.2, 10.8.1: a Case construction is an owner value; its expected result at `ref/U` is U.
@@ -458,7 +463,7 @@ public sealed partial class Binding
         var count = call is null ? 0 : PartCount(call);
         if (!this.CaseTakes(reference, symbol, call, out var failed))
         {
-            return this.Record(use, BindingFailure.TypeMismatch, this.FailedInput(failed) is { } input ? [input] : []);
+            return this.Record(use, BindingRequirement.TypeMismatch, this.FailedInput(failed) is { } input ? [input] : []);
         }
 
         var owner = target.Owner;
@@ -486,7 +491,7 @@ public sealed partial class Binding
         {
             if (!this.FixConstructionSlots(target, inferred, expected, frame, origins))
             {
-                return this.Record(use, BindingFailure.TypeMismatch, []);
+                return this.Record(use, BindingRequirement.TypeMismatch, []);
             }
 
             // SPEC 6.5.2 step 2, 9.7.1, 10.8: the slots the qualifier and the expected Type fix before any evidence; each payload's adaptation
@@ -535,7 +540,7 @@ public sealed partial class Binding
                     this.MarkWaitingHeaders(call);
                 }
 
-                return this.RecordPending(use, BindingFailure.MissingType, call is not null && this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
+                return this.RecordPending(use, BindingRequirement.MissingType, call is not null && this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (F1, DECISIONS R4-M164 U4): a construction is a call. The Origins that its expected Type leaves
@@ -619,7 +624,7 @@ public sealed partial class Binding
 
             // A construction that holds its own record (a payload's Type mismatch or acquisition) has no second one: R7-E1's one record
             // per node, whose removal removes this gate (PLAN G418).
-            if (!completed && use.BindingFailure != BindingFailure.None)
+            if (!completed && this.RecordedFailure(use) != BindingRequirement.None)
             {
                 return null;
             }
@@ -824,7 +829,7 @@ public sealed partial class Binding
 
         if (!inferred)
         {
-            this.RecordNumbered(use, BindingFailure.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
+            this.RecordNumbered(use, BindingRequirement.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
         }
 
         return inferred;
@@ -867,7 +872,7 @@ public sealed partial class Binding
 
             if (fit is CandidateApplicability.Inapplicable or CandidateApplicability.Pending)
             {
-                this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
+                this.RecordNumbered(use, BindingRequirement.TypeMismatch, []);
                 return false;
             }
 
@@ -967,7 +972,7 @@ public sealed partial class Binding
                 : this.InvalidDeclarationContextCause(plan.Case.Owner.Declaration)) is { } failed)
             {
                 plan.IsValid = false;
-                this.Record(use, BindingFailure.InvalidTypeFormation, this.FailedInput(failed) is { } input ? [input] : []);
+                this.Record(use, BindingRequirement.InvalidTypeFormation, this.FailedInput(failed) is { } input ? [input] : []);
                 continue;
             }
 
@@ -996,14 +1001,14 @@ public sealed partial class Binding
                 if (this.ProveCopy(operation.ParameterType!, scope, payloadSource) == ConstraintProof.Error)
                 {
                     plan.IsValid = false;
-                    this.Fail(use, BindingFailure.InvalidConstraint);
+                    this.RequireConstraint(use, ConstraintProof.Error, this.capabilityMode);
                 }
                 else if (this.BareAcquire(operation.SourceType!, payloadSource, out _) == HirAcquire.Move)
                 {
                     // SPEC 6.5.2, 3.5, 8.14: a payload Place is acquired by its bare acquisition, by case for a pair layer; one without a
                     // plan never Moves into a payload; write value@move.
                     plan.IsValid = false;
-                    this.FailAcquisition(use, BindingFailure.TransferRequired, payloadSource);
+                    this.FailAcquisition(use, BindingRequirement.TransferRequired, payloadSource);
                 }
             }
         }

@@ -303,7 +303,7 @@ public sealed partial class Binding
     // no receiver Origin ρ, so SPEC 15.5's census walks an unformed receiver by it (ReceiverOutputWalk).
     private void ReceiverWalk(OriginPremiseEnvironment environment, FunctionKoto literal, bool exclusive, BoundType env)
     {
-        var (captures, bindings) = (BoundClosure.Of(literal)!.Captures, this.ClosureEnvironment(env));
+        var (captures, bindings) = (ClosureDef.Of(literal)!.Captures, this.ClosureEnvironment(env));
         if (exclusive)
         {
             this.retentionHolders.Add((bindings, this.retentionViews.Instantiated.Cases)); // The receiver's referent: its environment, an Own root.

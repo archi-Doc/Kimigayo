@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -126,7 +127,7 @@ public class LengthCallBindingTest
         Assert.False(c.Binding.Result.IsComplete);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         Assert.Null(call.CallOf());
-        Assert.Equal(BindingFailure.Unsupported, call.FailureOf());
+        Assert.Equal(BindingRequirement.Unsupported, call.FailureOf());
         Assert.False(c.Generate(TextWriter.Null));
     }
 

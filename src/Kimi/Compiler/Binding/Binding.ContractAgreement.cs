@@ -49,7 +49,7 @@ namespace Kimi.Compiler;
 //   reads is ReferenceOf's (DECISIONS R4-M253).
 // - Prohibitions: no path agreement before every path's verdict in ValidateConformances' run (ValidateAssociatedOverlapAgreement, a scope's
 //   premises, runs earlier, from ValidateContractDeclarations); no record of its own outside the sites above; no second entry for paths.
-// - Staged (R11): A1c makes the agreement per (pair, associated Type) a held state, after which the order above decides nothing.
+// - Temporary (PLAN G3325 (b)): whether the order above still decides anything, now that a pair's agreement on an associated Type is held.
 public sealed partial class Binding
 {
     private readonly List<BindingScope> scopePool = new(); // LendScope's, the first lentScopes in use: none at each pass's start (ResetPass)
@@ -68,7 +68,8 @@ public sealed partial class Binding
 
     // The answers that a store took under a scope that its readers then trust with no view serial: RequestCapability's works (to the next
     // publication), FileClosure's filings and ContractTypes' contractRests (to the next pass). A scope one of them names keeps its view so
-    // long (ReturnScopes); every other store keyed by a scope checks its view's serial, which a changed view moves.
+    // long (ReturnScopes). Every other store keyed by a scope checks its view's serial, which a changed view moves, but enumerateSupplies: it
+    // reads of the scope only the Self of the Contract around it, which its key's Type and shape name.
     private int scopeAnswers;
 
     // SPEC 8.9.2 as revised (O-639 (e) A1a's screen, A1c; DECISIONS R7-M271): whether `a` and `b` store one object for `key` (equal stored
@@ -132,7 +133,7 @@ public sealed partial class Binding
             {
                 this.failedCause = null;
                 this.conformanceChecks++;
-                var frame = this.BeginJudgment(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
+                var frame = this.BeginSite(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
                 var agreement = this.VerifyConformanceAgreement(identity);
                 this.conformanceChecks--;
                 var explicitPath = false;
@@ -144,14 +145,14 @@ public sealed partial class Binding
                 if (explicitPath || agreement == ConstraintProof.Error)
                 {
                     // SPEC 8.9.2 (G1141-B2 W2): the agreement's failure is its first path's use's record, so that clause's own verdict.
-                    if (this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
+                    if (this.RequireConformance(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
                     {
                         HirTables.WriteClauseFailed(first.Declaration, true);
                     }
                 }
                 else
                 {
-                    this.DropConsultation(frame);
+                    this.EndSite(frame);
                 }
             }
         }
@@ -356,7 +357,7 @@ public sealed partial class Binding
         if (identity.Invalid)
         {
             this.RecordAgreementLimit(identity);
-            return ConstraintProof.Error;
+            return this.ErrorFrom(identity);
         }
 
         var proof = ConstraintProof.Proven;
@@ -398,8 +399,8 @@ public sealed partial class Binding
                     identity.Invalid = true;
                     a.Overridden();
                     b.Overridden();
-                    this.Record(a.Declaration, BindingFailure.IncompatibleImplementation, []);
-                    this.Record(b.Declaration, BindingFailure.IncompatibleImplementation, []);
+                    this.Record(a.Declaration, BindingRequirement.IncompatibleImplementation, []);
+                    this.Record(b.Declaration, BindingRequirement.IncompatibleImplementation, []);
 
                     // SPEC 8.9.2 (G1141-B2 W2): the disagreement's records are each direct path's clause's own verdict; an inherited path's
                     // clause is its base's, which has no failure of its own (8.6.2).
@@ -413,18 +414,14 @@ public sealed partial class Binding
                         HirTables.WriteClauseFailed(b.Declaration, true);
                     }
 
-                    proof = CombineProof(proof, ConstraintProof.Error, true);
+                    proof = CombineProof(proof, this.ErrorFrom(identity), true);
                 }
                 else if (agree != ConstraintProof.Proven)
                 {
                     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): no requirement of the pair differs, so its answer rests on a condition's
                     // failed input (Error) or on a key's refusal (or a held key), never a disagreement: its use rests on the refusal in the
-                    // agreement's frame (ReadIdentityLimit, the record writer's form).
-                    proof = CombineProof(proof, ConstraintProof.Error, true);
-                    if (limit is { } at)
-                    {
-                        this.ReadIdentityLimit(a.Use, at.Joint, at.Read);
-                    }
+                    // agreement's frame (ReadIdentityLimit, the record writer's form), and the answer on that use.
+                    proof = CombineProof(proof, limit is { } at && this.ReadIdentityLimit(a.Use, at.Joint, at.Read) ? this.ErrorFrom(a.Use) : ConstraintProof.Error, true);
                 }
             }
         }
@@ -455,7 +452,7 @@ public sealed partial class Binding
         {
             if (this.heldEntries[e] is { Fact.Kind: HeldKind.Agreement, LimitUse: { } use } limited && ReferenceEquals(use, limited.Use) && paths.Contains(limited.Fact.Path!))
             {
-                this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
+                this.RecordNumbered(use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
                 return true;
             }
         }
@@ -664,7 +661,7 @@ public sealed partial class Binding
                 var (l, r, item) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration), this.FactSite(left.Symbol.Declaration));
                 this.RecordNumbered(
                     scope.Owner,
-                    BindingFailure.InvalidAssociatedType,
+                    BindingRequirement.InvalidAssociatedType,
                     [
                         new(ProblemFactKind.Related, l, 0),
                         new(ProblemFactKind.Instance, l, this.report.Keep(left.Contract.Type!)),
@@ -734,7 +731,7 @@ public sealed partial class Binding
                                     var (l, r) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration));
                                     this.RecordNumbered(
                                         a.Use,
-                                        BindingFailure.IncompatibleImplementation,
+                                        BindingRequirement.IncompatibleImplementation,
                                         [
                                             new(ProblemFactKind.Related, l, 0),
                                             new(ProblemFactKind.Instance, l, this.report.Keep(left.Contract.Type!)),
@@ -929,11 +926,11 @@ public sealed partial class Binding
     private HeldFactAnswer HeldAgreementAnswer(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap)
     {
         var proof = this.AssociatedTypeAgrees(a, b, key, overlap, out var limit);
-        return new(proof, null, proof == ConstraintProof.Unknown && limit is { } at ? this.RecordedRefusal(at.Joint, BindingFailure.AnalysisLimit) : null);
+        return new(proof, null, proof == ConstraintProof.Unknown && limit is { } at ? this.RecordedRefusal(at.Joint, BindingRequirement.AnalysisLimit) : null);
     }
 
     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): a key's reading past the limit, refused as that key's own (ReadIdentityLimit's form
-    // for a requirement's own judge outside a proof: no node, and no frame open, SuspendConsultation), so the refusal settles at once at
+    // for a requirement's own judge outside a proof: no node, and no frame open, SuspendSite), so the refusal settles at once at
     // the declaration, which keeps its context (RefusedAt), no record of the pair rests on it and the agreement's frame does not read it;
     // the pair's record writer rests its use on it where no requirement of the pair differs (VerifyConformanceAgreement,
     // ValidateBoundConformanceAgreement). Its callers are AssociatedTypeAgrees (the key match, the bindings, a missing counterpart), so a held
@@ -943,9 +940,9 @@ public sealed partial class Binding
     // counterpart and forms no Refuted (a missing counterpart does, and asks the heads). `limit`: the first such reading.
     private bool KeyRefused(BindingScope joint, IdentityClasses? read, ref (BindingScope Joint, IdentityClasses Read)? limit)
     {
-        var frame = this.SuspendConsultation();
+        var frame = this.SuspendSite();
         var refused = this.ReadIdentityLimit(null, joint, read);
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         if (refused)
         {
             limit ??= (joint, read!);
@@ -1000,7 +997,7 @@ public sealed partial class Binding
     private void ReportDisagreement(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
-        var associated = (BindingFailure)problem.Requirement.Kind == BindingFailure.InvalidAssociatedType;
+        var associated = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.InvalidAssociatedType;
         var right = associated ? 3 : 2;
         var first = DiagnosticTypeName(this.report.Value(facts[1]));
         var second = DiagnosticTypeName(this.report.Value(facts[right + 1]));

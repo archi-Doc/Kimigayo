@@ -293,13 +293,13 @@ public class ContextualCaptureTest
     [InlineData("group Totals\n    public let limit: i32 = 5\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", null, null)]
     [InlineData("group Totals\n    public var level: i32 = 0\n        get() -> i32 => 1\n        set(value: i32) -> ()\n            var write = func [] () => storage = 3\n            write()\n", null, null)]
     [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            func helper() -> i32 => storage\n            return helper()\n", null, null)]
-    [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            let read = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return read()\n", nameof(BindingFailure.Unsupported), "storage@ref")]
-    [InlineData("struct S\n    public init() => ()\n    public var w: i32 = 0\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", nameof(BindingFailure.Capture), "storage")]
+    [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            let read = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return read()\n", nameof(BindingRequirement.Unsupported), "storage@ref")]
+    [InlineData("struct S\n    public init() => ()\n    public var w: i32 = 0\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", nameof(BindingRequirement.Capture), "storage")]
     public void AStaticPropertysStorageIsAStaticAccessInsideItsAccessor(string declarations, string? failure, string? at)
     {
         var c = CompilationTestHelper.ParseSuccess(declarations + "public func main() => ()\n", "Hello.kimi");
         c.Bind();
-        Assert.Equal(failure is null ? [] : [(Enum.Parse<BindingFailure>(failure), at!)], c.Binding.Issues.Select(static x => (x.Node.FailureOf(), x.Node.ToString())));
+        Assert.Equal(failure is null ? [] : [(Enum.Parse<BindingRequirement>(failure), at!)], c.Binding.Issues.Select(static x => (x.Node.FailureOf(), x.Node.ToString())));
     }
 
     // The Binding and analysis records a program publishes, which records no internal fault; one compilation judges them (DECISIONS

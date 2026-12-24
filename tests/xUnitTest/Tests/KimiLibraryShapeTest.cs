@@ -195,8 +195,8 @@ public partial class KimiLibraryShapeTest
         // written `#Unsupported`. Platform (SPEC 22.4.5) is cataloged on every target; OSF3b's InterruptFrame and two handler Contracts are
         // `Kimi.X86` entries (EntryFlags.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
         // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
-        // row (P3).
-        Assert.Equal(127, KimiLibraryCatalog.Entries.Length);
+        // row (P3). Transferable, and the six iterators whose raw storage it passes over (SPEC 15.2.4), are G124's.
+        Assert.Equal(134, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -209,7 +209,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((127, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((134, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at
@@ -652,6 +652,7 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.Callable, "public contract Callable")]
     [InlineData(KimiDeclarationId.Sealed, "public contract Sealed")]
     [InlineData(KimiDeclarationId.ObjectPayload, "public contract ObjectPayload")]
+    [InlineData(KimiDeclarationId.Transferable, "public contract Transferable")]
     [InlineData(KimiDeclarationId.PrimitiveInteger, "public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>\nSelf.(Addable<Self>).Output is Self\nSelf.(Subtractable<Self>).Output is Self\nSelf.(Multipliable<Self>).Output is Self\nSelf.(Dividable<Self>).Output is Self\nSelf.(RemainderProvider<Self>).Output is Self")]
     [InlineData(KimiDeclarationId.Equatable, "public contract Equatable\nfunc equals(self: ref/Self, other: ref/Self) -> bool")]
     [InlineData(KimiDeclarationId.Comparable, "public contract Comparable: Equatable\nfunc compare(self: ref/Self, other: ref/Self) -> i32")]
@@ -807,6 +808,51 @@ public partial class KimiLibraryShapeTest
     [InlineData("Wrapping")]
     public void ManagedRepresentationsStoreNothing(string path)
         => Assert.DoesNotContain(Record(path).Members, member => member is VariableKoto and not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement });
+
+    // SPEC 15.2.4, 22.2.2: Transferable passes over the storage of exactly these standard Types, each a view or an iterator that holds a raw
+    // pointer, an iterator through its Storage struct; what they store beside that is integers and a Loan of their own elements' borrow, so
+    // the exemption hides raw pointers alone.
+    [Fact]
+    public void ExemptStorageHidesRawPointersAlone()
+    {
+        var c = Library.Value;
+        var exempt = c.Library.RegisteredSymbols.ToArray().Where(static x => KimiLibraryCatalog.ExemptsRawStorage(x)).ToArray();
+        Assert.Equal(
+            ["ArrayIterator", "ArrayOwningIterator", "ArrayUniqIterator", "DictionaryIterator", "DictionaryOwningIterator", "DictionaryUniqIterator", "UniqSlice"],
+            exempt.Select(static x => x.LibraryDeclaration.ToString()!).Order(StringComparer.Ordinal));
+        foreach (var symbol in exempt)
+        {
+            var stored = Stored(c.Binding.SelfType(symbol)).ToArray();
+            Assert.Contains(stored, static x => x.Semantics == SemanticsKind.Raw);
+            Assert.All(stored, x => Assert.True(x.Semantics == SemanticsKind.Raw || x.IsInteger || x.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan, $"{symbol.Name}: {x}"));
+        }
+
+        IEnumerable<BoundType> Stored(BoundType type) => Enumerable.Range(0, AdtDef.Count(type)).Select(i => AdtDef.FieldType(c.Types, type, i)!)
+            .SelectMany(x => AdtDef.IsStruct(x) && x.Symbol?.LibraryDeclaration != KimiDeclarationId.Loan ? Stored(x) : [x]);
+    }
+
+    [Theory]
+    [InlineData("Array<i32>", ConstraintProof.Proven)]
+    [InlineData("Dictionary<i32, i32>", ConstraintProof.Proven)]
+    [InlineData("Slice<i32>", ConstraintProof.Proven)]
+    [InlineData("UniqSlice<i32>", ConstraintProof.Proven)]
+    [InlineData("UniqSlice<rc/Shared>", ConstraintProof.Refuted)]
+    [InlineData("ArrayIterator<i32>", ConstraintProof.Proven)]
+    [InlineData("ArrayUniqIterator<i32>", ConstraintProof.Proven)]
+    [InlineData("ArrayOwningIterator<i32>", ConstraintProof.Proven)]
+    [InlineData("ArrayOwningIterator<rc/Shared>", ConstraintProof.Refuted)]
+    [InlineData("DictionaryIterator<i32, i32>", ConstraintProof.Proven)]
+    [InlineData("DictionaryUniqIterator<i32, i32>", ConstraintProof.Proven)]
+    [InlineData("DictionaryOwningIterator<i32, i32>", ConstraintProof.Proven)]
+    [InlineData("SliceIterator<i32>", ConstraintProof.Proven)]
+    [InlineData("FixedArrayOwningIterator<i32, [3 of i32]>", ConstraintProof.Proven)]
+    [InlineData("Boot", ConstraintProof.Refuted)]
+    [InlineData("Text.HeapBuffer", ConstraintProof.Refuted)]
+    [InlineData("Text.FixedBuffer", ConstraintProof.Refuted)]
+    [InlineData("WriteWindow", ConstraintProof.Refuted)]
+    [InlineData("Utf8Writer", ConstraintProof.Refuted)]
+    public void TheLibrarysTypesAreTransferableByTheirStorage(string type, ConstraintProof expected)
+        => Assert.Equal(expected, CompilationTestHelper.Transferable("struct Shared\n", type));
 
     // SPEC 22.1: Case order is the tag (Some/Ok = 0, None/Err = 1) that lowering and the runtime construct and test; the
     // conditional Copy clause is each Type's Copy set.

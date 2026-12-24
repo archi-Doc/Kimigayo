@@ -3,6 +3,7 @@
 using System.Text;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Checking;
 
@@ -72,7 +73,7 @@ internal sealed partial class HoverBuilder
 
         // Binding correspondence and ownership completion are distinct; neither implies artifact publication. Ownership completion is the
         // latest analysis's MIR verdict on the body; hover runs no analysis (DECISIONS R5-M185).
-        text.AppendLine().Append("Binding checks: ").Append(query.FailureOf(function) != BindingFailure.None ? "rejected" : query.IsCurrent(function) ? "completed" : "pending");
+        text.AppendLine().Append("Binding checks: ").Append(query.FailureOf(function) != BindingRequirement.None ? "rejected" : query.IsCurrent(function) ? "completed" : "pending");
         var judged = query.SymbolOf(function) is { } symbol && query.Compilation.JudgedWithoutProblem(symbol);
         text.AppendLine().Append("Ownership checks: ").Append(judged ? "completed" : "pending");
         return text.ToString();

@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -158,9 +159,9 @@ public class BorrowAcquisitionTest
     }
 
     [Theory]
-    [InlineData("var number: i32 = 1\nlet r = number@uniq\nvar bump = func [r@uniq] () => r@follow@follow += 1\nbump()", nameof(BindingFailure.InvalidAssignment))]
-    [InlineData("var number: i32 = 1\nlet r = number@uniq\nlet bump = func [r] () => r@follow += 1\nbump()", nameof(BindingFailure.InvalidAssignment))]
-    [InlineData("let text = \"owned\"\nlet copy = func [text] () => ()", nameof(BindingFailure.TransferRequired))]
+    [InlineData("var number: i32 = 1\nlet r = number@uniq\nvar bump = func [r@uniq] () => r@follow@follow += 1\nbump()", nameof(BindingRequirement.InvalidAssignment))]
+    [InlineData("var number: i32 = 1\nlet r = number@uniq\nlet bump = func [r] () => r@follow += 1\nbump()", nameof(BindingRequirement.InvalidAssignment))]
+    [InlineData("let text = \"owned\"\nlet copy = func [text] () => ()", nameof(BindingRequirement.TransferRequired))]
     public void RejectsInvalidCaptureEntries(string source, string failure)
     {
         var c = MinimalEmissionTest.Analyze(source);

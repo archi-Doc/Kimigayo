@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -28,7 +29,7 @@ public class ContainerFragmentBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Duplicate);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Duplicate);
     }
 
     [Theory]
@@ -114,7 +115,7 @@ public class ContainerFragmentBindingTest
         Assert.False(c.Bind().IsComplete);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.Contains(restored.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Duplicate);
+        Assert.Contains(restored.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Duplicate);
     }
 
     [Trait("Purpose", "Allocation")]

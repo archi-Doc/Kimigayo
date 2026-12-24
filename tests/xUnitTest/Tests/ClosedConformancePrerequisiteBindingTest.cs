@@ -91,12 +91,12 @@ public class ClosedConformancePrerequisiteBindingTest
 
     // SPEC 8.3.1, 8.3.2, BU-22: a closed clause resting on an Error is an Error in every order: a conformance limited by OCC-X, checked
     // outside conformance verification, is an Error on its site (occ1); a Contract's closed clause reading another Contract's Error as a
-    // premise (n3d).
+    // premise rests on that Error's record and adds none (n3d; SPEC 23.1.2).
     [Theory]
     [InlineData("occ1", false, "Self is K", 1)]
     [InlineData("occ1", true, "Self is K", 1)]
-    [InlineData("n3d", false, "Self is R", 3)]
-    [InlineData("n3d", true, "Self is R", 3)]
+    [InlineData("n3d", false, "Self is R", 0)]
+    [InlineData("n3d", true, "Self is R", 0)]
     public void AClosedClauseRestingOnAnErrorIsInvalidInEveryOrder(string family, bool reverse, string clause, int count)
     {
         var records = Records(Program(family, reverse)).Where(x => x.Text!.StartsWith(clause, StringComparison.Ordinal)).ToArray();

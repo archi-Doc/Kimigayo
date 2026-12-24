@@ -31,7 +31,7 @@ public sealed partial class Binding
         var operand = this.BindNode(attempt.Expression, scope);
         if (operand is null)
         {
-            return this.RecordPending(attempt, BindingFailure.Unsupported, this.FailedInput(attempt.Expression) is { } input ? [input] : []); // SPEC 23.1.2: a failed operand is the try's input.
+            return this.RecordPending(attempt, BindingRequirement.Unsupported, this.FailedInput(attempt.Expression) is { } input ? [input] : []); // SPEC 23.1.2: a failed operand is the try's input.
         }
 
         var option = operand.Symbol == this.Library.Option;
@@ -39,7 +39,7 @@ public sealed partial class Binding
         {
             return this.Record(
                 attempt,
-                BindingFailure.TryOperand,
+                BindingRequirement.TryOperand,
                 [this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, this.FactSite(attempt.Expression), operand)]);
         }
 
@@ -137,14 +137,14 @@ public sealed partial class Binding
             plan.ErrorFit = default;
             if (this.RestedFit(attempt, expected, failure) is { } rest)
             {
-                this.RecordRead(attempt, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
+                this.Rest(attempt, RestRole.Read, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
             }
             else
             {
                 var site = this.FactSite(attempt);
                 this.RecordBeside(
                     attempt,
-                    BindingFailure.TypeMismatch,
+                    BindingRequirement.TypeMismatch,
                     [this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, error), this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected)]);
             }
         }
@@ -158,7 +158,7 @@ public sealed partial class Binding
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, operand);
         this.RecordBeside(
             attempt,
-            BindingFailure.TryReturnTarget,
+            BindingRequirement.TryReturnTarget,
             result is null ? [read] : [read, this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, result)]);
     }
 
@@ -168,7 +168,7 @@ public sealed partial class Binding
     {
         object?[]? evidence;
         string? note = null;
-        if ((BindingFailure)problem.Requirement.Kind == BindingFailure.TryPayload)
+        if ((BindingRequirement)problem.Requirement.Kind == BindingRequirement.TryPayload)
         {
             var plan = HirTables.TryPlanOf(attempt);
             evidence = plan is null ? null : [plan.Value.Name];
@@ -178,7 +178,7 @@ public sealed partial class Binding
         else
         {
             var operand = this.report.Value(this.FactOf(index, ProblemFactKind.Actual)!.Value).Name;
-            evidence = (BindingFailure)problem.Requirement.Kind == BindingFailure.TryOperand ? [operand]
+            evidence = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.TryOperand ? [operand]
                 : this.FactOf(index, ProblemFactKind.Expected) is { } result ? [operand, this.report.Value(result).Name] : null;
         }
 
@@ -186,7 +186,7 @@ public sealed partial class Binding
     }
 }
 
-/// <summary>A try's plan (SPEC 17.3; DECISIONS R7-M&lt;p11e&gt;): what Binding decided for a <c>try</c>, in its plan row
+/// <summary>A try's plan (SPEC 17.3; DECISIONS R7-M227): what Binding decided for a <c>try</c>, in its plan row
 /// (HirTables.TryPlanOf), reused across rebinds and written whole at each binding (Binding.BindTry). The acquisitions are SPEC 17.3's: a
 /// by-case Move of the owned payload into the value, and of the error. MIR lowers HirOp.Try from it (MirBuilder.Try).</summary>
 internal sealed class TryPlan

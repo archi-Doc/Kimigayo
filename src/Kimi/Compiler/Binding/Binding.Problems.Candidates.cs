@@ -89,7 +89,7 @@ public sealed partial class Binding
     private void ReportCandidates(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
-        var ambiguous = (BindingFailure)problem.Requirement.Kind == BindingFailure.Ambiguous;
+        var ambiguous = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.Ambiguous;
         var (parties, extra) = (0, 0);
         foreach (ref readonly var fact in facts)
         {
