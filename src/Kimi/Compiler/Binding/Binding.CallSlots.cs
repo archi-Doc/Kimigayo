@@ -776,6 +776,21 @@ public sealed partial class Binding
                     return true;
                 }
 
+                // SPEC 10.8, 15.6.1 (PLAN G379 (b)): the parts of S that one slot of a function reference takes agree in structure alone. Each is
+                // recorded, one of the same Type too, whose polarity may be another, and the reference reads them after the match
+                // (PlaceReferenceSlots). A slot fixed before S is matched, by a written argument or its container (InferReferenceSlots), keeps
+                // its Type, which the selected one's erasure or Callable proof judges, and records none.
+                if (reference && this.SameStructuralPart(previous, actual))
+                {
+                    if (frame.FixedTypes[slot] is null)
+                    {
+                        frame.AddBinding(slot, actual, polarity);
+                    }
+
+                    frame.SetType(slot, previous);
+                    return true;
+                }
+
                 // SPEC 10.8: structural matching compares normalized Types, so two spellings of one Function Type, whose per-call
                 // inputs have distinct binders, are one binding. The expected result's match agrees with the slot's binding in structure
                 // alone, here and with an atom above: an Origin relation never ends it, so the slots after this one are filled, and the
@@ -784,21 +799,6 @@ public sealed partial class Binding
                     (structural && previous.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function &&
                     this.IsSubtype(actual, previous) && this.IsSubtype(previous, actual)))
                 {
-                    frame.SetType(slot, previous);
-                    return true;
-                }
-
-                // SPEC 10.8, 15.6.1 (PLAN G379 (b)): so do the parts of S that one slot of a function reference takes. Each is recorded, and
-                // the reference reads them after the match (PlaceReferenceSlots): no Origin is met here. A slot fixed before S is matched, by a
-                // written argument or its container (InferReferenceSlots), keeps its Type, which the selected one's erasure or Callable
-                // proof judges, and records none.
-                if (reference && this.SameStructuralPart(previous, actual))
-                {
-                    if (frame.FixedTypes[slot] is null)
-                    {
-                        frame.AddBinding(slot, actual, polarity);
-                    }
-
                     frame.SetType(slot, previous);
                     return true;
                 }

@@ -69,6 +69,26 @@ public sealed partial class Binding
         }
     }
 
+    // Whether what `comparison` assumes of its required signatures alone (Assume) says more than the premises at `use` prove, in `body`.
+    private bool SupposesMore(Koto use, ExecutableBody body, in CallableInstance comparison)
+    {
+        if (this.BeginRequest(use, body, comparison.RequirementAlone, BoundOrigin.Static, null) is not { } environment)
+        {
+            return true;
+        }
+
+        var more = false;
+        for (var edge = 0; !more && edge < environment.Closure.EdgeCount; edge++)
+        {
+            var (longer, shorter, _, _) = environment.Closure.Edge(edge);
+            more = environment.Closure.Origin(longer) is not { } outer || environment.Closure.Origin(shorter) is not { } inner ||
+                (!ReferenceEquals(outer, inner) && !this.ProvesOriginOutlives(outer, inner, use, body));
+        }
+
+        this.EndRequest(environment);
+        return more;
+    }
+
     // SPEC 15.3.6, 15.6.4 steps 2 and 3 (PLAN G2224; D-1922): (5) a call's region stands for the bounds that the call's waiting parts give its
     // variable (J2, SlotSolution.OpenWaited), and the comparison holds only where what it owes on that region does: the row it left for
     // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
