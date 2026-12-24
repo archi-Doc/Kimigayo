@@ -67,7 +67,8 @@
 // operand and environment, Agrees' signature under a witness's substitution whose Self the call's composition made, Bodyless's intrinsic
 // row's Type argument, a part of the Item Type its site made).
 // Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution, erased only into the key
-// (KD3), or Type; every Type of an instance is read erased (TypeOf). A request of a definition generic in its context whose substitution does not carry the instance it instantiates in
+// (KD3), or Type; every Type of an instance is read erased (TypeOf, DECISIONS R7-M659). A request of a definition generic in its context
+// whose substitution does not carry the instance it instantiates in
 // (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a
 // generic container's group static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without
 // a MIR body (Called) are the capability table's gaps (an access of a static of a generic container's group is none: its declaration is,
