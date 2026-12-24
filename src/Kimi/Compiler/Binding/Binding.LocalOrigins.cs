@@ -391,7 +391,7 @@ public sealed partial class Binding
         void HandValue(BoundOrigin region)
         {
             var (row, entries, start) = (this.Region(region)!, this.valueAtoms, this.valueAtoms.Count);
-            var givesNothing = row.GivesNothing;
+            var (givesNothing, unsettled) = (row.GivesNothing, row.Unsettled);
             foreach (var entry in row.Published)
             {
                 this.MeetEntry(entries, start, entry with { Origin = this.DeclaredAtUse(entry.Origin, owner) }, row.Body);
@@ -399,7 +399,7 @@ public sealed partial class Binding
 
             ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
             row.Publish(published, this.MovingCases(region, row, this.EveryEntry(published)!));
-            row.GivesNothing = givesNothing;
+            (row.GivesNothing, row.Unsettled) = (givesNothing, unsettled);
             this.regionVersion++;
             entries.RemoveRange(start, entries.Count - start);
         }

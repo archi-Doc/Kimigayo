@@ -19,6 +19,9 @@ public partial class LocalRegionInferenceTest
         "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n" +
         "func f<s/T>(y: ref/i32, w: ref/i32, z: s/T during m, o: raw/i32) -> ref/i32 during y\n    s is owner or ref\n";
 
+    // A call whose one Origin takes its second input's bound where the pair is a borrow alone, and a use of its result.
+    private const string CaseJoin = "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\n";
+
     // CarriedCall's or2 over a written layer, for `v`'s element `ref/(ref/i32 during w)`, which gives v's region the own relation `w outlives` it.
     private const string OwnLayerCall = "func or2(x: ref/(ref/i32 during p) during q, y: Option<Option<ref/(ref/i32 during p) during q>>) -> ref/(ref/i32 during p) during q\n" +
         "    return match y\n        .Some(.Some(let v)) => v\n        _ => x\n";
@@ -405,4 +408,19 @@ public partial class LocalRegionInferenceTest
     [InlineData("later-let-has-call-v", "struct S {s}\n    public let f: ref/i32 during s\n    public init(f: ref/i32 during s) => self.f = f\nfunc one(n: ref/i32 during z) -> Option<S during z> => .None\nfunc f(nb: ref/i32 during b, nc: ref/i32 during c) -> i32\n    origin c outlives b\n    let v: Option<S{x}> = one(nc)\n        origin x.s outlives b\n    let q: Option<ref/i32 during x.s> = .Some(nc)\n    let d = func [q] () -> Option<ref/i32 during b> => q\n    return 1\npublic func main() => ()\n", "")]
     public void ARegionWithoutACandidateGivesACandidateNothing(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15.3.6 ("it gives neither itself nor its candidate"), 15.6.5, 8.15.2: t is the slot of a local without a candidate, alone in the cases where the pair is no borrow, so
+    // `h(n)` relates n to what that slot outlives, e, which e1's written Type says. A `let` slot and a `var` one.
+    [Theory]
+    [InlineData("let", "    let k0: Option<D{y}> = .None\n    let e1: Option<ref/(ref/i32 during y.s) during e> = .None\n    let v0: Option<ref/i32 during y.s> = .None\n")]
+    [InlineData("var", "    var b: Option<D{y}> = .None\n    let v0: Option<ref/i32 during y.s> = .None\n    let e1: Option<ref/(ref/i32 during y.s) during e> = .None\n")]
+    public void ALaterRelationGoesOnThroughASlotWithoutACandidateThatACallsValueIs(string form, string slot)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", Program(string.Empty), "UnprovenOriginRelation_Kd: let e1: Option<ref/(ref/i32 during y.s) during e> = .None");
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", Program("    origin n outlives e\n"), string.Empty);
+
+        string Program(string stated)
+            => CopyD + CaseJoin + "func k<s/T>(z: s/i32 during m, n: ref/i32, e0: ref/i32 during e) -> i32\n    s is owner or ref\n    origin n outlives m\n" + stated + slot +
+                "    let t = g5<s/i32>(v0, z@move)\n    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n    return 0\n" + MainDeclaration;
+    }
 }

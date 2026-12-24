@@ -203,6 +203,20 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", slot + line + Escape + "\n" + after + "public func main() => ()\n", "UnprovenOriginRelation_Kd: " + Escape);
     }
 
+    // SPEC 15.3.6, 15.4.4, 8.15.2 (O-799 (P)): y.s waits for the body's end, where it is the `var` b in the case that s is no borrow, so t's value waits there too: t leaves for e where m and
+    // p outlive it, and not where p does not. The refusal stands at the return, where the value leaves, and the call itself relates nothing.
+    [Theory]
+    [InlineData("lowjudge-v", "    origin p outlives e\n", "")]
+    [InlineData("lowjudge-i", "", "UnprovenOriginRelation_Kd: return t")]
+    public void ACallsValueOverAWaitingSlotIsReadByItsBounds(string form, string stated, string records)
+    {
+        var program =
+            Callback + CaseJoin + "func k<s/T>(p: ref/i32, z: s/i32 during m, fs: (s/i32 during static) -> i32) -> ref/i32 during e\n    s is owner or ref\n    origin m outlives e\n" + stated +
+            "    var b = p\n    let cb: C{w} = C.init(use1)\n        origin w.s == b\n    let w0: (C{y}, (s/i32 during y.s) -> i32) = (cb@move, fs@move)\n    let v: Option<ref/i32 during y.s> = .None\n" +
+            "    let t = g5<s/i32>(v, z@move)\n    return t\n" + MainDeclaration;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // A warm re-bind of a body whose end closes a waiting slot, a slot equal to it and a slot that this one bounds allocates nothing (the
     // close's tables and lists are reused).
     [Fact]

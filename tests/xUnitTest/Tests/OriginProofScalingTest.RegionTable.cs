@@ -323,6 +323,10 @@ public partial class OriginProofScalingTest
         internal static BoundOrigin[] Regions(Binding b)
             => ((Dictionary<BoundOrigin, Binding.LocalRegion>)typeof(Binding).GetField("localRegions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(b)!).Keys.ToArray();
 
+        // A region's case-free value (D1): the request for no case (RegionValue, read by reflection), which PositionValue alone asks.
+        internal static BoundOrigin? CaseFreeValue(Binding b, BoundOrigin region)
+            => (((BoundOrigin? Value, BoundOrigin?, bool))typeof(Binding).GetMethod("RegionValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(b, [region, null])!).Value;
+
         // A program by its name: OriginProofScalingTest's at small sizes (Programs) or a named kind's.
         private static string Source(string program) => program switch
         {
@@ -534,7 +538,7 @@ public partial class OriginProofScalingTest
 
             if (reverse)
             {
-                Array.ForEach(regions, x => b.Table.CaseFreeValue(x));
+                Array.ForEach(regions, x => CaseFreeValue(b, x));
                 cases.Reverse();
             }
 

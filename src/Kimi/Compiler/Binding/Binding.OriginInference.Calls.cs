@@ -34,6 +34,7 @@ public sealed partial class Binding
     private readonly List<int> callSets = new(); // ConnectCall's answer: each node's set, in the order in which they close.
     private readonly List<int> callStack = new();
     private readonly List<BoundOrigin> callPartners = new();
+    private readonly Dictionary<ExecutableBody, List<BoundOrigin>> waitedRegions = new(); // Per body being bound, the regions of its calls that wait for its end (LocalRegion.AtCall), in their calls' order.
     private OriginInference? callInference; // The inference of the open solve; null for a call's recorded regions (SolveCallRegions).
     private Koto? callUse; // The call of the open solve; null: none is open.
     private int callSolved; // How many of callNodes the solve values.
@@ -142,8 +143,60 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.6, 15.4.4: each call of the body being bound with a region that waits is solved once more, now that the body's relations are complete, in the calls' order, a
+    // call's regions together, and what has a value then is fixed as at the call. One that waits for a `Pending` region still has none in that case, and is read by its bounds.
+    // Called at the body's end, before its waiting closes (CompletePendingCloses).
+    private void SolveWaitedCalls()
+    {
+        if (!this.waitedRegions.Remove(this.formingBody, out var waited))
+        {
+            return;
+        }
+
+        var (scratch, saved) = (this.RentRegionScratch(), this.completedBody);
+        this.completedBody = this.formingBody;
+        try
+        {
+            for (var i = 0; i < waited.Count; i++)
+            {
+                scratch.Work.Add(waited[i]);
+                scratch.Index.Add(waited[i], 0);
+                if (i + 1 < waited.Count && ReferenceEquals(waited[i + 1].Binder, waited[i].Binder))
+                {
+                    continue;
+                }
+
+                this.SolveCallRegions(waited[i].Binder!, scratch, 0);
+                foreach (var region in scratch.Work)
+                {
+                    var row = this.WrittenRegion(region);
+                    if (!row.Published.IsEmpty)
+                    {
+                        if (row.FixedBy == RegionFixing.None)
+                        {
+                            this.FixAtCall(region, row, RegionFixing.Call);
+                        }
+
+                        this.HandBounds(region, row, row.Published);
+                        this.ReadInPlace(region);
+                    }
+
+                    row.AtCall = null;
+                }
+
+                scratch.Work.Clear();
+                scratch.Index.Clear();
+            }
+        }
+        finally
+        {
+            this.completedBody = saved;
+            this.ReturnRegionScratch(scratch);
+        }
+    }
+
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
-    // that some case leaves without a value; one that a case has already stands there. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
+    // that some case leaves without a value; one that a case has already stands there. One that waited is solved over what the call itself recorded (AtCall), as a relation of "a later use" gives it none. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
     // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
     private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
@@ -168,6 +221,7 @@ public sealed partial class Binding
             foreach (var node in this.callNodes)
             {
                 var row = this.Region(node.Region)!;
+                row = row.AtCall ?? row;
                 foreach (var bound in row.Parents)
                 {
                     RelateRead(Recorded(bound.Origin), new(node.Region), varying is null ? default : bound.Cases);
@@ -194,8 +248,9 @@ public sealed partial class Binding
                     if (this.callNamed.Contains(node) == named && regions.Index[region] == pass)
                     {
                         // Without a value in any case, and none that waits, it has no candidate, and no later relation gives it one (15.3.6, 15.6.4 step 3).
-                        this.WrittenRegion(region).GivesNothing = !this.CallEntries(node, entries) && entries.Count == start;
-                        this.PublishCallValue(region, entries, start);
+                        var waits = this.CallEntries(node, entries);
+                        this.WrittenRegion(region).GivesNothing = !waits && entries.Count == start;
+                        this.PublishCallValue(region, entries, start, waits);
                     }
                 }
             }
@@ -253,14 +308,70 @@ public sealed partial class Binding
         ReadOnlySpan<RegionEntry> Value(BoundOrigin atom) => ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [];
     }
 
-    // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
-    // body reads in its place, so an entry that names a region with a value is read through it (ValueEntries). Without an entry the row stays open.
-    private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start)
+    // SPEC 15.3.6, 8.15.2: once `region`, which waited for its body's end, has its value, each value of the body with an entry that is the region itself is read again
+    // (ValueEntries): the entry stood for the cases in which the region had no value yet, and stands beside none that it has (EntryIn). Each such value's own region is recorded below `region`.
+    private void ReadInPlace(BoundOrigin region)
     {
-        var (row, body, first, gives) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false);
+        var row = this.Region(region)!;
+        for (var i = 0; i < row.BelowCount; i++)
+        {
+            var slot = row.Below(i).Origin;
+            if (this.ValueRow(slot, row.Body) is not { AtCall: null } named)
+            {
+                continue;
+            }
+
+            var value = named.Published.ToArray();
+            if (!Array.Exists(value, entry => ReferenceEquals(entry.Origin, region)))
+            {
+                continue;
+            }
+
+            if (IsCallRegion(slot))
+            {
+                var start = this.valueAtoms.Count;
+                this.valueAtoms.AddRange(value);
+                this.PublishCallValue(slot, this.valueAtoms, start, false);
+            }
+            else
+            {
+                var equality = named.Equality;
+                this.PublishRegionValue(slot, value, region.Binder!).Equality |= equality;
+            }
+        }
+    }
+
+    // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
+    // body reads in its place, so an entry that names a region with a value is read through it (ValueEntries). An entry that names a `Pending` region of the body
+    // is left out, as that region has its value after this one (O-799 (P)): its cases are read by the region's bounds. Without an entry the row stays open.
+    // SPEC 15.3.6, 15.6.5: where a later relation can still change what an entry gives, or a case has none only because its value is not known yet (`waits`, CallEntries),
+    // the value is complete with its body (Unsettled). A region that waits is solved once more at its body's end (AtCall, SolveWaitedCalls), whose publication adds those cases to this one.
+    private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start, bool waits)
+    {
+        var (row, body, first, gives, unsettled) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false, waits);
+        if (waits && row.AtCall is null)
+        {
+            row.AtCall = row.BoundsSoFar();
+            (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
+        }
+
+        // Without a lower bound's value, and with no upper bound beside its call's, it is read as their meet already, each in turn (ValueSources): it stays open.
+        if (row is { AtCall: { } call, Published.IsEmpty: true } && !waits && row.Parents.Count == call.Parents.Count && entries.FindIndex(start, static x => x.Lower) < 0)
+        {
+            entries.RemoveRange(start, first - start);
+            return;
+        }
+
         for (var i = start; i < first; i++)
         {
-            this.ValueEntries(entries[i], body, entries, first);
+            if (this.NamesPending(entries[i].Origin, body))
+            {
+                unsettled = true;
+            }
+            else
+            {
+                this.ValueEntries(entries[i], body, entries, first);
+            }
         }
 
         if (entries.Count != first)
@@ -269,10 +380,14 @@ public sealed partial class Binding
             foreach (var entry in published)
             {
                 gives |= !entry.Recorded;
+                for (var k = 0; !unsettled && k < AtomCount(entry.Origin); k++)
+                {
+                    unsettled = !this.Settled(AtomAt(entry.Origin, k), region.Body);
+                }
             }
 
             row.Publish(published, this.MovingCases(region, row, this.EveryEntry(published)!));
-            (row.Body, row.Equality, row.GivesNothing) = (body, true, !gives);
+            (row.Body, row.Equality, row.GivesNothing, row.Unsettled) = (body, true, !gives && !unsettled, unsettled);
             this.valuesByCase |= CasedValue(row);
             this.regionValues++;
             if (this.ValueNamesOmitted(region))
