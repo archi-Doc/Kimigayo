@@ -1303,7 +1303,7 @@ public sealed partial class Binding
         var members = this.endMembers.Count;
         foreach (var member in CollectionsMarshal.AsSpan(this.endStack)[own..])
         {
-            open |= member.IsOpenStandIn && !this.CallRegionComplete(member);
+            open |= member.IsOpenStandIn && !this.RegionBounded(member);
             if (member.Kind == OriginKind.Inference && (this.NodeOf(member, asked.Body) & RelationNode.End) == 0)
             {
                 this.endMembers.Add(member);
@@ -1339,7 +1339,7 @@ public sealed partial class Binding
     // keep and, with length 0, a link to each set it reaches (the reached node: what its comparisons may read in another case, ChainEnds),
     // the first end met that rests on a failure, the Conditions of every relation met from it, present in its case or not, the regions of
     // the variable it is (the range of endMembers; EndsIn's exclusion), and whether a relation met from it is an own one (Own), it passes a
-    // call's region that a later relation may still bound (Open; CallRegionComplete), whose value is then read in the region's place (CallEnds),
+    // call's region that a later relation may still bound (Open; RegionBounded), whose value is then read in the region's place (CallEnds),
     // or a region that is read as less than its row records (Less; LowersExist).
     private readonly record struct ChainSet(int Start, int Count, int Gathered, BoundOrigin? Resting, BorrowPattern Conditions, int Members, int MemberCount, bool Own, bool Open, bool Less);
 }

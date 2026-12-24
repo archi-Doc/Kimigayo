@@ -938,4 +938,18 @@ public partial class CallOriginRelationTest
             "    let g = func [c@move, w] () -> i32 => put(c@ref, w)\n    return g()\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines("hand-low-i", program, "UnprovenOriginRelation_Kd: let g = func [c@move, w] () -> i32 => put(c@ref, w)");
     }
+
+    // SPEC 15.3.6, 15.4.4: a call's region that waits, as one of its lower ends is a `var`'s region, is solved at the body's end over what the call recorded. later-store: b.s is the stronger of n's
+    // region and p, and n holds q too. The others: m is the stronger of v.s, which is a's p.s, and q.s, so the Closure's z, which is given p.s, is lent where r takes it.
+    // later-use (8.15.2): where s is owner, t's one source is the call's region, which has no value before the body's end: t is hh.s there, and q0 is read against it.
+    [Theory]
+    [InlineData("later-store", LowOfTwoInputs + "func f(p: ref/i32, q: ref/i32, w: ref/i32) -> i32\n    origin p outlives q\n", "origin q outlives w", "    var n = p\n    let r = low(n, p)\n    let k0: Option<ref/i32 during r.s> = .None\n    let m0: Option<ref/i32 during w> = k0\n    n = q\n    return 0\n", "let m0: Option<ref/i32 during w> = k0")]
+    [InlineData("two-inputs", PicksE, "origin p.s outlives q.s", "    var v = a@move\n    let r: C = pick2(v@move, b@move)\n" + TellsR, "let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)")]
+    [InlineData("two-branches", PicksE, "origin p.s outlives q.s", "    var v = a@move\n    let r: C = pick1(if c => v@move else => b@move)\n" + TellsR, "let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)")]
+    [InlineData("later-use", InvariantOrLent, "origin q outlives h", "    var b0: Option<ref/i32> = .None\n    let t = inv<s/i32>(v@move, b0, hh@move)\n    let k1: ref/i32 during t = q0\n    return 0\n", "let k1: ref/i32 during t = q0")]
+    public void ACallsRegionThatWaitsIsSolvedAtItsBodysEnd(string form, string head, string stated, string body, string record)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", head + body + Main, "UnprovenOriginRelation_Kd: " + record);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", head + $"    {stated}\n" + body + Main, string.Empty);
+    }
 }

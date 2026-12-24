@@ -1148,6 +1148,23 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', work));
     }
 
+    // SPEC 15.3.6, 15.4.4: n calls whose region waits for the body's end, as one of its lower ends is the region of a `var` n0, are solved once at the call and once there, over what each has recorded
+    // itself: linear in n, whether each call reads n0 (beside) or the one before (chained: t_i takes the value of t_(i-1), which waits too).
+    [Fact]
+    public void ACallThatWaitsForItsBodysEndIsSolvedThereOnce()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        foreach (var chained in new[] { false, true })
+        {
+            var rows = sizes.Select(n => CarriedMetrics(WaitedCalls(n, chained))).ToArray();
+            output.WriteLine($"waited calls, chained: {chained}, N {string.Join(", ", sizes)}: {string.Join(' ', rows.Select(static x => (x.CallCaseSteps, x.Insertions)))}");
+            foreach (var work in new[] { rows.Select(static x => x.CallCaseSteps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
+            {
+                Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), $"chained: {chained}: {string.Join(' ', work)}");
+            }
+        }
+    }
+
     // SPEC 15.6.5, 8.15.2, 3.5.2 (PLAN G2957): a struct with n binders that admit `owner` and `raw`, each below a Type that its owner case alone needs a relation for, and a
     // method that narrows them all to `owner`: requests and closures are linear. Each of the n parts is judged among the n rows, each of its own case, so edges and steps are
     // quadratic, as they are for binders of `owner` and `ref`, which have one number too.
@@ -2314,6 +2331,20 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             .Append(CultureInfo.InvariantCulture, $"{n}) -> (").AppendJoin(", ", Enumerable.Range(1, n).Select(static i => $"Option<ref/i32 during a{i}>")).Append(")\n    origin a1 outlives x0\n")
             .AppendJoin(string.Empty, Enumerable.Range(1, n - 1).Select(static i => $"    origin a{i + 1} outlives a{i}\n"));
         return source.Append("    return $abort(\"no\")\nfunc f(w: ref/i32, c: ref/i32, h: (ref/i32 during c) -> i32) -> i32\n    origin w outlives c\n    let b: Option<D{q}> = .None\n    let e: Option<ref/i32 during q.s> = .None\n    let t = deep(e, h@move, w)\n    return 0\n").ToString();
+    }
+
+    // ACallThatWaitsForItsBodysEndIsSolvedThereOnce's program.
+    private static string WaitedCalls(int n, bool chained)
+    {
+        var source = new StringBuilder("public func main() => ()\nstruct C {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init() => self.call = .None\n")
+            .Append("func low(v: ref/i32 during k, u: ref/i32 during j) -> C{b}\n    origin b.s outlives k\n    origin b.s outlives j\n    return C.init()\n")
+            .Append("func next(e: C during m, u: ref/i32 during j) -> C{b}\n    origin b.s outlives m\n    origin b.s outlives j\n    return C.init()\nfunc f(p: ref/i32) -> i32\n    var n0 = p\n    let r0 = low(n0, p)\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let r{i} = {(chained ? $"next(r{i - 1}@move, p)" : "low(n0, p)")}\n");
+        }
+
+        return source.Append("    return 0\n").ToString();
     }
 
     // ACallChainOpenedForItsCaseLimitsAloneGrowsLinearly's program: n calls of `pc`, each given the one before (x first).
