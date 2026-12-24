@@ -151,7 +151,10 @@ public sealed class FailedDeclarationUseTest
     // clause is first; unk-s-v without the failed clause), at a call (mix-call) and at a base clause, whose Type is judged before it fails
     // its struct (mix-base). Where the use's own clause holds (unk-e: f's premise `U is Marker`), only the
     // failed read is left, and the use rests. The occurrence inside the failed declaration itself keeps its record (encconf's `Self`, a
-    // self-read: PLAN G1640), beside the conformance's own (R7-M63).
+    // self-read: PLAN G1640), beside the conformance's own (R7-M63). Evidence for both polarities is reported once, where the premises causing
+    // it first meet, a Contract for what its Constraints alone cause, never again at uses (8.2.3): P1 asks `N is Copy`, which N's declaration
+    // refutes, so S9's `Self is Copy` over `let a: N` (meet) and h's `B<N>` (meet-arg) rest on P1's record, beside the header whose premise
+    // failed; where S9 asks `T is Cvc<N>` itself, the record is S9's (meet-own).
     [Theory]
     [InlineData("occx", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
     [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "UnresolvedBinding_Kd@2:10")]
@@ -167,6 +170,9 @@ public sealed class FailedDeclarationUseTest
     [InlineData("mix-base", "contract Marker\nopen struct Box<T, V>\n    V is Gone\n    T is Marker\n    protected init() => ()\nstruct D<U>: Box<U, i32>\n    public init(): base() => ()\n", "UnresolvedBinding_Kd@3:10 | UnprovenConstraint_Kd@6:14")]
     [InlineData("unk-e", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32\n    U is Marker\n    return 0\n", "UnresolvedBinding_Kd@3:10")]
     [InlineData("encconf", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker\n", "InvalidConstraint_Kd@2:1")]
+    [InlineData("meet", "contract Cvc<T>\n    T is Copy\nstruct N\n    public init() => ()\ncontract P1: Cvc<N>\nstruct S9<T>\n    T is P1\n    Self is Copy\n    let a: N\n", "InvalidConstraint_Kd@5:1 | InvalidConstraint_Kd@6:1")]
+    [InlineData("meet-arg", "contract Cvc<T>\n    T is Copy\nstruct N\n    public init() => ()\ncontract P1: Cvc<N>\nstruct B<V>\n    V is Copy\nfunc h<T>(x: ref/B<N>) -> ()\n    T is P1\n", "InvalidConstraint_Kd@5:1 | InvalidConstraint_Kd@8:6")]
+    [InlineData("meet-own", "contract Cvc<T>\n    T is Copy\nstruct N\n    public init() => ()\nstruct S9<T>\n    T is Cvc<N>\n    Self is Copy\n    let a: N\n", "InvalidConstraint_Kd@5:1")]
     public void AUseOfAnotherDeclarationsFailedPremiseRestsUnlessItFailsOnItsOwn(string form, string declarations, string sites)
         => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
 
