@@ -111,8 +111,8 @@ public sealed partial class Binding
     // (OriginAtomEntry.ByValue). A region of row 5 or 6 reads its value over the class's case set, At(region, Exact(B, F)) (Table.At, RS-6b
     // c2a; a region fixed at its call its sources' meet in B's case): row 5 (FixedAtCall,
     // as Table.At's own split) is a fixed Origin with that value where the value is fixed (A5's split, SplitValue), else Inferred where the
-    // value is finite (the value's sources reach it through the rows that gave them: a row fixed at its call has an upper bound, as
-    // FixCallRegions requires and RecordOpening records), else the value's class; row 6 is Fixed with its value, Dependent where the value is
+    // value is finite (the value's sources reach it through the rows that gave them: a row fixed at its call has a value or an upper
+    // bound, as FixCallRegions requires), else the value's class; row 6 is Fixed with its value, Dependent where the value is
     // (DECISIONS R4-M118). A meet naming one is classed by rows 2 and 2' over its operands' kinds in the class; any other atom has its table
     // kind. Each valued operand of a value is read at the same (B, F), never D1 and never when it is classed, so the read ends by the
     // table's per-case invariant (a value names no region whose value names it back, at any case); once per (atom, B, F) and slice

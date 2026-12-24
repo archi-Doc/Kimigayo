@@ -206,7 +206,7 @@ public partial class OriginRelationDiagnosticTest
         },
 
         // A conformance: the implementation's own clause fails (a guessed operator, an unavailable operand), or the requirement's does
-        // (the Origin solve of the comparison, SolveOriginInference).
+        // (the Origin solve of the comparison, SolveComparison).
         { PickContract("r.source == x.source", "r.source = x.source"), "r.source = x.source", "r.source == x.source", nameof(DiagnosticCode.OriginRelationOperator_Kd) },
         { PickContract("r.source == x.source", "r.source == x.sourc"), "x.sourc\n", "x.source\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd) },
         { PickContract("r.source = x.source", "r.source == x.source"), "r.source = x.source", "r.source == x.source", nameof(DiagnosticCode.OriginRelationOperator_Kd) },

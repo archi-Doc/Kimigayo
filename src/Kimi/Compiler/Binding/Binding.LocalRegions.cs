@@ -35,7 +35,7 @@ namespace Kimi.Compiler;
 // readers at a use: RegionValueAtUse (an Origin, at the case its judgment holds: the value where it is one Origin in every case from
 // there up, else the region; SuppliedAtUse and so OriginAtUse read through it) and RegionValuesAt (a Type),
 // RegionalAt and NamesOperand (a typed borrow's or a pointer conversion's operand
-// reading, 13.5.6, 5.4) through it. RegionValue, read through the region table (Table: Request, At, Ceiling, CaseFreeValue), is the
+// reading, 13.5.6, 5.4) through it. RegionValue, read through the region table (Table: Request, At, Ceiling), is the
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, none for a `let` region without one, a row of
 // the call-fixed column (SourcesAreValue: a call's region fixed at its call or its open region) its sources' meet in the request's least
 // case where each case of the request proves it, else the region itself (R7-M369); a call's region published at its call (R7-M395) reads
@@ -1500,10 +1500,11 @@ public sealed partial class Binding
         // is conservative: more limitedRead, a precision loss, never an over-read (rs-6g ruling 08:5x item 5). A row reading its upper
         // bounds is read at its `every`, its value in the least case, which a larger case only shortens: its floor over the request is
         // proven once, against the value that reads it (PositionValue's Weakest, OneValueAbove; rs-6g ruling 13:5x), so a column row's
-        // self value (unfloored against its own value) is not read here; a lower row's At is its floor there already (E3).
+        // self value (unfloored against its own value) is not read here; a lower row's At is its floor there already (E3). A row with a value of its own in
+        // each case (Exact) has none for the request and is read in the least case alone, which PositionValue compares with each larger one (PublishedAbove).
         var top = cases.Fixed.Beside(this.PairMask(origin)).IsNone;
         var table = this.Table;
-        var (one, every, lowers) = table.Request(origin, cases);
+        var (one, every, lowers) = table.Request(origin, this.Region(origin) is { Exact: { IsNone: false } exact } ? cases.And(RegionCases.Exact(cases.Fixed, exact)) : cases);
         var read = !lowers || ReferenceEquals(one, every) || (at == OriginVariance.Contravariant && top) ? every : null;
         this.limitedRead ??= (one is null ? lowers && !top && table.At(origin, new(BorrowPattern.All)) is not null : read is null) ? origin : null;
         return read is null ? null : this.ValueAt(read, cases, at, body);
@@ -2640,7 +2641,7 @@ public sealed partial class Binding
     // being bound, that is the forming body is neither its body nor evaluated or declared in it (a Closure's body, bound at its literal, or
     // a named function's: the EvaluatingBody chain, R7-O3 O3-A), or its body is a Closure whose binding has ended
     // (BoundClosure.Classified; its publication's fit re-enters it), or it is a call's region that its call completed (R1-a:
-    // CallRegionComplete, Binding.OpenOrigins), or a `let` region its declaration fixed, with a candidate in every case, in some or in none (SPEC
+    // CallRegionComplete, Binding.OpenOrigins; a value that names a `var`'s region is complete with its body), or a `let` region its declaration fixed, with a candidate in every case, in some or in none (SPEC
     // 15.4.4; FixedWithNoCandidate). The one gate of a candidate's Binding-time reading: RegionValue, ValueIn's deferral fact,
     // SolvedStatic and the erasure's Final class (RegionLeaf) read it, and OutlivesCycles (ReadThrough), which reads a `var` region
     // without an answer as an atom: so a `let` declaration's close at the declaration (FixDeclaredRegions) reads a `var` region of its own
@@ -4872,7 +4873,7 @@ public sealed partial class Binding
     // with the entry's (8.15.2). Must not: leave a bound on `region` alone, where no
     // walk from another region reaches it (BoundAtoms, LowerEnds and ChainsOf read a published value). A comparison's later bound names the
     // value itself where `region` equals it (EqualValue), and is handed on where it is recorded where `region` may lie inside it
-    // (RecordRegionTarget).
+    // (RecordRegionTarget). Of a call's region that waited for its body's end, the Origins that outlive it are those that the call recorded (AtCall): a later relation is judged against its value.
     private void HandBounds(BoundOrigin region, LocalRegion record, params ReadOnlySpan<RegionEntry> values)
     {
         foreach (var value in values)
@@ -4887,9 +4888,10 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < record.Parents.Count; i++)
+        var above = (record.AtCall ?? record).Parents;
+        for (var i = 0; i < above.Count; i++)
         {
-            this.HandBound(region, values, record.Parents[i], this.formingBody);
+            this.HandBound(region, values, above[i], this.formingBody);
         }
     }
 
@@ -5246,7 +5248,8 @@ public sealed partial class Binding
     // completion times; O-799 (P)): one reading-cycle pass over their waiting regions and local inputs. At a declaration it is that
     // declaration's alone; at its body's end (CompletePendingCloses) every waiting one of the body's, so a reading cycle through a `var`
     // region and a later declaration is read in no order. A reading set whose values need an answer that has not formed (Unanswered) waits
-    // (HoldWaiting) and stays in pendingCloses; any other is published (FixWaiting) and leaves it. It is not reentrant: ReadThrough and
+    // (HoldWaiting) and stays in pendingCloses; any other is published (FixWaiting) and leaves it. It writes nothing into a call's value: an entry that
+    // names a `var`'s region keeps the name, whose own candidate a reader reads in turn from the body's end on. It is not reentrant: ReadThrough and
     // Waiting read the per-close table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun).
     private void ClosePending(int start)
     {
@@ -5315,12 +5318,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5 (O-799 (P): "the choice and publication may wait until the body's relations are complete"): the closes
-    // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete:
+    // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete, after the calls that wait (SolveWaitedCalls):
     // called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
     // reader takes it as bound (a Closure's ClassifyReceiver, the enclosing body's reads). Its own
     // `var` regions have answers here (completedBody, RegionBounded), so the pass admits them (ReadThrough) and none waits again.
     private void CompletePendingCloses()
     {
+        this.SolveWaitedCalls();
         var (start, count) = (0, this.pendingCloses.Count);
         for (var i = 0; i < count; i++)
         {
@@ -5770,7 +5774,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.StaticClause, region.Taken) = (null, null, 0);
+            (region.Solved, region.StaticClause, region.Taken, region.AtCall) = (null, null, 0, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -5798,14 +5802,15 @@ public sealed partial class Binding
         this.omittedValues.Clear();
         this.pendingCloses.Clear(); // a pass that threw (CheckPendingCloses is the bound pass's test)
         this.pendingIndex.Clear();
+        this.waitedRegions.Clear();
     }
 
-    // O-799 (P): once every body of the pass is bound, no `let` close waits (each body binder called CompletePendingCloses).
+    // O-799 (P): once every body of the pass is bound, no `let` close waits, nor a call (SolveWaitedCalls): each body binder called CompletePendingCloses.
     private void CheckPendingCloses()
     {
-        if (this.pendingCloses.Count != 0)
+        if (this.pendingCloses.Count != 0 || this.waitedRegions.Count != 0)
         {
-            throw new InvalidOperationException("A `let` close waited past its body (InternalInvariant; O-799 (P): CompletePendingCloses).");
+            throw new InvalidOperationException("A `let` close or a call waited past its body (InternalInvariant; O-799 (P): CompletePendingCloses).");
         }
     }
 
@@ -5859,8 +5864,8 @@ public sealed partial class Binding
     // (J2, RecordRegionBound) and a bound of the region itself, the solution where E is `static` (RecordLocalRegionBound).
     private bool TakesNoLaterBound(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Call };
 
-    // SPEC 15.3.6, 15.4.4: whether `origin` is a `let` region whose declaration reaches nothing (PublishRegionValue): it has no candidate,
-    // and no later bound gives it one, so its own body reads the region itself, which counts as reached, and any other body a fixed Origin
+    // SPEC 15.3.6, 15.4.4: whether `origin` is a `let` region whose declaration fixed neither a candidate nor what it is read as without one (PublishRegionValue): no
+    // later bound gives it one, so its own body reads the region itself, which counts as reached, and any other body a fixed Origin
     // with no premise (15.6.5). A `let` fact: a `var` slot that PublishRegionValue fixes with no value (FixedRegion's equality) stays a
     // `var` region, whose candidate RegionValue reads over its recorded bounds. A failed declaration fixes none. RS-7f c2, R-6 (c)'s case-free form: no
     // entry in any case (an empty row), the fact that a reader of completeness asks (RegionBounded), and
@@ -5868,8 +5873,8 @@ public sealed partial class Binding
     private bool FixedWithNoEntry(BoundOrigin origin)
         => SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Published.IsEmpty: true };
 
-    // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-6 (c)): whether `origin` is a `let` local's region its declaration fixed with no candidate in the case
-    // whose borrows are `borrows`: no entry of its row stands there (RegionCases.In). FixedWithNoEntry: in no case.
+    // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-6 (c)): whether `origin` is a `let` local's region its declaration fixed with no value in the case
+    // whose borrows are `borrows`, neither a candidate nor what it is read as without one: no entry of its row stands there (RegionCases.In). FixedWithNoEntry: in no case.
     private bool FixedWithNoCandidate(BoundOrigin origin, BorrowPattern borrows)
     {
         if (!SlotRegion(origin) || IsMutableDeclaration(origin.Binder) || this.Region(origin) is not { FixedBy: RegionFixing.Declaration } row)
@@ -6151,6 +6156,7 @@ public sealed partial class Binding
     // that the row reads as its value hands the bound on to that value's entries, each in its own cases (HandBound; the bound stays on the slot too, which has the
     // cases without an entry): one of the use's body (PublishedValueIn), but for one that a comparison keeps as the slot (EqualValue).
     // One whose value is a meet in every case gives the row that meet, and the bound its operands (RecordOperands); a meet that the relation names itself (`named`, the end as formed) does not.
+    // So a `var`'s region that a call's value names takes each later bound of the slot, in the cases where the slot is that region alone.
     private void RecordRowParent(in BindingObligation row, RegionBound bound, BoundOrigin target, BoundOrigin named)
     {
         this.RecordRegionParent(bound, target, row.Body);
@@ -6455,7 +6461,8 @@ public sealed partial class Binding
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
     // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
     // RecordLocalRegionBound, RecordRegionBound's Solved), and one that was recorded on it before it had a value goes on to that value (HandBounds). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
-    // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A region a
+    // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A value may name a region of
+    // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
     private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
@@ -6825,6 +6832,15 @@ public sealed partial class Binding
         // region that waits: it has no candidate, for good. PublishRegionValue writes it; the existence walk ends there (Meets). Reset with Published.
         internal bool GivesNothing { get; set; }
 
+        // SPEC 15.3.6, 15.6.4 step 3 ("with each region that value names read in turn"), 8.15.2: for a region fixed at its call, whether a later statement of the body can
+        // still change what its value gives: an entry names an Origin that is not settled (Settled), a `var`'s region, or a case has no entry as its value is not known yet
+        // (one without a candidate for good has none either). Such a value is complete with its body. Written with Published by a call's publication, read by CallRegionComplete, reset with Published.
+        internal bool Unsettled { get; set; }
+
+        // SPEC 15.3.6 ("a relation of its result's destination or of a later use giving them none"): of a call's region that waits for its body's end in some case, the bounds
+        // that the call itself recorded (BoundsSoFar at its publication), over which it is solved there (SolveWaitedCalls); null for any other, and after that solve.
+        internal LocalRegion? AtCall { get; set; }
+
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
         // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which a body carries the region
         // or a proof reads it, in turn included (MarkTaken; a proof's own regions from its judgment on, Take). Read by A5 (ReadsShorter).
@@ -6834,7 +6850,7 @@ public sealed partial class Binding
         // and OneValueInEveryCase by `every`, the numbers that can move it (MovingCases), for one entry with no Condition alone (Value).
         internal void Publish(ReadOnlySpan<RegionEntry> value, BorrowPattern every)
         {
-            (this.Exact, this.GivesNothing) = (BorrowPattern.None, false);
+            (this.Exact, this.GivesNothing, this.Unsettled) = (BorrowPattern.None, false, false);
             foreach (var entry in value)
             {
                 this.Exact |= entry.Cases.Absent.IsNone ? BorrowPattern.None : entry.Cases.Numbers;
@@ -6848,6 +6864,15 @@ public sealed partial class Binding
             }
 
             this.OneValueInEveryCase = this.Value is { } one && (one.Kind == OriginKind.Anchor || every.IsNone);
+        }
+
+        // A row of its own with the bounds recorded so far, which no later relation joins (AtCall).
+        internal LocalRegion BoundsSoFar()
+        {
+            var row = new LocalRegion { MeetTargets = this.MeetTargets is null ? null : [.. this.MeetTargets] };
+            row.Parents.AddRange(this.Parents);
+            row.Targets.AddRange(this.Targets);
+            return row;
         }
 
         // The `i`-th lower bound, below BelowCount.

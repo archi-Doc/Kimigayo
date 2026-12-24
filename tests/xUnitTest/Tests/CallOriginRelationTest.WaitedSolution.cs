@@ -705,7 +705,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 10.8, 15.6.1, 15.3.6, 8.15.2 (PLAN G2456: c1b-3 commit 2's class-1 leak; `artifacts/units/rs-7/c1b3/land/leak-gen1/`): a call variable
     // that a waiting position names (Ph.init(), whose Type slot only the expected parameter Type binds) and that an argument bounds in every case
-    // (E, p's e) is case-limited like any other (CollectCaseLimits' WaitsWithoutE): the instantiated parameter Type `Ph<ref/(Sp<s/U>.(Sr).Item)
+    // (E, p's e) is solved in each case like any other (SolveCall): the instantiated parameter Type `Ph<ref/(Sp<s/U>.(Sr).Item)
     // during z>` publishes `s/U outlives z`, the pair's borrow only where s is ref, so z's value there is `e and s'` and the result's
     // `z outlives e` is Unknown in that case. No fit records an input premise's limit, so J2's opening alone lost it (accepted, and natively a
     // read of dead storage). The generated route (a001, the finding; a method, a004; a Type function, a005), its use in an anonymous function
@@ -890,4 +890,66 @@ public partial class CallOriginRelationTest
     [InlineData("bound-at-i", Takes + "func ch(e: C during m, v: Option<(ref/i32 during n) -> i32>) -> Option<ref/i32 during n>\n    origin n outlives m\n    return .None\nfunc f(a: C{p}, w: ref/i32) -> i32\n#    let r = ch(a@move, .None)\n    let m0: Option<ref/i32 during w> = r\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m0: Option<ref/i32 during w> = r")]
     public void ACallsRegionIsSolvedInEachCaseAlone(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
+
+    // SPEC 15.3.6, 15.4.4, 15.6.5 ("with each region that value names read in turn"), 8.15.2: t's value names the region of the `var` b alone in the cases where the pair is no borrow,
+    // and beside m where it is one. So `n outlives t` is one more bound of b in the first cases, whatever states it: a call's input, an equality of two `var`s, a Type's
+    // well-formedness, in a loop before the call too. What takes b at the end, a Closure or a result, then needs n to outlive its Origin: refused there without `stated`.
+    // The value's cases are one pair's, those of two pairs, or those of a pair that admits `uniq` too; b waits, stands in a pair's argument, or is given as it is.
+    [Theory]
+    [InlineData("two-pairs", G5 + Use1 + "func k<s/T, u/V>(p: ref/i32, q0: ref/i32, q1: ref/i32, z: s/i32 during m, d0: u/V, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    u is owner or ref\n    origin p outlives e\n    origin q0 outlives e\n    origin q0 outlives m\n    origin q1 outlives m\n", "origin q1 outlives e", "    var b = p\n    var c0 = q0\n    let e5: Option<u/(ref/i32 during q1) during c0> = .None\n    let t = g5<s/i32>(.Some(b), z@move)\n    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(c0)\n", GivesB)]
+    [InlineData("pair-argument", "func pz<s2/U, u2/W>(a: Option<u2/W during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    u2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, u/V>(p: ref/i32, z: s/i32 during m, d0: u/V, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    u is owner or ref\n    origin p outlives e\n    origin n outlives m\n", "origin n outlives e", "    var b = p\n    let a0: Option<u/i32 during b> = .None\n    let t = pz<s/i32, u/i32>(a0@move, z@move)\n    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n", GivesB)]
+    [InlineData("uniq", "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref or uniq\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref or uniq\n    origin p outlives e\n    origin n outlives m\n", "origin n outlives e", LaterCall, GivesB)]
+    [InlineData("equality", G5 + "func same(a: uniq/(ref/i32 during q), b: uniq/(ref/i32 during q)) -> i32 => 0\nfunc k<s/T>(p: ref/i32, q0: ref/i32, z: s/i32 during m, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n    origin q0 outlives m\n", "origin q0 outlives e", "    var b = p\n    var c0 = q0\n    let t = g5<s/i32>(.Some(b), z@move)\n    var w: ref/i32 during t = t\n    let r = same(w@uniq, c0@uniq)\n", GivesB)]
+    [InlineData("closure-body", CasedB, "origin n outlives e", "    let f = func [p, z@move, n] ()\n        var b = p\n        let t = g5<s/i32>(.Some(b), z@move)\n        let h: (ref/i32 during t) -> i32 = use1\n        let r = h(n)\n        return b\n    let got = f@move()\n", "return got")]
+    [InlineData("loop", "func g5<s2/U>(x: Option<ref/i32 during q>, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, m0: s/i32 during m, n: ref/i32, i0: i32, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n    origin p outlives m\n    origin n outlives m\n", "origin n outlives e", "    var b = p\n    var c0 = p\n    var i = i0\n    while i > 0\n        let z0: Option<s/i32 during m> = .None\n        let t = g5<s/i32>(.Some(b), z0@move)\n        let h: (ref/i32 during t) -> i32 = use1\n        let r = h(c0)\n        c0 = n\n        i = i - 1\n", GivesB)]
+    [InlineData("well-formed", CasedB, "origin n outlives e", "    var b = p\n    let t = g5<s/i32>(.Some(b), z@move)\n    let w: Option<ref/(ref/i32 during n) during t> = .None\n", GivesB)]
+    [InlineData("plain-argument", "func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, e: ref/i32) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n    origin n outlives m\n", "origin n outlives e", "    var b = p\n    let t = pick<s/i32>(z@move, b)\n    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n", "return b")]
+    [InlineData("result", G5 + Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> ref/i32 during p\n    s is owner or ref\n    origin n outlives m\n", "origin n outlives p", LaterCall, "return b")]
+    public void ALaterBoundOfACallsValueIsOneOfTheVarItNamesAloneInACase(string form, string head, string stated, string body, string gives)
+    {
+        var uses = body + "    " + gives + (gives == GivesB ? "\n    return c()\n" : "\n") + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", head + uses, "UnprovenOriginRelation_Kd: " + gives);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", head + $"    {stated}\n" + uses, string.Empty);
+    }
+
+    // The same, where each of two such values names its own `var` and each is lent at the other: where the pair is a borrow t1 is (b and m) and t2 (c0 and m), so `h1(t2)` needs q0 to
+    // outlive (p and m), which nothing states, also where both leave b's body alive; and where it is none, b and c0 are one variable, so b's Closure needs q0 to outlive e as well.
+    [Theory]
+    [InlineData("neither", "")]
+    [InlineData("second-outlives-e", "    origin q0 outlives e\n")]
+    public void TwoCallsValuesLentAtEachOtherRelateTheirVarsInEachCase(string form, string stated)
+    {
+        var program =
+            G5 + Use1 + "func k<s/T>(p: ref/i32, q0: ref/i32, z1: s/i32 during m, z2: s/i32 during m, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n" + stated +
+            "    var b = p\n    var c0 = q0\n    let t1 = g5<s/i32>(.Some(b), z1@move)\n    let t2 = g5<s/i32>(.Some(c0), z2@move)\n    let h1: (ref/i32 during t1) -> i32 = use1\n    let r1 = h1(t2)\n" +
+            "    let h2: (ref/i32 during t2) -> i32 = use1\n    let r2 = h2(t1)\n    " + GivesB + "\n    return c()\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, "UnprovenOriginRelation_Kd: let r1 = h1(t2) | ...");
+    }
+
+    // SPEC 15.3.6, 15.6.5: q of `lim` is k.s, the slot of a `var`, and lies over y, so y is k.s's strongest lower end and what the Closure lends at k.s has to outlive it: what the call
+    // recorded on its own region is recorded on k.s as well (HandBounds).
+    [Fact]
+    public void WhatACallsRegionOutlivesIsOutlivedByTheVarItIs()
+    {
+        var program =
+            "struct C {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init() => self.call = .None\nfunc need(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n" +
+            "func lim(x: Option<ref/i32 during q>, y: ref/i32 during y0) -> i32\n    origin q outlives y0\n    return 0\nfunc put(c: ref/C{k}, u: ref/i32 during k.s) -> i32 => 0\n" +
+            "func f(y: ref/i32, w: ref/i32) -> i32\n    var c: C{k} = C.init()\n    let v: Option<ref/i32 during k.s> = .None\n    let r = lim(.Some(need(v)), y)\n" +
+            "    let g = func [c@move, w] () -> i32 => put(c@ref, w)\n    return g()\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines("hand-low-i", program, "UnprovenOriginRelation_Kd: let g = func [c@move, w] () -> i32 => put(c@ref, w)");
+    }
+
+    // SPEC 15.3.6, 15.4.4: a call's region that waits, as one of its lower ends is a `var`'s region, is solved at the body's end over what the call recorded. later-store: b.s is the stronger of n's
+    // region and p, and n holds q too. The others: m is the stronger of v.s, which is a's p.s, and q.s, so the Closure's z, which is given p.s, is lent where r takes it.
+    // later-use (8.15.2): where s is owner, t's one source is the call's region, which has no value before the body's end: t is hh.s there, and q0 is read against it.
+    [Theory]
+    [InlineData("later-store", LowOfTwoInputs + "func f(p: ref/i32, q: ref/i32, w: ref/i32) -> i32\n    origin p outlives q\n", "origin q outlives w", "    var n = p\n    let r = low(n, p)\n    let k0: Option<ref/i32 during r.s> = .None\n    let m0: Option<ref/i32 during w> = k0\n    n = q\n    return 0\n", "let m0: Option<ref/i32 during w> = k0")]
+    [InlineData("two-inputs", PicksE, "origin p.s outlives q.s", "    var v = a@move\n    let r: C = pick2(v@move, b@move)\n" + TellsR, "let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)")]
+    [InlineData("two-branches", PicksE, "origin p.s outlives q.s", "    var v = a@move\n    let r: C = pick1(if c => v@move else => b@move)\n" + TellsR, "let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)")]
+    [InlineData("later-use", InvariantOrLent, "origin q outlives h", "    var b0: Option<ref/i32> = .None\n    let t = inv<s/i32>(v@move, b0, hh@move)\n    let k1: ref/i32 during t = q0\n    return 0\n", "let k1: ref/i32 during t = q0")]
+    public void ACallsRegionThatWaitsIsSolvedAtItsBodysEnd(string form, string head, string stated, string body, string record)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", head + body + Main, "UnprovenOriginRelation_Kd: " + record);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", head + $"    {stated}\n" + body + Main, string.Empty);
+    }
 }

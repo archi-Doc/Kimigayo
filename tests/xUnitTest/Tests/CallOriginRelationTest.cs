@@ -276,6 +276,24 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string Use1 = "func use1(y: ref/i32) -> i32 => 0\n";
 
+    // A caller over G5 whose `var` b leaves for e, n over m alone (ALaterBoundOfACallsValueIsOneOfTheVarItNamesAloneInACase).
+    private const string CasedB = G5 + Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n    origin n outlives m\n";
+
+    private const string LaterCall = "    var b = p\n    let t = g5<s/i32>(.Some(b), z@move)\n    let h: (ref/i32 during t) -> i32 = use1\n    let r = h(n)\n";
+
+    private const string GivesB = "let c = func [b] () -> ref/i32 during e => b";
+
+    // ACallsRegionThatWaitsIsSolvedAtItsBodysEnd's callees and callers.
+    private const string LowOfTwoInputs = Takes + "func low(v: ref/i32 during k, u: ref/i32 during j) -> C{b}\n    origin b.s outlives k\n    origin b.s outlives j\n    return C.init()\n";
+
+    private const string PicksE = Takes + "func tell(e: C during m, x: ref/i32 during m) -> i32 => 1\nfunc pick1(a: C during m) -> C during m => a@move\nfunc pick2(a: C during m, b: C during m) -> C during m => $abort(\"no\")\n" +
+        "func f(a: C{p}, b: C{q}, w: ref/i32 during p.s, c: bool) -> i32\n";
+
+    private const string InvariantOrLent = Takes + "func inv<s2/U>(v: s2/U during a, x: Option<ref/i32 during a>, h: C during a) -> ref/i32 during a\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+        "func f<s/T>(v: s/i32 during c, hh: C during h, m: Option<s/(ref/i32 during c) during h>, q0: ref/i32 during q) -> i32\n    s is owner or ref\n    origin q outlives c\n";
+
+    private const string TellsR = "    let h = func [r@move] (z: ref/i32 during w) -> i32 => tell(r@move, z)\n    return h@move(w)\n";
+
     private const string CallG5 = Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n";
 
     private const string NeedsT = "    let h: (ref/i32 during t) -> i32 = use1\n    return h(n)\n";
