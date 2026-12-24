@@ -1219,20 +1219,24 @@ public class ArchitectureRulesTest
             static x => Assert.Equal("false", x.ArgumentList.Arguments[3].Expression.ToString()));
     }
 
-    // G668-R c5 (DECISIONS R7-M130; the owner's O-555 (a), 2026-11-28): Mir keeps COMPILER_ARCHITECTURE's code rules at zero findings
-    // with no baseline, a subset of the rules the analyzer CR-R1 removed checked (KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010,
-    // KR3002 and KR3003), read by Roslyn from the syntax alone (CodeRuleFindings), so comments and strings do not count. Each finding is
-    // `File:line rule`. Not seen, so review reads them: an attribute's argument and every area outside Mir.
-    [Fact]
-    public void MirKeepsTheCodeRules()
+    // G668-R c5 (DECISIONS R7-M130; the owner's O-555 (a), 2026-11-28): Mir, and since R9-X1a the folders R9 moved (Build,
+    // Documentation), keep COMPILER_ARCHITECTURE's code rules at zero findings with no baseline, a subset of the rules the analyzer CR-R1
+    // removed checked (KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010, KR3002 and KR3003), read by Roslyn from the syntax alone
+    // (CodeRuleFindings), so comments and strings do not count. Each finding is `File:line rule`. Not seen, so review reads them: an
+    // attribute's argument and every other area.
+    [Theory]
+    [InlineData("src/Kimi/Compiler/Mir")]
+    [InlineData("src/Kimi/Build")]
+    [InlineData("src/Kimi/Documentation")]
+    public void FolderKeepsTheCodeRules(string folder)
     {
-        var root = Path.Combine(Repository.Root, "src/Kimi/Compiler/Mir");
+        var root = Path.Combine(Repository.Root, folder);
         var options = new CSharpParseOptions(LanguageVersion.Preview);
-        var findings = SourceFiles("src/Kimi/Compiler/Mir", "*.cs")
+        var findings = SourceFiles(folder, "*.cs")
             .SelectMany(file => CodeRuleFindings(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, cancellationToken: TestContext.Current.CancellationToken).GetRoot(TestContext.Current.CancellationToken))
                 .Select(x => $"{Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/')}:{x}"))
             .Order(StringComparer.Ordinal).ToArray();
-        Assert.True(findings.Length == 0, $"Mir's code rules: {string.Join("; ", findings)}.");
+        Assert.True(findings.Length == 0, $"{folder}'s code rules: {string.Join("; ", findings)}.");
     }
 
     // R7-C3 C3c (RP6; DECISIONS R7-M24, R7-M63; the Front's C3 design §3 and §7 item 2): SPEC 8.2.3's identity of two Types in a view
@@ -1347,7 +1351,7 @@ public class ArchitectureRulesTest
         };
     }
 
-    // MirKeepsTheCodeRules' findings in one file, each `line rule` (the analyzer's definitions: draft/Changes/2026-10-11 Code Rules
+    // FolderKeepsTheCodeRules' findings in one file, each `line rule` (the analyzer's definitions: draft/Changes/2026-10-11 Code Rules
     // Analyzer.md §4.2-4.3):
     // - params>6, out>1, bool>1, default>2: a method's, constructor's, operator's, local function's, indexer's or delegate's parameters (a
     //   primary constructor's are data, not counted): over 6 (a constructor's count has no limit, CR-R2), over 1 `out`, over 1 by-value
