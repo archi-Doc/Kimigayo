@@ -266,9 +266,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.15.2: the ceiling of an exact request of `member` whose end is the meet `end`: `read`, its read at the least case (LongerRead), where
     // each operand that it reads there has one value in every case of the request, those that add borrows of `u` (RegionTable.Binders, which
-    // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, but a nested
-    // body cannot read an open call's region that it names (cao-v), and a published position would read its operands in the weakest case alone.
-    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling once a published position reads its entries in turn from each case on (PLAN G2705).")]
+    // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, and both
+    // readers that could not read it now do (a nested body, an open call's region that it names, R7-M501; a published position, its operands in
+    // every admitted case, R7-M527), so this member goes with PLAN G2705.
+    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling (PLAN G2705).")]
     private BoundOrigin? MeetCeiling(BoundOrigin end, BoundOrigin read, BoundOrigin member, BorrowPattern u)
     {
         for (var i = 0; !u.IsNone && i < end.Operands.Count; i++)
