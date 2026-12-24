@@ -877,14 +877,6 @@ public sealed partial class Binding
                 }
             }
 
-            // Fitted literals can add Origin evidence after the first contextual pass.
-            // Publish only the final substituted parameter Types, never preliminary binders.
-            if (solution.OriginInference is { } late)
-            {
-                this.CollectPositions(late, solution);
-                this.SolveCall(late, origins, inputs, []);
-            }
-
             // SPEC 15.3.6: an Origin without a candidate is a local region of the call.
             this.OpenUnsolvedOrigins(call, origins.Slice(0, function.Origins.Count), solution.InputSpan());
 

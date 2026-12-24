@@ -992,8 +992,8 @@ public sealed partial class Binding
         // every case; a pair layer's outer slot in its binder's borrow cases, SlotCondition at the call's scope), with SPEC's polarity of a per-call
         // Origin. The solve reads a variable's row in a case from it, as it reads a body region's from the region table (RegionRow.At).
         // - Key: a variable of the solve, by reference (NamePositions); one that no Type of the signature names and no binding bounds has a row without a position.
-        // - Writers: Binding.PlacePositions and PlaceSlotVariables alone, after the run's relations and before each of its solves (CollectPositions in SolveCallOrigins and
-        //   the late solve's: a named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
+        // - Writers: Binding.PlacePositions and PlaceSlotVariables alone, after the run's relations and before its solve (CollectPositions in SolveCallOrigins:
+        //   a named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
         //   (BeginOriginInference). The solve takes the entry of a variable away whose value does not name its region (WriteCallValues), as nothing
         //   reads that region. Readers: the solve (RowOf) and the selected call, which gives each region its row (RecordOpenings).
         // - Prohibited: another writer, or position cases derived elsewhere (Discover's Polarity is the union, no case's row); a body
@@ -1048,7 +1048,7 @@ public sealed partial class Binding
 
         // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936): the variables (Openable) that wait: a part of the call that is judged after
         // selection bounds them too, so what the solve gives them is only the evidence so far (WaitedNames.Opens, written by
-        // SlotSolution.OpenWaited, the one writer, before the first solve of a run; its later solve reads the same set). Empty for any other solve.
+        // SlotSolution.OpenWaited, the one writer, before the solve of a run). Empty for any other solve.
         internal HashSet<BoundOrigin> OpensRegion { get; } = new();
 
         // SPEC 15.3.6, 8.15.2: the regions of the call that its solution names, each with what it is in the cases of an entry (RegionEntry; a case without one has
