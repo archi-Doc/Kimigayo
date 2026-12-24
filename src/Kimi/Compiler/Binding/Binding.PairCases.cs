@@ -255,8 +255,7 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        // Removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at
-        // once or at its own end.
+        // Kept with clausesBindable (DECISIONS R7-M640): a row formed while clauses bind would lack a premise written later in the scope.
         if (this.ClausesOpen)
         {
             throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
@@ -279,8 +278,8 @@ public sealed partial class Binding
     /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled once no clause is open (<c>ClausesOpen</c>). Before, it is
     /// settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound later can change it: none and every
     /// whatever comes later (a later supply only intersects the set, and an emptied set is SPEC 8.3.4's Error), some only where no such
-    /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (removed at R7-D2 d3 with
-    /// <c>clausesBindable</c>).</summary>
+    /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (kept with
+    /// <c>clausesBindable</c>: DECISIONS R7-M&lt;m&gt;).</summary>
     /// <param name="layer">A Type.</param>
     /// <param name="use">The use the relation is judged at.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it.</param>
@@ -865,7 +864,7 @@ public sealed partial class Binding
             : occurrence with { Declaring = this.types.Rebuild(occurrence.Declaring!, arguments, occurrence.Declaring!.Origin, (BoundOrigin[])occurrence.Declaring.OriginArguments) };
     }
 
-    // W (PairSlotCases; DECISIONS R7-M372, removed at R7-D2 d3 with clausesBindable): a mixing admitted set read during clause binding
+    // W (PairSlotCases; DECISIONS R7-M372; kept with clausesBindable: R7-M640): a mixing admitted set read during clause binding
     // is final only where no premise bound after the Semantics premises can narrow it, a whitelist over the scopes AdmittedSemantics reads
     // from `scope` whose premises are still to be expanded (after clausesBindable, a body's functions' alone: AwaitsSupply): none is a
     // Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a Container's, a conditional
