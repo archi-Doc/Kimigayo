@@ -855,6 +855,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Rule: Binding's own refusal of the i128 and u128 division, remainder and floating-point conversions (R5-M190's H7) stays beside the capability table's operation rows when R7 ends. It goes with PLAN G121's kept operands and a body for the initializer of a layer that no constructor completes.
   - Reason: without it the independent record of such an operation under a rejected parent is lost, and by the probes of 2026-11-05 (`docs/archive/Sketches/R6-check/H7-design.md`, P4 and P6; not run again) `public var n: i128 = 7@i128 / 2` in a derived struct left without a constructor is accepted silently. Deleting it wins no program and removes about 12 lines.
   - Replaces R5-M190's "until R7" for H7. Rejected (B): deleting it in R7.
+- **Q36 In R7's row D2, "the fixed order goes" covers only the steps read before their producer ran** (2026-12-24, the owner in K's dialog, O-1160 (A), verbatim 「O-1160 A」)
+  - Rule: a step of `BindDeclarations` whose fact is read before its producer ran becomes a demanded query of `Binding.DeclQuery` (R7-D2 d1, d3, G-1 with G-2). The other steps stay whole-pass facts, produced in the stated order. R7-D2 ends with the first kind; the plan's part g beyond them goes.
+  - Reason: a fact that every reader finds ready gains nothing from a query: the same programs are accepted, with the same records and the same code.
+  - Rejected (B): a query kind for every step, about twenty more; weeks of work in R7 without a program that shows a difference.
 
 ## Code rules (2026-10-12)
 
