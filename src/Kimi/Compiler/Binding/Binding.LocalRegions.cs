@@ -788,12 +788,12 @@ public sealed partial class Binding
         }
 
         // Whether `value`, the value in the case whose borrows are `borrows`, is the value in every case containing that one: each region
-        // part's entries absent there outlive it (OneValueAbove).
+        // part's entries absent there outlive it (OneValueAbove), or, where the part has a value of its own in each case, `origin`'s value in each is `value`.
         bool OneAbove(BorrowPattern borrows, BoundOrigin value)
         {
             for (var i = 0; i < count; i++)
             {
-                if (RegionIn(Part(i), body) && ((StandsBelowItsValue(Part(i), borrows) ? !PublishedAbove(Part(i), borrows, value)
+                if (RegionIn(Part(i), body) && ((StandsBelowItsValue(Part(i), borrows) || this.Region(Part(i)) is { Exact.IsNone: false } ? !PublishedAbove(Part(i), borrows, value)
                     : this.OneValueAbove(Part(i), new(borrows), value, body) is not true) ||
                     (position.At == OriginVariance.Invariant && !this.SourcesOutlive(Part(i), borrows, value, body))))
                 {
@@ -809,12 +809,12 @@ public sealed partial class Binding
         bool StandsBelowItsValue(BoundOrigin part, BorrowPattern borrows)
             => position.At == OriginVariance.Contravariant && CasedValue(this.Region(part)) && this.StandsIn(part, borrows, body);
 
-        // Whether `value`, `part`'s sources where it stands, is what the position may publish in each larger case too: the same Origin where the part
-        // stands there, else one that outlives the part's own value there, which is all that a contravariant position asks of an argument.
-        // Temporary, removed by PLAN G2769 with the contravariant join (WithStanding).
+        // Whether `value` is what the position may publish in each larger case too: the same Origin, but where `part` stands in the case of `borrows` alone, so that `value` is
+        // its sources', one that outlives the part's own value there, which is all that a contravariant position asks of an argument.
+        // The latter is temporary, removed by PLAN G2769 with the contravariant join (WithStanding).
         bool PublishedAbove(BoundOrigin part, BorrowPattern borrows, BoundOrigin value)
         {
-            var above = borrows.Beside(this.PairMask(part));
+            var (above, below) = (borrows.Beside(this.PairMask(part)), StandsBelowItsValue(part, borrows));
             if (!above.WithinCaseBound)
             {
                 return true; // the definition failed CheckCaseBound
@@ -824,7 +824,7 @@ public sealed partial class Binding
             {
                 var inCase = borrows | more;
                 if (ValueIn(RegionCases.Exact(inCase, BorrowPattern.All)) is not { } there || this.Unresolved(value) || this.Unresolved(there) ||
-                    !(this.StandsIn(part, inCase, body) ? this.SameAt(value, there, part, inCase) is true
+                    !(!below || this.StandsIn(part, inCase, body) ? this.SameAt(value, there, part, inCase) is true
                         : this.ProvesOriginOutlives(value, there, part.Binder!, part.Body, new(inCase))))
                 {
                     return false;
@@ -963,11 +963,11 @@ public sealed partial class Binding
 
     // SPEC 15.8.2, 15.3.6 (PLAN G2772): the bounds a region of the body has in its graph: an upper bound; a source, an upper bound whose chain
     // reaches a fixed or finite Origin (LocalRegionSources: a source's fit and a well-formedness relation alike, until PLAN G2769 tells them
-    // apart; one that reaches only regions without a source, such as a call's, gives none), or what a nested body supplies (SuppliedEnds); a lower bound.
-    // PublishedResult's per-call table
-    // reads them for the regions its fixed Origin stands for.
+    // apart; one that reaches only regions without a source, such as a call's, gives none), or what a nested body supplies (SuppliedEnds); a lower
+    // bound whose chain leads to a fixed or finite Origin or to a meet (LowersLead). PublishedResult's per-call table reads them for the regions
+    // its fixed Origin stands for.
     internal RegionBounds BoundsOf(BoundOrigin region)
-        => this.Region(region) is { } graph ? new(graph.Parents.Count != 0, this.LocalRegionSources(region).Length != 0 || this.IsSupplied(region, region.Body), graph.BelowCount != 0) : default;
+        => this.Region(region) is { } graph ? new(graph.Parents.Count != 0, this.LocalRegionSources(region).Length != 0 || this.IsSupplied(region, region.Body), this.LowersLead(region)) : default;
 
     // A region's bounds for the per-call table (BoundsOf); With joins several regions', Meets reads whether one of `any` is a bound of a row.
     internal readonly record struct RegionBounds(bool Upper, bool Source, bool Lower)
@@ -991,7 +991,7 @@ public sealed partial class Binding
             return true;
         }
 
-        var (bits, s) = (cases.Fixed.Beside(cases.Beside(exact)), BorrowPattern.None);
+        var (bits, s) = (cases.Beside(exact), BorrowPattern.None);
         do
         {
             if (!ReferenceEquals(this.PublishedValue(origin, row, cases.Fixed | s), at))
@@ -1314,7 +1314,7 @@ public sealed partial class Binding
     // entries differ by (EntryConditions), so a middle case of an exact row is asked as well as its top.
     private bool ReadsOneAbove(BoundOrigin origin, Koto? body, BoundOrigin read, RegionCases cases)
     {
-        var (least, free) = (cases.Fixed, cases.Fixed.Beside(cases.Beside(BorrowPattern.All)));
+        var (least, free) = (cases.Fixed, cases.Beside(BorrowPattern.All));
         var bits = this.EntryConditions(origin, body) & free;
         if (!bits.WithinCaseBound || !ReferenceEquals(read, this.RegionValueIn(origin, body, least | BorrowPattern.None.Before(free))))
         {
@@ -2330,7 +2330,7 @@ public sealed partial class Binding
     // entry like any other region's (DECISIONS R7-M501); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay.
     private bool? OneValueAbove(BoundOrigin origin, RegionCases cases, BoundOrigin value, ExecutableBody body)
     {
-        if (cases.Fixed.Beside(cases.Beside(this.PairMask(origin))).IsNone)
+        if (cases.Beside(this.PairMask(origin)).IsNone)
         {
             return true; // no case above this one
         }
@@ -2368,9 +2368,9 @@ public sealed partial class Binding
         for (var i = start; i < entries.Count; i++)
         {
             // The request's cases only (rs-6g ruling (i), R7-M369): an entry present at the least case is in `value`, and one present in
-            // no case of the request leaves its value there unchanged.
+            // no case of the request, the other number of a binder that Fixed names included, leaves its value there unchanged.
             var condition = entries[i].Cases.Fixed;
-            if (condition.PresentIn(cases.Fixed) || !(condition & cases.Absent).IsNone)
+            if (condition.PresentIn(cases.Fixed) || !(condition & cases.Absent).IsNone || !(condition | cases.Fixed).IsCase)
             {
                 // One that is there at the least case and leaves above (Absent) leaves the value of a larger case without it, which is asked below.
                 if (this.EntryIn(entries[i], body, cases.Fixed))
@@ -2390,7 +2390,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6 ("each case keeps its own bounds"): in each case without such an entry, `region`'s own value there is `value`.
-        var u = cases.Fixed.Beside(left | (left.IsNone ? left : this.RequestBinders(region, cases)));
+        var u = left | (left.IsNone ? left : this.RequestBinders(region, cases));
         for (var s = BorrowPattern.None.Next(u); one && !s.IsNone; s = s.Next(u))
         {
             if ((s & left).IsNone)
@@ -6456,7 +6456,7 @@ public sealed partial class Binding
     // annotated outer region included) is solved once more where it has no value yet, over the bounds that its body has recorded on it, those of J2's evidence
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
     // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
-    // RecordLocalRegionBound, RecordRegionBound's Solved). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
+    // RecordLocalRegionBound, RecordRegionBound's Solved), and one that was recorded on it before it had a value goes on to that value (HandBounds). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
     // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A value may name a region of
     // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
@@ -6490,7 +6490,9 @@ public sealed partial class Binding
             {
                 if (this.Region(region) is { FixedBy: RegionFixing.CaseLimits } or { FixedBy: RegionFixing.None, Published.IsEmpty: false } or { FixedBy: RegionFixing.None, Parents.Count: not 0 })
                 {
-                    this.FixAtCall(region, this.WrittenRegion(region), RegionFixing.Call);
+                    var row = this.WrittenRegion(region);
+                    this.FixAtCall(region, row, RegionFixing.Call);
+                    this.HandBounds(region, row, row.Published);
                 }
             }
         }

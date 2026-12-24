@@ -245,6 +245,16 @@ public class OriginPremiseClosureTest
         Assert.Equal(BorrowPattern.Of(1) | third, BorrowPattern.OtherOf(0).Beside(within));
     }
 
+    // SPEC 8.15.2: what a case of a set may have beside its Fixed holds neither the other number of a binder that Fixed names nor a number that is Absent, so each join with Fixed is a case.
+    [Fact]
+    public void ASetOffersNoOtherNumberOfABinderItNames()
+    {
+        var numbers = BorrowPattern.Of(0) | BorrowPattern.OtherOf(0) | BorrowPattern.Of(1) | BorrowPattern.OtherOf(1) | BorrowPattern.Of(2);
+        Assert.Equal(BorrowPattern.Of(1) | BorrowPattern.OtherOf(1) | BorrowPattern.Of(2), new RegionCases(BorrowPattern.OtherOf(0)).Beside(numbers));
+        Assert.Equal(BorrowPattern.OtherOf(1), new RegionCases(BorrowPattern.Of(0), BorrowPattern.Of(1) | BorrowPattern.Of(2)).Beside(numbers));
+        Assert.Equal(numbers, RegionCases.Every.Beside(numbers));
+    }
+
     // SPEC 8.15.2, 23.1.1 (PLAN G2957): a binder's two numbers stand together in no case (BorrowPattern.IsCase), so a split of n binders with both and `links` with one has 3^n * 2^links
     // patterns: that is what the case bound counts and what is closed (54 of 128 for three and one, within it; 162 for four and one, beyond it, at one closure), and a pattern that is no case
     // is not asked.

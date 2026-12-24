@@ -593,9 +593,22 @@ public sealed partial class Binding
     // chain between fixed Origins rests on is in this graph with its Cases. All where no environment can be rented now.
     private BorrowPattern PremiseCases(BoundOrigin region, List<BoundOrigin> ends, int start)
     {
-        if (this.RentPremises(region.Binder!, region.Body) is not { } environment)
+        if (this.PremiseGraph(region, ends, start) is not { } environment)
         {
             return BorrowPattern.All;
+        }
+
+        var cases = environment.Closure.Cases;
+        this.ReturnPremises(environment);
+        return cases;
+    }
+
+    // PremiseCases' graph, rented (ReturnPremises); null where no environment can be.
+    private OriginPremiseEnvironment? PremiseGraph(BoundOrigin region, List<BoundOrigin> ends, int start)
+    {
+        if (this.RentPremises(region.Binder!, region.Body) is not { } environment)
+        {
+            return null;
         }
 
         this.CollectOriginResolvers(environment);
@@ -614,9 +627,7 @@ public sealed partial class Binding
         }
 
         this.AddLocalPlacePremises(environment);
-        var cases = environment.Closure.Cases;
-        this.ReturnPremises(environment);
-        return cases;
+        return environment;
     }
 
     // The environment of the next nesting level for a request at `use` in `body`, returned with ReturnPremises; null beyond
