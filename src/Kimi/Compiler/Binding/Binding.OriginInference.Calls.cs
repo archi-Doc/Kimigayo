@@ -177,7 +177,7 @@ public sealed partial class Binding
                     var end = Recorded(row.Below(i).Origin);
                     if (node.Row != default || this.callIndex.ContainsKey(end.Origin))
                     {
-                        this.Relate(new(node.Region), end, varying is null ? default : row.Below(i).Cases, false);
+                        RelateRead(new(node.Region), end, varying is null ? default : row.Below(i).Cases);
                     }
                 }
             }
@@ -206,17 +206,20 @@ public sealed partial class Binding
 
         CallEnd Recorded(BoundOrigin origin) => new(this.ResolveReceiver(this.CompletedOrigin(origin)));
 
-        // An upper bound that an earlier solve of the call gave a value naming one of these regions (Later) bounds as that value, in each case that has it and operand by
-        // operand: the classes and their reading cycles then hold what it names, and no two values name each other.
+        // An end that an earlier solve of the call gave a value naming one of these regions (Later) bounds as that value, in each case that has it: the classes and their
+        // reading cycles then hold what it names, and no value names its own region, itself or through another's.
         void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases)
         {
             var (names, numbers, borrows) = (false, BorrowPattern.None, BorrowPattern.None);
-            for (var i = 0; i < AtomCount(longer.Origin); i++)
+            foreach (var end in (ReadOnlySpan<BoundOrigin>)[longer.Origin, shorter.Origin])
             {
-                foreach (var entry in Value(AtomAt(longer.Origin, i)))
+                for (var i = 0; i < AtomCount(end); i++)
                 {
-                    names |= this.NamesCall(entry.Origin);
-                    numbers |= entry.Cases.Numbers;
+                    foreach (var entry in Value(AtomAt(end, i)))
+                    {
+                        names |= this.NamesCall(entry.Origin);
+                        numbers |= entry.Cases.Numbers;
+                    }
                 }
             }
 
@@ -228,25 +231,28 @@ public sealed partial class Binding
 
             do
             {
-                for (var i = 0; i < AtomCount(longer.Origin); i++)
-                {
-                    var (at, valued) = (cases.And(RegionCases.Exact(borrows, numbers)), false);
-                    foreach (var entry in Value(AtomAt(longer.Origin, i)))
-                    {
-                        if (entry.Cases.In(borrows))
-                        {
-                            this.Relate(new(entry.Origin), shorter, at, false);
-                            valued = true;
-                        }
-                    }
-
-                    if (!valued)
-                    {
-                        this.Relate(new(AtomAt(longer.Origin, i)), shorter, at, false);
-                    }
-                }
+                this.Relate(ValueAt(longer.Origin, borrows), ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)), false);
             }
             while (!(borrows = borrows.Next(numbers)).IsNone);
+        }
+
+        // `end` in the case `borrows`: each atom as the meet of what its value names there, or itself.
+        CallEnd ValueAt(BoundOrigin end, BorrowPattern borrows)
+        {
+            BoundOrigin? meet = null;
+            for (var i = 0; i < AtomCount(end); i++)
+            {
+                BoundOrigin? value = null;
+                foreach (var entry in Value(AtomAt(end, i)))
+                {
+                    value = !entry.Cases.In(borrows) ? value : value is null ? entry.Origin : this.Meet(value, entry.Origin);
+                }
+
+                value ??= AtomAt(end, i);
+                meet = meet is null ? value : this.Meet(meet, value);
+            }
+
+            return new(meet!);
         }
 
         ReadOnlySpan<RegionEntry> Value(BoundOrigin atom) => ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [];

@@ -408,7 +408,16 @@ public sealed partial class Binding
             return sources;
         }
 
-        return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
+        return this.GivenEntries(region, null) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
+    }
+
+    // SPEC 8.15.2 ("Cases are never merged"): the same of the entries that stand in the case `least` alone, for a reader of one case that reads what they name in turn
+    // (RegionValueIn). Two regions may name each other, each in cases where the other's value does not name it back, so a list of every case would read itself.
+    private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region, BorrowPattern least)
+    {
+        var sources = this.RecordedValue(region);
+        return !sources.IsEmpty && (sources.Length != 1 || sources[0].Origin.Kind == OriginKind.Intersection) && this.GivenEntries(region, least) is { } given
+            ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
     // The entries of the value of `region` as its row records them, before what each gives it is read (ValueSources): a published value's, else a call's region's sources,
@@ -441,35 +450,39 @@ public sealed partial class Binding
         return meet;
     }
 
-    // ValueSources' row of the table (givenRows): what `sources`, the entries that the value of `region` is the meet of, give it (KeepGiving), null where each
-    // gives itself, so that they stand for it. Read and written as each row is (TableHolds; reachVisits, as it asks the existence walk).
-    private List<RegionEntry>? GivenEntries(BoundOrigin region, ReadOnlySpan<RegionEntry> sources)
+    // ValueSources' row of the table (givenRows): what the entries that the value of `region` is the meet of (RecordedValue), those of the case `least` alone where one is asked,
+    // give it (KeepGiving), null where each gives itself, so that they stand for it. Read and written as each row is (TableHolds; reachVisits, as it asks the existence walk).
+    private List<RegionEntry>? GivenEntries(BoundOrigin region, BorrowPattern? least)
     {
         this.KeepTable();
         var (began, visits) = (this.tableAt, this.reachVisits);
-        if (this.TableHolds() && this.givenRows.TryGetValue(region, out var known))
+        if (this.TableHolds() && this.givenRows.TryGetValue((region, least), out var known))
         {
-            Debug.Assert(this.Recomputes(true, (region, known), static (b, s) => Same(b, s.region, s.known)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(true, (region, least, known), static (b, s) => Same(b.GivenEntries(s.region, s.least), s.known)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return known;
         }
 
         var (work, start) = (this.givenWork, this.givenWork.Count);
-        work.AddRange(sources);
-        var given = this.KeepGiving(work, start, region.Body, BorrowPattern.None).Less ? work.GetRange(start, work.Count - start) : null;
+        var row = this.RegionBody(region);
+        foreach (var entry in this.RecordedValue(region))
+        {
+            if (least is not { } borrows || this.EntryIn(entry, row, borrows))
+            {
+                work.Add(entry);
+            }
+        }
+
+        var given = this.KeepGiving(work, start, region.Body, least ?? BorrowPattern.None).Less ? work.GetRange(start, work.Count - start) : null;
         work.RemoveRange(start, work.Count - start);
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
-            this.givenRows[region] = given;
+            this.givenRows[(region, least)] = given;
         }
 
         return given;
 
-        static bool Same(Binding binding, BoundOrigin region, List<RegionEntry>? known)
-        {
-            var row = binding.Region(region)!;
-            var now = binding.GivenEntries(region, row.Published.IsEmpty ? binding.LocalRegionSources(region) : row.Published);
-            return known is null ? now is null : now is not null && CollectionsMarshal.AsSpan(now).SequenceEqual(CollectionsMarshal.AsSpan(known));
-        }
+        static bool Same(List<RegionEntry>? now, List<RegionEntry>? known)
+            => known is null ? now is null : now is not null && CollectionsMarshal.AsSpan(now).SequenceEqual(CollectionsMarshal.AsSpan(known));
     }
 
     // The existence walk's question to be asked, its walk kept while it is open (KeepTable), and its answer. A walk ended here leaves its binders: the answers

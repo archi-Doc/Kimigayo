@@ -4367,7 +4367,7 @@ public sealed partial class Binding
                 return origin;
             }
 
-            var value = this.PresentMeet(this.ValueSources(origin), row.Body, least);
+            var value = this.PresentMeet(this.ValueSources(origin, least), row.Body, least);
             return value is null ? origin : row.Value is null ? this.RegionValueIn(value, body, least) : value;
         }
 
