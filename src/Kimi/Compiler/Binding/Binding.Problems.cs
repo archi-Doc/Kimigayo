@@ -134,10 +134,9 @@ public sealed partial class Binding
         var site = this.FactSite(at);
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
         var wanted = this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected);
-        return this.RecordNumbered(
-            node,
-            requirement,
-            DiagnosticRequirements.Inputs(requirement) == RequirementInputs.Stated && this.FailedInput(premise) is { } input ? [read, wanted, input] : [read, wanted]); // A Stated row names its input.
+        // A Stated row names the input it rests on; a Node row's is the node's part, judged at publication (RestsOnNodeInputs).
+        var rests = DiagnosticRequirements.Inputs(requirement) == RequirementInputs.Stated && premise is not null && this.RestsMismatch(node, premise, DiagnosticRequirements.Code(requirement));
+        return this.RecordNumbered(node, requirement, rests && this.FailedInput(premise) is { } input ? [read, wanted, input] : [read, wanted]);
     }
 
     // A side's fact: a Type's kept index, or a form's row with, above its byte, its count plus one (ProblemFact.cs).
