@@ -192,13 +192,13 @@ public sealed partial class Binding
         {
             var accessor = Accessor(accessorSyntax);
             var annotation = ReferenceEquals(symbol, accessor.SelfSymbol) ? accessorSyntax.ReceiverType : accessorSyntax.ValueType;
-            return annotation ?? accessor.Property.Declaration.TypeKoto ?? accessor.Property.Declaration;
+            return annotation ?? accessor.Property.Declaration.TypeKoto!;
         }
 
         if (symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto definition })
         {
             return HirTables.Accessor(definition)?.Declaration is PropertyAccessorKoto executed
-                ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto ?? Accessor(executed).Property.Declaration
+                ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto!
                 : definition.ReturnType ?? definition;
         }
 

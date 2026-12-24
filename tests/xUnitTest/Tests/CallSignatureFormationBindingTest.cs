@@ -95,16 +95,15 @@ public class CallSignatureFormationBindingTest
         }));
     }
 
-    // G949 S1-r2's rule (b) (DECISIONS BU-120; SPEC 4.2, 4.4): a SignatureVerdict demand before the proof gate (contractHeadersReady) forms the
-    // signature outside the query and counts its walk. A length in a header binds the static it names, with its initializer, before that gate, so
-    // the initializer's calls demand their callees' verdicts there: one walk for each demand and none kept. Behind the literal length the same
-    // initializer binds with the bodies: one walk for the callee. `G.n` is no constant, so the length alone is refused.
+    // SPEC 4.2, 4.4 (PLAN G2975 (b2)): a header's length asks its constant's form before it binds it, and a call is no form of a constant, so the
+    // initializer binds with the bodies whatever names it in a length: its calls ask their callees' verdicts there, one walk for the callee, as
+    // behind the literal length. `G.n` is no constant, so the length alone is refused.
     [Theory]
-    [InlineData("Q.one(Q.one(3))", 2)]
-    [InlineData("Q.some((1..4).tryResolve(10))", 3)]
-    public void APreGateVerdictDemandFormsTheSignatureOutsideTheQuery(string initializer, int demands)
+    [InlineData("Q.one(Q.one(3))")]
+    [InlineData("Q.some((1..4).tryResolve(10))")]
+    public void ALengthsConstantAsksItsCalleesVerdictsWithTheBodies(string initializer)
     {
-        Assert.Equal((demands, 1), (Walks("G.n", initializer, complete: false), Walks("3", initializer, complete: true)));
+        Assert.Equal((1, 1), (Walks("G.n", initializer, complete: false), Walks("3", initializer, complete: true)));
 
         static int Walks(string length, string initializer, bool complete)
         {
