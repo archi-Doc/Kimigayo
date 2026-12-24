@@ -58,7 +58,7 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 2, 15.4.4: whether `origin` is a place's region that its end valued by one of its lower bounds. The region of the whole statement could
-    // take one more, so where the value does not have a relation that asks one, the relation is not decided (A5's located limit).
+    // take one more, so where the value does not have a relation that asks one (AsksMore), the row keeps the region and the relation is not decided (A5's located limit).
     // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G3326).
     internal bool AsksPlace(BoundOrigin origin)
         => IsPlaceRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call, Published: [{ Lower: true }, ..] };
@@ -99,6 +99,46 @@ public sealed partial class Binding
         }
 
         return site with { At = at };
+    }
+
+    // SPEC 14.9.2 step 2, 15.3.6: whether `relation` asks the place's region `region` (AsksPlace) more than its end gave it: its value is not proven to outlive `shorter`, or an
+    // end that the body's relations lead to from that where it is a region without a value. Such a row keeps the region; any other reads its value, as a call's.
+    private bool AsksMore(BoundOrigin region, BoundOrigin shorter, in BindingObligation relation)
+    {
+        var (body, cases, ends, start) = (this.RegionBody(region), new RegionCases(relation.Cases.Fixed), this.valueAtoms, this.valueAtoms.Count);
+        var (value, read, more) = (this.ReadEnd(this.OriginAtUse(region, relation), region, body, cases.Fixed), this.OriginAtUse(shorter, relation), false);
+        if (RegionIn(read, region.Body))
+        {
+            this.EndsIn(read, body, cases.Fixed, ends);
+        }
+        else
+        {
+            ends.Add(new(read));
+        }
+
+        for (var i = start; !more && i < ends.Count; i++)
+        {
+            more = !this.EndOutlives(value, this.ReadEnd(ends[i].Origin, region, body, cases.Fixed), region, cases);
+        }
+
+        ends.RemoveRange(start, ends.Count - start);
+        return more;
+    }
+
+    // SPEC 15.3.6, 23.1.2: whether a part's fit, a row of its own, states that the place's region `longer` outlives an operand of the meet `shorter`, in every case: a relation of
+    // the two, which a Type's clause asks again, states nothing more, and one missing relation would be reported at each.
+    private bool StatedByParts(BoundOrigin longer, BoundOrigin shorter)
+    {
+        var place = shorter.Kind == OriginKind.Intersection && IsPlaceRegion(longer) ? this.Region(longer) : null;
+        for (var i = 0; i < place?.BelowCount; i++)
+        {
+            if (place.Below(i) is { Cases.IsEvery: true } end && end.Origin.Kind != OriginKind.Intersection && HoldsOrigin(shorter, end.Origin))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions

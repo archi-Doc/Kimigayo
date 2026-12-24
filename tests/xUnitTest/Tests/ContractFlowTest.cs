@@ -734,8 +734,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var found = shown.SelectMany(from => shown.Where(to => to != from && row.Edge(from, to)).Select(to => $"{Name(flow, from)}>{Name(flow, to)}")).ToList();
         for (var start = 0; start < row.Unseen.Length; start += flow.GroupWords)
         {
-            var group = row.Unseen.Slice(start, flow.Words).ToArray();
-            var names = shown.Where(x => (group[x >> 6] & (1UL << x)) != 0).Select(x => Name(flow, x)).ToArray();
+            var entry = start;
+            var names = shown.Where(x => InGroup(flow, row.Unseen[entry..], x)).Select(x => Name(flow, x)).ToArray();
             if (names.Length > 1)
             {
                 found.Add($"{{{string.Join(" ", names)}}}");
@@ -802,8 +802,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     {
         var pairs = new List<(short From, short To)>();
         origins.BeginReaches(body, 0, [], site);
-        origins.Reaches([.. locals.Select((name, i) => ((short)i, c.Types.Positions(body.Locals.ToArray().Single(x => x.Name == name).Type)[0].Origin))], site, pairs);
-        return pairs.ConvertAll(x => $"{locals[x.From]}>{locals[x.To]}");
+        var ends = locals.Select((name, i) => (Member: (short)i, c.Types.Positions(body.Locals.ToArray().Single(x => x.Name == name).Type)[0].Origin)).ToArray();
+        origins.Reaches([.. ends, .. ends.Select(static x => ((short)~x.Member, x.Origin))], site, pairs); // Each gives and takes.
+        return pairs.FindAll(static x => x.From != ~x.To).ConvertAll(x => $"{locals[x.From]}>{locals[~x.To]}");
     }
 
     private static List<string> Pairs(Compilation c, BoundType given, BoundType taken)
@@ -821,15 +822,24 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     private static string Groups(ContractFlow flow, ReadOnlySpan<ulong> groups)
     {
-        var text = string.Empty;
+        var found = new List<string>();
         for (var start = 0; start < groups.Length; start += flow.GroupWords)
         {
-            var group = groups.Slice(start, flow.Words).ToArray();
-            text += $" {{{string.Join(" ", Enumerable.Range(0, flow.Origins.Length).Where(x => (group[x >> 6] & (1UL << x)) != 0).Select(x => Name(flow, x)))}}}";
+            var names = new List<string>();
+            for (var node = 0; node < flow.Origins.Length; node++)
+            {
+                names.AddRange(InGroup(flow, groups[start..], node) ? [Name(flow, node)] : []);
+            }
+
+            found.Add($" {{{string.Join(" ", names)}}}");
         }
 
-        return text;
+        return string.Concat(found.Distinct());
     }
+
+    // Whether a node gives or takes by a list's first entry.
+    private static bool InGroup(ContractFlow flow, ReadOnlySpan<ulong> entry, int node)
+        => ((entry[node >> 6] | entry[(2 * flow.Words) + (node >> 6)]) & (1UL << node)) != 0;
 
     private static string Name(ContractFlow flow, int node)
         => node < 0 ? "-" : flow.Origins[node] is var origin && origin.OwnedType is { } owned ? owned.ToString()

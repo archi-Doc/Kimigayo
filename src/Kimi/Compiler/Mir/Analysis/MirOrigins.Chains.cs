@@ -119,7 +119,7 @@ internal sealed partial class MirOrigins
         return this.MeetLaw(known.Borrows);
     }
 
-    // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class; a place's region stays itself (NestedLimit).
+    // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class; a place's region that a row keeps stays itself (NestedLimit).
     private int CaseRead(int end, SourceRef site, BorrowPattern borrows)
         => this.slice.Atoms[end].ByValue && !types.AsksPlace(this.slice.Atoms[end].Atom) ? types.ReadCase(this.key, end, borrows, site) : end;
 

@@ -3622,8 +3622,8 @@ public sealed partial class Binding
 
     // CycleSet's walk: Tarjan's strongly connected sets from the node of `region` over the bounds read in turn at the borrows `borrows`
     // (SPEC 15.3.6), between the nodes of its completion time: the variables waiting open in the pass (FixWaiting's visits; joined membership,
-    // as the reading-cycle sets) where `variable`, the region's, is one, else the body's (CycleNode) and, without a variable, the regions that
-    // stand (Stands), each "an inner node of the chains through it" (SPEC 15.6.5): as an operand it gives its own ends (OwnEnds), so a ring
+    // as the reading-cycle sets) where `variable`, the region's, is one, else the body's (CycleNode) and, without a variable, the regions
+    // without a candidate (HasNoChoice), each "an inner node of the chains through it" (SPEC 15.6.5): as an operand it gives its own ends (OwnEnds), so a ring
     // closes through it as through any other. Each member's edges by its case variable's direction there
     // (CaseLowers, the one direction answer): its Parents where it reads its upper bounds; where it reads its lower bounds, a waiting
     // member's Targets, any other's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
@@ -3683,7 +3683,7 @@ public sealed partial class Binding
                     Edge(member, new(atoms[a].Origin));
                     for (var i = 0; i < atoms[a].Origin.Operands.Count; i++)
                     {
-                        if (this.Stands(atoms[a].Origin.Operands[i], member.Body, borrows))
+                        if (this.HasNoChoice(atoms[a].Origin.Operands[i], member.Body, borrows))
                         {
                             Link(atoms[a].Origin.Operands[i], null);
                         }

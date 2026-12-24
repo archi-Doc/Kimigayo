@@ -7,6 +7,8 @@
 // Input: the pass's obligations of the body-origin deadline. Output:
 // OriginRows (a body's OriginRowSet with its ValueBinders; the layer key's is its layer body's, the one source of that slice, DECISIONS
 // R7-M115).
+// A place's region (SPEC 14.9.2) is read in a row as its value, as a call's is, but where the row asks it more than its end gave it (AsksMore); a relation that a part's
+// fit states is no row again (StatedByParts).
 // Invariants: a slice is read-only for consumers and filled only through IOriginRowSetBuilder; a row formed with no body is in no slice
 // (DECISIONS BU-26); storage is kept across passes. The view is its own validator (DECISIONS BU-102). Its contract: no row with no body
 // is left (the declaration judge consumes every one whose ends are declaration atoms, and a header or a nested signature's per-call row
@@ -190,9 +192,9 @@ public sealed partial class Binding
             }
 
             var supplier = longer; // As formed (R4-M133): the adapter shows its Borrow (OriginRow.Supplier).
-            longer = this.AsksPlace(longer) ? longer : this.OriginAtUse(longer, obligation); // Its end's value alone cannot tell that one more bound was asked.
+            longer = this.AsksPlace(longer) && (obligation.Equality || this.AsksMore(longer, shorter, obligation)) ? longer : this.OriginAtUse(longer, obligation);
             shorter = obligation.Equality && this.AsksPlace(shorter) ? shorter : this.OriginAtUse(shorter, obligation);
-            if (!ReferenceEquals(longer, shorter) && !FailedPlace(longer) && !FailedPlace(shorter))
+            if (!ReferenceEquals(longer, shorter) && !FailedPlace(longer) && !FailedPlace(shorter) && !this.StatedByParts(longer, shorter))
             {
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
                 var cases = this.InBody(obligation.Cases, obligation.Use, obligation.Body);

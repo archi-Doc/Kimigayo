@@ -19,6 +19,7 @@ public partial class OriginRelationDiagnosticTest
     private const string PlaceBoth = "func both(e: E during m, g: E during m, x: ref/i32 during m) -> i32 => 1\n";
     private const string PlaceEquatable = "struct K {s}\n    Self is Equatable\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
     private const string PlaceLater = "func swe(o: uniq/E{m}, g: E during m.s) -> i32 => 1\nfunc f(a: E{p}, b: E{q}, h: E{r}, c: bool) -> i32\n    origin p.s outlives q.s\n";
+    private const string PlaceGive = "struct G {s, t}\n    origin s outlives t\n    public let g: (ref/i32 during s) -> ref/i32 during t\n    public init(g: (ref/i32 during s) -> ref/i32 during t) => self.g = g@move\nfunc gf() -> G{b}\n    origin b.s outlives b.t\n    return G.init(func [] (x: ref/i32 during b.s) -> ref/i32 during b.t => x)\nfunc gy(y: ref/i32 during k) -> G{b}\n    origin b.s == k\n    origin b.t == k\n    return G.init(func [] (x: ref/i32 during k) -> ref/i32 during k => x)\n";
     private const string PlaceHeld = "    let j = if c => a@move else => b@move\n";
 
     // Each end of a place gives the region its lower bounds, one per part, and what holds the value asks the rest: valid where `x` outlives both. The five ends:
@@ -36,6 +37,8 @@ public partial class OriginRelationDiagnosticTest
     // the typed parts differ, it takes the strongest of them, wherever that stands; bounded: so does one with a lower bound of its own, which that one
     // outlives; with typed parts in no order the place is the limit, its one record. split: a position that shared a region with another one while the parts
     // were the same at both has its own where a waited part differs there, or a third typed one, in any order. nested: the waited part's own call is an argument.
+    // none: a part whose regions have no candidate gives the place's no choice (15.6.5), alone or beside one that has one, in both orders, from a call, a local or a case;
+    // what flows into the place is related to its value (MirOrigins.Covered), and one missing relation has one record.
     [Theory]
     [InlineData("join-v", PlaceHead + PlaceF + PlaceP + PlaceQ + PlaceHeld + "    return tell(j@move, x)\n", "")]
     [InlineData("join-i", PlaceHead + PlaceF + PlaceP + PlaceHeld + "    return tell(j@move, x)\n", "UnprovenOriginRelation@7:13")]
@@ -107,6 +110,14 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("strongest-first-v", PlaceHead + "func empty<T>() -> Option<T> => .None\nfunc f(a: Option<E{p}>, b: Option<E{q}>, x: ref/i32, k: i32) -> i32\n    origin q.s outlives p.s\n    let j = if k == 0 => b@move else if k == 1 => a@move else => empty()\n    return 1\n", "")]
     [InlineData("strongest-array-v", PlaceHead + "func empty<T>() -> Option<T> => .None\nfunc all(e: Array<Option<E during m>>, x: ref/i32 during m) -> i32 => 1\nfunc f(a: Option<E{p}>, b: Option<E{q}>, x: ref/i32, k: i32) -> i32\n    origin q.s outlives p.s\n" + PlaceQ + "    let j = [a@move, b@move, empty()]\n    return all(j@move, x)\n", "")]
     [InlineData("strongest-array-i", PlaceHead + "func empty<T>() -> Option<T> => .None\nfunc all(e: Array<Option<E during m>>, x: ref/i32 during m) -> i32 => 1\nfunc f(a: Option<E{p}>, b: Option<E{q}>, x: ref/i32, k: i32) -> i32\n    origin q.s outlives p.s\n" + PlaceP + "    let j = [a@move, b@move, empty()]\n    return all(j@move, x)\n", "UnprovenOriginRelation@11:16")]
+    [InlineData("none-local-v", PlaceGive + "func f() -> i32\n    let y = 1\n    let z = 2\n    let r = [gf(), gy(y@ref)]\n    let v = (r[0].g)(z@ref)\n    return v@follow\n", "")]
+    [InlineData("none-local-swap-v", PlaceGive + "func f() -> i32\n    let y = 1\n    let z = 2\n    let r = [gy(y@ref), gf()]\n    let v = (r[1].g)(z@ref)\n    return v@follow\n", "")]
+    [InlineData("none-all-v", PlaceGive + "func f() -> i32\n    let y = 1\n    let z = 2\n    let r = [gf(), gf()]\n    let v = (r[0].g)(z@ref)\n    return v@follow\n", "")]
+    [InlineData("none-let-v", PlaceGive + "func f() -> i32\n    let y = 1\n    let z = 2\n    let a = gf()\n    let r = [a@move, gy(y@ref)]\n    let v = (r[0].g)(z@ref)\n    return v@follow\n", "")]
+    [InlineData("none-enum-v", PlaceHead + "enum Q {s, t}\n    origin s outlives t\n    A(ref/i32 during s)\n    B((ref/i32 during t) -> i32)\n    N\nfunc swq(o: uniq/Q{m}, g: E during m.t) -> E during m.t => g@move\nfunc f(h: E during q, c: bool) -> E during p\n    origin p outlives q\n    return swq((if c => Q.N else => Q.N)@uniq, h@move)\n", "")]
+    [InlineData("none-v", PlaceGive + "func f(x: ref/i32 during p, y: ref/i32 during q, c: bool) -> ref/i32 during q\n    origin p outlives q\n    let r = [gf(), gy(y)]\n    return (r[0].g)(x)\n", "")]
+    [InlineData("none-i", PlaceGive + "func f(x: ref/i32 during p, y: ref/i32 during q, c: bool) -> ref/i32 during q\n    let r = [gf(), gy(y)]\n    return (r[0].g)(x)\n", "UnprovenOriginRelation@14:21")]
+    [InlineData("none-all-i", PlaceGive + "func f(x: ref/i32 during p, y: ref/i32 during q, c: bool) -> ref/i32 during q\n    let r = if c => gf() else => gf()\n    return (r.g)(x)\n", "UnprovenOriginRelation@14:12")]
     public void APlacesRegionHasItsVerdict(string form, string body, string records)
         => AssertPositions(form, body, records);
 }
