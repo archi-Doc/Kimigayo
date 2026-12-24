@@ -914,8 +914,9 @@ public sealed partial class Binding
     // one that EqualityValue takes. A premise ties none, as it is an upper bound alone. Only of a class that evidence ties so (Tied, ReadEquality's test): an argument
     // above it and the expected result below it are two relations, of which one that fails is recorded where it is asked.
     // "In the body that declares the local, outside a contract comparison made there, a bound that is that region is instead its candidate": a `let` slot and the Origin
-    // that its declaration fixed are one partner. Its name is the slot where one slot alone stands above the class, since an argument's own Origin comes as its value, so
-    // a Function Type gives that end and its comparison asks for the slot; it is the value where two do, which no comparison proves equal. Each case names its own.
+    // that its declaration fixed are one partner. Its name is the one slot that itself stands above and below the class, as a Function Type `(x) -> x` puts it, whose
+    // comparison asks for the slot; without one, the one slot above it. An argument's own slot stands above alone, and only where its value differs by case. Where two stand
+    // alike it is the value: no comparison proves two slots equal. Each case names its own.
     private BoundOrigin? CallPartner(CallClass row)
     {
         this.callPartners.Clear();
@@ -940,22 +941,33 @@ public sealed partial class Binding
 
         BoundOrigin Name(BoundOrigin value)
         {
-            var name = value;
+            var (name, both, several) = ((BoundOrigin?)null, false, false);
             for (var i = 0; i < row.Bounds; i++)
             {
                 var origin = row.Uppers[i].Origin;
-                if (!ReferenceEquals(origin, value) && !ReferenceEquals(origin, name) && ReferenceEquals(Partner(row.Uppers[i]), value))
+                if (ReferenceEquals(origin, value) || ReferenceEquals(origin, name) || !ReferenceEquals(Partner(row.Uppers[i]), value))
                 {
-                    if (!ReferenceEquals(name, value))
-                    {
-                        return value;
-                    }
+                    continue;
+                }
 
-                    name = origin;
+                var below = StandsBelow(origin);
+                (name, both, several) = name is null || (below && !both) ? (origin, below, false) : (name, both, several || below == both);
+            }
+
+            return name is null || several ? value : name;
+        }
+
+        bool StandsBelow(BoundOrigin origin)
+        {
+            foreach (var lower in row.Lowers)
+            {
+                if (ReferenceEquals(lower.Origin, origin))
+                {
+                    return true;
                 }
             }
 
-            return name;
+            return false;
         }
     }
 
