@@ -130,7 +130,7 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("What a bound gives"): what `bound`, a whole upper bound of a variable as `body` reads it, gives the variable's candidate in the
     // case whose borrows are `borrows`: itself; of a meet, the meet of the operands that give one; null, nothing, where it is a region without a
     // candidate, or a meet of such regions alone. `borrows` null: a solve's bound, which has no one case and is read while the body still gives its
-    // regions bounds (Gives).
+    // regions bounds (Gives). It answers with the bound's names, of which the candidate is formed; the value of an equality's partner is FinalValue's.
     private BoundOrigin? Giving(BoundOrigin bound, ExecutableBody body, BorrowPattern? borrows)
     {
         if (bound.Kind != OriginKind.Intersection)
