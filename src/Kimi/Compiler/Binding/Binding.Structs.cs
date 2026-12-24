@@ -410,7 +410,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.Fail(node, BindingFailure.InvalidTypeFormation);
+        return this.Record(node, BindingFailure.InvalidTypeFormation, []);
     }
 
     // SPEC 6.3.3: the direct base's constructor group seen from a derived constructor, and the base Type it constructs.

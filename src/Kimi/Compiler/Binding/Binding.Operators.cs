@@ -140,7 +140,7 @@ public sealed partial class Binding
                 return literal.Failure == BindingFailure.None ? Complete(unary, operand) : this.FailOperator(unary, unary, literal);
             case KotoKind.Dereference:
                 // SPEC 5.2: *p denotes a Place of the pointee Type; the unsafe context is checked by control flow.
-                return operand.IsPointer ? Complete(unary, operand.Components[0]) : this.Fail(unary, BindingFailure.TypeMismatch);
+                return operand.IsPointer ? Complete(unary, operand.Components[0]) : this.Record(unary, BindingFailure.TypeMismatch, []);
             default:
                 return this.Record(unary, BindingFailure.Internal, []);
         }

@@ -444,7 +444,7 @@ public sealed partial class Binding
         var count = call is null ? 0 : PartCount(call);
         if (!this.CaseTakes(reference, symbol, call))
         {
-            return this.Fail(use, BindingFailure.TypeMismatch);
+            return this.Record(use, BindingFailure.TypeMismatch, []);
         }
 
         var owner = target.Owner;
@@ -472,7 +472,7 @@ public sealed partial class Binding
         {
             if (!this.FixConstructionSlots(target, inferred, expected, frame, origins))
             {
-                return this.Fail(use, BindingFailure.TypeMismatch);
+                return this.Record(use, BindingFailure.TypeMismatch, []);
             }
 
             // SPEC 6.5.2 step 2, 9.7.1, 10.8: the slots the qualifier and the expected Type fix before any evidence; each payload's adaptation
@@ -539,8 +539,7 @@ public sealed partial class Binding
             // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
             // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
             // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
-            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)); a region
-            // that would leave as an Origin of the stored Type is the Property's record (Binding.StoredInitializerType; SPEC 15.3.2, 11.6).
+            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
             this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
@@ -814,14 +813,14 @@ public sealed partial class Binding
         if (!inferred)
         {
             this.wholes.RemoveRange(wholes, this.wholes.Count - wholes);
-            this.Fail(use, BindingFailure.TypeMismatch);
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
             return false;
         }
 
         // A payload join that differs only in Origins (SlotSolution.OriginsAlone) keeps the Type mismatch: PLAN open issue (P7-F15 3).
         if (!solution.BindWholes(wholes, late) || solution.OriginsAlone)
         {
-            this.Fail(use, BindingFailure.TypeMismatch);
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
             return false;
         }
 
@@ -865,7 +864,7 @@ public sealed partial class Binding
 
             if (fit is CandidateApplicability.Inapplicable or CandidateApplicability.Pending)
             {
-                this.Fail(use, BindingFailure.TypeMismatch);
+                this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
                 return false;
             }
 

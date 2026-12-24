@@ -278,8 +278,8 @@ public sealed partial class Binding
     }
 
     // The adapter's rows of a problem whose facts are its whole record, so no table of its node's first failure answers for it: a requirement's
-    // row that renders its facts and its subject's syntax, the operator row, the Unsupported row, then the fact-less row; false for a
-    // mismatch, whose ReportIssue arm reads its facts.
+    // row that renders its facts and its subject's syntax, the operator row, the Unsupported row, a decided mismatch's, then the fact-less
+    // row; false for a problem that no row takes.
     private bool ReportProblem(Koto node, DiagnosticCollection? store, int index)
     {
         var problem = this.report.Problem(index);
@@ -494,6 +494,10 @@ public sealed partial class Binding
                 break;
             case BindingFailure.Unsupported: // SPEC 23.1.1: a form outside the implemented subset, its location only (UnsupportedSpan).
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition, span: this.UnsupportedSpan(node, index));
+                break;
+            case BindingFailure.TypeMismatch when this.report.Facts(index) is [_, _, ..]: // The two sides (RecordDecidedMismatch), at the syntax that shows them.
+                var mismatch = this.Mismatch(index);
+                node.ReportIn(store, problem.Requirement, problem.Code, at: mismatch.At, evidence: [DiagnosticTypeName(mismatch.Actual), DiagnosticTypeName(mismatch.Expected)], condition: problem.Condition);
                 break;
             case var _ when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause, Value: -1 }]: // A never-shown cause is no shown fact (a rest's record).
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);

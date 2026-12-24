@@ -234,6 +234,10 @@ public sealed class BindingReportTest
     [InlineData("enum E\n    let x: i32\n", "InvalidTypeFormation_Kd", true)]
     [InlineData("struct S {a, a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]
     [InlineData("func f(a: ref/[3 of i32]) -> isize => a.capacity\n", "UnresolvedBinding_Kd", true)]
+    [InlineData("func f() -> Option<i32> => .Some(1, 2)\n", "TypeMismatch_Kd", true)]
+    [InlineData("func f(c: bool, a: i32, b: bool) -> ()\n    let x = if c => a else => b\n", "TypeMismatch_Kd", true)] // A join's conflict.
+    [InlineData("struct B\n    public init() : base() => ()\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("func f(g: (i32, i32) -> i32) -> i32 => g(true, false)\n", "NoApplicableOverload_Kd", true)] // Two misfits, the call's one record.
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);
