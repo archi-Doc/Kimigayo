@@ -6760,7 +6760,7 @@ public sealed partial class Binding
         // The Origins a meet with this region as an operand is recorded to outlive, each of which the region outlives (RecordRegionTarget;
         // SPEC 15.3.6), null before the first. Apart from Targets, which a `let` slot's CaseStrongest compares: a call's region there is compared
         // as an atom, never read in turn. The walk reads both (ChainsOf).
-        [Transitional("RS-4b (PLAN G1589)", Reason = "CaseStrongest compares a call's region as an atom; the entries join Targets when it reads a call's region in turn.")]
+        [Transitional("PLAN G1589", Reason = "CaseStrongest compares a call's region as an atom; the entries join Targets when it reads a call's region in turn.")]
         internal List<RegionEntry>? MeetTargets { get; set; }
 
         // What nested bodies supply at this region or at a meet that names it (RecordSupply), each a source of the region and no bound of it (SPEC 15.8.2,

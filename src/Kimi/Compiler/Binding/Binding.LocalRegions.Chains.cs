@@ -269,7 +269,7 @@ public sealed partial class Binding
     // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, and both
     // readers that could not read it now do (a nested body, an open call's region that it names, R7-M501; a published position, its operands in
     // every admitted case, R7-M527), so this member goes with PLAN G2705.
-    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling (PLAN G2705).")]
+    [Transitional("PLAN G2705", Reason = "The end itself is the ceiling.")]
     private BoundOrigin? MeetCeiling(BoundOrigin end, BoundOrigin read, BoundOrigin member, BorrowPattern u)
     {
         for (var i = 0; !u.IsNone && i < end.Operands.Count; i++)
