@@ -1865,6 +1865,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }).ToArray();
         output.WriteLine($"closure chain: {string.Join(' ', rows)}");
         Assert.True(rows[1].Walks > rows[0].Walks && MirBorrowsTest.Grows(rows.Select(static x => x.Walks).ToArray(), 2), string.Join(' ', rows));
+        Assert.True(MirBorrowsTest.Grows(rows.Select(static x => x.Premises).ToArray(), 2), string.Join(' ', rows));
     }
 
     // SPEC 15.6.1 (PLAN G1995; DECISIONS R7-M310): what each of n unannotated locals adds to a body, the parts of its Type that are walked

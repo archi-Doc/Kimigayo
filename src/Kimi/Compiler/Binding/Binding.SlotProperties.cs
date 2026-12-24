@@ -432,10 +432,6 @@ public sealed partial class Binding
         return formed;
     }
 
-    // A stored Closure's call signature as its literal's scope reads it (StoredForm); null for any other Type.
-    private BoundType? StoredClosureSignature(BoundType type)
-        => type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature ? this.StoredForm(signature, this.ConstraintScope(type.Symbol!.Declaration)) : null;
-
     // The edges from the declarations a Type names to their consumer, each distinct part visited once per call: a part's edge is added
     // once per consumer (its Consumer mark), so a part met again adds nothing (DECISIONS BU-55, BU-58).
     private void CollectSlotEdges(BoundType type, SlotPropertyWork consumer, uint query)
