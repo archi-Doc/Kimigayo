@@ -187,7 +187,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: whether `atom`, an Origin that bounds a variable of `body`, gives the variable's candidate something in the case: the existence walk's
-    // answer to that one bound (Meets), so HasCandidateBy's of a region; a fixed Origin and a Borrow's give themselves in every case. `borrows` null: a solve's: whether it gives something in some case, or is not
+    // answer to that one bound (Meets), so HasCandidateBy's of a region; a fixed Origin and a Borrow's give themselves in every case.
+    // `borrows` null: a solve's: whether it gives something in some case, or is not
     // Settled, so that it stays in the value, whose reader leaves it out once the body has ended (KeepGiving). A call's region without a published value,
     // or with one that is only what it is read as (GivesNothing), gives nothing; such a bound is then checked by its own row alone.
     private bool Gives(BoundOrigin atom, ExecutableBody body, BorrowPattern? borrows)

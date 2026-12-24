@@ -1036,7 +1036,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.2.1, 4.6.2, 15.6.4 steps 1, 3: after the expected result, the late pass of the evidence walk (the Literal parts' defaults
-    // applied to the selected candidate and range typing), then the arguments' root rows (Contribute) and the first solve of the
+    // applied to the selected candidate and range typing), then the arguments' root rows (Contribute) and the solve of the
     // candidate's Origins, which the well-formedness of each instantiated input (F1, R4-M164: each leaf row of an argument and the
     // receiver, CollectPositionPremises, and each default it uses, `defaults`, DefaultSlots; PLAN G1115) shortens once the slots are
     // solved, after the variables that a waiting part bounds too are opened (J2, SlotSolution.OpenWaited); false when the candidate is

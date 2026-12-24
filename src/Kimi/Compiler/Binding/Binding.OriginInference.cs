@@ -606,6 +606,7 @@ public sealed partial class Binding
         inference.Marked.Clear();
         inference.Apart.Clear();
         inference.Fixed.Clear();
+        inference.Partners.Clear();
         inference.ClassPartners.Clear();
         inference.ClassMembers.Clear();
         inference.ClassShorter.Clear();
@@ -1041,6 +1042,11 @@ public sealed partial class Binding
         // variable's own; at a partner the argument's own fit owes it. Null for a class without a partner. Written once at each solve's start.
         internal Dictionary<BoundOrigin, BoundOrigin?> Fixed { get; } = new(ReferenceEqualityComparer.Instance);
 
+        // The fixed partners of each class of Fixed, a row for each of its variables and partners: what a check over a marked variable reads (AddPartners).
+        // Written with Fixed, before a slot's Origin has its value, so two classes whose slots take one value stay two; a partner that names a slot's
+        // Origin is that value once the slots settle (Binding.SettleSlotVariables).
+        internal List<(BoundOrigin Variable, BoundOrigin Partner)> Partners { get; } = new();
+
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal by the premises that decide it; its record is the partners' `==`, formed by the fits) and every
         // variable whose bounds or premises read a marked one. Each check of the selected call, a value call's too, or construction that reads one, its clauses'
@@ -1219,7 +1225,7 @@ public sealed partial class Binding
         }
 
         // BU-241 as R7-M617 amends it: what a check over `end`, the callee's (`image` at the call), reads in `ends`, so that none reads a
-        // stand-in: for a marked variable the fixed partners of its equality class (WalkClass), each of which a valid call's solution of every
+        // stand-in: for a marked variable the fixed partners of its equality class (Partners), each of which a valid call's solution of every
         // variable of the class equals; else the image, which holds at each marked variable its class's value, one of those partners (Fixed),
         // or, where the class has none, what its bounds give (a variable marked through a bound that reads a marked one). So a meet, never
         // split at a shorter end nor in an equality (SPEC 15.3.6), is read whole at the partners' value, and the fits owe that they are equal.
@@ -1255,16 +1261,20 @@ public sealed partial class Binding
         internal bool AddPartners(BoundOrigin variable, List<BoundOrigin> ends)
         {
             Debug.Assert(this.Fixed.ContainsKey(variable), "The class of a call's marked variable was fixed before its checks (FixClasses; InternalInvariant).");
-            this.WalkClass(variable);
-            foreach (var partner in this.ClassPartners)
+            var any = false;
+            foreach (var (member, partner) in this.Partners)
             {
-                if (!ends.Contains(partner))
+                if (ReferenceEquals(member, variable))
                 {
-                    ends.Add(partner);
+                    any = true;
+                    if (!ends.Contains(partner))
+                    {
+                        ends.Add(partner);
+                    }
                 }
             }
 
-            return this.ClassPartners.Count != 0;
+            return any;
         }
 
         // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"): the equality class of `variable`,
