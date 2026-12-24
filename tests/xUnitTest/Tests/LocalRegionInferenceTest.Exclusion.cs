@@ -93,14 +93,12 @@ public partial class LocalRegionInferenceTest
     [InlineData("keep", "func keep<T>(x: T, rd: (T) -> i32) -> i32\n    T is Owned\n    return 0\n", "UnprovenOriginRelation_Kd: let r = keep(m, rd)")]
     public void ABoundOnAWaitingCallRegionGoesOnToItsValue(string callee, string declaration, string record)
     {
-        foreach (var premise in new[] { string.Empty, "    origin x outlives static\n" })
-        {
-            CompilationTestHelper.AssertRecordsAtLines(
-                callee + (premise.Length == 0 ? "-i" : "-v"),
-                "func need<T>(t: T) -> ()\n    T is Owned\nfunc rd(r: ref/i32) -> i32 => r@follow\n" + declaration + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> i32\n" + premise +
-                $"    unsafe\n        let u = (*p)@ref\n        var v: ref/i32 = s\n        let m: ref/i32 during (u and v) = x\n        let r = {callee}(m, rd)\n        need(r)\n        return 0\npublic func main() => ()\n",
-                premise.Length == 0 ? record : string.Empty);
-        }
+        const string Head = "func need<T>(t: T) -> ()\n    T is Owned\nfunc rd(r: ref/i32) -> i32 => r@follow\n";
+        const string Signature = "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> i32\n";
+        var body = "    unsafe\n        let u = (*p)@ref\n        var v: ref/i32 = s\n        let m: ref/i32 during (u and v) = x\n        let r = " + callee +
+            "(m, rd)\n        need(r)\n        return 0\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(callee + "-i", Head + declaration + Signature + body, record);
+        CompilationTestHelper.AssertRecordsAtLines(callee + "-v", Head + declaration + Signature + "    origin x outlives static\n" + body, string.Empty);
     }
 
     // SPEC 15.3.6 (PLAN G2420; DECISIONS R7-M409): what the exclusion leaves out of a variable's candidate is checked with the candidate's own
