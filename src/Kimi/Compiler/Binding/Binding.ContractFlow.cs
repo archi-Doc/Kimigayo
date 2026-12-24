@@ -450,8 +450,8 @@ public sealed partial class Binding
     // it. What the body gives the callable may have a part at a meet too. Takers: where a Loan may be left. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
     // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
-    // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do. A
-    // signature past the position limit shows no place, so each node takes what any has.
+    // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do;
+    // the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
     private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
@@ -498,8 +498,14 @@ public sealed partial class Binding
                 }
 
                 this.AddStoredMeets(type, Stated, meets);
+                var stored = meets[first..];
                 takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
-                takers.AddRange(meets[first..].Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
+                for (var end = 0; end < ends.Count; end++)
+                {
+                    ends.AddRange(stored.Where(x => x.Slots.Contains(ends[end])).Select(static x => x.Node).Except(ends).ToArray());
+                }
+
+                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
             }
 
             short Stated(BoundOrigin origin)
