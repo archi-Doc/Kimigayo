@@ -556,8 +556,10 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
     internal bool OnOpenPath { get; init; }
 
-    // The clause of an OriginDischarge.Refutation, as the dropped candidate's trial substituted it; none for any other.
+    // The clause of an OriginDischarge.Refutation, as the trial of the dropped candidate (Dropped) substituted it; none for any other.
     internal Binding.ReferenceConstraintFailure? Refuted { get; init; }
+
+    internal BindingSymbol? Dropped { get; init; }
 
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).

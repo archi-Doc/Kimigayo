@@ -39,6 +39,7 @@ public sealed partial class Binding
 
     // G1128: one binding of a slot, the Type its evidence gave and the composed polarity of its position (15.3.5: 1, -1,
     // 0); pooled nodes reused across solves (warm 0 B), newest first, the head in the marks column (logged like the other columns).
+    // A reference matched at an open S fills its own nodes in place, in the call that added them (HoldReferenceSlots).
     private sealed class SlotBinding
     {
         internal BoundType Type { get; set; } = null!;

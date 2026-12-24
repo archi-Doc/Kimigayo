@@ -196,6 +196,17 @@ public sealed partial class Binding
         => FrameSlot(owner, application.Symbol!) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null &&
             IsExactSource(application, owner, frame);
 
+    // SPEC 8.1.2: a pattern below its pair layers, in its own terms: what it matches where every binder is an owner.
+    private static BoundType BelowLayers(BoundType pattern)
+    {
+        while (pattern is { Kind: BoundTypeKind.SemanticsApplication, Components: [var target] })
+        {
+            pattern = target;
+        }
+
+        return pattern;
+    }
+
     // SPEC 8.1.2: whether a formed pattern is a layer over the callee's `target` (a pair's application or original, a Semantics layer),
     // matched by LayerTarget, rather than a Type matched as it is (an owner binding's target, a family, case by case).
     private static bool IsFormedLayer(BoundType formed, BoundType target)
@@ -754,6 +765,11 @@ public sealed partial class Binding
                     if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || (apart && !reference)))
                     {
                         return false;
+                    }
+
+                    if (reference && frame.FixedTypes[slot] is null)
+                    {
+                        frame.AddBinding(slot, actual, polarity); // As below: its Origins count at an open S as at a closed one (HoldReferenceSlots).
                     }
 
                     frame.SetType(slot, kept);

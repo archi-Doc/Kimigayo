@@ -691,6 +691,12 @@ public sealed partial class Binding
                         continue;
                     }
 
+                    if (((contextualInputs || contextualCallables) && !this.TakeWaiting(argument, pattern, solution.SlotOwner, new WrittenHeaders(solution))) ||
+                        solution.OpenSignatureRefuted(pattern, argument, ref operations[i]))
+                    {
+                        return CandidateApplicability.Inapplicable;
+                    }
+
                     var mark = this.unformedWrites;
                     var type = solution.Type(pattern);
                     var formsNone = this.FormsNone(pattern, mark); // BU-240: its own Type forms none or keeps an unrepresented slot.
@@ -703,8 +709,6 @@ public sealed partial class Binding
                             if (this.TryCallable(slotType, this.ConstraintScope(function), out var required, out _))
                             {
                                 signature = solution.Type(required);
-                                // SPEC 10.5.4, 10.8: a written header was matched and its Refuted parts refused by InferClosureHeader, S open
-                                // or complete; any other difference is the Callable Constraint's, proven on the bound Closure after selection.
                                 if (signature is null)
                                 {
                                     // SPEC 10.8: every other piece of evidence is in, so a slot of S that is still unbound stays unsolved; the
@@ -732,7 +736,8 @@ public sealed partial class Binding
                         {
                             BoundType? openType = null;
                             if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
-                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case or PartKind.Function or PartKind.Reference)) ||
+                                ((kind != PartKind.Literal && !(this.ArgumentTypeAt(argument) is { } own && IsErasure(own, BelowLayers(pattern)) && !this.HasOpenApplication(pattern, CallSlotOwner(function), frame)) &&
+                                ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case or PartKind.Function or PartKind.Reference)) ||
                                 this.ClassifiedResultOpen(expected, call, function, unboundSlots))) || (openType = solution.OpenType(pattern)) is not null))
                             {
                                 // SPEC 10.8: an argument that supplies no evidence, such as an omitted header at `(T) -> i32` or `.None` at
@@ -743,16 +748,18 @@ public sealed partial class Binding
                                 // checked part, a nested call, construction or Case that awaits its call, an awaited anonymous function (at a
                                 // common Function Type its erasure's header fit, ClosureSignatureFits: SPEC 10.8, a check of step 5 made while
                                 // candidates are compared), a function reference (its group's selection there, SelectReferenceAt) or a Tuple or
-                                // array literal or a join, and a Literal that has no default (`null`: no own Type ever reaches its slot, 10.2.1),
-                                // is checked at the position's open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
+                                // array literal or a join, and, whatever the result holds, a typed erasure
+                                // whose signature binds no such slot (a result Never, SPEC 10.8; its source kept for its environment, 7.7.4; none
+                                // at an application of an unbound binder, HasOpenApplication, whose open Type is its owner case's alone) and
+                                // a Literal that has no default (`null`: no own Type ever reaches its slot, 10.2.1), is checked at the position's
+                                // open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
                                 // a closed position: a part that does not fit there makes the candidate inapplicable (a Pending or Error fit is
                                 // its state, as the closed row below returns it), and its operation's class and positions are the fit's
                                 // (CheckedClass, the place rule at a bare atom, FitComposite), so its closed positions are ranked while a part
                                 // held at an atom is ranked whole (BetterCandidate's walk). A waiting part is completed after selection, never
                                 // at an atom. At a classified position a candidate whose result holds a slot no evidence binds queries none
                                 // (ClassifiedResultOpen): a call part has no class, and the candidate defers the call unranked (Deferred; ArgFlow
-                                // ruling 171 C2); an aggregate or join keeps the class of its materialization at the pattern, with no positions; a
-                                // Literal is checked there too, being no other candidate's to check.
+                                // ruling 171 C2); an aggregate or join keeps the class of its materialization at the pattern, with no positions.
                                 row.Deferred |= openType is null && this.AwaitedKind(argument) is PartKind.Call or PartKind.Case;
                                 var adaptation = pattern.Kind == BoundTypeKind.Function && this.IsWaitingCallable(argument) ? ArgumentAdaptation.Erasure
                                     : kind is PartKind.Aggregate or PartKind.Join
@@ -780,7 +787,8 @@ public sealed partial class Binding
                                     adaptation = checkedOperation.Adaptation;
                                 }
 
-                                operations[i] = new(part.Node, null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i], Positions: checkedOperation.Positions);
+                                operations[i] = new(
+                                    part.Node, adaptation == ArgumentAdaptation.Erasure ? checkedOperation.SourceType : null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i], Positions: checkedOperation.Positions);
                                 if (this.WaitingPartsBind(argument, pattern, function, unboundSlots, ref unsolvedSlots))
                                 {
                                     waitingCallables = true;
@@ -1003,11 +1011,12 @@ public sealed partial class Binding
 
             if (proof == ConstraintProof.Refuted)
             {
-                row.ClosureReceiver = this.PermittedClosureReceiver(solution, waitingCallables);
+                row.ClosureReceiver = this.PermittedClosureReceiver(solution, waitingCallables, unsolvedSlots);
             }
 
-            // Retain only a condition actually reached after the argument/result checks.
-            if (proof == ConstraintProof.Refuted && row.ClosureReceiver is null)
+            // Retain only a condition actually reached after the argument/result checks and refuted itself, never one left Unknown beside an
+            // erased argument's environment that refutes.
+            if (proof == ConstraintProof.Refuted && row.ClosureReceiver is null && failure is { Proof: ConstraintProof.Refuted })
             {
                 row.ConstraintFailure = failure;
             }
