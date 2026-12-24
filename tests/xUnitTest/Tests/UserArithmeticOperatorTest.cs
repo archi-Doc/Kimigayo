@@ -274,6 +274,12 @@ public class UserArithmeticOperatorTest
     private const string UseV2 = "func use(a: ref/V2, b: ref/V2) -> V2\n    return a + b\n";
     private const string PairsBox = "contract Pairs<R>\n    associate Out\n    func pair(self: ref/Self, r: ref/R) -> Self.Out\nstruct Box<T>\n    Self is Pairs<T>\n    associate Pairs<T>.Out is i32\n    public func pair(self: ref/Self, r: ref/T) -> i32 => 0\n";
 
+    // `T is P` supplies `T.X.Child.Child.L is LeftAddable<T.X.Child.Child.N>` at Tree's third unrolling (SPEC 8.3.2); Deep's operands are
+    // those two projections.
+    private const string Tree3 = "contract Tree\n    associate Child is Tree\n    associate N\n    associate L is LeftAddable<Self.(Tree).N>\ncontract Via<A>\n    A is Tree\n    A.(Tree).Child is Tree\ncontract P\n    associate X is Tree\ncontract Q: P, Via<Self.(P).X>\n";
+    private const string Deep = "u: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).N, v: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).L";
+    private const string LeftValue = "struct Value\n    Self is LeftAddable<i32>\n    associate Output is i32\n    public func addedFrom(left: ref/i32, self: ref/Self) -> i32 => left + 1\n";
+
     // PLAN G882 (SPEC 13.3.4 under 8.2.3 and 8.3.2): the coverage table's programs (labels from SPEC first; design-g882 §3) and the
     // independent review's twins (t*). One operand pair is one up to the view's identity, on either side and in either direction, and
     // its opposite premise may be written or supplied by a Contract premise at any depth; the contradiction is recorded once, at the
@@ -725,6 +731,57 @@ public class UserArithmeticOperatorTest
     public void AnInstanceThatIsNotTheRequiredReferenceStaysRejected(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + MainLine))}");
 
+    // SPEC 13.3.4 (R7-C2 c3-3 b1a): the route is the operands' own Types and the right operand's evidence. Over a failed right operand a left
+    // that takes no Contract route by its own Type is judged, though a Left premise names it (rest-lp, rest-deep: the UnprovenConstraint_Kd
+    // is new, a dependent record on a rejected program, DECISIONS Q13). A typed non-numeric left takes the right's Left Contract only by
+    // evidence at the right, at any depth (sh-pq-3): W's premise names the left but is no evidence for the pair (rev-w; rev-wp-i, whose
+    // record was ArithmeticSelection_Kd), and a built-in numeric left needs none beside a provider (rev-wp-v). A string literal left has
+    // no Type and names no counterpart (lp-str-i, 13.3.3; its record at the premise is the premise's own).
+    [Theory]
+    [InlineData("rest-lp", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    U is LeftAddable<T>\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 3:13 u + missing | UnresolvedBinding_Kd 3:17 missing")]
+    [InlineData("rest-np", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 2:13 u + missing | UnresolvedBinding_Kd 2:17 missing")]
+    [InlineData("rest-deep", Tree3 + "func add<T>(" + Deep + ") -> ()\n    T is P\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 13:13 u + missing | UnresolvedBinding_Kd 13:17 missing")]
+    [InlineData("sh-pq-3", Tree3 + "func add<T>(" + Deep + ") -> T.(P).X.(Tree).Child.(Tree).Child.(Tree).L.(LeftAddable<T.(P).X.(Tree).Child.(Tree).Child.(Tree).N>).Output\n    T is P\n    return u + v\n", "")]
+    [InlineData("rev-w", "func f<T, U, W>(u: ref/T, v: ref/U) -> ()\n    W is LeftAddable<T>\n    U is LeftAddable<i32>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 4:13 u + v")]
+    [InlineData("rev-wp-i", LeftValue + "func f<T, W>(u: ref/T, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 7:13 u + v")]
+    [InlineData("rev-wp-v", LeftValue + "func f<T, W>(u: i32, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "")]
+    [InlineData("lp-str-i", "func f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return ()\n", "InvalidConstraint_Kd 1:6 f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return () | NonNumericOperand_Kd 3:13 \"a\" + v")]
+    public void ALeftRoutesByItsOwnTypeOrTheRightsEvidence(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + MainLine))}");
+
+    // SPEC 13.3.4 under 8.2.3 (R7-C2 c3-3 b1a): the right's evidence holds for a left that is the counterpart by an identity premise
+    // (lp-id-v, lp-id-out-v, generated at i32 by lp-id-run-v) or by structure, its Origins then checked (o1-v, o1-i), as on the ordinary
+    // route. The valid rows were UnprovenConstraint_Kd or OperatorNotDefined_Kd unless another premise named the left.
+    [Theory]
+    [InlineData("lp-id-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U>\n    let x = t + v\n    return ()\n" + MainLine, "")]
+    [InlineData("lp-id-out-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<T>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\n" + MainLine, "")]
+    [InlineData("lp-id-run-v", LeftValue + "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<U>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\nfunc g(v: ref/Value, n: i32) -> i32 => f<i32, i32, Value>(n, v)\n" + MainLine, "")]
+    [InlineData("lp-id-w-i", "func f<T, U, V, W>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<W>\n    let x = t + v\n" + MainLine, "UnprovenConstraint_Kd: let x = t + v")]
+    [InlineData("lp-id-two-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U> and LeftAddable<T>\n    let x = t + v\n" + MainLine, "")]
+    [InlineData("o1-v", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    origin y outlives z\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "")]
+    [InlineData("o1-i", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
+    public void TheRightsEvidenceHoldsForTheLeftItNames(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1a]", program, records);
+
+    // R7-C2 c3-3 b1a: a pair's route asks its right operand's rows (SPEC 13.3.4), which a view with final keys keeps, so n operators under n
+    // Left premises over their left index each view's pairs once: linear in n (ClosureIndexWork, G882's measure).
+    [Fact]
+    public void RoutesAreLinearInThePremisesAndTheOperators()
+    {
+        var (w8, w16, w32) = (Work(8), Work(16), Work(32));
+        Assert.True(w8 > 0 && w16 <= 2 * w8 && w32 <= 2 * w16, $"{w8} at 8, {w16} at 16, {w32} at 32");
+
+        static int Work(int n)
+        {
+            var parameters = string.Concat(Enumerable.Range(0, n).Select(static i => $", V{i}"));
+            var values = string.Concat(Enumerable.Range(0, n).Select(static i => $", v{i}: ref/V{i}"));
+            var c = MinimalEmissionTest.Analyze($"func f<T{parameters}>(u: ref/T{values}) -> ()\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    V{i} is LeftAddable<T>\n")) +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    let x{i} = u + v{i}\n")) + "    return ()\n" + MainLine);
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.ClosureIndexWork;
+        }
+    }
+
     [Theory]
     [InlineData("0..1")]
     [InlineData("Option<i32>.Some(1)")]
@@ -803,7 +860,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void WarmOperatorPlansReuseTheirStorage()
     {
-        var c = MinimalEmissionTest.Analyze(Declarations + "\nlet value = Value.init()\nlet added = value + 2\nlet scaled = 2.0 * value\nlet negative = -value");
+        var c = MinimalEmissionTest.Analyze(Declarations + "\nlet value = Value.init()\nlet added = value + 2\nlet scaled = 2.0 * value\nlet negative = -value\nfunc left<T, V>(u: ref/T, v: ref/V) -> ()\n    V is LeftAddable<T>\n    let sum = u + v");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
