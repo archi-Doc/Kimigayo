@@ -881,11 +881,11 @@ public sealed partial class Binding
 
                 var substituted = this.SubstituteConstraint(constraint, substitution);
 
-                proof = CombineProof(proof, this.ProveConstraint(this.ContractConstraint(substituted, premises, self), premises, conformance.Use), true);
+                proof = CombineProof(proof, this.ProveConstraint(this.ContractConstraint(substituted, premises, null), premises, conformance.Use), true);
                 var clause = (IsKoto)implementation.TypeConstraints[i];
                 if (clause.EffectBounds.Count != 0 && substituted.Kind == ConstraintKind.Callable)
                 {
-                    var normalized = this.ContractConstraint(substituted, premises, self);
+                    var normalized = this.ContractConstraint(substituted, premises, null);
                     var receiver = normalized.Mask == SemanticsMask.Ref ? SemanticsKind.Ref : normalized.Mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
                     var effects = this.AvailableCallableEffects(normalized.Subject!, normalized.RequiredType!, receiver, premises);
                     for (var e = 0; e < clause.EffectBounds.Count; e++)

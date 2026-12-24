@@ -247,6 +247,19 @@ public class ConditionalConformanceBindingTest
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
+    // SPEC 8.8.2, 8.4 (PLAN G2956): in a Contract, the condition of `Self is K2 when T is K` at `Box<Self>` is asked of the Contract's Self,
+    // never of `Box<Self>`, whose own K1 (the second row) does not prove it and whose own K2 (the fourth) is not what it needs.
+    [Theory]
+    [InlineData("K1", "K1", "clean")]
+    [InlineData("K1", "K3", "1*UnprovenConstraint_Kd")]
+    [InlineData("K3", "K3", "clean")]
+    [InlineData("K2", "K2", "clean")]
+    [InlineData("K2", "K1", "1*UnprovenConstraint_Kd")]
+    public void AConditionAtAContractsSelfIsAskedOfThatSelf(string condition, string stated, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            $"contract K1\ncontract K2\ncontract K3\nstruct Need<T>\n    T is K2\nstruct Box<T>\n    Self is K1\n    Self is K2 when T is {condition}\n" +
+            $"contract Src: {stated}\n    func f(self: ref/Self, n: ref/Need<Box<Self>>)\n"));
+
     [Fact]
     public void TheSameGenericTypeUsesTheCallersProofEnvironment()
     {

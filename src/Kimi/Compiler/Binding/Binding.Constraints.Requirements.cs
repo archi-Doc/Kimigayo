@@ -94,15 +94,21 @@ public sealed partial class Binding
             // SPEC 23.1.2: a transparent wrapper is the requirement it wraps, so the failure rests on that node; one that failed already
             // keeps its own record, whatever wraps it. A failure whose check named the part it rests on records that cause; the cause-less
             // Fail keeps the node's first failure, which may be the node's own earlier verdict (BindType's record of the complete Type above,
-            // at this node), until R7-E5's per-problem inputs (Transitional on BindRequirement, E2-5's O2).
+            // at this node), until R7-E5's per-problem inputs (Transitional on BindRequirement, E2-5's O2). One with no failure that rests on
+            // a reported record (`S<Missing>`, BindType's rest) keeps that rest and adds none (rule W); the clause reads it, as at a Fail.
             cause ??= this.UnsupportedPart(node);
-            if (cause is null)
+            var failed = UnwrapTransparentType(node)!;
+            if (cause is not null)
             {
-                this.Fail(UnwrapTransparentType(node)!, BindingFailure.InvalidConstraint);
+                this.RecordConstraint(failed, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)], BindingState.Invalid);
+            }
+            else if (this.RecordedFailure(failed) == BindingFailure.None && this.FailureReported(failed))
+            {
+                this.Consulted(failed);
             }
             else
             {
-                this.RecordConstraint(UnwrapTransparentType(node)!, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)], BindingState.Invalid);
+                this.Fail(failed, BindingFailure.InvalidConstraint);
             }
         }
         else if (result.HasUnresolved && HirTables.State(node) != BindingState.Invalid)
