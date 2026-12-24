@@ -7402,7 +7402,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     it); as an `ICheckCause` it is what a proof that reads it rests on (`InvalidEnvironment`, the one proof read; `Evidence.Invalid`
     carries it until C3), so a use derives by `RestsOnRecoveryOrLimit` and keeps an independent record otherwise. A Constraint
     record's diagnostic cause is a missing-information node (`IsMissingInformation`, one predicate for `FailConstraint` and the
-    reporter).
+    reporter; amended by R7-M240's b2-sel line: a part without a failure of its own that rests on a reported record counts too).
   - Interim: `sitelessHeightRefusal` is `[Transitional("G651 a1")]`. Removal condition: G651 a1 makes the site `SubstituteType`'s
     input (the C# build as the census); a2-a4 frame BindDeclarations', ValidateBoundDeclarations' and Check's steps; the in-run
     siteless branch goes with the last. No corpus ratchet (O-156 (a)).
@@ -23079,13 +23079,13 @@ Closure row of `MirCases.Branch`).
     give `recorded` at each exit. FailMissing passes it to FailUnselected, beside E27's `read`. Since d-2 (R7-M239) FailUnselected
     records only where `recorded` is null and its site holds no failure (RecordedFailure, N1D-12, as RecordSelection's guard): the
     "none" Record (a 9.5 stop's QualificationRequired with its facts and repair parties, decided with no consultation frame open,
-    N1D-14; any other miss its failure, fact-less and unresolved); elsewhere it keeps the fact-less Fail (a first-failure drop at the
-    site, a dependent's slot at another node) until R7-E5's per-problem inputs.
+    N1D-14; any other miss its failure, fact-less and unresolved); elsewhere the site rests on the recorded node where that record is
+    reported, and else keeps the fact-less Fail (R7-M240's b2-sel line).
   - BindAssociatedProjection's not-found exit: `recorded` is the projection when ReadIdentityLimit answers the miss (the site rests on
     the limit's refusal, ReadIdentityLimit's RestOnPart), else none (F's N1D-5 S-a).
   - Transitional, removed by R7-E5 c2-call (E5-4, E5-5 R2-B4): BindCallCore's non-lookup branches (BaseReference, InferredCase,
     BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value
-    (R7-M240's c2-call line replaced it; only a callee that rests still passes itself, until R7-E5 b2-sel).
+    (R7-M240's c2-call line replaced it; a callee that rests passes itself, on which BindCallCore rests the call, R7-M240's b2-sel line).
   - Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
     (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
 - **R7-M232 An inherited binding's node is its source's under the base clause's instance, published once (BU-65 N3, PLAN G328)** (Front, 2026-12-04; R7-C6 c commit c-1; Major, B with no move; Q-1056, D-1636; design `artifacts/units/r7-c6c/design.md` r1.1 R6, r2 C and D; F's rulings C6C-10 to C6C-12) SPEC 6.2, 8.6.2, 8.9.2.
@@ -23160,8 +23160,8 @@ Closure row of `MirCases.Branch`).
   - Amended by G2204 (G2200f unit B; Q-1266, D-1917): a capability walk's read of a stored Type has one owner, `FailedStoredType`
     (Binding.Capabilities.cs). It names the node the read rests on where the stored Type failed:
     - the stored syntax when it is Invalid;
-    - the stored syntax when it is missing information (a missing name or Type, or Unsupported_Kd: R7-M62's IsMissingInformation) the
-      Final pass left Unresolved;
+    - the stored syntax when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record:
+      R7-M62's IsMissingInformation) the Final pass left Unresolved;
     - else the Type's failed operand context (InvalidOperandContext, BU-75).
 
     Copy's derivation (StoredCapability) is Error resting on that node, a `PremiseFailure` kept once per node by the node's scope
@@ -23374,12 +23374,12 @@ Closure row of `MirCases.Branch`).
     ProbePath evaluations of the Container's name, MemberTypes with AddTypeCandidates at the stop's arity, LookupMember over a struct
     Container's Type, RootPath); the adapter (ReportQualification, a ReportProblem row) renders text, edits and the path's spelling from
     the facts by position. Any other miss records its failure with no facts, unresolved. The miss records only where `recorded` is null
-    and its site holds no failure (RecordedFailure); elsewhere it keeps the fact-less Fail, as RecordSelection does, until R7-E5's
-    per-problem inputs.
+    and its site holds no failure (RecordedFailure); elsewhere it rests on the recorded node or keeps the fact-less Fail, as R7-M240's
+    b2-sel line says.
   - The path causes (TypePath, BU-238; ValuePath, BU-293) record in the same layout, once, at SelectMember's one exit: subject Related
     0-2 and a Reason of the cause alone, no party. That exit is the lookup's own record, so the miss after it records nothing.
-  - A non-null `recorded` keeps the fact-less Fail (a first-failure drop at the site, a dependent's slot at another node) until
-    R7-E5's per-problem inputs (Transitional). BindAssociatedProjection's not-found exit gives the projection where FindAssociated
+  - A non-null `recorded` whose record is reported rests the site (R7-M240's b2-sel line); what of the fact-less Fail stays is
+    Transitional until R7-E5 a1 at the latest. BindAssociatedProjection's not-found exit gives the projection where FindAssociated
     recorded an ambiguity there, which an access over the projection reads; BaseMember gives null for a member that is no identifier
     (N1D-11 1, 6; N1D-12).
   - A writer that replaces a node's failure inside a pass clears it through ClearFailure, so its problems go with it
@@ -23487,8 +23487,7 @@ Closure row of `MirCases.Branch`).
     (`ValueRecorded`, one reader of the recorder's state): none when the bind resolved it, else the callee,
     so FailUnselected records the miss at `(x)(1)`'s and `(1)(2)`'s callee as a problem (R7-M239's "none"; the published record equal)
     (its code and place stay dev's, UnresolvedBinding_Kd at the callee, until PLAN G1537). A callee that only rests (`(missing)(1)`)
-    passes itself as a non-null mark only (the value R7-M231 defines for it, the node it rests on, is moot once b2-sel rests the call),
-    under `ValueRecorded`'s `[Transitional("R7")]`, removed by R7-E5 b2-sel (`Rest(call, callee)`). The slot read
+    passes itself, and BindCallCore rests the call on it (R7-E5 b2-sel). The slot read
     `callee.BindingFailure == Ambiguous` goes: since R7-M239 FailUnselected's guard sends every failed site to its Fail arm, whatever
     the failure passed. BindCallCore's miss is then FailMissing's, as every other miss's. The other sites of r5's c2-call row read
     other rules (the first-failure slot rule; rule W's rest; grouping over a call's parts), not `ValueRecorded`'s; they go with those
@@ -23498,6 +23497,26 @@ Closure row of `MirCases.Branch`).
     namespace (18.2.1); G1817's 9.5 stage 5 ambiguity was a label error (E5-52).
     Rejected: null at every value branch (a direct record at a rested callee); the callee's Type (a rule-W owner keeps its Type);
     FailUnselected testing the site's outcome (a second copy in the one recorder); an out `recorded` from InferredCase.
+  - **b2-sel (B; Q-1525; SPEC 12.5.2, 23.1.2 rule W).** A site whose failed input is recorded elsewhere rests on it and writes nothing of
+    its own.
+    - FailUnselected: where the lookup recorded at another node whose record, or the one it rests on, is reported (`FailureReported`),
+      and the site holds no failure, the site rests on that node and joins the open frame. Two cases keep the fact-less Fail until R7-E5
+      a1 at the latest (Transitional): another node with no reported record when the miss is decided (Member's projection exit, whose
+      conformance is judged at publication), and a site that itself only rests on a limit's refusal (ReadIdentityLimit).
+    - BindCallCore: the call rests on a callee that only rests on a reported record: one bound as a value (`(missing)(1)`, `.Some(1)` on a
+      failed expected Type), or a construction whose omitted base selection failed (FailConstructorAbsence). The arm asks
+      `FailureReported` itself; `ValueRecorded` only says what the bind recorded.
+    - BindRequirement: a requirement with no failure of its own that rests on a reported record (`S<Missing>`, `T.(Nope).X`) keeps its
+      rest and records no InvalidConstraint; its clause reads it.
+    - `IsMissingInformation` asks one question for all its readers: is this part explained by a record that is reported, its own or,
+      without a failure of its own, the one it rests on. `DerivedKeys` keys such a cause by the one key walk (AddPendingKeys).
+    - Moves (Q13, class 4, rejected programs only; no acceptance, nothing added): dependent `UnresolvedBinding_Kd` over an ambiguous head,
+      `PrerequisiteUnavailable_Kd` over a failed projection, `InvalidConstraint_Kd` at a requirement whose argument failed,
+      `TransferRequired_Kd` at the uses of a struct whose Copy opt-in reads a stored Type that only rests, and a Callable's
+      `InvalidConstraint_Kd` and `NotCallable_Kd` over its own ambiguous signature part; each rests on a record that stays.
+    - Rejected: resting every unresolved value callee (a chain with no record would lose its only record); resting a site on another node
+      without a reported record (Member's projection exit would lose the member's only record); writing Fail's state by hand; teaching
+      each of the five readers the rest (the question is one).
   - **c4-site (R; Q-1167, D-1804; design-c4site accepted by F's E5-39 and E5-41 with the review's C1-C4, N1 and N2; D-QS).** The
     running judgment's site is `runningSite`, a `QuerySite`, set by every opener (BeginConsultation's node, BeginJudgment's use,
     BeginSite's site; none while suspended) and restored at its frame's end; RunSite, RefuseProof's Reach, ChecksOwnSite and
