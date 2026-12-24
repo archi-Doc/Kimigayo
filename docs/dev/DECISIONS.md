@@ -18839,7 +18839,7 @@ Closure row of `MirCases.Branch`).
     artifacts\benchmarks\rp8w-W-362c-*): this entry's per-binding inference makes cold Bind on Hello 1.028 times A's alone (A'/A
     1.001) with cold bytes +1,104 (warm +0); with Q-773 and Q-774 the window read 1.047-1.051 (about +3 us of 60 us). Every other
     Bind row is within; O2 PASS, code differs in 0.
-  - **Discovery reads the premises** (O-639 (e) AD-D, PLAN G1795, Q-<id>, W-<n>, 8fdef4428; design `artifacts/units/o639-e/design-ad.md` §10,
+  - **Discovery reads the premises** (O-639 (e) AD-D, PLAN G1795, Q-1146, W-517, 8fdef4428; design `artifacts/units/o639-e/design-ad.md` §10,
     F's OE-25, OE-27, OE-29, OE-56, OE-58): the written Types of every Constraint clause of a definition's declaration and its enclosing
     declarations, of each path's conditional block (its conformance clause and conditions) and of each Contract their Contract atoms name
     that holds an identity clause, with its ancestors'; each named definition is a Head, each projection on an inferring definition a read
