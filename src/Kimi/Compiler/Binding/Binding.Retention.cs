@@ -1049,7 +1049,8 @@ public sealed partial class Binding
         this.AddEvidence(environment, this.EvidenceAtom(requirement), scope, rule);
         if (requirement.Target.Declaration is FunctionKoto { TypeConstraints.Count: > 0 })
         {
-            foreach (var atom in this.MemberAtoms(requirement.Target, this.SubstitutionOf(requirement) with { Self = requirement.Self }, null, scope))
+            var stated = this.ConformanceReference(requirement.Self!, requirement.Declaring!) ?? requirement.Declaring; // A clause's `Self.E` is read there, as KnownForm reads a projection.
+            foreach (var atom in this.MemberAtoms(requirement.Target, this.SubstitutionOf(requirement) with { Self = requirement.Self, Declaring = stated }, null, scope))
             {
                 this.AddEvidence(environment, atom, scope, rule);
             }

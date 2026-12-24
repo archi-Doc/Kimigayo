@@ -2,9 +2,11 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view: its Loans, its positions and slots (MirBorrows.Reaching),
-// its holders (MirBorrows.Holders), endings, touches, the copies' entries and the passed fact (MirBorrows.Passes), then holder liveness backward
-// and carrying forward over the dataflow's chains, each slot's set joined by node union, then the checks replay and R26-access's pass
+// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view, once, and once more where a call has a projection that
+// names Origins (naming; MirBorrows.Outliving). A conflict that either run finds is the view's, one record as two views' are (MirReport.Add). A run
+// takes the view's Loans, its positions and slots (MirBorrows.Reaching), its holders (MirBorrows.Holders), endings, touches, the copies' entries
+// and the passed fact (MirBorrows.Passes), then holder liveness backward and carrying forward over the dataflow's chains, each slot's set joined
+// by node union, then the checks replay and R26-access's pass
 // (MirBorrows.Defaults). A block's locations are carried in order, each planned on the state before it (Transfer, MirBorrows.Carrying), checked
 // in the replay, then settled; at a destruction in place the Loans it ends are then removed from every slot (`step`: σ_out \ ended, so a
 // call's transfer still reads its destroyed target), and before a Call that moves pending slots their inspection Loans (R-a,
@@ -15,6 +17,7 @@ namespace Kimi.Compiler.Mir;
 // and the replay, since a chain or a join refills it without Settle; another leaves only when End finds none in it; the only reset is Initial.
 internal sealed partial class MirBorrows
 {
+    private bool naming; // Whether a projection stands, at a callee that no one sees, for each Origin that it names too (AddGroupEnds).
     private int chainHead = -1; // The chain that is carried: its head and first block.
     private int chainFirst;
     private bool replaying; // Whether Carry runs the checks replay.
@@ -39,9 +42,20 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var all = MirCases.Every(body);
         (this.program, this.body, this.origins) = (program, body, origins);
-        (this.view, this.views) = (view, moves.ViewDependent ? 1UL << (int)view : all);
+        (this.view, this.views) = (view, moves.ViewDependent ? 1UL << (int)view : MirCases.Every(body));
+        this.naming = false;
+        this.RunOnce();
+        this.naming = this.namingAt is not null && this.loanCount > 0;
+        if (this.naming)
+        {
+            this.RunOnce();
+        }
+    }
+
+    // One run of the view.
+    private void RunOnce()
+    {
         this.sets.Clear();
         this.Inputs();
         this.loanBase = this.Loose + (this.carried > 0 ? 1 : 0);
@@ -63,7 +77,7 @@ internal sealed partial class MirBorrows
         this.Endings();
         this.Touches();
         this.Entries();
-        if (!this.Passes(all))
+        if (!this.Passes(MirCases.Every(this.body)))
         {
             return; // The passed fact's arena over the byte limit (MirBorrows.Passes, R4-M15a).
         }
@@ -72,12 +86,12 @@ internal sealed partial class MirBorrows
         var state = flow.Prepare((this.flowHolders + 63) >> 6, this.flowSlotCount, Math.Max(words, this.slotCount), out var arena);
         if (state is null)
         {
-            MirDataflow.StorageLimit(program.Problems, body, all, MirStorageTable.Loans, arena); // R4-M15a.
+            MirDataflow.StorageLimit(this.program.Problems, this.body, MirCases.Every(this.body), MirStorageTable.Loans, arena); // R4-M15a.
             return;
         }
 
         this.walked = state;
-        MirDataflow.Grow(ref this.eStores, body.Statements.Length + body.Blocks.Length);
+        MirDataflow.Grow(ref this.eStores, this.body.Statements.Length + this.body.Blocks.Length);
         MirDataflow.Grow(ref this.now, this.slotCount);
         MirDataflow.Grow(ref this.changed, this.slotCount);
         MirDataflow.Grow(ref this.held, this.slotCount);

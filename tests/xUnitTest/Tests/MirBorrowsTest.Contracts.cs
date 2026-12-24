@@ -167,6 +167,199 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.2.3, 15.6.4: the Origins of a projection may be any that its subject and arguments name: a Loan at one of them comes to it in a body that no one sees,
+    // one at an Origin of another projection does not.
+    [Theory]
+    [InlineData("read(f.give(y@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("read(f.give(y@ref))", "see(f@move)", "ComparisonLoanConflict_Kd f")]
+    [InlineData("read(f.give(y@ref))", "z = 5", "")]
+    [InlineData("deep(f.give(y@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("pair(f.give(y@ref), f.give(z@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("first(f.give(y@ref), f.give(z@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("first(f.give(y@ref), f.give(z@ref))", "z = 5", "")]
+    [InlineData("read(f.give(y@ref))\n    put(f.give(z@ref), x@uniq)", "z = 5", "ComparisonLoanConflict_Kd z = 5")]
+    public void AProjectionTakesWhatStandsAtTheOriginsThatItNames(string value, string write, string records)
+        => Assert.Equal(records, Records($$"""
+            contract R
+                associate Item is R
+                func item(self: ref/Self) -> Self.Item
+            contract G
+                associate Pl(a, b) is R
+                func give(self: ref/Self during a, y: ref/i32 during b) -> Self.Pl(a, b)
+            func see<T>(x: T) => ()
+            func read<V>(v: V) -> V.Item
+                V is R
+                return v.item()
+            func deep<V>(v: V) -> V.Item.Item
+                V is R
+                let i = v.item()
+                return i.item()
+            func pair<V>(v: V, w: V) -> (V.Item, V.Item)
+                V is R
+                return (v.item(), w.item())
+            func first<V, W>(v: V, w: W) -> V.Item
+                V is R
+                W is R
+                see(w.item())
+                return v.item()
+            func put<V>(v: V, o: uniq/V.Item)
+                V is R
+                o@follow = v.item()
+            func g<F>(f: F)
+                F is G
+                var y = 1
+                var z = 2
+                var x = {{value}}
+                {{write}}
+                see(x@move)
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.2.3, 15.6.4: what comes to a projection by an Origin that its Type names goes on by that one alone, not by those of its root, which are fixed
+    // in the body: so a guard that is gone leaves nothing in what it was made from.
+    [Theory]
+    [InlineData("UniqIterable", "see(d.iterateUniq())\n    see(d.iterateUniq())", "")]
+    [InlineData("UniqIterable", "var i = d.iterateUniq()\n    see(i.next())\n    see(i@move)\n    see(d@move)", "")]
+    [InlineData("UniqIterable", "var i = d.iterateUniq()\n    see(d@move)\n    see(i@move)", "ComparisonLoanConflict_Kd d")]
+    [InlineData("Lock", "see(d.lock())\n    see(d.lock())", "")]
+    [InlineData("Lock", "var g = d.lock()\n    see(g.ev())\n    see(g@move)\n    see(d.lock())", "")]
+    [InlineData("Lock", "var g = d.lock()\n    let x = g.ev()\n    see(g@move)\n    see(d@move)\n    see(x@move)", "ComparisonLoanConflict_Kd d")]
+    [InlineData("Lock", "var g = d.lock()\n    var x = g.ev()\n    var y = g.ev()\n    trade(x@uniq, y@uniq)\n    see((x@move, y@move, g@move))\n    see(d@move)", "")]
+    [InlineData("Lock", "var g = d.lock()\n    var x = g.ev()\n    var y = g.ev()\n    trade(x@uniq, y@uniq)\n    see((x@move, g@move))\n    see(d@move)\n    see(y@move)", "ComparisonLoanConflict_Kd d")]
+    [InlineData("Lock", "var g = d.lock()\n    var xs = [g.ev()]\n    xs.append(g.ev())\n    see((xs@move, g@move))\n    see(d@move)", "")]
+    public void AChainOverAProjectionKeepsTheOriginByWhichItCame(string contract, string body, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Ev
+                associate It
+                func ev(self: uniq/Self) -> Self.It
+            contract Lock
+                associate Guard(a) is Ev
+                func lock(self: uniq/Self during a) -> Self.Guard(a)
+            func see<T>(x: T) => ()
+            func trade<T>(x: uniq/T, y: uniq/T) => ()
+            func f<C>(c: C)
+                C is {{contract}}
+                var d = c@move
+                {{body}}
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4 (PLAN G3193): the run that reads what projections name asks the body's relations which Loans may stand at a slot; one that comes over a call
+    // without a relation of the body, as by a callable that is handed on, is held by the run before it.
+    [Theory]
+    [InlineData("x = 5\n    return r@follow", "ComparisonLoanConflict_Kd x = 5")]
+    [InlineData("let n = r@follow\n    x = 5\n    return n", "")]
+    public void ALoanWithoutARelationOfTheBodyIsHeldBesideAProjection(string end, string records)
+        => Assert.Equal(records, Records($$"""
+            func see<T>(x: T) => ()
+            func give<F, T>(t: ref/T during q, f: ref/F) -> ref/i32 during q
+                F is Callable<(ref/T) -> ref/i32>
+                return f(t)
+            func f<C>(c: C) -> i32
+                C is UniqIterable
+                var d = c@move
+                see(d.iterateUniq())
+                var x = 1
+                let y = 2
+                var p = y@ref
+                let k: ref/i32 during p = x@ref
+                let g = func [k] (a: ref/(ref/i32 during p)) -> ref/i32 => k
+                let r = give(p@ref, g@ref)
+                {{end}}
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6: a relation holds from its operation on. k was made before the call that gave the reference; what the store puts in a stands in a from then on.
+    [Theory]
+    [InlineData("", "let u = id(a@uniq)\n    u@follow = k@move", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("", "let t = (id(a@uniq), 1)\n    t.0@follow = k@move", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("V is Copy\n    ", "let u = id(a@uniq)\n    u@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("V is Copy\n    ", "let t = (id(a@uniq), 1)\n    t.0@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("V is Copy\n    ", "let u = id(b@uniq)\n    u@follow = k", "")]
+    [InlineData("V is Copy\n    ", "let u = id(a@uniq)\n    if c\n        u@follow = k\n        return", "")]
+    public void AStoreGoesToAllThatItsStorageLeadsToByThen(string premise, string store, string records)
+        => Assert.Equal(records, Records($$"""
+            func id<T>(x: uniq/T during s) -> uniq/T during s => x
+            func g<V>(h: (uniq/i32 during w) -> V, y: uniq/i32 during w, o: V, q: V, see: (ref/V) -> (), c: bool) -> ()
+                {{premise}}var a = o@move
+                var b = q@move
+                let k = h(y@follow@uniq)
+                {{store}}
+                y@follow = 5
+                see(a@ref)
+            public func main() => ()
+
+            """));
+
+    // The same of `uniq/` layers that are written out, which end without a use: also where the storage that k leads to began after the call.
+    [Theory]
+    [InlineData("id(a@uniq)@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("let t = (id(a@uniq), 1)\n    t.0@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("let u = id(a@uniq)\n    var s = y@follow@ref\n    var r = s@uniq\n    let l = r@uniq\n    u@follow = l", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("id(b@uniq)@follow = k", "")]
+    [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var r4 = s4@uniq\n    var u = id(r4@uniq)\n    if c\n        u = id(r2@uniq)\n    else\n        u@follow = r3@move\n    u@follow = s5@uniq\n    y@follow = 5\n    let d = r2@follow@follow", "")]
+    [InlineData("let u = id(a@uniq)\n    if c\n        u@follow = k\n        return 0", "")]
+    public void AStoreGoesToAllThatItsStorageLeadsToThroughWrittenLayers(string store, string records)
+        => Assert.Equal(records, Records($$"""
+            func id<T>(x: uniq/T during s) -> uniq/T during s => x
+            func g(y: uniq/i32 during w, c: bool) -> i32
+                let one = 1
+                var s1 = one@ref
+                var s2 = one@ref
+                var s3 = one@ref
+                var r1 = s1@uniq
+                var r2 = s2@uniq
+                var r3 = s3@uniq
+                var a = r1@uniq
+                var b = r2@uniq
+                let k = r3@uniq
+                k@follow@follow = y@follow@ref
+                {{store}}
+                y@follow = 5
+                return a@follow@follow@follow
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6: each part of a value is equal to the part of the storage that it is put in, whichever comes first: the Loan at s1 comes to r.1, or to q.1, by both parts.
+    [Theory]
+    [InlineData("(s1@uniq, q.0@move)", "(p.0@move, p.1@move)", "q.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(q.0@move, s1@uniq)", "(p.1@move, p.0@move)", "q.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(s1@uniq, q.0@move)", "(p.0@move, p.1@move)", "r.1", "")]
+    [InlineData("(p.0@move, p.1@move, r.0@move)", "(s1@uniq, q.0@move, q.1@move)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(r.0@move, p.1@move, p.0@move)", "(q.1@move, q.0@move, s1@uniq)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(p.1@move, r.0@move, p.0@move)", "(q.0@move, q.1@move, s1@uniq)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(p.0@move, p.1@move, r.0@move)", "(s1@uniq, q.0@move, s2@uniq)", "r.1", "")]
+    [InlineData("s3@uniq", "if c => p.0@move else => s1@uniq", "p.1", "")]
+    public void ThePartsOfAStorePassOnInAnyOrder(string storage, string value, string end, string records)
+        => Assert.Equal(records, Records($$"""
+            func id<T>(x: uniq/T during s) -> uniq/T during s => x
+            func halves<T>(x: uniq/(T, T) during s) -> (uniq/T during s, uniq/T during s) => (x@follow.0@uniq, x@follow.1@uniq)
+            func g(y: uniq/i32 during w, c: bool) -> i32
+                let one = 1
+                var s1 = one@ref
+                var s2 = one@ref
+                var s3 = one@ref
+                var ps = (one@ref, one@ref)
+                var qs = (one@ref, one@ref)
+                var rs = (one@ref, one@ref)
+                let p = halves(ps@uniq)
+                let q = halves(qs@uniq)
+                let r = halves(rs@uniq)
+                s1 = y@follow@ref
+                var a = {{storage}}
+                let u = id(a@uniq)
+                let v = {{value}}
+                u@follow = v@move
+                y@follow = 5
+                return {{end}}@follow@follow
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6.4: a body that calls a Closure passes on what an unseen callable that the Closure holds may leave: what comes to it by the Closure's own relations.
     [Theory]
     [InlineData("b@follow[0]@ref", "ComparisonLoanConflict_Kd b@follow = []")]

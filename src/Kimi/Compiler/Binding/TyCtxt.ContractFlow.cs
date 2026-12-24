@@ -162,6 +162,11 @@ internal sealed partial class TyCtxt
     /// <returns>The Origin, or null where the Type names none.</returns>
     internal BoundOrigin? PlaceOrigin(in OriginPlace place) => binding.PlaceOrigin(place);
 
+    /// <summary>Gets each Origin that a Type names at any depth.</summary>
+    /// <param name="type">The Type; null for none.</param>
+    /// <returns>The Origins, each once, a meet and its operands among them.</returns>
+    internal ReadOnlySpan<BoundOrigin> NamedOrigins(BoundType? type) => binding.NamedOrigins(type);
+
     /// <summary>Adds the meets at which a Type and what it holds store a part (<see cref="Binding.AddStoredMeets"/>).</summary>
     /// <param name="type">The Type.</param>
     /// <param name="node">The node of an Origin, or -1.</param>
