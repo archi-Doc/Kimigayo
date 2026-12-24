@@ -43,10 +43,10 @@ public partial class ImplicitBaseCallTest
 
     private const string LimitedBumps = "contract Bumps\n    func bump(self: uniq/Self) -> ()\nopen struct Base0\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base0\n";
 
-    // PLAN G375 (Q13, rule W): RevalidateImplicitConstructors reads a kept Proven, so S's failure after the bodies is seen through its own
-    // InaccessibleBinding_Kd records, and the base clause adds no record resting on them.
+    // PLAN G375 (Q13, rule W): RevalidateImplicitConstructors reads a kept Proven, so S's failure after the bodies is seen through its clause's
+    // InaccessibleBinding_Kd, and neither S nor the base clause adds a record resting on it.
     [Theory]
-    [InlineData(LateFailureBehindABaseClause, "2*InaccessibleBinding_Kd")] // PLAN G1278 (G1278-A, Q13): the default `.None` carries the parameter's Type, so its InvalidConstraint_Kd goes
+    [InlineData(LateFailureBehindABaseClause, "1*InaccessibleBinding_Kd")] // PLAN G1278 (G1278-A, Q13): the default `.None` carries the parameter's Type, so its InvalidConstraint_Kd goes
     [InlineData(LateFailureBehindABaseClauseValid, "clean")]
     public void ARejudgeAfterTheBodiesReadsAKeptProven(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
