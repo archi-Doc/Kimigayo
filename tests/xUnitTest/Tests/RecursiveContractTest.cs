@@ -890,7 +890,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: Self is D<S> | InvalidConstraint_Kd: contract D<U>")]
     [InlineData("G1418", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
     [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "TypeHeightLimit_Kd: contract D<U>")]
-    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "InvalidConstraint_Kd: Self is D<S> | TypeHeightLimit_Kd: contract D<U>")]
+    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "TypeHeightLimit_Kd: contract D<U> | TypeHeightLimit_Kd: Q is D<U.(K).A>")] // The second is the first's dependent, until InvalidConstraint's row is Stated.
     [InlineData("G1418", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
     [InlineData("G1418", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
 
@@ -968,14 +968,14 @@ public sealed partial class RecursiveContractTest
     // R7-C2a a1's kept rows (SPEC 8.3.2, 8.3.3 Finality, 23.1.2): probe's two calls ask the rows of T in one view, so the second reads
     // what the first kept, and K's declaration state changes inside the capability epoch that kept them (the validation loop fails K
     // on its closed clause, on its ancestor or on a dependent clause's unresolved part). The loop clears the epoch and runs again, so
-    // the records are those of rows walked afresh in either order of the calls: the failed Contract's own, and each function whose
+    // the records are those of rows walked afresh in either order of the calls: the failed Contract's own alone, each function whose
     // premise names it resting on it. A guard row, not a fail-before row: the records are the same without kept rows, and no
     // program with a kept row that differs from a fresh walk is known (ContractSolver's Kept rows gives the argument).
     [Theory]
-    [InlineData("closed-k2k", "contract K\n    Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Missing is Copy")]
-    [InlineData("closed-kk2", "contract K\n    Missing is Copy\n", "    needsK<T>(t)\n    needsK2<T>(t)\n", "InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Missing is Copy")]
-    [InlineData("ancestor", "contract Bad\n    Missing is Copy\ncontract K: Bad\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "InvalidConstraint_Kd: contract K: Bad | InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Missing is Copy")]
-    [InlineData("dependent", "contract K\n    Self.Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Self.Missing is Copy")]
+    [InlineData("closed-k2k", "contract K\n    Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "UnresolvedBinding_Kd: Missing is Copy")]
+    [InlineData("closed-kk2", "contract K\n    Missing is Copy\n", "    needsK<T>(t)\n    needsK2<T>(t)\n", "UnresolvedBinding_Kd: Missing is Copy")]
+    [InlineData("ancestor", "contract Bad\n    Missing is Copy\ncontract K: Bad\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "UnresolvedBinding_Kd: Missing is Copy")]
+    [InlineData("dependent", "contract K\n    Self.Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "UnresolvedBinding_Kd: Self.Missing is Copy")]
     [InlineData("valid-k2k", "contract K\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "")]
     [InlineData("valid-kk2", "contract K\n", "    needsK<T>(t)\n    needsK2<T>(t)\n", "")]
     public void ADeclarationStateChangedInsideAnEpochGivesTheRecordsOfEitherCallOrder(string form, string contract, string calls, string records)

@@ -168,14 +168,14 @@ public class InlineLayoutTest
     [Theory]
     [InlineData(Heir + "struct D : B<i32>\nstruct U\n    public var b: Box<D>\n", "")]
     [InlineData(Heir + "struct D : B<Box<D>>\n", T08Records)]
-    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct D : B<Box<D>>\nfunc use(x: ref/D.(C).Item, y: ref/Box<D>) -> i32 => 1\n", T08Records + " | InvalidConstraint_Kd D.(C).Item | InvalidConstraint_Kd Box<D>")]
+    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct D : B<Box<D>>\nfunc use(x: ref/D.(C).Item, y: ref/Box<D>) -> i32 => 1\n", T08Records + " | InvalidConstraint_Kd D.(C).Item")] // The use's Box<D> rests on D.
     [InlineData(Heir + "struct D : B<Option<(i32, Box<D>)>>\n", "UnprovenConstraint_Kd B<Option<(i32, Box<D>)>> | InvalidConstraint_Kd Box<D>")]
     [InlineData(Heir + "open struct M<Y> : B<Y>\nstruct D : M<Box<D>>\n", "UnprovenConstraint_Kd M<Box<D>> | InvalidConstraint_Kd Box<D>")]
     [InlineData(Heir + "struct E<Z> : B<Box<E<Z>>>\n", "UnprovenConstraint_Kd B<Box<E<Z>>> | InvalidConstraint_Kd Box<E<Z>>")]
     [InlineData(Heir + "open struct M<Y> : B<Y>\nopen struct N<W> : M<W>\nstruct D : N<Box<D>>\n", "UnprovenConstraint_Kd N<Box<D>> | InvalidConstraint_Kd Box<D>")]
     [InlineData(Heir + "open struct M<Y> : B<Option<Y>>\nstruct D : M<Box<D>>\n", "UnprovenConstraint_Kd M<Box<D>> | InvalidConstraint_Kd Box<D>")]
     [InlineData(Heir + "open struct M<Y> : B<(i32, Y)>\nopen struct N<W> : M<Option<W>>\nstruct D : N<Box<D>>\n", "UnprovenConstraint_Kd N<Box<D>> | InvalidConstraint_Kd Box<D>")]
-    [InlineData(Heir + "struct D1 : B<Box<D2>>\nstruct D2 : B<Box<D1>>\n", "UnprovenConstraint_Kd B<Box<D2>> | InvalidConstraint_Kd Box<D2> | UnprovenConstraint_Kd B<Box<D1>> | InvalidConstraint_Kd Box<D1>")]
+    [InlineData(Heir + "struct D1 : B<Box<D2>>\nstruct D2 : B<Box<D1>>\n", "UnprovenConstraint_Kd B<Box<D2>> | UnprovenConstraint_Kd B<Box<D1>>")] // Each Box rests on the other heir's failed base clause.
     [InlineData(Heir + "struct E<Z> : B<Box<E<Option<Z>>>>\n", "UnprovenConstraint_Kd B<Box<E<Option<Z>>>> | InvalidConstraint_Kd Box<E<Option<Z>>>")]
     [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: [1 of T.(C).Item]\nstruct D : B<Box<D>>\n", T08Records)]
     [InlineData("contract C\n    associate Item\ncontract C3: C\nopen struct B<X>\n    Self is C3\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", T08Records)]

@@ -371,9 +371,9 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        if (this.InvalidDeclarationContext(declaration))
+        if (this.InvalidDeclarationContextCause(declaration) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         this.BeginProof(site);
@@ -455,9 +455,9 @@ public sealed partial class Binding
 
         // The conditional conformance's own failure, as its owner decides it: a premise error keeps the context (SPEC 8.2.3), so the
         // conditions are judged and the error is the scope's one record, not the target's again: the reading check rests on it.
-        if (premises.Parent is { } conditional && this.ReadFailedDeclaration(conditional) is not null)
+        if (premises.Parent is { } conditional && this.ReadFailedDeclaration(conditional) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         this.BeginProof(site);

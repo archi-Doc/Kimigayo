@@ -198,7 +198,7 @@ public sealed class FailedDeclarationUseTest
     // SPEC 23.1.2, 6.2.2, 6.3.3 (PLAN G651 a2-2b; F's C8 rulings 21, 26 and 31): an heir whose base clause failed (a sealed base, an
     // inheritance cycle) gives its instances no stored base part (AdtDef.BaseNotStored); a Field read, write or by-value read through it
     // rests on the clause's record (MIR's Field derives), a base call selects through the clause's kept Type and keeps an independent
-    // record (an arity mismatch; dev's `InvalidConstraint_Kd` dependent of a valid `: base()` stays as dev gives it), a base call with no
+    // record (an arity mismatch; a valid `: base()` adds none, R7-E5 c2-rw), a base call with no
     // base to select through (a cycle) rests, and a refuted step-5 clause of an inherited call is its own record beside the receiver's
     // failed declaration (dev's `InvalidConstraint_Kd` absorbed it). Named moves (DECISIONS Q13): the cycles' base calls (cycc-I, gcyc-c-I)
     // and `v.n` (cycf-I, dev's located `Unsupported_Kd` for a valid form) rest; bnopen-gn-I's refutation replaces dev's InvalidConstraint_Kd.
@@ -214,7 +214,7 @@ public sealed class FailedDeclarationUseTest
     [InlineData("open struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "UnresolvedBinding_Kd")]
     [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: uniq/A<i32>)\n    v.n = 1\n", "InvalidTypeFormation_Kd")]
     [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(a: A<i32>) -> i32 => a.n\n", "InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidConstraint_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidTypeFormation_Kd")]
     [InlineData("struct L0<X>\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base(1) => ()\n", "InvalidTypeFormation_Kd NoApplicableOverload_Kd")]
     [InlineData("contract Flag\nstruct L0<X>\n    public func need<T>(self: ref/Self, x: T) -> i32\n        T is Flag\n        return 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.need(1)\n", "InvalidTypeFormation_Kd UnsatisfiedConstraint_Kd")]
     [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]

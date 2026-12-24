@@ -163,7 +163,8 @@ public sealed partial class Binding
     {
         for (var i = 0; this.capabilityMode == BindingMode.Final && i < this.neededSites.Count; i++)
         {
-            this.Record(this.neededSites[i].Use, BindingFailure.Unsupported, []);
+            var use = this.neededSites[i].Use;
+            this.Record(use, BindingFailure.Unsupported, this.FailedInput(this.UnresolvedPart(use)) is { } input ? [input] : []);
         }
     }
 

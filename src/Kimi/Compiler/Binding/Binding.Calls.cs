@@ -539,7 +539,7 @@ public sealed partial class Binding
         {
             if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
             {
-                return this.RecordPending(call, BindingFailure.MissingType, []);
+                return this.RecordPending(call, BindingFailure.MissingType, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
         }
 
@@ -778,6 +778,11 @@ public sealed partial class Binding
 
             var receivers = evaluated[i].ClosureReceiver is { } closure ? (closure.Actual, closure.Required, closure.Parameter) : ((SemanticsKind, SemanticsKind, int)?)null;
             this.CandidateFacts((FunctionKoto)evaluated[i].Symbol!.Declaration, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
+        }
+
+        if (GuessedPart(call) is { } guess)
+        {
+            this.candidateFacts.Add(this.Cause(guess)); // No candidate takes the arguments as they were read.
         }
 
         return this.FailWaitingSelection(call, failure);
