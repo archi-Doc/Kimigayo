@@ -1189,13 +1189,16 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: the regions of a body that outlive each other in every case are one variable (ChainSet's members), a clause attached to a local included: the least
-    // of them names it where it has no candidate. Any other Origin is its own name.
-    private BoundOrigin VariableName(BoundOrigin origin)
+    // of them names it where it has no candidate. Any other Origin is its own name, and in a body nested in theirs, `body`, so is a `let` local's region: a later use may
+    // have made it one with another (SPEC 15.6.5).
+    private BoundOrigin VariableName(BoundOrigin origin, ExecutableBody body)
     {
-        var set = IsLocalRegion(origin) ? this.ChainsOf(origin, origin, this.RegionBody(origin), BorrowPattern.None) : default;
+        var (region, enclosed) = (IsLocalRegion(origin), !RegionIn(origin, body));
+        var set = region && (!enclosed || VarRegion(origin)) ? this.ChainsOf(origin, origin, this.RegionBody(origin), BorrowPattern.None) : default;
         for (var i = 0; set.Conditions.IsNone && i < set.MemberCount; i++)
         {
-            origin = CompareOrigins(this.endMembers[set.Members + i], origin) < 0 ? this.endMembers[set.Members + i] : origin;
+            var member = this.endMembers[set.Members + i];
+            origin = CompareOrigins(member, origin) < 0 && (!enclosed || VarRegion(member)) ? member : origin;
         }
 
         return origin;

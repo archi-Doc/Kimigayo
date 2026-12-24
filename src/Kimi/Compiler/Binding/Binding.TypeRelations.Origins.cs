@@ -415,7 +415,7 @@ public sealed partial class Binding
                 column.RemoveRange(end, column.Count - end);
                 for (var i = start; i < end && column[i].At == at; i++)
                 {
-                    column.Add((this.Open ? column[i].Origin : binding.VariableName(column[i].Origin), at, true));
+                    column.Add((this.Open ? column[i].Origin : binding.VariableName(column[i].Origin, this.Body), at, true));
                 }
 
                 (best, one) = binding.RowOrigin(end, at, ref this);
