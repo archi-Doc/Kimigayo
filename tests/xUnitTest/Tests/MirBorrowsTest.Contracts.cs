@@ -167,6 +167,111 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.2.3, 15.6.4: the Origins of a projection may be any that its subject and arguments name: a Loan at one of them comes to it in a body that no one sees,
+    // one at an Origin of another projection does not.
+    [Theory]
+    [InlineData("read(f.give(y@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("read(f.give(y@ref))", "see(f@move)", "ComparisonLoanConflict_Kd f")]
+    [InlineData("read(f.give(y@ref))", "z = 5", "")]
+    [InlineData("deep(f.give(y@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("pair(f.give(y@ref), f.give(z@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("first(f.give(y@ref), f.give(z@ref))", "y = 5", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("first(f.give(y@ref), f.give(z@ref))", "z = 5", "")]
+    [InlineData("read(f.give(y@ref))\n    put(f.give(z@ref), x@uniq)", "z = 5", "ComparisonLoanConflict_Kd z = 5")]
+    public void AProjectionTakesWhatStandsAtTheOriginsThatItNames(string value, string write, string records)
+        => Assert.Equal(records, Records($$"""
+            contract R
+                associate Item is R
+                func item(self: ref/Self) -> Self.Item
+            contract G
+                associate Pl(a, b) is R
+                func give(self: ref/Self during a, y: ref/i32 during b) -> Self.Pl(a, b)
+            func see<T>(x: T) => ()
+            func read<V>(v: V) -> V.Item
+                V is R
+                return v.item()
+            func deep<V>(v: V) -> V.Item.Item
+                V is R
+                let i = v.item()
+                return i.item()
+            func pair<V>(v: V, w: V) -> (V.Item, V.Item)
+                V is R
+                return (v.item(), w.item())
+            func first<V, W>(v: V, w: W) -> V.Item
+                V is R
+                W is R
+                see(w.item())
+                return v.item()
+            func put<V>(v: V, o: uniq/V.Item)
+                V is R
+                o@follow = v.item()
+            func g<F>(f: F)
+                F is G
+                var y = 1
+                var z = 2
+                var x = {{value}}
+                {{write}}
+                see(x@move)
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.2.3, 15.6.4: what comes to a projection by an Origin that its Type names goes on by that one alone, not by those of its root, which are fixed
+    // in the body: so a guard that is gone leaves nothing in what it was made from.
+    [Theory]
+    [InlineData("UniqIterable", "see(d.iterateUniq())\n    see(d.iterateUniq())", "")]
+    [InlineData("UniqIterable", "var i = d.iterateUniq()\n    see(i.next())\n    see(i@move)\n    see(d@move)", "")]
+    [InlineData("UniqIterable", "var i = d.iterateUniq()\n    see(d@move)\n    see(i@move)", "ComparisonLoanConflict_Kd d")]
+    [InlineData("Lock", "see(d.lock())\n    see(d.lock())", "")]
+    [InlineData("Lock", "var g = d.lock()\n    see(g.ev())\n    see(g@move)\n    see(d.lock())", "")]
+    [InlineData("Lock", "var g = d.lock()\n    let x = g.ev()\n    see(g@move)\n    see(d@move)\n    see(x@move)", "ComparisonLoanConflict_Kd d")]
+    [InlineData("Lock", "var g = d.lock()\n    var x = g.ev()\n    var y = g.ev()\n    trade(x@uniq, y@uniq)\n    see((x@move, y@move, g@move))\n    see(d@move)", "")]
+    [InlineData("Lock", "var g = d.lock()\n    var x = g.ev()\n    var y = g.ev()\n    trade(x@uniq, y@uniq)\n    see((x@move, g@move))\n    see(d@move)\n    see(y@move)", "ComparisonLoanConflict_Kd d")]
+    [InlineData("Lock", "var g = d.lock()\n    var xs = [g.ev()]\n    xs.append(g.ev())\n    see((xs@move, g@move))\n    see(d@move)", "")]
+    public void AChainOverAProjectionKeepsTheOriginByWhichItCame(string contract, string body, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Ev
+                associate It
+                func ev(self: uniq/Self) -> Self.It
+            contract Lock
+                associate Guard(a) is Ev
+                func lock(self: uniq/Self during a) -> Self.Guard(a)
+            func see<T>(x: T) => ()
+            func trade<T>(x: uniq/T, y: uniq/T) => ()
+            func f<C>(c: C)
+                C is {{contract}}
+                var d = c@move
+                {{body}}
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4 (PLAN G3193): the run that reads what projections name asks the body's relations which Loans may stand at a slot; one that comes over a call
+    // without a relation of the body, as by a callable that is handed on, is held by the run before it.
+    [Theory]
+    [InlineData("x = 5\n    return r@follow", "ComparisonLoanConflict_Kd x = 5")]
+    [InlineData("let n = r@follow\n    x = 5\n    return n", "")]
+    public void ALoanWithoutARelationOfTheBodyIsHeldBesideAProjection(string end, string records)
+        => Assert.Equal(records, Records($$"""
+            func see<T>(x: T) => ()
+            func give<F, T>(t: ref/T during q, f: ref/F) -> ref/i32 during q
+                F is Callable<(ref/T) -> ref/i32>
+                return f(t)
+            func f<C>(c: C) -> i32
+                C is UniqIterable
+                var d = c@move
+                see(d.iterateUniq())
+                var x = 1
+                let y = 2
+                var p = y@ref
+                let k: ref/i32 during p = x@ref
+                let g = func [k] (a: ref/(ref/i32 during p)) -> ref/i32 => k
+                let r = give(p@ref, g@ref)
+                {{end}}
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6.4: a body that calls a Closure passes on what an unseen callable that the Closure holds may leave: what comes to it by the Closure's own relations.
     [Theory]
     [InlineData("b@follow[0]@ref", "ComparisonLoanConflict_Kd b@follow = []")]

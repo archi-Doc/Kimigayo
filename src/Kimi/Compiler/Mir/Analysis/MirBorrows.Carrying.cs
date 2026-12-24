@@ -15,6 +15,7 @@ namespace Kimi.Compiler.Mir;
 //   exclusive one leads to is in the taker's list already, with its Loans.
 // - An exit takes what comes from ANOTHER place: a place's own Loans are in its storage, whichever of its slots that is.
 // - What enters a slot goes on to the slots that it leads to (MirBorrows.Relations), one step, each an entry of its own.
+// - In the naming run no slot takes a Loan whose own Origin outlives none of the slot's (MirBorrows.Outliving).
 // - What a node, an exit or a result takes of a graph is united in one step (Unite), so no set of a part of it is made.
 // Invariants: Enter alone adds to a slot, EndSlot alone empties one; an operand is read before anything is written, but a second `drop` of a location
 // reads what the one before it left. A warm view allocates nothing.
@@ -451,7 +452,7 @@ internal sealed partial class MirBorrows
             return; // It has what its input had at the entry; what comes to that storage now, E has too.
         }
 
-        set = this.Marking(slot, set);
+        set = this.Outliving(slot, this.Marking(slot, set));
         var word = this.Word(state, slot);
         this.Put(slot, State(this.sets.Union(this.sets.Union(Placed(word), set), own), Onward(word)));
         MirDataflow.Grow(ref this.entries, this.entryCount + 1);
