@@ -405,6 +405,32 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // SPEC 4.3.1 Places, 10.8 (PLAN G1421): the n parts of a place in an argument that differ in an Origin at a contravariant position meet
+    // at one variable of the call, as n arguments of one slot do, and the slot's walks and the relations' steps grow linearly in n.
+    [Theory]
+    [InlineData("place")]
+    [InlineData("arguments")]
+    public void APlacesContravariantPartsTakeOneVariableOfTheirCall(string form)
+    {
+        var (w8, v8, r8) = Work(8, form);
+        var (w16, v16, r16) = Work(16, form);
+        var (w32, v32, r32) = Work(32, form);
+        Assert.Equal((1, 1, 1), (v8, v16, v32));
+        Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{form}: walks {w8} {w16} {w32}");
+        Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{form}: relation {r8} {r16} {r32}");
+
+        static (int Walks, int Variables, long Relation) Work(int n, string form)
+        {
+            string List(Func<int, string> item, string by = ", ") => string.Join(by, Enumerable.Range(0, n).Select(item));
+            var parts = List(static i => $"a{i}@move");
+            var c = CompilationTestHelper.BindSuccess("struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+                $"func whole<T>(t: T) -> T => t@move\nfunc many<T>({List(static i => $"t{i}: T")}) -> T => t0@move\n" +
+                $"func f({List(static i => $"a{i}: E{{p{i}}}")}, x: ref/i32) -> i32\n{List(static i => $"    origin x outlives p{i}.s\n", string.Empty)}" +
+                $"    let r = {(form == "place" ? $"whole([{parts}])" : $"many({parts})")}\n    return 0\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
+        }
+    }
+
     [Theory]
     [InlineData("guard", "id")]
     [InlineData("guard", "ov")]

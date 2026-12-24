@@ -57,12 +57,11 @@ namespace Kimi.Compiler;
 //   sources are read there, LateType) or a wrapper, is written (SPEC 14.9.2: a typed binding is never reinferred); a bound expression
 //   holds no waiting part; a part has one operation, formed from its own Type at the Place its forms deliver or at a value's outermost
 //   group, the last decision's.
-// - Prohibitions: no inference here, and no record but these five: a bound part's own misfit at the part, its mismatch or its failed
+// - Prohibitions: no inference here, and no record but these four: a source's own misfit at the source, its mismatch or its failed
 //   erasure (ErasePart), in BindWaitedSources, where its join rests on it, and in TryPropagate's adaptation (AdaptAtPosition); a named
 //   source's refused Reborrow at its Place (RefusesReborrow), where its join rests on it; a waited
-//   join's own Conflict record (DecideWaiting); a broken contract's Internal record (BindWaitedSources: an erasure TryPropagate failed
-//   that ErasePart then accepts); and one interim (DECISIONS BU-156), removed with the place's contravariant candidate (PLAN G1421): a waited source whose Type
-//   fits the structural part of the join's and misfits by Origins alone is the located Unsupported_Kd at that source (FitSources). A waiting part is bound only by BindNode at its decided Type or default, which reports its own misfit at the
+//   join's own Conflict record (DecideWaiting); and a broken contract's Internal record (BindWaitedSources: an erasure TryPropagate failed
+//   that ErasePart then accepts). A waiting part is bound only by BindNode at its decided Type or default, which reports its own misfit at the
 //   literal, as RequireType does at a position (RequireAtPosition); the reader reports a misfit of the late fit.
 public sealed partial class Binding
 {
@@ -634,11 +633,8 @@ public sealed partial class Binding
     // (by its call), which checks its literals, a bound one that bare acquisition
     // only named takes its one operation, its Reborrow where `type` keeps its exclusive reference (RefusesReborrow; the join rests on a
     // refused one), else its late adaptation, and a source fits `type` whoever bound it
-    // (step 4), except that a waited one whose Type fits its structural part (SPEC 15.6.1) and misfits by Origins alone is the located
-    // Unsupported_Kd at itself, the join resting on it, and no misfit. This interim is DECISIONS BU-156: SPEC 14.9.2 step 2 may make such a
-    // source valid where the place forms no candidate over its Type yet (a contravariant difference, PlaceCandidate's Limit; PLAN G1421, whose
-    // unit removes the interim). A bound one that awaits, or does not fit as it is, takes it when its late Type fits (U1.6g (b)),
-    // a bound one that does not await failing at itself otherwise (the join resting on it). With no Type, the join having failed
+    // (step 4). A bound one that awaits, or does not fit as it is, takes it when its late Type fits (U1.6g (b)); a source that does not
+    // await, one that waited included, fails at itself otherwise, by its fit's own failure (the join resting on it). With no Type, the join having failed
     // (Conflict, Dependent) or formed nothing: a waited source bound already keeps its Type, one holding a literal takes its defaults,
     // one holding a part that awaits its call is bound alone, and one holding a join that waited (HoldsWaitedResult) is bound so that
     // the join honours its outcome (DecideWaiting); under a failed join, a source holding none of them rests on the join's record or
@@ -753,7 +749,8 @@ public sealed partial class Binding
             }
 
             bool fits;
-            BoundType? late = null; // The Type a source that waited took at `type`.
+            Koto? failedConversion = null;
+            var own = waited ? this.SuppliedType(source) : context.Sources[i]; // A source that waited has the Type it took at `type`.
             if (!waited)
             {
                 // U1.6g (b), SPEC 7.7.4, 23.1.2: a bound part that does not fit takes the Type through its late adaptation (an Item by
@@ -768,44 +765,36 @@ public sealed partial class Binding
                 // array shape's) at the source's value, by step 4's check of every source (DecideResult), so here
                 // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
                 // at `node`: one row per relation).
-                fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null
-                    ? this.FitsStructurallyAt(context.Sources[i]!, type!, node, out _) : this.CheckTypeUse(context.Sources[i]!, type!, node, OriginVariance.Covariant, out fit)));
-                if (failedConversion is not null)
-                {
-                    context.RestOn(failedConversion);
-                }
-                else if (!fits && !awaits && context.Outcome != JoinOutcome.Conflict)
-                {
-                    if (context.Sources[i]!.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && type!.Kind == BoundTypeKind.Function)
-                    {
-                        if (this.ErasePart(source, context.Sources[i]!, type))
-                        {
-                            this.Record(source, BindingFailure.Internal, []); // TryPropagate failed this erasure: one holding here leaves the join on no record.
-                        }
-                    }
-                    else
-                    {
-                        this.FailMismatch(source, source, context.Sources[i]!, type!, fit);
-                    }
-
-                    context.RestOn(source);
-                }
+                fits = this.TryPropagate(source, type!, node, out failedConversion) || (!awaits && (context.Target is not null
+                    ? this.FitsStructurallyAt(own!, type!, node, out _) : this.CheckTypeUse(own!, type!, node, OriginVariance.Covariant, out fit)));
             }
             else
             {
                 // SPEC 14.9.2 step 4, 15.6.1: at a Target Result Type a waited source fits as a bound one does, at its value, by rows (DecideResult's
                 // check there, one row per relation): the Target may name regions of a place whose bounds this source gives.
-                late = this.SuppliedType(source);
-                fits = late is not null && (type is null || (context.Target is not null ? this.FitsValueAt(late, type, source, out _) : this.FitsJoin(context, late, type, node, out _)));
+                fits = own is not null && (type is null || (context.Target is not null ? this.FitsValueAt(own, type, source, out fit)
+                    : this.FitsJoin(context, own, type, node, out fit) || this.CheckTypeUse(own, type, node, OriginVariance.Covariant, out fit)));
             }
 
-            if (!fits && late is not null && context.Outcome != JoinOutcome.Conflict && this.FitsStructurallyAt(late, type!, node, out _))
+            if (failedConversion is not null)
             {
-                // The interim of DECISIONS BU-156 (BindWaitedSources): the late Type fits the structural part (SPEC 14.9.2 step 2, 15.6.1),
-                // a Function component's Origin part included, and misfits by Origins alone.
-                this.FailJoin(source, ComparisonFailureKind.Position);
+                context.RestOn(failedConversion);
+            }
+            else if (!fits && !awaits && own is not null && context.Outcome != JoinOutcome.Conflict)
+            {
+                if (own.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && type!.Kind == BoundTypeKind.Function)
+                {
+                    if (this.ErasePart(source, own, type))
+                    {
+                        this.Record(source, BindingFailure.Internal, []); // TryPropagate failed this erasure: one holding here leaves the join on no record.
+                    }
+                }
+                else
+                {
+                    this.FailMismatch(source, source, own, type!, fit);
+                }
+
                 context.RestOn(source);
-                fits = true;
             }
 
             context.Sources[i] = this.SuppliedType(source);

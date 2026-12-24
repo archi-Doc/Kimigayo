@@ -55,6 +55,8 @@ public partial class ApplicabilityChainRegressionTest
     private const string FunctionContracts = "func kg(c: bool, y: i32, s: ref/i32 during j, t: ref/i32 during k, fa: (ref/i32 during j) -> ref/i32 during j, fb: (ref/i32 during k) -> ref/i32 during k) -> i32\n";
 
     // A call's evidence of several parts whose contravariant Origins differ (PLAN G1421): `x` must outlive both parts' Origins.
+    private const string LateSource = "func f(c: bool, x: ref/i32 during p, y: ref/i32 during q, a: ";
+
     private const string CallPlaces = "struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\nfunc tellAll(e: Array<E during m>, x: ref/i32 during m) -> i32 => 1\nfunc tellCase(e: Option<Array<E during m>>, x: ref/i32 during m) -> i32 => 1\nfunc listOf<T>(t: Array<T>) -> Array<T> => t@move\nfunc two<T>(x: T, y: T) -> T => x@move\nfunc mix<T>(x: T, y: Array<T>) -> Array<T> => y@move\nfunc over<T>(t: Array<T>) -> Array<T> => t@move\nfunc over(t: i32) -> i32 => t\nfunc f(a: E{p}, b: E{q}, d: E{u}, x: ref/i32, c: bool) -> i32\n";
 
     private const string OriginResult = "func f(c: bool, y: i32, u: ref/i32, v: ref/i32) -> (i32, ref/i32 during u)\n";
@@ -536,8 +538,7 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.2 row 2, 4.3.1, 3.6 (R7-I2 d2 H8): a waiting aggregate at a `ref/U` position inside a join's sources is the owner temporary
     // of U, so the borrowed candidate applies too (j20d ties, as j20). A candidate only it makes applicable borrows a source's temporary,
     // which ends with the source (SPEC 3.6's inspectRecord: s36j; s36a, one temporary through the call, is valid): A5's record after
-    // selection, or BU-156's located interim at a source that misfits by Origins alone (j20s-l, s36j's second source; PLAN G1838 moves
-    // them to A5's).
+    // selection (j20s-l, s36j's second source; PLAN G1838).
     [InlineData("R7-I2 d2 H8", "j20d", "func fv(p: ((i32, i32), i32)) -> bool => true\nfunc fv(p: (ref/(i32, i32) during b, i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (v, v)\n    let q = fv(if c => ((v, 1), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fv(if c => ((v, 1), 1) else => (q2, 2))")]
     [InlineData("R7-I2 d2 H8", "j20s-l", "func fvs(p: (ref/(i32, i32) during b, i32)) -> i32 => p.1\n" + JoinPositions + "    let q2 = (v, v)\n    return fvs(if c => ((v, 1), 1) else => (q2, 2))\n", "ComparisonLoanConflict_Kd: return fvs(if c => ((v, 1), 1) else => (q2, 2))")]
     [InlineData("R7-I2 d2 H8", "s36j", SpecRecord + "    return inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2]))\n", "ComparisonLoanConflict_Kd: return inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2]))")] // SPEC 3.6: each source's temporary ends with the source, a record per source on the one line (PLAN G2947).
@@ -789,6 +790,15 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2947", "o-mret-t", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => t\n        false => (2, v)\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
     [InlineData("G2947", "o-mret-tr", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => (2, v)\n        false => t\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
     [InlineData("G2947", "o-iret-t", OriginResult + "    let t = (y, u)\n    let j = if c => t else => (2, v)\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
+    // SPEC 14.9.2 steps 2 and 4, 13.6, 15.6.1 (R7-I2 d S5): a source that waited fails at itself by its own fit, as a typed one does: a Function Type whose
+    // input Origin differs has no place candidate, so the late Tuple's contract is unproven at it, at any depth (late-o, late-r, late-arr: an internal
+    // error before); its typed twin is the join's located limit.
+    [InlineData("R7-I2 d S5", "late-o", LateSource + "(Option<(ref/i32 during p) -> i32>, i32), b: Option<(ref/i32 during q) -> i32>) -> i32\n    let r = if c => a@move else => (b@move, 1)\n    return 0\n", "UnprovenOriginContract_Kd: let r = if c => a@move else => (b@move, 1)")]
+    [InlineData("R7-I2 d S5", "late-r", LateSource + "(Option<(ref/i32 during p) -> i32>, i32), b: Option<(ref/i32 during q) -> i32>) -> i32\n    let r = if c => (b@move, 1) else => a@move\n    return 0\n", "UnprovenOriginContract_Kd: let r = if c => (b@move, 1) else => a@move")]
+    [InlineData("R7-I2 d S5", "late-arr", LateSource + "([1 of (ref/i32 during p) -> i32], i32), b: [1 of (ref/i32 during q) -> i32]) -> i32\n    let r = if c => a@move else => (b@move, 1)\n    return 0\n", "UnprovenOriginContract_Kd: let r = if c => a@move else => (b@move, 1)")]
+    [InlineData("guard", "late-fun", LateSource + "((ref/i32 during p) -> i32, i32), b: (ref/i32 during q) -> i32) -> i32\n    let r = if c => a@move else => (b@move, 1)\n    return 0\n", "UnprovenOriginContract_Kd: let r = if c => a@move else => (b@move, 1)")]
+    [InlineData("guard", "late-place", LateSource + "(Option<(ref/i32 during p) -> i32>, i32), b: Option<(ref/i32 during q) -> i32>) -> i32\n    let r = [a@move, (b@move, 1)]\n    return 0\n", "UnprovenOriginContract_Kd: let r = [a@move, (b@move, 1)]")]
+    [InlineData("guard", "late-typed", LateSource + "(Option<(ref/i32 during p) -> i32>, i32), b: Option<(ref/i32 during q) -> i32>) -> i32\n    let t = (b@move, 1)\n    let r = if c => a@move else => t@move\n    return 0\n", "Unsupported_Kd: let r = if c => a@move else => t@move")]
     // SPEC 4.3.1 Places, 10.5.1, 10.8, 15.3.6, 15.6.1 (PLAN G1421): in a call's or a construction's evidence, parts whose Origins differ at a contravariant
     // position meet at a variable of the call's own solve, which every part bounds: the candidate is applicable by structure, and each unproven relation is
     // its part's record after the selection. -ip lacks `x outlives p.s`, -iq `x outlives q.s`; cp-mix-i lacks the slot's other binding's.
