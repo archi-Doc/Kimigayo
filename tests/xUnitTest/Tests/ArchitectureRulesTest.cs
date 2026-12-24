@@ -80,7 +80,7 @@ public class ArchitectureRulesTest
         "Binding.Capabilities.cs=5;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
-        "Binding.ConditionalConformances.cs=2;" +
+        "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConstraintValidation.cs=8;" +
         "Binding.Constraints.Substitution.cs=2;" +
         "Binding.Constraints.cs=8;" +
