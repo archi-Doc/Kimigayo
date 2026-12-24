@@ -317,7 +317,8 @@ public sealed partial class Binding
         }
     }
 
-    // `recorded` as Member's: the construction (not callable, absent), the qualifier's lookup or projection, or none (its miss).
+    // `recorded` as Member's: the construction (not callable, absent), what its absence rests on (FailConstructorAbsence), the qualifier's
+    // lookup or projection, or none (its miss).
     private BindingSymbol? ConstructorMember(MemberAccessKoto member, BindingScope scope, out Koto? recorded)
     {
         recorded = member;
@@ -354,7 +355,7 @@ public sealed partial class Binding
                 this.AddPendingPrerequisite(member, projection);
             }
 
-            this.FailConstructorAbsence(member, type, projected is null ? null : projection);
+            this.FailConstructorAbsence(member, type, out recorded, projected is null ? null : projection);
             return null;
         }
 
@@ -399,7 +400,7 @@ public sealed partial class Binding
 
             if (parent is not null)
             {
-                return this.FailConstructorAbsence(node, parent);
+                return this.FailConstructorAbsence(node, parent, out _);
             }
 
             // SPEC 23.1.2 (PLAN G651 a2, B5): a clause that gives the selection no base (no Type, an inline cycle) has its record; the base
@@ -423,9 +424,11 @@ public sealed partial class Binding
     // SPEC 6.3.6, 22.1: a Type without constructors is a located absence at its construction or base call. A derived structure whose
     // omitted base clause selects no base constructor has none either; an Unknown premise that can change that selection leaves it
     // unproven, and a selection resting on another failure is derived from it. A Type parameter under an identity premise waits for
-    // its substitution and remains unsupported, as does a qualifier that did not bind.
-    private BoundType? FailConstructorAbsence(Koto node, BoundType? type, Koto? projection = null)
+    // its substitution and remains unsupported, as does a qualifier that did not bind. `recorded` is where the failure is recorded: the
+    // node, or the input that a derived one rests on, which a later check may fail (the base clause).
+    private BoundType? FailConstructorAbsence(Koto node, BoundType? type, out Koto? recorded, Koto? projection = null)
     {
+        recorded = node;
         var structure = type is { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ? declaration : null;
         if (structure is { ConstructorAvailability: ConstructorAvailability.Eligible } && this.implicitConstructorDecisions.TryGetValue(structure, out var decision))
         {
@@ -434,7 +437,7 @@ public sealed partial class Binding
                 OmittedBaseOutcome.NoBaseConstructor or OmittedBaseOutcome.NoneApplicable or OmittedBaseOutcome.Ambiguous =>
                     this.RecordConstructorAbsence(node, BindingFailure.MissingName, type!, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
                 OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingFailure.UnprovenConstraint, type!, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
-                OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, cause),
+                OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, recorded = cause),
                 _ => this.Record(node, BindingFailure.Internal, []),
             };
         }

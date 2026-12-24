@@ -102,8 +102,8 @@ public sealed partial class Binding
 
     // The associated Type `name` of `type`, its search out (the declaring reference, a miss's reading); an ambiguity is recorded at
     // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64). SPEC 23.1.1,
-    // 23.1.2: a miss whose search read a failed premise that would have supplied the name read it: the use reads the unsupported form
-    // that premise rests on (Failed), so the writer's record rests on that limit.
+    // 23.1.2: a miss whose search read a failed premise or parent that would have supplied the name read it: the use reads the unsupported
+    // form that premise rests on, or that parent (Failed), so the writer's record rests on its record.
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out AssociatedSearch search)
     {
         search = this.SearchAssociatedUse(type, scope, name, qualifier, use);
@@ -113,9 +113,9 @@ public sealed partial class Binding
             return null;
         }
 
-        if (search is { Found: null, Failed: { } form })
+        if (search is { Found: null, Failed: { } failed })
         {
-            this.ReadForFailure(use, form);
+            this.ReadForFailure(use, failed);
         }
 
         return search.Found;
@@ -193,7 +193,8 @@ public sealed partial class Binding
                 Read(own, contract.Type!, null);
             }
 
-            classes = this.AddSuppliedAssociated(type, scope, name, start, out failed);
+            classes = this.AddSuppliedAssociated(type, scope, name, start, out var supplier);
+            failed ??= supplier;
             if (type.Symbol is { } symbol && this.ConformancesOf(symbol) is { } conformances)
             {
                 for (var i = 0; i < conformances.Count; i++)
@@ -223,6 +224,7 @@ public sealed partial class Binding
         // The identities of a declaration's table at `occurrence`, an occurrence of that declaration.
         void Read(BoundContract table, BoundType occurrence, BoundConformance? supplier)
         {
+            failed ??= this.FailedParent(table.Symbol, name);
             for (var i = 0; i < table.AssociatedTypes.Count; i++)
             {
                 if (table.AssociatedTypes[i] is var key && key.Symbol.Name == name &&
@@ -250,9 +252,9 @@ public sealed partial class Binding
     // SPEC 8.3.2, 8.4.3, 8.5.2, 8.9.2, 9.6: the associated Types named `name` of the Contracts the premises supply for `type`, each non-Alias
     // row of Enumerate's rows (the use is judged), each giving those its own Contract declares: an inherited one is read on its ancestor's
     // row, which ContractSupply supplies at the subject, as RequirementMember reads members (R7-M30). Appended to the search's range from
-    // `start`; the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the unsupported form that a
-    // failed premise read (an Error row, R7-C3) rests on, where that premise would have supplied `name` (FailedSupplier), read by a use's miss
-    // (FindAssociated).
+    // `start`; the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the failed parent of a
+    // row's Contract (FailedParent), or the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise
+    // would have supplied `name` (FailedSupplier), read by a use's miss (FindAssociated).
     private IdentityClasses? AddSuppliedAssociated(BoundType type, BindingScope scope, string name, int start, out Koto? failed)
     {
         failed = null;
@@ -262,6 +264,7 @@ public sealed partial class Binding
         {
             if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
             {
+                failed ??= this.FailedParent(shape.Symbol, name);
                 for (var j = 0; j < shape.AssociatedTypes.Count; j++)
                 {
                     if (shape.AssociatedTypes[j].Symbol.Name == name && shape.Declares(shape.AssociatedTypes[j]))
@@ -300,21 +303,8 @@ public sealed partial class Binding
         {
             BinaryKoto { Akind: KotoKind.And } conjunction => Supplier(conjunction.Left) ?? Supplier(conjunction.Right),
             ParenthesizedKoto parentheses => Supplier(parentheses.Operand),
-            _ => HirTables.Symbol(node)?.Contract is { } shape && Names(shape, name) ? this.UnsupportedPart(node) : null,
+            _ => HirTables.Symbol(node)?.Contract is { } shape && shape.HasAssociated(name) ? this.UnsupportedPart(node) : null,
         };
-
-        static bool Names(BoundContract shape, string name)
-        {
-            for (var i = 0; i < shape.AssociatedTypes.Count; i++)
-            {
-                if (shape.AssociatedTypes[i].Symbol.Name == name)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     // SPEC 8.5.1, 8.6.1: paths with equal bindings count once, so two candidates of one declaration whose references, each at the receiver, are
@@ -581,7 +571,7 @@ public sealed partial class Binding
         => this.bindingConstraintTypes || applyingOrigins ? projection : this.StatedType(projection, scope);
 
     // One associated search (SearchAssociatedUse): the match, its declaring reference at the receiver, a second distinct match, the match's
-    // conformance, the classes its premise rows were read in and the form a failed premise rests on; a struct's or an enum's clause reads the
+    // conformance, the classes its premise rows were read in and the failed input a miss read; a struct's or an enum's clause reads the
     // classes alone.
     private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes, Koto? Failed)
     {
