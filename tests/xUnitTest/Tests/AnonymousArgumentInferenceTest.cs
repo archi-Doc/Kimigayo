@@ -165,6 +165,35 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
         Assert.NotNull(closure.ClosureOf());
     }
 
+    // SPEC 10.5.4, 10.8 (PLAN G886): the parts a header writes are sources as a known signature's are, read again once another part of the
+    // header, another header or an argument fixes the binder of a layer they met, in either order.
+    [Theory]
+    [InlineData("head-one-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: Option<i32>, b: i64) -> i32 => 0)\n", "clean")]
+    [InlineData("head-one-vs", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/T, s/Option<X>) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: i64, b: Option<i32>) -> i32 => 0)\n", "clean")]
+    [InlineData("head-one-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: bool, b: i64) -> i32 => 0)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("head-two-v", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: Option<i32>) -> i32 => 0, func (b: i64) -> i32 => 0)\n", "clean")]
+    [InlineData("head-two-i", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: bool) -> i32 => 0, func (b: i64) -> i32 => 0)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("head-input-v", "func apply<F, s/T, X>(f: ref/F, y: s/T) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    return 0\nfunc use() -> i32\n    let k: i64 = 1\n    return apply(func (a: Option<i32>) -> i32 => 0, k@move)\n", "clean")]
+    [InlineData("head-input-i", "func apply<F, s/T, X>(f: ref/F, y: s/T) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    return 0\nfunc use() -> i32\n    let k: i64 = 1\n    return apply(func (a: bool) -> i32 => 0, k@move)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("head-nest-v", "func apply<F, s/T, X>(p: (F, s/T)) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    return 0\nfunc use() -> i32\n    let k: i64 = 1\n    return apply((func (a: Option<i32>) -> i32 => 0, k@move))\n", "clean")]
+    [InlineData("head-nest-i", "func apply<F, s/T, X>(p: (F, s/T)) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    return 0\nfunc use() -> i32\n    let k: i64 = 1\n    return apply((func (a: bool) -> i32 => 0, k@move))\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("head-ref-v", "func apply<F, s/T, X>(f: ref/F, y: s/T) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, i32) -> i32>\n    return 0\nfunc use(k: ref/i64) -> i32 => apply(func (a: ref/Option<i32>, b: i32) -> i32 => 0, k)\n", "clean")]
+    [InlineData("head-ref-i", "func apply<F, s/T, X>(f: ref/F, y: s/T) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, i32) -> i32>\n    return 0\nfunc use(k: ref/i64) -> i32 => apply(func (a: ref/bool, b: i32) -> i32 => 0, k)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("head-refone-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: ref/Option<i32>, b: ref/i64) -> i32 => 0)\n", "clean")]
+    [InlineData("head-refone-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: ref/bool, b: ref/i64) -> i32 => 0)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("head-sig-v", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(func (a: Option<i32>) -> i32 => 0, gk)\n", "clean")]
+    [InlineData("head-sig-vs", "func apply<F, G, s/T, X>(h: ref/G, f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(gk, func (a: Option<i32>) -> i32 => 0)\n", "clean")]
+    [InlineData("head-sig-i", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(func (a: bool) -> i32 => 0, gk)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("head-read-v", "func put<F, s/T, X, Y>(f: ref/F, y: Y, a: s/T) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, ref/Y) -> i32>\n    return 0\nfunc use(k: i64) -> i32 => put(func [] (o: Option<i32>, r: ref/i32) -> i32 => 0, 5, k@move)\n", "clean")]
+    [InlineData("head-read-vs", "func put<F, s/T, X, Y>(a: s/T, y: Y, f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, ref/Y) -> i32>\n    return 0\nfunc use(k: i64) -> i32 => put(k@move, 5, func [] (o: Option<i32>, r: ref/i32) -> i32 => 0)\n", "clean")]
+    [InlineData("hf-in-v", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, X>(f: (s/Option<X>) -> i32, b: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i64) -> i32\n    return put(func (a: Option<i32>) -> i32 => 0, k@move)\n", "clean")]
+    [InlineData("hf-in-vs", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, X>(b: s/T, f: (s/Option<X>) -> i32) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i64) -> i32\n    return put(k@move, func (a: Option<i32>) -> i32 => 0)\n", "clean")]
+    [InlineData("hf-in-i", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, X>(f: (s/Option<X>) -> i32, b: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i64) -> i32\n    return put(func (a: i32) -> i32 => 0, k@move)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("hl-none-v", "func stop() -> Never => $abort(\"stop\")\nfunc put<F, s/T, X>(p: (F, s/Option<i32> during e), b: s/T) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    return 0\nfunc use(k: i64) -> i32\n    return put((func (a: Option<i32>) -> i32 => 0, .None), k@move)\n", "clean")]
+    [InlineData("hl-none-vs", "func stop() -> Never => $abort(\"stop\")\nfunc put<F, s/T, X>(b: s/T, p: (F, s/Option<i32> during e)) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    return 0\nfunc use(k: i64) -> i32\n    return put(k@move, (func (a: Option<i32>) -> i32 => 0, .None))\n", "clean")]
+    public void AHeaderIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
+        => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmInlineCaptureBindingAndEmissionAllocateNothing()

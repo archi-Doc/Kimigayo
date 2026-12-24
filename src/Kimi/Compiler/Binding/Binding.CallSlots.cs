@@ -142,8 +142,8 @@ public sealed partial class Binding
     private static BoundType? Selector(SlotFrame frame, int slot)
         => slot < frame.Types.Length ? frame.Types[slot] ?? frame.Selectors[slot] : null;
 
-    // The slots a source has fixed: bound, or a pair binder known by its selector evidence. A pass that changes it has made progress
-    // (SettleWaiting, InferExpectedResult, InferReferenceSlots).
+    // The slots a source has fixed: bound, or a pair binder known by its selector evidence. No reading unbinds one within its solve, so the
+    // count is SettleSources' measure of progress.
     private static int SourcedSlots(SlotFrame frame)
     {
         var count = 0;
@@ -153,6 +153,20 @@ public sealed partial class Binding
         }
 
         return count;
+    }
+
+    // The sources of one solve (SettleSources): of a call or a construction (SlotSolution), of a function reference (ReferenceSources).
+    private interface ISolveSources
+    {
+        SlotFrame Frame { get; }
+
+        int Stages { get; }
+
+        // The first source of `stage`, whose sources end where the next stage's begin.
+        int First(int stage);
+
+        // One reading of a source; false when it fails. It opens the sources that it finds.
+        bool Read(Binding binding, int source, ref SlotSet open);
     }
 
     // SPEC 10.8 (the owner's readings O-263 (a), O-338 (a), O-340 (a)): whether an application is an exact source of its binder, as an
@@ -218,6 +232,64 @@ public sealed partial class Binding
 
         return TryPairLayer(layer, out var whole, out _) && TryPairLayer(actual, out var supplied, out var target) && ReferenceEquals(whole, supplied)
             ? target : null;
+    }
+
+    // SPEC 10.8 ("Once `s` is bound ... such a layer is formed"; "Traversal order ... never"; the owner's O-263 (a)): the one owner of the
+    // second reading. A source that met an application whose binder nothing has fixed (SlotFrame.OpenLayers) stays in `open` and is read
+    // again while a round fixes a slot (SourcedSlots), stage by stage: a stage is read when those before it are at rest, and one that
+    // fixed a slot sends the settle back to the first. So neither the order of the sources nor their number of rounds decides, and the
+    // rounds are linear in the slots. What a source is, how it is read and what its failure means are its solve's (ISolveSources). False
+    // at a source that fails, `failed`, which has left `open`, so that the settle can be called again for the others.
+    private bool SettleSources<T>(ref T sources, ref SlotSet open, out int failed)
+        where T : ISolveSources, allows ref struct
+    {
+        failed = -1;
+        if (open.IsEmpty)
+        {
+            return true;
+        }
+
+        var now = SourcedSlots(sources.Frame);
+        for (var stage = 0; stage < sources.Stages;)
+        {
+            var (began, before) = (now, -1);
+            while (now != before)
+            {
+                before = now;
+                var read = false;
+                for (var source = sources.First(stage); source < sources.First(stage + 1); source++)
+                {
+                    if (!open.Contains(source))
+                    {
+                        continue;
+                    }
+
+                    read = true;
+                    open.Remove(failed = source);
+                    var met = sources.Frame.OpenLayers;
+                    if (!sources.Read(this, source, ref open))
+                    {
+                        return false;
+                    }
+
+                    if (sources.Frame.OpenLayers != met)
+                    {
+                        open.Add(source);
+                    }
+                }
+
+                if (open.IsEmpty)
+                {
+                    return true;
+                }
+
+                now = read ? SourcedSlots(sources.Frame) : now;
+            }
+
+            stage = stage != 0 && now != began ? 0 : stage + 1;
+        }
+
+        return true;
     }
 
     // SPEC 9.7.1, 15.3.1 (selfcall F1): a member pattern as a call reads it: the declaration Type with its declaring occurrence's Origin
@@ -535,7 +607,7 @@ public sealed partial class Binding
     // exact source (IsExactSource) first stands as one (IsSource; false when it disagrees with the binder's other exact sources); then
     // any application is formed under the binder's binding or, while that is unbound, its selector evidence, which only exact sources
     // give. None: an application whose binder no exact source has fixed yet supplies nothing (a structured one is formed when its
-    // input is inferred again, SettleWaiting and InferExpectedResult; Never with no evidence). The pattern itself for a pair the
+    // source is read again, SettleSources; Never with no evidence). The pattern itself for a pair the
     // callee does not bind (an enclosing declaration's, a fixed layer).
     private bool SourcedLayer(BoundType pattern, BoundType actual, Koto function, SlotFrame frame, out BoundType? formed)
     {
@@ -636,6 +708,7 @@ public sealed partial class Binding
 
             if (formed is null)
             {
+                frame.MeetOpenLayer();
                 return true;
             }
 

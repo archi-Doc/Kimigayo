@@ -206,6 +206,21 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
     }
 
+    // SPEC 10.8 (PLAN G886): a chain of n binders, each fixed by the argument whose layer the next binder forms (SettleSources), n = 8, 16, 32.
+    // Written after its binder's source, every argument is read once (forward); before it, or where each link needs the expected result
+    // read again, n rounds read the sources still open, so the walks (TermWalkWork) grow quadratically (backward, result). n arguments
+    // whose layer inside a Tuple one binder forms are read twice, however many they are (inner).
+    [Theory]
+    [InlineData("forward")]
+    [InlineData("backward")]
+    [InlineData("result")]
+    [InlineData("inner")]
+    public void AChainOfLayersTakesWorkQuadraticInItsLength(string form)
+    {
+        long[] work = [.. new[] { 8, 16, 32 }.Select(count => (long)Bound(LayerChain(form, count)).Binding.TermWalkWork)];
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, form is "forward" or "inner" ? 2 : 4.5), $"{form} work {string.Join(", ", work)}");
+    }
+
     // O-639 (e) A1b (SPEC 8.6.1 (11), 8.9.1): the row below's Type, whose relation reads find each pair's Type head by a scan of its heads
     // (TypeHeadScope, one head per ordered pair read): at most n(n - 1) heads, scanned by each of the pass's O(n(n - 1)) relation reads (the
     // n(n - 1)/2 pairs of its Qv identities, the clause's and its entries'), so O(n^4) steps: n(n - 1) heads scanned by O(n(n - 1)) reads,
@@ -574,6 +589,40 @@ public class InferenceSlotScalingTest
             "    s is owner or ref\n    return stop()\n" +
             "func use(p: ref/i32, rr: ref/(ref/i32 during p)) -> i32\n" +
             $"    let q = w({string.Join(", ", all.Select(_ => "rr"))}, (1, 2))\n    return 0\n";
+    }
+
+    // `ak: s(k+1)/Option<sk/Tk>` for n binders before `z: sn/Tn`, or after it in the reverse order (forward); with the expected result,
+    // `ak: qk/Option<sk/Tk>` and the result's part k `s(k+1)/Option<qk/Vk>`; or n arguments `(s/Option<Xk>, i32)` before `z: s/T`. Each
+    // binder `is owner`, one case of its pair, so the pairs stay inside the case limit.
+    private static string LayerChain(string form, int count)
+    {
+        int[] all = [.. Enumerable.Range(0, count)];
+        string List(IEnumerable<string> parts) => string.Join(", ", parts);
+        var (slots, parameters, arguments, result, expected, pairs) = form switch
+        {
+            "inner" => (List(["s0/T0", .. all.Select(k => $"X{k}")]), List([.. all.Select(k => $"a{k}: (s0/Option<X{k}> during c, i32)"), "z: s0/T0"]), List([.. all.Select(_ => "q"), "7@i64"]), "i32", "i32", 1),
+            "result" => (
+                List([.. all.Append(count).Select(k => $"s{k}/T{k}"), .. all.Select(k => $"q{k}/V{k}")]),
+                List([.. all.Select(k => $"a{k}: q{k}/Option<s{k}/T{k} during c>"), $"z: s{count}/T{count}"]),
+                List([.. all.Select(_ => "o"), "7@i64"]),
+                $"({List(all.Select(k => $"s{k + 1}/Option<q{k}/V{k}>"))})",
+                $"({List(all.Select(_ => "Option<i64>"))})",
+                count + 1),
+            _ => (
+                List(all.Append(count).Select(k => $"s{k}/T{k}")),
+                List(Ordered([.. all.Select(k => $"a{k}: s{k + 1}/Option<s{k}/T{k} during c>"), $"z: s{count}/T{count}"])),
+                List(Ordered([.. all.Select(_ => "o"), "7@i64"])),
+                "i32",
+                "i32",
+                count + 1),
+        };
+        return "func stop() -> Never => $abort(\"stop\")\n" +
+            $"func f<{slots}>({parameters}) -> {result}\n" +
+            string.Concat(Enumerable.Range(0, pairs).Select(k => $"    s{k} is owner\n")) +
+            (form == "result" ? string.Concat(all.Select(k => $"    q{k} is owner\n")) : string.Empty) +
+            $"    return stop()\nfunc use(o: Option<i64>, q: (Option<i64>, i32))\n    let r: {expected} = f({arguments})\n()";
+
+        string[] Ordered(string[] parts) => form == "backward" ? parts : [.. parts.Reverse()];
     }
 
     // One Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item> (each Vk's Item inferred `i32`) with one unqualified clause.

@@ -185,7 +185,7 @@ public sealed partial class Binding
 
         // SPEC 10.1 step 4, 10.5.1 (R7-I2 d2 U1): the Type slots the expected result filled, published by it in the trial's scratch
         // (InferExpectedResult; nothing else writes that scratch before the trial ends) and read by the evidence walk alone
-        // (InferComposite): a waiting input inferred after step 4 records no whole again at such a slot, whose parts take their expected
+        // (InferComposite): an argument read again after it records no whole at such a slot, whose parts take their expected
         // Type there and are checked by the fit at step 5 (10.2), never met as a standing binding (4.3.1). Empty before step 4 and in
         // every other solve.
         internal SlotSet Filled;
@@ -202,14 +202,17 @@ public sealed partial class Binding
         // SPEC 10.1 steps 3 and 4, 10.8: what the readings of one solve's sources share, set by its driver (a trial, SolveConstruction): where
         // the solve's part of `wholes` and of `ownTypes` begins, which the driver removes at its end; whether its late step has begun
         // (SolveLate, InferPayloads); the pattern the expected result is matched at (null without one), the Type it is read as
-        // (ExpectedResultRead) and whether it misfits the pattern's structure, which refuses nothing before step 5 (SPEC 10.3); the trial's
-        // operations and row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
+        // (ExpectedResultRead) and whether it misfits the pattern's structure, which refuses nothing before step 5 (SPEC 10.3); whether its
+        // wholes misfit, which is reported once; the evidence mark before the last reading (RestsUnformed); the trial's operations and
+        // row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
         internal int WholesFrom;
         internal int OwnTypesFrom;
         internal bool Late;
         internal BoundType? ResultPattern;
         internal BoundType? Expected;
         internal bool ResultMisfits;
+        internal bool WholesMisfit;
+        internal (int Writes, int Refused, int OnSplit) Start;
         internal Span<BoundArgumentOperation> Operations;
         internal ref EvaluatedCandidate Row;
 

@@ -133,6 +133,12 @@ public sealed partial class Binding
 
         internal void SetWhole(int slot) => this.store.SetWhole(this.id, slot);
 
+        // SPEC 10.8: how often this solve withheld evidence at an application whose binder no source had fixed (Infer, OriginPattern). Only
+        // its change over one reading is read (SettleSources), so it is never undone or cleared.
+        internal int OpenLayers => this.store.OpenLayers(this.id);
+
+        internal void MeetOpenLayer() => this.store.MeetOpenLayer(this.id);
+
         internal void SetType(int slot, BoundType? value) => this.store.SetType(this.id, slot, value);
 
         internal SlotBinding? Bindings(int slot) => this.store.Bindings(this.id, slot);
@@ -173,6 +179,7 @@ public sealed partial class Binding
         private BoundLength?[][] fixedLengths = new BoundLength?[8][];
         private BoundType?[][] expectedTypes = new BoundType?[8][];
         private bool[][] wholes = new bool[8][];
+        private int[] openLayers = new int[8];
         private int[] free = new int[8];
         // PLAN G924 AF-3b v3-A: the in-flight owners' frames by level (an owner's level is its index), and per frame whether it is one.
         private int[] owners = new int[4];
@@ -207,6 +214,7 @@ public sealed partial class Binding
                     Array.Resize(ref this.fixedLengths, this.frameCount * 2);
                     Array.Resize(ref this.expectedTypes, this.frameCount * 2);
                     Array.Resize(ref this.wholes, this.frameCount * 2);
+                    Array.Resize(ref this.openLayers, this.frameCount * 2);
                     Array.Resize(ref this.free, this.frameCount * 2);
                     Array.Resize(ref this.owning, this.frameCount * 2);
                 }
@@ -356,6 +364,10 @@ public sealed partial class Binding
             Debug.Assert(this.depth == 0, "A whole's mark is written only with no snapshot open.");
             this.wholes[id][slot] = true;
         }
+
+        internal int OpenLayers(int id) => this.openLayers[id];
+
+        internal void MeetOpenLayer(int id) => this.openLayers[id]++;
 
         internal void SetFixedType(int id, int slot, BoundType? value)
         {

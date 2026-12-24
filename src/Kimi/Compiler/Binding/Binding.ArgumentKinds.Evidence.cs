@@ -61,8 +61,49 @@ public sealed partial class Binding
     // its parts at their positions, and at a bare slot only when every part is; a mixed range by its range typing (SPEC 4.6.2). The early
     // pass takes typed parts and written headers; the late pass, after the expected result, the defaults and range typing. Each
     // argument's contribution to the call (Contribution) is this walk's fact, written to its root row (PositionRow, Contribute).
-    private ref partial struct SlotSolution
+    private ref partial struct SlotSolution : ISolveSources
     {
+        readonly SlotFrame ISolveSources.Frame => this.Frame;
+
+        readonly int ISolveSources.Stages => 3;
+
+        // SPEC 10.8, 10.1 steps 3 and 4: the sources of a solve of n arguments, in stages (SettleSources): argument i, its typed parts and its
+        // headers (i), and its known call signature (n + i); then the literals and joins that slots take whole (2n), which an argument's
+        // reading opens; then the expected result (2n + 1), which fills only what the others leave unbound.
+        public readonly int First(int stage) => stage == 0 ? 0 : (2 * this.Mapping.Length) + stage - 1;
+
+        public bool Read(Binding binding, int source, ref SlotSet open)
+        {
+            this.Start = binding.EvidenceMark;
+            var (i, wholes) = (source - this.Mapping.Length, binding.wholes.Count);
+            if (source > this.First(1))
+            {
+                this.InferExpectedResult();
+                return true;
+            }
+
+            if (source == this.First(1))
+            {
+                // An argument that stays open records its wholes at each reading: their misfit is reported once.
+                var reported = this.WholesMisfit;
+                this.WholesMisfit |= !this.BindWholes();
+                return reported || !this.WholesMisfit;
+            }
+
+            if (i >= 0)
+            {
+                return this.InferCallableSignature(i);
+            }
+
+            var inferred = this.InferArgument(this.Pattern(binding.ParameterOf(this.Signature, this.Mapping[source])!), PartAt(this.Call, source), late: false);
+            if (binding.wholes.Count != wholes)
+            {
+                open.Add(this.First(1));
+            }
+
+            return inferred;
+        }
+
         // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
         // (Pattern), the pattern's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
         // function of the part, so every run of the candidate writes the same contribution (DECISIONS BU-99). A literal's temporary is a
@@ -181,13 +222,18 @@ public sealed partial class Binding
             var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
             binding.unformedWrites = mark;
             var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
+            var met = this.Frame.OpenLayers;
             if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
             {
                 this.Operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                 return false;
             }
 
-            this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
+            if (this.Frame.OpenLayers == met)
+            {
+                this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
+            }
+
             return true;
         }
 
@@ -195,9 +241,14 @@ public sealed partial class Binding
         // reading of the expected result: its structure fills the slots still unbound, and a misfit is kept (ResultMisfits). A binder that
         // another source fixed is no source of the expected result: its layers are formed before the walk (FormedApplication), so the walk
         // compares (IsSource) only the binders the result itself fills. A layer that forms no Type (BU-240) misfits. The slots it fills are
-        // published in Filled and in the frame (SetExpectedType; SPEC 10.5.1, 7.4.4).
+        // published in Filled and in the frame (SetExpectedType; SPEC 10.5.1, 7.4.4). After a misfit it reads no more.
         internal void InferExpectedResult()
         {
+            if (this.ResultMisfits)
+            {
+                return;
+            }
+
             var (binding, count) = (this.Binding, CallSlotCount(this.Binder));
             for (var g = 0; g < count; g++)
             {
@@ -494,10 +545,22 @@ public sealed partial class Binding
         // evidence binds stays a slot, so no argument's adaptation follows another's Type binding. Null where it does not adapt.
         private readonly BoundType? AdaptPart(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
         {
+            if (this.AwaitsLayer(pattern))
+            {
+                return actual;
+            }
+
             return this.AdaptationPattern(pattern, source) is { } fit && this.Binding.AdaptInput(
                 source, fit, actual, this.Scope, path, this.DeclaringType, out var adapted, out _, out _, receiver: receiver, deferAcquisition: true)
                 ? adapted : null;
         }
+
+        // SPEC 10.8, 10.2: whether the outermost layer of a part's position is an application that is formed only once another source fixes its
+        // binder (no exact source, IsExactSource, which fixes it itself). A part adapts at the formed layer alone, which may lend what no
+        // layer would acquire, so until then it keeps its own Type and gives no evidence (Infer), and its source is read again.
+        private readonly bool AwaitsLayer(BoundType pattern)
+            => pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair } && FrameSlot(this.SlotOwner, pair) is >= 0 and var slot &&
+                Selector(this.Frame, slot) is null && !IsExactSource(pattern, this.SlotOwner, this.Frame);
 
         // SPEC 10.2, 10.8, 6.5.2 step 2: the pattern a part adapts at: under the bindings fixed before any evidence (FixedPattern), with each
         // structured application of its outer layers formed under the binder its sources fixed (FittedPattern; the owner's O-283 (a)), and
@@ -530,6 +593,12 @@ public sealed partial class Binding
         private bool InferAdaptedParts(BoundType pattern, int start, int end)
         {
             var binding = this.Binding;
+            if (this.AwaitsLayer(pattern))
+            {
+                this.Frame.MeetOpenLayer(); // The parts may have a common Type only at the formed layer.
+                return true;
+            }
+
             var adapted = binding.adaptedPartTypes;
             adapted.Clear();
             var literal = false;
@@ -905,11 +974,18 @@ public sealed partial class Binding
         }
 
         // SPEC 8.1.2, 10.8: the pattern an input's Origins are matched at: formed (FormedApplication), or null while it still holds an
-        // open application (an input that does is inferred again after every source of its binders, SettleWaiting). InferAdapted,
-        // InferParts and range boundaries read it.
+        // open application, which withholds them until the source is read again (MeetOpenLayer), also of a nested call that supplies
+        // relations alone. InferAdapted, InferParts and range boundaries read it.
         private readonly BoundType? OriginPattern(BoundType pattern)
-            => this.Binding.HasOpenApplication(pattern, this.SlotOwner, this.Frame)
-                ? null : this.Binding.FormedApplication(pattern, this.SlotOwner, this.Frame);
+        {
+            if (!this.Binding.HasOpenApplication(pattern, this.SlotOwner, this.Frame))
+            {
+                return this.Binding.FormedApplication(pattern, this.SlotOwner, this.Frame);
+            }
+
+            this.Frame.MeetOpenLayer();
+            return null;
+        }
 
         // SPEC 4.6.2: in the late pass, a literal-only boundary whose S or E no other evidence fixed takes the other boundary's integer
         // Type (rule 2), or its default once DefaultArguments applied it to the selected candidate.
