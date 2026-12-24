@@ -6846,7 +6846,8 @@ public sealed partial class Binding
         // where a case's bits of E are its Condition; None for any other row. Written with Published.
         internal BorrowPattern Exact { get; private set; }
 
-        // SPEC 14.9.2 step 3, 15.3.6: of a waited part's region (PartRegion), the Origin of its place's Type at its position; null for any other. Read by CallLower.
+        // SPEC 14.9.2 step 3, 15.3.6: of a waited part's region (PartRegion), the Origin at its position of the Type that its place has from its typed parts;
+        // of a place's own region (PlaceRegion), the one that the place had first; null for any other.
         internal BoundOrigin? Place { get; set; }
 
         // SPEC 15.3.6, 15.4.4 ("a `let` local's region has only the candidate its declaration fixes"): whether the declaration that published this region, or

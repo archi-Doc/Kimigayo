@@ -230,14 +230,15 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
     // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
-    // contravariant one whose Origins differ, the place's own region (PlaceRegion), and the Limit (null) at nobody's place.
+    // contravariant one whose Origins differ, the place's own region (PlaceRegion), and the Limit (null) at nobody's place. So is it that region where one
+    // of them is still open, a waited part's without a candidate or the place's own.
     private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, ref ComparisonFailure failure)
     {
-        if (polarity == OriginVariance.Contravariant && !ReferenceEquals(left, right))
+        if (!ReferenceEquals(left, right) && (polarity == OriginVariance.Contravariant || (polarity == OriginVariance.Covariant && site.Root is not null && (Open(left) || Open(right)))))
         {
             if (site.Root is not null)
             {
-                return this.PlaceRegion(site, polarity);
+                return this.PlaceRegion(site, polarity, left);
             }
 
             failure = new(ComparisonFailureKind.Limit, left, right, false, default);
@@ -252,6 +253,8 @@ public sealed partial class Binding
         }
 
         return polarity == OriginVariance.Covariant && site.Site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
+
+        bool Open(BoundOrigin origin) => (IsPartRegion(origin) || IsPlaceRegion(origin)) && this.Region(origin) is { FixedBy: RegionFixing.None };
     }
 
     // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave

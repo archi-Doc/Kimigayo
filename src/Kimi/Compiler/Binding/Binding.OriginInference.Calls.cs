@@ -937,9 +937,20 @@ public sealed partial class Binding
             var (lower, waits) = this.CallLower(at);
             return waits ? new(null) { Waits = true } : lower is null ? Form() : new(lower) { Lower = true };
 
-            // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone; without any end of its own, a waited
-            // part's region is read as the Origin of its place (LocalRegion.Place; O-1175 (A)).
-            CallValue Form() => (form ?? (row.Lowers.Count == 0 ? this.Region(row.Region!)?.Place : null)) is { } read ? new(read) { Recorded = true } : default;
+            // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone; a waited part's region, once
+            // its place has ended (EndPlace), as the Origin of each place that the part is fitted to (O-1175 (A)).
+            CallValue Form() => (form ?? Place(position == OriginVariance.Contravariant ? row.Uppers : row.Lowers)) is { } read ? new(read) { Recorded = true } : default;
+
+            BoundOrigin? Place(List<CallEnd> ends)
+            {
+                var place = ends.Count != 0 && IsPlaceRegion(ends[0].Origin) ? ends[0].Origin : null;
+                foreach (var end in ends)
+                {
+                    place = place is not null && this.OutlivesInCase(end.Origin, place) && this.OutlivesInCase(place, end.Origin) ? place : null;
+                }
+
+                return place;
+            }
         }
     }
 
@@ -1079,6 +1090,7 @@ public sealed partial class Binding
     {
         if (!this.callIndex.TryGetValue(atom, out var node))
         {
+            atom = this.PlaceEnd(atom, at) ?? atom;
             return (atom, !this.KnownAtCall(atom) || (this.Gives(atom, this.formingBody, this.callAt.Fixed) && !this.OnlyRead(atom, this.BodyFunction(this.formingBody), this.callAt.Fixed)));
         }
 
@@ -1128,8 +1140,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
-    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. SPEC 14.9.2 step 3 ("a result reverses the bound"): the fit of a waited
-    // part to its place gives its region the place's Origin as an upper bound (LocalRegion.Place), which is the candidate where it outlives each of the ends.
+    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. Its place's comes first (PlaceEnd).
     private (BoundOrigin? Value, bool Waits) CallLower(int at)
     {
         var (region, body, ends, start, outer) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.callWaits);
@@ -1150,13 +1161,7 @@ public sealed partial class Binding
                 this.Choices(region, body, this.callAt.Fixed, ends, start);
             }
 
-            var value = this.Region(region)?.Place;
-            for (var i = start; value is not null && i < ends.Count; i++)
-            {
-                value = this.OutlivesInCase(value, ends[i].Origin) ? value : null;
-            }
-
-            value ??= this.StrongestOf(start, region, body, this.callAt).End;
+            var value = this.PlaceEnd(region, at) ?? this.StrongestOf(start, region, body, this.callAt).End;
             return (value, this.callWaits && value is not { Kind: OriginKind.Static });
         }
         finally
@@ -1165,6 +1170,28 @@ public sealed partial class Binding
             this.callWaits = outer;
             this.ReturnRegionScratch(scratch);
         }
+    }
+
+    // SPEC 14.9.2 steps 2-3, 15.3.6 (O-1175 (A)): what the typed parts of its place state for `region`, a waited part's (LocalRegion.Place), as one more bound of the class
+    // `at`, for the forming of its candidate alone: only where it is proven to outlive every lower bound of the class; null otherwise. EndPlace checks it.
+    private BoundOrigin? PlaceEnd(BoundOrigin region, int at)
+    {
+        var place = IsPlaceRegion(this.callClasses[at].Region!) ? null : this.Region(region)?.Place;
+        foreach (var end in this.callClasses[at].Lowers)
+        {
+            place = place is not null && this.OutlivesInCase(place, end.Origin) ? place : null;
+        }
+
+        if (this.callInference is { } inference)
+        {
+            inference.AsksPlace |= place is not null; // Counts once its candidate is the call's (RecordOpenings).
+        }
+        else if (place is not null)
+        {
+            this.placeAsks++;
+        }
+
+        return place;
     }
 
     // SPEC 15.3.6 ("every fixed Origin, finite Origin and meet that the body's relations lead to from it through the inner nodes of a chain"), 15.6.5: the ends of the class

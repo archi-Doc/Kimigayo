@@ -300,10 +300,11 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2, 15.3.6 (PLAN G1421): the region of the position `site` of a root's place, where the parts' Origins differ and none of them is the
     // place's: the same one in every walk. Each part's fit bounds it, and EndPlace, which its root owes from here on, fixes it.
-    private BoundOrigin PlaceRegion(PlaceSite site, OriginVariance variance)
+    private BoundOrigin PlaceRegion(PlaceSite site, OriginVariance variance, BoundOrigin first)
     {
         var region = this.OpenOrigin(site.Root!, PlaceRegionKey - site.At);
         this.JoinRow(region, RegionRow.Of(variance));
+        this.WrittenRegion(region).Place ??= first;
         CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, SourceRef.Of(site.Root!), out _).Minted = true;
         return region;
     }

@@ -168,6 +168,7 @@ public sealed partial class Binding
             return;
         }
 
+        this.placeAsks += inference.AsksPlace ? 1 : 0;
         var (opened, entries) = (inference.Opened, this.valueAtoms);
         for (var i = 0; i < opened.Count;)
         {
