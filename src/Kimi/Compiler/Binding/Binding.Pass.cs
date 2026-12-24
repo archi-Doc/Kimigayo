@@ -43,6 +43,7 @@ public sealed partial class Binding
     {
         this.clausesBindable = false;
         this.semanticsBound = false;
+        this.conformancesRegistered = false;
         this.verifiedClause = null;
         this.earlyObjectForms?.Clear();
         this.earlyProjections.Clear();
