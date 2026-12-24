@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 // nothing is allocated where no operand changes, and a changed meet is interned once, with no meet formed on the way (MeetOf), so an
 // unchanged meet costs no union and a changed one a single one; the result is the fold Meet gives (behaviour preserving: Meet is the only
 // producer of a meet, so the fold of a meet's own operands is that meet).
-// An operand whose image is `static` is an image (Meet drops it: PremiseMeet, ContractEnd, OriginInference.Limit); a reader that gives
+// An operand whose image is `static` is an image (Meet drops it: PremiseMeet, ContractEnd); a reader that gives
 // `origin` where nothing stays reads a `static` result so.
 // Prohibitions: no closure or boxed image (a struct, never a delegate); no operand filter, one whose empty selection is not `static`
 // (null, or kept apart from a kept `static`: PublishedBound, OwnedImage, ReadPublishedEnd); no seeded fold (OriginInference.Open's

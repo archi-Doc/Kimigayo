@@ -158,7 +158,7 @@ public sealed partial class Binding
     // SPEC 15.6.4 steps 1, 3 (J2, PLAN G936, G1801 (13), G2808): what the solve of the selected candidate, or of a Case construction (BindEnumConstruction; its one
     // solve, SolveCallOrigins), gives the regions of `call` (OriginInference.Opened) becomes the region graph's records, before its fits and clauses are judged: a
     // value that is known in each case is published on its region (PublishCallValue), which takes the relations that the call still forms as bounds until its last
-    // (CaseLimits, FixCallRegions); of one that waits, each entry bounds the region in its cases, the evidence candidate E of every case beside its solution
+    // (FixCallRegions); of one that waits, each entry bounds the region in its cases, the evidence candidate E of every case beside its solution
     // (RecordOpening). So do the rows of its variables' positions (OriginInference.Positions) and the clauses that made variables `static` (Statics:
     // LocalRegion.StaticClause). A candidate that opened nothing has none (its state is rented clean).
     private void RecordOpenings(Koto call, in SlotSolution solution)

@@ -320,10 +320,10 @@ public partial class ClosureResultOriginTest
     // before (fail-first); q3-pub-v and q3-pub-inv-v narrow as their no-cycle control (O-678 (A)'s kind, named). RS-F1b (PLAN G1904,
     // Q3r): rc2-pv-v publishes y.s, whose request has a limited case, at d's parameter; no weakest case of the slot reads it (ValueAt), so
     // it stays accepted (its V label; design-p1's D3 limit applies only where one does).
-    // A `pick` whose Constraint (`X is Eats<ref/i32 during q> or Copy`) a premise proves in every Semantics case opens `q` as any
-    // case-limited variable (PLAN G944; SPEC 8.3.2, 8.15.2), so it reads per case: tw-r6-differ-or, accepted before G944 (fail-first),
+    // A `pick` whose Constraint (`X is Eats<ref/i32 during q> or Copy`) a premise proves in every Semantics case leaves `q` a value
+    // by case (PLAN G944; SPEC 8.3.2, 8.15.2), so it reads per case: tw-r6-differ-or, accepted before G944 (fail-first),
     // and tw-r6-differ-or-v, a narrowing within O-656 (A) as tw-call-differ-v.
-    // RS-F4: a call opened for a waiting argument (`.Some(p)`) leaves the limit only some cases require to its region, so t is p where s
+    // RS-F4: with a waiting argument (`.Some(p)`) too, a bound that only some cases have stands there alone, so t is p where s
     // is owner and `(p and m)` where s is ref: f4-pub-i, accepted before RS-F4 (fail-first), and f4-pub-v, a narrowing as
     // tw-call-differ-v (O-678 (A)).
     [Theory]
