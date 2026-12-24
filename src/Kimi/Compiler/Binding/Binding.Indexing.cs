@@ -641,7 +641,7 @@ public sealed partial class Binding
         stack.Reverse(start);
     }
 
-    // An arm's guard candidates, after its Pattern's subtree, whose binding patterns' Declare set the form's BoundSymbol: a guarded
+    // An arm's guard candidates, after its Pattern's subtree, whose binding patterns' Declare set the form's symbol row: a guarded
     // arm's are declared in the guard's scope (its IndexedPatterns guard row), an unguarded arm's are dropped.
     private void IndexArmCandidates(MatchKoto match, int arm, BindingScope scope)
     {
