@@ -379,7 +379,7 @@ public sealed partial class Binding
 
             if (failed is not null && boundary.IsEmpty)
             {
-                return this.CompleteDependent(call, failed);
+                return this.CompleteDependent(call, this.RestInput(failed));
             }
 
             var first = boundary.First();

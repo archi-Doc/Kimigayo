@@ -531,18 +531,23 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2: whether a check that read `read` read a failed input: a node with a cause Binding recorded (HasFailureCauses), or a part
-    // its own decider failed, typed or not (PartFailed).
-    private bool ReadFailed(Koto read) => this.HasFailureCauses(read) || this.PartFailed(read);
+    // SPEC 23.1.2: whether a check that read `read` read a failed input: a node with a cause Binding recorded (HasFailureCauses), a part
+    // its own decider failed, typed or not (PartFailed), or a match that is not exhaustive, whose record follows its positions' checks
+    // (CompletePatternAcquisitions).
+    private bool ReadFailed(Koto read)
+        => this.HasFailureCauses(read) || this.PartFailed(read) || BoundMatch.Of(this, read) is { Coverage.State: MatchCoverageState.NonExhaustive };
 
     // The failed input that a read gives its reader: the read itself, or the first failed part of one that no check has bound yet: a literal
-    // of a call that ended before it (PrepareComposite), a Case that waits with its payloads prepared (AwaitsCallAtResult). One that a
-    // check has bound has named its own.
+    // of a call that ended before it (PrepareComposite), a Case that waits with its payloads prepared (AwaitsCallAtResult); of a written
+    // Type or path without a Type, its failed written part (UntypedPart): only a path's parts are walked, and a withheld Type names
+    // nothing. Any other that a check has bound has named its own.
     private Koto? FailedRead(Koto? read)
-        => read is null ? null : this.ReadFailed(read) ? read : PartCore(read) is var core && HirTables.State(core) == BindingState.Unvisited ? this.FirstFailedPart(core) : null;
+        => read is null ? null : this.ReadFailed(read) ? read : PartCore(read) is var core && core.TypeComponentCount != 0
+                ? HirTables.TypeOf(core) is null && this.UntypedPart(core) is { } part && this.ReadFailed(part) ? part : null
+            : HirTables.State(core) == BindingState.Unvisited ? this.FirstFailedPart(core) : null;
 
-    // The first failed part of a call (its positions, PartAt) or of a Tuple, array or Dictionary literal (LiteralPart), in source order,
-    // a fill's length last; null for any other node.
+    // The first failed part of a call (its positions, PartAt) or of a composite that a call prepares (PrepareComposite): a Tuple, array or
+    // Dictionary literal (LiteralPart) or a range, in source order, a fill's length last; null for any other node.
     private Koto? FirstFailedPart(Koto whole)
     {
         var call = whole as InvocationKoto;
@@ -555,7 +560,8 @@ public sealed partial class Binding
             }
         }
 
-        return whole is ArrayLiteralKoto { FillLength: { } length } ? this.FailedRead(length) : null;
+        return whole is RangeKoto range ? this.FailedRead(range.Start) ?? this.FailedRead(range.End)
+            : whole is ArrayLiteralKoto { FillLength: { } length } ? this.FailedRead(length) : null;
     }
 
     // SPEC 14.7, 14.8, 23.1.2: the condition of an `if` or the subject of a `match` that the parser supplied or recovered in, null for any

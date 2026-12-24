@@ -205,10 +205,11 @@ public sealed partial class Binding
     {
         var target = UnwrapTransparentType(application.Type)!;
         var frame = this.BeginConsultation(target);
+        Koto? recorded = null;
         BoundType? projection;
         try
         {
-            projection = target is MemberAccessKoto member ? this.FormAssociatedProjection(member, scope, out _, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
+            projection = target is MemberAccessKoto member ? this.FormAssociatedProjection(member, scope, out recorded, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
         }
         finally
         {
@@ -232,7 +233,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (projection is null && (this.HasFailureCauses(target) ? target : this.UntypedPart(target)) is { } untyped)
+            if (projection is null && (this.FailedRead(recorded) ?? this.FailedRead(target) ?? this.UntypedPart(target)) is { } untyped)
             {
                 return this.CompleteDependent(application, untyped);
             }

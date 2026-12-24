@@ -23,6 +23,10 @@ public sealed partial class Binding
     /// <summary>Gets the clauses UnreadIdentity read in the latest pass, read by the scaling tests.</summary>
     internal int UnreadIdentityWork => this.unreadIdentityWork;
 
+    // SPEC 6.2.2: the base clause that gave a member lookup no further layer (Pending: LookupMember); null for a lookup that ended otherwise.
+    private static Koto? EndingClause(in MemberSelection selection)
+        => selection is { Pending: true, DeclaringType.Symbol.Declaration: StructKoto structure } ? structure.BaseClause : null;
+
     private void ValidateBaseDeclarations(BindingMode? mode = null)
     {
         this.inheritanceStates.Clear();
@@ -445,9 +449,12 @@ public sealed partial class Binding
             }
             else
             {
-                // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse); the miss records.
+                // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse); the miss records. Its
+                // input is the failed base clause at which a lookup ended, else a receiver that failed or has no Type yet.
                 this.ReadForFailure(member, qualifier?.Declaration);
-                recorded = qualifier is null && (HirTables.TypeOf(member.Left) is null || this.ReadFailed(member.Left)) ? member.Left : null; // A failed receiver, or one without a Type yet, is the miss's input.
+                var receiver = qualifier is null ? member.Left : null;
+                recorded = this.FailedRead(EndingClause(typeSide.Selection) ?? EndingClause(valueSide.Selection) ?? receiver)
+                    ?? (receiver is not null && HirTables.TypeOf(receiver) is null ? receiver : null);
             }
 
             return null;

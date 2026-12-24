@@ -368,7 +368,10 @@ public sealed class BindingReportTest
     // SPEC 23.1.2 rule W (R7-E5 b2-sel): a site whose record is at another node rests on it and holds no issue: `A.B` on its ambiguous
     // `A` (p4), a projection on its failed qualifier, and a callee bound as a value that only rests, on which its call rests: a
     // parenthesized miss (p6) and an inferred Case on its failed expected Type (icr, SPEC 9.5); a tuple element on its failed receiver;
-    // and a Case on its qualifier, which rests on its failed written argument (R7-E5 c4-node).
+    // a Case on its qualifier, which rests on its failed written argument; a call on a match that is not exhaustive (SPEC 14.8.4), whose
+    // record comes after the bodies; a rooted path on the use below it (SPEC 9.7.3); a call on a boundary of its range; a projection on a
+    // Type argument of its rooted Contract; a member on the failed base clause at which its lookup ended (SPEC 6.2.2) and on the failed
+    // Name below its left; and a local on a branch of a join within its call's argument (R7-E5 c4-node).
     [Theory]
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "A.B", "AmbiguousBinding_Kd A")]
     [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "T.(Nope).X", "UnresolvedBinding_Kd T.(Nope)")]
@@ -376,11 +379,27 @@ public sealed class BindingReportTest
     [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", ".Some", "UnresolvedBinding_Kd Missing")]
     [InlineData("func f() -> i32\n    return missing.0\n", "missing.0", "UnresolvedBinding_Kd missing")]
     [InlineData("func k(a: Option<i32>, b: i32) -> i32 => b\nfunc f() -> i32 => k(Option<ref/i32>.None, 1)\n", "Option<ref/i32>.None", "MissingOriginBinding_Kd ref/i32")]
+    [InlineData("func g(x: i32) -> i32 => x\nfunc f(o: Option<i32>) -> i32\n    let v = g(match o\n        .Some(let n) => n\n    )\n    return v\n", "g(match o\n    .Some(let n) => n)", "NonExhaustiveMatch_Kd match o\n    .Some(let n) => n")]
+    [InlineData("contract C\n    associate Item\nstruct P\n    public init() => ()\nstruct S\n    Self is C\n    associate C.Item is P\n    public struct Item\n        public init() => ()\nfunc g(x: ::S.Item) -> i32 => 0\n", "::S.Item", "AmbiguousBinding_Kd S.Item")]
+    [InlineData("func g(x: i32) -> i32 => x\nfunc f() -> i32\n    let r = g((missing..2))\n    return 0\n", "g((missing..2))", "UnresolvedBinding_Kd missing")]
+    [InlineData("contract D<T>\n    associate Item\nstruct S\n    public init() => ()\nfunc g(x: S.(::D<Missing>).Item) -> i32 => 0\n", "S.(::D<Missing>).Item", "UnresolvedBinding_Kd Missing")]
+    [InlineData("open struct A: Missing\n    public init(): base() => ()\nfunc f(a: ref/A) -> i32 => a.r()\n", "a.r", "UnresolvedBinding_Kd Missing")]
+    [InlineData("enum A<T>\n    C\n    func m(self: ref/Self) -> i32 => 0\nenum A<T, U>\n    C\n    func m(self: ref/Self) -> i32 => 0\nfunc f() -> i32 => A.C.m()\n", "A.C.m", "AmbiguousBinding_Kd A")]
+    [InlineData("func id<T>(x: T) -> T => x@move\nfunc f(c: bool, b: bool, x: i64) -> i32\n    let j = id(if c => (if b => 2.5 else => x) else => x)\n    return 0\n", "let j = id(if c => (\n    if b => 2.5\n    else => x\n) else => x)", "TypeMismatch_Kd 2.5")]
     public void ASiteRestingOnAnotherNodesRecordHoldsNoIssue(string source, string site, string record)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Equal([record], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => x.Node.ToString() == site);
+    }
+
+    // SPEC 23.1.2: a type test over a target that waits for a projection rests on that projection, whose conformance fails after the bodies.
+    [Fact]
+    public void ATypeTestRestsOnAProjectionOfItsTarget()
+    {
+        var c = MinimalEmissionTest.Analyze("contract Origin\n    associate Item\nstruct Source<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is i32\nstruct Target<T>\nfunc f(x: objref/Target<i32>) -> bool => x is Target<Source<string>.(Origin).Item>\n");
+        Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnsatisfiedConstraint_Kd);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.Unsupported_Kd);
     }
 
     // SPEC 10.2 row 2, 14.9.2, 23.1.2 (R7-E5 c4-node): a literal, or a join of literals, at `ref/U` with a failed part has its Type U, so the

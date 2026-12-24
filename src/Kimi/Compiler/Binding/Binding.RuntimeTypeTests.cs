@@ -64,6 +64,7 @@ public sealed partial class Binding
         var operand = this.BindNode(test.Left, scope);
         // Use ordinary Type binding, including aliases, argument access and invalidation.
         // There is no expected Type from the operand and no fallback to a Requirement Test.
+        var (uses, applied) = (this.projectionUses.Count, this.associatedApplications.Count);
         var target = this.BindType(test.Right, scope);
         if (operand is null || target is null)
         {
@@ -81,7 +82,8 @@ public sealed partial class Binding
         var associated = HirTables.Symbol(test.Right)?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
-            return this.RecordPending(test, BindingFailure.Unsupported, this.FailedInput(test.Right) is { } input ? [input] : []);
+            // SPEC 23.1.2: the inputs of a withheld target are the projections it holds, judged after the bodies.
+            return this.RecordPending(test, BindingFailure.Unsupported, Withheld(test.Right, target) ? this.ProjectionCauses(test.Right, uses, applied) : this.FailedInput(test.Right) is { } input ? [input] : []);
         }
 
         if (associated || !IsRuntimeStructCore(target))
