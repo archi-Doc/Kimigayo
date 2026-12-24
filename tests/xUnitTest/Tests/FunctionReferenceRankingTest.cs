@@ -59,7 +59,12 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string PairLayer = Lend + "func f<s/W>(m: s/W, n: s/i32 during static) -> s/i32 during static\n    s is owner or ref\n    return n@move\n";
     private const string LengthResult = "func f<length N>(a: ref/[N of i32]) -> [N of i32] => $abort(\"unused\")\n";
     private const string TwoResults = "func f<U>(a: U) -> (U, U) => $abort(\"unused\")\n";
-    private const string Lengths = "func f<length N>(a: ref/[N of i32], b: ref/[N of i32]) -> () => ()\nfunc same<length K, E>(a: [K of E]) -> [K of E] => a@move\n";
+    private const string Same = "func same<length K, E>(a: [K of E]) -> [K of E] => a@move\n";
+    private const string Lengths = "func f<length N>(a: ref/[N of i32], b: ref/[N of i32]) -> () => ()\n" + Same;
+    private const string TwiceLast = Same + "func f<length N>(a: [N of i32], b: [(N * 2) of i32]) -> () => ()\n";
+    private const string TwiceFirst = Same + "func f<length N>(a: [(N * 2) of i32], b: [N of i32]) -> () => ()\n";
+    private const string OneMore = Same + "func f<length N>(a: [N of i32], b: [(N + 1) of i32]) -> () => ()\n";
+    private const string RunsOfLength = "func run<length M>(p: {0}, x: [M of i32]) -> () => ()\nfunc run(p: {1}, x: [2 of i32]) -> () => ()\n";
 
     // SPEC 10.4 step 3: of two fitting references, the one with no generic parameters of its own is selected, in either declaration order,
     // at an erasure and for a Callable bound, by value and borrowed.
@@ -135,7 +140,8 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // SPEC 10.5.3 ("against the closed parts"), 10.8 (Unbound slots), Binding.OpenSlots (PLAN G1747): while candidates are compared, a slot of
     // S that the outer candidate leaves unbound holds against any part of a referenced function, whatever else binds that function's slot: a
     // second parameter or the result (same-*, result-*), a written argument (expl-*), the container's (container), another unbound slot
-    // (atoms-*, result-two), a length (length-*), and it is no evidence for a pair binder (result-pair, result-layer). The reference is
+    // (atoms-*, result-two), a length (length-*), alone or in a compound one that the function writes before it or after it (length-twice*,
+    // length-more; SPEC 4.4.2), and it is no evidence for a pair binder (result-pair, result-layer). The reference is
     // matched again once S is closed, so slots bound to different Types, lengths or Semantics fail there (*-i; apart-i has two unbound
     // slots at one place, `i32` and `f64` by their defaults). Each program passes the reference directly and as a Tuple literal's part;
     // before, the Tuple form of every valid row but result-length had no applicable candidate.
@@ -157,6 +163,10 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("length-i", Lengths, "length M, E", "(ref/[M of E], ref/[2 of i32]) -> ()", "x: [M of E]", "f", "same([1, 2, 3])", false)]
     [InlineData("length-2", Lengths, "length M, length K, E", "(ref/[M of E], ref/[K of E]) -> ()", "x: [M of E], y: [K of E]", "f", "same([1, 2]), same([3, 4])", true)]
     [InlineData("length-2-i", Lengths, "length M, length K, E", "(ref/[M of E], ref/[K of E]) -> ()", "x: [M of E], y: [K of E]", "f", "same([1, 2]), same([3])", false)]
+    [InlineData("length-twice", TwiceLast, "length M", "([M of i32], [4 of i32]) -> ()", "x: [M of i32]", "f", "same([1, 2])", true)]
+    [InlineData("length-twice-first", TwiceFirst, "length M", "([4 of i32], [M of i32]) -> ()", "x: [M of i32]", "f", "same([1, 2])", true)]
+    [InlineData("length-more", OneMore, "length M", "([M of i32], [3 of i32]) -> ()", "x: [M of i32]", "f", "same([1, 2])", true)]
+    [InlineData("length-twice-i", TwiceLast, "length M", "([M of i32], [6 of i32]) -> ()", "x: [M of i32]", "f", "same([1, 2])", false)]
     [InlineData("result-two", TwoResults, "T, R", "(i32) -> (T, R)", "x: T, y: R", "f", "1, 2", true)]
     [InlineData("result-two-i", TwoResults, "T, R", "(i32) -> (T, R)", "x: T, y: R", "f", "1, 2.0", false)]
     [InlineData("result-part", OneSlot, "T", "(Option<i32>) -> Option<T>", "x: T", "f", "1", true)]
@@ -263,6 +273,9 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("parameter-layer-borrow-i", "func f<s/W>(m: s/W, n: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, ref/Option<i32> during static) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("parameter-layer-two", "func f<s/W>(m: s/W, n: s/Option<i32> during static, k: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, ref/Option<i32> during static, Option<i32>) -> ()", "(i32, Option<i32>, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
     [InlineData("parameter-layer-two-i", "func f<s/W>(m: s/W, n: s/Option<i32> during static, k: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, Option<i32>, Option<i32>) -> ()", "(i32, Option<i32>, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-length", TwiceLast + RunsOfLength, "([M of i32], [4 of i32]) -> ()", "([2 of i32], [6 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "")]
+    [InlineData("parameter-length-i", TwiceLast + RunsOfLength, "([M of i32], [4 of i32]) -> ()", "([2 of i32], [4 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-length-first-i", TwiceFirst + RunsOfLength, "([4 of i32], [M of i32]) -> ()", "([4 of i32], [2 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "AmbiguousBinding_Kd")]
     [InlineData("result-layer-slot", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Array<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "")]
     [InlineData("result-layer-slot-i", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Option<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("result-part-misfit", "func f<U>(a: i32) -> Array<U> => $abort(\"n\")\n" + TwoRuns, "(i32) -> Option<T>", "(i32) -> Array<i32>", "f", "run({0}, 1)", "")]
