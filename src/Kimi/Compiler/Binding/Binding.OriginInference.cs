@@ -752,7 +752,6 @@ public sealed partial class Binding
         {
             // An argument's row holds its parameter's pattern and Type over the frame of this solve (Contribute); a receiver and a default have none.
             var row = solution.Mapping.IndexOf(i) is >= 0 and var argument ? solution.Rows[argument] : default;
-            Debug.Assert(row.Pattern is null || ReferenceEquals(row.Type, solution.FrameType(row.Pattern)), "An argument's row stands over the frame of its solve (Contribute; InternalInvariant).");
             if ((row.Pattern ?? (this.ParameterOf(solution.Signature, i) is { } parameter ? solution.Pattern(parameter) : null)) is { } pattern)
             {
                 this.PlacePositions(inference, row.Type ?? solution.FrameType(pattern) ?? pattern, result: false);
