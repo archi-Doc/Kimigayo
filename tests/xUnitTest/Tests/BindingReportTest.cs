@@ -230,6 +230,10 @@ public sealed class BindingReportTest
     [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
     [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
     [InlineData("struct Holder {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run(h: ref/Holder{x}) -> i32\n    return (Holder{x}).peek(h)\n", "DuplicateBinding_Kd", true)]
+    [InlineData("func f(pairs: ref/[2 of i32]) -> ()\n    for (a, b) in pairs => ()\n", "TypeMismatch_Kd", true)]
+    [InlineData("enum E\n    let x: i32\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("struct S {a, a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]
+    [InlineData("func f(a: ref/[3 of i32]) -> isize => a.capacity\n", "UnresolvedBinding_Kd", true)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);

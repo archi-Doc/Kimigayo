@@ -547,7 +547,7 @@ public sealed partial class Binding
         var nameNode = use is MemberAccessKoto member ? member.Left : use;
         if (target.Kind == OriginTargetKind.Duplicate)
         {
-            this.Fail(use, BindingFailure.Duplicate);
+            this.Record(use, BindingFailure.Duplicate, []);
             return null;
         }
 

@@ -129,7 +129,7 @@ internal sealed class ImplTable
         /// <summary>The Self-clause registrar ran (RegisterConformances): direct and refinement paths, their identities, the opt-outs.</summary>
         SelfClauses,
 
-        /// <summary>The conditional registrar ran (BindConditionalDeclarations): conditional paths and the ancestors they register.</summary>
+        /// <summary>The conditional registrar ran (RegisterConditionalConformances): conditional paths and the ancestors they register.</summary>
         ConditionalClauses,
 
         /// <summary>PrepareAssociatedBindings ran: the paths' associated bindings.</summary>

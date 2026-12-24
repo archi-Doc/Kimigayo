@@ -5,12 +5,12 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Conformance registration (SPEC 8.6.1, 8.6.2, 8.8): the Self-clause and conditional-block registrar of ImplTable. Self clauses register
-// their direct and refinement paths here; conditional blocks (BindConditionalDeclarations) add theirs through
-// RegisterConformanceDeclaration, inherited paths (RegisterInheritedConformances) through ImplTable.Register.
+// their direct and refinement paths here, conditional blocks' heads theirs (RegisterConditionalConformances), both through
+// RegisterConformanceDeclaration; inherited paths (RegisterInheritedConformances) through ImplTable.Register.
 // Input: bound Self clauses, conditional blocks. Output: their paths in ImplTable (a direct path Repeated where its clause declares it
 // again); each Type's ObjectPayload opt-out, its own or inherited (SPEC 8.7.3), and the object forms formed before it
-// (VerifyEarlyObjectForms); the Self-clause failures: a closed or intrinsic Contract's grant and an invalid negated clause (SPEC 8.7,
-// 8.7.1).
+// (VerifyEarlyObjectForms); the clauses' failures: a closed or intrinsic Contract's grant, an invalid negated clause and an invalid block
+// (SPEC 8.7, 8.7.1, 8.8.1).
 // Invariants: a clause registers its direct path before its ancestors' paths, in the Contract's ancestor order.
 // Must not: verify a path (ContractMatching, InheritedConformances), decide availability at a use (ResolveConformance) or decide a
 // duplicate or a collision (ContractAgreement's VerifyCollisions, SPEC 8.6.1, 8.9.1).
@@ -67,15 +67,9 @@ public sealed partial class Binding
                 Register(constraint.Left!, type, use, false);
                 Register(constraint.Right!, type, use, false);
             }
-            else if (constraint.Contract is { } closed && this.IsClosedContractGrant(closed, type))
+            else if (constraint.Contract is { } named && this.RefusedDeclaration(named, type, use))
             {
-                this.Record(use, BindingFailure.ClosedContractConformance, []); // SPEC 8.7: the conforming Types of a closed Contract are fixed.
-                HirTables.WriteClauseFailed(use, true); // G1141-B2 W-l: the clause's legality, its own verdict for every conjunct
-            }
-            else if (constraint.Contract is { } intrinsic && IntrinsicContract.Of(intrinsic.Intrinsic).Declaration is not BindingFailure.None and var failure)
-            {
-                this.Record(use, failure, []); // SPEC 8.7.1: decided by the Type's structure alone.
-                HirTables.WriteClauseFailed(use, true);
+                return; // Recorded, the clause's own verdict with it.
             }
             else if (constraint is { Kind: ConstraintKind.Contract, Contract: { Contract: not null } contract })
             {
@@ -94,6 +88,85 @@ public sealed partial class Binding
                     HirTables.WriteClauseFailed(use, true);
                 }
             }
+        }
+    }
+
+    // SPEC 8.7, 8.7.1: whether no Type may declare conformance to `contract` as `use` does: the conforming Types of a closed Contract are
+    // fixed, and an intrinsic one's are decided by the Type's structure alone. Recorded at the clause, whose own verdict fails with it for
+    // every conjunct (G1141-B2 W-l).
+    private bool RefusedDeclaration(BindingSymbol contract, BindingSymbol type, IsKoto use)
+    {
+        var failure = this.IsClosedContractGrant(contract, type) ? BindingFailure.ClosedContractConformance : IntrinsicContract.Of(contract.Intrinsic).Declaration;
+        if (failure == BindingFailure.None)
+        {
+            return false;
+        }
+
+        this.Record(use, failure, []);
+        HirTables.WriteClauseFailed(use, true);
+        return true;
+    }
+
+    // SPEC 8.6.1, 8.8.1: the conditional blocks' heads, after the Self clauses and the Copy declarations; a form that is no block with a
+    // premise list is recorded here, and its premises bind in no pass (ConditionalPremises).
+    private void RegisterConditionalConformances()
+    {
+        for (var n = 0; n < this.nodes.Count; n++)
+        {
+            if (this.nodes[n] is not SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto container } syntax)
+            {
+                continue;
+            }
+
+            if (ConditionalPremises(syntax) is { } premises)
+            {
+                this.RegisterConditionalConformance(syntax, premises, container);
+            }
+            else
+            {
+                this.Record(syntax, BindingFailure.InvalidConstraint, []);
+            }
+        }
+    }
+
+    private void RegisterConditionalConformance(SyntaxFormKoto syntax, SyntaxFormKoto premises, DeclarationContainerKoto container)
+    {
+        var target = (IsKoto)syntax.Operands[0];
+        var outer = this.scopes[container];
+        var scope = this.GetScope(syntax, outer);
+        if (IsRecovery(target, out _) || IsRecovery(target.Right, out _))
+        {
+            // SPEC 23.1.2: a head whose subject or ContractReference Parsing rejected (F.6.2) explains the conformance's verdicts.
+            this.AddPrerequisite(syntax, IsRecovery(target, out _) ? target : target.Right);
+        }
+
+        this.ValidateConditionalBlock(syntax);
+        this.BindConstraint(target, outer);
+        var type = HirTables.Symbol(container)!;
+
+        // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
+        if (type.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
+        {
+            this.Record(syntax, BindingFailure.InvalidConstraint, []);
+            return;
+        }
+
+        if (head.Kind == ConstraintKind.Unresolved)
+        {
+            return; // A pending Contract reference (SPEC 9.2, 9.5) registers nothing yet; the pending loop leaves the conformance and its Type pending (PendingDeclaration).
+        }
+
+        var contract = head.Contract!;
+        HirTables.WriteClauseFailed(target, false); // G1141-B2: the target clause's own verdict in this pass
+        if (this.RefusedDeclaration(contract, type, target))
+        {
+            return;
+        }
+
+        this.RegisterConformanceDeclaration(type, contract, target, scope, premises);
+        if (ReferenceEquals(contract, this.Library.Copy))
+        {
+            this.RegisterCopy(target, container, scope, premises);
         }
     }
 

@@ -340,7 +340,7 @@ public sealed partial class Binding
                         var parameter = this.PublishPath(this.ResolveName(semantics.SemanticsParameter, scope, syntax, LookupRole.TypeSemantics, 0), mark);
                         if (parameter?.Kind != BindingSymbolKind.SemanticsParameter)
                         {
-                            return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+                            return this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the name's ambiguity where it stands at this node (PublishPath).
                         }
 
                         HirTables.WriteSymbol(syntax, parameter);
@@ -380,7 +380,7 @@ public sealed partial class Binding
                         }
                         else if (inner.Semantics != SemanticsKind.Owner || ReferenceEquals(inner, BoundType.Never))
                         {
-                            return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+                            return this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
                         }
                         else if (this.ClausesOpen)
                         {
@@ -417,7 +417,7 @@ public sealed partial class Binding
                 if (length is null)
                 {
                     return HirTables.State(array.Length) != BindingState.Resolved
-                        ? this.CompleteDependent(array, array.Length) : this.Fail(array, BindingFailure.InvalidTypeFormation);
+                        ? this.CompleteDependent(array, array.Length) : this.Record(array, BindingFailure.InvalidTypeFormation, []);
                 }
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
@@ -512,20 +512,20 @@ public sealed partial class Binding
         HirTables.WriteSymbol(syntax, symbol);
         if (symbol.Kind is BindingSymbolKind.Container or BindingSymbolKind.SemanticsParameter || symbol.IsContract)
         {
-            return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            return this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
         }
 
         if (symbol.Kind == BindingSymbolKind.AssociatedType)
         {
             if (this.UnappliedFamily(symbol.Declaration, applyingOrigins))
             {
-                return this.Fail(syntax, BindingFailure.InvalidAssociatedType);
+                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
             }
 
             var self = this.EnclosingContractSelf(scope);
             if (self is null)
             {
-                return this.Fail(syntax, BindingFailure.InvalidAssociatedType);
+                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
             }
 
             symbol = this.FindAssociated(self, scope, symbol.Name, null, syntax, out search);
@@ -568,7 +568,7 @@ public sealed partial class Binding
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
             return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic, out var recorded), scope, BindingFailure.MissingType, null, recorded)
-                : container is null or ContractKoto ? this.Fail(generic, BindingFailure.InvalidTypeFormation)
+                : container is null or ContractKoto ? this.Record(generic, BindingFailure.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 

@@ -402,7 +402,7 @@ public sealed partial class Binding
                 ? !this.IsReceiverType(accessor.Receiver, HirTables.Symbol(owner)!)
                 : accessor.Receiver is not null)
             {
-                this.Fail(syntax!, BindingFailure.InvalidTypeFormation);
+                this.Record(syntax!, BindingFailure.InvalidTypeFormation, []);
                 return ConstraintProof.Error;
             }
 

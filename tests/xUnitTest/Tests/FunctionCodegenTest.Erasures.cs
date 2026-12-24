@@ -119,8 +119,8 @@ public sealed partial class FunctionCodegenTest
 
     // IMPL 21.3.1 (DECISIONS R5-M108 as G157 (25) amends it): an adapter's entry is its target Function Type's erased signature named, the
     // one computation every call of a value of that Type writes, so they share one parameter list (fail-before: two equal lists). A value
-    // called at a Callable signature other than its Type (a Never-result Function value at another result) is rejected by Binding (PLAN
-    // G159 (3)), so no program shows the call's half: the call reads its value's Type (FunctionCodegen.Closures' Erased).
+    // called at a Callable signature other than its Type (a Never-result Function value at another result: SPEC 10.7) is called by its own
+    // Type's signature (FunctionCodegen.Closures' Erased).
     [Fact]
     public void AnAdapterEntryIsItsTargetsErasedSignature()
     {
