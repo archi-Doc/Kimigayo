@@ -23484,6 +23484,24 @@ Closure row of `MirCases.Branch`).
     judged, which its row reads and does not show; the record is dev's. Rejected: the arm moved as a row keyed by the node's syntax (a
     consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce). Amended by R7-M262 (G1831): the
     check reads `UnformedLoan`, and its row also keys `[Instance]`, an inferred construction's record.
+    **b2-else, part A (B, named moves; Q-1547).** The four families without a rule of their own (TypeMismatch, InvalidTypeFormation, the
+    declaration failures, the failures at a value), 40 checks: a check that fails by its own reading records, `Fail` -> `Record` or
+    `RecordPending` without facts, which publishes and derives as the bare slot did. Where two checks of one requirement meet at one node
+    and one of them has facts, each is numbered (`RecordNumbered`): an enum's and a nested container's formation with their length slot's
+    and base clause's, a second `self` with a specialization's failed length. **Rule of choice, by a census of every bare `Fail` over the
+    corpus and the suite:** a check converts where its node held no failure or the same one; it stays bare where the failure at its node is
+    one it read (a limit, a proof), since a record beside it would be dependent; each such line says so. **Stay bare of this part:** the
+    struct's own failure over its member's inherited name (MemberLookup, two checks): a dependent record that dev publishes at a node
+    without another failure; a record would publish it beside the struct's own inherited Name too; it goes or stays with the per-problem
+    inputs. **Moves (SPEC 23.1.2, Q13 class 4 (+), each on a rejected program, each a requirement of its own that dev's first-failure slot
+    hid):** `d1c2` and `gr2` DuplicateBinding_Kd (a Contract declared twice beside its inherited Name, 6.1.2, 9.6; an Origin parameter
+    repeated in a declaration that is itself repeated, 8.5.4, 9.1; `org3`, one repeated in a nested declaration whose Name the outer base
+    has, 15.3.2, 9.6); `dn1` and `mv3` InvalidTypeFormation_Kd (an enum without a Case beside its length slot, or beside its repeated
+    declaration, 6.5.1); a specialization that writes a Constraint or a default IncompatibleContractImplementation_Kd beside that
+    Constraint's own failure or another of its header (8.13.2; `sd1` to `sd4`); `sp3b` and `mv2` InvalidTypeFormation_Kd (a second `self`
+    beside a failed length argument, 7.3, 8.13, or beside the function's Duplicate, 9.1). **Closes two defects of dev**
+    (InternalInvariant_Kd, one key with two sets of facts): `struct S<length N>: Missing`, and `sp4`, `specialize func f<(-1)>(self: i32,
+    ..)`. Rejected: a guard at a site that keeps such a record away (a second copy of the slot's rule).
     **b2-int (R; Q-1544).** Each of the 31 checks that find Binding's own contract broken, with no failed input to explain it, records its own
     `InternalInvariant_Kd` instead of a slot without a problem. Rejected: a `RecordInternal` wrapper; a guard at the sites.
   - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
