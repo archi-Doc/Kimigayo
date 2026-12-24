@@ -240,7 +240,7 @@ public sealed partial class Binding
     // SPEC 8.3.3: a registered conformance supplies its requirements to this instance only when its conditions hold here;
     // a refuted or unproven condition supplies nothing, and the Type stays usable through its other conformances.
     private bool ConformsHere(BoundType type, BindingSymbol? contract, BindingScope scope, QuerySite site)
-        => contract is not null && this.ProveConformance(type, contract, scope, site) == ConstraintProof.Proven;
+        => contract is not null && this.ProveConstraint(type, contract, scope, site) == ConstraintProof.Proven;
 
     // SPEC 4.7.1 step 3, 8.6.1: whether `use` is the indexUniq call of an index whose use selected index in every case: it runs nothing, so
     // what it would owe is no requirement of the body. The HIR publisher writes the selection before any body's rows are read. index's own

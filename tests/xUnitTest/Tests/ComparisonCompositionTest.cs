@@ -46,17 +46,22 @@ public class ComparisonCompositionTest
                 public func equals(self: ref/Self, other: ref/Self) -> bool => true
                 public func compare(self: ref/Self, other: ref/Self) -> i32 => 0
             func before<U>(left: ({{elements}}), right: ({{elements}})) -> bool => left < right
+            func ask<T>(value: T)
+                T is Comparable
+                ()
             public func main() => ()
             """;
         var compilation = CompilationTestHelper.ParseSuccess(source);
         Assert.False(compilation.Bind().IsComplete);
-        var function = KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "before");
+        var functions = KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
+        var function = functions.Single(static x => x.Name == "before");
+        var ask = functions.Single(static x => x.Name == "ask");
+        var comparable = ((IsKoto)ask.TypeConstraints[0]).ConstraintOf()!;
         var tuple = function.Parameters[0].Type.TypeOf()!;
-        var comparable = compilation.Library.GetSymbol(KimiDeclarationId.Comparable)!;
-        Assert.Equal(ConstraintProof.Unknown, compilation.Binding.ResolveConformance(tuple.Components[unknown], comparable, function, out _));
-        Assert.Equal(ConstraintProof.Refuted, compilation.Binding.ResolveConformance(tuple.Components[refuted], comparable, function, out _));
-        Assert.Equal(ConstraintProof.Error, compilation.Binding.ResolveConformance(tuple.Components[invalid], comparable, function, out _));
-        Assert.Equal(ConstraintProof.Refuted, compilation.Binding.ResolveConformance(tuple, comparable, function, out _));
+        Assert.Equal(ConstraintProof.Unknown, compilation.Binding.Prove(comparable, ask, [tuple.Components[unknown]], function));
+        Assert.Equal(ConstraintProof.Refuted, compilation.Binding.Prove(comparable, ask, [tuple.Components[refuted]], function));
+        Assert.Equal(ConstraintProof.Error, compilation.Binding.Prove(comparable, ask, [tuple.Components[invalid]], function));
+        Assert.Equal(ConstraintProof.Refuted, compilation.Binding.Prove(comparable, ask, [tuple], function));
         var issue = Assert.Single(compilation.Binding.Issues, static x => x.Node is BinaryKoto { Akind: KotoKind.LessThan });
         Assert.Equal(DiagnosticCode.UnsatisfiedConstraint_Kd, issue.Code);
         compilation.Binding.ReportDiagnostics();

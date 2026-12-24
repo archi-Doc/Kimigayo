@@ -44,7 +44,7 @@ public sealed partial class Binding
                 return (ConstraintProof.Proven, null);
             }
 
-            var requirement = this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract));
+            var requirement = this.Proposition(type, contract);
             var proof = this.ProveConstraint(requirement, scope, site);
             return (proof, proof == ConstraintProof.Proven ? null : requirement);
         }
