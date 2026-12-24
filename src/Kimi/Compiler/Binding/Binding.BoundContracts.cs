@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 // - Inputs: the reference's syntax, the declaration its lookup selected, the use-site scope. Outputs: the bound reference (the declaration
 //   itself when it has no parameters, or for its own parameters inside it), each level completed with it; null after a located failure.
 // - BoundContractReference interns the symbol of a reference Type already formed, and reads no syntax; a reference the library layer's
-//   part holds is complete (State 2) from the library's seal and never rebuilt (PLAN G949 Stage 2 U4: the internal-invariant form). Its callers: that path, internal
+//   part holds is current (Version Frozen) from the library's seal and never rebuilt (PLAN G949 Stage 2 U4: the internal-invariant form). Its callers: that path, internal
 //   Type substitution, a compiler-made reference of a library Contract (arithmetic operators), and readers of a formed reference
 //   (ContractReferenceOf). A Contract symbol's Type is its inverse, for the declaration's own symbol too.
 //   IdentityContractUnder is the one form of a Requirement Identity's declaring Contract under a reference (SPEC 8.9.2), read by its
@@ -204,13 +204,13 @@ public sealed partial class Binding
         }
 
         var found = PassPart.Find(PassPart.Parts(this.Library.Layer.Part.BoundContracts, this.boundContracts), reference, out var cached);
-        if (found is not null && cached!.Contract!.State == 2)
+        if (found is not null && Current(cached!.Contract!.Version, this.storageVersion))
         {
             return cached;
         }
 
-        // PLAN G949 Stage 2 U4: a frozen entry is complete (State 2) at the seal and never reset (ResetContracts resets the running part
-        // only), so a rebuild in place of one is a broken contract.
+        // PLAN G949 Stage 2 U4: every entry of the library's part is current from the seal on (FreezeBoundContracts), so a rebuild in place
+        // of one is a broken contract.
         if (ReferenceEquals(found, this.Library.Layer.Part.BoundContracts) && this.Library.Frozen)
         {
             throw new InvalidOperationException("A frozen bound Contract reference is incomplete after the library's seal (InternalInvariant; PLAN G949 Stage 2 U4).");
@@ -222,7 +222,7 @@ public sealed partial class Binding
         bound.Schema = declaration.Schema;
         bound.Scope = declaration.Scope;
         var shape = bound.Contract ??= new(bound);
-        shape.State = 2;
+        shape.Version = this.storageVersion;
         shape.RequirementStorage.Clear();
         shape.ClauseStorage.Clear();
         shape.Seen.Clear();
@@ -288,6 +288,18 @@ public sealed partial class Binding
         }
 
         return bound;
+    }
+
+    // PLAN G949 S1-1's freeze of the library's bound references (FreezeLibrary): one that the run formed is current in every later pass.
+    private void FreezeBoundContracts()
+    {
+        foreach (var bound in this.boundContracts.Values)
+        {
+            if (bound.Contract!.Version == this.storageVersion)
+            {
+                bound.Contract.Version = Frozen;
+            }
+        }
     }
 
     // SPEC 8.4.3, 8.9.2 (R7-M164): a Requirement Identity's declaring Contract under a bound Contract reference of the declaration: the

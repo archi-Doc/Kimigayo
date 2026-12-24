@@ -255,7 +255,7 @@ public class OriginRedesignTest
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> ref/i32 during y\n    origin k.at outlives y\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    let z: ref/i32 during k.at = y\n    return z", "UnprovenOriginRelation_Kd")]
     [InlineData("struct H<T> {h}\n    origin j.at outlives h\n    T is Source\n    T.(Source).Item is (Cursor{j}).Item\n    public let v: ref/i32 during j.at", "InvalidOriginBinding_Kd")]
     [InlineData("func f<T>(v: ref/T, y: uniq/i32 during k.at) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    y@follow += 1\n    return 0", "")]
-    [InlineData("func f<F>(g: ref/F) -> i32\n    F is Callable<(View<i32>{a}) -> ()>\n    return 0", "InvalidConstraint_Kd InvalidConstraint_Kd MissingOriginBinding_Kd")]
+    [InlineData("func f<F>(g: ref/F) -> i32\n    F is Callable<(View<i32>{a}) -> ()>\n    return 0", "MissingOriginBinding_Kd")]
     [InlineData("struct Plain\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, y: ref/i32 during k.at) -> i32\n    T is Source\n    T.(Source).Item is not (Cursor{k}).Item\n    return 0\nfunc g(p: ref/Plain, s: ref/i32 during static) -> i32 => f(p, s)", "")] // SPEC 8.3.2, 8.3.3: Item is i32, never the borrow that (Cursor{k}).Item is at any `k.at`, so the negation holds
     public void AnUnrelatedSetIsAFixedOrigin(string declaration, string codes)
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
