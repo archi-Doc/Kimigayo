@@ -33,8 +33,8 @@ public sealed partial class Binding
     // A failure is the only record of a failed place: Shape for a structural difference (a presence difference FitOuterOrigins finds
     // included), Limit for a contravariant position whose Origins differ, whose candidate (a lower bound proven to outlive the others) this
     // search does not form: the located Unsupported_Kd until the place forms it (PLAN's contravariant-candidate row, from G1379).
-    internal BoundType? PlaceCommonType(BoundType left, BoundType right, QuerySite site, out ComparisonFailure failure)
-        => this.PlaceCommonType(left, right, OriginVariance.Covariant, site, out failure);
+    internal BoundType? PlaceCommonType(BoundType left, BoundType right, PlaceSite site, out ComparisonFailure failure)
+        => this.PlaceCommonType([left, right], site, out failure);
 
     // SPEC 15.6.1: a common supertype of two Types that differ only in Origins, for a reader that needs one both fit (an equality's
     // operands): the place's common Type, which both must fit, judged once at its root, so an
@@ -78,8 +78,8 @@ public sealed partial class Binding
         return binding.PairSlotCondition(actual, ref at, comparison) is { } condition ? RequiredCondition(condition) : null;
     }
 
-    // SPEC 5.7 (Q-O6): differing raw Origins have the unstated common Type, never a meet.
-    private static BoundOrigin? CommonRawOrigin(BoundType left, BoundType right) => ReferenceEquals(left.RawOrigin, right.RawOrigin) ? left.RawOrigin : null;
+    // The outer Origin that a Type states: a raw one of a pointer (SPEC 5.7).
+    private static BoundOrigin? StatedOuter(BoundType type) => type.IsPointer ? type.RawOrigin : type.Origin;
 
     // SPEC 8.1.2: a pair's conditional outer Origin participates only in admitted borrow cases. Internal Origins remain checked.
     private bool InactiveOuterOrigin(BoundType type, Binding? binding, Koto? use, QuerySite site, in CallableInstance comparison)
@@ -170,7 +170,7 @@ public sealed partial class Binding
     // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot over its bindings, columnTypes from `start`, each at its polarity, as the
     // contract reads it (Place) and as the Constraints do (Read). They agree in structure with the first, and each Origin position takes the two over its column
     // (OwnPlaceOrigin). Function Types quantify the same inputs (SPEC 15.3.4), so each is read with the first one's. A raw layer is the one they all state
-    // (CommonRawOrigin, over the layer that states none: PairBinding). A part with an open slot in some binding is the first one's, and one that every binding
+    // (SPEC 5.7, over the layer that states none: PairBinding). A part with an open slot in some binding is the first one's, and one that every binding
     // has is its own place, read once for each variance (ReferenceSlots.Part). The range leaves the list.
     private (BoundType Place, BoundType Read) OwnPlaceType(int start, Koto use, ref ReferenceSlots slots)
     {
@@ -212,9 +212,10 @@ public sealed partial class Binding
         }
         else if (own.IsPointer)
         {
-            for (var i = start; i < end && (i == start || outer is not null); i++)
+            outer = StatedOuter(own);
+            for (var i = start + 1; i < end; i++)
             {
-                outer = CommonRawOrigin(own, column[i].Type);
+                outer = ReferenceEquals(outer, StatedOuter(column[i].Type)) ? outer : null;
             }
 
             value = outer;
@@ -463,37 +464,87 @@ public sealed partial class Binding
         }
     }
 
-    // The place's common Type at a position of variance `polarity` within the place's Type.
-    private BoundType? PlaceCommonType(BoundType left, BoundType right, OriginVariance polarity, QuerySite site, out ComparisonFailure failure)
+    // PlaceCommonType over all the parts of a place at once.
+    private BoundType? PlaceCommonType(Span<BoundType> parts, PlaceSite site, out ComparisonFailure failure)
+    {
+        try
+        {
+            return this.PlaceCommonType(parts, OriginVariance.Covariant, site, out failure);
+        }
+        finally
+        {
+            this.placeTypes.Clear();
+        }
+    }
+
+    // The place's common Type at a position of variance `polarity` within the place's Type, `parts` the parts' own Types there. Equal tuples of
+    // parts at one variance share one Type (placeTypes), so a DAG-shaped Type is walked once per distinct part. In a call's evidence a position is what its parts are,
+    // as a slot's is (SkeletonOf): its number is the tuple's, whatever the path, so the bounds of its variables are a function of the number (PlaceEvidence). A root's
+    // own keeps its path, the tuple's first one, as its later walks read the place's Type so far beside a waited part's (PlaceRegion).
+    private BoundType? PlaceCommonType(Span<BoundType> parts, OriginVariance polarity, PlaceSite site, out ComparisonFailure failure)
     {
         failure = default;
-        if (ReferenceEquals(left, right))
+        var left = parts[0];
+        var differs = false;
+        foreach (var right in parts[1..])
+        {
+            if (ReferenceEquals(left, right))
+            {
+                continue;
+            }
+
+            if (left.Kind == BoundTypeKind.Primitive || right.Kind == BoundTypeKind.Primitive || left.Kind != right.Kind || left.Symbol != right.Symbol || left.Semantics != right.Semantics || left.Length != right.Length ||
+                !ReferenceEquals(left.LengthExpression, right.LengthExpression) || !this.types.SameContext(left, right) || !left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments) || left.Components.Count != right.Components.Count ||
+                left.OriginArguments.Count != right.OriginArguments.Count)
+            {
+                failure = ComparisonFailure.Shape;
+                return null;
+            }
+
+            differs = true;
+        }
+
+        if (!differs)
         {
             return left;
         }
 
-        if (left.Kind == BoundTypeKind.Primitive || right.Kind == BoundTypeKind.Primitive || left.Kind != right.Kind || left.Symbol != right.Symbol || left.Semantics != right.Semantics || left.Length != right.Length ||
-            !ReferenceEquals(left.LengthExpression, right.LengthExpression) || !this.types.SameContext(left, right) || !left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments) || left.Components.Count != right.Components.Count ||
-            left.OriginArguments.Count != right.OriginArguments.Count)
+        var (row, tuple) = (this.PartsOf(left), site with { At = 0 });
+        var shares = site.Solve is not null || (site.Root is not null && row.Types.Count > 1);
+        if (shares)
         {
-            failure = ComparisonFailure.Shape;
-            return null;
+            foreach (var part in parts)
+            {
+                tuple = this.ChildOf(tuple, -part.Id);
+            }
+
+            if (this.placeTypes.TryGetValue((tuple.At, polarity), out var known))
+            {
+                return known;
+            }
+
+            site = site.Solve is null ? site : tuple;
         }
 
-        var origin = left.IsPointer ? CommonRawOrigin(left, right) : this.PlaceOuterOrigin(left, right, polarity, site, ref failure);
+        var origin = this.PlaceOuterOrigin(parts, polarity, ChildOf(0), ref failure);
         if (failure.Kind != ComparisonFailureKind.None)
         {
             return null;
         }
 
-        var (leftParts, rightParts) = (this.PartsOf(left), this.PartsOf(right));
-        var components = this.RentTypes(leftParts.Types.Count);
-        var origins = this.originScratch.Rent(leftParts.Origins.Count);
+        var components = this.RentTypes(row.Types.Count);
+        var origins = this.originScratch.Rent(row.Origins.Count);
+        var below = this.RentTypes(parts.Length);
         try
         {
-            for (var i = 0; i < leftParts.Types.Count; i++)
+            for (var i = 0; i < row.Types.Count; i++)
             {
-                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), site, out failure) is not { } part)
+                for (var j = 0; j < parts.Length; j++)
+                {
+                    below[j] = this.PartsOf(parts[j]).Types[i];
+                }
+
+                if (this.PlaceCommonType(below.AsSpan(0, parts.Length), ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), ChildOf(1 + row.Origins.Count + i), out failure) is not { } part)
                 {
                     return null;
                 }
@@ -501,47 +552,77 @@ public sealed partial class Binding
                 components[i] = part;
             }
 
-            for (var i = 0; i < leftParts.Origins.Count; i++)
+            for (var i = 0; i < row.Origins.Count; i++)
             {
-                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i)), site, ref failure) is not { } met)
+                origins[i] = row.Origins[i];
+                foreach (var right in parts[1..])
                 {
-                    return null;
-                }
+                    if (this.PlaceCandidate(origins[i], this.PartsOf(right).Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i)), ChildOf(1 + i), null, ref failure) is not { } met)
+                    {
+                        return null;
+                    }
 
-                origins[i] = met;
+                    origins[i] = met;
+                }
             }
 
-            return this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, leftParts.Types.Count), origins.AsSpan(0, leftParts.Origins.Count));
+            var common = this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, row.Types.Count), origins.AsSpan(0, row.Origins.Count));
+            if (shares)
+            {
+                this.placeTypes[(tuple.At, polarity)] = common;
+            }
+
+            return common;
         }
         finally
         {
+            this.typeScratch.Return(below, clearArray: true);
             this.originScratch.Return(origins, clearArray: true);
             this.typeScratch.Return(components, clearArray: true);
         }
+
+        // The Origins of a callable's signature and of a projection are those of a contract (OpenPart), so no root owns a position below one; a call's
+        // evidence has its variable there too, as a slot's bindings do (SlotSkeleton).
+        PlaceSite ChildOf(int part)
+            => site.Solve is null && left.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection ? site.Site : this.ChildOf(site, part);
     }
 
     // SPEC 8.1.2, 15.6.1: a place's outer Origin by the fit's one decision (FitOuterOrigins; a pair layer's slot, the original's implicit `o`
     // included, PLAN G758): two that relate take their candidate; nothing to relate (equal Origins, an inactive slot, or an unformed pair
-    // layer, whose formation record explains it) keeps only an equal Origin; a difference in presence no relation explains is Shape.
-    private BoundOrigin? PlaceOuterOrigin(BoundType left, BoundType right, OriginVariance polarity, QuerySite site, ref ComparisonFailure failure)
+    // layer, whose formation record explains it) keeps only an equal Origin; a difference in presence no relation explains is Shape. Differing raw
+    // Origins have the unstated common Type, never a meet (SPEC 5.7, Q-O6).
+    private BoundOrigin? PlaceOuterOrigin(ReadOnlySpan<BoundType> parts, OriginVariance polarity, PlaceSite site, ref ComparisonFailure failure)
     {
-        var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site, default);
-        if (fit == OuterOriginFit.Relation)
+        var (left, equal, origin) = (parts[0], true, (BoundOrigin?)null);
+        foreach (var right in parts[1..])
         {
-            return this.PlaceCandidate(longer, shorter, polarity, site, ref failure);
+            var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site.Site, default);
+            failure = fit == OuterOriginFit.Mismatch ? ComparisonFailure.Shape : failure;
+            origin = fit == OuterOriginFit.Relation ? this.PlaceCandidate(origin ?? longer, shorter, polarity, site, left, ref failure) : origin;
+            if (failure.Kind != ComparisonFailureKind.None)
+            {
+                return null;
+            }
+
+            equal &= ReferenceEquals(StatedOuter(left), StatedOuter(right));
         }
 
-        failure = fit == OuterOriginFit.Mismatch ? ComparisonFailure.Shape : failure;
-        return ReferenceEquals(left.Origin, right.Origin) ? left.Origin : null;
+        return origin ?? (equal ? StatedOuter(left) : null);
     }
 
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
     // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
-    // contravariant one whose Origins differ, the Limit (null).
-    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, QuerySite site, ref ComparisonFailure failure)
+    // contravariant one whose Origins differ, the place's own region (PlaceRegion), in a call's evidence its solve's variable (PlaceEvidence), and the
+    // Limit (null) at nobody's place. `layer`: the Type whose outer Origin the position is; null for an Origin argument.
+    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, BoundType? layer, ref ComparisonFailure failure)
     {
-        if (polarity == OriginVariance.Contravariant && !ReferenceEquals(left, right))
+        if (!ReferenceEquals(left, right) && polarity == OriginVariance.Contravariant)
         {
+            if (site.Root is not null)
+            {
+                return site.Solve is { } solve ? this.PlaceEvidence(site, solve, layer, left, right) : this.PlaceRegion(site, left, right);
+            }
+
             failure = new(ComparisonFailureKind.Limit, left, right, false, default);
             return null;
         }
@@ -553,7 +634,7 @@ public sealed partial class Binding
             return this.PlaceVariable(right, this.formingBody) ? left : right;
         }
 
-        return polarity == OriginVariance.Covariant && site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
+        return polarity == OriginVariance.Covariant && site.Site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
     }
 
     // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body, `body`: a region of that body that no declaration gave

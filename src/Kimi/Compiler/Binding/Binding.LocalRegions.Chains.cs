@@ -713,6 +713,11 @@ public sealed partial class Binding
     // gives a candidate that it bounds nothing (Meets), as an operand its own ends (OwnEnds), and a published position its sources (15.8.2).
     private bool Stands(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body, borrows);
 
+    // SPEC 15.6.5 ("a meet with an operand that has no choice gives none"): whether `operand`, of a meet, is a region without a candidate, which gives its own ends in
+    // its place: one that stands, or a call's that its call left so (Gives).
+    private bool HasNoChoice(BoundOrigin operand, ExecutableBody body, BorrowPattern borrows)
+        => this.Stands(operand, body, borrows) || (IsCallRegion(operand) && !this.Gives(operand, body, null));
+
     // SPEC 15.3.6: whether `end` stands, or each operand of it does: as a bound it gives a candidate nothing ("a meet of such regions alone"; EndsIn).
     private bool EachStands(BoundOrigin end, ExecutableBody body, BorrowPattern? borrows)
     {
@@ -876,7 +881,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.3.6: whether `operand`, of an end of `region`, gives its own ends in the case: one on `region`'s reading cycle
-    // (OnRegionCycle), or one that has no candidate there, whatever its own row (HasCandidate); they are then `own`: each end that its chains
+    // (OnRegionCycle), or one that has no candidate there, whatever its own row (HasCandidate, HasNoChoice); they are then `own`: each end that its chains
     // reach there, kept or not (GatheredEnds; that walk reads no candidate, so it cannot come back to `region`), but one that lies within it
     // (LeadsUp, as EndsIn leaves it out), so that every value read for them lies past the cycle in the partition, whose edges follow each operand
     // that this member reads on (ReadingCycle: the two change together; an end that the walk does not keep names no region of the body). With none
@@ -890,7 +895,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!this.OnRegionCycle(operand, region, body, borrows) && !this.Stands(operand, region.Body, borrows) &&
+        if (!this.OnRegionCycle(operand, region, body, borrows) && !this.HasNoChoice(operand, region.Body, borrows) &&
             !(FollowedIn(operand, region.Body) && this.ReadsVarPath(operand, this.Region(operand)) && !this.HasCandidate(operand, borrows)))
         {
             return false;

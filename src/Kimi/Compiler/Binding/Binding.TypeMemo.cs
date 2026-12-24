@@ -42,7 +42,7 @@ public sealed partial class Binding
     // part's regions the first time the query meets it (a function of the part within its query).
     private readonly TypeMemo<BoundType, BoundType?> rewrittenParts = new();
 
-    // FormOfPlace's opened parts (PartForm), and CandidateOfPart's (PartCandidate) and a reference's Constraints' (ReferenceSlots.Part) read ones, each keyed by the variance it stands at too, by which its Origins are regions or the place's own.
+    // FormOfPlace's opened parts (PartForm), and a reference's Constraints' read ones (ReferenceSlots.Part), each keyed by the variance it stands at too, by which its Origins are regions or the place's own.
     private readonly TypeMemo<(BoundType Part, OriginVariance At), BoundType> partForms = new();
 
     // Viewed's images of a declared Type's parts as its function's body sees them (PLAN G935 c3-2), each keyed by its depth too: the depth

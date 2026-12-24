@@ -27,7 +27,8 @@ internal sealed partial class MirBorrows
     private readonly List<short> meeting = []; // The nodes of one group, or of one graph, each once.
     private readonly List<FlowTie> ties = [];
     private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
-    private readonly List<(short Member, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body.
+    private readonly List<(short Member, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
+    private readonly List<(short From, short To)> groupPairs = []; // Which of them bring a Loan to which entry.
     private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
     private bool formedRead;
 
@@ -94,10 +95,11 @@ internal sealed partial class MirBorrows
         this.unseenPairs.Clear();
         for (var start = 0; start < row.Unseen.Length; start += contract.GroupWords)
         {
-            var pairs = this.unseenPairs.Count;
             this.GatherGroup(row.Unseen.Slice(start, contract.Words));
-            this.AddPairs(this.unseenPairs);
-            this.KeepTaken(pairs, row.Unseen.Slice(start + contract.Words, contract.Words));
+            foreach (var from in this.meeting)
+            {
+                this.AddUnseenPairs(from, row, start);
+            }
         }
 
         if (drop is null)
@@ -300,18 +302,52 @@ internal sealed partial class MirBorrows
         var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
         var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
         var nodes = row.Premises.Origins;
-        for (var start = 0; start < row.Unseen.Length; start += row.Premises.GroupWords)
+        var (words, size) = (row.Premises.Words, row.Premises.GroupWords);
+        for (var start = 0; start < row.Unseen.Length;)
         {
-            var pairs = this.unseenPairs.Count;
-            this.GatherGroup(row.Unseen.Slice(start, row.Premises.Words));
+            var group = row.Unseen.Slice(start, words);
             this.groupEnds.Clear();
+            this.GatherGroup(group);
             foreach (var node in this.meeting)
             {
                 this.AddGroupEnds(node, nodes[node], behind);
             }
 
-            this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.unseenPairs);
-            this.KeepTaken(pairs, row.Unseen.Slice(start + row.Premises.Words, row.Premises.Words));
+            var first = start;
+            for (; start < row.Unseen.Length && row.Unseen.Slice(start, words).SequenceEqual(group); start += size)
+            {
+                var taker = (short)~((start - first) / size);
+                this.GatherGroup(row.Unseen.Slice(start + words, words));
+                foreach (var node in this.meeting)
+                {
+                    this.AddGroupEnds(taker, nodes[node], behind);
+                }
+
+                if (this.meeting.Count == 0)
+                {
+                    this.groupEnds.Add((taker, null));
+                }
+            }
+
+            this.groupPairs.Clear();
+            this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.groupPairs);
+            foreach (var (from, to) in this.groupPairs)
+            {
+                this.AddUnseenPairs(from, row, first + (~to * size));
+            }
+        }
+    }
+
+    // A node of a group with each other node that a Loan comes to by the entry that begins at `start` (ContractFlow.StatedUnseen).
+    private void AddUnseenPairs(short from, ContractRow row, int start)
+    {
+        var into = row.Unseen.Slice(start + (2 * row.Premises.Words), row.Premises.Words);
+        for (short to = 0; to < into.Length << 6; to++)
+        {
+            if (from != to && (into[to >> 6] & (1UL << to)) != 0)
+            {
+                this.unseenPairs.Add((from, to));
+            }
         }
     }
 
@@ -351,18 +387,6 @@ internal sealed partial class MirBorrows
         for (var i = 0; i < given.Operands.Count; i++)
         {
             this.AddGiven(node, given.Operands[i]);
-        }
-    }
-
-    // Of the pairs of a group, which are those from `first` on, only the ones that end at a taker of it.
-    private void KeepTaken(int first, ReadOnlySpan<ulong> takers)
-    {
-        for (var i = this.unseenPairs.Count - 1; i >= first; i--)
-        {
-            if ((takers[this.unseenPairs[i].To >> 6] & (1UL << this.unseenPairs[i].To)) == 0)
-            {
-                this.unseenPairs.RemoveAt(i);
-            }
         }
     }
 

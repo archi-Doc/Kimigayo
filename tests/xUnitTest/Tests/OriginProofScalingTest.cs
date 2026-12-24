@@ -3622,6 +3622,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         }
 
+        // SPEC 14.9.2 steps 2-3, 15.3.6: j's region over those of a waited Case and of the join in it, each valued at its own place's end, and one more bound of
+        // a place's region (Binding.AsksPlace), which its value proves; a warm rebind and its MIR build allocate nothing.
+        [Fact]
+        public void AWarmRebindOfPlacesRegionsAllocatesNothing()
+        {
+            var c = Carried("struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+                "func tell(e: Option<E during m>, x: ref/i32 during m) -> i32 => 1\nfunc swe(o: uniq/E{m}, g: E during m.s) -> i32 => 1\n" +
+                "func f(o: Option<E{p}>, b: E{q}, d: E{r}, x: ref/i32, c: bool) -> i32\n    origin x outlives p.s\n    origin x outlives q.s\n    origin x outlives r.s\n" +
+                "    let j = if c => o@move else => .Some(if c => b@move else => d@move)\n    return tell(j@move, x)\n" +
+                "func g(a: E{p}, b: E{q}, h: E{r}, c: bool) -> i32\n    origin p.s outlives q.s\n    origin p.s outlives r.s\n" +
+                "    return swe((if c => a@move else => b@move)@uniq, h@move)\npublic func main() => ()\n");
+            Assert.NotEqual(0, CarriedMetrics(c).Requests);
+            _ = c.BuildMir();
+            Assert.Equal(0, AllocationMeasurement.Measure(() =>
+            {
+                c.Binding.Bind(BindingMode.Final);
+                _ = c.BuildMir();
+            }));
+        }
+
         // A first Bind's allocation of BorrowMeet at n = 10, 20, 40, 80.
         private static long[] ColdBytes(int k, bool one)
         {

@@ -27,9 +27,11 @@ public sealed partial class Binding
 
         expected = place;
 
+        // The parts' common Type at each place of a stated Type; an own literal's is its root's, at which each part is bound.
         BoundType? key = null;
         BoundType? value = null;
         var complete = true;
+        var adapted = this.RentTypes(2 * literal.Entries.Count);
         for (var i = 0; i < literal.Entries.Count; i++)
         {
             var entry = literal.Entries[i];
@@ -43,15 +45,17 @@ public sealed partial class Binding
 
             // SPEC 4.3.1 Places (PLAN G1379): each part fitted its place's Type above; the literal's Type takes the parts' common Type, whose
             // failure is the part's record.
-            if (!ReferenceEquals(actualKey, BoundType.Never))
+            if (stated is not null && !ReferenceEquals(actualKey, BoundType.Never))
             {
-                key = key is null ? actualKey : this.PlaceCommonType(key, actualKey, literal, out var failure) ?? this.FailMismatch(entry.Key, entry.Key, actualKey, key, failure);
+                adapted[2 * i] = actualKey;
+                key = key is null ? actualKey : this.PlaceCommonType(key, actualKey, this.ChildOf(PlaceAt(literal), 1), out var failure) ?? this.FailMismatch(entry.Key, entry.Key, actualKey, key, failure);
                 complete &= key is not null;
             }
 
-            if (!ReferenceEquals(actualValue, BoundType.Never))
+            if (stated is not null && !ReferenceEquals(actualValue, BoundType.Never))
             {
-                value = value is null ? actualValue : this.PlaceCommonType(value, actualValue, literal, out var failure) ?? this.FailMismatch(entry.Value, entry.Value, actualValue, value, failure);
+                adapted[(2 * i) + 1] = actualValue;
+                value = value is null ? actualValue : this.PlaceCommonType(value, actualValue, this.ChildOf(PlaceAt(literal), 2), out var failure) ?? this.FailMismatch(entry.Value, entry.Value, actualValue, value, failure);
                 complete &= value is not null;
             }
         }
@@ -75,7 +79,17 @@ public sealed partial class Binding
         {
             key = key is null ? null : this.StatedPlaceType(key, stated.Components[0]);
             value = value is null ? null : this.StatedPlaceType(value, stated.Components[1]);
+            for (var i = 0; i < 2 * literal.Entries.Count; i++)
+            {
+                var part = LiteralPart(literal, i, out _);
+                if (adapted[i] is { } actual && (i % 2 == 0 ? key : value) is { } type && !this.FitsValueAt(actual, type, part, out var failure))
+                {
+                    complete = this.FailMismatch(part, part, actual, type, failure) is not null; // As an array literal's elements at an expected Type.
+                }
+            }
         }
+
+        this.typeScratch.Return(adapted, clearArray: true);
 
         if (!complete)
         {
@@ -84,7 +98,7 @@ public sealed partial class Binding
 
         var formed = this.types.Intern(BoundTypeKind.Dictionary, expected.Symbol, SemanticsKind.Owner, [key ?? expected.Components[0], value ?? expected.Components[1]]);
         this.FormOwnClauses(formed, literal, stated: true); // SPEC 4.9.1, 15.6.1: the literal, which forms the Type, owes the conditions of `K is Equatable`, as a construction does.
-        return Complete(literal, formed);
+        return Complete(literal, this.EndPlace(literal, formed)!);
     }
 
     private bool TryDictionaryLiteralKey(Koto syntax, BoundType type, BindingScope scope, out PatternLiteral literal)
