@@ -81,7 +81,7 @@ public sealed partial class Binding
         var associated = HirTables.Symbol(test.Right)?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
-            return this.Fail(test, BindingFailure.Unsupported, true);
+            return this.RecordPending(test, BindingFailure.Unsupported, []);
         }
 
         if (associated || !IsRuntimeStructCore(target))
@@ -101,7 +101,7 @@ public sealed partial class Binding
         {
             if (this.HasRuntimeTypeDependency(operand))
             {
-                return this.Fail(test, BindingFailure.Unsupported, true);
+                return this.RecordPending(test, BindingFailure.Unsupported, []);
             }
 
             if (operand.Kind != BoundTypeKind.Semantics ||

@@ -7,6 +7,7 @@ namespace XunitTest;
 public class SpecializationBindingTest
 {
     private const string Ordinary = "func weight<T>(value: ref/T) -> i32 => 1\n";
+    private const string FailedPath = "struct Outer<T>\n    public contract C\n        associate X\nstruct S\nfunc g<T>(x: ref/T) -> i32 => 1\n";
 
     // SPEC 8.13: a length slot is supplied as an evaluated constant and enters the selection key (LengthKey(N)).
     private const string Lengths = "func pick<length N, T>(values: ref/[N of T]) -> i32 => 0\n";
@@ -388,6 +389,9 @@ public class SpecializationBindingTest
     [InlineData("C19 v10", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
     [InlineData("C19 v17", Box + "func g<T>(x: Option<ref/T during a>) -> i32 => 0\nspecialize func g<i32>(x: Option<ref/i32>) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
     [InlineData("v10-body", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => missing\n()", "Unsupported_Kd: ref/i32|UnresolvedBinding_Kd: missing")]
+    [InlineData("W3 input", FailedPath + "specialize func g<i32>(x: S.(Outer<Missing>.C).X) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("W3 argument", FailedPath + "specialize func g<S.(Outer<Missing>.C).X>(x: ref/i32) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("W3 name", FailedPath + "specialize func g<i32>(x: Missing) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
     [InlineData("pick", "public func main()\n    func pick<A>(a: ref/A) -> i32 => 0\n    specialize func pick<i32>(a: ref/i32) -> i32 => 1\n    Console.writeLine(\"a\")\n", "")]
     public void AHeaderOverAFailedPartRestsOnItWithoutARecord(string row, string source, string records)
     {

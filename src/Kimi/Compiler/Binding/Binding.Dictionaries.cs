@@ -63,7 +63,7 @@ public sealed partial class Binding
             var syntax = literal.Entries[i].Key;
             if (HirTables.TypeOf(syntax) is { } actual && this.TryDictionaryLiteralKey(syntax, actual, scope, out var constant) && !this.dictionaryLiteralKeys.Add(constant))
             {
-                this.Fail(syntax, BindingFailure.DuplicateDictionaryKey);
+                this.Record(syntax, BindingFailure.DuplicateDictionaryKey, []);
                 complete = false;
             }
         }

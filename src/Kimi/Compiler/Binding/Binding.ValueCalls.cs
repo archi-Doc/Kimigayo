@@ -861,7 +861,7 @@ public sealed partial class Binding
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
         var images = new PerCallImages(inputs, image, resultImage);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
-            ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
+            ? this.Record(call, BindingFailure.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
             this.FormResultPremises(closure!, result, imaged, call, default);

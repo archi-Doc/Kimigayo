@@ -69,7 +69,7 @@ public sealed partial class Binding
                         var bound = this.BindContractReference(node, target, scope);
                         if (bound is null && !this.PendingReference(node, target, scope))
                         {
-                            return this.InternConstraint(new(ConstraintKind.Error)); // The reference's located failure is the record.
+                            return this.InternConstraint(new(ConstraintKind.Error)); // The reference holds its failure (BindContractReference).
                         }
 
                         // A reference that formed nothing for a missing name, a Type argument's (`C<M>`, SPEC 8.6.1, 9.7.1), is pending

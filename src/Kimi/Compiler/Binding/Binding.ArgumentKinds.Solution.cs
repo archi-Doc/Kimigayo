@@ -411,7 +411,7 @@ public sealed partial class Binding
                 opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
                 if (evidence > MaxSlotVariables)
                 {
-                    binding.Fail(this.Call, BindingFailure.Unsupported);
+                    binding.Record(this.Call, BindingFailure.Unsupported, []);
                     return;
                 }
             }
@@ -454,7 +454,7 @@ public sealed partial class Binding
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
-                    binding.Fail(this.Call, BindingFailure.Unsupported);
+                    binding.Record(this.Call, BindingFailure.Unsupported, []);
                     return;
                 }
             }
