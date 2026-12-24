@@ -193,12 +193,12 @@ public class ErasureOwnedDiagnosticTest
     }
 
     // SPEC 23.1.2 (DECISIONS BU-75): an Owned proof that could not judge its subject, because a part names a failed declaration, fails the
-    // conversion as derived from that declaration, with no record of its own: a let, an Item's own record beside it, a call argument, an
+    // conversion as derived from that declaration, with no record of its own: a let, a function Item beside it (its proof reads S too), a call argument, an
     // assignment, a return, an annotation naming the failed Type, two captures and a later use give only the declaration's records. These
     // were InternalInvariant_Kd (BU's n7).
     [Theory]
     [InlineData("func use(s: S) -> ()\n    let g: () -> () = func [s@move] () => ()\n    return\n", null)]
-    [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc use(s: S) -> ()\n    let f: (S) -> S = identity\n    let g: () -> () = func [s@move] () => ()\n    return\n", "InvalidConstraint_Kd identity")]
+    [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc use(s: S) -> ()\n    let f: (S) -> S = identity\n    let g: () -> () = func [s@move] () => ()\n    return\n", null)]
     [InlineData("func take(g: () -> ()) -> ()\n    return\n\nfunc use(s: S) -> ()\n    take(func [s@move] () => ())\n    return\n", null)]
     [InlineData("func use(s: S) -> ()\n    var g: () -> () = func () => ()\n    g = func [s@move] () => ()\n    return\n", null)]
     [InlineData("func use(s: S) -> () -> ()\n    return func [s@move] () => ()\n", null)]

@@ -186,8 +186,10 @@ public sealed class BindingReportTest
     // Expected-target conversion over its target's limit, a join over a branch that the parser supplied, a specification over its failed
     // Contract reference, a value call or Case construction over a Field whose Type fails only at the Definition deadline, a use's proof over
     // a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or an argument the parser guessed, and
-    // an interpolated write over its writer. A Case's arity reads no payload Type, so its mismatch stays beside a failed one (SPEC 6.5.2), as
-    // an omitted capture list's limit stays, which reads no failed input (SPEC 7.7.2). Of a cycle of associated Types the first record stands
+    // an interpolated write over its writer, and a construction over its Struct's base clause, whose Constraints are judged after it (SPEC
+    // 6.3.6), and a member of an omitted parameter's value whose Type the failed call does not give. A Case's arity reads no payload Type, so
+    // its mismatch stays beside a failed one (SPEC 6.5.2), as an omitted capture list's limit stays, which reads no failed input (SPEC
+    // 7.7.2). Of a cycle of associated Types the first record stands
     // (SPEC 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
     [Theory]
     [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
@@ -204,6 +206,8 @@ public sealed class BindingReportTest
     [InlineData("enum E\n    A(Missing)\nfunc f() -> ()\n    let a = E.A(1)\n    let b = E.A(1, 2)\n", "1*TypeMismatch_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("enum E\n    B(i32, i32)\nfunc f() -> ()\n    let a: E = .B(1, , 2)\n", "1*ExpectedSyntax_Kd")]
     [InlineData("func g(w: Missing) -> ()\n    let r = $tryWrite(w, \"p\")\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("struct N\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<N>\nfunc f() -> ()\n    let leaf = Leaf.init()\n", "2*UnsatisfiedConstraint_Kd")]
+    [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*UnprovenConstraint_Kd")]
     [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd 5*InvalidConstraint_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));

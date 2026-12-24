@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -7,6 +8,8 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly ResolvingTypeRows resolvingTypes;
+
+    private readonly List<ProblemFact> projectionCauses = []; // A withheld Type's causes, a kept scratch (ProjectionCauses).
 
     // The count of Type-expression nodes withheld so far (PublishType, BindType); never reset, read only as a difference (Withholds).
     private int withheldTypes;
@@ -446,9 +449,9 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: a withheld Type's inputs, each judged after the bodies: the associated projections it holds (their conformance) and their
     // applications to Origins (their formation). `uses`, `applied`: where the two lists stood when its binding began.
-    private ProblemFact[] ProjectionCauses(Koto syntax, int uses, int applied)
+    private ReadOnlySpan<ProblemFact> ProjectionCauses(Koto syntax, int uses, int applied)
     {
-        List<ProblemFact> causes = [];
+        this.projectionCauses.Clear();
         for (; uses < this.projectionUses.Count; uses++)
         {
             Name(this.projectionUses[uses].Use);
@@ -459,13 +462,13 @@ public sealed partial class Binding
             Name(this.associatedApplications[applied].Use);
         }
 
-        return [.. causes];
+        return CollectionsMarshal.AsSpan(this.projectionCauses);
 
         void Name(Koto use)
         {
             if (IsWithin(use, syntax))
             {
-                causes.Add(this.Cause(use));
+                this.projectionCauses.Add(this.Cause(use));
             }
         }
     }

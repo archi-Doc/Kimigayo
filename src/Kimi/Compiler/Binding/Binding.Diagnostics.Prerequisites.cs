@@ -1238,20 +1238,26 @@ public sealed partial class Binding
         return null;
     }
 
-    // The first read a node rests on, null for none: a miss's, the failed declaration its lookup searched (PublishUse, SelectMember,
-    // FindAssociated).
+    // The read a node rests on, null for none: a miss's, the failed declaration its lookup searched (PublishUse, SelectMember,
+    // FindAssociated), else the first, which a later check may fail (the base clause that a construction's omitted base selection rests on).
     private Koto? FirstRead(Koto node)
     {
+        Koto? first = null;
         var (start, count) = this.rests[node];
         for (var i = start; i < start + count; i++)
         {
-            if (this.restStore[i].Role == RestRole.Read && this.IsUnresolvedPrerequisite(this.restStore[i].Input))
+            if (this.restStore[i] is { Role: RestRole.Read, Input: var read })
             {
-                return this.restStore[i].Input;
+                if (this.IsUnresolvedPrerequisite(read))
+                {
+                    return read;
+                }
+
+                first ??= read;
             }
         }
 
-        return null;
+        return first;
     }
 
     // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier reads off, as dev's range removal did; its
