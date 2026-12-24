@@ -42012,8 +42012,8 @@ current plan's prefix (R7-M* during R7).
     `TypeHeightLimit_Kd` of every silent scope but the first was lost. Sharing in the class domain as well: classes and readings are formed at the scope that asks. A stored stating scope: a scope that gets its first fact becomes its
     own, so it is computed at each request.
 - **R7-M658 A record rests on the failed inputs that its check read, by one rule for every requirement, and a node's failure is its first
-  problem (R7-E5's end: c2-rw 5 to 13, a1, b2, b3, e; R7-X1c)** (Front, 2026-12-25; {HEAD}, of c7945362e4, cd309003d1, 382b32a98a to
-  1c3ae8d0c3, c9e1441a38, bcb3af899d, f1a8e65bf8, 8c095d8294, fbf193b1b2, 3373190a0e) SPEC 8.2.3, 10.1, 14.7, 14.8, 23.1.2 (rule W). Completes R7-M650 and
+  problem (R7-E5's end: c2-rw 5 to 13, a1, b2, b3, e; R7-X1c)** (Front, 2026-12-25; 902e5451a4, of c7945362e4, cd309003d1, 382b32a98a to
+  1c3ae8d0c3, c9e1441a38, bcb3af899d, f1a8e65bf8, 8c095d8294, fbf193b1b2, 3373190a0e, 3535296958, 36cbe65416) SPEC 8.2.3, 10.1, 14.7, 14.8, 23.1.2 (rule W). Completes R7-M650 and
   amends its Cycles line; amends R7-M62, R7-M87, R7-M106, R7-M240, R7-M243, R7-M586, BU-61, BU-76, BU-126 and BU-184 where they name a frame,
   a Node row or `OutsideIssues`.
   - **Rule.** Every check names the failed inputs that it read (`Cause` facts), `InvalidConstraint` and `Duplicate` included, so the table
