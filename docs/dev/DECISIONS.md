@@ -30569,6 +30569,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     number); the indexer skipping the word and list (a row for one form, the target split between indexer and binder); a Type on the
     GenericsKoto (a formed-looking `wrap<U>` to Type readers); no survey Type for an operation target (valid joins change Type against
     dev); a dedicated operation-target Koto kind (a walker row everywhere for the same two facts).
+- **R9-M40 The moved folders keep the code rules, and R9's deletions have their zero rows (R9-X1a, R9-X1b)** (Middle, 2026-12-24;
+  plan §10.3; behavior-preserving) `MirKeepsTheCodeRules` (R7-M130) is `FolderKeepsTheCodeRules`, one row each for Mir, Build and
+  Documentation; Build's seven places are rewritten, the manifest's input as a fifth section writer (R9-M6). `DeletedByR9` holds the
+  names F1, F2, F4 and B1 deleted at 0 in `src` and `tests`; `[CodeRuleException]` has a zero row in `src`; `IItemList` and `ParseType`
+  stay at their sites (one item loop, one Type grammar entry). `R9-Bx` in code and tests is R9-M14. The unread
+  `DocumentationMarkdownLimitException.MaximumDepth` is deleted. Rejected: rows for Parsing or the Backend (members over a limit: PLAN G594).
 - **R7-M267 R7-I2 e1: a collecting literal is the root of its whole, formed at its places by Places' one formation; a whole literal
   at a classified position waits for its places; a join's common Type meets Origins as a place's variables (PLAN G1737, G1858, G1859,
   G858's `let` forms, G394/G443's whole-literal forms and Origins half)** (2026-12-08; Back seat for Front (R7-I2 e; F reviews and
