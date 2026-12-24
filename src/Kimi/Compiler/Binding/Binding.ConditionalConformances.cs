@@ -13,7 +13,7 @@ public sealed partial class Binding
     // so its work is forgotten after its outermost request (ForgetDependentCapabilities) and its asker judges it once the body is bound
     // (JudgeErasedOwned). Its second source (SPEC 8.3.3 "held pending"; R7-E3 E3e ruling 20): a program path's Unknown read before the
     // pass's final conformance decision (ResolveConformance; conformancesDecided), a verdict that waits on the bound bodies' validations
-    // (ValidateConformances' final reset), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
+    // (ValidateConformances' start), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
     private const int BodyBinding = -1;
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they

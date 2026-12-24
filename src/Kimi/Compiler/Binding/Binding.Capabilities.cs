@@ -445,7 +445,7 @@ public sealed partial class Binding
 
     // The nominal obligations open (SPEC 8.3.3 Recursion's one table): an assumption is not read through one opened during the
     // evaluation that reads it (AssumeResidual). Its one reader compares two of its values within one evaluation, so the agreement
-    // window conformanceChecks also counts (entered only from ContractAgreement's VerifyAgreements, ValidateConformances' final run,
+    // window conformanceChecks also counts (entered only from ContractAgreement's VerifyAgreements, ValidateConformances' run,
     // never inside an evaluation) is not in it.
     private int ObligationDepth => this.openObligations.Count;
 
