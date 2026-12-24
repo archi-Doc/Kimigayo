@@ -61,6 +61,7 @@ public class ArchitectureRulesTest
         "Binding.ContractCalls.cs=1;" +
         "Binding.ContractSolver.cs=2;" +
         "Binding.EffectDeclarations.cs=1;" +
+        "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
         "Binding.ReadTypes.cs=1;" +
@@ -76,7 +77,7 @@ public class ArchitectureRulesTest
         "Binding.ArithmeticOperators.cs=1;" +
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.Facts.cs=1;" +
-        "Binding.Capabilities.cs=4;" +
+        "Binding.Capabilities.cs=5;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=2;" +
