@@ -137,8 +137,8 @@ public sealed class MirModelTest
     {
         var (c, types) = Fixture();
         var body = NewBody(c.Types, types);
-        var root = body.Static(new(types.Function, BoundType.I32, true, false));
-        Assert.Equal(root, body.Static(new(types.Function, BoundType.Boolean, false, true)));
+        var root = body.Static(new(types.Function, BoundType.I32, true));
+        Assert.Equal(root, body.Static(new(types.Function, BoundType.Boolean, false)));
         Assert.True(root.IsStatic);
         Assert.Same(BoundType.I32, body.TypeOf(root));
         Assert.Equal(-1, root.Root);
@@ -268,7 +268,7 @@ public sealed class MirModelTest
             }
 
             body.AddOpaque(default, uses, 0, 0);
-            body.Static(new(types.Function, BoundType.I32, false, false));
+            body.Static(new(types.Function, BoundType.I32, false));
             body.AddScope(0, MirScopeKind.Unsafe, default);
             program.End();
         }));
