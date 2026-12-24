@@ -200,11 +200,11 @@ public sealed partial class Binding
     // the lookup's statement of what it recorded elsewhere (DECISIONS R7-M231), is null, and the site holds no failure (RecordedFailure:
     // a check inside the lookup failed it there, and the miss is that failure's dependent, SPEC 23.1.2). SPEC 23.1.2 rule W (R7-E5 b2-sel):
     // a site with no failure whose lookup recorded at another node with a reported record (FailureReported: its own, or one it rests on)
-    // reads that failed input, so it rests on it (Complete's state; no slot) and joins the open frame as Fail's read did.
-    // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a); as RecordSelection): otherwise the slot's Fail, fact-less, which expects a failed site
-    // (a first-failure drop, until R7-E5 a1) or another node with no reported record when the miss is decided (a dependent's slot judged at
-    // publication, as Member's projection exit gives; until R7-E5 a1 at the latest), or the site itself where it only rests on a limit's
-    // refusal (a projection's miss, ReadIdentityLimit).
+    // reads that failed input, so it rests on it (Complete's state; no slot) and joins the open frame as Fail's read did; a site that
+    // itself only rests (a projection's miss over a limit's refusal, ReadIdentityLimit) keeps that rest. Any other miss is recorded and
+    // names the one input it read (R7-E5 c4-node): the node of the lookup's statement, whose record may be decided later (Member's
+    // projection exit), else the failed declaration its lookup searched (the use's read, ReadForFailure). At a failed site the slot's Fail
+    // adds nothing.
     private BoundType? FailUnselected(Koto name, BindingFailure missing, Koto? recorded)
     {
         if (recorded is not null && !ReferenceEquals(recorded, name) && this.RecordedFailure(name) == BindingFailure.None && this.FailureReported(recorded))
@@ -214,15 +214,21 @@ public sealed partial class Binding
             return null;
         }
 
+        if (ReferenceEquals(recorded, name) && this.RecordedFailure(name) == BindingFailure.None && this.HasFailureCauses(name))
+        {
+            return null;
+        }
+
         var stop = missing is BindingFailure.MissingName or BindingFailure.MissingType ? this.QualificationStop(name) : null;
-        if (recorded is not null || this.RecordedFailure(name) != BindingFailure.None)
+        if (this.RecordedFailure(name) != BindingFailure.None)
         {
             return stop is null ? this.Fail(name, missing, true) : this.Fail(name, BindingFailure.QualificationRequired);
         }
 
         if (stop is not { } qualification)
         {
-            return this.RecordPending(name, missing, []);
+            var input = this.FailedInput(this.FirstRead(name) ?? this.UnresolvedPart(name)) ?? (recorded is null || ReferenceEquals(recorded, name) ? null : this.Cause(recorded));
+            return this.RecordPending(name, missing, input is { } named ? [named] : []);
         }
 
         // SPEC 23.1.2: the repair candidates are no input of the stopped use, which never read them (the stop ended its lookup), so they

@@ -269,8 +269,14 @@ public sealed partial class Binding
         }
         else if (structural.CanComplete(body))
         {
-            // DIAGNOSTICS §4.4: the completion of a body the parser supplied is a guess, which decides no inferred Target Result Type.
-            this.AddSource(context, null, context.Target is null && IsRecovery(body, out _) ? null : BoundType.Unit);
+            // DIAGNOSTICS §4.4, SPEC 23.1.2: the completion of a body the parser supplied is a guess: it is no Unit result, for an inferred
+            // Target Result Type or a known one, and the join rests on that body.
+            var guess = IsRecovery(body, out _);
+            this.AddSource(context, null, guess ? null : BoundType.Unit);
+            if (guess)
+            {
+                context.RestOn(body);
+            }
         }
     }
 

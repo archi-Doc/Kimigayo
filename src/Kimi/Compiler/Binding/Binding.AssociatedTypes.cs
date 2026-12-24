@@ -707,12 +707,7 @@ public sealed partial class Binding
                     return null;
                 }
 
-                if (written is not null)
-                {
-                    this.AddPrerequisite(clause, written); // SPEC 23.1.2: the clause's verdict reads its failed reference directly.
-                }
-
-                return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+                return this.Record(clause, BindingFailure.InvalidAssociatedType, this.FailedInput(written) is { } input ? [input] : []); // SPEC 23.1.2
             }
 
             qualifier = owner.Declaration is ContractKoto ? this.NamedAncestor(owner.Contract!, bound, scope, clause, out _) : bound;
