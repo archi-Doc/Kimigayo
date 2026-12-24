@@ -36,7 +36,7 @@ namespace Kimi.Compiler;
 //   waiting on an associated Type is abandoned. Frozen: Done (the freeze verifies every library header Done). SignatureVerdict
 //   (Binding.ConstraintValidation.Formation): output, the state itself: Done means Proven in this pass. Re-entry: Unknown, no evidence
 //   (SPEC 8.3.3). Not ready: none; any other answer is abandoned
-//   and computed again at each read until R7-C2 (PLAN G375). A requirement's call is outside the query, and no reader runs inside
+//   and computed again at each read until PLAN G375. A requirement's call is outside the query, and no reader runs inside
 //   verification, so the answer is the declaration's own. A Proven stays read after a later failure. Frozen, not Done: formed at each
 //   use in the user's scope, writing nothing: the per-use path reads a frozen verdict and never completes it (PLAN G375's per-use
 //   form, never a kept "nothing"; G949 ruling 187). DirectBase
@@ -82,8 +82,8 @@ namespace Kimi.Compiler;
 //   (a missing parent in Provisional mode is HasUnresolvedParents, and the shape completes). Frozen: Done (the library pass builds every
 //   library Contract; LibraryQueryFault). A bound Contract reference's shape is no query: a derived instance, current by its pass stamp
 //   (BoundContract.Version).
-// - Interims (removal stages): SignatureVerdict's not-ready path and its exclusion of a requirement's call go at R7-C2, where a failed
-//   answer is final (PLAN G375).
+// - Interims (removal stages): SignatureVerdict's not-ready path and its exclusion of a requirement's call go at PLAN G375, where a failed
+//   answer is final.
 // - Prohibitions: no output, record or message here; no per-symbol reset; no second pass stamp; no mode or bool parameter; no
 //   allocation in a query (the freeze's one domain set per compilation aside); no read and no write of a state outside this file
 //   (BindingSymbol.SetQueryState, and FreezeQueries' stamp).

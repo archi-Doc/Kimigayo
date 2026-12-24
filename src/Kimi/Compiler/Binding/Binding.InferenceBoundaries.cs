@@ -452,6 +452,10 @@ public sealed partial class Binding
             if (parameter.Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
             {
                 this.CompleteDependent(inferred, cause);
+                if (this.SlotProblem(inferred) is >= 0 and var missing)
+                {
+                    this.report.AddCause(missing, this.FactSite(cause)); // A probe without the expectation recorded it first.
+                }
             }
         }
     }

@@ -80,7 +80,7 @@ public class ArchitectureRulesTest
         "Binding.Capabilities.cs=5;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
-        "Binding.ConditionalConformances.cs=2;" +
+        "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConstraintValidation.cs=8;" +
         "Binding.Constraints.Substitution.cs=2;" +
         "Binding.Constraints.cs=8;" +
@@ -385,7 +385,6 @@ public class ArchitectureRulesTest
         "Binding.Expressions.cs:BindNodeCore=1 kind",
         "Binding.Expressions.cs:IsIntegerLiteralOnly=1 kind",
         "Binding.Expressions.cs:NumericLiteralDefault=2 kind",
-        "Binding.FunctionReferences.cs:ExplicitReferenceAgrees=1 sufficient",
         "Binding.FunctionReferences.cs:SolveOmittedOrigins=1 sufficient",
         "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient",
         "Binding.FunctionTypes.cs:SameExceptOmittedOrigins=1 sufficient",
@@ -954,6 +953,8 @@ public class ArchitectureRulesTest
     // DependencyLock.Validate. The row counts only the contiguous spelling, so review reads the other spellings: the reversed order, an
     // || form, two typed catches and a copy followed by "or X".
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
+    // The R7-R9 plan's §10.1 item 2 (the owner's O-617 (a)): the gap's one report is a group-static Closure's, until P42 keys that storage.
+    [InlineData("Uses of P42's capability gap", "src/Kimi/Compiler", @"\bCapabilityGap\.EnclosingInstance\b", "Backend/Capability.cs=1;Backend/Instances/InstanceCollector.Admit.cs=1")]
     public void SourcePatternStaysAtItsSites(string rule, string directory, string regex, string sites)
     {
         var expression = new Regex(regex);
@@ -1158,14 +1159,16 @@ public class ArchitectureRulesTest
                     key.GetFields(Fields).Any(x => ReachesNode(x.FieldType, seen)));
     }
 
-    // G949 D2b-d's d13 (DECISIONS BU-220): NodeColumns holds Binding's private node families, read and written only through each
-    // family's accessor, so no source file outside Compiler/Binding names it.
-    [Fact]
-    public void NodeColumnsIsNamedOnlyInBinding()
+    // A name that only its owner's folders of src/Kimi may spell: NodeColumns holds Binding's private node families, read and written only
+    // through each family's accessor (DECISIONS BU-220); UnwrapParentheses is Syntax's and Binding's (COMPILER_ARCHITECTURE, R7).
+    [Theory]
+    [InlineData("NodeColumns", "Compiler/Binding")]
+    [InlineData("UnwrapParentheses", "Compiler/Binding;Compiler/Parsing")]
+    public void ANameStaysInItsFolders(string name, string folders)
     {
-        var binding = Path.Combine(Repository.Root, "src", "Kimi", "Compiler", "Binding") + Path.DirectorySeparatorChar;
-        var name = new Regex(@"\bNodeColumns\b");
-        Assert.DoesNotContain(SourceFiles("src", "*.cs"), x => !x.StartsWith(binding, StringComparison.OrdinalIgnoreCase) && name.IsMatch(File.ReadAllText(x)));
+        var inside = folders.Split(';').Select(static x => Path.Combine(Repository.Root, "src", "Kimi", x.Replace('/', Path.DirectorySeparatorChar)) + Path.DirectorySeparatorChar).ToArray();
+        var word = new Regex($@"\b{name}\b");
+        Assert.DoesNotContain(SourceFiles("src", "*.cs"), x => !inside.Any(y => x.StartsWith(y, StringComparison.OrdinalIgnoreCase)) && word.IsMatch(File.ReadAllText(x)));
     }
 
     // PLAN G949 S1-b2 (d11; DECISIONS BU-220): every Type carries the dense id its maker gave it, so only TyCtxt, which numbers each Type it

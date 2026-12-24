@@ -129,9 +129,10 @@ public sealed partial class Binding
         return this.ErasePart(node, callable, erased);
     }
 
-    // SPEC 7.7.4, 10.5: a Closure or Function Item part completed at a common Function Type is converted to it; its signature, Shared
-    // receiver and Owned environment are judged here, after selection, and a failure is the part's own record, an environment that is
-    // not Owned the Constraint record and a receiver that is not Shared a Type mismatch (SPEC 23.1.2).
+    // SPEC 7.7.4, 10.5: a Closure or Function Item part completed at a common Function Type, or the Item that a reference selected there
+    // (BindRequirementItem, BindFunctionReference), is converted to it; its signature, Shared receiver and Owned environment are judged
+    // here, after selection, and a failure is the part's own record, an environment that is not Owned the Constraint record and a receiver
+    // that is not Shared a Type mismatch (SPEC 23.1.2).
     private bool ErasePart(Koto part, BoundType actual, BoundType erased)
     {
         if (!this.ErasesToFunction(part, actual, erased, out var failure))

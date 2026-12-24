@@ -143,8 +143,9 @@ public sealed partial class Binding
     // opens with its unresolved declaration context and its Origin clauses; `site` is the walk's (a part's: Nested).
     private ConstraintProof? BeginTypeFormation(BoundType type, BindingScope scope, QuerySite site)
     {
-        if (type.Symbol is { } symbol && this.InvalidDeclarationContext(symbol.Declaration))
+        if (type.Symbol is { } symbol && this.InvalidDeclarationContextCause(symbol.Declaration) is { } failed)
         {
+            this.ErrorFrom(failed);
             return null;
         }
 
