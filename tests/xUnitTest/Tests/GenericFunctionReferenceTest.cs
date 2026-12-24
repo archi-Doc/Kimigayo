@@ -181,6 +181,8 @@ public class GenericFunctionReferenceTest
     [InlineData("CallableTwoInputs", ApplyTwo + FirstOf + "let x: i32 = 5\nlet r = apply(firstOf, x@ref, x@ref)", "firstOf", "1st", "ref/i32")]
     // A written Type argument's omitted Origin is solved by local inference, which only the per-call Origin would satisfy.
     [InlineData("Explicit", Identity + "let f: (ref/i32) -> ref/i32 = identity<ref/i32>", "identity<ref/i32>", "1st", "ref/i32")]
+    // A result Never fits every result of S (SPEC 10.7), so the per-call Origin is what the slot lacks.
+    [InlineData("Never", "func die<T>(v: T) -> Never => $abort(\"die\")\nlet f: (ref/i32) -> i32 = die", "die", "1st", "ref/i32")]
     // A parameter named like the reference would shadow it inside the wrapper, so it is renamed.
     [InlineData("Shadowed", "func identity<T>(identity: T) -> T => identity@move\nlet h: (ref/i32) -> ref/i32 = identity", "identity", "1st", "ref/i32")]
     // A bare Place never moves (SPEC 3.5), so the wrapper passes a by-value parameter of S that is not Copy, an owned self too, with @move.
