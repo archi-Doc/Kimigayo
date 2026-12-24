@@ -4694,6 +4694,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `OwnedMember`) keeps its own frame stack** (`ownedFrames`, Binding's scratch as `storedFrames` is; a frame is a work and its next
     part), with the recursive walk's visits, order and reads, so a chain of Closure signatures costs no host frame a link (dev
     overflowed a 256 KB stack at 1,000 links). Behaviour-preserving: no record, member, leaf or verdict moves.
+  - Amended by R7-M638 (R7-D3 A): a Closure's slots are read from its definition. Three steps still go from link to link by recursion: `Captures.CarryPart`, `SlotOf` over a chain that nobody read before, and `ClosePartCore`'s formation of a result in a function's instance (PLAN G144).
 - **BU-74 A recorded argument part's relation to its call is one published column, `ArgumentPart.Relation` (`CallRelation`)**
   (2026-11-01; PLAN G216 (a) Part 1 U1.6g3a and U1.6g3b; the owner's 「U1.6g3 をどうしますか？ 続ける」, 2026-10-31) The owner's rule: ArgumentKinds
   publishes a part's relation to its call as one fact, and no consumer infers that relation from BoundType or BindingState. G1b B4 (a
@@ -23479,6 +23480,8 @@ Closure row of `MirCases.Branch`).
     judged, which its row reads and does not show; the record is dev's. Rejected: the arm moved as a row keyed by the node's syntax (a
     consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce). Amended by R7-M262 (G1831): the
     check reads `UnformedLoan`, and its row also keys `[Instance]`, an inferred construction's record.
+    **b2-int (R; Q-1544).** Each of the 31 checks that find Binding's own contract broken, with no failed input to explain it, records its own
+    `InternalInvariant_Kd` instead of a slot without a problem. Rejected: a `RecordInternal` wrapper; a guard at the sites.
   - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
     Four declaration checks read a published input in place of the node's first failure (rule W; SPEC 23.1.2). (1) An override's result
     comparison (`CheckVirtualOverrideSignature` returns its verdict) and Origin completion record nothing over a failed premise of the
@@ -23536,6 +23539,10 @@ Closure row of `MirCases.Branch`).
       `PrerequisiteUnavailable_Kd` over a failed projection, `InvalidConstraint_Kd` at a requirement whose argument failed,
       `TransferRequired_Kd` at the uses of a struct whose Copy opt-in reads a stored Type that only rests, and a Callable's
       `InvalidConstraint_Kd` and `NotCallable_Kd` over its own ambiguous signature part; each rests on a record that stays.
+    - A requirement's group rests on its operand (`BindRequirement`'s ParenthesizedKoto arm), so `Self is (S<Missing>)` reports what
+      `Self is S<Missing>` does; a group that the parser recovered keeps its record. `OnlyRests` (no failure of its own, and
+      FailureReported) is the one test of a node that only rests. Rejected: unwrapping the group in the Error arm, which moves the record
+      of `(Box<Missing>)` onto `Box`.
     - Rejected: resting every unresolved value callee (a chain with no record would lose its only record); resting a site on another node
       without a reported record (Member's projection exit would lose the member's only record); writing Fail's state by hand; teaching
       each of the five readers the rest (the question is one).
@@ -41551,3 +41558,8 @@ current plan's prefix (R7-M* during R7).
   - `BindingSymbol.queries` is a `uint`, sixteen kinds: 8 bytes more a symbol, at most 0.5 % of a cold Bind, warm none.
   - Removes `BoundContract.State`, the reset loop of `ResetContracts` and the reset in `PrepareContracts`.
   - **Rejected:** the kind on a bound reference's symbol (a program's reference to a library Contract has the frozen declaration node, whose Done `SetQueryState` refuses); a `Valid` column beside Done (Error is that fact); a demand in `FindAssociated` (it moves the order: D2 g); three bytes for the states (an array and an index to save 8 bytes a symbol until the next small field).
+- **R7-M638 A Closure definition publishes the positions of its slots; no walk of them enters a second signature (R7-D3 A, C8's rest)** (2026-12-24; Front; Q-1534; Major, no behaviour moves) SPEC 15.3.5. A slot's position in the definition's call signature, its input premises joined, is formed once (`BoundClosure.Slots`, `Binding.SlotOf`, at its first read; again after the slots' solve, by `positionsVersion`; a position over a conformance's given conditions is not kept, `givenReads`, since that answer is of its moment), and every reader of a Closure Type's argument or held slot reads it.
+  - Before, each read walked the signature and every signature that it names, so a chain of 400 Closures took 86 s to check; now the time of the start.
+  - The premise scan enters no nested signature: the nested definition's slots hold its premises. A declaration stores no Closure since R7-M580, so the fixed point's ways into one go (`StoredClosureSignature`; the first part of PLAN G2975 (b3); R7-M191 is superseded in that part); `SlotPropertyPart` throws for a Closure or a Function Item, so its held arms are gone. No slot is read without a Binding any more.
+  - R7-D3 ends with this unit: its parts B and C had no program (`artifacts/units/r7-start/f7.md`).
+  - Rejected: sources and readers per schema column (their one use was a stored Closure, and `positionsVersion` is that fact); a version of its own; forming at publication (a definition nobody asks); a whole row at once (a slot nobody asks).
