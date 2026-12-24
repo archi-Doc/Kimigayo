@@ -208,7 +208,7 @@ public sealed partial class Binding
             // and its `!` boundary (ParseParameterList).
             if (function.TypeConstraints.Count != 0 || HasParameterDefaults(function))
             {
-                this.Fail(function, BindingFailure.IncompatibleImplementation);
+                this.Record(function, BindingFailure.IncompatibleImplementation, []);
                 continue;
             }
 
@@ -386,7 +386,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.Fail(function, BindingFailure.IncompatibleImplementation);
+                    this.Record(function, BindingFailure.IncompatibleImplementation, []);
                 }
 
                 continue;

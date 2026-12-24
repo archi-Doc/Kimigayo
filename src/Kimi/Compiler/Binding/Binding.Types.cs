@@ -482,13 +482,13 @@ public sealed partial class Binding
         {
             if (this.UnappliedFamily(symbol.Declaration, applyingOrigins))
             {
-                return this.Fail(syntax, BindingFailure.InvalidAssociatedType);
+                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
             }
 
             var self = this.EnclosingContractSelf(scope);
             if (self is null)
             {
-                return this.Fail(syntax, BindingFailure.InvalidAssociatedType);
+                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
             }
 
             symbol = this.FindAssociated(self, scope, symbol.Name, null, syntax, out search);

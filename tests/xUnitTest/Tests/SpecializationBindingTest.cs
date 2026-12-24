@@ -172,6 +172,14 @@ public class SpecializationBindingTest
         Assert.Empty(output.ToString());
     }
 
+    // SPEC 8.13.2, 23.1.2 (R7-E5 b2-else): a specialization inherits the original's Constraints and writes none, whatever the written one
+    // says: that failure stands beside the Constraint's own, whose subject is no parameter (SPEC 8.2).
+    [Fact]
+    public void AWrittenConstraintIsReportedBesideItsOwnFailure()
+        => Assert.Equal(
+            "1*IncompatibleContractImplementation_Kd 1*InvalidConstraint_Kd",
+            DiagnosticCorpus.RecordProfile(Ordinary + "specialize func weight<i32>(value: ref/i32) -> i32\n    i32 is Copy\n    return 2\npublic func main() => ()\n", "Application"));
+
     // SPEC 8.13.2, 15.4.2 (PLAN G863): a Type argument's omitted Origin slots are the original's, each call's, and the restated
     // inputs and result inherit them: a ref, Slice and uniq slot, one nested in a Type argument, Tuple, array or Slice element, a
     // related pair, one argument in several inputs or only in the result, a method original, a restated binder; Origins bound

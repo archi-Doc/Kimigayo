@@ -57,7 +57,7 @@ public sealed partial class Binding
 
                 if (container.HasIncompatibleBindingHeader)
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.Record(node, BindingFailure.Duplicate, []);
                 }
 
                 parameters = container.GenericParameterNodes;
@@ -152,13 +152,13 @@ public sealed partial class Binding
                 origin.ResetCases();
                 if (i < origins.Count && scope.Parent is { } enclosing && FindAbstractOrigin(origin.Name, enclosing) is not null)
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.Record(node, BindingFailure.Duplicate, []);
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(origin.Name, origin.Origin))
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.Record(node, BindingFailure.Duplicate, []);
                 }
             }
         }
