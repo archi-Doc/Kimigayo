@@ -824,7 +824,7 @@ public class ArchitectureRulesTest
     // - an inline summary's Tarjan Index and Low: read in InlineLayouts, the one file that names the summary, its stores or Summary, the
     //   member returning one (ComponentSummaries' own Summary shares the name and is counted too); the dump prints them as # and compares
     //   the rest of their row. All are Binding's private members, so only Binding's partial files, in its directory, reach them;
-    // - an Owned component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
+    // - a component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
     //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
     [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=3;Binding/Binding.ContractSolver.cs=13;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=4;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls

@@ -777,7 +777,7 @@ public sealed partial class Binding
             }
 
             // A layer's own Origin is its first Origin part (CapabilityPart), judged in the cases of the slot it stands at.
-            var own = type.Origin;
+            var own = work.Row.StaticOrigins ? type.Origin : null;
             var origin = own is null ? ConstraintProof.Proven : this.StaticOrigin(own, work.Scope, work.Slot);
             this.ScopeReads.Origin = work.Part(type.Components.Count, origin, own, this.ScopeReads.Origin, null);
             return this.InstanceCapability(work, CombineProof(origin, this.StructuralCapability(work), true));
@@ -848,7 +848,7 @@ public sealed partial class Binding
     {
         // A Function Type is its call signature: only its own quantified Origins are closed, so querying a component separately still
         // observes its free lifetime dependency.
-        var call = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.CallSignature(work.Type) : null;
+        var call = work.Row.StaticOrigins ? this.CallSignature(work.Type) : null;
         if (call is { Signature: { } own, Binder: var binder } && ReferenceEquals(own, work.Type))
         {
             var closed = this.ClosedSignature(own, binder, BoundOrigin.Static);
@@ -862,12 +862,7 @@ public sealed partial class Binding
         if (work.Type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary)
         {
             // SPEC 4.5: collection ownership follows every stored Type, even when empty.
-            if (work.Intrinsic.Intrinsic != IntrinsicKind.Owned)
-            {
-                return work.Intrinsic.Intrinsic == IntrinsicKind.Copy ? ConstraintProof.Refuted : ConstraintProof.Unknown;
-            }
-
-            var owned = ConstraintProof.Proven;
+            var stored = ConstraintProof.Proven;
             var elements = new CapabilityParts(work.Type, BoundType.Unit);
             while (elements.MoveNext())
             {
@@ -876,12 +871,12 @@ public sealed partial class Binding
                     var saved = this.ScopeReads.Origin;
                     this.ScopeReads.Origin = null;
                     var proof = this.RequestCapability(element, work.Intrinsic, work.Scope, QuerySite.Nested);
-                    owned = CombineProof(owned, proof, true);
+                    stored = CombineProof(stored, proof, true);
                     this.ScopeReads.Origin = work.Part(elements.Member, proof, this.ScopeReads.Origin, saved, element);
                 }
             }
 
-            return owned;
+            return stored;
         }
 
         if (JudgedByDeclaration(work.Type))
@@ -891,9 +886,9 @@ public sealed partial class Binding
 
         // Owned records each part that is not Proven with its member and Origin (CapabilityWork.Parts, R4-M161).
         var result = ConstraintProof.Proven;
-        // A nested definition's inherited arguments are OwnedOrigins' parts (SPEC 15.2.3), so Owned reads them; Copy reads a Closure's
+        // A nested definition's inherited arguments are OwnedOrigins' parts (SPEC 15.2.3), read by a judgment over those; Copy reads a Closure's
         // captures only (SPEC 3.2.1). An unreadable instance (InheritedArguments) answers BU-22's limit with the definition as the site.
-        var inherited = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.InheritedArguments(work.Type) : BoundType.Unit;
+        var inherited = work.Row.Components ? this.InheritedArguments(work.Type) : BoundType.Unit;
         if (inherited is null)
         {
             var saved = this.ScopeReads.Origin;
@@ -909,7 +904,7 @@ public sealed partial class Binding
             var (part, origin, argument) = parts.Current;
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope, work.Slot) : ConstraintProof.Proven)
+            var proof = part is null ? (work.Row.StaticOrigins ? this.StaticOrigin(origin, work.Scope, work.Slot) : ConstraintProof.Proven)
                 : argument ? this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested)
                 : this.ProveConstraint(part, work.Intrinsic, work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
@@ -1075,7 +1070,7 @@ public sealed partial class Binding
             // A borrow case's own Origin stands at the layer's slot, so Owned asks of it with the slot's Condition (CapabilityKey); its
             // target, and any other case, is in every case of the layer.
             var use = new UseScope(JudgedAt(work.Scope));
-            var slot = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : BorrowPattern.None;
+            var slot = work.Row.StaticOrigins ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : BorrowPattern.None;
             ConstraintProof? cases = null;
             for (var i = 0; i < SemanticsOrder.Length; i++)
             {

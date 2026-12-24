@@ -239,7 +239,7 @@ public partial class TypeDagScalingTest
         Assert.Equal(Enumerable.Range(1, size).Select(static i => $"D{i}").Order(StringComparer.Ordinal), diagnosed.Order(StringComparer.Ordinal));
     }
 
-    // SPEC 15.3.5 Fixed points, 8.6.3, 15.2.3 (DECISIONS R7-M233): the Owned summary graph reads each binding as its node, visited at its
+    // SPEC 15.3.5 Fixed points, 8.6.3, 15.2.3 (DECISIONS R7-M233): the component summary graph reads each binding as its node, visited at its
     // first read, so a chain of n bindings, each storing the next one's projection under PH (A_i binds Q<PH<A_{i+1}<Y>>>, A_n Q<i32>), is
     // walked once per node in one solve. V, no record: S<Y>'s p is H<PH<...>> down to H<i32> and Y is Owned, so the capture converts.
     [Fact]
