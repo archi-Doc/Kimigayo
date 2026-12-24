@@ -7449,6 +7449,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     use's frame), the override header's frame at its function (unconditional) and the F2 frames of BindDeclarations' remaining
     steps (a2-2c: `OpenQuerySite` in the member that forms the Types).
   - Amended by R7-M240 (R7-E5 c4-site): a site frame is `BeginSite`, closed by `ResumeConsultation`, and keeps no read log.
+  - Superseded in part by R7-M646 (2026-12-24): the Interim is deleted, and Rule (b)'s 'with no frame open it stays
+    `InternalInvariant_Kd` at the project' is now `TypeHeightLimit_Kd` beside the declaration whose Type is formed.
 - **BU-168 A node-form pair layer's bare acquisition is one per-case plan; an omitted list reads "Copies in every case" (PLAN G748,
   G755's family part)** (2026-11-11; Front, Binding; Major; design reviews 1-2 REVISE, 3 ACCEPT, implementation review 1 REVISE, 2
   ACCEPT, the Middle's reviewer ACCEPT on the MIR hunks and RP17's A5 oracle (C-238); the owner's O-166 (a), narrowed by O-171 (a);
@@ -18070,6 +18072,8 @@ Closure row of `MirCases.Branch`).
     `BeginProof` (`OpenQuerySite`); the guard and `CapabilityWork.Parent` are deleted; a query no judgment needs is not asked (an
     enum payload that is not a bare Place; a part of an owned Subject or iteration item, which Moves); the Open item is closed:
     `VerifyConformance` names one site, `conformance.Use`.
+  - Amended by R7-M646 (2026-12-24; 56eb5c2e62): the Transitionals bullet's `sitelessHeightRefusal` is deleted; a refusal no
+    capability work, site or formation takes in the run is one record beside the substitution's binder.
 - **R7-M94 A capability proof keeps no growth guard; a proof query opens its site frame at the outermost proof scope (PLAN G200, G651
   a1)** (Front, 2026-11-24; R7-C8 C6a-2, R7-C6 a's second commit, Q-738, D-1226; Major; design `front\notes\C8\design-ud3-d3-c6a.md`
   R3.2 items 1-6, R3.4, R3.8.4, R3.8.6-7; F's C8 rulings 3-13, 22, 24, 25 and 27-30; the implementation review ACCEPT WITH CONDITIONS,
@@ -18558,6 +18562,9 @@ Closure row of `MirCases.Branch`).
     silently); `MirBuildTest.ACopyPastTheHeightAfterBindingsRunIsTheOneArmLeft`, `AnInterpolationCopyPastTheHeightIsARecordAtItsCall`
     and `APartPastTheHeightIsNoPart` (its read in main's body site); `MirAnalysisTest.AReadOfAllOrRecordsNeverFlushesTheLimitTable`;
     `IntrinsicCapabilityTest.AnEndlessCopyGrowthAskedAfterThePassIsTheWorksUnknown`.
+  - Amended by R7-M646 (PLAN G651 a4, 2026-12-24; 56eb5c2e62): the in-run arm of `RefuseHeight` records beside the substitution's
+    binder in place of the site-less record; `sitelessHeightRefusal`, `RecordSitelessHeightRefusal`, `ReportFailures`' report and
+    `ResetPass`' clear are deleted. `AnswerSite`'s throw stays the after-run rule alone.
 - **R7-M100 The source states' rounds follow the reads: each round after the first runs in the order of the Pending states the previous
   round's checks read (R7-C2e2 e2-6, PLAN G838)** (Front, 2026-11-25; Major; F's rulings E26-1..4, `artifacts/units/r7-e26/`;
   design `design.md` there; independent design review ACCEPT WITH CONDITIONS, its C1-C5 applied; prototype `proto/f-e26` c6bcb97e1;
@@ -41686,3 +41693,26 @@ current plan's prefix (R7-M* during R7).
   - **Moves** (diagnostic data alone): of 1,929 programs 58 records gain 63 related `origin` places, each the text that the record
     shows; no verdict, code, primary place, label, Note or Reason moves. `ACapturedLetViewIsNamedAsItsRegion` now asserts the place
     that DIAGNOSTICS gives.
+- **R7-M646 A height refusal that no site takes in the run is one record beside its declaration (R7-C6 a4, form (R); PLAN G651)**
+  (2026-12-24; Middle, designed by the Back; Major; Q-1554; 56eb5c2e62) SPEC 8.3.3 Limits, 23.1.1; IMPL 21.3.2, A.4.
+  - Rule: during the run, a refusal that no capability work, site or formation takes is one Resource record a binder,
+    `TypeHeightLimit_Kd`, beside the declaration whose Type is formed, the substitution's binder (`RefuseHeight`, `RecordBeside`).
+    It fails no node; the Bind is not complete. Before, it was `InternalInvariant_Kd` at the project, for a valid program past the
+    limit too.
+  - Every refusal has an owner, since `RefuseHeight` has two callers: `Substitute`, which holds the binder, and
+    `RefusedConformance`, which asks only under a site (a row of ArchitectureRulesTest). So a new step of a pass needs no frame of
+    its own. Not every growth is asked (PLAN G3217). An accessor's function stands for its accessor (`OriginBinder`), which
+    `CountStates` visits. A substitution without a binder (`default`: `ValueCalls`, `FunctionTypes`) maps nothing, so it can
+    refuse only a Type that had grown unasked (G3217).
+  - Two nearer sites: a written Contract reference while its ancestors' references are formed (`BindContractReference`), and a
+    conformance while its Contracts' clauses give its associated Types (`CollectShape`).
+  - A height record beside a declaration shows a missing nearer frame. Known: `struct G<T>` with `Self is K`, whose reference
+    passes the limit at G<T> alone, is recorded beside the struct, where IMPL 21.3.2 names the clause.
+  - The binder counts as holding a limit (`HoldsLimit`), so a check that rests on it rests on the limit (SPEC 8.3.3).
+  - `RecordBeside` lists a node of a module that the pass does not bind (`ForeignEntry`), so a library declaration's record is
+    counted; no program is known.
+  - Where BU-148 (Refused composition), R7-M54 and R8-M53 name the siteless record or refusal during the run, read this record.
+  - Moves (Q13): within the limit nothing; past it `InternalInvariant_Kd` becomes this record, no acceptance moves.
+  - Rejected: (B2), a frame at every element of about 55 driver steps (a hand-read list that went stale in 19 days and missed two
+    programs); the arm as `AnswerSite`'s throw (valid programs would fault the compiler); `Fail` or `RefuseProof` at the binder
+    (raw readers take it as a failed input).
