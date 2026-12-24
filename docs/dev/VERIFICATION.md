@@ -146,12 +146,15 @@ Sessions working in parallel on one machine share its load and their full-suite 
 the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `temp/worktrees/<name>`
 uses the main checkout's directories by absolute path.
 
-A heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, or a native
-fixture or milestone sweep; a Unit run of selected classes is not. At most three heavy
-runs execute at once across the sessions. Before starting one, list `temp/heavy-runs/*.run` and delete those older
-than four hours (stale); if three or more remain, do targeted work and check again later. Otherwise create
-`<R4|BU|R5>-<unit>-<yyyyMMdd-HHmmss>.run` there, one line naming the worktree and the command, start the run, and delete
-the file when the run ends, passed or failed. A script running several heavy runs in sequence keeps one file.
+Every build, test, probe and command-line batch runs through the main checkout's `artifacts/board/tools/quiet_guard.py`, whose
+header is the reference: `run <label> -- <command>` registers the run in `temp/runs/`, refuses while a timing slot is pending or
+started or shortly before a planned window opening, and removes the registration when the command ends. A heavy run takes
+`run --heavy <F|M|B|K> <label> -- <command>`: it waits instead of refusing, starts when fewer than four heavy runs are live on the
+machine and 16 GB of memory and of commit are free, and is registered as `temp/runs/H-<role>-<label>-<yyyyMMdd-HHmmss>-<pid>.run`. A
+heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, a class set, a corpus
+check, or a native fixture or milestone sweep; a run of one class is not. A registration older than four hours, or whose guard process
+is gone, is stale. The Coordinator's window runs are registered in `temp/heavy-runs/` too, and a timing slot
+(`slot-begin T-<n>`, `slot-end T-<n>`) starts only when both folders hold no live run.
 
 Every worktree reaches the main checkout's `toolchain` root through a junction, and a build of `Kimi.dll` copies that
 toolchain's `tatara.dll`, the last setup's, beside it and beside the test output (`PreserveNewest`: build again after setup
