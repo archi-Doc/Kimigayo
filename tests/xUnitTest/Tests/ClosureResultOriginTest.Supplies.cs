@@ -29,8 +29,8 @@ public partial class ClosureResultOriginTest
     [InlineData("option", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return Option.Some(w(b))", "return un(f@move(), o)", "UnprovenOriginRelation_Kd: return un(f@move(), o)")]
     [InlineData("tuple", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return (w(b), 1)", "let g = f@move()|return g.0", "UnprovenOriginRelation_Kd: return g.0")]
     [InlineData("struct", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return D.init(w(b))", "let g = f@move()|return g.v", "UnprovenOriginRelation_Kd: return g.v")]
-    [InlineData("capture", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return func [x] () => x", "let g = f@move()|return g()", "UnprovenOriginRelation_Kd: return g()")]
-    [InlineData("let", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("capture", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return func [x] () => x", "let g = f@move()|return g()", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z | UnprovenOriginRelation_Kd: return g()")]
+    [InlineData("let", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z | UnprovenOriginRelation_Kd: return f@move()")]
     [InlineData("var", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|var x: ref/i32 = o|x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
     [InlineData("two-steps", "ref/i32", "", "(h.s and o)", "let w1 = func [e] (z: ref/i32 during b) -> ref/i32 during c.s => z|let w2 = func [e] (z: ref/i32 during c.s) -> ref/i32 during (h.s and o) => z|return w2(w1(b))", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
     [InlineData("called-below", "ref/i32", "", "(h.s and o)", "let m = func [e, b] ()|    let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|    return w(b)|return m()", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
@@ -267,7 +267,7 @@ public partial class ClosureResultOriginTest
     [InlineData("supplied-var-D", "var hh: Option<D{h}>", "b", "h.s", ".None", "")]
     [InlineData("led-var-D", "var hh: Option<D{h}>", "o", "", ".Some(o)", "")]
     [InlineData("led-short-var-D", "var hh: Option<D{h}>", "o", "", ".Some(b)", "UnprovenOriginRelation_Kd: return g(.Some(b))")]
-    [InlineData("supplied-meet", "var hh: Option<C{h}>", "o", "(h.s and o)", ".None", "UnprovenOriginRelation_Kd: return func [o] (y: Option<ref/i32 during h.s>) -> ref/i32 during o => o")]
+    [InlineData("supplied-meet", "var hh: Option<C{h}>", "o", "(h.s and o)", ".None", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z | UnprovenOriginRelation_Kd: return func [o] (y: Option<ref/i32 during h.s>) -> ref/i32 during o => o")]
     public void WhatLeadsToAnInputAloneIsWhatItPublishes(string form, string local, string leads, string supplied, string argument, string records)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-n", Program(string.Empty), records);
