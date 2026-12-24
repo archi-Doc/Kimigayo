@@ -453,10 +453,11 @@ public sealed partial class Binding
     // Language verdict, no Unformed fact (F's O1 (a)), which only refuses the candidate (refusedOnSplit: never dropped so that another
     // wins, SPEC 10.1, G812 ruling 141, ClassifySelection); a run of a split check compares its case's layer). A slot bound with no
     // selector evidence was fixed before any evidence (explicit Type arguments, a construction's
-    // fixed slots): its binder is not inferred, so nothing is compared. Never supplies no evidence.
+    // fixed slots): its binder is not inferred, so nothing is compared. Never supplies no evidence, nor does an outer Type's
+    // open slot, which is unknown, neither an owner nor a borrow (Binding.OpenSlots).
     private bool IsSource(SlotFrame frame, int slot, BoundType actual, BoundType target)
     {
-        if (ReferenceEquals(actual, BoundType.Never))
+        if (ReferenceEquals(actual, BoundType.Never) || IsOpenAtom(actual))
         {
             return true;
         }
@@ -644,7 +645,7 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : Misfit(pattern)
+                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : IsOpenAtom(actual) || Misfit(pattern)
                 : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, commonOrigins, structural, evidence, relateLater, polarity);
             if (fits)
             {
