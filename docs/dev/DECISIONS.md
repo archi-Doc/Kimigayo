@@ -41682,6 +41682,10 @@ current plan's prefix (R7-M* during R7).
     `conformancesRegistered` (G621's located limit, O-1163 (A)); the verification of the conformances before the bodies (the
     publication reads its witnesses, PLAN G3021; without it `c5-impl-i` and `c5-req-i`, both invalid, are accepted). Rejected: C2, a
     demand of a declaration's own clauses (a false `UnresolvedBinding_Kd`, an answer that follows the clauses' order).
+  - C5 (Q-1558, 2026-12-24; b09455db99; behavior-preserving): the verification before the bodies, which stays for its reason
+    above, is a step of its own, `VerifyConformances`: every path at its own use, no verdict required. `ValidateConformances` runs
+    after the bodies alone and gives every program path's verdict with its records. The flag `final`, which steered both in one
+    member, is gone; the proof gate (`contractHeadersReady`) opens in `BindDeclarations`.
 - **R7-M645 An unnamed Origin is related at the one node that shows it (PLAN G239; R7-O3)** (2026-12-24; Back's design, Middle;
   Binding, records; Q-1552) SPEC 23.1; DIAGNOSTICS, "Origin relations".
   - **Rule.** `OmittedAt(origin, node)` alone names the node of an unnamed Origin, for the display and for the related location: its
