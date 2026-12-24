@@ -135,24 +135,17 @@ public sealed partial class Binding
             return closure.Slots[slot].Position;
         }
 
-        var (type, signature) = (closure.EnvironmentType!, closure.Signature!);
-        var declaring = type.Symbol!;
-        BoundOrigin? atom;
-        BoundType? parameter = null;
-        if (slot < type.OriginArguments.Count)
+        var (own, signature, at) = (closure.EnvironmentType!, closure.Signature!, slot);
+        var holder = own;
+        if (slot >= own.OriginArguments.Count)
         {
-            atom = type.OriginArguments[slot];
-        }
-        else
-        {
-            declaring = this.types.EnclosingDeclaration(declaring)!;
-            var self = this.SelfType(declaring);
-            var held = slot - type.OriginArguments.Count;
-            (atom, parameter) = held < self.OriginArguments.Count ? (self.OriginArguments[held], (BoundType?)null) : (null, self.Components[held - self.OriginArguments.Count]);
+            (holder, at) = (this.SelfType(this.types.EnclosingDeclaration(own.Symbol!)!), slot - own.OriginArguments.Count);
         }
 
+        var atom = at < holder.OriginArguments.Count ? holder.OriginArguments[at] : null;
+        var parameter = atom is null ? holder.Components[at - holder.OriginArguments.Count] : null;
         var given = this.givenReads;
-        var position = this.OccurrenceOf(signature, atom, parameter).Join(this.PremisePosition(signature, atom, parameter?.Symbol, declaring.Declaration!));
+        var position = this.OccurrenceOf(signature, atom, parameter).Join(this.PremisePosition(signature, atom, parameter?.Symbol, holder.Symbol!.Declaration!));
         if (this.givenReads != given)
         {
             return position; // An input's formation uses a conformance as evidence: asked at each read (GivenEvidence).
@@ -161,7 +154,7 @@ public sealed partial class Binding
         if (slot >= closure.Slots.Length)
         {
             var slots = closure.Slots;
-            Array.Resize(ref slots, Math.Max(slot + 1, type.OriginArguments.Count));
+            Array.Resize(ref slots, Math.Max(slot + 1, own.OriginArguments.Count));
             closure.Slots = slots;
         }
 
