@@ -239,6 +239,10 @@ public sealed class BindingReportTest
     [InlineData("enum E\n    P(i32, i32)\nfunc f() -> ()\n    let x = E.P(1, , 2)\n", "1*ExpectedSyntax_Kd")]
     [InlineData("func f() -> ()\n    let x: [2 of i32] = [1, 2 3, 4]\n", "1*ExpectedSyntax_Kd 1*TypeMismatch_Kd")]
     [InlineData("func g(x: i32, y: i32) -> () => ()\nfunc f() -> ()\n    g(1, 2 3, 4)\n    g(1, 2 3)\n", "2*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("contract K\nenum E\n    P(i32, i32)\nfunc f(a: i32) -> ()\n    let x = E.P(match a)\n    let y = E.P(exit to )\n    let z = E.P(label z: )\n    let w = E.P(a.(K).)\n", "2*ExpectedSyntax_Kd 1*InvalidTypeFormation_Kd 1*LabelTargetExpected_Kd 1*TransferTargetExpected_Kd 4*TypeMismatch_Kd")]
+    [InlineData("func f(a: i32, b: bool) -> ()\n    let x: [2 of bool] = [1 < a < 3 b]\n", "1*ChainedComparison_Kd 1*ExpectedSyntax_Kd")]
+    [InlineData("func noev<T, V>(x: V) -> () => ()\nfunc f(b: bool) -> ()\n    noev<i32>(if => b else => b)\n", "1*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("struct N\n    public init() => ()\nfunc cpt<T>(x: i32) -> ()\n    T is Copy\nfunc f(b: bool) -> ()\n    cpt<N>(if => b else => b)\n    cpt<i32>(if => b else => b)\n", "2*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 

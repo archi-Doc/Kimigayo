@@ -67,6 +67,18 @@ public static partial class Parser
         }
     }
 
+    // RecoverItem for the last part before the break of an argument list or of a Tuple, array or Dictionary literal, at skipped text or
+    // at another closer: the part, whatever recovery it has of its own, also says that how many parts were written is not known
+    // (Binding's GuessedPart). RecoverItem alone serves where one item is written, such as a group, an index and an array fill, and the
+    // lists that no check counts by their parts.
+    private static void BreakList(ref TokenReader reader, Koto part, DiagnosticKey? cause)
+    {
+        if (cause is { } broken && part is not ErrorKoto)
+        {
+            reader.CodeContext.RecordRecovery(part, reader.CodeContext.RecoveryCause(part) ?? broken, breaksList: true);
+        }
+    }
+
     // A written Type outside its position's grammar, after its record: a Type beside a rejected part (RecoverRejectedPart: a rejected
     // prefix, or a path whose member Name failed); a ContractReference or ContractSelector that is no NamedReference (F.6.2); an
     // adaptation target's borrow layer with an Origin or its Core's path headed by a bound Container qualifier (13.5.1); a runtime Type

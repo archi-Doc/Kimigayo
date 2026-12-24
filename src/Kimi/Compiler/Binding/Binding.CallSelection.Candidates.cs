@@ -502,6 +502,7 @@ public sealed partial class Binding
             row.ConstraintFailure = null;
             row.PremiseUnknown = false;
             row.Deferred = false;
+            row.HeadFits = false;
             if (function.IsConstructor && declaringType is null)
             {
                 return CandidateApplicability.Inapplicable; // No declaring Type to seed the slots from.
@@ -565,6 +566,7 @@ public sealed partial class Binding
                 this.Refuse(ref refused, row, operations);
             }
 
+            row.HeadFits = refused is null && argumentMap.Valid && receiverSlot < 0; // A receiver is adapted after the arguments' evidence.
             var contextualInputs = false;
             var contextualCallables = false;
             var waitingCallables = false;
@@ -674,6 +676,7 @@ public sealed partial class Binding
                 }
 
                 operations[^1] = new(receiver, HirTables.TypeOf(receiver!), requiredReceiver, kind, quality, receiverPath, receiverSlot, AdaptedType: adaptedReceiver);
+                row.HeadFits = true;
             }
 
             var ordinaryPasses = contextualInputs ? 2 : 1;
