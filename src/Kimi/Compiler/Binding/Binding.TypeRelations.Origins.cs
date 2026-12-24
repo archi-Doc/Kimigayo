@@ -193,7 +193,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < leftParts.Origins.Count; i++)
             {
-                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i, this)), site, ref failure) is not { } met)
+                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i)), site, ref failure) is not { } met)
                 {
                     return null;
                 }

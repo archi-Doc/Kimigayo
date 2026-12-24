@@ -579,7 +579,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var argument = this.owner.OriginArgumentVariance(sub, i, this.binding);
+                var argument = this.owner.OriginArgumentVariance(sub, i);
                 var both = invariant || argument is OriginVariance.Invariant or OriginVariance.Unused;
                 var (x, y) = argument == OriginVariance.Contravariant && !both ? (b, a) : (a, b);
                 if (positions is not null)
