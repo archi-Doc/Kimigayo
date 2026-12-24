@@ -442,8 +442,12 @@ public sealed partial class Binding
         {
             var (slots, holdsInput, holder) = this.PlaceReferenceSlots(use, function, container, frame, required, read);
             Debug.Assert(!slots.Open || this.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeRefutation).");
-            proof = this.ReferenceArgumentProof(function, slots.Open ? frame.Types[..function.GenericArguments.Count] : read, scope, slots.Open ? container : holder, site, frame.Lengths);
-            if (slots.Open && proof is ConstraintProof.Refuted or ConstraintProof.Unknown)
+
+            // SPEC 10.5.3 (PLAN G1747): an open S is only asked whether the row can fit, so no later line is waited for: `read` answers, by the names where a value is
+            // open (ReferenceSlots.Read), and what they leave Unknown leaves the outer candidate. Temporary is a closed S's way below, not this one (PLAN G379).
+            var waits = slots.Open && !opened.ContainsOpenSlot;
+            proof = this.ReferenceArgumentProof(function, waits ? frame.Types[..function.GenericArguments.Count] : read, scope, waits ? container : holder, site, frame.Lengths);
+            if (waits && proof is ConstraintProof.Refuted or ConstraintProof.Unknown)
             {
                 // SPEC 10.1, 15.3.6: a later line decides the slots' values, and their names do not hold the Constraints, so the candidate falls here and Final asks it
                 // whole (OweRefutations, JudgeRefutation); at a site that owes nothing, the common Types of the bindings answer (MeetReferenceSlots).

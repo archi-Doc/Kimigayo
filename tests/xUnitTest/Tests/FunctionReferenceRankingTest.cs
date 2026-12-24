@@ -327,6 +327,19 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 10.5.3, 10.8 (Unbound slots), 15.3.6 (PLAN G1747): while S is open, a Constraint is judged at what the parts of S give each position of
+    // a slot by now, a value or one name, so two open slots of S at one slot (two-open-*), or Origins that are apart in an equality (apart-*), refute
+    // nothing, and the outer candidate stays beside another; one that every entry agrees with does (least-static-v, the guard). Before, all but
+    // the guard had the opposite verdict: X's Origin is the outer call's own, open until its solve, and the common Type of the parts was asked for.
+    [Theory]
+    [InlineData("two-open-v", "func f<T, U>(a: T, b: U, c: U) -> i32\n    U is Copy\n    return 0\nfunc run<X, R1, R2>(h: (X, R1, R2) -> i32, x: X, y: R1, z: R2) -> i32 => 0\nfunc host(s: ref/i32 during static, q: ref/i32, k: i64) -> i32\n    return run(f, s, 1, 2)\npublic func main() => ()\n", "")]
+    [InlineData("two-open-i", "func f<T, U>(a: T, b: U, c: U) -> i32\n    U is Copy\n    return 0\nfunc run<X, R1, R2>(h: (X, R1, R2) -> i32, x: X, y: R1, z: R2) -> i32 => 0\nfunc run<X, Z>(h: (X, i32, i32) -> i32, x: X, y: i32, z: Z) -> i32 => 1\nfunc host(s: ref/i32 during static, q: ref/i32, k: i64) -> i32\n    return run(f, s, 1, 2)\npublic func main() => ()\n", "AmbiguousBinding_Kd 7:12")]
+    [InlineData("apart-p-static-i", "struct W<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is not Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref/i32 during p>, W<ref/i32 during static>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
+    [InlineData("apart-p-q-i", "struct W<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref/i32 during p>, W<ref/i32 during q>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
+    [InlineData("least-static-v", "struct W<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is not Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref/i32 during p>, W<ref/i32 during static>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "")]
+    public void AnOpenSignatureRefutesNoConstraintThatItsPartsLeaveOpen(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
+
     // SPEC 10.1, 10.4 (PLAN G1745): a function whose Constraint is Unknown at S is compared and ranked like any other, so a better function
     // is selected beside it (view, option), one that ties with it is ambiguous (tie-i, origin-*-i, whose Unknown function an Origin alone
     // parts from S), and a misfit of its shape drops it (len-*: 5 is not N * 2 at N = 2, a length that its comparison checks once N is

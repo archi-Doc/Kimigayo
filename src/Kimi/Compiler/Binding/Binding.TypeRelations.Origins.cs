@@ -398,10 +398,12 @@ public sealed partial class Binding
             => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, supposed);
 
         // What the Constraints read at a position, whose column is columnWork from `start` in ColumnOrder: the Origin of the first row that gives something
-        // (Give); where none does, the first row's as recorded (SPEC 15.3.6, "No candidate"), but lower bounds none. None() where its entries do not agree.
+        // (Give); where none does, the first row's as recorded (SPEC 15.3.6, "No candidate"), but lower bounds none. A position with an entry that has no answer yet
+        // reads the first row's names. None() where its entries do not agree.
         internal BoundOrigin Read(int start)
         {
-            var (column, end, at) = (binding.columnWork, binding.columnWork.Count, binding.columnWork[start].At);
+            var (column, end, at, met) = (binding.columnWork, binding.columnWork.Count, binding.columnWork[start].At, this.Open);
+            this.Open = false;
             for (var i = start; i < end && (column.Count == end || column[i].At == at); i++)
             {
                 at = column[i].At;
@@ -409,7 +411,7 @@ public sealed partial class Binding
             }
 
             var (best, one) = binding.RowOrigin(end, at, ref this);
-            if (best is null && column[start].At != OriginVariance.Contravariant)
+            if (this.Open || (best is null && column[start].At != OriginVariance.Contravariant))
             {
                 at = column[start].At;
                 column.RemoveRange(end, column.Count - end);
@@ -421,6 +423,7 @@ public sealed partial class Binding
                 (best, one) = binding.RowOrigin(end, at, ref this);
             }
 
+            this.Open |= met;
             column.RemoveRange(end, column.Count - end);
             return one ? this.Named(best!) : this.None();
         }
