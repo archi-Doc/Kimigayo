@@ -128,42 +128,31 @@ public sealed partial class Binding
                 ref var row = ref evaluated[index];
                 var function = (FunctionKoto)row.Symbol!.Declaration;
                 var unformedMark = this.unformedWrites;
-                var state = row.Accessible
-                    ? this.FunctionReferenceApplicability(use, ref row, required, scope, QuerySite.Owing(use, use), operations.AsSpan(index * stride, stride - 1), frames[index])
-                    : CandidateApplicability.Inapplicable;
+                this.TryReferenceRow(use, ref row, required, scope, QuerySite.Owing(use, use), operations.AsSpan(index * stride, stride - 1), frames[index]);
                 if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
                 {
                     return this.Fail(use, BindingFailure.Unsupported); // G1128 R1.3 (h): the located limit, the reference's one record.
                 }
 
-                if (this.UnformedSince(unformedMark))
-                {
-                    // DECISIONS BU-240: the candidate's own run left its unformed parts unknown, so its state, and a Constraint fact its
-                    // proof left over an unformed Type, are the split's: the combinations decide (SplitState).
-                    state = this.SplitState(use, row.Symbol!, required, scope, unformedMark, state);
-                    resting |= state == CandidateApplicability.Pending;
-                    row.ConstraintFailure = state == CandidateApplicability.Inapplicable ? null : row.ConstraintFailure;
-                }
-
-                row.State = state;
-                pendingProof |= state == CandidateApplicability.Pending;
-                if (state == CandidateApplicability.Pending)
+                resting |= row.State == CandidateApplicability.Pending && this.UnformedSince(unformedMark);
+                pendingProof |= row.State == CandidateApplicability.Pending;
+                if (row.State == CandidateApplicability.Pending)
                 {
                     pending ??= row.ConstraintFailure;
                 }
 
-                if (state == CandidateApplicability.Error)
+                if (row.State == CandidateApplicability.Error)
                 {
                     error = true;
                     invalid ??= this.InvalidDeclarationContextCause(function) ?? this.FailedSignaturePart(function);
                 }
 
-                if (state == CandidateApplicability.FailedSignature)
+                if (row.State == CandidateApplicability.FailedSignature)
                 {
                     failedSignature ??= function;
                 }
 
-                if (state == CandidateApplicability.Applicable)
+                if (row.State == CandidateApplicability.Applicable)
                 {
                     applicable++;
                 }
@@ -358,28 +347,34 @@ public sealed partial class Binding
         foreach (var candidate in group)
         {
             this.BindHeader(candidate);
-            var row = new EvaluatedCandidate(candidate, default, null, 0) { Signature = new((FunctionKoto)candidate.Declaration) };
-            var unformedMark = this.unformedWrites;
-            var state = this.Accessible(candidate, scope)
-                ? this.FunctionReferenceApplicability(use, ref row, required, scope, use) : CandidateApplicability.Inapplicable;
-            if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
-            {
-                return true;
-            }
-
-            if (this.UnformedSince(unformedMark))
-            {
-                state = this.SplitState(use, candidate, required, scope, unformedMark, state);
-            }
+            var row = new EvaluatedCandidate(candidate, default, null, 0, Accessible: this.Accessible(candidate, scope)) { Signature = new((FunctionKoto)candidate.Declaration) };
+            this.TryReferenceRow(use, ref row, required, scope, use, default);
 
             // One that fails only at its failed signature fits no parameter, as an inapplicable one: the call's trial judges it (PLAN G375).
-            if (state is not (CandidateApplicability.Inapplicable or CandidateApplicability.FailedSignature))
+            if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables ||
+                row.State is not (CandidateApplicability.Inapplicable or CandidateApplicability.FailedSignature))
             {
                 return true; // One that rests on the split leaves its writes: the trial that fits this part rests on it too.
             }
         }
 
         return false;
+    }
+
+    // SPEC 10.5.3: one row of a reference's group at S, for its binding (BindFunctionReference) and for the query of each outer candidate
+    // (FunctionGroupFits): its trial, then an unformed split judged by its cases (SplitState; temporary, PLAN G886). It writes the row's
+    // State and facts; a row that rests on the split leaves its writes. A row at the located limit (SlotVariables) is the reader's to refuse.
+    private void TryReferenceRow(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations, SlotFrame? frame = null)
+    {
+        var mark = this.unformedWrites;
+        row.State = row.Accessible ? this.FunctionReferenceApplicability(use, ref row, required, scope, site, operations, frame) : CandidateApplicability.Inapplicable;
+        if (row.ReferenceFailure.Slots != ReferenceSlotFailure.SlotVariables && this.UnformedSince(mark))
+        {
+            // DECISIONS BU-240: the candidate's own run left its unformed parts unknown, so its state, and a Constraint fact its proof left
+            // over an unformed Type, are the split's: the combinations decide (SplitState).
+            row.State = this.SplitState(use, row.Symbol!, required, scope, mark, row.State);
+            row.ConstraintFailure = row.State == CandidateApplicability.Inapplicable ? null : row.ConstraintFailure;
+        }
     }
 
     // DECISIONS BU-240 with rule W (BU-79; C-359 C1, E2; temporary, PLAN G886): the state of a candidate whose check at S formed a Type no
