@@ -49,8 +49,9 @@ namespace Kimi.Compiler;
 // - Invariants: nothing binds an atom, and no in-flight owner's frame is written (InferCtxt's one check at SetType and SetLength); a frame
 //   holds an atom only while an owner is in flight (the same check), so atoms end at selection; the HIR publisher lists a node Type that
 //   holds one as Broken (InternalInvariant_Kd). The prover's two intakes judge nothing that holds an atom, a Constraint's operand
-//   (JudgeConstraintAtom) or a length obligation (ProveLength, SPEC 4.4.2: checked at a concrete call): each is judged at the completed
-//   Type after selection; a slot whose binding holds one is unsolved for its candidate's Constraints (UnsolvedSlots).
+//   (JudgeConstraintAtom; a Semantics atom's subject only where it is an atom itself) or a length obligation (ProveLength, SPEC 4.4.2:
+//   checked at a concrete call): each is judged at the completed Type after selection; a slot whose binding holds one is unsolved for its
+//   candidate's Constraints (UnsolvedSlots).
 // - Prohibitions: an atom is never a Parameter, has no Origin and no components, and is never substituted; no reader decides by an
 //   ambient mode; no second store of atom bindings beside the owners' frames.
 public sealed partial class Binding
