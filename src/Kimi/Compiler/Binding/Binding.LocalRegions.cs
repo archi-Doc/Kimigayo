@@ -6838,7 +6838,8 @@ public sealed partial class Binding
         internal bool Unsettled { get; set; }
 
         // SPEC 15.3.6 ("a relation of its result's destination or of a later use giving them none"): of a call's region that waits for its body's end in some case, the bounds
-        // that the call itself recorded (BoundsSoFar at its publication), over which it is solved there (SolveWaitedCalls); null for any other, and after that solve.
+        // that the call itself recorded and, as its Row, the place that the call's Types give it (AsRecorded, SolveCallRegions; RegionScratch.Placed), over which it is solved there
+        // (SolveWaitedCalls); null for any other, and after that solve.
         internal LocalRegion? AtCall { get; set; }
 
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
@@ -6866,10 +6867,10 @@ public sealed partial class Binding
             this.OneValueInEveryCase = this.Value is { } one && (one.Kind == OriginKind.Anchor || every.IsNone);
         }
 
-        // A row of its own with the bounds recorded so far, which no later relation joins (AtCall).
-        internal LocalRegion BoundsSoFar()
+        // A row of its own with the bounds recorded so far, which no later relation joins, at the place `placed` (AtCall).
+        internal LocalRegion AsRecorded(RegionRow placed)
         {
-            var row = new LocalRegion { MeetTargets = this.MeetTargets is null ? null : [.. this.MeetTargets] };
+            var row = new LocalRegion { Row = placed, MeetTargets = this.MeetTargets is null ? null : [.. this.MeetTargets] };
             row.Parents.AddRange(this.Parents);
             row.Targets.AddRange(this.Targets);
             return row;

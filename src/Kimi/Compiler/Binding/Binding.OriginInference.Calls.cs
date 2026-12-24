@@ -161,6 +161,7 @@ public sealed partial class Binding
             {
                 scratch.Work.Add(waited[i]);
                 scratch.Index.Add(waited[i], 0);
+                scratch.Placed.Add(waited[i], this.Region(waited[i])!.AtCall!.Row);
                 if (i + 1 < waited.Count && ReferenceEquals(waited[i + 1].Binder, waited[i].Binder))
                 {
                     continue;
@@ -186,6 +187,7 @@ public sealed partial class Binding
 
                 scratch.Work.Clear();
                 scratch.Index.Clear();
+                scratch.Placed.Clear();
             }
         }
         finally
@@ -248,8 +250,14 @@ public sealed partial class Binding
                     if (this.callNamed.Contains(node) == named && regions.Index[region] == pass)
                     {
                         // Without a value in any case, and none that waits, it has no candidate, and no later relation gives it one (15.3.6, 15.6.4 step 3).
-                        var waits = this.CallEntries(node, entries);
-                        this.WrittenRegion(region).GivesNothing = !waits && entries.Count == start;
+                        var (waits, row) = (this.CallEntries(node, entries), this.WrittenRegion(region));
+                        row.GivesNothing = !waits && entries.Count == start;
+                        if (waits && row.AtCall is null)
+                        {
+                            row.AtCall = row.AsRecorded(this.callNodes[node].Placed);
+                            (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
+                        }
+
                         this.PublishCallValue(region, entries, start, waits);
                     }
                 }
@@ -349,11 +357,6 @@ public sealed partial class Binding
     private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start, bool waits)
     {
         var (row, body, first, gives, unsettled) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false, waits);
-        if (waits && row.AtCall is null)
-        {
-            row.AtCall = row.BoundsSoFar();
-            (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
-        }
 
         // Without a lower bound's value, and with no upper bound beside its call's, it is read as their meet already, each in turn (ValueSources): it stays open.
         if (row is { AtCall: { } call, Published.IsEmpty: true } && !waits && row.Parents.Count == call.Parents.Count && entries.FindIndex(start, static x => x.Lower) < 0)
