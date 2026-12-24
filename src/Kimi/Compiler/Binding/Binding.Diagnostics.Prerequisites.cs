@@ -134,9 +134,9 @@ public sealed partial class Binding
     // the record.
     internal static bool RestsOnSyntaxRecord(Koto node, BindingFailure requirement, out DiagnosticKey record)
     {
-        if (IsRecovery(node, out record))
+        if (IsRecovery(node, out record) && requirement != BindingFailure.Duplicate)
         {
-            return true;
+            return true; // A Duplicate check compares only what declarations declare (their names, signatures, targets), never the form's syntax.
         }
 
         if (requirement == BindingFailure.VirtualDeclaration && node is FunctionKoto { VirtualAdmission: { } admission })
@@ -752,17 +752,6 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2 (PLAN G1141): whether the problem judged (CollectProblem: the slot's or a further one's) is derived, by what its
-    // requirement's Inputs column names (DiagnosticRequirements.Inputs): a Stated row's own inputs (RestsOnStatedInputs); a Declared row's
-    // none, since its check compares only what declarations declare (their names, normalized signatures, conformance targets or
-    // specialization arguments), never what the node's own binding consulted, so it is never derived.
-    private bool IsDerived(Koto node, in BindingIssue issue) => DiagnosticRequirements.Inputs(issue.Failure) switch
-    {
-        RequirementInputs.Stated => this.RestsOnStatedInputs(node, issue),
-        RequirementInputs.Declared => false,
-        _ => throw new InvalidOperationException("A Binding requirement without Inputs (InternalInvariant; the requirement table's load anomaly)."),
-    };
-
     // SPEC 8.2.3, 8.3.3 (Limits), 23.1.2 (rule W): whether a mismatch rests on `part`, the failed input that its Types hold
     // (IdentityPremiseErrorRead): a declaration that keeps its context over its premise error, a recovery or a reached limit. A failed
     // specification decides no head: `S<ZBad.(ZC).X>` is no string whatever `X` is.
@@ -945,7 +934,9 @@ public sealed partial class Binding
     /// <param name="node">The unresolved node.</param>
     /// <returns>The keys; the unresolved mark when no cause was recorded.</returns>
     private DiagnosticKey[] CauseKeys(Koto node)
-        => !IsRecovery(node, out _) && this.RecordedFailure(node) is var failure && failure != BindingFailure.None ? [node.KeyOf(DiagnosticRequirement.Binding(failure))] : this.PrerequisiteKeys(node, this.RecordedFailure(node), this.UnresolvedPart(node));
+        => IsRecovery(node, out var own) ? [own]
+            : this.RecordedFailure(node) is var failure && failure != BindingFailure.None ? [node.KeyOf(DiagnosticRequirement.Binding(failure))]
+            : this.PrerequisiteKeys(node, BindingFailure.None, this.UnresolvedPart(node));
 
     /// <summary>Gets the check keys a derived failure of a requirement rests on: the parser's record it rests on
     /// (<see cref="RestsOnSyntaxRecord"/>), else what its prerequisites name; a skipped prerequisite contributes its own prerequisites.</summary>
@@ -970,11 +961,11 @@ public sealed partial class Binding
     private Koto? ReportedRecord(Koto node)
         => this.RestHolding(node, static (binding, cause) => IsRecovery(cause, out _) || binding.RecordedFailure(cause) != BindingFailure.None);
 
-    // PLAN G1141 (G1141-in): a Stated row's derived test, the one place of its rule (AGENTS Diagnostics over the problem's own inputs,
-    // whatever its failure): derived when its subject rests on the parser's record its requirement reads (RestsOnSyntaxRecord), or when
+    // SPEC 23.1.2 (DECISIONS R7-M243): whether the problem judged (CollectProblem: the slot's or a further one's) is derived, the one place of
+    // the rule (AGENTS Diagnostics over the problem's own inputs, whatever its failure): derived when its subject rests on the parser's record its requirement reads (RestsOnSyntaxRecord), or when
     // one of its inputs (InputsOf) has its own record, or the record it rests on, reported (FailureReported: a recovery's, a limit's or
     // any other).
-    private bool RestsOnStatedInputs(Koto node, in BindingIssue issue)
+    private bool IsDerived(Koto node, in BindingIssue issue)
     {
         if (RestsOnSyntaxRecord(node, issue.Failure, out _))
         {
@@ -987,9 +978,8 @@ public sealed partial class Binding
         return reported;
     }
 
-    // PLAN G1141 (G1141-in): a Stated problem's inputs, pushed so that they pop in fact order: the nodes its check named as Cause facts,
-    // each a failed node it read; for its own node, what that node rests on (an earlier problem there leaves the check without one,
-    // AddProblem). Read for Stated rows only: a Declared row's, Duplicate's later, is read by the render.
+    // A problem's inputs (DECISIONS R7-M243), pushed so that they pop in fact order: the nodes its check named as Cause facts, each a failed
+    // node it read; for its own node, what that node rests on (an earlier problem there leaves the check without one, AddProblem).
     private void InputsOf(Koto node, int problem, Stack<Koto> inputs)
     {
         ReadOnlySpan<ProblemFact> causes = problem < 0 ? [] : this.report.Causes(problem);

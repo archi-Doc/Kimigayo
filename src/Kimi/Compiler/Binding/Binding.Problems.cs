@@ -187,8 +187,8 @@ public sealed partial class Binding
     private void RecordCopy(Koto node, Koto source)
         => this.RecordNumbered(node, source.BindingFailure, this.FailedInput(source) is { } input ? [input] : []);
 
-    // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by what its
-    // requirement's Inputs column names, else direct (SPEC 23.1.2).
+    // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by the inputs
+    // that it names, else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
     {
         BindingIssue issue = new(node, code) { Failure = failure, Problem = problem };
@@ -320,9 +320,6 @@ public sealed partial class Binding
                 break;
             case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { } first:
                 ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site));
-                break;
-            case BindingFailure.Duplicate when this.report.Causes(index) is [var later]:
-                node.ReportDerivedIn(store, problem.Requirement, [this.compilation.SyntaxOf(later.Site).KeyIn(this.compilation.StoreOf(this.compilation.SyntaxOf(later.Site)), problem.Requirement)], problem.Condition);
                 break;
             case BindingFailure.ParameterShapeMismatch when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }: // Role 0: the conflicting parameter, then its parties.
                 this.ReportParameterShapes(node, store, index, problem);

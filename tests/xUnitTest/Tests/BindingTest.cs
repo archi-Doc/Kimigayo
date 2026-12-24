@@ -926,7 +926,7 @@ public class BindingTest
         var unresolved = CompilationTestHelper.BindingErrors(c).Count(static x => x.Code == nameof(DiagnosticCode.UnresolvedBinding_Kd));
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        ProblemFact qualifier = new(ProblemFactKind.Cause, SourceRef.Of(node.Left), -1); // A Stated row's one input (SPEC 23.1.2).
+        ProblemFact qualifier = new(ProblemFactKind.Cause, SourceRef.Of(node.Left), -1); // The one input that the record names (SPEC 23.1.2).
         record(node, BindingFailure.MissingType, [qualifier]);
         record(node, BindingFailure.MissingName, [qualifier]);
         record(node, BindingFailure.InvalidInlineLayout, []);

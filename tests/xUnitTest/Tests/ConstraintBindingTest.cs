@@ -490,7 +490,7 @@ public class ConstraintBindingTest
     {
         var c = Parse("func f<T>(x: T)\n    T is i32\n    ()\nfunc f<U>(y: U)\n    U is string\n    ()");
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(2, c.Binding.Issues.Count(x => x.Code == DiagnosticCode.DuplicateBinding_Kd));
+        Assert.Equal(2, c.Binding.Issues.Concat(c.Binding.DerivedIssues).Count(x => x.Code == DiagnosticCode.DuplicateBinding_Kd)); // The first's rests on the second's.
     }
 
     [Fact]
