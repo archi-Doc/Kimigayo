@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -44,7 +45,7 @@ public sealed partial class Binding
 
     private BoundOrigin? FailOrigin(Koto use)
     {
-        this.Record(use, BindingFailure.InvalidOrigin, []);
+        this.Record(use, BindingRequirement.InvalidOrigin, []);
         return null;
     }
 }

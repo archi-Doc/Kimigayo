@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -91,21 +92,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 7.4, 23.1.2 (rule W; G812 ruling 141): a candidate whose group failed its shape (KeepsSignature's ParameterShapeMismatch or
-    // ReceiverShapeMismatch), on which a selection the split leaves open rests: that rest reads the failed group, so it is dependent.
-    private static Koto? FailedShapeMember(in CallEvaluation evaluation)
-    {
-        for (var i = 0; i < evaluation.Count; i++)
-        {
-            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } failed)
-            {
-                return failed;
-            }
-        }
-
-        return null;
-    }
-
     // The callee a call's probe resolved and published its group on (BindCallCore): the method through parentheses, a generic's
     // identifier, with that generic.
     private static Koto CheckedCallee(InvocationKoto call, out GenericsKoto? generic)
@@ -113,6 +99,21 @@ public sealed partial class Binding
         var inner = KotoHelper.UnwrapParentheses(call.Method!); // A written call's: ProbeSelection takes a pin first, and an argument part is written.
         generic = inner as GenericsKoto;
         return generic?.Identifier ?? inner;
+    }
+
+    // SPEC 7.4, 23.1.2 (rule W; G812 ruling 141): a candidate whose group failed its shape (KeepsSignature's ParameterShapeMismatch or
+    // ReceiverShapeMismatch), on which a selection the split leaves open rests: that rest reads the failed group, so it is dependent.
+    private Koto? FailedShapeMember(in CallEvaluation evaluation)
+    {
+        for (var i = 0; i < evaluation.Count; i++)
+        {
+            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto failed && this.RecordedFailure(failed) is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch)
+            {
+                return failed;
+            }
+        }
+
+        return null;
     }
 
     // The scratch sizes a candidate set needs, read from its rows (RentCandidates, which binds the accessible candidates' headers first),
@@ -510,6 +511,11 @@ public sealed partial class Binding
         row.StableConstruction = function.IsConstructor && StableConstructionPremises(state, row.Unsolved, declaringType, operations);
         row.PremiseReadsMark = this.premiseReadsSplit && HoldsMark(evaluation.Frames[index].Types); // DECISIONS BU-240 (G812 ruling 159)
         row.CheckedFailure = state == CandidateApplicability.Inapplicable ? checkedPart : null;
+        if (state == CandidateApplicability.Inapplicable && GuessedArgument(in evaluation, index) is not null)
+        {
+            row.HeadFits = !this.FailsAsWritten(in evaluation, index, function, declaringType);
+        }
+
         // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86); an unformed split (BU-240) only of a candidate that
         // rests on it (Pending; TryCandidate's verdict), as an environment result.
         var judgment = this.TakeTrialPending(call);
@@ -544,6 +550,33 @@ public sealed partial class Binding
 
         evaluation.Applicable++;
         evaluation.Winner = index;
+    }
+
+    // SPEC 7.5, 10.1 steps 1 and 5: whether a clause fails the candidate over what the call fixes beside its arguments, the written Type
+    // arguments and the declaring Type, so no argument decides it: refuted, or unproven, which the mended call would owe. One on a failed
+    // declaration is an Error (EndProof); one on a refused limit is unproven here, since a selection settles no refusal (JoinOrSettle). A
+    // slot that the arguments infer is open: a clause over it is not judged (SPEC 10.8). A trial that ended at an argument never read its
+    // clauses (EvaluatedCandidate.HeadFits).
+    private bool FailsAsWritten(in CallEvaluation evaluation, int candidate, FunctionKoto function, BoundType? declaringType)
+    {
+        if (function.IsConstructor && this.InfersConstruction(evaluation.Call))
+        {
+            return false;
+        }
+
+        var query = this.BeginSelectionQuery();
+        try
+        {
+            var solution = this.Solution(evaluation, candidate, function, declaringType) with { Site = QuerySite.Nested };
+            var own = CallOwnSlots(function).Count;
+            var open = !function.IsConstructor && evaluation.ExplicitCount != own;
+            return solution.Prove(open ? new BoundType?[own] : solution.Frame.Types[..own], incomplete: true, open ? this.AllSlots(own) : default)
+                is ConstraintProof.Refuted or ConstraintProof.Unknown;
+        }
+        finally
+        {
+            this.EndSelectionQuery(query);
+        }
     }
 
     // The selection the evaluated candidates determine. A failed candidate declaration or signature leaves the selection resting on
@@ -632,7 +665,7 @@ public sealed partial class Binding
         if (fails)
         {
             return canonical.Kind == CallSelection.Ambiguous ? this.FailAmbiguous(in evaluation, canonical.Applied)
-                : this.FailWaitingSelection(call, canonical.Kind == CallSelection.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.NoApplicableCandidate);
+                : this.FailWaitingSelection(call, canonical.Kind == CallSelection.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.NoApplicableCandidate);
         }
 
         // The canonical run's winner indexes this evaluation's candidates: both evaluate the call's one group (GroupOf) in RentCandidates'
@@ -666,8 +699,8 @@ public sealed partial class Binding
             }
         }
 
-        return (FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed)
-            : this.RecordPending(call, BindingFailure.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
+        return (this.FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed)
+            : this.RecordPending(call, BindingRequirement.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
     }
 
     // DECISIONS BU-240 with rule W (G812 rulings 143, 156; SPEC 23.1.2): argument `a` of a named call on the split, awaiting the call, at the

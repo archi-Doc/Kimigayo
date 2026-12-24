@@ -21,8 +21,8 @@ namespace Kimi.Compiler;
 // One table says what a node met is to the walk (NodeOf).
 // Must not: record, read the candidate of a region while its set is open (VisitChains forms no value but of an enclosing body's region; a
 // request's bits are read once its walk has closed), take a relation absent in the case, or decide elsewhere than in NodeOf what a met node
-// is to CloseChains. A
-// `let` region's declaration keeps LowerEnds (15.3.6's exception).
+// is to CloseChains. What a
+// `let` region's declaration fixes from lower bounds is no end of this walk: CaseStrongest compares the bounds as recorded (15.3.6's exception).
 public sealed partial class Binding
 {
     // What a node of a body's recorded relations is to the walk for lower bounds (NodeOf): an end (End) and followed (Inner). None: it rests
@@ -266,9 +266,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.15.2: the ceiling of an exact request of `member` whose end is the meet `end`: `read`, its read at the least case (LongerRead), where
     // each operand that it reads there has one value in every case of the request, those that add borrows of `u` (RegionTable.Binders, which
-    // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, but a nested
-    // body cannot read an open call's region that it names (cao-v), and a published position would read its operands in the weakest case alone.
-    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling once a published position reads its entries in turn from each case on (PLAN G2601) and a nested body's oracle reads an open call's region without a source (PLAN G2678).")]
+    // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, and both
+    // readers that could not read it now do (a nested body, an open call's region that it names, R7-M501; a published position, its operands in
+    // every admitted case, R7-M527), so this member goes with PLAN G2705.
+    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling (PLAN G2705).")]
     private BoundOrigin? MeetCeiling(BoundOrigin end, BoundOrigin read, BoundOrigin member, BorrowPattern u)
     {
         for (var i = 0; !u.IsNone && i < end.Operands.Count; i++)

@@ -122,8 +122,8 @@ public class ArchitectureRulesTest
     // Test-only semantic-slot ratchet; production member policy is reviewed against COMPILER_ARCHITECTURE. R6-check H14 (D7): the names
     // of the Koto semantic slots, except Formatting, Adaptation, Mode, Iteration and BasePath, whose names live members of other types share.
     private const string SemanticSlots = "Bound(?:Type|Origin|Symbol|Call|ValueCall|Constraint|RuntimeTest|Meaning|Closure)|BindingState|" +
-        "BindingFailure|HasCurrentBinding|CallStorage|ClosureStorage|ConversionBinding|FoldedConstant|CreationCall|ErasedFunctionType|" +
-        "EntryCall|FormattingStorage|ArithmeticCall|ComparisonCall|IsDirectStorage|FillCount|RequirementStorage|" +
+        "HasCurrentBinding|CallStorage|ClosureStorage|ConversionBinding|FoldedConstant|CreationCall|ErasedFunctionType|" +
+        "EntryCall|FormattingStorage|ArithmeticCall|ComparisonCall|IsDirectStorage|FillCount|" +
         "ClosureDefinition|ClosureAsCreated|ArithmeticStorage|ComparisonStorage|ComparisonActive|CreationStorage|AdaptationStorage";
 
     // R6-check H14 (D7): a read or write of a Koto semantic slot, as a member access or as a property pattern's name, nested or not (a
@@ -188,16 +188,16 @@ public class ArchitectureRulesTest
         @"pendingRelation[s]|(?:Add|Leave|Judge|Route)PendingRelatio[n]s?|HasCallRelatio[n]|JudgeCallPositio[n]|" +
         @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y]|JudgeCallClause[s]|JudgeLocalClaus[e]|FormCallRelatio[n])\b";
 
-    // The R7-R9 plan's §10.1 item 2 (R7-X1a; the Front's X1-1): the names R7 deleted that were already at 0 when X1 began, so nothing regrows
-    // before the rest of R7's rows join. They are the synthetic Koto classes (R5-M9, R7-M203, R7-M210, R7-M214, R9-M37), the requirement
+    // The R7-R9 plan's §10.1 item 2 (R7-X1a; the Front's X1-1): the names R7 deleted that were already at 0 when X1 began, and R7's mark, so
+    // nothing regrows. They are Binding's requirement enumeration under its old name (R7-M1, RQ9), the synthetic Koto classes (R5-M9, R7-M203, R7-M210, R7-M214, R9-M37), the requirement
     // callee materializer (R5-M22, R7-M127), the closure context's second substitution (R5-M36), the root helpers R7-T2 moved into TyCtxt,
     // BoundType, Binding and Abi or deleted (R4-M192, BU-130, R7-M56, R7-M132, R8-M20, R8-M21, BU-177; the commits of R7-T2 U1 and U2) and the
     // storage-nesting capability row (R7-M54's c4 part, R7-T1 c4). The capability row counts only qualified, its bare name being a test name.
     // A letter in brackets keeps the pattern from matching its source. The root helper names are ordinary words a test or comment may use, so
     // they are in DeletedByR7InSources and only the sources and the project file must not name them.
     private const string DeletedByR7 =
-        @"\b(?:StorageSubs[t]|InstantiateRequirementCal[l]|(?:Synthetic|RequirementCallee|Evaluated|Formatting)Kot[o])\b|" +
-        @"\bCapabilityGap\.StorageNestin[g]\b";
+        @"\b(?:StorageSubs[t]|InstantiateRequirementCal[l]|(?:Synthetic|RequirementCallee|Evaluated|Formatting)Kot[o]|BindingFailur[e])\b|" +
+        @"\bCapabilityGap\.StorageNestin[g]\b|\bTransitional\(""R[7]\b";
 
     // The root helper names R7-T2 moved or deleted (R7-X1a, the Front's X1-2).
     private const string DeletedByR7InSources =
@@ -625,16 +625,8 @@ public class ArchitectureRulesTest
     // R7-I2 (RP6): a slot frame is private to InferCtxt (the type system admits no unlogged write); SlotSolution's trial copies of
     // its frame (PerCallCallables' stand-ins) fall to 0 with PLAN G988 (R7-I2 c keeps the copy: in place it moves constructors).
     [InlineData("SlotSolution's trial copies of a frame", "src/Kimi/Compiler/Binding", "Binding.ArgumentKinds*.cs", @"\btypeScratch\.Rent\(", 1)]
-    // R6-check H14 (D7; DECISIONS R5-M9): the reads of the Koto semantic slots outside Binding end, area by area; comments count.
-    [InlineData("Mir reads of Koto semantic slots", "src/Kimi/Compiler/Mir", "*.cs", SemanticSlotReads, 0)]
-    [InlineData("Backend reads of Koto semantic slots", "src/Kimi/Compiler/Backend", "*.cs", SemanticSlotReads, 0)]
-    // The other areas outside Binding.
-    [InlineData("Documentation reads of Koto semantic slots", "src/Kimi/Documentation", "*.cs", SemanticSlotReads, 0)]
-    [InlineData("Core reads of Koto semantic slots", "src/Kimi/Compiler/Core", "*.cs", SemanticSlotReads, 0)]
-    [InlineData("Testing reads of Koto semantic slots", "src/Kimi/Testing", "*.cs", SemanticSlotReads, 0)]
-    [InlineData("Benchmark reads of Koto semantic slots", "src/Benchmark", "*.cs", SemanticSlotReads, 0)]
-    // R7-Y4 h (R1-a): Parsing too. Its one remaining declaration forwards to HirTables, so no Parsing write path is left.
-    [InlineData("Parsing reads of Koto semantic slots", "src/Kimi/Compiler/Parsing", "*.cs", SemanticSlotReads, 0)]
+    // R6-check H14, R7-Y4, R7-E5 a1 (DECISIONS R5-M9): no source reads a semantic slot of a Koto; a fact of a node is HirTables'. Comments count.
+    [InlineData("Reads of Koto semantic slots", "src", "*.cs", SemanticSlotReads, 0)]
     // DECISIONS R4-M101 E8 (2a0-D D7, D8): only the C1-F4 view decodes an Origin's slot, binder or forming body, so no Mir source reads
     // them (G163); fixed-fixed entailment has one owner, so OriginPremiseClosure.AddEdge has one caller, the premise catalog's writer
     // (AddPremiseEdge, bu20's C0d).
@@ -694,7 +686,7 @@ public class ArchitectureRulesTest
     [InlineData("Writes of a declaration query's state", "src/Kimi/Compiler", @"\.SetQueryState\(", "Binding/Binding.DeclQuery.cs=4")]
     [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=11")]
     // R7-V1 (PLAN G375): a declared signature's walk is the row's, computed at the row alone; the walk's declaration is the second count. Both
-    // go at R7-C2 (PLAN G375). A conformance computes none (the owner's O-44).
+    // go with PLAN G375, in the phase of repairs (DECISIONS Q37). A conformance computes none (the owner's O-44).
     [InlineData("Computes of a declared signature", "src/Kimi/Compiler", @"\bFormSignature\(", "Binding/Binding.ConstraintValidation.Formation.cs=2")]
     // AllocationMeasurement's contract: every allocation window of the tests goes through Measure, MeasureOnce for one run that cannot
     // repeat, or MeasureHops for a compile-stack hop (DECISIONS R4-M178), which retire the thread's allocation context first; a window
@@ -707,15 +699,14 @@ public class ArchitectureRulesTest
     [InlineData("Reads of an attribute's Name", "src/Kimi/Compiler", @"\bIdentifierKoto\b", "Parsing/Koto/Expressions/UnaryKoto.cs=3")]
     // COMPILER_ARCHITECTURE's dependency rules (DECISIONS R5-M9; R7-M244): at R7 Syntax reads no Binding. A module's HIR store is its
     // Kotonoha's, and Syntax publishes each renumbering (SyntaxTable.PreviousIds) for HirTables to apply, so SyntaxTable names no Binding
-    // table. Koto's last forwarder (`BindingFailure`, `[Transitional("R7")]`) goes with its enum (R7-E5 a); a comment counts.
-    [InlineData("Parsing's names of HirTables", "src/Kimi/Compiler/Parsing", @"\bHirTables\b", "Koto/Declarations/FunctionKoto.cs=1;Koto/Koto.cs=2")]
+    // table; a comment counts.
+    [InlineData("Syntax's names of Binding", "src/Kimi/Compiler/Parsing", @"\b(?:HirTables|NodeColumns|BindingSymbol|BoundType|TyCtxt|SemanticQuery)\b", "Koto/Declarations/FunctionKoto.cs=1")]
     // R7-N2a (RP6): a struct has one base clause (SPEC 6.2.2), read through StructKoto.BaseClause. `.Bases` stays only where the container may
     // be an enum, which keeps its whole list until PrepareStorage fails it, or a Contract, whose refinements are many (BuildContract).
     [InlineData("A container's base clauses", "src/Kimi/Compiler/Binding", @"\.Bases\b|\{ Bases\b", "Binding.Contracts.cs=2;Binding.Expressions.cs=2;Binding.OriginProof.cs=2;Binding.Storage.cs=3")]
     // R7-N1a (RP6): ResolvePath reads the Type namespace; the others are the alias and module walks (R7-N1 e) and their own tables. PublishPath
-    // alone writes a Type name's imported environment; the value lookup's site (Imports) ends at R7-N1 b. R7-N1 f: a scope's formal
-    // parameters (BindingScope.Parameters.Types) are Type-namespace reads too: TypeStage's (the root path reads its root through it) and
-    // the library witness rows' own slots.
+    // alone writes a use's imported environment. R7-N1 f: a scope's formal parameters (BindingScope.Parameters.Types) are Type-namespace
+    // reads too: TypeStage's (the root path reads its root through it) and the library witness rows' own slots.
     [InlineData("Type-namespace reads", "src/Kimi/Compiler/Binding", @"\.Types\.(?:GetValueOrDefault|TryGetValue)\(", "Binding.Aliases.cs=1;Binding.LibraryWitnesses.cs=1;Binding.Modules.cs=2;Binding.ResolvePath.cs=2;Binding.Types.cs=1")]
     [InlineData("Writes of a use's imported environment", "src/Kimi/Compiler/Binding", @"\.importedContainers\[", "Binding.ResolvePath.cs=1")]
     // R9-X1b: one loop reads every item list (Parser.ParseItems over an IItemList: a container's members, a document's root items or a
@@ -940,7 +931,7 @@ public class ArchitectureRulesTest
     // or a library row (BuiltinTargets, FixedArrays, RequirementWitness, and AssociatedTypes.Specification, whose site is the key of
     // ConformancesTo too). It is no question's reference: AddInlinePart asked `T is P<E>`
     // for `T is P<i32>` with it. EffectDeclarations' stands for a requirement whose call recorded no reference, which then has no bound.
-    [InlineData("A member's container by its declaration", "src/Kimi/Compiler/Binding", @"\bHirTables\.Symbol\((?:HirTables\.Symbol\([\w.!]+\)!?|[\w.!]+)\.Scope\.Owner\)", "AdtDef.cs=1;Binding.Access.cs=3;Binding.AssociatedTypes.Specification.cs=1;Binding.BuiltinTargets.cs=1;Binding.ConditionalMembers.cs=2;Binding.DiagnosticTypes.cs=1;Binding.Documentation.cs=1;Binding.EffectDeclarations.cs=1;Binding.ExecutableBodies.cs=1;Binding.FixedArrays.cs=2;Binding.FunctionItems.cs=2;Binding.FunctionReferences.cs=2;Binding.Functions.cs=2;Binding.Problems.Candidates.cs=1;Binding.Properties.cs=5;Binding.Qualification.cs=1;Binding.RequirementWitness.cs=1;Binding.Types.cs=1;Binding.VirtualOverrides.cs=2;TyCtxt.Effects.cs=1;VTableDef.cs=1")]
+    [InlineData("A member's container by its declaration", "src/Kimi/Compiler/Binding", @"\bHirTables\.Symbol\((?:HirTables\.Symbol\([\w.!]+\)!?|[\w.!]+)\.Scope\.Owner\)", "AdtDef.cs=1;Binding.Access.cs=3;Binding.AssociatedTypes.Specification.cs=1;Binding.BuiltinTargets.cs=1;Binding.ConditionalMembers.cs=2;Binding.DiagnosticTypes.cs=1;Binding.Documentation.cs=1;Binding.EffectDeclarations.cs=1;Binding.ExecutableBodies.cs=1;Binding.FixedArrays.cs=2;Binding.FunctionItems.cs=2;Binding.FunctionReferences.cs=2;Binding.Functions.cs=2;Binding.Problems.Candidates.cs=1;Binding.Properties.cs=5;Binding.Qualification.cs=1;Binding.RequirementWitness.cs=1;Binding.Types.cs=1;Binding.VirtualOverrides.cs=1;TyCtxt.Effects.cs=1;VTableDef.cs=1")]
     // A Contract in a proposition, other than a library one: each is a written reference, a premise's or a supply's at its subject, the
     // search's or the projection's at the receiver (ReferenceAt), or the one its caller was asked with.
     [InlineData("A Contract in a proposition", "src/Kimi/Compiler/Binding", PropositionContract, PropositionContractSites)]

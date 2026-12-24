@@ -4,6 +4,7 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -30,7 +31,7 @@ public class PatternTypeFormationBindingTest
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(MatchCoverageState.Invalid, Plan(c).Coverage.State);
         Assert.Empty(c.Binding.PatternWarnings);
-        Assert.DoesNotContain(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.DoesNotContain(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
         Assert.False(c.Bind().IsComplete);
         Assert.Equal(MatchCoverageState.Invalid, Plan(c).Coverage.State);
         var restored = CompilationTestHelper.Reload(c);
@@ -92,7 +93,7 @@ public class PatternTypeFormationBindingTest
         var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A\nfunc f(value: E<Source>) => match value\n    _ => ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.Equal(MatchCoverageState.Invalid, Plan(c).Coverage.State);
 
         // A Pattern whose Type fails the late recheck keeps its kind and its test (this Wildcard tests nothing), so its match is built
@@ -112,7 +113,7 @@ public class PatternTypeFormationBindingTest
     {
         var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic struct Wrap<T>\n    T is Hidden\npublic enum E<T>\n    T is Hidden\n    A(Wrap<T>)\n    B\nfunc f(value: E<Source>) => match value@move\n    .A(let x) => ()\n    .B => ()");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         var plan = Plan(c);
         Assert.Equal(MatchCoverageState.Invalid, plan.Coverage.State);
         Assert.Equal(BoundPatternKind.Case, plan.Positions[0].Kind);
@@ -221,11 +222,11 @@ public class PatternTypeFormationBindingTest
         }));
     }
 
-    private static BoundMatch Plan(Compilation c)
+    private static PatternPlan Plan(Compilation c)
     {
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var match = Assert.IsType<MatchKoto>(function.ExpressionBody);
         Assert.True(c.Binding.TryGetMatch(match, out var plan));
-        return Assert.IsType<BoundMatch>(plan);
+        return Assert.IsType<PatternPlan>(plan);
     }
 }

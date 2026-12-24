@@ -28,7 +28,6 @@ namespace Kimi.Compiler;
 internal partial struct HirTables
 {
     internal BindingState[] States;
-    internal BindingFailure[] Failures;
     internal object?[] Meanings;
     internal BindingSymbol?[] Symbols;
     internal PathEnd[] Lookups; // How a Type-name use's published lookup ended (Binding.NamePath, R7-N1e2-1R); None before it.
@@ -54,7 +53,6 @@ internal partial struct HirTables
     internal HirTables(int length, int plans)
     {
         this.States = new BindingState[length];
-        this.Failures = new BindingFailure[length];
         this.Meanings = new object?[length];
         this.Symbols = new BindingSymbol?[length];
         this.Lookups = new PathEnd[length];
@@ -260,7 +258,6 @@ internal partial struct HirTables
     {
         this.Families.Resize(length);
         Array.Resize(ref this.States, length);
-        Array.Resize(ref this.Failures, length);
         Array.Resize(ref this.Meanings, length);
         Array.Resize(ref this.Symbols, length);
         Array.Resize(ref this.Lookups, length);
@@ -284,7 +281,6 @@ internal partial struct HirTables
     private readonly void CopyBase(int from, HirTables target, int to)
     {
         target.States[to] = this.States[from];
-        target.Failures[to] = this.Failures[from];
         target.Meanings[to] = this.Meanings[from];
         target.Symbols[to] = this.Symbols[from];
         target.Lookups[to] = this.Lookups[from];
@@ -342,7 +338,7 @@ internal struct NodeColumns
     internal StampedColumn<Binding.DeferredDefault?, Binding.PassCounter> DeferredDefaults; // Pass: a result slot's deferred default, its atom and inputs (Binding.Origins.Annotations.cs).
     internal StampedColumn<BoundType?, Binding.PassCounter> InheritedOriginTypes; // Pass: the inherited contract's Type an omitted Origin takes (Binding.OriginInheritance.cs).
     internal StampedColumn<Binding.ClauseOrder?, Binding.PassCounter> DeferredConstraints; // Pass: a clause's pre-binding decisions, its binding order and whether it names a non-intrinsic Contract (Binding.Constraints.cs).
-    internal StampedColumn<BoundMatch?, Binding.PassCounter> Matches; // Pass: the plan of a match the pass indexed (Binding.Patterns.cs).
+    internal StampedColumn<PatternPlan?, Binding.PassCounter> Matches; // Pass: the plan of a match the pass indexed (Binding.Patterns.cs).
     internal StampedColumn<BoundAdaptation, Binding.PassCounter> Adaptations; // Pass: the implicit adaptation selected for an expression (Binding.ArgumentOperations.cs).
     internal StampedColumn<int, Binding.PassCounter> ShapeContractHeads; // Pass: a function's first shape contract as the later of an overload pair, its index + 1 (Binding.ShapeContracts.cs).
     internal PagedColumn<Binding.OriginDeclaration?> OriginDeclarations; // Kept: an owner's declared Origins (Binding.OriginDeclarations.cs).
@@ -357,7 +353,7 @@ internal struct NodeColumns
     internal PagedColumn<InvocationKoto?> ViewRangeCalls; // Kept: a view's range selection's synthesized `slice` call (Binding.Views.cs).
     internal PagedColumn<InvocationKoto?> RangeCalls; // Kept: a range or position key's synthesized PositionSyntax call (Binding.Ranges.cs).
     internal PagedColumn<InvocationKoto?> ResolvedKeys; // Kept: a selection key's synthesized `resolved` call (Binding.Ranges.cs).
-    internal PagedColumn<BoundMatch?> MatchPlans; // Kept: the plan object a match keeps across rebinds (Binding.Patterns.cs).
+    internal PagedColumn<PatternPlan?> MatchPlans; // Kept: the plan object a match keeps across rebinds (Binding.Patterns.cs).
     internal PagedColumn<Binding.Refusal?> Refusals; // Kept: the refusal a refused analysis's site holds (Binding.ConstraintValidation.Proofs.cs).
     internal PagedColumn<Binding.TypeRoleCause> FormationCauses; // Kept: a pair occurrence's Language formation causes, emptied at each Final check (Binding.ConstraintValidation.cs).
     internal StampedColumn<(bool Started, BindingScope? Scope), Binding.PassCounter> AliasTargets; // Pass: an alias's container scope (Binding.Aliases.cs).
@@ -386,7 +382,7 @@ internal struct NodeColumns
     internal PagedColumn<(BoundType? Type, Binding.KnownBase State)> KnownBases; // Kept: a struct's base clause's Type that a run read too early, learned at its end, and beside one a plain clause's and an alias's target, each with its state, emptied by a Bind not started from it and by an edit (Binding.BaseLayers.cs).
     internal StampedColumn<bool, Binding.PassCounter> ResolvedSlices; // Work: whether a selection applies one ResolvedRange value, the running pass's working state, released at the freeze (Binding.Ranges.cs).
     internal StampedColumn<(int Start, int Count), Binding.PassCounter> Prerequisites; // Work: a node's rest row in the pass's rest store (its reads, identity site and parts, R7-E5 rest-0), the running pass's dependence store, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
-    internal StampedColumn<uint, Binding.PassCounter> PrerequisiteVisits; // Work: the publication walks' visited set (RestsOnRecoveryOrLimit, AddPrerequisiteKeys), a row carrying the walk's number, a row of another walk absent, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
+    internal StampedColumn<uint, Binding.PassCounter> PrerequisiteVisits; // Work: the publication walks' visited set (RestHolding, AddPendingKeys), a row carrying the walk's number, a row of another walk absent, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
     internal StampedColumn<(Koto? Parent, Koto? Next, int Problem), Binding.PassCounter> DuplicateDeclarations; // Pass: a declaration's duplicate group row, its parent toward the group's first, the first's earliest later declaration and its problem's index, written by the pairwise checks and read by CompleteDuplicateGroups (Binding.DuplicateDiagnostics.cs).
     internal StampedColumn<bool, Binding.PassCounter> ResolvingTypes; // Work: BindType's cycle guard, whether a Type syntax's BindType is on the stack, the running pass's working state, released at the freeze (Binding.Types.cs).
     internal StampedColumn<Koto?, Binding.PassCounter> SynthesizedCalls; // Work: a call Binding synthesized in the pass, its consumer, the running pass's working state, released at the freeze (Binding.Check.cs).

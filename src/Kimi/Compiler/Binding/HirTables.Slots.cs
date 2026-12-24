@@ -12,7 +12,7 @@
 // class its map does not name.
 //
 // The class-dependent slots by Koto class:
-// - FunctionKoto, a closure literal: Plan, its BoundClosure (ClosureStorage; BoundClosure.Of publishes it); an accessor's execution view
+// - FunctionKoto, a closure literal: Plan, its ClosureDef (ClosureStorage; ClosureDef.Of publishes it); an accessor's execution view
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
 //   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement); an `=`: Flag, its HolderWrite.
@@ -37,8 +37,6 @@ internal partial struct HirTables
     internal static BindingState State(Koto node) => node.SyntaxOwner is { } table ? In(table).States[node.SyntaxId] : default;
 
     internal static void WriteState(Koto node, BindingState state) => Of(node).States[node.SyntaxId] = state;
-
-    internal static BindingFailure Failure(Koto node) => node.SyntaxOwner is { } table ? In(table).Failures[node.SyntaxId] : default;
 
     internal static object? Meaning(Koto node) => node.SyntaxOwner is { } table ? In(table).Meanings[node.SyntaxId] : null;
 
@@ -74,9 +72,9 @@ internal partial struct HirTables
     // The formatting plan active in this pass, null when the node has none or an earlier pass's (ResetRow clears Active).
     internal static BoundFormatting? Formatting(Koto node) => PlanOf(node).Formatting is { Active: true } plan ? plan : null;
 
-    internal static BoundClosure? ClosureStorage(FunctionKoto literal) => PlanOf(literal).Plan as BoundClosure;
+    internal static ClosureDef? ClosureStorage(FunctionKoto literal) => PlanOf(literal).Plan as ClosureDef;
 
-    internal static void WriteClosureStorage(FunctionKoto literal, BoundClosure? plan) => PlanFor(literal, plan is not null).Plan = plan;
+    internal static void WriteClosureStorage(FunctionKoto literal, ClosureDef? plan) => PlanFor(literal, plan is not null).Plan = plan;
 
     // The view is outside the tree, so no pass resets its row; a renumbering keeps it with its plan row (SyntaxTable.Number).
     internal static BoundAccessor? Accessor(FunctionKoto view) => PlanOf(view).Second as BoundAccessor;
@@ -147,11 +145,12 @@ internal partial struct HirTables
     /// read too. Such an <c>=</c> keeps its write and places its Right, published as the Error (Binding.MisfitWrite); such an update
     /// (SPEC 13.7.2; DECISIONS R7-M190) keeps its CompoundAssign and places a computed value derived from its rest (MirBuilder.Update).
     /// Either is a failure fact (Binding.FailureFact).</summary>
+    /// <param name="binding">The reader's Binding, whose current pass's failures are read (<see cref="Binding.RecordedFailure"/>).</param>
     /// <param name="node">A node.</param>
     /// <returns>Whether it is such a write.</returns>
-    internal static bool UndecidedPlacement(Koto node)
+    internal static bool UndecidedPlacement(Binding binding, Koto node)
         => node is BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write && PlanOf(node).Mode != 0 &&
-            Binding.Undecided(write);
+            binding.Undecided(write);
 
     internal static void WriteUndecidedPlacement(BinaryKoto write, bool undecided) => PlanFor(write, undecided).Mode = undecided ? (byte)1 : (byte)0;
 

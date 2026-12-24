@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -91,7 +92,7 @@ public sealed partial class Binding
             if (this.Summary(new(HirTables.Symbol(container), null, default), null, this.scopes[container]).Cyclic)
             {
                 HirTables.Symbol(container)!.Adt!.InlineCycle = true;
-                this.Record(container, BindingFailure.InvalidInlineLayout, []);
+                this.Record(container, BindingRequirement.InvalidInlineLayout, []);
             }
         }
 
@@ -99,7 +100,7 @@ public sealed partial class Binding
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: null } path, Cyclic: true } node)
             {
-                this.Record(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout, []);
+                this.Record(this.BindingSite(path, node.Identity), BindingRequirement.InvalidInlineLayout, []);
                 if (this.AssociatedBindingOf(path.RootPath, node.Identity) is { } binding)
                 {
                     binding.InlineCycle = true;
@@ -128,17 +129,16 @@ public sealed partial class Binding
     }
 
     // SPEC 6.2, 8.6.2 (PLAN G631): an inherited binding on an inline cycle is invalid at its conformance, whose site is the heir's base
-    // clause (Use), written after that clause's own checks (ValidateBaseDeclarations), so their independent records keep its one slot
-    // (DIAGNOSTICS rule 4); a clause that failed by itself keeps it, the heir's binding being read from that clause's instance (rule W).
+    // clause (Use), written after that clause's own checks (ValidateBaseDeclarations); a clause that failed by itself keeps its first
+    // failure, the heir's binding being read from that clause's instance (rule W).
     // The judge decided the node (Cyclic); only the write waits, until the judge writes inherited paths' records with the declared ones.
-    [Transitional("R7", Reason = "Writes after the base clause's own checks while a node keeps one failure (PLAN G262), until it records with the clause as its named cause (R7-E2: E2-3's form, after D-834).")]
     private void ReportInheritedInlineCycles()
     {
         for (var i = 0; i < this.inlineSummaries.Count; i++)
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: not null } path, Cyclic: true } node)
             {
-                this.Fail(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout);
+                this.RecordFirst(this.BindingSite(path, node.Identity), BindingRequirement.InvalidInlineLayout);
             }
         }
     }

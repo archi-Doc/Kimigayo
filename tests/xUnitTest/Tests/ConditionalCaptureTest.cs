@@ -133,6 +133,6 @@ public sealed class ConditionalCaptureTest
         => string.Join(" ", DiagnosticCorpus.Check(function + "public func main() -> ()\n    Console.writeLine(\"p\")\n").Diagnostics
             .Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => x.Code).Distinct().Order(StringComparer.Ordinal));
 
-    private static BoundClosure Closure(Compilation c)
+    private static ClosureDef Closure(Compilation c)
         => Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.IsAnonymous).ClosureOf()!;
 }

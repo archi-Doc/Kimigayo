@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -101,7 +102,7 @@ public class ConstructorTypeInferenceTest
         Assert.True(c.Binding.Result.IsComplete == explicitType, MinimalEmissionTest.Describe(c));
         if (!explicitType)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.NoApplicableCandidate);
+            Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.NoApplicableCandidate);
         }
     }
 
@@ -110,7 +111,7 @@ public class ConstructorTypeInferenceTest
     {
         var c = MinimalEmissionTest.Analyze(Box + "let n: i32 = 42\nlet box: Box<i64> = Box.init(n)");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.NoApplicableCandidate);
+        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.NoApplicableCandidate);
     }
 
     [Theory]
@@ -122,7 +123,7 @@ public class ConstructorTypeInferenceTest
         Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.UnboundTypeArgument);
+            Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.UnboundTypeArgument);
         }
     }
 
@@ -142,9 +143,9 @@ public class ConstructorTypeInferenceTest
         var source = "struct C<T>\n" + (reverse ? B + A : A + B) + "let n: i32 = 42\nlet r = n@ref\nlet c = C.init(r@ref, n@ref)";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.ConstructorSelectionChanged);
+        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.ConstructorSelectionChanged);
         var explicitCall = MinimalEmissionTest.Analyze(source.Replace("C.init", "C<i32>.init", StringComparison.Ordinal));
-        Assert.Contains(explicitCall.Binding.Issues, x => x.Failure == BindingFailure.Ambiguous);
+        Assert.Contains(explicitCall.Binding.Issues, x => x.Failure == BindingRequirement.Ambiguous);
     }
 
     [Theory]

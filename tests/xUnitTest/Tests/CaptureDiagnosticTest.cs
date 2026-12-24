@@ -313,16 +313,16 @@ public class CaptureDiagnosticTest
     }
 
     // SPEC 15.3.6, 8.3.3 (PLAN G2297): the capture's Copy rests on the region of a call's result, whose source is the `var` b: every bound
-    // of b counts, a later line's too (`b = n@ref`), so the creation is judged again once the body is bound; an erasure of a Closure whose
-    // creation failed adds nothing, nor does a use above it, bound already, through parentheses too. Each row is valid where the later line
-    // stores p again.
+    // of b counts, a later line's too (`b = n@ref`), so the creation is judged again once the body is bound; an erasure of the Closure keeps
+    // its own Owned record, which stays where the entry moves c (SPEC 15.2.3), and a use above it, bound already, adds nothing, through
+    // parentheses too. Each row is valid where the later line stores p again.
     [Theory]
     [InlineData("entry", "    let f = func [c] () -> i32 => 0\n", "TransferRequired_Kd c")]
     [InlineData("omitted", "    let f = func () -> i32 => peek(c@ref)\n", "TransferRequired_Kd func () -> i32 => peek(c@ref)")]
-    [InlineData("erased", "    let f: () -> i32 = func [c] () -> i32 => 0\n", "TransferRequired_Kd c")]
+    [InlineData("erased", "    let f: () -> i32 = func [c] () -> i32 => 0\n", "UnsatisfiedConstraint_Kd func [c] () -> i32 => 0 | TransferRequired_Kd c")]
     [InlineData("two", "    let f = func [c] () -> i32 => 0\n    let g = func [c] () -> i32 => 0\n", "TransferRequired_Kd c | TransferRequired_Kd c")]
-    [InlineData("argument", "    _ = take(func [c] () -> i32 => 0)\n", "TransferRequired_Kd c")]
-    [InlineData("grouped argument", "    _ = take((func [c] () -> i32 => 0))\n", "TransferRequired_Kd c")]
+    [InlineData("argument", "    _ = take(func [c] () -> i32 => 0)\n", "UnsatisfiedConstraint_Kd func [c] () -> i32 => 0 | TransferRequired_Kd c")]
+    [InlineData("grouped argument", "    _ = take((func [c] () -> i32 => 0))\n", "UnsatisfiedConstraint_Kd func [c] () -> i32 => 0 | TransferRequired_Kd c")]
     [InlineData("grouped callee", "    _ = (func [c] () -> i32 => 0)()\n", "TransferRequired_Kd c")]
     public void ACapturesCopyIsJudgedAgainOnceItsBodyIsBound(string form, string closure, string records)
     {
@@ -393,14 +393,14 @@ public class CaptureDiagnosticTest
     [InlineData("func f<T>(y: T.Tag) -> ()\n    T is Iter<i32>\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "missing", "y", "UnresolvedBinding_Kd missing", "TransferRequired_Kd y")]
     [InlineData("func h<T>(a: T.Tag) -> T.Tag\n    T is Iter<i32>\n    return a\nfunc f<T>(y: T.Tag) -> ()\n    T is Iter<i32>\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "h<T>(y, y)", "h<T>(y@move)", "TransferRequired_Kd a | NoApplicableOverload_Kd h<T>(y, y)", "TransferRequired_Kd a")]
     [InlineData("func f<T>(y: T.Tag) -> ()\n    T is Iter<i32>\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "y.missing", "y", "UnresolvedBinding_Kd y.missing", "TransferRequired_Kd y")]
-    [InlineData(StructOfT + "HOLE" + ValidatedCapture, "    public func bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return\n", "", "UnprovenConstraint_Kd bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return | UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
-    [InlineData(StructOfT + ValidatedCapture + "\nHOLE", "    public func bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return", "", "UnprovenConstraint_Kd bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return | UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
-    [InlineData(StructOfT + "HOLE" + ValidatedCapture, "    public func bad(self: ref/Self) -> T.(Iter<i32>).Tag\n        return self.bad()\n", "", "UnprovenConstraint_Kd bad(self: ref/Self) -> T.(Iter<i32>).Tag\n        return self.bad() | UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
-    [InlineData("struct S<T>\nHOLE" + ValidatedCapture, "    var v: T.(Iter<i32>).Tag\n", "    var v: i32\n", "UnprovenConstraint_Kd var v: T.(Iter<i32>).Tag | UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
-    [InlineData("struct S<T>\nHOLE    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd var v: T.(Iter<i32>).Tag | UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
-    [InlineData("struct S<T>\nHOLE    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t: T.(Iter<i32>).Tag = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd var v: T.(Iter<i32>).Tag | UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
+    [InlineData(StructOfT + "HOLE" + ValidatedCapture, "    public func bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return\n", "", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
+    [InlineData(StructOfT + ValidatedCapture + "\nHOLE", "    public func bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return", "", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
+    [InlineData(StructOfT + "HOLE" + ValidatedCapture, "    public func bad(self: ref/Self) -> T.(Iter<i32>).Tag\n        return self.bad()\n", "", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
+    [InlineData("struct S<T>\nHOLE" + ValidatedCapture, "    var v: T.(Iter<i32>).Tag\n", "    var v: i32\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
+    [InlineData("struct S<T>\nHOLE    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
+    [InlineData("struct S<T>\nHOLE    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t: T.(Iter<i32>).Tag = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
     [InlineData("struct S<T>\n    T is Iter<i32>\n    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\nHOLE        let t = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "        T is Iter<i32>\n", "TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
-    [InlineData("contract Named\n    func name(self: ref/Self) -> string\nstruct S<T>\nHOLE    var w: T.(Iter<i32>).Tag\n    Self is Named when T is Iter<i32>\n        public func name(self: ref/Self) -> string => \"s\"\n        public func good(self: ref/Self) -> ()\n            let t = self.w\n            let c = func [t@move] () -> () => ()\n            return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd var w: T.(Iter<i32>).Tag | UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.w", "TransferRequired_Kd self.w")]
+    [InlineData("contract Named\n    func name(self: ref/Self) -> string\nstruct S<T>\nHOLE    var w: T.(Iter<i32>).Tag\n    Self is Named when T is Iter<i32>\n        public func name(self: ref/Self) -> string => \"s\"\n        public func good(self: ref/Self) -> ()\n            let t = self.w\n            let c = func [t@move] () -> () => ()\n            return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.w", "TransferRequired_Kd self.w")]
     public void ACaptureOfAProjectionAddsNoRecordOfItsOwn(string body, string bad, string good, string records, string twin)
     {
         const string Tag = "contract Iter<T>\n    associate Tag\nstruct B\n    Self is Iter<i32>\n    associate Tag is bool\n";

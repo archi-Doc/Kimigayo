@@ -514,7 +514,7 @@ public sealed partial class Binding
     // The declaration that states a callee's signature (DeclareSignature's `target`): a call's target, else the callee's own symbol; null
     // for a Closure.
     private static BindingSymbol? DeclaredTarget(FunctionKoto callee, Subst? types)
-        => types?.Target ?? (BoundClosure.Of(callee) is null ? HirTables.Symbol(callee) : null);
+        => types?.Target ?? (ClosureDef.Of(callee) is null ? HirTables.Symbol(callee) : null);
 
     // A fixed Origin of an erased signature (Revision 9): a carrier's hidden Origins (R4-M36), or an Origin neither top (IsTop) nor one of its
     // per-call Origins, an input or parameter Origin its own syntax binds (`binder`, the signature's Binder; SPEC 8.10, 15.3.4).
@@ -772,7 +772,7 @@ public sealed partial class Binding
         if (target is null)
         {
             var receiver = inputs[0].Kind == BoundTypeKind.Closure ? SemanticsKind.Owner : inputs[0].Semantics;
-            this.retentionDeclared.Add(this.ClosureReceiver(callee, receiver, BoundClosure.Of(callee)!.EnvironmentType!));
+            this.retentionDeclared.Add(this.ClosureReceiver(callee, receiver, ClosureDef.Of(callee)!.EnvironmentType!));
             target = HirTables.Symbol(callee)!;
             inputs = inputs[1..];
         }
@@ -852,7 +852,7 @@ public sealed partial class Binding
         for (var i = 0; i < inputs.Length; i++)
         {
             var site = this.OpenRetentionSite(callee, i); // PLAN G651 U2b R11 OP1: the input's whole read at its parameter.
-            if (i == 0 && callee is not null && BoundClosure.Of(callee) is not null)
+            if (i == 0 && callee is not null && ClosureDef.Of(callee) is not null)
             {
                 this.AddEnvironmentPremises(environment, inputs[i], -1); // The call receiver (TyCtxt.HasReceiverInput).
             }

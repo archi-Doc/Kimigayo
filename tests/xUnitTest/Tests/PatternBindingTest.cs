@@ -706,7 +706,7 @@ public class PatternBindingTest
 
     private static MatchKoto[] Matches(Compilation c) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MatchKoto>().ToArray();
 
-    private static BoundMatch Plan(Compilation c)
+    private static PatternPlan Plan(Compilation c)
     {
         Assert.True(c.Binding.TryGetMatch(Assert.Single(Matches(c)), out var plan));
         return plan!;

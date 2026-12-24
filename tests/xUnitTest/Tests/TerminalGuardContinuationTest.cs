@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -16,7 +17,7 @@ public class TerminalGuardContinuationTest
     {
         var c = MinimalEmissionTest.Analyze(Source("var x = 1", guard, "x = 2", "let y = x"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.TypeMismatch);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.TypeMismatch);
         Assert.False(c.Generate(TextWriter.Null));
     }
 

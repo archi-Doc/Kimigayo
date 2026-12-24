@@ -52,21 +52,20 @@ public sealed partial class Binding
                 if (container.Parent is not (GroupKoto or StructKoto) &&
                     container.Parent is not CodeBlockKoto { DeclarationContext: Lexing.TokenKind.Group or Lexing.TokenKind.Struct })
                 {
-                    this.RecordNumbered(node, BindingFailure.InvalidTypeFormation, []);
+                    this.RecordNumbered(node, BindingRequirement.InvalidTypeFormation, []);
                 }
 
                 if (container.HasIncompatibleBindingHeader)
                 {
-                    this.RecordNumbered(node, BindingFailure.Duplicate, []);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
 
                 parameters = container.GenericParameterNodes;
                 if (LengthSlot(container) is { } slot)
                 {
-                    // The invalid header is kept for recovery; a slot the parser reported is the failure's input, and the node's part its
-                    // readers' Node-row walks follow.
+                    // The invalid header is kept for recovery; a slot the parser reported is the failure's input and the node's part.
                     this.AddPrerequisite(node, slot);
-                    this.RecordNumbered(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
+                    this.RecordNumbered(node, BindingRequirement.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
                 origins = container.OriginNames;
@@ -152,13 +151,13 @@ public sealed partial class Binding
                 origin.ResetCases();
                 if (i < origins.Count && scope.Parent is { } enclosing && FindAbstractOrigin(origin.Name, enclosing) is not null)
                 {
-                    this.RecordNumbered(node, BindingFailure.Duplicate, []);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(origin.Name, origin.Origin))
                 {
-                    this.RecordNumbered(node, BindingFailure.Duplicate, []);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
             }
         }

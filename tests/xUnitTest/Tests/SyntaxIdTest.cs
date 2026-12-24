@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -293,7 +294,7 @@ public partial class SyntaxIdTest
         }
     }
 
-    private static (BindingState State, BindingFailure Failure, object? Meaning, BindingSymbol? Symbol, BoundType? Erased, PlanRow Plan) Facts(Koto node)
+    private static (BindingState State, BindingRequirement Failure, object? Meaning, BindingSymbol? Symbol, BoundType? Erased, PlanRow Plan) Facts(Koto node)
         => (node.StateOf(), node.FailureOf(), (object?)node.TypeOf() ?? node.OriginOf(), node.SymbolOf(), node.ErasedTypeOf(), HirTables.PlanOf(node));
 
     private static string[] Shape(SyntaxTable table)
