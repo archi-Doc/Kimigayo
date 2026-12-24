@@ -273,7 +273,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         var rows = this.slice.Rows;
         for (var r = 0; r < rows.Count; r++)
         {
-            if (rows[r].Condition.PresentIn(borrows) && (rows[r].FixedBinders & borrows).IsNone)
+            if (rows[r].Cases.In(borrows))
             {
                 bits[r >> 6] |= 1UL << r;
             }

@@ -125,14 +125,13 @@ internal enum CaptureAcquisition : byte
 /// contains it (<see cref="PresentIn"/>), so <see cref="None"/> is every case. A third reading has the same bits and another test: a set of
 /// binders each of which is its own weakest case (<c>Binding.PositionCases.Binders</c>), never passed to <see cref="PresentIn"/>; its test is
 /// "some binder a borrow", <c>!(set &amp; borrows).IsNone</c>, its walk by <see cref="Lowest"/>.</summary>
-/// <remarks>The one representation of a borrow pattern in Binding and MIR; it is public only because the public
-/// <see cref="BindingObligation"/> holds a Condition. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
+/// <remarks>The one representation of a borrow pattern in Binding and MIR. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
 /// key (<c>All.Less(cycleConditions)</c>), kept by RS-4b c2 (the owner's O-781 (A); M's rs-4b ruling 18) until u and the key count
 /// VarEqual's Parent's Condition (PLAN G2198 removes it). It does not decide the whole-case numbering (<see cref="PairBinder.Case"/>), the
 /// case bound, which patterns a judgment analyzes (<c>Binding.VaryingBinders</c>), whether a region exists in a case
 /// (<c>Binding.RegionRow</c>, <c>PositionCases</c>) or which cases a closure stands for (its case set, the binders it fixes beside its
 /// borrows, RS-6b; F less B, a set of non-borrows, is stated only inside such a set).</remarks>
-public readonly record struct BorrowPattern
+internal readonly record struct BorrowPattern
 {
     private readonly ulong borrows; // Bit n: the n-th binder is a borrow.
     private readonly ulong others; // Bit n: it is neither a borrow nor `owner`, so no case has both.
@@ -230,6 +229,105 @@ public readonly record struct BorrowPattern
     }
 }
 
+/// <summary>A set of Semantics cases (SPEC 8.1.2, 8.15.2, 15.3.6), numbered as its owner's body numbers its pair binders: those that have every number of
+/// <see cref="Fixed"/> and none of <see cref="Absent"/>. The default is every case.</summary>
+/// <remarks>The one representation of the cases that a bound, an entry, a relation or a premise holds in, that an obligation or a row is owed in, and that a request asks.
+/// Input: numbers of one body (<c>Binding.InBody</c>), each half as its writer states it. It does not know which numbers the body has: an Absent formed from
+/// every number and one formed from the body's are two spellings of one set, and so is an Absent with or without the other number of a binder that Fixed
+/// names, which no case has beside it; so <c>==</c> and a key are equality of sets only between sets spelled alike, else finer. A Fixed with both numbers of a
+/// binder is <see cref="In"/> no case, which <see cref="IsEmpty"/> does not say (PLAN G3216); <c>new(BorrowPattern.All)</c>, the relation of a binder without a
+/// number, is one (<see cref="PairBinder.Bit"/>).
+/// Must not: be taken apart to decide a presence (<see cref="In"/>, <see cref="StandsFrom"/>).</remarks>
+internal readonly record struct RegionCases(BorrowPattern Fixed, BorrowPattern Absent = default)
+{
+    /// <summary>Gets the numbers that every case of the set has, its Condition.</summary>
+    internal BorrowPattern Fixed { get; } = Fixed;
+
+    /// <summary>Gets the numbers that no case of the set has.</summary>
+    internal BorrowPattern Absent { get; } = Absent;
+
+    /// <summary>Gets the set of every case.</summary>
+    internal static RegionCases Every => default;
+
+    /// <summary>Gets a value indicating whether the set is every case.</summary>
+    internal bool IsEvery => this.Numbers.IsNone;
+
+    /// <summary>Gets a value indicating whether no case is in the set, as one number would be both there and absent.</summary>
+    internal bool IsEmpty => !(this.Fixed & this.Absent).IsNone;
+
+    /// <summary>Gets the numbers that the set depends on.</summary>
+    internal BorrowPattern Numbers => this.Fixed | this.Absent;
+
+    /// <summary>Gets the cases that have, of <paramref name="numbers"/>, exactly those of a case, and all of the case.</summary>
+    /// <param name="case">The case.</param>
+    /// <param name="numbers">The numbers told apart.</param>
+    /// <returns>The set; with every number, the case alone.</returns>
+    internal static RegionCases Exact(BorrowPattern @case, BorrowPattern numbers) => new(@case, numbers.Less(@case));
+
+    /// <summary>Removes the cases of <paramref name="other"/> from each set of <paramref name="sets"/> (SPEC 8.15.2), asked from the case <paramref name="from"/> on
+    /// alone (the cases that have every number of it). A set becomes one for each part that is left there: without one of the numbers that the other needs,
+    /// or with one that it excludes; one that shares no case with it stays whole. What a part says of a case without every number of <paramref name="from"/> means
+    /// nothing: a needed number that <paramref name="from"/> has is not split off. From there on the parts share no case; their order is that of the recorded bounds.</summary>
+    /// <param name="sets">The sets; those from <paramref name="first"/> on are replaced by their parts.</param>
+    /// <param name="first">The first set.</param>
+    /// <param name="other">The cases that go.</param>
+    /// <param name="from">The least case asked, or every number at once (<c>Binding.EveryCase</c>), where the sets of every case stand together.</param>
+    internal static void Except(List<RegionCases> sets, int first, RegionCases other, BorrowPattern from)
+    {
+        var count = sets.Count;
+        for (var i = first; i < count; i++)
+        {
+            var part = sets[i];
+            var both = part.And(other).And(new(from));
+            if (both.IsEmpty || (from.IsCase && !both.Fixed.IsCase))
+            {
+                sets.Add(part);
+                continue;
+            }
+
+            for (var needed = other.Fixed.Less(part.Fixed | from); !needed.IsNone; needed = needed.Less(needed.Lowest))
+            {
+                sets.Add(part.And(new(BorrowPattern.None, needed.Lowest)));
+                part = part.And(new(needed.Lowest));
+            }
+
+            for (var excluded = (part.Fixed | from).Beside(other.Absent.Less(part.Absent)); !excluded.IsNone; excluded = excluded.Less(excluded.Lowest))
+            {
+                sets.Add(part.And(new(excluded.Lowest)));
+                part = part.And(new(BorrowPattern.None, excluded.Lowest));
+            }
+        }
+
+        sets.RemoveRange(first, count - first);
+    }
+
+    /// <summary>Tests a case, the one test of a presence.</summary>
+    /// <param name="case">The case's numbers.</param>
+    /// <returns>Whether the case is in the set.</returns>
+    internal bool In(BorrowPattern @case) => this.Fixed.PresentIn(@case) && (@case & this.Absent).IsNone;
+
+    /// <summary>Tests whether some case that has every number of <paramref name="case"/> is in the set.</summary>
+    /// <param name="case">The case asked from.</param>
+    /// <returns>Whether one is.</returns>
+    internal bool StandsFrom(BorrowPattern @case) => !this.And(new(@case)).IsEmpty;
+
+    /// <summary>Tests whether each case of the set, which is not empty, is one of another.</summary>
+    /// <param name="other">The other set.</param>
+    /// <returns>Whether each is.</returns>
+    internal bool Within(RegionCases other) => this.And(other) == this;
+
+    /// <summary>Gets the cases that are in both sets.</summary>
+    /// <param name="other">The other set.</param>
+    /// <returns>The set, which may be empty (<see cref="IsEmpty"/>).</returns>
+    internal RegionCases And(RegionCases other) => new(this.Fixed | other.Fixed, this.Absent | other.Absent);
+
+    /// <summary>Gets the numbers of <paramref name="numbers"/> that a case of the set may have beside <see cref="Fixed"/>, so neither one that it names nor the
+    /// other number of a binder that Fixed names; a walk joins what it forms within them (<see cref="BorrowPattern.Next"/>) with <see cref="Fixed"/>.</summary>
+    /// <param name="numbers">The numbers that vary.</param>
+    /// <returns>The numbers left.</returns>
+    internal BorrowPattern Beside(BorrowPattern numbers) => this.Fixed.Beside(numbers).Less(this.Absent);
+}
+
 /// <summary>A pair binder in scope of a body with its admitted set (SPEC 8.3); it is resolved into Semantics cases (SPEC 8.15) when
 /// the admitted set lies within the Semantics for which the specification defines an operation per case.</summary>
 /// <param name="Target">The pair's SemanticsTarget symbol, whose <c>WholeType</c> is <c>W</c>.</param>
@@ -253,7 +351,7 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     internal static bool AdmitsOther(SemanticsMask admitted) => (admitted & ~(SemanticsMask.Borrow | SemanticsMask.Owner)) != 0;
 
     /// <summary>Gets the numbers that are absent in its <c>owner</c> case alone (SPEC 8.15.2), the one answer to "is it <c>owner</c>" that a row, a
-    /// premise and a view read (<c>OriginRelation.FixedBinders</c>).</summary>
+    /// premise and a view read (<see cref="RegionCases.Absent"/>).</summary>
     /// <param name="admitted">Its admitted set where the relation is judged, which mixes <c>owner</c>.</param>
     /// <returns>The numbers; All where one of them is none.</returns>
     internal BorrowPattern NotOwner(SemanticsMask admitted)

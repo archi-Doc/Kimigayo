@@ -155,39 +155,58 @@ public sealed partial class Binding
         this.CollectFitBounds(operations, argumentCount);
     }
 
-    // J2 (PLAN G936, G1801 (13), G2808): the selected candidate's openings, or a Case construction's (BindEnumConstruction; its one solve,
-    // SolveCallOrigins) (OriginInference.Opened: a waited or case-limited variable's and a Type slot's) and the clauses that made its
-    // variables `static` (Statics: LocalRegion.StaticClause) become the region graph's records (RecordOpening), before its fits and
-    // clauses are judged; a candidate that opened
-    // nothing has none (its state is rented clean). What the solve owes in some cases alone is a row at the call (Owed). An opened variable whose typed bounds are all case limits has no E and no opening
-    // (Folded: they are left to its region), so that region is marked here (LocalRegion.Unevidenced; an opening beside E clears the mark):
-    // the bounds recorded on it are the same as a region's whose arguments all waited.
+    // SPEC 15.6.4 steps 1, 3 (J2, PLAN G936, G1801 (13), G2808): what the solve of the selected candidate, or of a Case construction (BindEnumConstruction; its one
+    // solve, SolveCallOrigins), gives the regions of `call` (OriginInference.Opened) becomes the region graph's records, before its fits and clauses are judged: a
+    // value that is known in each case is published on its region (PublishCallValue), which takes the relations that the call still forms as bounds until its last
+    // (FixCallRegions); of one that waits, each entry bounds the region in its cases, the evidence candidate E of every case beside its solution
+    // (RecordOpening). So do the rows of its variables' positions (OriginInference.Positions) and the clauses that made variables `static` (Statics:
+    // LocalRegion.StaticClause). A candidate that opened nothing has none (its state is rented clean).
     private void RecordOpenings(Koto call, in SlotSolution solution)
     {
-        if (solution.Kept is [{ } inference])
+        if (solution.Kept is not [{ } inference])
         {
-            foreach (var variable in inference.OpensRegion)
-            {
-                this.WrittenRegion(this.CallRegion(call, variable)).Unevidenced = inference.Folded.Contains(variable);
-            }
+            return;
+        }
 
-            foreach (var (region, bound, condition) in inference.Opened)
+        var (opened, entries) = (inference.Opened, this.valueAtoms);
+        for (var i = 0; i < opened.Count;)
+        {
+            var (region, waits, start) = (opened[i].Region, opened[i].Waits, entries.Count);
+            for (; i < opened.Count && ReferenceEquals(opened[i].Region, region); i++)
             {
-                this.RecordOpening(region, bound, condition, call);
-            }
-
-            foreach (var (longer, shorter, condition) in inference.Owed)
-            {
-                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, call, BindingDeadline.BodyOrigins, null, longer, shorter) { Condition = condition });
-            }
-
-            foreach (var (variable, clause) in inference.Statics)
-            {
-                // A pair's outer Origin `o` too, no variable of the solve: a fit to it asks for its clause (CallFitRow's OuterOrigin).
-                if (clause is not null && ReferenceEquals(variable.Binder, inference.Binder))
+                var entry = opened[i].Entry with { Cases = this.InBody(opened[i].Entry.Cases, call, this.formingBody) };
+                if (!waits)
                 {
-                    this.WrittenRegion(this.CallRegion(call, variable)).StaticClause = clause;
+                    entries.Add(entry);
                 }
+                else if (entry.Cases.IsEvery)
+                {
+                    this.RecordOpening(region, entry.Origin, call);
+                }
+                else
+                {
+                    this.RecordBothEnds(new(entry.Origin, call, entry.Cases), region, this.formingBody);
+                }
+            }
+
+            if (!waits)
+            {
+                this.PublishCallValue(region, entries, start, false);
+                this.FixAtCall(region, this.WrittenRegion(region), RegionFixing.Valued);
+            }
+        }
+
+        foreach (var (variable, row) in inference.Positions)
+        {
+            this.JoinRow(this.CallName(inference, variable), row);
+        }
+
+        foreach (var (variable, clause) in inference.Statics)
+        {
+            // A pair's outer Origin `o` too, no variable of the solve: a fit to it asks for its clause (CallFitRow's OuterOrigin).
+            if (clause is not null && ReferenceEquals(variable.Binder, inference.Binder))
+            {
+                this.WrittenRegion(this.CallRegion(call, variable)).StaticClause = clause;
             }
         }
     }
@@ -239,7 +258,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
                 {
-                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders });
+                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax) { Cases = Required(row.Cases) });
                 }
             }
         }
@@ -254,7 +273,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 step 3, 23.1.2 (BU-241 as R7-M617 amends it): a selected call's check `row` (its ends at the call) over the
     // callee's `longer` and `shorter` (null: an end no pattern names), where its solve `solved` may have marked a variable they read:
-    // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is. Over a mark it reads no stand-in:
+    // FormCallClauses' clauses and RequireInputPremises' premises. Read by no mark, it is owed as it is (at OwedShorter). Over a mark it reads no stand-in:
     // each end reads what stands in its place (OriginInference.Ends: the fixed partners of the marked variable's equality class, any of
     // which a valid call's solution equals), and the check is owed at the strongest of them (DropImplied), each pair but one that holds
     // whatever the regions (Implies). No mark covers it: a check that fails whatever becomes of the equality is a failure of its own
@@ -266,7 +285,7 @@ public sealed partial class Binding
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
         {
-            this.FormBodyRelation(row);
+            this.FormBodyRelation(row.Equality || row.SupplyOnly ? row : row with { Shorter = this.OwedShorter(row.Longer!, row.Shorter!) });
             return;
         }
 
@@ -299,6 +318,25 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 15.3.6 ("each relation that names a region still bounds that region's own candidate and must hold"; J2): the shorter end at which a selected call's check
+    // `longer outlives shorter` is owed: where `shorter` is a waited variable's solution `(E and region)` (RecordOpening) and E holds a region that is an operand of
+    // `longer`, which would prove the check by itself, the variable's own region; else `shorter`.
+    private BoundOrigin OwedShorter(BoundOrigin longer, BoundOrigin shorter)
+    {
+        if (this.Region(shorter)?.Solved is { } region)
+        {
+            for (var i = 0; i < AtomCount(longer); i++)
+            {
+                if (AtomAt(longer, i) is var atom && IsLocalRegion(atom) && HoldsOrigin(shorter, atom))
+                {
+                    return region;
+                }
+            }
+        }
+
+        return shorter;
     }
 
     // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type; a selected input's
@@ -392,7 +430,7 @@ public sealed partial class Binding
             var position = this.relationPositions[p];
             var (longer, shorter) = position.Equality && swapped ? (position.Shorter, position.Longer) : (position.Longer, position.Shorter);
             var variable = pattern is null ? null : position.Index < 0 ? this.OuterOrigin(pattern) : patternParts!.Value.Origins[position.Index];
-            this.FormBodyRelation(this.CallFitRow(context, longer, shorter, position.Equality, variable, slot) with { Condition = position.Condition });
+            this.FormBodyRelation(this.CallFitRow(context, longer, shorter, position.Equality, variable, slot) with { Cases = new(position.Condition) });
         }
 
         // The parts follow the components in order, each naming its own (RelationPart.Component); a step is contravariant where

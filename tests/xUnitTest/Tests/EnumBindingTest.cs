@@ -217,6 +217,21 @@ public class EnumBindingTest
         Assert.Equal(code.Length == 0 ? Array.Empty<string>() : new[] { code }, DiagnosticCorpus.Check(Static + Need + body + Main).Diagnostics.Select(static x => x.Code));
     }
 
+    // SPEC 15.3.6, 6.5.2: a Case without payload is a construction as any other, its Origins solved at its own node. The solve took the call for that node,
+    // which such a Case has none of (CheckFaulted_Kd). Each row has the same answer for `E.B` and for `E.C(1)`, whose payload names no Origin.
+    [Theory]
+    [InlineData("func f(x: ref/i32) -> i32\n    let e = §\n    let m: Option<ref/i32 during e.a> = .Some(x)\n    return 0\n", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref/i32 during y\n    let e = §\n    let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during e.b => z\n    return k(x)\n", "UnprovenOriginRelation_Kd 11:12")]
+    public void ACaseWithoutPayloadSolvesItsOriginsAsOneWithAPayload(string body, string record)
+    {
+        const string Related = "enum E {a, b}\n    Self is Copy\n    origin a outlives b\n    A(ref/i32 during a)\n    D(ref/i32 during b)\n    B\n    C(i32)\n";
+        foreach (var construction in (string[])["E.B", "E.C(1)"])
+        {
+            var records = DiagnosticCorpus.LocatedRecords(Related + body.Replace("§", construction, StringComparison.Ordinal) + Main);
+            Assert.Equal((construction, record), (construction, string.Join(" | ", records.Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))))));
+        }
+    }
+
     // SPEC 6.5.2, 3.5: a bare Non-Copy or Copy-unproven Place never Moves into a payload.
     [Theory]
     [InlineData("enum Pair<T>\n    Pair(T, string)\nfunc f<T>(a: T, b: string) -> Pair<T> => Pair<T>.Pair(a, b@move)")]

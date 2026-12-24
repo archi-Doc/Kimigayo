@@ -94,7 +94,7 @@ public sealed partial class Binding
     // SPEC 3.5.2: the Copy of a Type that no declaration judges rests on the Copy of its parts (CapabilityParts: a Tuple's components, a fixed
     // array's element, a Closure's captures) and of a pair layer's owner case; a reference, a raw pointer, a Slice and a Function Item are Copy
     // for every part (TryLeafCapability). SPEC 15.6.5 ("it is Proven only from premises that hold in that case"), 8.15.2: the owner case's rows hold where the
-    // binder is `owner` (OwnerCase; OriginRelation.FixedBinders). Where the binder has no number a use owes them in every case and no Type gives them
+    // binder is `owner` (OwnerCase; RegionCases.Absent). Where the binder has no number a use owes them in every case and no Type gives them
     // (EvidenceUse.Given).
     private void AddCopyRows(List<OriginRelation> rows, BoundType type, BindingSymbol copy, in EvidenceUse at)
     {
@@ -105,7 +105,7 @@ public sealed partial class Binding
             if (this.OwnerCase(type, ref use, at.Comparison) is { } cases && (cases != BorrowPattern.All || !at.Given) && this.CaseType(type, new(in owner)) is var value &&
                 !(TryPairLayer(value, out var rest, out _) && ReferenceEquals(rest.Symbol, pair.Symbol)))
             {
-                Join(rows, this.EvidenceRows(value, copy, at).ConvertAll(x => x with { FixedBinders = x.FixedBinders | RequiredCondition(cases) }));
+                Join(rows, this.EvidenceRows(value, copy, at).ConvertAll(x => x with { Cases = x.Cases.And(new(BorrowPattern.None, RequiredCondition(cases))) }));
             }
         }
         else if (!this.TryLeafCapability(type, copy.Intrinsic, out _))

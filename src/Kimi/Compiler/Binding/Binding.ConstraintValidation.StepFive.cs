@@ -20,9 +20,8 @@ namespace Kimi.Compiler;
 // - Outputs: the proof, combined as P < E < U < L < R in a conjunction; the selected call's obligation keeps its verdict's facts (the
 //   Unknown fact, the clause) for its record (RequireClauses).
 // - Invariants: the trial and the plan supply the same value and judge one conjunction, under the value's Contract reference (SPEC
-//   8.6.4), read through its Substitution's Declaring, a region the call fixed for its case limits at its value in each Semantics case
-//   (G944, CaseValue; at the trial CaseValues, a temporary structure until RS-4/RS-6, PLAN G1904; a column of a variable the call
-//   solve folded stays spelled at the trial, until PLAN G834's per-case call solve and PLAN G1208); InfersOwner holds only while a
+//   8.6.4), read through its Substitution's Declaring, a region of the call that has a value by Semantics case at its value there
+//   (G944, CaseValue); InfersOwner holds only while a
 //   constructor's trial infers its owner's slots (10.8.1); the declared signature stays the trial's part until C2 (b) (PLAN G375).
 // - Prohibitions: no record and no failure is written here; no second copy of the conjunction (the Final check as its own copy, BU-136);
 //   CandidateBindings holds no verdict, and no judgment but step 5's conjunction reads it.
@@ -152,21 +151,18 @@ public sealed partial class Binding
     }
 
     // G944 (SPEC 8.15.2, 8.3.2, 10.1 step 5, 23.1.2; the owner's O-670 (a), O-674 (A)): the callee's Constraints where the candidate holds
-    // a region its call fixed for its case limits (HoldsCaseRegion; R7-M256) are judged in each Semantics case of Cases(call), once per
-    // distinct set of borrows, with each such region at its value there (CaseOrigin), never at the spelling `(E and region)`. The cases
+    // a region of its call with a value by case (HoldsCaseRegion; R7-M256) are judged in each Semantics case of Cases(call), once per
+    // distinct set of borrows, with each such region at its value there (CaseOrigin). The cases
     // combine by 8.3.2's conjunction (CombineProof: one Refuted case refutes). The clause fact is the least ClauseFact.Order among the
     // cases' facts at their highest rank, with the cases whose fact it is (ClauseFact.Cases). That is exactly the cases in which that
     // clause has that rank: in a case whose fact is a later clause, it ranks lower (DIAGNOSTICS "Semantics cases"). A case whose verdict
-    // stays Unknown where its own premises add an Origin edge (HoldsCasePremise) is BU-22's L, resting on a located limit at the call's
-    // written callee (the owner's O-677 (A); a ComponentSite, Unsupported_Kd there once a failing check rests on it). The callee is a
+    // stays Unknown where its own premises add an Origin edge (HoldsCasePremise) is undecided: there the agreement under the case's
+    // Condition may differ from OriginsAgree's at Condition 0 (removal: PLAN G1933). Where each case that is not proven is so, the verdict is
+    // BU-22's L, resting on a located limit at the call's written callee (the owner's O-677 (A); a ComponentSite, Unsupported_Kd there once a
+    // failing check rests on it), never a Language error. A case Unknown on its own is an unproven requirement whatever the others are
+    // (SPEC 8.3.3 Limits: "`P and Q`, with `P` resting on the limit and `Q` Unknown independently of it, is Unknown"). The callee is a
     // node other than every reader's use, so the call's record is derived; a pinned call has no callee (R7-M210) and is that node itself,
-    // its use being its consumer (VerdictUse). Never a Language error: there the agreement under the case's Condition may differ from
-    // OriginsAgree's at Condition 0 (removal: per-case identity classes after (e)). At the trial a column of a variable the call solve
-    // folded over every case, or gave a lower bound's value with no upper bound at a reading and still holds it (OriginInference.Folded;
-    // the owner's O-710 (a), O-712 (a), O-713 (a')), is not read per case: its value is no case's, so it stays spelled; where it names
-    // such a region, a case whose verdict is then Unknown takes the same limit, so no clause that reads it is Refuted and the candidate
-    // stays, and one naming none is judged as written (the fold's value where every limit is present, or the departure's) (removal: PLAN
-    // G834's per-case call solve, PLAN G1208).
+    // its use being its consumer (VerdictUse).
     // Any other candidate judges them once, as written.
     private ConstraintProof CheckCaseConstraints(IReadOnlyList<Koto> clauses, in CandidateBindings bindings, BindingScope scope, bool incomplete, bool skipUnresolved)
     {
@@ -178,10 +174,9 @@ public sealed partial class Binding
 
         var (origins, inputs) = (substitution.Origins.Length, substitution.Images.Inputs.Length);
         var columns = this.originScratch.Rent(origins + inputs);
-        var values = this.originScratch.Rent(bindings.Opened?.Count ?? 0);
         Span<BorrowPattern> judged = stackalloc BorrowPattern[PairBinder.CaseBound];
         Span<int> first = stackalloc int[PairBinder.CaseBound];
-        var (proof, count, cases, best, outer) = (ConstraintProof.Proven, 0, 0UL, (ClauseFact?)null, this.ScopeReads.Clause);
+        var (proof, count, cases, best, premised, outer) = (ConstraintProof.Proven, 0, 0UL, (ClauseFact?)null, false, this.ScopeReads.Clause);
         var each = this.Cases(bindings.Call!);
         try
         {
@@ -192,28 +187,9 @@ public sealed partial class Binding
                 (judged[count], first[count]) = (borrows, earlier < 0 ? count : earlier);
                 if (earlier < 0)
                 {
-                    if (bindings.Opened is { } opened)
-                    {
-                        this.CaseValues(opened, borrows, bindings.Call!, values);
-                    }
-
-                    var spelled = false;
                     for (var i = 0; i < origins + inputs; i++)
                     {
-                        columns[i] = i < origins ? substitution.Origins[i] : substitution.Images.Inputs[i - origins];
-                        if (columns[i] is not { } origin)
-                        {
-                            continue;
-                        }
-
-                        if (OriginInference.Folds(bindings.Folded, i < origins ? OriginKind.Parameter : OriginKind.Input, i < origins ? i : i - origins))
-                        {
-                            spelled |= this.NamesCaseRegion(origin, bindings);
-                        }
-                        else
-                        {
-                            columns[i] = this.CaseOrigin(origin, borrows, bindings, values);
-                        }
+                        columns[i] = (i < origins ? substitution.Origins[i] : substitution.Images.Inputs[i - origins]) is { } origin ? this.CaseOrigin(origin, borrows, bindings) : null!;
                     }
 
                     var atCase = SubstitutionOf(
@@ -221,11 +197,9 @@ public sealed partial class Binding
                     this.ScopeReads.Clause = null;
                     var verdict = this.CheckConstraints(clauses, atCase, scope, QuerySite.Nested, incomplete, skipUnresolved);
                     if (verdict == ConstraintProof.Unknown && this.ScopeReads.Clause is { Limit: false } unknown &&
-                        (spelled || this.HoldsCasePremise(scope.Owner, columns.AsSpan(0, origins + inputs), borrows)))
+                        this.HoldsCasePremise(scope.Owner, columns.AsSpan(0, origins + inputs), borrows))
                     {
-                        var site = new ComponentSite(this.neededSites) { Use = bindings.Call is InvocationKoto { Method: { } written } ? written : bindings.Call! };
-                        verdict = this.ReadVerdict(ConstraintProof.Unknown, site, null);
-                        this.ScopeReads.Clause = unknown with { Limit = true };
+                        (this.ScopeReads.Clause, premised) = (unknown with { Compared = true }, true);
                     }
 
                     proof = CombineProof(proof, verdict, true);
@@ -245,8 +219,14 @@ public sealed partial class Binding
         finally
         {
             each.Dispose();
-            this.originScratch.Return(values, clearArray: true);
             this.originScratch.Return(columns, clearArray: true);
+        }
+
+        if (premised && best is { Limit: false, Compared: true } undecided)
+        {
+            var site = new ComponentSite(this.neededSites) { Use = bindings.Call is InvocationKoto { Method: { } written } ? written : bindings.Call! };
+            proof = this.ReadVerdict(proof, site, null);
+            best = undecided with { Limit = true };
         }
 
         for (var i = 0; i < count; i++)
@@ -258,19 +238,12 @@ public sealed partial class Binding
         return proof;
     }
 
-    // G944 (R7-M256): whether the candidate holds a region its call fixed for its case limits. At the trial: an opening with a case limit
-    // (OriginInference.Limit writes one only for a variable opened for its case limits, whose solution `(E and region)` the solve wrote into
-    // the substitution). After selection: an Origin of the substitution that names one (NamesCaseRegion).
+    // G944 (R7-M256): whether the candidate holds a region of its call with a value by case (IsCaseRegion).
     private bool HoldsCaseRegion(in CandidateBindings bindings)
     {
         if (bindings.Call is null)
         {
             return false;
-        }
-
-        if (bindings.Opened is { } opened)
-        {
-            return opened.Exists(static entry => !entry.Condition.IsNone);
         }
 
         var origins = bindings.Substitution.Origins;
@@ -286,7 +259,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // G944: whether `origin` names a region the call fixed for its case limits (IsCaseRegion): itself, or an operand of a meet, whose
+    // G944: whether `origin` names a region of the call with a value by case (IsCaseRegion): itself, or an operand of a meet, whose
     // operands are atoms (Meet). The one walk of those Origin kinds: CaseOrigin replaces what it finds.
     private bool NamesCaseRegion(BoundOrigin origin, in CandidateBindings bindings)
     {
@@ -301,10 +274,8 @@ public sealed partial class Binding
         return this.IsCaseRegion(origin, bindings);
     }
 
-    // G944 (R7-M256): whether `region` is a region of the call that it fixed for its case limits: at the trial, an opening with a case limit
-    // (OriginInference.Opened, OriginInference.Limit); after selection, its record (FixedAtCall, RecordOpening). Both hold exactly for the
-    // regions of the variables opened for their case limits (the solve's CaseOpened): Limit writes each one's case limits, and RecordOpening
-    // marks a region with any fixed at its call.
+    // G944 (R7-M256): whether `region` is a region of the call that its solve gave a value by case: at the trial, one with an entry
+    // (OriginInference.Opened) that is no J2 evidence candidate, whose solution stays spelled `(E and region)`; after selection, one that its call has fixed (FixedAtCall).
     private bool IsCaseRegion(BoundOrigin region, in CandidateBindings bindings)
     {
         if (!IsCallRegion(region) || !ReferenceEquals(region.Binder, bindings.Call))
@@ -317,9 +288,9 @@ public sealed partial class Binding
             return this.FixedAtCall(region);
         }
 
-        foreach (var (at, _, condition) in opened)
+        foreach (var (at, entry, waits) in opened)
         {
-            if (ReferenceEquals(at, region) && !condition.IsNone)
+            if (ReferenceEquals(at, region) && !(waits && entry.Cases.IsEvery))
             {
                 return true;
             }
@@ -328,9 +299,8 @@ public sealed partial class Binding
         return false;
     }
 
-    // G944: `origin` in the case whose borrows are `borrows`, each region NamesCaseRegion finds at its value there (CaseValue; at the trial
-    // `values`, the case's CaseValues).
-    private BoundOrigin CaseOrigin(BoundOrigin origin, BorrowPattern borrows, in CandidateBindings bindings, BoundOrigin[] values)
+    // G944: `origin` in the case whose borrows are `borrows`, each region NamesCaseRegion finds at its value there (CaseValue).
+    private BoundOrigin CaseOrigin(BoundOrigin origin, BorrowPattern borrows, in CandidateBindings bindings)
     {
         if (!this.NamesCaseRegion(origin, bindings))
         {
@@ -339,234 +309,40 @@ public sealed partial class Binding
 
         if (origin.Kind != OriginKind.Intersection)
         {
-            return this.CaseValue(origin, borrows, bindings, values) ?? origin;
+            return this.CaseValue(origin, borrows, bindings);
         }
 
-        var image = new CaseOriginImage(this, borrows, bindings, values);
+        var image = new CaseOriginImage(this, borrows, bindings);
         return this.MeetImage(origin, ref image, out _);
     }
 
-    private readonly ref struct CaseOriginImage(Binding binding, BorrowPattern borrows, in CandidateBindings bindings, BoundOrigin[] values) : IOriginImage
+    private readonly ref struct CaseOriginImage(Binding binding, BorrowPattern borrows, in CandidateBindings bindings) : IOriginImage
     {
         private readonly CandidateBindings bindings = bindings;
 
-        public BoundOrigin Of(BoundOrigin atom) => binding.CaseOrigin(atom, borrows, this.bindings, values);
+        public BoundOrigin Of(BoundOrigin atom) => binding.CaseOrigin(atom, borrows, this.bindings);
     }
 
-    // SPEC 15.3.6, 8.15.2, 15.6.5 (R7-M256's definition; the owner's O-675 (A), O-706): a region fixed at its call, in the case whose
-    // borrows are `borrows`; null where it has no candidate there, so it stays a variable (CaseOrigin keeps it). After selection it is the
-    // meet of its value's sources (ValueSources, in the body's numbering, InBody): E's, the entries of every case, with each
-    // case limit present there that Limited keeps, which RecordOpening records from the trial's openings, and the bounds the call's
-    // relations recorded on it after selection (RecordRegionBound). At the trial it is the case's
-    // CaseValues entry at the region's first opening.
-    private BoundOrigin? CaseValue(BoundOrigin region, BorrowPattern borrows, in CandidateBindings bindings, BoundOrigin[] values)
+    // SPEC 15.3.6, 8.15.2, 15.6.5 (R7-M256's definition; the owner's O-675 (A), O-706): a region with a value by case (IsCaseRegion), in the case whose
+    // borrows are `borrows`: at the trial its entry there (OriginInference.Opened), after selection what its call published there (in the body's
+    // numbering, InBody). Where it has no candidate there, the region itself, never the value of another case.
+    private BoundOrigin CaseValue(BoundOrigin region, BorrowPattern borrows, in CandidateBindings bindings)
     {
-        var call = bindings.Call!;
         if (bindings.Opened is not { } opened)
         {
-            var present = this.InBody(borrows, call, this.formingBody);
-            if (this.Region(region) is { Published.IsEmpty: false })
-            {
-                return this.SourcesValue(region, present); // An entry for each case that its value differs by (CompleteMeet): no case limit to add.
-            }
-
-            var every = this.SourcesValue(region, BorrowPattern.None);
-            var value = every;
-            foreach (var source in this.ValueSources(region))
-            {
-                value = !source.Condition.IsNone && source.In(present) ? this.Limited(value, every, source.Origin, CallCondition(source.Condition), call) : value;
-            }
-
-            return value;
+            return this.Region(region) is { Published.IsEmpty: false } ? this.SourcesValue(region, this.InBody(borrows, bindings.Call!, this.formingBody)) ?? region : region;
         }
 
-        for (var i = 0; i < opened.Count; i++)
+        foreach (var (at, entry, _) in opened)
         {
-            if (ReferenceEquals(opened[i].Region, region))
+            if (ReferenceEquals(at, region) && entry.Cases.In(borrows))
             {
-                return values[i];
+                return entry.Origin;
             }
         }
 
-        throw new InvalidOperationException("Step five's trial read a case region its openings do not hold (InternalInvariant; IsCaseRegion).");
-
-        // A recorded source's Condition (the body's numbering, InBody's image) in the call's: the case's borrows whose image it holds (an
-        // intersection test per binder, lowest first).
-        BorrowPattern CallCondition(BorrowPattern condition)
-        {
-            var own = BorrowPattern.None;
-            for (var rest = borrows; !rest.IsNone; rest = rest.Less(rest.Lowest))
-            {
-                own |= !(this.InBody(rest.Lowest, call, this.formingBody) & condition).IsNone ? rest.Lowest : BorrowPattern.None;
-            }
-
-            return own;
-        }
+        return region;
     }
-
-    // G944 (SPEC 15.3.6, 8.15.2; the owner's O-706, r1.6): the trial's value of each region the call fixed for its case limits, in the case
-    // whose borrows are `borrows`, written to `values` at the region's first opening. A temporary structure: removed when merged into
-    // RS-4/RS-6's per-case OutlivesCycles / region solving (PLAN G1904; DECISIONS R7-M287).
-    // - Graph: a node is such a region (IsCaseRegion's trial test: an opening with a case limit); its edges are the nodes its E names.
-    // - Walk: Tarjan's strongly connected sets, each read once, bottom-up (after every set it reaches), so no value depends on the order
-    //   of reading and no partial value is kept. A set is one variable (SPEC 15.3.6: an outlives cycle), bounded by its members' E
-    //   operands and present case limits:
-    //   - an edge inside the set adds nothing;
-    //   - an Origin no opening stands for (a fixed or finite Origin, `static` included) joins the meet and reaches a fixed Origin; so does the
-    //     region of a waited variable each limit of which only some cases require, which has no E and no opening (WriteOpenings), though it
-    //     is neither: that variable is Folded with every reader of it, so no column reads a value that holds it;
-    //   - an edge to another set joins that set's value and reaches one; where that set has none, its representative (the member of least
-    //     opening) joins and reaches none. So does a region opened without a case limit (J2's), whose waiting part is not known yet;
-    //   - a present case limit joins where Limited keeps it, and reaches one.
-    //   A set that reaches none has no candidate (null): its regions stay variables, never `static` (15.3.6). Where every bound it reaches
-    //   is a limit Limited drops, that limit outlives a meet of the set's own regions, which no premise names: it is `static`.
-    // - Cost: each node and edge is visited once; resolving an operand to its node is one pass over the openings (IsCaseRegion's own
-    //   test), so a case costs O((V + E) n) for n openings, with no allocation (indexScratch).
-    private void CaseValues(List<(BoundOrigin Region, BoundOrigin Bound, BorrowPattern Condition)> opened, BorrowPattern borrows, Koto call, BoundOrigin[] values)
-    {
-        var n = opened.Count;
-        var state = this.indexScratch.Rent(4 * n); // per opening: visit number (0 unvisited), low link, closed set's representative + 1; a stack
-        state.AsSpan(0, 4 * n).Clear();
-        var (visits, depth) = (0, 0);
-        try
-        {
-            for (var i = 0; i < n; i++)
-            {
-                if (state[i] == 0 && Node(opened[i].Region) == (i, true))
-                {
-                    Visit(i);
-                }
-            }
-        }
-        finally
-        {
-            this.indexScratch.Return(state);
-        }
-
-        // The visit of node `i`: returns its low link. At its set's root it closes the set and writes the set's value to each member.
-        int Visit(int i)
-        {
-            state[i] = state[n + i] = ++visits;
-            state[(3 * n) + depth++] = i;
-            Edges(i, Evidence(i));
-            foreach (var (at, bound, condition) in opened)
-            {
-                if (!condition.IsNone && ReferenceEquals(at, opened[i].Region) && condition.PresentIn(borrows))
-                {
-                    Edges(i, bound); // K1n: a present case limit naming such a region is an edge, as E's operands are.
-                }
-            }
-
-            if (state[n + i] != state[i])
-            {
-                return state[n + i];
-            }
-
-            // The set is the stack down to `i`; every node it reaches outside it is closed, so a node still open is its member.
-            var (from, least, meet, reached) = (depth, i, (BoundOrigin?)null, false);
-            do
-            {
-                var member = state[(3 * n) + --from];
-                var own = Evidence(member);
-                least = System.Math.Min(least, member);
-                for (var o = 0; own is not null && o < (own.Kind == OriginKind.Intersection ? own.Operands.Count : 1); o++)
-                {
-                    var operand = own.Kind == OriginKind.Intersection ? own.Operands[o] : own;
-                    (meet, reached) = Node(operand) switch
-                    {
-                        (var j, true) when state[(2 * n) + j] == 0 => (meet, reached),
-                        (var j, true) when values[j] is { } value => (this.MeetWith(meet, value), true),
-                        (var j, true) => (this.MeetWith(meet, opened[state[(2 * n) + j] - 1].Region), reached),
-                        (var j, false) => (this.MeetWith(meet, operand), reached || j < 0),
-                    };
-                }
-
-                foreach (var (at, bound, condition) in opened)
-                {
-                    (meet, reached) = !condition.IsNone && ReferenceEquals(at, opened[member].Region) && condition.PresentIn(borrows) && Read(bound) is { } read
-                        ? (this.Limited(meet, own, read, condition, call), true) : (meet, reached);
-                }
-            }
-            while (state[(3 * n) + from] != i);
-
-            for (var k = from; k < depth; k++)
-            {
-                (state[(2 * n) + state[(3 * n) + k]], values[state[(3 * n) + k]]) = (least + 1, (reached ? meet ?? BoundOrigin.Static : null)!);
-            }
-
-            depth = from;
-            return state[n + i];
-        }
-
-        // Node `i`'s edges through `bound`, E or a present case limit: each operand that is such a region, visited where unvisited.
-        void Edges(int i, BoundOrigin? bound)
-        {
-            for (var k = 0; bound is not null && k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
-            {
-                if (Node(bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound) is (var j, true))
-                {
-                    var low = state[j] == 0 ? Visit(j) : state[(2 * n) + j] == 0 ? state[j] : int.MaxValue;
-                    state[n + i] = System.Math.Min(state[n + i], low);
-                }
-            }
-        }
-
-        // K1n (rs-7 c1b-3 k1-narrow.md; SPEC 15.3.6, 8.15.2: each case keeps its own bounds, a cycle present in a case is one variable there):
-        // a present case limit read in the case, each operand that is such a region at its set's value as E's operands are (one inside the
-        // set adds nothing; one of a set with none, its representative); null where nothing is left.
-        BoundOrigin? Read(BoundOrigin bound)
-        {
-            BoundOrigin? read = null;
-            for (var k = 0; k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
-            {
-                var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound;
-                read = Node(operand) switch
-                {
-                    (var j, true) when state[(2 * n) + j] == 0 => read,
-                    (var j, true) when values[j] is { } value => this.MeetWith(read, value),
-                    (var j, true) => this.MeetWith(read, opened[state[(2 * n) + j] - 1].Region),
-                    _ => this.MeetWith(read, operand),
-                };
-            }
-
-            return read;
-        }
-
-        // The node `origin` is: its region's first opening and whether the region has a case limit; -1 where no opening stands for it.
-        (int First, bool Case) Node(BoundOrigin origin)
-        {
-            this.OriginProofMetrics?.CaseValueStep(n);
-            var (first, limited) = (-1, false);
-            for (var k = 0; k < n; k++)
-            {
-                (first, limited) = ReferenceEquals(opened[k].Region, origin) ? (first < 0 ? k : first, limited || !opened[k].Condition.IsNone) : (first, limited);
-            }
-
-            return (first, limited);
-        }
-
-        // Node `i`'s E: its region's opening at Condition 0 (OriginInference.Open keeps one); none where it had no candidate when opened.
-        BoundOrigin? Evidence(int i)
-        {
-            for (var k = 0; k < n; k++)
-            {
-                if (opened[k].Condition.IsNone && ReferenceEquals(opened[k].Region, opened[i].Region))
-                {
-                    return opened[k].Bound;
-                }
-            }
-
-            return null;
-        }
-    }
-
-    // `into` met with the case limit `limit` of Condition `condition` (the call's numbering), present in the case, where the premises of
-    // that Condition do not prove it to outlive E (`e`): the fold's test with the fold's input (OriginInference's Conditional) and the case
-    // test's (CollectCaseLimits). So a value holds no limit that only its Condition's well-formedness makes redundant; an entry of every
-    // case is E's.
-    private BoundOrigin? Limited(BoundOrigin? into, BoundOrigin? e, BoundOrigin limit, BorrowPattern condition, Koto call)
-        => condition.IsNone || (e is not null && this.ProvesOriginOutlives(limit, e, call, this.formingBody, condition))
-            ? into : into is null ? limit : this.Meet(into, limit);
 
     // G944 (the owner's O-677 (A); SPEC 15.6.5, 8.15.2): whether the Semantics case whose borrows are `borrows` (the call's numbering, the
     // Conditions' of the premise environment at the call) has premises of its own: an edge whose Condition is not 0 and holds only the
@@ -612,9 +388,8 @@ public sealed partial class Binding
     //   (Function.IsRequirement): SPEC 10.1 step 5, 7.5, 8.4.2, 9.7.1; 8.1.3, a Contract is not a Type argument; InfersOwner holds while
     //   a constructor's trial infers its owner's slots (10.8.1), never in a plan. G944: Call is the call node whose regions it may hold
     //   (none for a non-call judgment and for a trial that opened nothing, SlotSolution.Kept); Opened its trial's openings
-    //   (OriginInference.Opened), null in a plan, whose regions' values are their records (SolveOriginInference writes the trial's
-    //   entries, RecordOpening records them, and the selected call's relations may bound them further); Folded its solve's folded variables
-    //   (OriginInference.Folded), null in a plan.
+    //   (OriginInference.Opened), null in a plan, whose regions' values are their records (RecordOpenings; the selected call's relations may
+    //   bound further one that waited).
     // - Prohibitions: no judgment but step 5's conjunction reads it; it holds no verdict.
     private readonly ref struct CandidateBindings
     {
@@ -657,8 +432,6 @@ public sealed partial class Binding
 
         internal Koto? Call { get; init; }
 
-        internal List<(BoundOrigin Region, BoundOrigin Bound, BorrowPattern Condition)>? Opened { get; init; }
-
-        internal List<BoundOrigin>? Folded { get; init; }
+        internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)>? Opened { get; init; }
     }
 }

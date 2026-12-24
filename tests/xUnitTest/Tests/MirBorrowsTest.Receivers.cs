@@ -99,6 +99,8 @@ public sealed partial class MirBorrowsTest
     // b0, and their Closures are refused (PLAN G2052, whose repair restores `during b`). Until then rawFwdBad keeps G2037's later input's
     // regions read at their values guarded with `during b`: its wrapper Closure takes the raw input as a parameter, so the inner call's
     // argument is typed and exact, asks no premise, and b stays b0; its record is the wrapper's, which has no name (": own = 8").
+    // converseBad and madeConverseBad: where neither slot has a value, a has only the bound b, "read as what the row forms from them as recorded" (SPEC
+    // 15.3.6, No candidate), so that t.a and t.b are "two regions that are one fixed Origin there" (15.6.4), whose relation passes the Loan both ways.
     [Fact]
     public void AClosureCallKeepsWhatItsEnvironmentRelates()
         => Assert.Equal(
@@ -107,7 +109,7 @@ public sealed partial class MirBorrowsTest
                 "rawBad: own = 8", "patternBad: own = 8", "forBad: own = 8", "forRefBad: own = 8", "ownBad: own = 8", "ownMethodBad: own = 8",
                 "madeBad: own = 8", "madeLayerBad: own = 8", "rawInputBad: own = 8", ": own = 8", "rawMadeBad: own = 8", "itemBad: own = 8", "initBad: own = 8",
                 "outerBad: own = 8",
-                "itemValueBad: own = 8", "countBad: own = 8"],
+                "itemValueBad: own = 8", "converseBad: own = 8", "madeConverseBad: own = 8", "countBad: own = 8"],
             Problems(Receivers + """
                 func equalBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
@@ -370,6 +372,26 @@ public sealed partial class MirBorrowsTest
                     own = 8
                     let last = w
                     return own
+                func converseBad(y: ref/i32) -> i32
+                    let t = Up.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
+                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    let u = j(own@ref)
+                    own = 8
+                    let last = (w, u)
+                    return own
+                func madeConverseBad(y: ref/i32) -> i32
+                    let t = Up.init(p: .None, q: .None)
+                    let make = func [t] () => func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
+                    let k = make()
+                    let g = func [k] (z: ref/i32 during t.a) => k(z)
+                    var own: i32 = 7
+                    let w = g(own@ref)
+                    own = 8
+                    let last = w
+                    return own
                 func countBad() -> i32
                     let c: i32 = 1
                     let best = c@ref
@@ -385,7 +407,8 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // The valid twins: the result read before the write, another argument's value, an environment whose Origins are unrelated to z's or related
-    // the other way (by a Closure in a Closure too, and by one that another made), a parameter without the captured Origin (countOk), an argument of no captured Origin, and a generic callee, which sees the Closure as an
+    // the other way, each slot with a value of its own (by a Closure in a Closure too, and by one that another made; without a value in either the two are
+    // one, converseBad), a parameter without the captured Origin (countOk), an argument of no captured Origin, and a generic callee, which sees the Closure as an
     // abstract Type: it relates none of its other arguments. A held Item of a local's instance whose Type argument relates its Origins the
     // other way (argItemOk: Up, `b outlives a`) keeps nothing (PLAN G2045), nor does an Item that a Closure made whose maker's input relates
     // them the other way through a local's values (itemValueOk), nor a method's result where only a Type argument's clause makes that argument's
@@ -439,7 +462,9 @@ public sealed partial class MirBorrowsTest
                     own = 8
                     return own
                 func converseOk(y: ref/i32) -> i32
-                    let t = Up.init(p: .None, q: .None)
+                    let c: i32 = 5
+                    let d: i32 = 6
+                    let t = Up.init(p: .Some(c@ref), q: .Some(d@ref))
                     let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
                     let j = func [k] (z: ref/i32 during t.a) => k(z)
                     var own: i32 = 7
@@ -476,7 +501,9 @@ public sealed partial class MirBorrowsTest
                     own = 8
                     return g(y)@follow + n
                 func madeConverseOk(y: ref/i32) -> i32
-                    let t = Up.init(p: .None, q: .None)
+                    let c: i32 = 5
+                    let d: i32 = 6
+                    let t = Up.init(p: .Some(c@ref), q: .Some(d@ref))
                     let make = func [t] () => func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
                     let k = make()
                     let g = func [k] (z: ref/i32 during t.a) => k(z)

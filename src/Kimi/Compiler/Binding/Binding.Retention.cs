@@ -923,7 +923,7 @@ public sealed partial class Binding
 
         foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use, environment.Comparison))
         {
-            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition, row.FixedBinders);
+            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Cases);
         }
     }
 
@@ -1065,7 +1065,7 @@ public sealed partial class Binding
         evidence.Selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
         foreach (var (longer, shorter) in evidence.Owed)
         {
-            this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
+            this.AddPremise(environment, longer, shorter, equality: false, rule, RegionCases.Every);
         }
 
         // SPEC 15.6.4 (PLAN G3147): what a callable that is handed over with the atom's signature may keep (DECISIONS R4-M52): its own premises, which
@@ -1157,7 +1157,7 @@ public sealed partial class Binding
         {
             foreach (var shorter in lenders)
             {
-                AddPremiseEdge(environment.Closure, longer, shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, longer, shorter, rule, RegionCases.Every);
             }
         }
     }
@@ -1483,12 +1483,12 @@ public sealed partial class Binding
     {
         List<BoundOrigin> named = [.. ways.SelectMany(static x => x).SelectMany(static x => new[] { x.Longer, x.Shorter })];
         HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>? each = null;
-        var cases = CaseSet(BorrowPattern.None, BorrowPattern.None);
+        var cases = RegionCases.Every;
         foreach (var way in ways)
         {
             OriginPremiseEnvironment environment = new(shared: false);
             named.ForEach(x => this.PremiseNode(environment, x));
-            way.ForEach(x => this.AddPremise(environment, x.Longer, x.Shorter, equality: false, OriginPremiseRule.Handed, BorrowPattern.None));
+            way.ForEach(x => this.AddPremise(environment, x.Longer, x.Shorter, equality: false, OriginPremiseRule.Handed, RegionCases.Every));
             var graph = environment.Closure;
             HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> proven = [];
             for (var node = 0; node < graph.NodeCount; node++)
@@ -1533,12 +1533,12 @@ public sealed partial class Binding
             {
                 if (atoms[j].Gives(rule) && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment.Closure, longer, this.AtomNode(environment, atoms[j]), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, longer, this.AtomNode(environment, atoms[j]), rule, RegionCases.Every);
                 }
 
                 if (atoms[j] is { Input: >= 0, HiddenWritable: true, Carrier: { } carrier } && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment.Closure, longer, this.ReachedNode(environment, carrier), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, longer, this.ReachedNode(environment, carrier), rule, RegionCases.Every);
                 }
             }
         }
@@ -1579,8 +1579,8 @@ public sealed partial class Binding
             if (IsJoined(atoms[i], binder))
             {
                 var node = this.AtomNode(environment, atoms[i]);
-                AddPremiseEdge(environment.Closure, node, joined, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
-                AddPremiseEdge(environment.Closure, joined, node, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, node, joined, rule, RegionCases.Every);
+                AddPremiseEdge(environment.Closure, joined, node, rule, RegionCases.Every);
             }
         }
 
@@ -1665,16 +1665,24 @@ public sealed partial class Binding
     // (one present in some cases alone does not count).
     private BoundOrigin? BodyLocal(BoundOrigin? origin)
     {
-        var read = origin is not null && IsLocalRegion(origin) ? this.SourcesValue(origin, BorrowPattern.None) : origin;
-        for (var i = 0; read is not null && i < read.Operands.Count; i++)
+        var region = origin is not null && IsLocalRegion(origin) ? origin : null;
+        var (read, leaving) = region is null ? (origin, BorrowPattern.None) : (this.SourcesValue(region, BorrowPattern.None), Leaving(this.SourceEntries(region)));
+        for (var i = 0; read is not null && i <= read.Operands.Count; i++)
         {
-            if (this.ResolveReceiver(read.Operands[i]) is var operand && this.BoundByItsBody(operand))
+            var atom = i == read.Operands.Count ? read : read.Operands[i];
+            var every = this.BoundByItsBody(this.ResolveReceiver(atom));
+            for (var s = BorrowPattern.None.Next(leaving); every && !s.IsNone; s = s.Next(leaving))
             {
-                return operand;
+                every = this.SourcesValue(region!, s) is { } other && (ReferenceEquals(other, atom) || other.Operands.Contains(atom));
+            }
+
+            if (every)
+            {
+                return this.ResolveReceiver(atom);
             }
         }
 
-        return read is not null && this.ResolveReceiver(read) is var atom && this.BoundByItsBody(atom) ? atom : null;
+        return null;
     }
 
     // SPEC 15.3.6, 15.6.5 (M's ruling 7 on PLAN G2278): whether no finite Origin outlives `region`, a region of `body`, in any Semantics case: the
@@ -1722,7 +1730,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.ViewPatterns(origin.Binder, []) is not { } patterns)
+            if (this.VaryingBinders(origin.Binder) is not { } varying)
             {
                 return false;
             }
@@ -1730,12 +1738,12 @@ public sealed partial class Binding
             var pattern = BorrowPattern.None;
             do
             {
-                if (this.Table.At(origin, CaseSet(patterns.Fixed | pattern, BorrowPattern.None)) is { } value && !ReferenceEquals(value, origin))
+                if (this.Table.At(origin, RegionCases.Exact(pattern, BorrowPattern.All)) is { } value && !ReferenceEquals(value, origin))
                 {
                     this.finiteWork.Add(this.ResolveReceiver(this.CompletedOrigin(value)));
                 }
             }
-            while (!(pattern = pattern.Next(patterns.Free)).IsNone);
+            while (!(pattern = pattern.Next(varying)).IsNone);
             if (this.finiteWork.Count == read)
             {
                 return false;
@@ -1817,7 +1825,7 @@ public sealed partial class Binding
         var written = this.retentionErased ? OriginPremiseRule.Input : OriginPremiseRule.Handed;
         for (var i = 0; i < part.OriginArguments.Count; i++)
         {
-            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, part.OriginArguments[i]), node, written, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, part.OriginArguments[i]), node, written, RegionCases.Every);
         }
 
         var start = this.retentionHides.Count;
@@ -1828,7 +1836,7 @@ public sealed partial class Binding
 
         for (var i = start; i < this.retentionHides.Count; i++)
         {
-            AddPremiseEdge(environment.Closure, this.ReachedNode(environment, this.retentionHides[i]), node, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            AddPremiseEdge(environment.Closure, this.ReachedNode(environment, this.retentionHides[i]), node, OriginPremiseRule.Input, RegionCases.Every);
         }
 
         this.retentionHides.RemoveRange(start, this.retentionHides.Count - start);
@@ -1879,13 +1887,13 @@ public sealed partial class Binding
         }
 
         if (origin is null || !IsLocalRegion(origin) || !this.retentionRegions.Add(origin) ||
-            this.ViewPatterns(origin.Binder, this.retentionViews.Instantiated.Cases) is not { } patterns)
+            this.ViewPatterns(origin.Binder, this.retentionViews.Instantiated.Cases) is not var (cases, varying))
         {
             return; // A region is read once per retention computation (the owner's O-426 (a); the Front's C1).
         }
 
         // The relations' Origins from `start` (valueAtoms, each once): what the region outlives; `equal`, the first Origin it equals.
-        var ((borrows, free), region, atoms, start) = (patterns, this.PremiseNode(environment, origin), this.valueAtoms, this.valueAtoms.Count);
+        var (borrows, free, region, atoms, start) = (cases.Fixed, cases.Beside(varying), this.PremiseNode(environment, origin), this.valueAtoms, this.valueAtoms.Count);
         var runs = false; // Whether its body runs in the call: the callee's own body or one nested in it.
         for (var body = this.RegionBody(origin); body is not null && !runs; body = BodyOwner(body))
         {
@@ -1912,12 +1920,12 @@ public sealed partial class Binding
 
             if ((value ?? (inner ? this.SourcesValue(origin, inCase) : null)) is { } longer)
             {
-                atoms.Add(new(longer, BorrowPattern.None));
+                atoms.Add(new(longer));
                 AddOutlives(longer, atoms.Count - 1, atoms.Count - 1);
                 if ((value is not null || runs) && !ReferenceEquals(longer, equal))
                 {
                     equal ??= longer;
-                    AddPremiseEdge(environment.Closure, this.PremiseNode(environment, longer), region, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, this.PremiseNode(environment, longer), region, OriginPremiseRule.Input, RegionCases.Every);
                 }
             }
         }
@@ -1928,9 +1936,9 @@ public sealed partial class Binding
             this.BoundEntries(supply, this.RegionBody(origin), atoms);
             for (var i = start; i < atoms.Count; i++)
             {
-                if (atoms[i] is var source && source.Condition.PresentIn(borrows | free) && source.StandsFrom(borrows))
+                if (atoms[i] is var source && source.Cases.Fixed.PresentIn(borrows | free) && source.Cases.StandsFrom(borrows))
                 {
-                    AddPremiseEdge(environment.Closure, this.PremiseNode(environment, source.Origin), this.PremiseNode(environment, meet ?? origin), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment.Closure, this.PremiseNode(environment, source.Origin), this.PremiseNode(environment, meet ?? origin), OriginPremiseRule.Input, RegionCases.Every);
                     this.AddRegionMeet(environment, source.Origin);
                 }
             }
@@ -1951,7 +1959,7 @@ public sealed partial class Binding
                 }
             }
 
-            AddPremiseEdge(environment.Closure, region, this.PremiseNode(environment, shorter), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            AddPremiseEdge(environment.Closure, region, this.PremiseNode(environment, shorter), OriginPremiseRule.Input, RegionCases.Every);
             this.AddRegionMeet(environment, shorter);
             return true;
         }

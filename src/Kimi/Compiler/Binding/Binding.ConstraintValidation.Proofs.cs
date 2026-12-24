@@ -651,8 +651,9 @@ public sealed partial class Binding
         // clause at the highest rank among its cases' facts (CheckCaseConstraints; G944).
         internal int Order { get; init; }
 
-        // Whether its comparison is the located limit (CallableUnknown.OnLimit), which explains a list only where no other clause is Unknown
-        // on its own (SPEC 8.3.3 Limits; for the cause channel's limits that order is PLAN G1930).
+        // Whether it is Unknown on a located limit alone: its comparison's (CallableUnknown.OnLimit), or that of a Semantics case with premises of
+        // its own (CheckCaseConstraints). It explains a list, and the cases of a call, only where no other fact is Unknown on its own (SPEC 8.3.3
+        // Limits; for the cause channel's limits that order is PLAN G1930).
         internal bool Compared { get; init; }
 
         // Whether its proof read a region with no answer yet (StaticOrigin): a Refuted by it holds by the bounds recorded so far, so it is

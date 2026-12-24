@@ -1214,7 +1214,7 @@ public sealed partial class Binding
             do
             {
                 present = present.Before(closure.OwnerCases);
-                closure.Close(target, -1, CaseSet(BorrowPattern.All.Less(closure.OwnerCases.Less(present)), BorrowPattern.All), excluded);
+                closure.Close(target, -1, RegionCases.Exact(BorrowPattern.All.Less(closure.OwnerCases.Less(present)), BorrowPattern.All), excluded);
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 for (var k = 0; k < closure.LastWork.Insertions; k++)
                 {

@@ -289,7 +289,7 @@ public partial class KimiLibraryShapeTest
         var (target, row) = c.Library.Layer.Part.Regions.First(static x => x.Value.Parents.Count != 0);
         var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition, default(ExecutableBody), row.Parents[0].Own]);
+        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Cases.Fixed, default(ExecutableBody), row.Parents[0].Own]);
         Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), default(ExecutableBody), false]));
         Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
@@ -304,7 +304,7 @@ public partial class KimiLibraryShapeTest
         var solved = new Binding.LocalRegion { Version = Binding.FrozenRegion };
         regions.Add(solution, solved);
         var opening = typeof(Binding).GetMethod("RecordOpening", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Refused(() => opening.Invoke(c.Binding, [region, bound, default(BorrowPattern), node]));
+        Refused(() => opening.Invoke(c.Binding, [region, bound, node]));
         Assert.Null(solved.Solved);
         Assert.True(regions.Remove(solution));
 

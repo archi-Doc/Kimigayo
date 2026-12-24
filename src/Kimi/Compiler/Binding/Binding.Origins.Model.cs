@@ -538,21 +538,20 @@ public sealed class BoundOrigin
 /// <c>WellFormed</c> is the well-formedness of the Type occurrence <c>Use</c> (SPEC 15.6.1), a callee's result premise substituted at the
 /// call <c>Use</c>, the well-formedness of its result, or the intrinsic relation of an input's instantiated Type at that input (SPEC 15.3.7,
 /// 15.6.4 step 3); one with neither is a fit, the producer's statement every consumer reads for the
-/// record's source. <c>Discharge</c> names the check responsible for the obligation. <c>Condition</c> is the Semantics case
-/// the relation is required in (SPEC 15.6.5): the pair binders in scope of <c>Use</c> that must all be borrows, a <see cref="BorrowPattern"/> in their
-/// order there (<see cref="Binding.PairSlotCondition"/>); its proof may use the premises of exactly those cases. <c>Site</c> (H11b D5,
+/// record's source. <c>Discharge</c> names the check responsible for the obligation. <c>Cases</c> are the Semantics cases
+/// the relation is required in (SPEC 15.6.5), by the pair binders in scope of <c>Use</c>
+/// (<see cref="Binding.PairSlotCondition"/>): a debt says where it is owed as the premise it is owed for says where it holds; its proof may use the premises of exactly those cases. <c>Site</c> (H11b D5,
 /// DECISIONS R4-M113) is its record's location when that is not <c>Use</c>: a local annotation's fit at the local's initializer, a local
 /// clause at the initializer that supplies one of its ends (DIAGNOSTICS); <c>Use</c> still resolves the ends and gives the premises and the
 /// case mask. <c>Body</c> is the executable body Binding formed it in, none for a declaration's (Binding.ExecutableBodies.cs), part of its
 /// identity. <c>Domain</c>: the domain of an associated Type applied among a nested signature's inputs (SPEC 15.6.1; PLAN G2498, G2485), which a
 /// container's formation row keeps (OriginRelation.Domain); not in its key (ObligationKey).</summary>
-public readonly record struct BindingObligation(BindingObligationKind Kind, Koto Use, BindingDeadline Deadline, BoundType? Type = null, BoundOrigin? Longer = null, BoundOrigin? Shorter = null, BoundLength? Length = null, bool Equality = false, Koto? Clause = null, bool WellFormed = false, OriginDischarge Discharge = OriginDischarge.Judgment, BorrowPattern Condition = default, Koto? FixedBy = null, Koto? Site = null, bool Domain = false)
+public readonly record struct BindingObligation(BindingObligationKind Kind, Koto Use, BindingDeadline Deadline, BoundType? Type = null, BoundOrigin? Longer = null, BoundOrigin? Shorter = null, BoundLength? Length = null, bool Equality = false, Koto? Clause = null, bool WellFormed = false, OriginDischarge Discharge = OriginDischarge.Judgment, Koto? FixedBy = null, Koto? Site = null, bool Domain = false)
 {
     internal ExecutableBody Body { get; init; }
 
-    // The numbers absent in the cases that require the relation, where their binders are `owner`, beside Condition's borrows: a debt says where it is owed as the premise it
-    // is owed for says where it holds (OriginRelation.FixedBinders), CaseSet(Condition, FixedBinders). The region graph records it in the same cases (Binding.BoundOf).
-    internal BorrowPattern FixedBinders { get; init; }
+    // The Semantics cases that require the relation (above). The region graph records it in the same cases (Binding.BoundOf).
+    internal RegionCases Cases { get; init; }
 
     // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
     internal bool OnOpenPath { get; init; }
@@ -962,7 +961,7 @@ public sealed partial class Binding
 
     internal readonly record struct PendingOriginSlot(Koto Use, BindingScope Scope, TypeBindingContext Context, bool Exclusive, int Slot, BoundOrigin Origin, BindingSymbol? BorrowCondition);
 
-    // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Condition its Semantics
+    // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Cases its Semantics
     // cases in its declaration's pair binders, SPEC 15.6.5).
     // `Rule`: the rule that every premise walk enters the row under, where the row has one of its own (null: the walk's). Domain: a condition of an
     // associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's inputs, its container's
@@ -970,12 +969,12 @@ public sealed partial class Binding
     // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
     // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence; a written projection's, with the
     // clauses) and fixes no slot.
-    // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' numbers absent, which is `owner` (AddCopyRows;
-    // never All). One member beside Condition, not one of CaseSet's Type, since only the evidence's rows have it: every reader of a premise takes both
-    // (AddPremise), and so does a use that owes the row (BindingObligation.FixedBinders), whose judge asks it in those cases alone.
+    // `Cases`: where the row holds. One that a borrow layer stores needs the binder's borrow (PairSlotCondition), one of a binder's `owner` case excludes its
+    // numbers (AddCopyRows; never All). Every reader of a premise takes both (AddPremise), and so does a use that owes the row (BindingObligation.Cases), whose
+    // judge asks it in those cases alone.
     // `Layer`: for the row of a pair's own layer `t/X during r` (OwnLayer), t: its longer end at a use is TargetImage's.
     internal readonly record struct OriginRelation(
-        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default,
+        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, RegionCases Cases = default, OriginPremiseRule? Rule = null,
         BindingSymbol? Layer = null)
     {
         // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).

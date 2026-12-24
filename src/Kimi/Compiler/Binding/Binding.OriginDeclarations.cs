@@ -419,7 +419,7 @@ public sealed partial class Binding
     // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
     // merged; every one is returned (no Binders and no Zero: no occurrence exists in any case). Each layer's weakest case is None or one
     // binder (SlotCondition: one layer, one binder), so Binders and Zero name them all (PositionCases.With, the one fold). Read by
-    // LocalRegions' PositionValue and by PlaceRow, which a call's rows ask at the call's scope (`scope`).
+    // LocalRegions' PositionValue and a Closure result's groups; PlaceRow, at one position, folds its one layer without a list.
     private PositionCases WeakestCases(PairOccurrences pairs, in SlotScope scope)
     {
         var cases = new PositionCases(BorrowPattern.None, pairs.Unconditional);
@@ -501,7 +501,8 @@ public sealed partial class Binding
     {
         var inner = argument < 0 ? OriginVariance.Covariant : this.OriginArgumentOccurrence(type, argument, this).Every.At;
         var at = inner == OriginVariance.Unused ? inner : ComposeVariance(polarity, inner);
-        var cases = argument < 0 ? this.WeakestCases(PairOccurrences.Of(type), scope) : new(BorrowPattern.None, true);
+        var cases = new PositionCases(BorrowPattern.None, argument >= 0 || !TryPairLayer(type, out _, out _));
+        cases = cases.Zero ? cases : cases.With(scope.ConditionOf(this, type)); // A pair layer's own outer slot, as WeakestCases reads one of a group's.
         return new(at is OriginVariance.Covariant or OriginVariance.Invariant ? cases : default, at is OriginVariance.Contravariant or OriginVariance.Invariant ? cases : default);
     }
 
@@ -1051,7 +1052,7 @@ public sealed partial class Binding
                 var cursor = ClausesOf(type);
                 while (this.NextClause(type, ref cursor, pending.Use, default, out var clause))
                 {
-                    if (clause.Condition.IsNone)
+                    if (clause.Cases.Fixed.IsNone)
                     {
                         AddClause(clause);
                     }

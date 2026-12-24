@@ -179,7 +179,7 @@ public sealed partial class Binding
         for (var p = part.PositionStart; p < part.PositionEnd; p++)
         {
             var position = this.relationPositions[p];
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, part.Expected, position.Longer, position.Shorter, Equality: position.Equality, Condition: position.Condition, Site: site));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, part.Expected, position.Longer, position.Shorter, Equality: position.Equality, Site: site) { Cases = new(position.Condition) });
         }
     }
 }

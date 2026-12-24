@@ -194,11 +194,11 @@ public sealed partial class Binding
             if (!ReferenceEquals(longer, shorter))
             {
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
-                var condition = this.InBody(obligation.Condition, obligation.Use, obligation.Body);
+                var cases = this.InBody(obligation.Cases, obligation.Use, obligation.Body);
                 var unit = this.OriginUnit(obligation.Body);
-                unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, condition, this.InBody(obligation.FixedBinders, obligation.Use, obligation.Body), obligation.FixedBy, supplier));
-                this.AddRegionValueRows(unit, longer, obligation, condition);
-                this.AddRegionValueRows(unit, shorter, obligation, condition);
+                unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, cases, obligation.FixedBy, supplier));
+                this.AddRegionValueRows(unit, longer, obligation, cases);
+                this.AddRegionValueRows(unit, shorter, obligation, cases);
             }
         }
 
@@ -207,23 +207,25 @@ public sealed partial class Binding
 
     // PLAN G492-a (ii), the owner's O-363 (a): a row that names a region of its own body that has a value as the region (a comparison's row
     // over one published as an inclusion, EqualValue) names an inference variable no other row of the body names (they read its value). Its
-    // value, which the declaration fixes, is its bound: the row `value outlives region` beside it, under its condition, so A5 solves
+    // value, which the declaration fixes, is its bound: the row `value outlives region` beside it, in its cases, so A5 solves
     // the region from the value and the row alone (the region stays the region; SPEC 15.3.4). The value is the published one
     // (Binding.LocalRegions.cs): one row per published entry, `entry outlives region` in the obligation's cases where the entry
-    // stands (Condition, Absent), the entry completed and its receivers resolved: in each
+    // stands (RegionEntry.Cases), the entry completed and its receivers resolved: in each
     // case their conjunction is the value there outliving the region (SPEC 15.3.6's solver law). A region of another body (an
-    // enclosing one, fixed in a nested body, DECISIONS BU-28) and any other end form no row.
-    private void AddRegionValueRows(List<OriginRowDraft> unit, BoundOrigin end, in BindingObligation obligation, BorrowPattern condition)
+    // enclosing one, fixed in a nested body, DECISIONS BU-28) and any other end form no row, nor does a region that each class reads as
+    // its value (ReadByCase): the row would relate the value to itself, and an operand of it that gives nothing (SPEC 15.3.6) to the
+    // value, a second relation into the last end of a chain at a place whose own relation holds (15.6.5).
+    private void AddRegionValueRows(List<OriginRowDraft> unit, BoundOrigin end, in BindingObligation obligation, RegionCases cases)
     {
         var parts = end.Kind == OriginKind.Intersection ? end.Operands.Count : 1;
         for (var i = 0; i < parts; i++)
         {
             var region = parts == 1 ? end : end.Operands[i];
-            if (region.Body == obligation.Body && this.Region(region) is { Published.IsEmpty: false } row)
+            if (region.Body == obligation.Body && !this.ReadByCase(region, obligation.Body) && this.Region(region) is { Published.IsEmpty: false } row)
             {
                 foreach (var entry in row.Published)
                 {
-                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, condition | entry.Condition, obligation.FixedBinders | entry.Absent, null, entry.Origin));
+                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, cases.And(entry.Cases), null, entry.Origin));
                 }
             }
         }
@@ -259,7 +261,7 @@ public sealed partial class Binding
         {
             var longer = this.InternAtom(slice, draft.Longer, draft.Site, part);
             var shorter = this.InternAtom(slice, draft.Shorter, draft.Site, part);
-            builder.Rows.Add(new(SourceRef.Of(draft.Site), longer, shorter, draft.Equality, draft.Source, draft.Clause, draft.Destination, draft.Condition, draft.FixedBinders, draft.FixedBy, draft.Supplier));
+            builder.Rows.Add(new(SourceRef.Of(draft.Site), longer, shorter, draft.Equality, draft.Source, draft.Clause, draft.Destination, draft.Cases, draft.FixedBy, draft.Supplier));
         }
     }
 
@@ -324,8 +326,7 @@ public sealed partial class Binding
         OriginRowSource Source,
         Koto? Clause,
         BoundType? Destination,
-        BorrowPattern Condition,
-        BorrowPattern FixedBinders,
+        RegionCases Cases,
         Koto? FixedBy,
         BoundOrigin Supplier);
 }

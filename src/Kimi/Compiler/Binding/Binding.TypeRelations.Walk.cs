@@ -78,7 +78,7 @@ public sealed partial class Binding
         // region's sources, or finds it Unrepresentable; SPEC 15.6.5): the located limit until region-inference edges exist, recorded as
         // the plain position's search records it (design-r2 Amendment 1, A1); in a whole-contract comparison (OriginPart.Contract) only
         // an implementation's per-call Origin no bound of which reaches a fixed Origin, even through a representative
-        // SolveOriginInference holds (SPEC 15.3.6), or any condition over a region that ComparedRegionLimit names.
+        // SolveComparison holds (SPEC 15.3.6), or any condition over a region that ComparedRegionLimit names.
         Limit,
     }
 

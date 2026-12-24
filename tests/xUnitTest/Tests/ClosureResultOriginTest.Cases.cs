@@ -78,8 +78,8 @@ public partial class ClosureResultOriginTest
     [InlineData("tw-pub-call", "func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, w: ref/Option<s/T during o> during static, x: s/T during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var t = pick<s/T>(x2@move, p)\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = f(x@move)\n    return g(v)\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v")]
     [InlineData("tw-pub-call-v", "func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, w: ref/Option<s/T during o> during static, x: s/T during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    origin o outlives static\n    let f = func [p] (x2: s/T during o)\n        var t = pick<s/T>(x2@move, p)\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = f(x@move)\n    return g(v)\n\npublic func main() => ()\n", "")]
     [InlineData("tw-cond-v", "func k<s/T>(p: ref/i32 during static, x: s/T during o, x3: s/T during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: s/T during r) -> i32 => 0\n    let g = f(x@move)\n    return g(x3@move)\n\npublic func main() => ()\n", "")]
-    [InlineData("res-a", "func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    let c = func (y: s/T during b) => mk<s/T>(.Some(y@move))\n    let t = c(x@move)\n    let g = func [t] () -> ref/i32 during static => t\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd t; UnprovenOriginRelation_Kd t")] // res-a: I: `b outlives static` and the owned atom's `OwnedOrigins(T) outlives static` (SPEC 15.6.4 step 4, 15.2.3), two relations at t (DECISIONS Q13, added, counted)
-    [InlineData("res-a-v", "func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let c = func (y: s/T during b) => mk<s/T>(.Some(y@move))\n    let t = c(x@move)\n    let g = func [t] () -> ref/i32 during static => t\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd t")] // res-a-v: V, refused by O-757 C1's owned atom at the case-free read of the call region: a named loss shared with written Origins, owner O-877 (4) (o757 C1 losses.md l.57-64, D9; regained by RegionSolution); its ~ref row keeps the purpose
+    [InlineData("res-a", "func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    let c = func (y: s/T during b) => mk<s/T>(.Some(y@move))\n    let t = c(x@move)\n    let g = func [t] () -> ref/i32 during static => t\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd t")] // res-a: I: `b outlives static` alone: q is b in each case that has it, and no Origin of T bounds it (SPEC 15.3.6, "Each case keeps its own bounds"; blind .95, 1225dz)
+    [InlineData("res-a-v", "func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let c = func (y: s/T during b) => mk<s/T>(.Some(y@move))\n    let t = c(x@move)\n    let g = func [t] () -> ref/i32 during static => t\n    return 0\n\npublic func main() => ()\n", "")] // res-a-v: V, accepted: the call's region is read in each case that has it (SPEC 15.3.6, "Each case keeps its own bounds"); the owner's O-877 (4) had it as a named loss until RegionSolution (blind .86, 1225dz)
     [InlineData("res-a-v~ref", "func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is ref\n    origin b outlives static\n    let c = func (y: s/T during b) => mk<s/T>(.Some(y@move))\n    let t = c(x@move)\n    let g = func [t] () -> ref/i32 during static => t\n    return 0\n\npublic func main() => ()\n", "")] // res-a-v~ref: V, accepted: one borrow case
     [InlineData("tw-na-v", "func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    let c = func (y: s/T during b) => mk<s/T>(.Some(y@move))\n    let t = c(x@move)\n    return 0\n\npublic func main() => ()\n", "")]
     [InlineData("tw-2b-v", "func k<s/T, t/U>(p: ref/i32 during static) -> i32\n    s is owner or ref\n    t is owner or ref\n    let f = func [p] ()\n        var r = p\n        r = p\n        return func [] (y: s/T during r, z: t/U during r) -> i32 => 0\n    let g = f()\n    return 0\n\npublic func main() => ()\n", "")]
@@ -320,10 +320,10 @@ public partial class ClosureResultOriginTest
     // before (fail-first); q3-pub-v and q3-pub-inv-v narrow as their no-cycle control (O-678 (A)'s kind, named). RS-F1b (PLAN G1904,
     // Q3r): rc2-pv-v publishes y.s, whose request has a limited case, at d's parameter; no weakest case of the slot reads it (ValueAt), so
     // it stays accepted (its V label; design-p1's D3 limit applies only where one does).
-    // A `pick` whose Constraint (`X is Eats<ref/i32 during q> or Copy`) a premise proves in every Semantics case opens `q` as any
-    // case-limited variable (PLAN G944; SPEC 8.3.2, 8.15.2), so it reads per case: tw-r6-differ-or, accepted before G944 (fail-first),
+    // A `pick` whose Constraint (`X is Eats<ref/i32 during q> or Copy`) a premise proves in every Semantics case leaves `q` a value
+    // by case (PLAN G944; SPEC 8.3.2, 8.15.2), so it reads per case: tw-r6-differ-or, accepted before G944 (fail-first),
     // and tw-r6-differ-or-v, a narrowing within O-656 (A) as tw-call-differ-v.
-    // RS-F4: a call opened for a waiting argument (`.Some(p)`) leaves the limit only some cases require to its region, so t is p where s
+    // RS-F4: with a waiting argument (`.Some(p)`) too, a bound that only some cases have stands there alone, so t is p where s
     // is owner and `(p and m)` where s is ref: f4-pub-i, accepted before RS-F4 (fail-first), and f4-pub-v, a narrowing as
     // tw-call-differ-v (O-678 (A)).
     [Theory]
@@ -521,7 +521,7 @@ public partial class ClosureResultOriginTest
     // (a value where s is ref alone; the result, a call, another `let` or a `var` below it), gapref (a value where s is owner alone) and gapref-ev (one
     // that differs by case beside it); before, its entries alone, so the source of the case without one was missing at the return. two: a value in
     // every case, another in each, is published by what each case has. slotover, slot-low: a slot's own bound in one case and an earlier `let`'s in the
-    // other keep the cases where each stands (RegionEntry.Absent). gapcon-str: at a contravariant position where s is owner u.s is its source o, which
+    // other keep the cases where each stands (RegionCases.Absent). gapcon-str: at a contravariant position where s is owner u.s is its source o, which
     // outlives its value q where s is ref, so an argument is asked for o (until PLAN G2769). Each invalid twin keeps its record.
     // Labels: artifacts/units/rs-7/c2/land/review-1222/labels.tsv, blind f-blind-1222g.
     [Theory]
@@ -687,6 +687,33 @@ public partial class ClosureResultOriginTest
             $"            {lines[0]}\n            let b0: Option<ref/(ref/i32 during {lines[1]}> = .None\n            let a1: Option<ref/(ref/i32 during {lines[2]}> = .None\n" +
             $"            let q1: Option<{source}/(ref/i32 during x3) during z.s> = .None\n            let p1: (ref/i32 during z.s) -> ref/i32 during t = giv@move\n            return {result}\n" +
             $"    let g = f1@move()\n{(call.Length == 0 ? string.Empty : $"    let r = {call}\n")}    return t\npublic func main() => ()\n"));
+    }
+
+    // SPEC 15.6.5, 8.15.2 ("Cases are never merged"): t's region is read as the value that the call fixed, o and, where s is a borrow, c: a Closure that carries t reads each
+    // entry in its cases, so its result needs both to outlive z. Label: the author's.
+    [Fact]
+    public void ANestedBodyReadsEachEntryOfASlotOverACall()
+    {
+        CompilationTestHelper.AssertRecordsAtLines("carried-each", Program(string.Empty), "UnprovenOriginRelation_Kd: let g = func [t] () -> Option<ref/i32 during z> => t");
+        CompilationTestHelper.AssertRecordsAtLines("carried-each-v", Program("    origin c outlives z\n"), string.Empty);
+
+        static string Program(string stated) => "func mk<s2/U>(v: s2/U during a, x: Option<ref/i32 during a>) -> Option<ref/i32 during a>\n    s2 is owner or ref\n    return .None\n" +
+            "func f<s/T>(v: s/i32 during c, x: ref/i32 during o, w: ref/i32 during z) -> Option<ref/i32 during z>\n    s is owner or ref\n" +
+            $"    origin o outlives z\n{stated}    let t = mk<s/i32>(v@move, .Some(x))\n    let g = func [t] () -> Option<ref/i32 during z> => t\n    return g()\npublic func main() => ()\n";
+    }
+
+    // SPEC 15.6.5 ("read as the value the call fixed"), 15.3.6 ("whose own candidate is read in turn"), 8.15.2: e's region has the value that its call fixed, c where s is a
+    // borrow and b's region in each case, and b's is d where t is one: a binder that no entry of e names. The Closure's result needs o, c and d to outlive z. Label: the author's.
+    [Fact]
+    public void AnEntryThatNamesAVarsRegionIsReadInItsCases()
+    {
+        CompilationTestHelper.AssertRecordsAtLines("var-entry", Program(string.Empty), "UnprovenOriginRelation_Kd: let g = func [e] () -> Option<ref/i32 during z> => e");
+        CompilationTestHelper.AssertRecordsAtLines("var-entry-v", Program("    origin d outlives z\n"), string.Empty);
+
+        static string Program(string stated) => "func mk<s2/U>(v: s2/U during a, x: Option<ref/i32 during a>) -> Option<ref/i32 during a>\n    s2 is owner or ref\n    return .None\n" +
+            "func f<s/T, t/U>(v: s/i32 during c, u: t/i32 during d, x: ref/i32 during o, w: ref/i32 during z) -> Option<ref/i32 during z>\n    s is owner or ref\n    t is owner or ref\n" +
+            $"    origin o outlives z\n    origin c outlives z\n{stated}    var b = mk<t/i32>(u@move, .Some(x))\n    let e = mk<s/i32>(v@move, b)\n" +
+            "    let g = func [e] () -> Option<ref/i32 during z> => e\n    return g()\npublic func main() => ()\n";
     }
 
     // As above, the `let` region u.s itself at the input: the same one rule.

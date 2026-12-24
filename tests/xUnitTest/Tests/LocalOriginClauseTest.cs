@@ -371,7 +371,7 @@ public partial class LocalOriginClauseTest
     [Theory]
     [InlineData("func make(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let t = S.init(p, q)\n    return t.y\n", "UnprovenOriginRelation_Kd@t.y")]
     [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> ref/i32 during n\n    let t = make(m, n)\n    return t.y\n", "UnprovenOriginRelation_Kd@t.y")]
-    [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> i32\n    let t: S{w} = make(m, n)\n        origin w.a == m\n        origin w.b == n\n    return 0\n", "UnprovenOriginRelation_Kd@S{w}|UnprovenConstraint_Kd@make(m, n)")]
+    [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> i32\n    let t: S{w} = make(m, n)\n        origin w.a == m\n        origin w.b == n\n    return 0\n", "UnprovenOriginRelation_Kd@S{w}|UnprovenOriginRelation_Kd@make(m, n)")] // SPEC 15.6.4 step 3: the call "proves the substituted declared relations", an Origin relation (blind .94, 1225dz)
     public void ATypesClauseFailsAtTheFormationOrAtTheReadThatBreaksIt(string body, string records)
     {
         var source = Ordered + body + Main;
@@ -651,7 +651,7 @@ public partial class LocalOriginClauseTest
             var pair = Assert.Single(body.Locals.ToArray(), static x => x.Name == "pair");
             var region = pair.Type!.Components[1].Origin!;
             Assert.Equal(OriginKind.Inference, region.Kind);
-            Assert.Equal(OriginKind.Intersection, c.Binding.RegionValueAtUse(region, region.Binder!, BorrowPattern.None).Kind);
+            Assert.Equal(OriginKind.Intersection, c.Binding.RegionValueAtUse(region, region.Binder!, RegionCases.Every).Kind);
         }
     }
 

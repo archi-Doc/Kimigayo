@@ -174,7 +174,7 @@ public sealed partial class Binding
 
     // An Origin of a Type read at a use, when it carries `origin` (CarrierOf).
     private BoundOrigin? RegionCarrier(BoundOrigin? expression, BoundOrigin origin, Koto use)
-        => expression is not null && this.OriginAtUse(expression, use, BorrowPattern.None) is var read && this.RegionContains(read, origin) ? read : null;
+        => expression is not null && this.OriginAtUse(expression, use, RegionCases.Every) is var read && this.RegionContains(read, origin) ? read : null;
 
     private bool LocalRegionPart(BoundType type, uint query)
     {
@@ -401,14 +401,14 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 14.9.2 step 2 (PLAN G2947): the Type `own` with which the bound part `core` of `whole` takes part in its place's Type
+    // SPEC 15.3.6, 14.9.2 step 2 (PLAN G2947): the Type `own` with which the bound part `core` takes part in its place's Type
     // (PlaceWaited): each region of the part's own read as its candidate (PartCandidate). Every bound of the region is recorded, as the part is bound.
-    private BoundType CandidateOfPart(BoundType own, Koto core, Koto whole)
+    private BoundType CandidateOfPart(BoundType own, Koto core)
     {
         var query = this.partForms.Begin(this.storageVersion);
         try
         {
-            return new PartCandidate(this, core, whole, query).Part(own, OriginVariance.Covariant);
+            return new PartCandidate(this, core, query).Part(own, OriginVariance.Covariant);
         }
         finally
         {
@@ -488,10 +488,10 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, BorrowPattern.None);
+                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
                 }
 
-                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, BorrowPattern.None) : null;
+                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;
                 read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
@@ -872,7 +872,7 @@ public sealed partial class Binding
     // none where one has no value there.
     private readonly struct KeyImage(Binding binding, BoundOrigin region, BoundOrigin x, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, CaseSet(borrows, BorrowPattern.None), at, body);
+        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, new(borrows), at, body);
     }
 
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a
@@ -960,10 +960,10 @@ public sealed partial class Binding
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);
     }
 
-    // CandidateOfPart's reading of the bound part `core` of `whole`: each region of the part's own at a covariant position (PartRegion) as its
+    // CandidateOfPart's reading of the bound part `core`: each region of the part's own at a covariant position (PartRegion) as its
     // candidate, the meet of the bounds recorded on it (CandidateMeet), as the common Type of a join of typed sources names their Origins; one
     // without a bound, or with a bound of some Semantics cases alone, stays the region.
-    private readonly struct PartCandidate(Binding binding, Koto core, Koto whole, uint query) : IPartRewrite, IOriginImage
+    private readonly struct PartCandidate(Binding binding, Koto core, uint query) : IPartRewrite, IOriginImage
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
@@ -976,12 +976,12 @@ public sealed partial class Binding
             BoundOrigin? candidate = null;
             foreach (var bound in IsPartRegion(atom) && ReferenceEquals(atom.Binder, core) ? binding.Region(atom)?.Parents ?? [] : [])
             {
-                if (!bound.Condition.IsNone || !bound.Absent.IsNone)
+                if (!bound.Cases.IsEvery)
                 {
                     return atom;
                 }
 
-                candidate = candidate is null ? bound.Origin : binding.CandidateMeet(candidate, bound.Origin, whole);
+                candidate = candidate is null ? bound.Origin : binding.CandidateMeet(candidate, bound.Origin);
             }
 
             return candidate ?? atom;

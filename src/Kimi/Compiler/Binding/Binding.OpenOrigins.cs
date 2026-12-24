@@ -223,20 +223,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether `type` names the Origin parameter `slot` of `binder` (EvidenceNames): a node of its Origin summary, a meet's operand included.
-    private bool MentionsOriginSlot(BoundType type, Koto binder, int slot)
-    {
-        foreach (var origin in this.SummaryOf(type).Nodes)
-        {
-            if (origin.Kind == OriginKind.Parameter && origin.Slot == slot && IsOwnVariable(origin, binder))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (DECISIONS BU-104, superseding BU-51's region clause): after a candidate's solve, every Origin of
     // the callee that the solve leaves unsolved (no evidence, no equality, no result and no representative), whatever names it, a
     // supplied parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses
@@ -270,9 +256,9 @@ public sealed partial class Binding
     // below UnsolvedKey / 2, so IsCallRegion holds for every one.
     private BoundOrigin CallRegion(Koto call, int index) => this.OpenOrigin(call, UnsolvedKey + index);
 
-    // The region of `call` for an opened variable (OriginInference.OpensRegion), an Origin parameter or a per-call input of the callee. By
+    // The region of `call` for a variable of its solve (CallName), an Origin parameter or a per-call input of the callee. By
     // design it is BU-104's region for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an
-    // input that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
+    // input that the solve names and leaves unsolved (a Never argument's) is that one region.
     private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot < 0 ? variable.Slot - (1 << 29) : variable.Slot);
 
     // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of `call` for its declaring Type's own slot `index` that no argument and
@@ -305,13 +291,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5 (R1-a, PLAN G2334, G2369; Binding.LocalRegions' RegionBounded reads it): whether a call's region
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the
-    // region is fixed at its call, which published its value (FixCallRegions, CompleteMeet). **No candidate** (true, no published value):
-    // at covariant positions alone, the region is open with no recorded upper bound, so no later use bounds it (below); one whose bounds reach
+    // region is fixed at its call, which published its value (FixCallRegions), and no later statement changes what that value gives. **No candidate** (true, no published value):
+    // a `let` declaration fixed the region so, and no later relation gives it one (SPEC 15.4.4); at covariant positions alone, the region is open with no recorded upper bound, so no later use bounds it (below); one whose bounds reach
     // nothing has a published value, what it is read as (LocalRegion.GivesNothing). At contravariant positions alone, it is open with no
     // recorded lower bound: a later use relates it as the shorter end, an upper bound, which no contravariant candidate reads. **None yet**
     // (false): an open region at an invariant position, which later uses bound, or with a recorded bound that its candidate reads; and a
-    // region fixed at its call whose bounds are not complete, an exclusive raw borrow of another declaration among them: a reader takes the
-    // safe answer, undecided. The answer is a function of final rows (no bound is recorded after the call), so it is read, not stored.
+    // region fixed at its call whose bounds are not complete, an exclusive raw borrow of another declaration among them, or whose value names a `var`'s region or
+    // is not known in some case yet (LocalRegion.Unsettled): a reader takes the safe answer, undecided, and that value is complete with its body
+    // (RegionBounded). The answer is a function of the region's final row (no bound is recorded on it after the call), so it is read, not stored.
     // No candidate: its binder node is bound and its bound Type names the
     // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound. The binder node is the call
     // (its result; a construction's unsupplied slot too, DeclaringSlotRegion), or for the regions keyed
@@ -328,7 +315,7 @@ public sealed partial class Binding
     private bool CallRegionComplete(BoundOrigin region)
     {
         var row = this.Region(region);
-        if (row is { FixedBy: RegionFixing.Call, Published.IsEmpty: false })
+        if (row is { GivesNothing: true } or { FixedBy: RegionFixing.Declaration } or { FixedBy: RegionFixing.Call, Published.IsEmpty: false, Unsettled: false })
         {
             return true;
         }
@@ -405,7 +392,7 @@ public sealed partial class Binding
     }
 
     // An opened slot Origin: the evidence's bound, kept in the candidate's openings, met with its region.
-    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(this, region, bound), region);
+    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(region, bound), region);
 
     // J2: the polarity of component `index` of `type` at `polarity` (1 covariant, -1 contravariant, 0 invariant), as an Origin solve
     // collects it (ComponentPolarity), a Function Type's interior included: there a callee variable's polarity is the direction of the

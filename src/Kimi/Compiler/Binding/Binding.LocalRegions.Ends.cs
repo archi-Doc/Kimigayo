@@ -12,32 +12,32 @@ namespace Kimi.Compiler;
 // - Outputs: EndCases; the bounds of LocalRegion.MeetParents; what TakenBounds takes from them.
 // - Invariants: the answer reads no candidate, no existence and no proof, so it does not depend on who asks. A region without a value in a case, as each `var` region is, is itself there.
 //   A counted bound gives no region a candidate: Giving answers the region alone, which has one without it.
-// - Prohibitions: a meet that the relation itself names bounds no operand, whatever each gives ("a meet on the right is never split"); no relation is recorded from the source to the
+// - Prohibitions: a meet that the relation itself names bounds no operand in a case where it is one, whatever each gives ("a meet on the right is never split"); no relation is recorded from the source to the
 //   operand (its source's side is the meet's, which says less); no bound counts before the region's body has ended, as a later statement may give the other operand a candidate.
 public sealed partial class Binding
 {
     private readonly List<EndCases> endCases = new(); // EndsByCase's answers and CaseEntries' entries: each reader reads its own range by index and removes it, as runs nest.
-    private readonly List<(BorrowPattern Condition, BorrowPattern Absent)> caseEntries = new();
+    private readonly List<RegionCases> caseEntries = new();
     private readonly Dictionary<BoundOrigin, BoundOrigin> turnReads = new(); // One question's regions read in turn, each once: a dag of slots has 2^n ways down (SPEC 15.8.2).
 
-    // A set of cases of `varying` (PatternsAbove's form) as entries that together stand in exactly those cases, appended to `into`: from the least case not yet covered, each binder on which
-    // the set does not depend there dropped. Every case is one entry, (None, None).
-    private static void CaseEntries(ulong cases, BorrowPattern varying, List<(BorrowPattern Condition, BorrowPattern Absent)> into)
+    // A set of cases of `varying` (PatternsIn's form) as entries that together stand in exactly those cases, appended to `into`: from the least case not yet covered, each binder on which
+    // the set does not depend there dropped. Every case is one entry, the default.
+    private static void CaseEntries(ulong cases, BorrowPattern varying, List<RegionCases> into)
     {
         var (left, borrows, bit) = (cases, BorrowPattern.None, 1UL);
         do
         {
-            var (condition, absent) = (borrows, varying.Less(borrows));
+            var entry = RegionCases.Exact(borrows, varying);
             for (var binders = (left & bit) == 0 ? BorrowPattern.None : varying; !binders.IsNone; binders = binders.Less(binders.Lowest))
             {
-                var (above, below) = (condition.Less(binders.Lowest), absent.Less(binders.Lowest));
-                (condition, absent) = (PatternsIn(varying, (above, varying.Less(above | below))) & ~cases) == 0 ? (above, below) : (condition, absent);
+                var wider = new RegionCases(entry.Fixed.Less(binders.Lowest), entry.Absent.Less(binders.Lowest));
+                entry = (PatternsIn(varying, wider) & ~cases) == 0 ? wider : entry;
             }
 
             if ((left & bit) != 0)
             {
-                into.Add((condition, absent));
-                left &= ~PatternsIn(varying, (condition, varying.Less(condition | absent)));
+                into.Add(entry);
+                left &= ~PatternsIn(varying, entry);
             }
 
             bit <<= 1;
@@ -89,7 +89,7 @@ public sealed partial class Binding
 
             foreach (var entry in this.ValueRow(named, this.RegionBody(named)) is { } row && this.turnReads.TryAdd(named, named) ? row.Published : [])
             {
-                binders |= entry.Condition | entry.Absent | Binders(entry.Origin);
+                binders |= entry.Cases.Numbers | Binders(entry.Origin);
             }
 
             return binders;
@@ -105,15 +105,16 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("What a bound gives"), 15.6.5: `bound`, an upper bound in `body` of a slot whose value is the meet `meet`, on the row of each region of the body that the meet is or names
-    // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoBoundFrom), as each region that its declaration or its call fixed, has none.
-    private void RecordOperands(in RegionBound bound, BoundOrigin meet, ExecutableBody body)
+    // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoLaterBound), as each region that its declaration or its call fixed, has none,
+    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone.
+    private void RecordOperands(in RegionBound bound, BoundOrigin meet, BoundOrigin named, ExecutableBody body)
     {
         var (ends, start, entries, first) = (this.endCases, this.endCases.Count, this.caseEntries, this.caseEntries.Count);
         var varying = this.EndsByCase(meet, ends);
         for (var i = start; i < ends.Count; i++)
         {
             var (end, beside, cases) = ends[i];
-            if (!FollowedIn(end, body) || ReferenceEquals(end, bound.Origin) || this.TakesNoBoundFrom(end, bound.Origin))
+            if (!FollowedIn(end, body) || ReferenceEquals(end, bound.Origin) || this.TakesNoLaterBound(end) || (beside is not null && named.Kind == OriginKind.Intersection))
             {
                 continue;
             }
@@ -121,9 +122,9 @@ public sealed partial class Binding
             CaseEntries(cases, varying, entries);
             for (var k = first; k < entries.Count; k++)
             {
-                var placed = bound with { Condition = bound.Condition | entries[k].Condition, Absent = bound.Absent | entries[k].Absent, Beside = beside };
+                var placed = bound with { Cases = bound.Cases.And(entries[k]), Beside = beside };
                 var row = this.WrittenRegion(end);
-                if ((placed.Condition & placed.Absent).IsNone && MergeEntry(row, row.MeetParents ??= new(), placed))
+                if (!placed.Cases.IsEmpty && MergeEntry(row, row.MeetParents ??= new(), placed))
                 {
                     this.regionVersion++;
                 }
@@ -146,7 +147,7 @@ public sealed partial class Binding
         var (cases, borrows, bit) = (0UL, BorrowPattern.None, 1UL);
         do
         {
-            cases |= bound.Entry.In(borrows) && (bound.Beside is null || ReferenceEquals(this.Giving(bound.Beside, region.Body, borrows), region)) &&
+            cases |= bound.Cases.In(borrows) && (bound.Beside is null || ReferenceEquals(this.Giving(bound.Beside, region.Body, borrows), region)) &&
                 Bounds(this.ValueInTurn(bound.Origin, borrows), bound.Beside) ? bit : 0;
             bit <<= 1;
         }
@@ -156,7 +157,7 @@ public sealed partial class Binding
         for (var k = first; k < entries.Count; k++)
         {
             taken = ReferenceEquals(taken, ordinary) ? [.. ordinary] : taken;
-            taken.Add(bound with { Condition = entries[k].Condition, Absent = entries[k].Absent, Beside = null });
+            taken.Add(bound with { Cases = entries[k], Beside = null });
         }
 
         entries.RemoveRange(first, entries.Count - first);
@@ -195,6 +196,7 @@ public sealed partial class Binding
             if (!binding.turnReads.TryGetValue(atom, out var read))
             {
                 var image = this;
+                binding.turnReads[atom] = atom; // Met again while it is read, it is itself (15.3.6: a bound that names the variable itself is none).
                 binding.turnReads[atom] = read = binding.PresentMeet(row.Published, row.Body, borrows) is { } value
                     ? binding.MeetImage(binding.ResolveReceiver(binding.CompletedOrigin(value)), ref image, out _) : atom;
             }

@@ -1494,7 +1494,7 @@ public sealed partial class Binding
             return this.DeclaredAtUse(end, owner);
         }
 
-        var read = this.OriginAtUse(end, body, BorrowPattern.None);
+        var read = this.OriginAtUse(end, body, RegionCases.Every);
         valued |= this.regionValues != 0 && !ReferenceEquals(read, this.SlotAtUse(end, body));
         return read;
     }
@@ -1532,7 +1532,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, RegionCases.Every, OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
         provisional |= !holds && (this.Incomplete(owner) || this.NoAnswerIn(longer) || this.NoAnswerIn(shorter));
         return holds;
     }

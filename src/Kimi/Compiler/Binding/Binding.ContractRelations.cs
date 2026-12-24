@@ -86,7 +86,7 @@ public sealed partial class Binding
         {
             if (row is { SupplyOnly: false, Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
             {
-                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, CaseSet(row.Condition, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, new(row.Cases.Fixed));
             }
         }
     }
@@ -171,7 +171,7 @@ public sealed partial class Binding
 
         foreach (var premise in new WellFormedPremises(this, declared, substitution, image, null, WellFormedSubject.Requirement, null, environment.Use, environment.Comparison))
         {
-            this.AddPremise(environment, premise.Value, premise.Substituted, premise.Equality, rule, premise.Condition, premise.FixedBinders);
+            this.AddPremise(environment, premise.Value, premise.Substituted, premise.Equality, rule, premise.Cases);
         }
     }
 
@@ -256,7 +256,8 @@ public sealed partial class Binding
             this.AddResultBounds(function, inference, declaringType, pairs, bound);
         }
 
-        return this.SolveCallOriginInference(inference, origins, inputs, []);
+        // SPEC 15.6.1, 15.6.4 step 3: where no solution satisfies what the result needs too, the comparison is solved without it and owes it (OweResult).
+        return this.SolveComparison(inference, origins, inputs) || (inference.DropResultPremises() && this.SolveComparison(inference, origins, inputs));
     }
 
     // SPEC 10.7, 15.3.4, 15.3.6 (RR-1 c2 design 2.2 step 2): a Function Type `implementation` under its comparison's solution: the solve
@@ -331,7 +332,7 @@ public sealed partial class Binding
     {
         if (comparison is { Supplies: true, Rows: { } rows } && !ReferenceEquals(longer, shorter))
         {
-            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Condition: condition) { Compared = true, SupplyOnly = true });
+            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality) { Cases = new(condition), Compared = true, SupplyOnly = true });
         }
     }
 
@@ -345,7 +346,7 @@ public sealed partial class Binding
         var pairs = implementation.Pairs;
         foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use, comparison))
         {
-            var condition = RequiredCondition(row.Condition);
+            var condition = RequiredCondition(row.Cases.Fixed);
             if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison))))
             {
                 var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
@@ -358,7 +359,7 @@ public sealed partial class Binding
             this.PublishSupply(row.Longer, row.Shorter, row.Equality, use, comparison, condition);
 
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
-                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition));
         }
 
         return limit;
@@ -417,16 +418,16 @@ public sealed partial class Binding
             for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
-                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Condition, premise.Clause))
+                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Cases.Fixed, premise.Clause))
                 {
-                    var limited = this.ComparedRegionLimit(longer, shorter, false, use, comparison, premise.Condition);
+                    var limited = this.ComparedRegionLimit(longer, shorter, false, use, comparison, premise.Cases.Fixed);
                     if (Decides(new(limited ? ComparisonFailureKind.Limit : kind, longer, shorter, false, comparison), comparison, ref limit) is { } failure)
                     {
                         return failure;
                     }
                 }
 
-                this.PublishSupply(longer, shorter, equality: false, use, comparison, premise.Condition);
+                this.PublishSupply(longer, shorter, equality: false, use, comparison, premise.Cases.Fixed);
             }
         }
 
@@ -459,7 +460,7 @@ public sealed partial class Binding
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
             return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition)
+                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition))
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
 
@@ -490,7 +491,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition));
     }
 
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
@@ -519,7 +520,7 @@ public sealed partial class Binding
                 // The implementation's body assumes each premise of its input, also one that the required input's own Type proves, which OweInput spares.
                 foreach (var premise in new WellFormedPremises(this, inputs.Components[i], default, inputs.Components[i], null, WellFormedSubject.Supplied, function, use, comparison))
                 {
-                    this.PublishSupply(premise.Value, premise.Substituted, premise.Equality, use, comparison, premise.Condition);
+                    this.PublishSupply(premise.Value, premise.Substituted, premise.Equality, use, comparison, premise.Cases.Fixed);
                 }
             }
         }
@@ -551,7 +552,7 @@ public sealed partial class Binding
         // conformance does not publish as its Type's own: as read when its column stood (PartRows), never by which conformances are verified by now.
         foreach (var (requirement, row) in CollectionsMarshal.AsSpan(comparison.Requirement.Conformance?.PlacedConditions))
         {
-            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Condition), row.Syntax))
+            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Cases.Fixed), row.Syntax))
             {
                 return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
             }

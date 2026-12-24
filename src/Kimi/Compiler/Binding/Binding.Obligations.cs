@@ -141,19 +141,19 @@ public sealed partial class Binding
             return;
         }
 
-        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Condition);
+        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
         if (ReferenceEquals(longer, shorter))
         {
             return;
         }
 
-        var chain = this.IsBodyChain(longer, shorter, at, condition);
-        if (!chain && this.HoldsInItsCases(new(longer, shorter, equality, at, condition, FixedBinders: row.FixedBinders), at, default))
+        var chain = this.IsBodyChain(longer, shorter, at, new(condition));
+        if (!chain && this.HoldsInItsCases(new(longer, shorter, equality, at, row.Cases), at, default))
         {
             return;
         }
 
-        if (!chain && !equality && longer.Kind == OriginKind.Intersection && this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition) == ConjunctFit.None)
+        if (!chain && !equality && longer.Kind == OriginKind.Intersection && this.FitConjunct(this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)), at, default, condition) == ConjunctFit.None)
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -163,7 +163,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (from, to) = (this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition));
+        var (from, to) = (this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)));
         var forward = this.FitConjunct(from, to, at, default, condition);
         if (!equality && forward == ConjunctFit.Initializer)
         {
@@ -171,7 +171,7 @@ public sealed partial class Binding
             return;
         }
 
-        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition) != ConjunctFit.None;
+        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, new(condition)), this.OriginAtUse(longer, at, new(condition)), at, default, condition) != ConjunctFit.None;
         if (chain || forward == ConjunctFit.None || !backward)
         {
             this.AddObligation(row);
@@ -181,8 +181,8 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.6.5: whether the relation is a body chain at `at` (FormBodyRelation (3)): an end, read there as its value, is not fixed in
     // the forming body, so the row bounds the region graph and A5 alone judges it, with every bound recorded. Where one forms no failure is known,
     // so nothing may rest on one (OriginInference.Marked); of any other relation the premises decide, and an unproven one is its row's record.
-    private bool IsBodyChain(BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition)
-        => ConstrainsRegions(this.RegionValueAtUse(longer, at, condition), this.RegionValueAtUse(shorter, at, condition), this.formingBody);
+    private bool IsBodyChain(BoundOrigin longer, BoundOrigin shorter, Koto at, RegionCases cases)
+        => ConstrainsRegions(this.RegionValueAtUse(longer, at, cases), this.RegionValueAtUse(shorter, at, cases), this.formingBody);
 
     // The door of a declaration's rows, those that wait to become one (ownAtomRows) included.
     private void AddObligation(BindingObligation obligation)
@@ -275,10 +275,10 @@ public sealed partial class Binding
     // numbering, and a library pass's set keys no library node. A clause row is keyed by being one, not by its clause: two clauses that
     // substitute to one relation at one use are one row, the first its related location (DECISIONS R7-M422; records were already one per
     // relation), but for a pair's own layer beside a plain one, whose rows a holder reads apart (`Layer`).
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BorrowPattern FixedBinders, BoundConstraint? Refuted, BindingSymbol? Layer)
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, RegionCases Cases, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BoundConstraint? Refuted, BindingSymbol? Layer)
     {
         internal ObligationKey(in BindingObligation obligation)
-            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.FixedBinders, obligation.Refuted?.Constraint, obligation.Layer)
+            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Cases, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.Refuted?.Constraint, obligation.Layer)
         {
             Debug.Assert(
                 Numbered(obligation.Use, this.Use) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),

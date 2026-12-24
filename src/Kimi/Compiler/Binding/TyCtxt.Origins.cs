@@ -64,8 +64,8 @@ internal enum ProjectionRole : byte
 }
 
 /// <summary>One relation a body checks (2a0-D D2): its <c>Site</c>, the syntax it is checked at as a SourceRef (DECISIONS R4-M113); its ends,
-/// indices in the body's atom table; <c>Condition</c>, the Semantics cases it is required in, the body's pair binders that must be borrows
-/// (<c>MirBody.Binders</c>' numbering), and <c>FixedBinders</c>, those that must be none (BindingObligation.FixedBinders). <c>Clause</c>, <c>Destination</c>, <c>FixedBy</c> (the input whose equality fixed a call's fresh Origin, SPEC 15.6.1) and
+/// indices in the body's atom table; <c>Cases</c>, the Semantics cases it is required in (BindingObligation.Cases), by the body's pair binders
+/// (<c>MirBody.Binders</c>' numbering). <c>Clause</c>, <c>Destination</c>, <c>FixedBy</c> (the input whose equality fixed a call's fresh Origin, SPEC 15.6.1) and
 /// <c>Supplier</c> (the longer end as Binding formed it, before the view resolved it, a Closure's receiver resolution included: the record shows
 /// the Borrow that supplied its end from it, DECISIONS R4-M133) are the diagnostics adapter's: MirOrigins reads none of them.</summary>
 internal readonly record struct OriginRow(
@@ -76,8 +76,7 @@ internal readonly record struct OriginRow(
     OriginRowSource Source,
     Koto? Clause,
     BoundType? Destination,
-    BorrowPattern Condition,
-    BorrowPattern FixedBinders,
+    RegionCases Cases,
     Koto? FixedBy,
     BoundOrigin Supplier);
 
@@ -119,8 +118,8 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.3.6, 15.6.5 (O-728 (A)): the index of a table meet with each region of the body it names read as its candidate over the class's
     // case set (B, F) (RS-6b c2a), in turn (A5's meet law); the meet itself where none has one.
-    internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern fixedBinders, SourceRef site)
-        => binding.ReadMeetIn(body, meet, borrows, fixedBinders, site);
+    internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern numbers, SourceRef site)
+        => binding.ReadMeetIn(body, meet, borrows, numbers, site);
 
     // A row's end as a class reads it (Binding.ReadCaseIn).
     internal int ReadCase(ExecutableBody body, int end, BorrowPattern borrows, SourceRef site) => binding.ReadCaseIn(body, end, borrows, site);
@@ -135,10 +134,10 @@ internal sealed partial class TyCtxt
     internal BorrowPattern ValueBinders(ExecutableBody body, Binding.UniversalRelations? relations) => binding.ValueBinders(body, relations);
 
     // SPEC 15.3.6, 15.6.5 (RS-6b rule 7; PLAN G2146): an atom's kind in the class of the body's views whose least case is `borrows` and
-    // which agree with it on `fixedBinders` (the class's case set CaseSet(B, F), Close's name), with the value of an atom read by value
+    // which agree with it on `numbers` (the class's cases Exact(B, F), Close's name), with the value of an atom read by value
     // there (OriginAtomEntry.ByValue; Binding.ClassKindIn).
-    internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern fixedBinders)
-        => binding.ClassKindIn(body, atom, borrows, fixedBinders);
+    internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern numbers)
+        => binding.ClassKindIn(body, atom, borrows, numbers);
 
     // SPEC 15.3.6: whether a region that `origin` names has no value in the case of `borrows` though it has bounds there
     // (Binding.StandsUnread).

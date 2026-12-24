@@ -108,7 +108,7 @@ public sealed partial class Binding
         {
             if (stored.Origin is { } origin)
             {
-                least = Least(least, this.AnswerOriginOutlives(origin, outer, use, body, default, condition | RequiredCondition(stored.Case), default));
+                least = Least(least, this.AnswerOriginOutlives(origin, outer, use, body, default, new(condition | RequiredCondition(stored.Case)), default));
             }
 
             if (least == OriginEntailment.Unproven)
