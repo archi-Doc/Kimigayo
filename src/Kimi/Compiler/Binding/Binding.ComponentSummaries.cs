@@ -67,16 +67,16 @@ public sealed partial class Binding
         => summary.Path is { } path && (argument.Kind == BoundTypeKind.Semantics ? argument.Components[0] : argument) is { Kind: BoundTypeKind.Parameter, Symbol: { } formal } &&
             ContainerSlot(path.Type.Declaration, formal) >= 0;
 
+    // A part of a declaration's node that the instance's own Type argument answers, which every reader asks: a formal under the node's own
+    // question. A binding node has none: its reader walks no argument.
+    private static bool AnsweredByArgument(ComponentSummary summary, (BoundType Type, IntrinsicKind Intrinsic) part)
+        => summary.Declaration is not null && part.Intrinsic == summary.Key.Intrinsic && part.Type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
+
     // SPEC 8.1.1, 8.2.3, 8.7.2, 8.7.3 (DECISIONS BU-22: R2-1's owner-known split): whether a pair argument's outer Semantics, and so its
     // target, is unknown in D's formals: SPEC 8.2.3's abstract Type (a plain formal, a pair target passed whole, a projection) that no
     // premise proves owner (IsAbstractBinding). An owner-proven one is its own target (DirectTarget) and maps exactly; D's own pair whole is
     // no abstract Type and maps to D's target. Owned's option-2 site reads it.
     private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
-
-    // A part of a declaration's node that the instance's own Type argument answers, which every reader asks: a formal under the node's own
-    // question. A binding node has none: its reader walks no argument.
-    private static bool AnsweredByArgument(ComponentSummary summary, (BoundType Type, IntrinsicKind Intrinsic) part)
-        => summary.Declaration is not null && part.Intrinsic == summary.Key.Intrinsic && part.Type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
 
     // K of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
     // it excludes K, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
