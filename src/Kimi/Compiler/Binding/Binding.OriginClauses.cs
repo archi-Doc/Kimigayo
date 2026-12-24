@@ -526,7 +526,7 @@ public sealed partial class Binding
             else
             {
                 this.AddPrerequisite(row.Obligation.Use, row.Atom.Binder!);
-                this.Fail(row.Obligation.Use, BindingFailure.Unsupported);
+                this.Record(row.Obligation.Use, BindingFailure.Unsupported, []);
             }
         }
 

@@ -52,12 +52,12 @@ public sealed partial class Binding
                 if (container.Parent is not (GroupKoto or StructKoto) &&
                     container.Parent is not CodeBlockKoto { DeclarationContext: Lexing.TokenKind.Group or Lexing.TokenKind.Struct })
                 {
-                    this.Fail(node, BindingFailure.InvalidTypeFormation);
+                    this.RecordNumbered(node, BindingFailure.InvalidTypeFormation, []);
                 }
 
                 if (container.HasIncompatibleBindingHeader)
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.Record(node, BindingFailure.Duplicate, []);
                 }
 
                 parameters = container.GenericParameterNodes;
@@ -66,7 +66,7 @@ public sealed partial class Binding
                     // The invalid header is kept for recovery; a slot the parser reported is the failure's input, and the node's part its
                     // readers' Node-row walks follow.
                     this.AddPrerequisite(node, slot);
-                    this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
+                    this.RecordNumbered(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
                 origins = container.OriginNames;
@@ -152,13 +152,13 @@ public sealed partial class Binding
                 origin.ResetCases();
                 if (i < origins.Count && scope.Parent is { } enclosing && FindAbstractOrigin(origin.Name, enclosing) is not null)
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.Record(node, BindingFailure.Duplicate, []);
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(origin.Name, origin.Origin))
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.Record(node, BindingFailure.Duplicate, []);
                 }
             }
         }

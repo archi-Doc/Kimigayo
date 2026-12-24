@@ -28,15 +28,15 @@ namespace Kimi.Compiler;
 //   required Type pass each projection's qualifier in them (F's G563C-8). The Contract's parameters and each reference's arguments are
 //   read in the Contract's view as a proposition's are (NormalizedForm: SPEC's "normalized under K's premises", a completed projection
 //   interpreted, 8.2.3; F's Q1 (a) and G563C-3: one interpretation). These forms are Complete here: the check runs after
-//   Advance(AssociatedBindings), where every binding they read is admitted (G563C-5), so their Completion is not read. Each supplier's
+//   PrepareAssociatedBindings, where every binding they read is formed (G563C-5), so their Completion is not read. Each supplier's
 //   ground identity facts (G: the direct facts among ConstraintEnvironment.DeclaredIdentityFacts, the grounds its identity tables walk;
 //   a supplied instance repeats one along longer paths) and, where G holds one, its T(G)'s Decomposition (GroundsOf, Final here); a subject's Contracts from Enumerate's rows (FirstRows: rows, not a judgment) and
 //   the refinement row (PremiseRefines). The node registry: a Contract's parameter nodes first, an associated node where a pass first
 //   names it (AssociatedNode), for any Contract; a library Contract with a node is an earlier supplier (expansionEarlier), its own
 //   identity passes read once, since this pass's clauses can close a cycle through them.
 // - Outputs: one InvalidConstraint_Kd at each current-pass Contract that supplies a pass inside a decided growing set (DECISIONS R4-M115:
-//   the 8.3.3 errors use existing codes), after admission point 3, where the arguments' normalization exists (a binding is admitted only
-//   from there; F's G563C-5); else, where it supplies a pass inside an undecided growing set, one located Unsupported_Kd there, no
+//   the 8.3.3 errors use existing codes), after PrepareAssociatedBindings, where the arguments' normalization exists (a program path's
+//   binding exists only from there; F's G563C-5); else, where it supplies a pass inside an undecided growing set, one located Unsupported_Kd there, no
 //   premise failed and no limit (8.3.3 cannot be decided on this graph: AGENTS' Unsupported row, F's G563-3 item 2; removed by PLAN
 //   G563's pushdown-summary item). A decision whose pair loop passes PassPairLimit is Limited (the owner's O-638 b, SPEC 8.3.3 Limits): one
 //   AnalysisLimit_Kd at the least of those suppliers by full name, no premise failed, no InvalidConstraint_Kd and no Unsupported_Kd. An
@@ -116,7 +116,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3's Expanding recursion and Unbounded Types over the pass's Contracts (the contract above), once per BindConstraints, after
-    // every Contract clause is bound, every Contract view expanded (ExpandContractPremises) and the associated bindings admitted (point 3).
+    // every Contract clause is bound, every Contract view expanded (ExpandContractPremises) and the associated bindings prepared.
     private void CheckExpandingRecursion()
     {
         try

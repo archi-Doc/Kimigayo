@@ -725,7 +725,7 @@ public partial class TypeIdentityTest
     private const string Mates = "T is Pr\n    S is Pr\n    T.(Pr).X is M\n    S.(Pr).X is M";
 
     // The delta re-check's ov3, line for line: two paths to one conformance (D: C), C's under `T.Next^68.Up is Inner`, D's under that,
-    // `T.Next^69.Up is Inner` and `T is Copy`; the agreement of C's two paths reaches the bound (G1406-53).
+    // `T.Next^69.Up is Inner` and `T is Copy`; the agreement of C's two paths reaches the bound where their mappings are compared (G1406-53).
     private static readonly string Ov3SelfC = "    Self is C when T is Pq, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner";
 
     private static readonly string Ov3SelfD = "    Self is D when T is Pq, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner, T" +
@@ -768,8 +768,10 @@ public partial class TypeIdentityTest
 
     // F's ruling 222 (SPEC 8.3.3 Limits, 23.1.2): a check that reads a declaration the premise-closure limit refused rests on the
     // limit's record and keeps none of its own (8d4e74206 gave each reader an InvalidConstraint_Kd beside the limit). ov3 is invalid
-    // (G1406-52, SPEC 8.9.2): C's own path and D's refinement give C.Item `T.Up.Z` and `T.Next.Up.Z`, never one class under the
-    // stride-2 Pq, so their agreement cannot be proven. e2-7 (G1406-53; Q13 class 4, counted): D's judgments are Proven within the cut,
+    // (G1406-52, SPEC 8.9.2): C's own path and D's refinement give C.Item `T.Up.Z` and `T.Next.Up.Z`, never one Type in the paths'
+    // joint head scope, which holds no Contract atom, so the disagreement is both clauses' record before any condition is asked (R7-C9, F5;
+    // the limit met on the way hid it). ov3-same: with one Type the mappings are compared under both conditions, whose closure reaches
+    // the bound. e2-7 (G1406-53; Q13 class 4, counted): D's judgments are Proven within the cut,
     // and Proven results stand (8.3.3), so D records nothing (dev's limit at `Self is D` was D's closure stopping before the proof);
     // the agreement's refusal is at C's path `Self is C`, the declaration that reaches it. ov3-own: C's specification names no associate
     // of Inner, an independent failure whose record stays (23.1.2); `Self is C` rests on that specification and keeps no
@@ -777,7 +779,8 @@ public partial class TypeIdentityTest
     // reaches that already-failed `Self is C` (rule W), so the specification's record is the program's one.
     public static TheoryData<string, string, string> RefusedDeclarationReadRows => new()
     {
-        { "ov3", Ov3, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
+        { "ov3", Ov3, "IncompatibleContractImplementation_Kd: " + Ov3SelfC.Trim() + " | IncompatibleContractImplementation_Kd: " + Ov3SelfD.Trim() },
+        { "ov3-same", Ov3.Replace("T.(Pq).Next.(Pq).Up.(Inner).Z", "T.(Pq).Up.(Inner).Z", StringComparison.Ordinal), "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
         {
             "ov3-own", Ov3.Replace("(Inner).Z\n    Self is D", "(Inner).Zz\n    Self is D", StringComparison.Ordinal),
             "UnresolvedBinding_Kd: associate C.Item is T.(Pq).Up.(Inner).Zz"

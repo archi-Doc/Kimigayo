@@ -224,7 +224,7 @@ public sealed partial class Binding
             if (this.SelectOmittedBaseConstructor(constructor) != decision ||
                 (decision.Winner is { } winner && constructor.BaseInitializer is { } initializer && this.CallOf(initializer) is { } bound && !ReferenceEquals(bound.Target.Declaration, winner)))
             {
-                this.Fail(structure.BaseClause!, BindingFailure.Unsupported);
+                this.Record(structure.BaseClause!, BindingFailure.Unsupported, []);
             }
         }
     }

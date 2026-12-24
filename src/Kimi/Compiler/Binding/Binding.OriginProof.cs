@@ -837,7 +837,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Fail(row.Use, BindingFailure.Unsupported);
+        this.Record(row.Use, BindingFailure.Unsupported, []);
         return false;
     }
 

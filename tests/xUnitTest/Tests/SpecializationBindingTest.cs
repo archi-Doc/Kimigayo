@@ -7,6 +7,7 @@ namespace XunitTest;
 public class SpecializationBindingTest
 {
     private const string Ordinary = "func weight<T>(value: ref/T) -> i32 => 1\n";
+    private const string FailedPath = "struct Outer<T>\n    public contract C\n        associate X\nstruct S\nfunc g<T>(x: ref/T) -> i32 => 1\n";
 
     // SPEC 8.13: a length slot is supplied as an evaluated constant and enters the selection key (LengthKey(N)).
     private const string Lengths = "func pick<length N, T>(values: ref/[N of T]) -> i32 => 0\n";
@@ -171,6 +172,24 @@ public class SpecializationBindingTest
         Assert.False(c.Generate(output));
         Assert.Empty(output.ToString());
     }
+
+    // SPEC 8.13.2, 23.1.2 (R7-E5 b2-else): a specialization inherits the original's Constraints and writes none, whatever the written one
+    // says: that failure stands beside the Constraint's own, whose subject is no parameter (SPEC 8.2).
+    [Fact]
+    public void AWrittenConstraintIsReportedBesideItsOwnFailure()
+        => Assert.Equal(
+            "1*IncompatibleContractImplementation_Kd 1*InvalidConstraint_Kd",
+            DiagnosticCorpus.RecordProfile(Ordinary + "specialize func weight<i32>(value: ref/i32) -> i32\n    i32 is Copy\n    return 2\npublic func main() => ()\n", "Application"));
+
+    // SPEC 7.3, 8.13, 23.1.2 (R7-E5 b2-else): a specialization's receiver is judged from its parameters and its length argument from its value,
+    // so a second `self` or a `self` that is no receiver has a record of its own at the function, beside the header's formation, which rests on
+    // the length's record: two problems of one requirement at two keys, never a compiler defect. With a receiver the length's record is alone.
+    [Theory]
+    [InlineData("self: ref/Self, self: ref/Self", "1*DuplicateExternalParameterName_Kd 2*InvalidTypeFormation_Kd")] // sp3b
+    [InlineData("self: i32, v: [2 of i32]", "2*InvalidTypeFormation_Kd")] // sp4
+    [InlineData("self: ref/Self, v: [2 of i32]", "1*InvalidTypeFormation_Kd")] // sp4v
+    public void AReceiversFailureIsReportedBesideAFailedLength(string parameters, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct S\n    public init() => ()\n    public func f<length N>(self: ref/Self, v: [N of i32]) -> i32 => 1\n    specialize func f<(-1)>(" + parameters + ") -> i32 => 2\npublic func main() => ()\n", "Application"));
 
     // SPEC 8.13.2, 15.4.2 (PLAN G863): a Type argument's omitted Origin slots are the original's, each call's, and the restated
     // inputs and result inherit them: a ref, Slice and uniq slot, one nested in a Type argument, Tuple, array or Slice element, a
@@ -370,6 +389,9 @@ public class SpecializationBindingTest
     [InlineData("C19 v10", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
     [InlineData("C19 v17", Box + "func g<T>(x: Option<ref/T during a>) -> i32 => 0\nspecialize func g<i32>(x: Option<ref/i32>) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
     [InlineData("v10-body", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => missing\n()", "Unsupported_Kd: ref/i32|UnresolvedBinding_Kd: missing")]
+    [InlineData("W3 input", FailedPath + "specialize func g<i32>(x: S.(Outer<Missing>.C).X) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("W3 argument", FailedPath + "specialize func g<S.(Outer<Missing>.C).X>(x: ref/i32) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("W3 name", FailedPath + "specialize func g<i32>(x: Missing) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
     [InlineData("pick", "public func main()\n    func pick<A>(a: ref/A) -> i32 => 0\n    specialize func pick<i32>(a: ref/i32) -> i32 => 1\n    Console.writeLine(\"a\")\n", "")]
     public void AHeaderOverAFailedPartRestsOnItWithoutARecord(string row, string source, string records)
     {
