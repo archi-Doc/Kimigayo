@@ -186,7 +186,7 @@ public sealed partial class Binding
     }
 }
 
-/// <summary>A try's plan (SPEC 17.3; DECISIONS R7-M&lt;p11e&gt;): what Binding decided for a <c>try</c>, in its plan row
+/// <summary>A try's plan (SPEC 17.3; DECISIONS R7-M227): what Binding decided for a <c>try</c>, in its plan row
 /// (HirTables.TryPlanOf), reused across rebinds and written whole at each binding (Binding.BindTry). The acquisitions are SPEC 17.3's: a
 /// by-case Move of the owned payload into the value, and of the error. MIR lowers HirOp.Try from it (MirBuilder.Try).</summary>
 internal sealed class TryPlan

@@ -9,8 +9,8 @@ namespace XunitTest;
 // Explicit until the cutover (commit 3) removes the marker. An invalid row asserts its independent records (SPEC 23.1.2) as its label
 // names them, one set in every order (C4 ruling 10 (2)); the records resting on them are left open (`...`): a header's
 // InvalidConstraint_Kd over a failed conformance, a conformance's IncompatibleContractImplementation_Kd over its implementations'
-// headers, a binding's inference failure over a failed binding it reads. They are dev's own, and R7-E5's per-problem inputs (D-924)
-// settle them; C4 suppresses none.
+// headers, a binding's inference failure over a failed binding it reads. C4 suppresses none; each rests on what its own check named
+// (R7-E5, SPEC 23.1.2).
 public partial class AssociatedInferenceTest
 {
     // invalid: 8.5.5 Completion: E.W = Never (w's declared result; holds with D.X and E.V pending), so b supplies Never and a supplies i32: conflicting complete Types at D's conformance.

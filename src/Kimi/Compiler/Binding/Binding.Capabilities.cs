@@ -16,7 +16,7 @@ public sealed partial class Binding
     private bool assuming; // The coinductive step is evaluating (AssumeResidual).
     private bool assumptionVoid; // It read a work never evaluated.
     private int assumptionDepth; // ObligationDepth when its evaluation began: an assumption is not read through a newer obligation.
-    private int assumedReads; // The assumptions read in the running coinductive step (ProvisionalReads' temporary carrier; removal: R7-C2e2 e2-5b).
+    private int assumedReads; // The assumptions read in the running coinductive step (ProvisionalReads' temporary carrier; removal: PLAN G3284).
     private CapabilityWork? capabilityConsumer;
     private bool capabilitiesReady;
     private BindingMode capabilityMode;
@@ -470,7 +470,7 @@ public sealed partial class Binding
     // answer's dependence: BeginAnswer, EndAnswer). An answer computed while the count grows, or that depends on an open obligation,
     // rests on one of them; any other rests on settled verdicts alone and holds at any deeper obligation (Formation's nested reads). A whole
     // request inside the computation leaves it unchanged: its step's reads end with the step. Temporary carrier with assumedReads;
-    // removal: R7-C2e2 e2-5b, with e2-3's Completion on the answer, which then says whether an answer rests on a provisional verdict
+    // removal: PLAN G3284, with Completion on the answer, which then says whether an answer rests on a provisional verdict
     // (Formation's Settled and unsettledReads go with it).
     private int ProvisionalReads => this.assuming ? this.assumedReads : 0;
 

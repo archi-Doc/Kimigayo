@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 // identity at the owner, once per pass (the report's record), with both premises' uses, and the pairs met, whose own written premises the step
 // fails (FailDirectionPairs). Invariant: a function of the view and
 // its parent's, whatever the premises' order, side or spelling, and at every depth the rows reach. Prohibitions: no premise taken from the
-// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until R7-C2e2's
+// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until PLAN G3284's
 // Closure(view) publishes the view's premises at every depth
 // (PLAN dm1's class 1 row; it removes the seed rule): a pair whose two Types occur in no premise of the chain, only inside Contracts'
 // clauses below the premises' Types (y3n, y3s; after the phase of repairs also y3d), and an identity supplied only at depth, no ground of the judge (x41i).

@@ -983,7 +983,7 @@ public sealed partial class RecursiveContractTest
 
     // R7-E2 E2-5a (probe c1, labelled from SPEC 8.3 and 23.1.2 first): refinement is acyclic, so the cycle is one failed requirement per
     // member the check fails; a Contract invalid only over its own cycle or a failed refinement rests on them and adds no record of its
-    // own (the slot's first failure until R7-E5, D-924). A regression row for the record E2-5's first prototype published at `contract A`;
+    // own. A regression row for the record E2-5's first prototype published at `contract A`;
     // the twin without the cycle is valid.
     [Theory]
     [InlineData("c1", "contract A: B\ncontract B: A", "CyclicBinding_Kd: contract A: B")]

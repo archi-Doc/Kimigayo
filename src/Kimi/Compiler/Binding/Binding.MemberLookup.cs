@@ -540,7 +540,7 @@ public sealed partial class Binding
     // associated Type whose declaring Contract bounds it by a Contract B (`associate Item is B`) that strictly refines Q, and B's supply
     // (ContractSupply: B and every Contract it inherits, each Self-dependent clause as S makes it) holds a Type identity of S's X. Reads
     // declared facts only, applying and proving nothing. A Contract of that supply whose declaration failed (its clause set's published
-    // failure, InvalidConstraint) gives no identity; the use rests on the first one (`restsOn`, SPEC 23.1.2) when no identity is found. Removal: R7-C3's order-free
+    // failure, InvalidConstraint) gives no identity; the use rests on the first one (`restsOn`, SPEC 23.1.2) when no identity is found. Removal: PLAN G3285's order-free
     // step, in which every use reads its subject's bounds' supply whatever the written qualifier, so the class is accepted (PLAN's L1 row).
     private bool UnreadIdentity(BoundType? receiver, BindingScope scope, out Koto? restsOn)
     {

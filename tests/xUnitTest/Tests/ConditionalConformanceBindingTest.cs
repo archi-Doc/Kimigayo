@@ -1737,8 +1737,8 @@ public class ConditionalConformanceBindingTest
     }
 
     // R7-E2 E2-5a (probe c4, labelled from SPEC 8.7 and 23.1.2 first): each closed-Contract clause is its own failed requirement, and the
-    // clause's unsatisfied use rests on its own rejected registration, which it reads: no UnsatisfiedConstraint_Kd beside them (the slot's
-    // first failure until R7-E5, D-924). A regression row for the records E2-5's first prototype published at each clause.
+    // clause's unsatisfied use rests on its own rejected registration, which it reads: no UnsatisfiedConstraint_Kd beside them. A regression
+    // row for the records E2-5's first prototype published at each clause.
     [Theory]
     [InlineData("c4", "struct S\n    Self is PrimitiveInteger\n    Self is PrimitiveInteger", "ClosedContractConformance_Kd: Self is PrimitiveInteger")]
     public void ARepeatedClosedClauseAddsNoUnsatisfiedRecord(string form, string program, string records)

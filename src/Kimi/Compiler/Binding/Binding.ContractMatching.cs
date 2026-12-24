@@ -625,7 +625,7 @@ public sealed partial class Binding
         // clause's verdict record they would have had (RequireConstraint's Refuted arm: the one mapping and the constraint record's inputs), since the
         // guard of ValidateConformances' run reads the failed clause. Fact-less, so they are one record at the use, as that verdict record
         // grouped them. A check that recorded nothing leaves them to its verdict, as before. The gate is a local patch (AGENTS), kept until
-        // R7-E5 rw-id's later step (rule W improvement (1)): the check records every failed part with its proposition, ungated, and the
+        // PLAN G1842 (rule W improvement (1)): the check records every failed part with its proposition, ungated, and the
         // clause's verdict record is retired for conformance clauses.
         void RecordRefuted()
         {

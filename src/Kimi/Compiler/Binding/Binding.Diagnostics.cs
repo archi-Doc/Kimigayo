@@ -327,15 +327,6 @@ public sealed partial class Binding
         node.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: evidence, related: related, relatedSpans: spans, at: at, condition: problem.Condition);
     }
 
-    // The call signature of a Function Item, closure or Function value.
-    private BoundType? ValueSignature(BoundType value) => value.Kind switch
-    {
-        BoundTypeKind.FunctionItem => this.FunctionItemSignature(value),
-        BoundTypeKind.Closure => this.ClosureSignature(value),
-        BoundTypeKind.Function => value,
-        _ => null,
-    };
-
     /// <summary>Binds an expression against the Type that a written syntax supplies; when that syntax failed, a check that
     /// needs the expected Type names it as the prerequisite (SPEC 23.1.2).</summary>
     private BoundType? BindExpected(Koto node, BindingScope scope, BoundType? expected, Koto? supplier)

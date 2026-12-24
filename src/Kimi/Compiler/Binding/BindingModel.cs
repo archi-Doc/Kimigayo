@@ -332,7 +332,7 @@ internal readonly record struct RegionCases(BorrowPattern Fixed, BorrowPattern A
 /// the admitted set lies within the Semantics for which the specification defines an operation per case.</summary>
 /// <param name="Target">The pair's SemanticsTarget symbol, whose <c>WholeType</c> is <c>W</c>.</param>
 /// <param name="Admitted">The admitted Semantics of the binder.</param>
-/// <param name="Bit">The binder's number in every Condition and case (SPEC 8.1.2, 15.6.5, 8.15.2; DECISIONS R7-M&lt;m&gt;):
+/// <param name="Bit">The binder's number in every Condition and case (SPEC 8.1.2, 15.6.5, 8.15.2; DECISIONS R7-M348):
 /// <c>Of(n)</c> for the n-th binder of its chain, outer first in slot order, whose admitted set in its own declaring scope mixes a borrow
 /// with another Semantics (<see cref="MixesBorrow"/>); <see cref="BorrowPattern.All"/> for such a binder past the 64 numbers of a chain, Others included (no
 /// number, the located limit of a definition with parts, <c>Binding.CheckCaseBound</c>); <see cref="BorrowPattern.None"/> for one that does
@@ -1262,7 +1262,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this Type is abstract or has an abstract part, whose Loans its Origins do not show.</summary>
     internal bool HasAbstractPart => this.hasAbstractPart;
 
-    /// <summary>Gets the root of this Type's owned atom (Binding.OwnedOrigin; SPEC 15.2.3; DECISIONS R7-M&lt;r&gt;): this Type for a Type
+    /// <summary>Gets the root of this Type's owned atom (Binding.OwnedOrigin; SPEC 15.2.3; DECISIONS R7-M423): this Type for a Type
     /// parameter, a pair target or a Contract's Self; a projection's subject's root (never its Contract reference's); else the first root
     /// among the Components in order; null where none is. Computed once at construction from the Components' roots, so a chain or a
     /// shared part is walked once per interned Type, never per reader.</summary>
@@ -1276,7 +1276,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// Read where the code behind a call may know what the call does not (Binding.Fits, TyCtxt.ErasedCallee; PLAN G2295, G2615).</summary>
     internal bool VariesByInstance => this.variesByInstance;
 
-    /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-&lt;n&gt;) over its parts as Binding.PartsOf reads them, its held
+    /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-302) over its parts as Binding.PartsOf reads them, its held
     /// row's included: <see cref="ConstraintDependence.ContractSelf"/> for a Contract's Self; <see cref="ConstraintDependence.Inputs"/> for
     /// another Type parameter, a target projection, a Semantics application or adaptation, a length expression or non-constant length
     /// argument, and a non-static Origin. Computed once at construction; an associated projection is

@@ -8,10 +8,6 @@ public sealed partial class Binding
 {
     private NumberLiteralKoto? floatingIntegerLiteral;
 
-    // SPEC 13.5.3: E@copy is bound as the Identity acquisition of a proven-Copy value.
-    internal static bool IsCopyOperation(ConversionKoto conversion)
-        => TargetOperation(ConversionTargetSyntax(conversion)) == Constants.CopyOperation;
-
     // SPEC 13.5: a bare Semantics name or operation directly after @ completes the operation. A grouped target is a Type,
     // so a grouped bare name such as (ref) is bound, and rejected, as a Type; grouping stays transparent for complete targets.
     // Bare @owner remains invalid; object shorthands select their payload target from the input (SPEC 13.6.2).
