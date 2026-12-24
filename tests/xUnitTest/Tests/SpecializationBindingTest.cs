@@ -185,7 +185,7 @@ public class SpecializationBindingTest
     // so a second `self` or a `self` that is no receiver has a record of its own at the function, beside the header's formation, which rests on
     // the length's record: two problems of one requirement at two keys, never a compiler defect. With a receiver the length's record is alone.
     [Theory]
-    [InlineData("self: ref/Self, self: ref/Self", "1*DuplicateExternalParameterName_Kd 2*InvalidTypeFormation_Kd")] // sp3b
+    [InlineData("self: ref/Self, self: ref/Self", "1*DuplicateBinding_Kd 1*DuplicateExternalParameterName_Kd 2*InvalidTypeFormation_Kd")] // sp3b: the repeated name is its own (SPEC 9.1; R7-E5 a1)
     [InlineData("self: i32, v: [2 of i32]", "2*InvalidTypeFormation_Kd")] // sp4
     [InlineData("self: ref/Self, v: [2 of i32]", "1*InvalidTypeFormation_Kd")] // sp4v
     public void AReceiversFailureIsReportedBesideAFailedLength(string parameters, string records)

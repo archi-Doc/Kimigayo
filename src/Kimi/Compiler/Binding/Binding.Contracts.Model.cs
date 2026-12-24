@@ -61,7 +61,7 @@ public sealed class BoundContract
     internal bool HoldsIdentity { get; set; }
 
     /// <summary>Gets or sets a value indicating whether a premise <c>A is K</c> supplies <c>A is Owned</c> in one step (SPEC 8.3.2 Contract
-    /// refinement, 8.7.1, 15.2.3; DECISIONS R7-M&lt;q&gt;): this Contract, or one of its Ancestors, is the library's Owned or holds a clause
+    /// refinement, 8.7.1, 15.2.3; DECISIONS R7-M424): this Contract, or one of its Ancestors, is the library's Owned or holds a clause
     /// whose supplied part is <c>Self is Owned</c> with the declaring Contract's own Self. Published once per pass by
     /// Binding.PublishIdentityClauses, beside HoldsIdentity, with no round, before any supply or premise reader; its one reader is an
     /// environment's Owned premise (Binding.AddConstraintPremises), which never asks the judge. It never reads a requirement member's
@@ -376,9 +376,6 @@ public sealed class BoundConformancePath : ICheckCause
     // Binding.PropertyMatching: a non-standard Property operation's input and Origin bindings (OperationOrigins).
     internal List<(BoundAccessor Requirement, BoundOrigin[] Inputs, BoundOrigin[] Origins)>? PropertyWitnessOrigins { get; set; }
 
-    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (OverlapScope).
-    internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
-
     // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, one per right path and associated
     // requirement (each agreement's own reading of the pair's joint head, JointHeadScope; O-639 (e) A1a, A1c). The path's own head is its
     // scope's (HeadScope(Scope)), so Reuse, which replaces Scope, replaces it too.
@@ -502,7 +499,6 @@ public sealed class BoundConformancePath : ICheckCause
         this.FunctionWitnesses?.Clear();
         this.WitnessScopes?.Clear();
         this.PropertyWitnessOrigins?.Clear();
-        this.OverlapScopes?.Clear();
         this.JointHeadScopes?.Clear();
         this.KeyHeads?.Clear();
         this.InferenceConsumers?.Clear();

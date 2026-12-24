@@ -412,10 +412,7 @@ public readonly record struct DocumentationMarkdownNode
 
 /// <summary>Reports an explicit resource limit without changing Markdown interpretation.</summary>
 public sealed class DocumentationMarkdownLimitException(int maximumDepth)
-    : OperationCanceledException($"Documentation Markdown exceeded the configured depth limit ({maximumDepth}).")
-{
-    public int MaximumDepth { get; } = maximumDepth;
-}
+    : OperationCanceledException($"Documentation Markdown exceeded the configured depth limit ({maximumDepth}).");
 
 [Flags]
 internal enum MarkdownNodeFlags : byte

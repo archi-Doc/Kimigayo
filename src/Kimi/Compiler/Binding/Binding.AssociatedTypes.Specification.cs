@@ -1234,8 +1234,8 @@ public sealed partial class Binding
 
     // SPEC 8.9.2 (14b): a pair's joint head scope, no parent: both paths' head premises and, where two references meet, the overlap's
     // head premises (its collision substitution and the references' identity as written: WrittenOverlap, the agreement entries' and the
-    // verdict's one overlap, O-639 (e) A3). Kept with the pair's left path (JointHeadScopes,
-    // as OverlapScopes) and refilled in place at each read. The pair's joint head, read by the agreement on `key` through a scope of its
+    // verdict's one overlap, O-639 (e) A3). Kept with the pair's left path (JointHeadScopes)
+    // and refilled in place at each read. The pair's joint head, read by the agreement on `key` through a scope of its
     // own (O-639 (e) A1c; batch-align §3), so a sibling key's agreement, which Finality evaluates under a larger hold while this one's table
     // is built, builds its own table (TI keeps one build per scope).
     private BindingScope JointHeadScope(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap)
@@ -1373,7 +1373,7 @@ public sealed partial class Binding
 
         if (selection.Error is { } rest)
         {
-            _ = this.JoinOrSettle(ConstraintProof.Error, this.ConstraintScope(rest).FailedCause(rest), null); // the record the selection rests on, as a failed input's join
+            this.ErrorFrom(rest); // the record the selection rests on, as a failed input's join
             return new(null, null, pending, null, default, Completion.Provisional) { Failed = true, Rest = rest, Undecided = undecided };
         }
 

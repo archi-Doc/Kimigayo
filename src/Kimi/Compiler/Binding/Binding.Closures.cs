@@ -213,7 +213,7 @@ public sealed partial class Binding
                 var parameter = function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? inputs.Components[i] : this.BindType(function.Parameters[i].Type, scope);
                 if (parameter is null)
                 {
-                    return this.Record(function, BindingFailure.TypeMismatch, []);
+                    return this.Record(function, BindingFailure.TypeMismatch, [this.Cause(function.Parameters[i].Type)]);
                 }
 
                 types[i] = parameter;
@@ -223,7 +223,7 @@ public sealed partial class Binding
             var result = function.ReturnType is not null ? this.FormNestedResult(this.ClosureResultType(function, inputs, scope), function.ReturnType) : restated.Components[1];
             if (result is null)
             {
-                return this.Record(function, BindingFailure.TypeMismatch, []);
+                return this.Record(function, BindingFailure.TypeMismatch, [this.Cause(function.ReturnType!)]);
             }
 
             return this.FailMismatch(function, function, this.HeaderSignature(types.AsSpan(0, count), result), expected, ComparisonFailure.Shape);

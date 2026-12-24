@@ -245,7 +245,7 @@ public sealed partial class Binding
         {
             if (!(receiverUnsupported && receiver is not null && HirTables.TypeOf(receiver) is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))
             {
-                this.RecordPending(node, BindingFailure.Unsupported, []);
+                this.RecordPending(node, BindingFailure.Unsupported, this.FailedInput(accessor.Property.Declaration) is { } property ? [property] : []);
             }
 
             return false;

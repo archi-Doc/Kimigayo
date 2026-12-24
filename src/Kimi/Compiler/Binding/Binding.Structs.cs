@@ -312,7 +312,7 @@ public sealed partial class Binding
         if (!scope.Values.TryAdd("self", receiver))
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
-            // the function may also be a Signature group's first or later, whose record RecordDuplicateGroups numbers beside this one.
+            // the function may also be a Signature group's first or later, whose record is numbered beside this one (FailDuplicate).
             this.RecordNumbered(function, BindingFailure.Duplicate, []);
         }
     }
@@ -354,7 +354,7 @@ public sealed partial class Binding
                 this.AddPendingPrerequisite(member, projection);
             }
 
-            this.FailConstructorAbsence(member, type);
+            this.FailConstructorAbsence(member, type, projected is null ? null : projection);
             return null;
         }
 
@@ -424,7 +424,7 @@ public sealed partial class Binding
     // omitted base clause selects no base constructor has none either; an Unknown premise that can change that selection leaves it
     // unproven, and a selection resting on another failure is derived from it. A Type parameter under an identity premise waits for
     // its substitution and remains unsupported, as does a qualifier that did not bind.
-    private BoundType? FailConstructorAbsence(Koto node, BoundType? type)
+    private BoundType? FailConstructorAbsence(Koto node, BoundType? type, Koto? projection = null)
     {
         var structure = type is { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ? declaration : null;
         if (structure is { ConstructorAvailability: ConstructorAvailability.Eligible } && this.implicitConstructorDecisions.TryGetValue(structure, out var decision))
@@ -442,20 +442,20 @@ public sealed partial class Binding
         if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) } ||
             (type.Kind == BoundTypeKind.Parameter && HasTypeIdentity(this.ConstraintScope(node))))
         {
-            return this.Record(node, BindingFailure.Unsupported, []);
+            return this.Record(node, BindingFailure.Unsupported, this.FailedInput((node as MemberAccessKoto)?.Left) is { } qualifier ? [qualifier] : []);
         }
 
         var absence = structure is { ConstructorAvailability: ConstructorAvailability.MissingInitializer, UninitializedField: not null } ? ConstructorAbsence.MissingInitializer
             : type.IsWrappingInteger || structure is { ConstructorAvailability: ConstructorAvailability.CompilerManaged } ? ConstructorAbsence.CompilerManaged : ConstructorAbsence.NoConstructor;
-        return this.RecordConstructorAbsence(node, BindingFailure.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null);
+        return this.RecordConstructorAbsence(node, BindingFailure.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null, projection);
     }
 
     // SPEC 6.3.6, 22.1: an absence's problem: its row (Reason), the construction or base call (Related, role 0) with the Type it constructs
     // (Instance), and the unproven premise (role 1) and the omitted base clause or the Field without an initializer (role 2) its row names.
-    private BoundType? RecordConstructorAbsence(Koto node, BindingFailure failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part)
+    private BoundType? RecordConstructorAbsence(Koto node, BindingFailure failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part, Koto? projection = null)
     {
         var site = SourceRef.Of(node);
-        Span<ProblemFact> facts = [new(ProblemFactKind.Reason, site, (long)absence), new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Instance, site, this.report.Keep(type)), default, default];
+        Span<ProblemFact> facts = [new(ProblemFactKind.Reason, site, (long)absence), new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Instance, site, this.report.Keep(type)), default, default, default];
         var count = 3;
         if (premise is not null)
         {
@@ -465,6 +465,11 @@ public sealed partial class Binding
         if (part is not null)
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(part), 2);
+        }
+
+        if (projection is not null)
+        {
+            facts[count++] = this.Cause(projection); // Its conformance is judged after the bodies.
         }
 
         return this.Record(node, failure, facts[..count]);

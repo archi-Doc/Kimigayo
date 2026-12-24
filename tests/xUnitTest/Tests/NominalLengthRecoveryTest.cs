@@ -30,7 +30,8 @@ public class NominalLengthRecoveryTest
     }
 
     // SPEC 6.5.1, 23.1.2 (R7-E5 b2-else): a Case is written by its Name, so a `case` line declares none and the enum is left without a
-    // Case: a requirement of its own, reported at the enum beside its length slot's formation, which rests on the parser's record.
+    // Case, reported at the enum. Its length slot's formation, which rests on the parser's record, fails the same requirement there: the two
+    // reports differ in their cause alone, so they are one problem, direct in either order, since one of them names none.
     [Fact]
     public void AnEnumWithoutACaseIsReportedBesideItsLengthSlot()
     {
@@ -38,7 +39,6 @@ public class NominalLengthRecoveryTest
         for (var i = 0; i < 3; i++)
         {
             Assert.False(c.Bind().IsComplete);
-            Assert.Contains(c.Binding.DerivedIssues, static issue => issue.Node is EnumKoto && issue.Code == DiagnosticCode.InvalidTypeFormation_Kd);
             Assert.IsType<EnumKoto>(Assert.Single(c.Binding.Issues, static issue => issue.Code == DiagnosticCode.InvalidTypeFormation_Kd).Node);
             Assert.False(c.Generate(TextWriter.Null));
         }
