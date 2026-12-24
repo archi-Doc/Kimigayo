@@ -42,7 +42,7 @@ namespace Kimi.Compiler;
 //   AnalysisLimit_Kd at the least of those suppliers by full name, no premise failed, no InvalidConstraint_Kd and no Unsupported_Kd. An
 //   earlier supplier gets no record: its own cycles were decided in its pass (SPEC 23.1.2). Every use and
 //   refiner reads the failed Contract through the failed-context read (AvailableContractPremise's InvalidDeclarationContext) and rests,
-//   and ValidateConformances' publication carries it into the source states (R7-M46). The window: PrepareAssociatedBindings forms its
+//   and VerifyConformances' publication carries it into the source states (R7-M46). The window: PrepareAssociatedBindings forms its
 //   bindings before an expanding Contract fails, which only a program carrying that Contract's own record can show, so no acceptance
 //   moves and the failed-context read rests every later read. Each premise that forms a pass of such a set failed in the view of the
 //   Contract whose supply holds it (FailPremise), so the adapter's InvalidConstraint row relates the Contract's own clauses among them

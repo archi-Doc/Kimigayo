@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 //   conditions (a refutation in an independently valid view, RefutedOverlapInputs over CollisionScope, or a concrete mismatch,
 //   DisjointConformanceFacts); 8.9.2's agreement of a scope's premise specifications of one projection through two references that may
 //   coincide (ValidateAssociatedOverlapAgreement).
-// - Entries: VerifyAgreements, once per final run of ValidateConformances (Binding.Contracts), after every path's verdict
+// - Entries: VerifyAgreements, once per run of ValidateConformances (Binding.Contracts), after every path's verdict
 //   (JudgeConformancePath) and InvalidateAssociatedEvidence; ValidateAssociatedOverlapAgreement, per scope, from
 //   ValidateContractDeclarations in its owner's site frame; VerifyCollisions, once per pass at completion's end (Binding.Bind after
 //   PrepareAssociatedInference, O-639 (e) A1b): 8.6.1's duplicates and 8.9.1's collisions of a Type's direct conformances on completed
@@ -48,7 +48,7 @@ namespace Kimi.Compiler;
 //   identities to one Contract declaration, in ByType order (a check's proofs read an earlier check's Invalid through ResolveConformance);
 //   a residual term never excludes; a path's specifications are compared, never an excuse for the overlap; every reference the relation
 //   reads is ReferenceOf's (DECISIONS R4-M253).
-// - Prohibitions: no path agreement before every path's verdict in the final run (ValidateAssociatedOverlapAgreement, a scope's
+// - Prohibitions: no path agreement before every path's verdict in ValidateConformances' run (ValidateAssociatedOverlapAgreement, a scope's
 //   premises, runs earlier, from ValidateContractDeclarations); no record of its own outside the sites above; no second entry for paths.
 // - Staged (R11): A1c makes the agreement per (pair, associated Type) a held state, after which the order above decides nothing.
 public sealed partial class Binding
