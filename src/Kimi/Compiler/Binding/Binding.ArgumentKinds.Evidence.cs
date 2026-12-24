@@ -102,7 +102,7 @@ public sealed partial class Binding
         // the signature, as matching the signature whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a
         // lower bound), the result at 1. SPEC 10.5.4 ("Header arity and Types may filter candidates"), 10.8 ("header Types need only be
         // compatible"), 10.7: at F, `ref/F` or `uniq/F` (a pattern that is no Function Type) the written parts at the parts of S the solve
-        // has closed are then judged by 10.7's refutation (HeaderRefuted): Refuted refuses the header; any other difference is the Callable
+        // has closed are then judged by 10.7's refutation (ClosedPartsRefuted): Refuted refuses the header; any other difference is the Callable
         // Constraint's, proven on the bound Closure after selection. At a common Function Type the erasure's own fit judges them
         // (ClosureSignatureFits, FitArgumentPart), never this.
         internal readonly bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
@@ -151,7 +151,21 @@ public sealed partial class Binding
             }
 
             var refutation = binding.EvidenceMark;
-            return binding.AtPlace(refutation, !this.HeaderRefuted(memberSignature, literal, headerScope));
+            var parameters = binding.RentTypes(count);
+            try
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    parameters[i] = literal.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? null! : binding.BindType(literal.Parameters[i].Type, headerScope)!;
+                }
+
+                return binding.AtPlace(
+                    refutation, !this.ClosedPartsRefuted(memberSignature, parameters.AsSpan(0, count), literal.ReturnType is null ? null : binding.BindType(literal.ReturnType, headerScope)));
+            }
+            finally
+            {
+                binding.typeScratch.Return(parameters, clearArray: true);
+            }
         }
 
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
@@ -160,7 +174,10 @@ public sealed partial class Binding
         // CollectSignaturePremises). A call signature missed at a parameter over a Limited
         // reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
         // CallableRead the argument's known call signature, in the call's scope; RequiredRead S, in the callee's (SPEC 10.5.2,
-        // G1406-68). It takes the arguments from `next` on; false at one whose signature misfits, `next` then the one after it.
+        // G1406-68). While S keeps a slot unbound its Constraint is not judged (SPEC 10.8 Unbound slots), so what of it holds no such slot is
+        // refuted here, as a header's is: S's closed parts (ClosedPartsRefuted), then its receiver mode (ClosureReceiver). An abstract Type's
+        // signature is its premises': no known difference (SPEC 8.3.2, 8.10), so it refutes nothing and the candidate stays (10.1). It takes
+        // the arguments from `next` on; false at one whose signature misfits, `next` then the one after it.
         internal bool InferCallableSignatures(ref int next, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
         {
             if (next == 0)
@@ -180,13 +197,13 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
+                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out var requiredReceiver, out _, out var miss, out _))
                 {
                     row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 
-                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _))
+                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out var receiver, out _, out miss, out _))
                 {
                     row.CallableRead ??= miss is { Limited: true } ? miss : null;
                     continue;
@@ -204,9 +221,17 @@ public sealed partial class Binding
                 var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
                 binding.unformedWrites = mark;
                 var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
-                if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
+                var matches = binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence);
+                var unjudged = matches && this.FrameType(memberSignature) is null && CallableCore(actual) is { IsAbstractType: false };
+                if (!matches || (unjudged && this.ClosedPartsRefuted(memberSignature, (BoundType[])actualSignature.Components[0].Components, actualSignature.Components[1])))
                 {
                     operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                    return false;
+                }
+
+                if (unjudged && !CallableReceiverFits(receiver, CallableReceiverMask(requiredReceiver)))
+                {
+                    row.ClosureReceiver = new(this.Mapping[i], receiver, requiredReceiver);
                     return false;
                 }
 
@@ -402,19 +427,27 @@ public sealed partial class Binding
             => (HirTables.TypeOf(closure) is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
                 this.InferClosureHeader(pattern, closure);
 
-        // InferClosureHeader's refutation (SPEC 10.7, 8.2.3): whether the written parts, each beside the part of S the solve has closed there
-        // (ClosedPart), form a signature Refuted against those parts (CallableSignatureRefuted; an uncompared result is Unit on both
-        // sides). Nothing is formed where every compared pair's storage matches. The reading writes nothing of the trial (unformedWrites
-        // is put back), and an Unknown records no limit: the Callable judge reads its own on the bound Closure.
-        private readonly bool HeaderRefuted(BoundType memberSignature, FunctionKoto literal, BindingScope headerScope)
+        // The refutation of a known call signature at S (SPEC 10.8, 10.7, 8.2.3), an argument's or the parts a header writes (null: omitted,
+        // S's own): whether its arity, or its parts, each beside the part of S the solve has closed there (null: open, the match's), form a
+        // signature Refuted against those parts (CallableSignatureRefuted; an uncompared result is Unit on both sides). Nothing is formed
+        // where every compared pair's storage matches. The reading writes nothing of the trial (unformedWrites is put back), and an Unknown
+        // records no limit: the Callable judge reads its own on the bound Closure.
+        private readonly bool ClosedPartsRefuted(BoundType memberSignature, ReadOnlySpan<BoundType?> parameters, BoundType? result)
         {
             var binding = this.Binding;
-            var count = literal.Parameters.Count;
-            var writes = binding.unformedWrites;
-            var differs = false;
-            for (var i = 0; i <= count && !differs; i++)
+            var required = memberSignature.Components[0].Components;
+            var count = parameters.Length;
+            if (required.Count != count)
             {
-                differs = this.ClosedPart(memberSignature, literal, headerScope, i, out var written) is { } closed && !TyCtxt.StorageMatches(closed, written);
+                return true;
+            }
+
+            var writes = binding.unformedWrites;
+            var closedResult = result is null ? null : this.Type(memberSignature.Components[1]);
+            var differs = closedResult is not null && !TyCtxt.StorageMatches(closedResult, result);
+            for (var i = 0; i < count && !differs; i++)
+            {
+                differs = parameters[i] is { } known && this.Type(required[i]) is { } closed && !TyCtxt.StorageMatches(closed, known);
             }
 
             if (!differs)
@@ -427,42 +460,26 @@ public sealed partial class Binding
             try
             {
                 var compared = 0;
-                var (headerResult, closedResult) = (BoundType.Unit, BoundType.Unit);
-                for (var i = 0; i <= count; i++)
+                for (var i = 0; i < count; i++)
                 {
-                    if (this.ClosedPart(memberSignature, literal, headerScope, i, out var written) is not { } closed)
+                    if (parameters[i] is { } known && this.Type(required[i]) is { } closed)
                     {
-                        continue;
+                        (parts[compared], parts[count + compared]) = (known, closed);
+                        compared++;
                     }
-
-                    if (i == count)
-                    {
-                        (headerResult, closedResult) = (written!, closed);
-                        continue;
-                    }
-
-                    (parts[compared], parts[count + compared]) = (written!, closed);
-                    compared++;
                 }
 
                 return binding.CallableSignatureRefuted(
-                    binding.HeaderSignature(parts.AsSpan(0, compared), headerResult), binding.HeaderSignature(parts.AsSpan(count, compared), closedResult), this.Scope, out _);
+                    binding.HeaderSignature(parts.AsSpan(0, compared), closedResult is null ? BoundType.Unit : result!),
+                    binding.HeaderSignature(parts.AsSpan(count, compared), closedResult ?? BoundType.Unit),
+                    this.Scope,
+                    out _);
             }
             finally
             {
                 binding.unformedWrites = writes;
                 binding.typeScratch.Return(parts, clearArray: true);
             }
-        }
-
-        // The pair HeaderRefuted compares at parameter `i` (the result at `i` == the literal's parameter count): the part of S the solve has
-        // closed there, with the written part (`written`); null where the literal omits the part (S's own) or S leaves it open (the match's).
-        private readonly BoundType? ClosedPart(BoundType memberSignature, FunctionKoto literal, BindingScope headerScope, int i, out BoundType? written)
-        {
-            var result = i == literal.Parameters.Count;
-            var syntax = result ? literal.ReturnType : literal.Parameters[i].Type;
-            written = syntax is null or SyntaxFormKoto { Akind: KotoKind.InferredType } ? null : this.Binding.BindType(syntax, headerScope);
-            return written is null ? null : this.Type(result ? memberSignature.Components[1] : memberSignature.Components[0].Components[i]);
         }
 
         // SPEC 10.8, 10.2: a Type at the pattern of its position, through the common adaptation.
@@ -584,9 +601,10 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 10.8, 10.7, 3.8: an erasure is matched as its fit relates it (ErasureSignatureFits), at the formed Function Type; a value of a
-            // common Function Type by subtyping, its result Never a Type like any other.
-            pattern = binding.SubstituteStoredOrigins(IsErasure(callee, formed) ? binding.CompatibleSignature(actual, formed) : pattern, binder, this.Origins.Slice(0, this.OriginCount), this.InputSpan());
+            // SPEC 10.8, 10.7, 3.8: an erasure is matched as its fit relates it (ErasureSignatureFits), at the pattern's own Function Type (BelowLayers),
+            // never at `formed`, whose caller's terms Infer would form again (FormedApplication); a value of a common Function Type by subtyping,
+            // its result Never a Type like any other.
+            pattern = binding.SubstituteStoredOrigins(IsErasure(callee, formed) ? binding.CompatibleSignature(actual, BelowLayers(pattern)) : pattern, binder, this.Origins.Slice(0, this.OriginCount), this.InputSpan());
             if (part.Relations)
             {
                 return true;

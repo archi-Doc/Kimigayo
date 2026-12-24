@@ -241,7 +241,8 @@ public sealed partial class Binding
         => this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters.IsEmpty ? BoundType.Unit : this.types.Tuple(parameters), result]);
 
     // SPEC 10.5.4, 15.6.1 (design-r2 Amendment 3): the written header against a fixed signature, by its structural part only (Origins
-    // treated as equal): a Function Type of its arity whose written parameter and result Types agree in structure. Their Origins are the
+    // treated as equal): a Function Type of its arity whose written parameter and result Types agree in structure, a result Never with any
+    // (10.7, RequiredResult). Their Origins are the
     // conversion's, judged once by erasure (SPEC 7.7.4, ErasesToFunction) after the closure binds under its written header, and never
     // select a candidate. SPEC 10.8 (Binding.OpenSlots' rule): at a candidate's open Type it holds only at an atom: a written part whose
     // expected part holds one is compared by the relation walk's structural fit (FitsStructuralPart, whose atom arm holds against any part

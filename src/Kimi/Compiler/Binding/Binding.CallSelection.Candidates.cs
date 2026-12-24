@@ -732,7 +732,8 @@ public sealed partial class Binding
                         {
                             BoundType? openType = null;
                             if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
-                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case or PartKind.Function)) ||
+                                ((kind != PartKind.Literal && !(this.ArgumentTypeAt(argument) is { } own && IsErasure(own, BelowLayers(pattern)) && !this.HasOpenApplication(pattern, CallSlotOwner(function), frame)) &&
+                                ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case or PartKind.Function)) ||
                                 this.ClassifiedResultOpen(expected, call, function, unboundSlots))) || (openType = solution.OpenType(pattern)) is not null))
                             {
                                 // SPEC 10.8: an argument that supplies no evidence, such as an omitted header at `(T) -> i32` or `.None` at
@@ -742,8 +743,10 @@ public sealed partial class Binding
                                 // SPEC 10.5.1, 10.4 step 1 (PLAN G924 AF-3b v3-A commit 3a, PLAN G814; ArgFlow rulings 156, 159, 160): a
                                 // checked part, a nested call, construction or Case that awaits its call, an awaited anonymous function (at a
                                 // common Function Type its erasure's header fit, ClosureSignatureFits: SPEC 10.8, a check of step 5 made while
-                                // candidates are compared) or a Tuple or array literal or a join, and a Literal that has no default (`null`: no
-                                // own Type ever reaches its slot, 10.2.1), is checked at the position's
+                                // candidates are compared) or a Tuple or array literal or a join, and, whatever the result holds, a typed erasure
+                                // whose signature binds no such slot (a result Never, SPEC 10.8; its source kept for its environment, 7.7.4; none
+                                // at an application of an unbound binder, HasOpenApplication, whose open Type is its owner case's alone) and
+                                // a Literal that has no default (`null`: no own Type ever reaches its slot, 10.2.1), is checked at the position's
                                 // open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
                                 // a closed position: a part that does not fit there makes the candidate inapplicable (a Pending or Error fit is
                                 // its state, as the closed row below returns it), and its operation's class and positions are the fit's
@@ -751,8 +754,7 @@ public sealed partial class Binding
                                 // held at an atom is ranked whole (BetterCandidate's walk). A waiting part is completed after selection, never
                                 // at an atom. At a classified position a candidate whose result holds a slot no evidence binds queries none
                                 // (ClassifiedResultOpen): a call part has no class, and the candidate defers the call unranked (Deferred; ArgFlow
-                                // ruling 171 C2); an aggregate or join keeps the class of its materialization at the pattern, with no positions; a
-                                // Literal is checked there too, being no other candidate's to check.
+                                // ruling 171 C2); an aggregate or join keeps the class of its materialization at the pattern, with no positions.
                                 row.Deferred |= openType is null && this.AwaitedKind(argument) is PartKind.Call or PartKind.Case;
                                 var adaptation = pattern.Kind == BoundTypeKind.Function && this.IsWaitingCallable(argument) ? ArgumentAdaptation.Erasure
                                     : kind is PartKind.Aggregate or PartKind.Join
@@ -780,7 +782,8 @@ public sealed partial class Binding
                                     adaptation = checkedOperation.Adaptation;
                                 }
 
-                                operations[i] = new(part.Node, null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i], Positions: checkedOperation.Positions);
+                                operations[i] = new(
+                                    part.Node, adaptation == ArgumentAdaptation.Erasure ? checkedOperation.SourceType : null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i], Positions: checkedOperation.Positions);
                                 if (this.WaitingPartsBind(argument, pattern, function, unboundSlots, ref unsolvedSlots))
                                 {
                                     waitingCallables = true;

@@ -35,6 +35,16 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string NeverArgument = NeverSources + "func beside<T>(value: Option<T>, other: () -> T) -> i32 => 0\nfunc alone<T>(other: () -> T) -> i32 => 0\n";
 
+    private const string NeverTake = NeverSources + "func take(p: i64) -> Never => stop()\n";
+
+    private const string NeverParts = NeverTake + "func run<T>(g: (bool) -> T) -> i32 => 1\nfunc run(g: (i64) -> bool) -> i32 => 2\n";
+
+    private const string NeverPartsAtF = NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\n";
+
+    private const string PairBoundLate = NeverSources + "func mk<V>(v: V) -> ref/V during static => $abort(\"n\")\nfunc run<s/T>(p: (s/Option<i32> during static) -> i32, x: s/T) -> i32 => 1\n";
+
+    private const string PairsExchanged = NeverSources + "func lift<W>(p: W) -> i32 => 0\nfunc swap<s/U, t/V>(m: s/U, k: t/V, g: (s/i64) -> i32) -> i32\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n";
+
     private const string NeverLayer = NeverSources + "func layer<s/U, T>(m: s/U, g: s/(() -> T), x: T) -> i32\n    s is owner or ref\n    return 0\nfunc late<s/U, T>(g: s/(() -> T), x: T, m: s/U) -> i32\n    s is owner or ref\n    return 0\nfunc inner<s/U, T>(m: s/U, g: s/(() -> Option<T>), x: T) -> i32\n    s is owner or ref\n    return 0\n";
 
     private const string ItemDeclarations = "func twice(v: i64) -> i64 => v\nfunc g<T>(x: T) -> i32 => 0\nfunc k(c1: bool, c2: bool) -> i32\n";
@@ -185,7 +195,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     }
 
     // SPEC 10.8, 10.7 (O-1158 (A)): the same rule wherever a known signature is matched: in a Tuple literal, a Case payload and the arms of a
-    // selection; two signatures at one slot in either order; a written header; a generic reference; a layer `s/(() -> T)`, matched as formed.
+    // selection; two signatures at one slot in either order; a written header; a generic reference; a layer `s/(() -> T)`, matched below its
+    // owner layers; a group, a constructor and S with Origins (org-*).
     // Never at a parameter of the signature or inside its result is a Type like any other, matched by identity (in-*, par). An overload that
     // only its Never result refused competes (ov-*).
     [Theory]
@@ -217,17 +228,63 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("par", "func eat(n: Never) -> i32 => 0\nfunc accept<T, F>(f: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 0\nfunc k() -> i32 => accept(eat)\n", "")]
     [InlineData("ov-int", NeverSources + "func run<T>(f: () -> T, d: T) -> i32 => 1\nfunc run(f: () -> bool, d: i32) -> i32 => 2\nfunc k(x: i32) -> i32 => run(stop, x)\n", "AmbiguousBinding_Kd: func k(x: i32) -> i32 => run(stop, x)")]
     [InlineData("ov-head", NeverSources + "func on(f: () -> i32) -> i32 => 1\nfunc on(f: () -> Never) -> i32 => 2\nfunc k() -> i32 => on(func () -> Never => stop())\n", "AmbiguousBinding_Kd: func k() -> i32 => on(func () -> Never => stop())")]
+    [InlineData("group", NeverSources + "func halt(x: i32) -> Never => $abort(\"a\")\nfunc halt(x: bool) -> Never => $abort(\"b\")\nfunc m<T, F>(f: ref/F, x: T) -> i32\n    F is Callable<(i32) -> T>\n    return 0\nfunc k(x: i32) -> i32 => m(halt, x)\n", "")]
+    [InlineData("init", NeverSources + "struct Lazy<T, F>\n    F is Callable<() -> T>\n    public init(f: F, seed: Option<T>) => ()\nfunc k(x: Option<i32>)\n    let z = Lazy.init(stop, x@move)\n", "")]
+    [InlineData("org-item", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T>(f: (ref/i32) -> ref/T, x: T) -> i32\n    T is Owned\n    return 0\nfunc k(x: i64) -> i32 => r(halt, x)\n", "")]
+    [InlineData("org-ref", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T, F>(f: ref/F, x: T) -> i32\n    T is Owned\n    F is Callable<(ref/i32) -> ref/T>\n    return 0\nfunc k(x: i64) -> i32 => r(halt, x)\n", "")]
+    [InlineData("org-head", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T>(f: (ref/i32) -> ref/T, x: T) -> i32\n    T is Owned\n    return 0\nfunc k(x: i64) -> i32 => r(func (p: ref/i32) -> Never => stop(), x)\n", "")]
     public void ANeverResultIsMatchedAsItsFitRelatesIt(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
+    // SPEC 10.8, 8.1.2: a signature is matched in the callee's own terms, its pair layers formed once: a self-call, a construction or a Case
+    // that exchanges its declaration's two pairs, by a Closure (min, opt, never), a Function Item (item) and below a layer of its own (own).
+    [Theory]
+    [InlineData("min", PairsExchanged + "    let c = func (p: t/i64) -> i32 => 0\n    return swap(k@move, m@move, c@move)\n", "")]
+    [InlineData("never", PairsExchanged + "    let c = func (p: t/i64) -> Never => stop()\n    return swap(k@move, m@move, c@move)\n", "")]
+    [InlineData("item", PairsExchanged + "    return swap(k@move, m@move, lift<t/i64>)\n", "")]
+    [InlineData("opt", NeverSources + "func swap<s/U, t/V, T>(m: s/U, k: t/V, g: (s/Option<i64>) -> T, x: T) -> i32\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n    T is Owned\n    let c = func (p: t/Option<i64>) -> T => $abort(\"no\")\n    return swap(k@move, m@move, c@move, x@move)\n", "")]
+    [InlineData("own", NeverSources + "func swap<s/U, t/V, o/W>(q: o/W, m: s/U, k: t/V, g: o/((s/i64) -> i32)) -> i32\n    s is owner or rc\n    t is owner or rc\n    o is owner or rc\n    U is Owned\n    V is Owned\n    W is Owned\n    let c = func (p: t/i64) -> i32 => 0\n    return swap(1, k@move, m@move, c@move)\n", "")]
+    [InlineData("init", "struct S<s/U, t/V>\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n    public init(m: s/U, k: t/V, g: (s/i64) -> i32) => ()\n    public func go(self: ref/Self, m: s/U, k: t/V)\n        let c = func (p: t/i64) -> i32 => 0\n        let z = S.init(k@move, m@move, c@move)\n", "")]
+    [InlineData("case", "enum E<s/U, t/V>\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n    P(s/U, t/V, (s/i64) -> i32)\n    N\n    public func go(self: ref/Self, m: s/U, k: t/V)\n        let c = func (p: t/i64) -> i32 => 0\n        let z = E.P(k@move, m@move, c@move)\n", "")]
+    public void ASignatureIsMatchedInTheCalleesTermsWhereItsPairsAreExchanged(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
+    // SPEC 10.8, 10.7, 10.4 (O-1158 (A)): a result Never leaves T unbound, and what holds no unbound slot is still judged before selection: the
+    // parameters of an erasure (item, clo, head, layer) and of S at `ref/F` (f-*), the arity, a Closure's receiver and environment, with one
+    // record where no candidate is left; an erasure at an open position is ranked as one (class: `y` decides, T = i32 by the default). An
+    // application of a binder that only a waiting nested call binds is no closed part (binder, binder-never). An
+    // abstract Type's premise is no known difference (8.3.2): its candidate stays beside a proven one (10.1; f-premise, f-premise-recv).
+    [Theory]
+    [InlineData("item", NeverParts + "func k() -> i32 => run(take)\n", "")]
+    [InlineData("clo", NeverParts + "func k() -> i32\n    let c = func (p: i64) -> Never => stop()\n    return run(c)\n", "")]
+    [InlineData("head", NeverParts + "func k() -> i32 => run(func (p: i64) -> Never => stop())\n", "")]
+    [InlineData("lone", NeverTake + "func run<T>(g: (bool) -> T) -> i32 => 1\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
+    [InlineData("lose", NeverTake + "func run<T>(g: (bool) -> T) -> i32 => 1\nfunc run<T>(g: (string) -> T) -> i32 => 2\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
+    [InlineData("layer", NeverTake + "func run<s/U, T>(m: s/U, g: s/((bool) -> T)) -> i32\n    s is owner or rc\n    U is Owned\n    return 1\nfunc run(m: i64, g: (i64) -> bool) -> i32 => 2\nfunc k(n: i64) -> i32 => run(n, take)\n", "")]
+    [InlineData("binder", PairBoundLate + "func g(a: ref/Option<i32> during static) -> i32 => 0\nfunc k() -> i32 => run(g, mk(1))\n", "")]
+    [InlineData("binder-never", PairBoundLate + "func g(a: ref/Option<i32> during static) -> Never => stop()\nfunc k() -> i32 => run(g, mk(1))\n", "")]
+    [InlineData("class", NeverSources + "func run<T, U>(g: () -> T, y: U, d: T) -> i32 => 1\nfunc run(g: () -> bool, y: i32, d: i32) -> i32 => 2\nfunc k(y: ref/i32) -> i32 => run(stop, y, 1)\n", "")]
+    [InlineData("env", NeverSources + "func run<T>(g: (i32) -> T) -> i32 => 1\nfunc k(y: i32) -> i32\n    let c = func [y@ref] (n: i32) -> Never => stop()\n    return run(c@move)\n", "NoApplicableOverload_Kd: return run(c@move)")]
+    [InlineData("f-item", NeverPartsAtF + "func k() -> i32 => run(take)\n", "")]
+    [InlineData("f-clo", NeverPartsAtF + "func k() -> i32\n    let c = func (p: i64) -> Never => stop()\n    return run(c)\n", "")]
+    [InlineData("f-head", NeverPartsAtF + "func k() -> i32 => run(func (p: i64) -> Never => stop())\n", "")]
+    [InlineData("f-arity", NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\nfunc k() -> i32 => run(take)\n", "")]
+    [InlineData("f-lone", NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
+    [InlineData("f-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i32) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "")]
+    [InlineData("f-premise", NeverSources + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> Never>\n    return 2\nfunc k<G>(g: ref/G) -> i32\n    G is Callable<(i64) -> Never>\n    return run(g)\n", "AmbiguousBinding_Kd: return run(g)")]
+    [InlineData("f-premise-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i64) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i64) -> Never>\n    return 2\nfunc k<G>(g: G) -> i32\n    G is Callable<uniq, (i64) -> Never>\n    return run(g@move)\n", "AmbiguousBinding_Kd: return run(g@move)")]
+    public void ASignatureThatLeavesItsSlotUnboundIsJudgedAtItsOtherParts(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     [Fact]
     public void ANeverResultLeavesTheSlotToTheOtherArgument()
     {
-        const string Source = "func stop() -> Never => $abort(\"unreachable\")\nfunc accept<T, F>(f: ref/F, value: T)\n    F is Callable<() -> T>\n    return\nlet number: i32 = 7\naccept(stop, number)\nConsole.writeLine(\"alive\")";
+        const string Source = "func stop() -> Never => $abort(\"unreachable\")\nfunc accept<T, F>(f: ref/F, value: T)\n    F is Callable<() -> T>\n    return\nfunc alone<T>(other: () -> T) => ()\nlet number: i32 = 7\nlet h: () -> Never = stop\naccept(stop, number)\nalone(h@move)\nConsole.writeLine(\"alive\")";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.CallOf()?.Target.Name == "accept");
-        Assert.Same(BoundType.I32, call.CallOf()!.TypeArguments[0]);
+        var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().ToArray();
+        Assert.Same(BoundType.I32, Assert.Single(calls, x => x.CallOf()?.Target.Name == "accept").CallOf()!.TypeArguments[0]);
+        Assert.Same(BoundType.Never, Assert.Single(calls, x => x.CallOf()?.Target.Name == "alone").CallOf()!.TypeArguments[0]);
         ScalarEmissionTest.EmitFixture("CallableSignatureNever", Source, "alive\n");
     }
 
