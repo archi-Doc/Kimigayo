@@ -118,7 +118,7 @@ public sealed partial class Binding
     // A lookup publishes the qualifier it selected, or an application's head (BindConstructedType, a Contract application's). Its Resolved,
     // without a Type, stands only where no binder has decided the node: a qualifier or head its binder failed (BindContainerReference's
     // 9.7.3 ambiguity at the head), directly or by resting on a part, keeps that outcome when a failed Type is bound again (BindType
-    // replaces the lookup's Resolved; Fail keeps a recorded failure), so its record is reported and a consumer rests on it (SPEC 23.1.2;
+    // replaces the lookup's Resolved; AddProblem keeps a recorded failure), so its record is reported and a consumer rests on it (SPEC 23.1.2;
     // PLAN G481, G2588).
     private static void PublishQualifier(Koto qualifier, BindingSymbol symbol)
     {
@@ -150,7 +150,6 @@ public sealed partial class Binding
     {
         if (FailedQualifierPart(member.Left) is { } failed)
         {
-            this.Consulted(failed);
             this.CompleteDependent(member, failed);
             return true;
         }
@@ -164,7 +163,7 @@ public sealed partial class Binding
         {
             if (QualifierSlot(qualified, i) is { } origin && InferenceAtom(origin) is not null)
             {
-                this.Record(member.Left, BindingFailure.Unsupported, []);
+                this.Record(member.Left, BindingRequirement.Unsupported, []);
                 return true;
             }
         }
@@ -241,7 +240,7 @@ public sealed partial class Binding
 
                 if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
                 {
-                    return this.RecordPending(member, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
+                    return this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 }
 
                 environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax);

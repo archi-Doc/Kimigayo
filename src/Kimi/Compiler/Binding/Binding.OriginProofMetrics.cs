@@ -83,7 +83,7 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
     /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, GivesNothing or the exclusion's walk
     /// (LeadsToOrigin) follows, or whose Targets PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
-    /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
+    /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's CaseStrongest starts.</summary>
     internal long CandidateSteps { get; private set; }
 
     /// <summary>Gets the arcs that the closures of local declarations' equalities read (<c>Binding.CloseEqualities</c>: each clause's once a round).</summary>

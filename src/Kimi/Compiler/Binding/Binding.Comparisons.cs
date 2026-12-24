@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -116,7 +117,7 @@ public sealed partial class Binding
         var name = equality ? "equals" : "compare";
         if (contract.Contract is not { } shape || !shape.MembersByName.TryGetValue(name, out var members) || members.Count != 1)
         {
-            return this.Record(binary, BindingFailure.InvalidConstraint, []);
+            return this.Record(binary, BindingRequirement.InvalidConstraint, []);
         }
 
         var call = this.BindSelectedRequirement(binary, HirTables.ComparisonStorage(binary), [binary.Left, binary.Right], self, members[0].Contract, members[0].Symbol, null, scope, tupleOperator);

@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -74,7 +75,7 @@ public class FunctionParameterIdentityBindingTest
         var c = MinimalEmissionTest.Analyze("func f(x: " + left + " -> bool) => ()\nfunc f(x: " + right + " -> bool) => ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(!duplicate, c.Binding.Result.IsComplete);
-        Assert.Equal(duplicate, c.Binding.Issues.Any(x => x.Node.FailureOf() == BindingFailure.Duplicate));
+        Assert.Equal(duplicate, c.Binding.Issues.Any(x => x.Node.FailureOf() == BindingRequirement.Duplicate));
     }
 
     [Theory]

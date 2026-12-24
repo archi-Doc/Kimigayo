@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -51,7 +52,7 @@ public class ConstantLengthBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, issue => issue.Node.FailureOf() == BindingFailure.InvalidTypeFormation);
+        Assert.Contains(c.Binding.Issues, issue => issue.Node.FailureOf() == BindingRequirement.InvalidTypeFormation);
         using var writer = new StringWriter();
         Assert.False(c.Generate(writer));
         Assert.Empty(writer.ToString());
@@ -142,7 +143,7 @@ public class ConstantLengthBindingTest
         {
             var invalid = MinimalEmissionTest.Analyze(declaration + $"let row: [({expression}) of u8]");
             Assert.False(invalid.Binding.Result.IsComplete);
-            Assert.Contains(invalid.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidTypeFormation);
+            Assert.Contains(invalid.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidTypeFormation);
         }
     }
 

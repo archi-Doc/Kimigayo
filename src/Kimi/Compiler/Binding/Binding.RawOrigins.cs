@@ -2,7 +2,7 @@
 
 namespace Kimi.Compiler;
 
-// Raw Origins (SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, R4-M105): the Origin a raw layer states, BoundType.RawOrigin: the owning
+// Raw Origins (SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, R4-M105): the Origin a raw layer states (BoundType.RawOrigin), the owning
 // mark (`during self`) or none. It marks the layer's position, not a value's Origin, so no fit relates two raw layers' Origins; it grants
 // no access and decides no access error (the owner, 2026-10-22: no access through a raw pointer is a compile-time error; condition 3
 // bounds it at run time).

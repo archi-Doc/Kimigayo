@@ -12,8 +12,8 @@ public sealed partial class Binding
     // SPEC 15.1.6: a Subject is acquired as written, but a bare Place is borrowed in place: its stored exclusive reference Reborrowed (the
     // borrow keeps the stored Semantics and referent, its Origin Binding's name, DECISIONS BU-27), a stored exclusive reference reached
     // through a shared layer read as one shared reference, and any other Place borrowed in its mode; the stored Type is the plan's
-    // Subject Type (BoundMatch.SubjectType), which a late rest of the Subject leaves.
-    private static void Subject<T>(Koto subject, BoundMatch? plan, ref T uses)
+    // Subject Type (PatternPlan.SubjectType), which a late rest of the Subject leaves.
+    private static void Subject<T>(Koto subject, PatternPlan? plan, ref T uses)
         where T : IHirUses
     {
         if (plan?.SubjectBorrow is not { } borrow)
@@ -32,7 +32,7 @@ public sealed partial class Binding
     // A Pattern binding its plan borrows, below a reference layer, designates the payload of its Case position or an element of its Tuple
     // position (SPEC 15.1.6), followed by the pair layer its plan selects (SPEC 13.5.5, DECISIONS BU-14); a binding of the whole Subject
     // acquires it.
-    private static void Bindings<T>(BoundMatch? plan, ref T uses)
+    private static void Bindings<T>(PatternPlan? plan, ref T uses)
         where T : IHirUses
     {
         for (var i = 0; plan is { IsCurrent: true } && i < plan.Positions.Count; i++)

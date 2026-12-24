@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -63,7 +64,7 @@ public class OriginFragmentBindingTest
             var c = Create();
             AddFragments(c, first, second, reverse);
             Assert.False(c.Bind().IsComplete);
-            Assert.Equal(BindingFailure.Duplicate, c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S").FailureOf());
+            Assert.Equal(BindingRequirement.Duplicate, c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S").FailureOf());
             Assert.False(CompilationTestHelper.Reload(c).Bind().IsComplete);
         }
     }

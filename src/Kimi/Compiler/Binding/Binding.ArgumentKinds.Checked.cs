@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -137,7 +138,7 @@ public sealed partial class Binding
         }
 
         var kind = OperatorKind(operation);
-        if (!this.BuiltinNumeric(type, scope, operation) || this.LeftOperatorApplicability(type, kind, scope, operation).Failure != BindingFailure.None)
+        if (!this.BuiltinNumeric(type, scope, operation) || this.LeftOperatorApplicability(type, kind, scope, operation).Failure != BindingRequirement.None)
         {
             return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: ComponentPath.AtShape);
         }
@@ -191,7 +192,7 @@ public sealed partial class Binding
             this.MarkWaitingHeaders(call);
         }
 
-        this.RecordPending(site, BindingFailure.ResolutionWorkLimit, []);
+        this.RecordPending(site, BindingRequirement.ResolutionWorkLimit, []);
         return true;
     }
 

@@ -379,7 +379,7 @@ public sealed partial class Binding
 
             if (failed is not null && boundary.IsEmpty)
             {
-                return this.CompleteDependent(call, failed);
+                return this.CompleteDependent(call, this.RestInput(failed));
             }
 
             var first = boundary.First();
@@ -433,7 +433,7 @@ public sealed partial class Binding
                 this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(waiting), 1));
             }
 
-            return this.RecordSelection(call, BindingFailure.UnboundTypeArgument);
+            return this.RecordSelection(call, BindingRequirement.UnboundTypeArgument);
         }
         finally
         {

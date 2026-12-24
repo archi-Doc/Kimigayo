@@ -775,12 +775,12 @@ public sealed partial class MirEffectsTest
 
     // SPEC 8.2.3, 8.3.2, 8.11.3: a conformance only an identity premise states has no known concrete callee, so the requirement takes the
     // premises' bound (N1'', S<A>'s conditional path not Refuted for an unbound A); where the closed world refutes it, the premise is
-    // contradictory evidence, Binding's records at f and at t's Type (Dictionary's `K is Equatable`), none of A4's (N1'). Under a confined
+    // contradictory evidence, Binding's record at f, on which t's Type rests (Dictionary's `K is Equatable`), none of A4's (N1'). Under a confined
     // obligation (P1prem, P2prem), tryGet's row on S<A> takes that bound: Equatable bounds no effect, a conflict at `Self is Sink`, and
     // Fixed's confined equals keeps put confined.
     [Theory]
     [InlineData(PremiseUnderCondition, "")]
-    [InlineData(PremiseContradicted, "InvalidConstraint_Kd@3:6 | InvalidConstraint_Kd@3:22")]
+    [InlineData(PremiseContradicted, "InvalidConstraint_Kd@3:6")]
     [InlineData(PremiseUnboundedUnderConfined, "IncompatibleContractImplementation_Kd@12:5")]
     [InlineData(PremiseBoundedUnderConfined, "")]
     public void APremiseOnlyConformanceTakesThePremisesBound(string source, string expected)

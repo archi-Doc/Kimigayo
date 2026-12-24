@@ -102,17 +102,17 @@ public class ContractSelfTest
     // Inside a Contract, `T is C2<Self>` supplies C2's ancestors with T for C2's Self only; the enclosing Contract's Self, an argument, stays
     // (SPEC 8.3.2's refinement row), for a parameter, a clause, an associated Type and an ancestor naming both, and in implementation matching.
     [InlineData(Inner, "")]
-    [InlineData(Refined + "    func f<T>(value: T.(D<T>).N) -> ()\n        T is C2<Self>\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd")]
+    [InlineData(Refined + "    func f<T>(value: T.(D<T>).N) -> ()\n        T is C2<Self>\n", "UnprovenConstraint_Kd")]
     [InlineData(Refined + "    func f<T>(value: T) -> ()\n        T is C2<Self>\n        T.(D<Self>).N is i32\n", "")]
-    [InlineData(Refined + "    func f<T>(value: T) -> ()\n        T is C2<Self>\n        T.(D<T>).N is i32\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd")]
+    [InlineData(Refined + "    func f<T>(value: T) -> ()\n        T is C2<Self>\n        T.(D<T>).N is i32\n", "UnprovenConstraint_Kd")]
     [InlineData(Refined + "    associate X is C2<Self>\n    Self.X.(D<Self>).N is i32\n", "")]
-    [InlineData(Refined + "    associate X is C2<Self>\n    Self.X.(D<Self.X>).N is i32\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd")]
+    [InlineData(Refined + "    associate X is C2<Self>\n    Self.X.(D<Self.X>).N is i32\n", "UnprovenConstraint_Kd")]
     [InlineData(Pair + "Self>).N) -> ()\n        T is C2<Self>\n", "")]
-    [InlineData(Pair + "T>).N) -> ()\n        T is C2<Self>\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd")]
+    [InlineData(Pair + "T>).N) -> ()\n        T is C2<Self>\n", "UnprovenConstraint_Kd")]
     [InlineData(Inner + "struct S\n    Self is C\n    public func f<T>(value: T.(D<S>).N) -> ()\n        T is C2<S>\n        ()", "")]
     [InlineData(
         Inner + "struct S\n    Self is C\n    public func f<T>(value: T.(D<S>).N) -> ()\n        T is C2<i32>\n        ()",
-        "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd")]
+        "UnprovenConstraint_Kd UnprovenConstraint_Kd")]
 
     // Not G180: SPEC 8.3.2, `S is C` supplies C's ancestor `D<Self>` as `D<S>`; NamesReference reads it at S (G1554b, k-397s's rule), so
     // `needs<S, S>` is Proven. Its twin: S's only D ancestor is `D<S>`, and `S` is not `i32`.

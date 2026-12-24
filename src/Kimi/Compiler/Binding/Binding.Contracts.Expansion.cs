@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -677,7 +678,7 @@ public sealed partial class Binding
             }
             else if (!limited)
             {
-                this.Record(declaration, this.expansionRecords[c] == 2 ? BindingFailure.InvalidConstraint : BindingFailure.Unsupported, []);
+                this.Record(declaration, this.expansionRecords[c] == 2 ? BindingRequirement.InvalidConstraint : BindingRequirement.Unsupported, []);
             }
             else if (least is null || PrecedesByFullName(declaration, least))
             {
@@ -687,7 +688,7 @@ public sealed partial class Binding
 
         if (least is not null)
         {
-            this.Record(least, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(least), (long)AnalysisBound.PassPairs)]);
+            this.Record(least, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(least), (long)AnalysisBound.PassPairs)]);
         }
     }
 }

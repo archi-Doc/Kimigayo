@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -28,7 +29,7 @@ public class FunctionItemCallableTest
     {
         var c = MinimalEmissionTest.Analyze("func inc(value: i32) -> i32 => value + 1\nfunc accept<F>(f: ref/F)\n    F is Callable<" + signature + ">\n    return\naccept(inc)");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, static x => x.Failure == BindingFailure.NoApplicableCandidate);
+        Assert.Contains(c.Binding.Issues, static x => x.Failure == BindingRequirement.NoApplicableCandidate);
         Assert.False(c.Generate(TextWriter.Null));
     }
 

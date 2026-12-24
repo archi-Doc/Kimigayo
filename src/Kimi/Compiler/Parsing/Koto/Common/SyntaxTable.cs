@@ -172,7 +172,7 @@ public sealed class SyntaxTable
         var id = ++this.Count;
         if (id == this.nodes.Length)
         {
-            Array.Resize(ref this.nodes, Math.Max(64, id * 2));
+            Array.Resize(ref this.nodes, Math.Max(64, id + (id >> 2)));
         }
 
         this.nodes[id] = node;
@@ -258,7 +258,8 @@ public sealed class SyntaxTable
             node.VisitChildren(this);
         }
 
-        // The walk fills a pooled buffer, so the table keeps one array of nodes: the tree, then room for the nodes outside it, and
+        // The walk fills a pooled buffer, so the table keeps one array of nodes: the tree, then room for the nodes outside it (as many as
+        // before, and at least an eighth of the tree, so that the first ones do not grow every column keyed by an id), and
         // one of previous ids, reused while it is large enough. A node's previous id is kept only within this table: foreign semantic
         // state cannot cross a module boundary.
         internal int Run(Koto root, int previousCount, int room)
@@ -266,7 +267,7 @@ public sealed class SyntaxTable
             this.walked = ArrayPool<Walked>.Shared.Rent(Math.Max(256, previousCount + 1));
             this.count = 0;
             this.Visit(root);
-            var nodes = new Koto?[this.count + room + 1];
+            var nodes = new Koto?[this.count + Math.Max(room, this.count >> 3) + 1];
             if (table.previousIds.Length < nodes.Length)
             {
                 table.previousIds = new int[nodes.Length];

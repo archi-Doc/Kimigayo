@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -60,7 +61,7 @@ public sealed partial class Binding
             return;
         }
 
-        var valid = true;
+        Koto? rejected = null;
         for (var i = 0; i < block.Items.Count; i++)
         {
             var member = block.Items[i];
@@ -74,14 +75,14 @@ public sealed partial class Binding
             };
             if (!allowed)
             {
-                this.Fail(member, BindingFailure.InvalidConstraint);
-                valid = false;
+                this.Record(member, BindingRequirement.InvalidConstraint, []);
+                rejected ??= member;
             }
         }
 
-        if (!valid)
+        if (rejected is not null)
         {
-            this.Fail(syntax, BindingFailure.InvalidConstraint);
+            this.Record(syntax, BindingRequirement.InvalidConstraint, [this.Cause(rejected)]);
             this.FailFacts(this.scopes[syntax], syntax); // R7-C3: the invalid block's premises fail with its judgment
         }
     }
@@ -110,7 +111,7 @@ public sealed partial class Binding
                     this.BindAssociatedSpecification(clause, scope, HirTables.Symbol(owner)!);
                     if (scope.ConformancePath is null || this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is null)
                     {
-                        this.Fail(clause, BindingFailure.InvalidAssociatedType); // Bare (SPEC 23.1.2): rests on the specification's own record where it stands at this clause.
+                        this.RecordFirst(clause, BindingRequirement.InvalidAssociatedType); // SPEC 23.1.2: rests on the specification's own record where it stands at this clause.
                     }
                 }
             }

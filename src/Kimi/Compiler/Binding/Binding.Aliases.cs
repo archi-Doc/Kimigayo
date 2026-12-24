@@ -6,6 +6,7 @@
 // Alias targets never resolve through another alias. Ordinary lookup owns which imported candidate a use selects.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -168,7 +169,7 @@ public sealed partial class Binding
 
             if (symbol?.Declaration is not DeclarationContainerKoto || (alias.Name is not null && symbol.Declaration is not GroupKoto))
             {
-                this.RecordPending(alias, BindingFailure.InvalidTypeFormation, []);
+                this.RecordPending(alias, BindingRequirement.InvalidTypeFormation, []);
                 RestPendingOn(originDeclaration, alias);
                 return null;
             }
@@ -191,7 +192,7 @@ public sealed partial class Binding
                 // qualifier keeps omitted slots null: ContainerReferences' SuppressOuter), so no clause binds it, a failed one included: the
                 // alias's own record. A slot a clause names exists only under a set, as a pending atom that stays Unbound over a failed
                 // clause, so it never reaches this arm; its readers rest on the clause (UnboundCause).
-                this.Record(alias, BindingFailure.InvalidOrigin, []);
+                this.Record(alias, BindingRequirement.InvalidOrigin, []);
                 return null;
             }
 

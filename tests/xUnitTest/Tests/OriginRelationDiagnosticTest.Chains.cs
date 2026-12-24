@@ -194,7 +194,7 @@ public partial class OriginRelationDiagnosticTest
     {
         var c = MinimalEmissionTest.Analyze(Cell + "struct D {a, b}\n    public let c: (" + Chain + ", Missing)\n        origin x.s == a\n" + Main);
         var use = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TypeKoto>(), static x => x.ToString() == "ref/(ref/i32 during b) during x.s");
-        Assert.Equal((BindingState.Invalid, BindingFailure.None), (use.StateOf(), use.FailureOf()));
+        Assert.Equal((BindingState.Invalid, BindingRequirement.None), (use.StateOf(), use.FailureOf()));
         Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, use));
         Assert.Equal("Missing", c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(use)!).Subject).ToString());
     }

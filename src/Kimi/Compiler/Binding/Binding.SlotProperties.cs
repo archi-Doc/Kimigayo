@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -317,7 +318,7 @@ public sealed partial class Binding
                 {
                     // SPEC 6.4.1, 23.1.2: a virtual whose declaration failed declares no slot: the eligibility ValidateVirtualDeclarations
                     // publishes, which slot selection and FillVTable read too.
-                    if (!original.IsVirtual || original.BindingFailure != BindingFailure.None)
+                    if (!original.IsVirtual || this.RecordedFailure(original) != BindingRequirement.None)
                     {
                         continue;
                     }

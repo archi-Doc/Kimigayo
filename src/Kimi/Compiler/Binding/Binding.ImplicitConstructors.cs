@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -224,7 +225,7 @@ public sealed partial class Binding
             if (this.SelectOmittedBaseConstructor(constructor) != decision ||
                 (decision.Winner is { } winner && constructor.BaseInitializer is { } initializer && this.CallOf(initializer) is { } bound && !ReferenceEquals(bound.Target.Declaration, winner)))
             {
-                this.Record(structure.BaseClause!, BindingFailure.Unsupported, []);
+                this.Record(structure.BaseClause!, BindingRequirement.Unsupported, []);
             }
         }
     }

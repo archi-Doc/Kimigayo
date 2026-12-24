@@ -196,7 +196,7 @@ public sealed partial class Binding
         var (requirement, code) = (problem.Requirement, problem.Code);
         if (node is not MemberAccessKoto { Right: IdentifierNameKoto slot } || HirTables.Symbol(typeDeclaration) is not { Schema: { } schema } symbol)
         {
-            node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
+            node.ReportIn(store, DiagnosticRequirement.Binding(BindingRequirement.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
         }
 
@@ -384,7 +384,7 @@ public sealed partial class Binding
         var (requirement, code) = (problem.Requirement, problem.Code);
         if (facts is not [_, { Kind: ProblemFactKind.Reason }, { Kind: ProblemFactKind.Reason }, { Kind: ProblemFactKind.Expected }] || this.compilation.SyntaxOf(facts[0].Site) is not FunctionKoto declaration)
         {
-            use.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
+            use.ReportIn(store, DiagnosticRequirement.Binding(BindingRequirement.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
         }
 
