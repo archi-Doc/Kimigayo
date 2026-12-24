@@ -183,7 +183,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.ProveCopy(type, function) == ConstraintProof.Proven)
+            if (this.ProveCopy(type, this.ConstraintScope(EvaluatedAt(function)), QuerySite.Owing(function, function)) == ConstraintProof.Proven)
             {
                 environment.CaptureAcquisition = CaptureAcquisition.Copy;
             }
