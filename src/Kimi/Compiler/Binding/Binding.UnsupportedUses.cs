@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 // - Outputs: at a refused component the walk ends Refused (it names nothing the use may read), and the refused Name carries the
 //   record: an Unsupported step that PublishPath publishes as the Name's failure, so no later step holds its selection; a walk outside ResolvePath gets null with the Name
 //   failed, and a refused winner or item fails its Name. Either way the Name is failed Unsupported and unresolved, so its reader runs its
-//   miss branch and adds nothing to the Name (Fail keeps a node's first failure).
+//   miss branch and adds nothing to the Name (KeepsFirst).
 // - Invariants: the one reader of AttributeKind.Unsupported in Binding. Both sides read syntax by Kind (the declaration's Attributes),
 //   never a binding state or a published table: a use's group is its head's chain plus each gathered source's chain, each built by
 //   FunctionGroup.Of, read from the walk's own ImportGroup steps (FunctionGroup's contract; GroupOf reads their publication after it).

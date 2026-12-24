@@ -304,7 +304,7 @@ public sealed partial class Binding
 
         var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, operand, scope);
         HirTables.WriteEntryCall(source, call);
-        return call.BindingFailure == BindingFailure.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
+        return this.RecordedFailure(call) == BindingFailure.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }
 
     // SPEC 14.6.2: only the selected entry conformance authorizes enumeration. A declared or abstract entry is the ordinary member call,

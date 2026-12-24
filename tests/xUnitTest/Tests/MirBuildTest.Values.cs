@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Kimi;
@@ -497,7 +498,7 @@ public sealed partial class MirBuildTest
         Assert.Equal((2, 2), (calls.Length, indexes.Length));
         HirTables.PlanFor(call, written: false).Plan = null; // After Binding the facts go missing; CheckBound publishes them as they are.
         HirTables.PlanFor(calls[1], written: false).Plan = null;
-        HirTables.Of(calls[1]).Failures[calls[1].SyntaxId] = BindingFailure.TypeMismatch; // Rejected by Binding as well.
+        typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [calls[1], BindingFailure.TypeMismatch, false]); // Rejected by Binding as well.
         HirTables.PlanFor(c.Binding.IndexerCall(indexes[0], exclusive: false)!, written: false).Plan = null;
         HirTables.PlanFor(c.Binding.ViewRangeCall(indexes[1])!, written: false).Plan = null;
         HirTables.Of(local).Symbols[local.SyntaxId] = null;

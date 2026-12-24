@@ -91,21 +91,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 7.4, 23.1.2 (rule W; G812 ruling 141): a candidate whose group failed its shape (KeepsSignature's ParameterShapeMismatch or
-    // ReceiverShapeMismatch), on which a selection the split leaves open rests: that rest reads the failed group, so it is dependent.
-    private static Koto? FailedShapeMember(in CallEvaluation evaluation)
-    {
-        for (var i = 0; i < evaluation.Count; i++)
-        {
-            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } failed)
-            {
-                return failed;
-            }
-        }
-
-        return null;
-    }
-
     // The callee a call's probe resolved and published its group on (BindCallCore): the method through parentheses, a generic's
     // identifier, with that generic.
     private static Koto CheckedCallee(InvocationKoto call, out GenericsKoto? generic)
@@ -113,6 +98,21 @@ public sealed partial class Binding
         var inner = KotoHelper.UnwrapParentheses(call.Method!); // A written call's: ProbeSelection takes a pin first, and an argument part is written.
         generic = inner as GenericsKoto;
         return generic?.Identifier ?? inner;
+    }
+
+    // SPEC 7.4, 23.1.2 (rule W; G812 ruling 141): a candidate whose group failed its shape (KeepsSignature's ParameterShapeMismatch or
+    // ReceiverShapeMismatch), on which a selection the split leaves open rests: that rest reads the failed group, so it is dependent.
+    private Koto? FailedShapeMember(in CallEvaluation evaluation)
+    {
+        for (var i = 0; i < evaluation.Count; i++)
+        {
+            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto failed && this.RecordedFailure(failed) is BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch)
+            {
+                return failed;
+            }
+        }
+
+        return null;
     }
 
     // The scratch sizes a candidate set needs, read from its rows (RentCandidates, which binds the accessible candidates' headers first),
@@ -692,7 +692,7 @@ public sealed partial class Binding
             }
         }
 
-        return (FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed)
+        return (this.FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed)
             : this.RecordPending(call, BindingFailure.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
     }
 

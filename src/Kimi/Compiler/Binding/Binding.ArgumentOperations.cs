@@ -342,7 +342,7 @@ public sealed partial class Binding
 
         // Rule W (DECISIONS BU-79): a Receiver Expression whose whole use its special receiver's row refuses carries BindCall's record,
         // so its lending and bare acquisition are not judged again; its Types are formed as for a lent Place (SPEC 7.3.2).
-        var judged = !(receiver && RefusedReceiver(source.Node!));
+        var judged = !(receiver && this.RefusedReceiver(source.Node!));
         actual = this.ContractType(actual, scope);
         adapted = actual;
         quality = ArgumentAdaptation.Exact;

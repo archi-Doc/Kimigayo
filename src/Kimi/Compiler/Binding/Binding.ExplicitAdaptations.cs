@@ -113,7 +113,7 @@ public sealed partial class Binding
     private BoundType? BindCaseAdaptation(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, bool shorthand = false)
     {
         // A definition beyond the case bound verifies none of its cases (Binding.CaseLimits); within it, a row is one of its cases.
-        if (Definition(conversion) is { BindingFailure: BindingFailure.CaseLimit } definition)
+        if (Definition(conversion) is { } definition && this.RecordedFailure(definition) == BindingFailure.CaseLimit)
         {
             return this.CompleteDependent(conversion, definition);
         }

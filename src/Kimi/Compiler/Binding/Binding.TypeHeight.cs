@@ -205,8 +205,8 @@ public sealed partial class Binding
 
     // RefusedConformance's condition, which the conformance's own check reads without the reader effect (CheckConformance's guard;
     // G1141-B2).
-    private static bool HeightRefused(BoundConformancePath path)
-        => path.Declaration.BindingFailure == BindingFailure.TypeHeightLimit || path.RootPath.Declaration.BindingFailure == BindingFailure.TypeHeightLimit ||
+    private bool HeightRefused(BoundConformancePath path)
+        => this.RecordedFailure(path.Declaration) == BindingFailure.TypeHeightLimit || this.RecordedFailure(path.RootPath.Declaration) == BindingFailure.TypeHeightLimit ||
             path is { InheritedFrom: not null, Premises: not null, DeclaredSelf: null };
 
     /// <summary>Opens the retention input site (PLAN G651 U2b R11 OP1 Rev 2): input <paramref name="slot"/> of a callee's contract (-1: its
@@ -346,7 +346,7 @@ public sealed partial class Binding
             this.Record(node, BindingFailure.TypeHeightLimit, []);
         }
 
-        if (!over && node.BindingFailure != BindingFailure.TypeHeightLimit)
+        if (!over && this.RecordedFailure(node) != BindingFailure.TypeHeightLimit)
         {
             return type;
         }
@@ -361,7 +361,7 @@ public sealed partial class Binding
     // Type; a reader without one rests on it.
     private bool RefusedConformance(BoundConformancePath path)
     {
-        if (!HeightRefused(path))
+        if (!this.HeightRefused(path))
         {
             return false;
         }

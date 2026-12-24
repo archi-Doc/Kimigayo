@@ -647,15 +647,15 @@ public class BindingTest
         Assert.NotEmpty(program);
         Assert.DoesNotContain(c.Diagnostics.Finalize().Diagnostics, static x => x.Code == nameof(DiagnosticCode.TypeMismatch_Kd));
         Koto node = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
-        var fail = typeof(Binding).GetMethod("Fail", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var fail = typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!;
         fail.Invoke(c.Binding, [node, BindingFailure.TypeMismatch, false]);
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+        Assert.Equal((BindingState.Resolved, BindingFailure.TypeMismatch), (node.StateOf(c), node.FailureOf(c))); // Its column keeps its own pass's state.
         fail.Invoke(c.Binding, [node, BindingFailure.TypeMismatch, false]);
         c.Binding.ClearFailure(node); // A check's retry (ClearFailure), then the node failed again in the same pass.
         Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
         fail.Invoke(c.Binding, [node, BindingFailure.TypeMismatch, false]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Equal((node, BindingState.Resolved, BindingState.Invalid, BindingFailure.TypeMismatch), Assert.Single(own.ForeignFailures));
+        Assert.Equal((node, BindingState.Resolved, BindingState.Invalid), Assert.Single(own.ForeignFailures));
         Assert.Empty(c.Library.Layer.Part.ForeignFailures);
         for (var check = 0; check < 2; check++)
         {
@@ -663,7 +663,7 @@ public class BindingTest
             Assert.Equal(program.Append(node), c.Binding.Issues.Select(static x => x.Node));
             c.Binding.ReportDiagnostics();
             Assert.Single(c.Diagnostics.Finalize().Diagnostics, static x => x.Code == nameof(DiagnosticCode.TypeMismatch_Kd));
-            Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+            Assert.Equal((BindingState.Resolved, BindingFailure.TypeMismatch), (node.StateOf(c), node.FailureOf(c)));
         }
 
         var other = CompilationTestHelper.Parse("let y = 1\n");
@@ -697,10 +697,10 @@ public class BindingTest
         Assert.Contains("wrote the frozen library table", refused.Message);
         var rejection = new Binding.EffectBoundRejection(Binding.EffectRejection.NotContract, node);
         typeof(Binding).GetMethod("RejectEffectBound", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [node, rejection]);
-        typeof(Binding).GetMethod("Fail", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(BindingFailure), typeof(bool)])!.Invoke(c.Binding, [node, BindingFailure.InvalidEffectBound, false]);
+        typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [node, BindingFailure.InvalidEffectBound, false]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Equal((node, BindingFailure.InvalidEffectBound), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+        Assert.Equal((node, BindingState.Invalid), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].State));
+        Assert.Equal((BindingState.Resolved, BindingFailure.InvalidEffectBound), (node.StateOf(c), node.FailureOf(c)));
         var rows = typeof(Binding).GetField("effectBoundRejections", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         object?[] kept = [node, null];
         Assert.True((bool)rows.GetType().GetMethod("TryGetValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(rows, kept)!);
@@ -727,7 +727,7 @@ public class BindingTest
         typeof(Binding).GetMethod("CompleteDependent", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [node, cause]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         var entry = Assert.Single(own.ForeignFailures);
-        Assert.Equal((node, BindingState.Resolved, BindingFailure.None), (entry.Node, entry.Before, entry.Failure));
+        Assert.Equal((node, BindingState.Resolved), (entry.Node, entry.Before));
         Assert.NotEqual(BindingState.Resolved, entry.State);
         Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
         var rows = typeof(Binding).GetField("rests", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
@@ -765,8 +765,8 @@ public class BindingTest
         row.SetValue(rows, (first.Parent, (Koto?)declaration, first.Problem), [library]);
         row.SetValue(rows, ((Koto?)library, (Koto?)null, later.Problem), [declaration]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Equal((library, BindingFailure.Duplicate), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (library.StateOf(c), library.FailureOf(c)));
+        Assert.Equal((library, BindingState.Invalid), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].State));
+        Assert.Equal((BindingState.Resolved, BindingFailure.Duplicate), (library.StateOf(c), library.FailureOf(c)));
         Assert.Equal((library, declaration, first.Problem), ((Koto?, Koto?, int))row.GetValue(rows, [library])!);
         Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.DuplicateDeclarations.Used);
         var order = (List<Koto>)typeof(Binding).GetField("duplicateOrder", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
@@ -794,7 +794,7 @@ public class BindingTest
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
         record(node, BindingFailure.InvalidInlineLayout, []);
-        Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
+        Assert.Equal((BindingState.Resolved, BindingFailure.InvalidInlineLayout), (node.StateOf(c), node.FailureOf(c)));
         c.Binding.CheckBound();
         Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.InvalidInlineLayout && x.Problem >= 0);
         c.Binding.ReportDiagnostics();

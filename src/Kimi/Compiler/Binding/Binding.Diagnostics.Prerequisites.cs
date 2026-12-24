@@ -7,7 +7,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// Owns a node's direct failure (Fail), the failed inputs it rests on, their derived failures and published diagnostic keys,
+// Owns a node's recorded state, the failed inputs it rests on, their derived failures and published diagnostic keys,
 // and RestingCauses, the one cause query of a node a later phase derives a value or a check from (DECISIONS Z16); RestsOnSyntaxRecord is
 // the one query of the parser's record that a node's own check of a requirement rests on (docs/dev/DIAGNOSTICS.md §4.3).
 // Checks record the parts they read; publication follows those records without binding or proving them again.
@@ -32,8 +32,8 @@ namespace Kimi.Compiler;
 // binds. IsDerived is the derived test's one place: a problem is derived when an input its check named is reported (PLAN G1141).
 // This concern preserves the existing cause order and performs no diagnostic rendering.
 // A node of a module the running pass does not bind keeps its columns, the state its own pass left: the recorder writes such a node's
-// state and failure in the pass's entry for it (PassPart.ForeignFailures), and every read of a node's state or failure here and in the
-// publication goes through RecordedState and RecordedFailure (PLAN G949 S1-1, s11-design 3.3).
+// state in the pass's entry for it (PassPart.ForeignFailures), and every read of a node's state here and in the publication goes through
+// RecordedState (PLAN G949 S1-1, s11-design 3.3). A node's failure is the pass's problem that failed it first, of any module (RecordedFailure).
 public sealed partial class Binding
 {
     private readonly List<RestCause> restStore = [];
@@ -51,10 +51,10 @@ public sealed partial class Binding
     private QuerySite runningSite;
 
     // The pass's change signal (ValidateConstraintEnvironments): advanced by every write of what an environment's judgment reads, in the
-    // step that writes it: each Fail call, whether or not the node held a failure already (a conformance's, an identity's or an Access
-    // path's Invalid is written with one); each premise failed (FailPremise, FailFacts); and an inference consumer made Invalid under
-    // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no Fail at VerifyConformances and
-    // ValidateConformances, only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written through Fail
+    // step that writes it: each failing verdict, whether or not the node held a failure already (AddProblem, KeepsFirst; a conformance's, an
+    // identity's or an Access path's Invalid is written with one); each premise failed (FailPremise, FailFacts); and an inference consumer made Invalid under
+    // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no problem at VerifyConformances and
+    // ValidateConformances, only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written with a problem
     // by ValidateClosedTypeConstraints, which the rounds' condition runs before the walk (InvalidateProjectionCertificates).
     private int invalidations;
 
@@ -300,7 +300,7 @@ public sealed partial class Binding
             return true;
         }
 
-        failed = MisfitWrite(node) is { } write && this.HasFailureCauses(write) ? write : null;
+        failed = this.MisfitWrite(node) is { } write && this.HasFailureCauses(write) ? write : null;
         return failed is not null || IsUnresolvedGuess(node) ||
             (this.RecordedState(node) == BindingState.Resolved && (HirTables.AdjustOf(node).Acquire == HirAcquire.Failed || HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed));
     }
@@ -308,15 +308,12 @@ public sealed partial class Binding
     private bool IsUnresolvedPrerequisite(Koto node)
         => this.RecordedState(node) != BindingState.Resolved || IsRecovery(node, out _);
 
-    // The recorder's two readers: a node the running pass has an entry for (ForeignEntry) reads the entry, any other node its columns, so
+    // The state's reader: a node the running pass has an entry for (ForeignEntry) reads the entry, any other node its columns, so
     // a node of another module that the pass never wrote reads the state its own pass left (for a library node, the library's final state).
     private BindingState RecordedState(Koto node)
         => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].State : HirTables.State(node);
 
-    private BindingFailure RecordedFailure(Koto node)
-        => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].Failure : node.BindingFailure;
-
-    // The recorder's two writers, the readers' counterparts: a node of a module the running pass does not bind takes the value in its
+    // The state's writer, its reader's counterpart: a node of a module the running pass does not bind takes the value in its
     // entry, never in its columns; any other node in its column.
     private void SetRecordedState(Koto node, BindingState state)
     {
@@ -330,23 +327,11 @@ public sealed partial class Binding
         }
     }
 
-    private void SetRecordedFailure(Koto node, BindingFailure failure)
-    {
-        if (this.pass.Binds(node.SyntaxOwner))
-        {
-            node.BindingFailure = failure;
-        }
-        else
-        {
-            this.ForeignEntry(node).Failure = failure;
-        }
-    }
-
     // A node's pass fact, stored by the recorder's one decision (DECISIONS G949 S1 as R7-N5 B4 and E amend it): the fact a failure
     // carries (a failure-fact family's row, such as `effectBoundRejections`' cause), a node's rest row (RestRows, which a rest with no
     // failure carries too) and a walk's visit mark (PrerequisiteVisitRows). A node
     // of a module the running pass binds keeps it in its module's column at its SyntaxId, any other node in the part's foreign columns at
-    // its entry's index (PassPart.ForeignFacts), the row its entry names; its readers read it as RecordedFailure reads the failure, so
+    // its entry's index (PassPart.ForeignFacts), the row its entry names; its readers read it as RecordedState reads the state, so
     // no caller chooses a store. A node of another module without the pass's entry reads its own module's column: a frozen library's
     // Work column is released (NodeColumns.Freeze), so it reads none, which is the answer the program pass gave before the columns. No
     // EnsurePassNode refuses it, since these readers are asked of library nodes (ContractMatching's HasFailureCauses of a library
@@ -378,13 +363,13 @@ public sealed partial class Binding
     // A foreign node's entry, listed at the pass's first write to it or first problem beside it (RecordBeside), with its columns as they
     // stood (State and Before the state its own pass counted): a node a check cleared (ClearFailure) and fails again keeps its one entry
     // with that first state (review-s1r1b N2), so a node enters the list once per pass.
-    private ref (Koto Node, BindingState Before, BindingState State, BindingFailure Failure) ForeignEntry(Koto node)
+    private ref (Koto Node, BindingState Before, BindingState State) ForeignEntry(Koto node)
     {
         var i = this.IndexOfForeign(node);
         if (i < 0)
         {
             i = this.foreignFailures.Count;
-            this.foreignFailures.Add((node, HirTables.State(node), HirTables.State(node), node.BindingFailure));
+            this.foreignFailures.Add((node, HirTables.State(node), HirTables.State(node)));
         }
 
         return ref CollectionsMarshal.AsSpan(this.foreignFailures)[i];
@@ -440,33 +425,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // The change signal's one writer: Fail, KeepsFirst, FailPremise, FailFacts and an evidence record made Invalid with no failure of its own call it.
+    // The change signal's one writer: AddProblem, KeepsFirst, FailPremise, FailFacts and an evidence record made Invalid with no failure of its own call it.
     private void Invalidated() => this.invalidations++;
-
-    // The recorder: records the failure it is given and decides none (a miss's qualification is the resolver's, FailUnselected).
-    private BoundType? Fail(Koto node, BindingFailure failure, bool unresolved = false)
-    {
-        this.Invalidated();
-
-        if (this.RecordedFailure(node) != BindingFailure.None)
-        {
-            return null;
-        }
-
-        // A failure at a node of a module the running pass does not bind (PLAN G949, DECISIONS BU-220's pass driver) is the pass's entry
-        // for it (the recorder's writers), which CountStates gives its record and count; its columns keep its own pass's state.
-        if (unresolved)
-        {
-            this.MarkUnresolved(node);
-        }
-        else
-        {
-            this.SetRecordedState(node, BindingState.Invalid);
-        }
-
-        this.SetRecordedFailure(node, failure);
-        return null;
-    }
 
     // An invalid node with a failed part remains rejected while another check is pending; ordinary retries remain pending.
     private void MarkUnresolved(Koto node)
@@ -713,13 +673,13 @@ public sealed partial class Binding
 
     // A node whose failure is a reached implementation limit: its record's category is Resource (SPEC 23.1.1).
     private bool ResourceFailed(Koto node)
-        => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.SlotCode(failure, this.SlotProblem(node)));
+        => this.SlotProblem(node) is var problem and >= 0 && IsResource(this.report.Problem(problem).Code);
 
     // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when one of its problems is Resource, whatever its
     // first record (F's ruling 339, the review's B1). A valid program has no problem and pays the count's test alone.
     private bool HoldsLimit(Koto node)
     {
-        for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node)); i >= 0; i = this.report.Next(i))
+        for (var i = this.FirstProblem(node); i >= 0; i = this.report.Next(i))
         {
             if (IsResource(this.report.Problem(i).Code))
             {
@@ -779,11 +739,7 @@ public sealed partial class Binding
     // any other, its rests.
     private void PushInputs(Koto node, Stack<Koto> pending)
     {
-        if (this.RecordedFailure(node) != BindingFailure.None)
-        {
-            this.InputsOf(node, this.SlotProblem(node), pending);
-        }
-
+        this.InputsOf(node, this.SlotProblem(node), pending);
         this.PushPrerequisites(node, pending);
     }
 
@@ -820,9 +776,9 @@ public sealed partial class Binding
             return [own];
         }
 
-        if (this.RecordedFailure(node) is var failure && failure != BindingFailure.None)
+        if (this.SlotProblem(node) is var problem and >= 0)
         {
-            return [node.KeyOf(DiagnosticRequirement.Binding(failure))];
+            return [node.KeyOf(this.report.Problem(problem).Requirement)];
         }
 
         this.PushPrerequisites(node, this.prerequisitePending);
@@ -922,10 +878,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            var failure = this.RecordedFailure(cause);
-            var own = failure == BindingFailure.None ? -1 : this.SlotProblem(cause);
+            var own = this.SlotProblem(cause);
             var key = IsRecovery(cause, out var syntax) ? syntax
-                : failure != BindingFailure.None ? cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(failure))
+                : own >= 0 ? cause.KeyIn(this.compilation.StoreOf(cause), this.report.Problem(own).Requirement)
                 : this.PushPrerequisites(cause, pending) || !this.IsUnresolvedPrerequisite(cause) || beyond != int.MaxValue ? (DiagnosticKey?)null
                 : DiagnosticKey.Unresolved; // A named input that did not fail explains nothing.
             if (own > problem && !IsRecovery(cause, out _) && !this.report.Causes(own).IsEmpty)

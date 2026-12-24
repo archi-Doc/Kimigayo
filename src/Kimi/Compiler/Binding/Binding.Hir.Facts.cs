@@ -37,7 +37,7 @@ public sealed partial class Binding
     /// <param name="node">A published node.</param>
     /// <param name="op">Its published Op.</param>
     /// <returns>Whether it is a failure fact.</returns>
-    internal static bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.UndecidedPlacement(node) ||
+    internal bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.UndecidedPlacement(this, node) ||
         HirTables.AdjustOf(node).Acquire == HirAcquire.Failed || HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed ||
         (op != HirOp.Body && node is PropertyKoto { DeclarationKind: PropertyDeclarationKind.Let or PropertyDeclarationKind.Var } property &&
         (property.InitializerKoto is not null || property.Parent is DeclarationContainerKoto { HasStaticMembersOnly: true }));

@@ -559,7 +559,7 @@ public sealed partial class Binding
     private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved)
     {
         this.SupplyHanded(parameter, at);
-        if (parameter.StoresOrigin && (supplied is null || at.BindingFailure == BindingFailure.None))
+        if (parameter.StoresOrigin && (supplied is null || this.RecordedFailure(at) == BindingFailure.None))
         {
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, definition, at, default))
@@ -621,7 +621,7 @@ public sealed partial class Binding
     // and may store by it.
     private void SupplyInput(BoundType pattern, in CallSubstitution pairs, BoundType input, Koto at, Koto? definition, OriginInference? solved)
     {
-        if (!input.StoresOrigin || !this.formingBody.IsBody || at.BindingFailure != BindingFailure.None)
+        if (!input.StoresOrigin || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingFailure.None)
         {
             return;
         }
@@ -716,7 +716,7 @@ public sealed partial class Binding
     // Type is not their value's.
     private BoundType FormInferredType(BoundType type, Koto owner, Koto value, BoundType? initializer = null)
     {
-        if (value.BindingFailure != BindingFailure.None)
+        if (this.RecordedFailure(value) != BindingFailure.None)
         {
             return type;
         }

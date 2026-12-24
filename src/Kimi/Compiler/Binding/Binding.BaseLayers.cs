@@ -115,7 +115,7 @@ public sealed partial class Binding
         }
 
         var named = HirTables.TypeOf(clause)?.Symbol ?? this.ProbePath(clause, scope, UseRow(clause), 0).Symbol;
-        var failed = this.clausesBindable && clause.BindingFailure != BindingFailure.None;
+        var failed = this.clausesBindable && this.RecordedFailure(clause) != BindingFailure.None;
         if (HirTables.TypeOf(clause) is not null || failed || (reads == this.notReadyReads && named?.Declaration is StructKoto))
         {
             shape.DirectBase = named;
@@ -151,7 +151,7 @@ public sealed partial class Binding
             this.verifiedClause = read.Scope.Owner is StructKoto { BaseClause: { } own } && IsWithin(use, own) ? own : null;
             var final = this.ReadAgain(use, read);
             this.verifiedClause = null;
-            var missing = use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType;
+            var missing = this.RecordedFailure(use) is BindingFailure.MissingName or BindingFailure.MissingType;
             if (ReferenceEquals(final, read.Symbol) || !(missing || read.Symbol is not null || HirTables.TypeOf(use) is not null))
             {
                 continue;

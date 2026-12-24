@@ -112,7 +112,7 @@ internal sealed partial class MirBuilder
         var (target, right) = (node.Left, node.Right);
         var plan = ExpansionPlan.Of(compilation.Binding, node)!.Value;
         var arithmetic = CallPlan.Of(compilation.Binding, node);
-        var derived = HirTables.UndecidedPlacement(node);
+        var derived = HirTables.UndecidedPlacement(compilation.Binding, node);
         var mark = this.located.Count;
         var value = this.Secure(this.Operand(right, expected: null), right);
         // A Property's accessors take its receiver, located once; a static Property's have none. Binding designates the Property through

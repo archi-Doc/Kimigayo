@@ -113,10 +113,6 @@ public sealed partial class Binding
             _ => null,
         } : null;
 
-    // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
-    // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
-    private static bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && node!.BindingFailure != BindingFailure.None;
-
     // The special receiver at the root of an inline part's path (a Field, Tuple element or constant-index element below it).
     private ReceiverAuthority? ReceiverOfPart(Koto place)
         => KotoHelper.UnwrapParentheses(place) is BinaryKoto part ? Receiver(this.OwnedPathRoot(part)) : null;
@@ -138,6 +134,10 @@ public sealed partial class Binding
     // projection); null for any other expected Type. Structure and Case constructions both read it.
     private static IReadOnlyList<BoundOrigin>? ExpectedConstructionOrigins(BoundType? expected, BindingSymbol? declaration)
         => expected is { Semantics: SemanticsKind.Owner } && ReferenceEquals(expected.Symbol, declaration) ? expected.OriginArguments : null;
+
+    // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
+    // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
+    private bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && this.RecordedFailure(node!) != BindingFailure.None;
 
     // SPEC 16.3.1: the Origin of the helper borrow, a borrow of the whole receiver of a row with Whole (the destruction row): the
     // destructor's HelperSlot Projection (H), so every value that carries the helper borrow carries H (SPEC 15.6), while the receiver's

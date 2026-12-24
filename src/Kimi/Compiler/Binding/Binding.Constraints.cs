@@ -1158,14 +1158,14 @@ public sealed partial class Binding
             return false;
         }
 
-        this.constraintSyntaxVisitor ??= new();
+        this.constraintSyntaxVisitor ??= new(this);
         this.constraintSyntaxVisitor.Missing = false;
         this.constraintSyntaxVisitor.Invalid = false;
         this.constraintSyntaxVisitor.Visit(node);
         return this.constraintSyntaxVisitor.Missing && !this.constraintSyntaxVisitor.Invalid;
     }
 
-    private sealed class ConstraintSyntaxVisitor : KotoVisitor
+    private sealed class ConstraintSyntaxVisitor(Binding binding) : KotoVisitor
     {
         internal bool Missing { get; set; }
 
@@ -1174,7 +1174,7 @@ public sealed partial class Binding
         public override void Visit(Koto node)
         {
             // A missing name is pending whatever the role excluded (SPEC 9.2, 9.5): a declaration that is no candidate decides nothing.
-            this.Missing |= HirTables.State(node) == BindingState.Unresolved && node.BindingFailure is BindingFailure.MissingType or BindingFailure.MissingName;
+            this.Missing |= HirTables.State(node) == BindingState.Unresolved && binding.RecordedFailure(node) is BindingFailure.MissingType or BindingFailure.MissingName;
             this.Invalid |= HirTables.State(node) == BindingState.Invalid;
             node.VisitChildren(this);
         }

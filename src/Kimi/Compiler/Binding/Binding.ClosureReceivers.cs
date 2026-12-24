@@ -290,7 +290,7 @@ public sealed partial class Binding
         // take it differently, which SPEC 4.7.1 excludes (both take the key by `ref/Key` and the receiver by a borrow).
         private bool? TakenByCase(Koto place)
         {
-            if (Rejected(place))
+            if (binding.Rejected(place))
             {
                 return false;
             }

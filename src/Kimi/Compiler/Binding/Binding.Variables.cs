@@ -217,7 +217,7 @@ public sealed partial class Binding
             this.BindPropertyParts(property, scope); // A stored one's are bound with the bodies (BindStoredParts, PLAN G2426).
         }
 
-        if (symbol.Type is null && variable.BindingFailure == BindingFailure.None)
+        if (symbol.Type is null && this.RecordedFailure(variable) == BindingFailure.None)
         {
             // SPEC 23.1.2: the variable reads its written Type (a Property's is bound with its header), else its initializer.
             this.RecordPending(variable, BindingFailure.MissingType, this.FailedInput(variable.TypeKoto ?? variable.InitializerKoto) is { } input ? [input] : []);

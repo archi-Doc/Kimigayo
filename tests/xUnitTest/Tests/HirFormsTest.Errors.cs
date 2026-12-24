@@ -356,8 +356,8 @@ public sealed partial class HirFormsTest
         var c = MinimalEmissionTest.Analyze(source);
         HirTables.Publish(c);
         var write = Reachable(c.Kotonoha).OfType<BinaryKoto>().First(x => x.ToString() == text);
-        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(write)} {write.FailureOf() != BindingFailure.None}");
-        Assert.True(!HirTables.UndecidedPlacement(write) || c.Binding.FailureCauses(write) is not null, text);
+        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(c.Binding, write)} {write.FailureOf() != BindingFailure.None}");
+        Assert.True(!HirTables.UndecidedPlacement(c.Binding, write) || c.Binding.FailureCauses(write) is not null, text);
     }
 
     // SPEC 23.1.2 (PLAN G122; DECISIONS Z16's gap row): a char literal the lexer could not read has no value (the lexer's published
@@ -701,7 +701,7 @@ public sealed partial class HirFormsTest
     {
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         HirTables.Publish(c);
-        var facts = Reachable(c.Kotonoha).Where(static x => x.SyntaxOwner is { } table && HirTables.In(table).Ops is { } ops && x.SyntaxId < ops.Length && Binding.FailureFact(x, HirTables.Op(x))).ToArray();
+        var facts = Reachable(c.Kotonoha).Where(x => x.SyntaxOwner is { } table && HirTables.In(table).Ops is { } ops && x.SyntaxId < ops.Length && c.Binding.FailureFact(x, HirTables.Op(x))).ToArray();
         Assert.All(facts, x => Assert.NotNull(c.Binding.RestingCauses(x)));
         Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         Assert.True(fact.Length == 0 ? facts.Length == 0 : facts.Any(x => x.ToString()!.StartsWith(fact, StringComparison.Ordinal)), string.Join(", ", facts.Select(static x => x.ToString())));

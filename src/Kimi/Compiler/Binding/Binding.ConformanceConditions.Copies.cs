@@ -74,7 +74,7 @@ public sealed partial class Binding
     // SPEC 7.7.2: each capture that the creation of `function` Copies, at the literal, in the body that creates it.
     private void OweCaptures(FunctionKoto function, BoundClosure plan)
     {
-        if (this.publishesConditions != true || function.BindingFailure != BindingFailure.None)
+        if (this.publishesConditions != true || this.RecordedFailure(function) != BindingFailure.None)
         {
             return;
         }

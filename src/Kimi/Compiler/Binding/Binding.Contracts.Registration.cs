@@ -199,7 +199,7 @@ public sealed partial class Binding
                     this.RecordPending(use, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways.
                 }
             }
-            else if (use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
+            else if (this.RecordedFailure(use) is BindingFailure.MissingName or BindingFailure.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
             {
                 this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
                 this.ClearRests(use);

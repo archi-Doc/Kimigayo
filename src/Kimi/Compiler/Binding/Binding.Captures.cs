@@ -359,7 +359,7 @@ public sealed partial class Binding
     // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
     private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
     {
-        for (var i = 0; function.BindingFailure == BindingFailure.None && i < plan.Storage.Count; i++)
+        for (var i = 0; this.RecordedFailure(function) == BindingFailure.None && i < plan.Storage.Count; i++)
         {
             var (source, environment) = plan.Storage[i];
             if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { MayNameOrigin: true })

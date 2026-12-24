@@ -173,7 +173,7 @@ public sealed partial class Binding
     private bool PartsVerified(Koto definition)
     {
         var owner = definition is PropertyAccessorKoto accessor ? accessor.Parent! : definition;
-        var (own, its) = (HirTables.Failure(definition), HirTables.Failure(owner));
+        var (own, its) = (this.RecordedFailure(definition), this.RecordedFailure(owner));
         if (own == BindingFailure.None && its == BindingFailure.None && HirTables.State(owner) != BindingState.Invalid)
         {
             return true;

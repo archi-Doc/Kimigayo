@@ -141,7 +141,7 @@ public sealed class BindingReportTest
         var report = new BindingReport();
         var first = report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 1)]);
         report.Add(Problem(Other, Mismatch));
-        Assert.Equal((first, first, (ushort)0), report.Unlink(Subject));
+        Assert.Equal((first, first, -1), report.Unlink(Subject));
         Assert.Equal(-1, report.First(Subject));
         Assert.Equal(-1, report.Find(Subject, Mismatch, 0));
         var second = report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2)]);
@@ -315,24 +315,24 @@ public sealed class BindingReportTest
         Assert.NotEqual(attempt, report.Add(Problem(Subject, Mismatch, 1)));
     }
 
-    // The slot's record numbered past a problem beside it of its requirement (a try's failure-path record, RecordBeside, R7-P11e-2) is
-    // found at the condition it took (KeepSlot), not at 0; an abandoned attempt gives the condition back with the chain.
+    // The problem that failed a subject first is kept with its chain (KeepSlot), whatever a problem beside it recorded earlier (a try's
+    // failure-path record, RecordBeside, R7-P11e-2); an abandoned attempt gives it back with the chain.
     [Fact]
-    public void TheSlotsProblemIsFoundAtTheConditionItsRecordTook()
+    public void TheProblemThatFailedASubjectIsKeptWithItsChain()
     {
         var report = new BindingReport();
         var beside = report.Add(Problem(Subject, Mismatch, 1), [new(ProblemFactKind.Span, Subject, 1)]);
-        Assert.Equal(-1, report.FindSlot(Subject, Mismatch));
+        Assert.Equal(-1, report.Slot(Subject));
         var condition = report.Condition(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2)]);
         Assert.Equal(2, condition);
         var slot = report.Add(Problem(Subject, Mismatch, condition), [new(ProblemFactKind.Span, Subject, 2)]);
-        report.KeepSlot(Subject, condition);
+        report.KeepSlot(Subject, slot);
         Assert.NotEqual(beside, slot);
-        Assert.Equal(slot, report.FindSlot(Subject, Mismatch));
+        Assert.Equal(slot, report.Slot(Subject));
         var chain = report.Unlink(Subject);
-        Assert.Equal(-1, report.FindSlot(Subject, Mismatch));
+        Assert.Equal(-1, report.Slot(Subject));
         report.Restore(Subject, chain);
-        Assert.Equal(slot, report.FindSlot(Subject, Mismatch));
+        Assert.Equal(slot, report.Slot(Subject));
     }
 
     // The attempt of a subject that had no problem leaves none, and no other subject's problem takes its place.

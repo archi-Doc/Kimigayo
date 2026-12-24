@@ -71,7 +71,7 @@ public sealed partial class Binding
             }
 
             evaluation.ExplicitLengths[i] = isLength ? this.BindLength(syntax, scope) : null;
-            if (evaluation.ExplicitLengths[i] is null && syntax.BindingFailure == BindingFailure.None)
+            if (evaluation.ExplicitLengths[i] is null && this.RecordedFailure(syntax) == BindingFailure.None)
             {
                 this.BindType(syntax, scope);
             }
@@ -669,7 +669,7 @@ public sealed partial class Binding
             return this.Record(call, BindingFailure.Internal, []); // SPEC 22.1: the catalog links every linked constructor.
         }
 
-        if (RefusedReceiver(evaluation.Target.Receiver))
+        if (this.RefusedReceiver(evaluation.Target.Receiver))
         {
             // Rule W (DECISIONS BU-79): the call's own verdict over its refused receiver rests on that record; it is never published.
             return this.CompleteDependent(call, evaluation.Target.Receiver!);

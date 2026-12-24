@@ -222,7 +222,7 @@ public sealed partial class Binding
             for (var i = start; i < visitor.Snapshots.Count; i++)
             {
                 var node = visitor.Snapshots[i].Node;
-                if (node.BindingFailure != BindingFailure.None)
+                if (this.RecordedFailure(node) != BindingFailure.None)
                 {
                     this.RecordCopy(setter.Binder, node);
                 }
@@ -275,7 +275,7 @@ public sealed partial class Binding
             }
 
             // SPEC 23.1.2 (E3e Revision 2): a Property whose written Type holds a failed occurrence rests on it at its certificate.
-            var failedType = syntax.BindingFailure == BindingFailure.None ? this.FailedWrittenType(syntax) : null;
+            var failedType = this.RecordedFailure(syntax) == BindingFailure.None ? this.FailedWrittenType(syntax) : null;
             if (failedType is not null)
             {
                 this.CompleteDependent(syntax, failedType);
@@ -283,7 +283,7 @@ public sealed partial class Binding
 
             var proof = this.ValidateAccessor(property.Getter);
             proof = CombineProof(proof, this.ValidateAccessor(property.Setter), true);
-            property.IsVerified = proof == ConstraintProof.Proven && syntax.BindingFailure == BindingFailure.None && failedType is null && !this.InvalidDeclarationContext(syntax);
+            property.IsVerified = proof == ConstraintProof.Proven && this.RecordedFailure(syntax) == BindingFailure.None && failedType is null && !this.InvalidDeclarationContext(syntax);
 
             // SPEC 23.1.2: an accessor's own declaration Error explains the Property's failed verification; a second record at
             // the Property would restate it, as one of a Property that already failed for want of a Type would. Every other failure is the
@@ -291,7 +291,7 @@ public sealed partial class Binding
             var explainedByAccessor = proof == ConstraintProof.Error &&
                 ((property.Getter.Declaration is { } getter && (HirTables.State(getter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(getter))) ||
                 (property.Setter.Declaration is { } setter && (HirTables.State(setter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(setter))));
-            if (proof != ConstraintProof.Proven && !explainedByAccessor && (property.Type is not null || syntax.BindingFailure == BindingFailure.None))
+            if (proof != ConstraintProof.Proven && !explainedByAccessor && (property.Type is not null || this.RecordedFailure(syntax) == BindingFailure.None))
             {
                 this.RequireConstraint(syntax, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(property.Symbol.Scope.Owner) ?? this.InvalidDeclarationContextCause(syntax) : null);
             }
@@ -496,10 +496,9 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            this.Snapshots.Add(new(node, HirTables.Meaning(node), HirTables.Symbol(node), HirTables.State(node), node.BindingFailure, binding.UnlinkProblems(node)));
+            this.Snapshots.Add(new(node, HirTables.Meaning(node), HirTables.Symbol(node), HirTables.State(node), binding.UnlinkProblems(node)));
             HirTables.WriteMeaning(node, null);
             HirTables.WriteState(node, BindingState.Unvisited);
-            node.BindingFailure = BindingFailure.None;
             node.VisitChildren(this);
         }
 
@@ -511,7 +510,6 @@ public sealed partial class Binding
                 HirTables.WriteMeaning(saved.Node, saved.Meaning);
                 HirTables.WriteSymbol(saved.Node, saved.Symbol);
                 HirTables.WriteState(saved.Node, saved.State);
-                saved.Node.BindingFailure = saved.Failure;
                 binding.RestoreProblems(saved.Node, saved.Problems);
             }
 
@@ -519,6 +517,6 @@ public sealed partial class Binding
         }
 
         internal readonly record struct Snapshot(
-            Koto Node, object? Meaning, BindingSymbol? Symbol, BindingState State, BindingFailure Failure, (int First, int Last, ushort Slot) Problems);
+            Koto Node, object? Meaning, BindingSymbol? Symbol, BindingState State, (int First, int Last, int Slot) Problems);
     }
 }

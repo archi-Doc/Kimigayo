@@ -143,9 +143,6 @@ public sealed partial class Binding
     private static RegionPosition Grouped(RegionPosition into, BoundOrigin by, BoundOrigin target, OriginVariance at, PairOccurrences pairs)
         => ReferenceEquals(by, target) ? into.Join(at, pairs) : into with { Meets = MeetPosition.Join(into.Meets, by, at, pairs) };
 
-    // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
-    private static bool RepeatedSet(TypeSemanticsKoto set) => set.BindingFailure == BindingFailure.Duplicate;
-
     // The binding a scope holds under a name, as BeginOriginDeclaration's check finds it (an Origin, then a value, then a set): an Origin of
     // the schema of the scope's declaration, that declaration and the slot's span (role 2); another Origin of the scope (an associated Type's
     // Origin parameter, a specialization's inherited name), the scope's declaration; a parameter, its function and its name's span; a
@@ -225,6 +222,9 @@ public sealed partial class Binding
     private static byte NestedPart(BoundType type, int i, byte at) => type.Kind != BoundTypeKind.Function ? at : i == 0 ? NestedInput : NestedResult;
 
     private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
+
+    // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
+    private bool RepeatedSet(TypeSemanticsKoto set) => this.RecordedFailure(set) == BindingFailure.Duplicate;
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
@@ -806,7 +806,7 @@ public sealed partial class Binding
                 {
                     // SPEC 15.3.4 (R7-E5 b2-set; PLAN G1375): the innermost scope that binds the name holds the binding the set would hide, and the
                     // record names it. A set repeating an earlier set has its one record from the pass's start (PrepareOriginDeclarations).
-                    if (!RepeatedSet(entry.Value))
+                    if (!this.RepeatedSet(entry.Value))
                     {
                         var (at, part, role) = ScopeBinding(current, scalar, value, set);
                         this.RecordReusedName(entry.Value, at, part, role);
@@ -842,7 +842,7 @@ public sealed partial class Binding
     // it, rests on that DuplicateBinding_Kd and reports nothing of its own; it never resolves to the outer name.
     private void RestOnRepeatedSet(Koto use, TypeSemanticsKoto set)
     {
-        if (use.BindingFailure == BindingFailure.None)
+        if (this.RecordedFailure(use) == BindingFailure.None)
         {
             this.RecordPending(use, BindingFailure.MissingName, this.FailedInput(set) is { } input ? [input] : []);
         }

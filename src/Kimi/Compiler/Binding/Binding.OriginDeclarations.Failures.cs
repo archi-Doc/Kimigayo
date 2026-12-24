@@ -53,7 +53,7 @@ public sealed partial class Binding
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
-            declaration.PendingCause is { } failure ? failure : binder.BindingFailure != BindingFailure.None ? binder : null;
+            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingFailure.None ? binder : null;
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;

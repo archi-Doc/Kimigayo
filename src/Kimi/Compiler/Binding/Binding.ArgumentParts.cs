@@ -35,9 +35,6 @@ public sealed partial class Binding
     // The part's bound Type, as its node holds it (ArgumentTypeAt reads a `let` region over it as its value), or its prepared Type.
     private static BoundType? BoundTypeOf(in ArgumentPart part) => part.Node is { } node ? HirTables.TypeOf(node) : part.PreparedType;
 
-    // The part's own binding failure.
-    private static BindingFailure FailureOf(in ArgumentPart part) => part.Node is { } node ? node.BindingFailure : BindingFailure.None;
-
     // The Function Type the part was erased to at its position (rule E, DECISIONS BU-83), or null.
     private static BoundType? ErasedFunctionType(in ArgumentPart part) => part.Node is { } node ? HirTables.ErasedType(node) : null;
 
@@ -63,6 +60,9 @@ public sealed partial class Binding
 
     private static int PartCount(InvocationKoto call) => call.ArgumentNodes.Count + (HirTables.CallStorage(call) is { Prepared: >= 0 } ? 1 : 0);
 
+    // The part's own binding failure.
+    private BindingFailure FailureOf(in ArgumentPart part) => part.Node is { } node ? this.RecordedFailure(node) : BindingFailure.None;
+
     private bool PartFailed(in ArgumentPart part) => part.Node is { } node && this.PartFailed(node);
 
     private PartKind KindOf(in ArgumentPart part) => part.Node is { } node ? this.KindOf(node) : PartKind.Typed;
@@ -77,7 +77,7 @@ public sealed partial class Binding
     private PartKind? AwaitedKind(in ArgumentPart part)
     {
         var core = part.Node is { } node ? PartCore(node) : null;
-        return core is not null && HirTables.TypeOf(core) is null && this.RecordedPart(core) is var record && Awaits(core, record) ? record.Kind : null;
+        return core is not null && HirTables.TypeOf(core) is null && this.RecordedPart(core) is var record && this.Awaits(core, record) ? record.Kind : null;
     }
 
     private bool ReadsReferent(in ArgumentPart part) => part.Node is { } node && this.ReadsReferent(node);

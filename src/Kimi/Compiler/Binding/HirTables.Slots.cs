@@ -38,8 +38,6 @@ internal partial struct HirTables
 
     internal static void WriteState(Koto node, BindingState state) => Of(node).States[node.SyntaxId] = state;
 
-    internal static BindingFailure Failure(Koto node) => node.SyntaxOwner is { } table ? In(table).Failures[node.SyntaxId] : default;
-
     internal static object? Meaning(Koto node) => node.SyntaxOwner is { } table ? In(table).Meanings[node.SyntaxId] : null;
 
     // The Meanings column's one writer: the slot as a whole, a Type, an Origin or null, so a snapshot never clears one meaning through the other.
@@ -147,11 +145,12 @@ internal partial struct HirTables
     /// read too. Such an <c>=</c> keeps its write and places its Right, published as the Error (Binding.MisfitWrite); such an update
     /// (SPEC 13.7.2; DECISIONS R7-M190) keeps its CompoundAssign and places a computed value derived from its rest (MirBuilder.Update).
     /// Either is a failure fact (Binding.FailureFact).</summary>
+    /// <param name="binding">The reader's Binding, whose current pass's failures are read (<see cref="Binding.RecordedFailure"/>).</param>
     /// <param name="node">A node.</param>
     /// <returns>Whether it is such a write.</returns>
-    internal static bool UndecidedPlacement(Koto node)
+    internal static bool UndecidedPlacement(Binding binding, Koto node)
         => node is BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write && PlanOf(node).Mode != 0 &&
-            Binding.Undecided(write);
+            binding.Undecided(write);
 
     internal static void WriteUndecidedPlacement(BinaryKoto write, bool undecided) => PlanFor(write, undecided).Mode = undecided ? (byte)1 : (byte)0;
 

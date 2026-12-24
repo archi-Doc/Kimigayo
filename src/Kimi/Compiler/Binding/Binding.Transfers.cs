@@ -114,7 +114,7 @@ public sealed partial class Binding
         }
 
         if (op is HirOp.Unset or HirOp.Error || HirTables.PlaceOf(node).Kind is HirPlaceKind.Unset or HirPlaceKind.Value ||
-            node.BindingFailure != BindingFailure.None)
+            this.RecordedFailure(node) != BindingFailure.None)
         {
             return false;
         }
@@ -144,7 +144,7 @@ public sealed partial class Binding
     private bool ByValueSource(Koto node)
     {
         var place = KotoHelper.UnwrapParentheses(node);
-        if (node.Parent is ParenthesizedKoto || node.BindingFailure != BindingFailure.None || place.BindingFailure != BindingFailure.None ||
+        if (node.Parent is ParenthesizedKoto || this.RecordedFailure(node) != BindingFailure.None || this.RecordedFailure(place) != BindingFailure.None ||
             HirTables.State(node) == BindingState.Invalid || HirTables.State(place) == BindingState.Invalid ||
             (HirTables.TypeOf(place) is { } stored && this.StoresExclusiveReference(place, stored)))
         {

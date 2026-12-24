@@ -393,7 +393,7 @@ public sealed partial class Binding
             inference = solution.BeginInference();
             DiscoverPremiseOrigins(inference, type);
         }
-        else if (inference is null || FailureOf(Core(row.Part)) != BindingFailure.None)
+        else if (inference is null || this.FailureOf(Core(row.Part)) != BindingFailure.None)
         {
             // An Evidence position that carries an Origin has begun the inference (InferFrom); a failed one (rule W, SPEC 23.1.2)
             // supplies none, as at the judge (RequireInputPremises).

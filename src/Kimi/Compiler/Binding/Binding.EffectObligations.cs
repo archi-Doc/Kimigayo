@@ -69,7 +69,7 @@ public sealed partial class Binding
             var original = function.IsVirtual ? function : this.virtualOverrides.GetValueOrDefault(function).Slot.Original;
             var bounded = original is not null && this.virtualEffectBounds.GetValueOrDefault(original) is not null;
 
-            if (bounded && HirTables.Symbol(function) is { } symbol && function.BindingFailure == BindingFailure.None)
+            if (bounded && HirTables.Symbol(function) is { } symbol && this.RecordedFailure(function) == BindingFailure.None)
             {
                 var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.VirtualEffectBound);
                 var code = DiagnosticCode.UnsatisfiedEffectBound_Kd;

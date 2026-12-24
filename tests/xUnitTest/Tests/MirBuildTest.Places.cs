@@ -164,7 +164,7 @@ public sealed partial class MirBuildTest
             var literal = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().Single(static x => x.ToString() == "1");
             if (rejected)
             {
-                HirTables.Of(literal).Failures[literal.SyntaxId] = BindingFailure.TypeMismatch;
+                HirTables.Of(literal).States[literal.SyntaxId] = BindingState.Invalid;
             }
 
             var program = c.BuildMir();

@@ -362,17 +362,17 @@ public sealed partial class Binding
     {
         if (DeliveredOperand(part) is { } operand)
         {
-            return part.BindingFailure != BindingFailure.None || this.PartFailed(operand);
+            return this.RecordedFailure(part) != BindingFailure.None || this.PartFailed(operand);
         }
 
         if (this.resultContexts.TryGetValue(part, out var context))
         {
-            return part.BindingFailure != BindingFailure.None || context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
+            return this.RecordedFailure(part) != BindingFailure.None || context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
         }
 
         if (LiteralPartCount(part) >= 0)
         {
-            return part.BindingFailure != BindingFailure.None || IsRecovery(part, out _);
+            return this.RecordedFailure(part) != BindingFailure.None || IsRecovery(part, out _);
         }
 
         return HirTables.TypeOf(part) is null ? !this.IsCheckedCall(part) && this.HasFailureCauses(part) : HirTables.State(part) == BindingState.Invalid;
@@ -383,7 +383,7 @@ public sealed partial class Binding
     // unresolved input of a rest walk, IsUnresolvedPrerequisite); any other part itself (its own record or the record it rests on).
     private Koto RestInput(Koto part)
     {
-        if (part.BindingFailure != BindingFailure.None)
+        if (this.RecordedFailure(part) != BindingFailure.None)
         {
             return part;
         }

@@ -26,27 +26,17 @@ public sealed partial class Binding
 {
     private readonly List<(Koto Node, OriginRelationFact Fact)> callRelationScratch = new();
 
-    // SPEC 15.6.1, 23.1.2: an Origin record that fails `node`: the record's requirement is the node's failure when it has none (Fail keeps
-    // the first), and the record is a problem of its own beside any other.
+    // SPEC 15.6.1, 23.1.2: an Origin record that fails `node`, a problem of its own beside any other: its own code and requirement, the kept
+    // record as its one fact, numbered from 0 (an equal record is the one kept).
     private BoundType? RecordOrigin(Koto node, in OriginRecord record)
     {
-        this.Fail(node, record.Relation is null ? BindingFailure.OriginContract : BindingFailure.OriginRelation);
-        this.AddOriginRecord(node, record);
-        return null;
-    }
-
-    // RecordOrigin's problem: the record's own code and requirement, its kept record as the one fact, numbered from 0.
-    private void AddOriginRecord(Koto node, in OriginRecord record)
-    {
-        var subject = SourceRef.Of(node);
         var (code, failure) = record.Relation is { } relation
             ? (OriginRelationCode(relation), BindingFailure.OriginRelation) : (DiagnosticCode.UnprovenOriginContract_Kd, BindingFailure.OriginContract);
-        var fact = this.OriginFact(node, record);
-        BindingProblem problem = new(code, DiagnosticRequirement.Binding(failure), subject, 0);
-        this.report.Add(problem with { Condition = this.report.Condition(problem, [fact]) }, [fact]); // An equal record is the one kept.
+        ReadOnlySpan<ProblemFact> facts = [this.OriginFact(node, record)];
+        return this.AddProblem(node, failure, facts, this.report.Condition(new(code, DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 0), facts), BindingState.Invalid, code);
     }
 
-    // An Origin record's one fact: the record, kept, at its node (AddOriginRecord; an erasure's condition record, RecordCondition).
+    // An Origin record's one fact: the record, kept, at its node (RecordOrigin; an erasure's condition record, RecordCondition).
     private ProblemFact OriginFact(Koto node, in OriginRecord record) => new(ProblemFactKind.OriginRecord, SourceRef.Of(node), this.report.Keep(record));
 
     // Records each collected relation at its node; the first fails the node, and the node's slot keeps an earlier failure.

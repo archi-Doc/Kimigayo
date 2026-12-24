@@ -38,7 +38,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     internal BindingState StateOf(Koto node) => HirTables.State(node);
 
-    internal BindingFailure FailureOf(Koto node) => HirTables.Failure(node);
+    internal BindingFailure FailureOf(Koto node) => binding.RecordedFailure(node);
 
     // Resolved by the running or the last completed pass, not by an earlier one.
     internal bool IsCurrent(Koto node) => binding.IsCurrent(node);

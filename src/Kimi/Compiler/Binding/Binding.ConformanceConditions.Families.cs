@@ -141,7 +141,7 @@ public sealed partial class Binding
                 {
                     this.FormEvidence([row], at, stated: false);
                 }
-                else if (path.InheritedFrom is null && path.Use.BindingFailure == BindingFailure.None && !this.ProvesPlaced(path, at, row))
+                else if (path.InheritedFrom is null && this.RecordedFailure(path.Use) == BindingFailure.None && !this.ProvesPlaced(path, at, row))
                 {
                     this.Record(path.Use, BindingFailure.Unsupported, []);
                 }

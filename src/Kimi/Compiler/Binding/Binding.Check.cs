@@ -103,7 +103,7 @@ public sealed partial class Binding
             var node = this.nodes[i];
             // API and constraint validation can invalidate a target or Type after call selection; a node whose own selection calls a
             // declaration that failed (CallPlan.Called: a call's target, a Property use's accessors) rests on that failure (SPEC 23.1.2).
-            if (this.InvalidCalledDeclaration(node) is { } invalidTarget && node.BindingFailure == BindingFailure.None)
+            if (this.InvalidCalledDeclaration(node) is { } invalidTarget && this.RecordedFailure(node) == BindingFailure.None)
             {
                 this.CompleteDependent(node, invalidTarget);
             }
@@ -112,12 +112,12 @@ public sealed partial class Binding
                 // A call's verdict at its use (VerdictUse); a synthesized call rests on its failed consumer, failed before or by this verdict.
                 // DECISIONS BU-240 (G812 ruling 159): an obligation whose premise was Unknown at a split's mark rests (CallPlan.PremiseReadsMark).
                 var consumer = this.synthesizedCalls.GetValueOrDefault(invocation);
-                if (consumer is not { BindingFailure: not BindingFailure.None } && !call.PremiseReadsMark)
+                if ((consumer is null || this.RecordedFailure(consumer) == BindingFailure.None) && !call.PremiseReadsMark)
                 {
                     this.RequireCallVerdicts(node, call, mode);
                 }
 
-                if (consumer is { BindingFailure: not BindingFailure.None })
+                if (consumer is not null && this.RecordedFailure(consumer) != BindingFailure.None)
                 {
                     this.CompleteDependent(node, consumer);
                 }
@@ -211,7 +211,7 @@ public sealed partial class Binding
     // Type: an invocation's (or a call its own selection failed) is itself, a synthesized call's its consumer, whose witness call it is
     // (an iteration's entry or step, an index, a view, a range, a requirement, a write, a Property use's accessor call), at its span.
     private Koto VerdictUse(Koto node)
-        => node.BindingFailure == BindingFailure.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
+        => this.RecordedFailure(node) == BindingFailure.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
             ? consumer : node;
 
     // Whether the Final check refused `use`, or a part of the written Type that it is.
@@ -232,7 +232,7 @@ public sealed partial class Binding
         foreach (var call in this.synthesizedOrder)
         {
             var consumer = this.synthesizedCalls.GetValueOrDefault(call)!;
-            if (call.BindingFailure != BindingFailure.None && consumer.BindingFailure == BindingFailure.None)
+            if (this.RecordedFailure(call) != BindingFailure.None && this.RecordedFailure(consumer) == BindingFailure.None)
             {
                 this.CompleteUntyped(consumer, call);
             }
@@ -243,7 +243,7 @@ public sealed partial class Binding
     // issue, or its derived issue: the pass's own nodes, then the nodes of other modules it failed (PassPart.ForeignFailures), in the
     // order it failed them. Such a node was counted by its own pass in its earlier state, so the pass adds the state it recorded and
     // takes the earlier one off: the Bind's Result counts every node once, by its final state. A CheckBound rerun keeps the list (its
-    // Fail calls return at the recorded failures), so the record is published once again, not twice.
+    // failing verdicts keep the recorded failures), so the record is published once again, not twice.
     private void CountStates(BindingMode mode)
     {
         Span<int> counts = stackalloc int[4]; // Resolved, Unresolved, Invalid; and Resolved with a published problem (limited).
@@ -255,7 +255,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < this.foreignFailures.Count; i++)
         {
-            var (node, before, state, _) = this.foreignFailures[i];
+            var (node, before, state) = this.foreignFailures[i];
             counts[Tally(state)]++;
             counts[Tally(before)]--;
             counts[3] += this.CollectIssue(node, mode) ? 1 : 0;

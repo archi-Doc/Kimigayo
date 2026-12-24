@@ -886,7 +886,7 @@ public sealed partial class Binding
                     binding.RestOnFailure(node, outer);
                 }
             }
-            else if (node.BindingFailure != BindingFailure.None)
+            else if (binding.RecordedFailure(node) != BindingFailure.None)
             {
                 this.failure = node;
             }

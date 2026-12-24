@@ -183,7 +183,7 @@ public sealed partial class Binding
         // (a later member is the group's record; its first is verified), the premises and declaration contexts the check consults, and an
         // inferred binding of the clause on an inline cycle (InlineLayouts, SPEC 6.2).
         PremiseFailure? premise = null;
-        if (conformance.Invalid || HirTables.ClauseFailed(conformance.Declaration) || HeightRefused(conformance) ||
+        if (conformance.Invalid || HirTables.ClauseFailed(conformance.Declaration) || this.HeightRefused(conformance) ||
             !ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration) ||
             (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && (premise = this.ConsultsFailedPremise(contractScope)) is not null) ||
             this.InvalidDeclarationContext(conformance.Contract.Declaration) || this.InvalidDeclarationContext(conformance.Type.Declaration) ||
@@ -200,7 +200,7 @@ public sealed partial class Binding
             {
                 return this.JoinOrSettle(ConstraintProof.Unknown, limit, null); // BU-22's settle (SPEC 8.3.3): the clause's root rested on a limit
             }
-            else if (conformance.RootPath.Use.BindingFailure != BindingFailure.None)
+            else if (this.RecordedFailure(conformance.RootPath.Use) != BindingFailure.None)
             {
                 this.failedCause ??= conformance.RootPath; // The evidence: the failed root the proof read.
             }

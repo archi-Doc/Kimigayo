@@ -843,7 +843,7 @@ public sealed partial class Binding
 
     // A node's InvalidConstraint problem, or -1.
     private int ConstraintProblem(Koto node)
-        => this.report.Count == 0 ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(BindingFailure.InvalidConstraint), 0);
+        => this.report.IsEmpty ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(BindingFailure.InvalidConstraint), 0);
 
     // The part a node's InvalidConstraint problem names as its cause, or null.
     private Koto? ConstraintCause(Koto node)

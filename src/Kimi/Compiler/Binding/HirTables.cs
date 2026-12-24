@@ -28,7 +28,6 @@ namespace Kimi.Compiler;
 internal partial struct HirTables
 {
     internal BindingState[] States;
-    internal BindingFailure[] Failures;
     internal object?[] Meanings;
     internal BindingSymbol?[] Symbols;
     internal PathEnd[] Lookups; // How a Type-name use's published lookup ended (Binding.NamePath, R7-N1e2-1R); None before it.
@@ -54,7 +53,6 @@ internal partial struct HirTables
     internal HirTables(int length, int plans)
     {
         this.States = new BindingState[length];
-        this.Failures = new BindingFailure[length];
         this.Meanings = new object?[length];
         this.Symbols = new BindingSymbol?[length];
         this.Lookups = new PathEnd[length];
@@ -260,7 +258,6 @@ internal partial struct HirTables
     {
         this.Families.Resize(length);
         Array.Resize(ref this.States, length);
-        Array.Resize(ref this.Failures, length);
         Array.Resize(ref this.Meanings, length);
         Array.Resize(ref this.Symbols, length);
         Array.Resize(ref this.Lookups, length);
@@ -284,7 +281,6 @@ internal partial struct HirTables
     private readonly void CopyBase(int from, HirTables target, int to)
     {
         target.States[to] = this.States[from];
-        target.Failures[to] = this.Failures[from];
         target.Meanings[to] = this.Meanings[from];
         target.Symbols[to] = this.Symbols[from];
         target.Lookups[to] = this.Lookups[from];

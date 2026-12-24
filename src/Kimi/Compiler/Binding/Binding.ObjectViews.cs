@@ -35,7 +35,7 @@ public sealed partial class Binding
         }
 
         var inherited = this.InheritsObjectErasure(operand, source, out var entry);
-        if (entry is { BindingFailure: not BindingFailure.None })
+        if (entry is not null && this.RecordedFailure(entry) != BindingFailure.None)
         {
             this.CompleteDependent(use, entry);
             return false;

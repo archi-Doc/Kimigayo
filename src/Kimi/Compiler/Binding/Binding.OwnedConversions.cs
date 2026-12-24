@@ -252,7 +252,7 @@ public sealed partial class Binding
     // `subject` is the obligation's Type `actual`.
     private void JudgeDeferredErasure(Koto node, BoundType actual, BoundType? subject, BoundType? erased, ExecutableBody body)
     {
-        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { BindingFailure: not BindingFailure.None } slot })
+        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { } slot } && this.RecordedFailure(slot) != BindingFailure.None)
         {
             // R7-O2 O2-F: the conversion's target Type names a slot refuted at Final, so the check read a failed part: a derived
             // failure with no record (BU-75), the value's Type kept for MIR's published inputs.
@@ -290,8 +290,8 @@ public sealed partial class Binding
     }
 
     // DECISIONS BU-75, BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
-    // use whose cause is not Invalid is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, which Fail
-    // keeps as a node's first failure. A cause is one node: no candidate list and no exception.
+    // use whose cause is not Invalid is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, the
+    // node's first failure. A cause is one node: no candidate list and no exception.
     private void SettleDerivedUses()
     {
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)

@@ -388,7 +388,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsVirtual || function.BindingFailure != BindingFailure.None)
+            if (!function.IsVirtual || this.RecordedFailure(function) != BindingFailure.None)
             {
                 continue;
             }

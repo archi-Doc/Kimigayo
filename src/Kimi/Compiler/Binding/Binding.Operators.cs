@@ -19,19 +19,14 @@ public sealed partial class Binding
     // exclusion (O-241 (a)): a rejected update's computed value is undecided too, but the update stays an Error until rejected updates are
     // covered, which removes the condition. The writer reads it where BindBinary admits the write and where an admitted routed update's
     // route gave no result (CompleteRoutedUpdate), the accessor on the write's final facts (HirTables.UndecidedPlacement).
-    internal static bool Undecided(BinaryKoto write) => write.Akind == KotoKind.Equals
-        ? HirTables.Failure(write) != BindingFailure.None || HirTables.State(write) == BindingState.Invalid
-        : HirTables.Failure(write) == BindingFailure.None && HirTables.TypeOf(write) is null;
+    internal bool Undecided(BinaryKoto write) => write.Akind == KotoKind.Equals
+        ? this.RecordedFailure(write) != BindingFailure.None || HirTables.State(write) == BindingState.Invalid
+        : this.RecordedFailure(write) == BindingFailure.None && HirTables.TypeOf(write) is null;
 
     // SPEC 13.3.1: a primitive without arithmetic (bool, Unit, char, string) or safe reference layers ending in string.
     // Never fitting needs a valid counterpart Type; it is not numeric capability. Pointer displacement follows SPEC 5.3.
     private static bool NonNumericOperand(BoundType type)
         => (type.Kind == BoundTypeKind.Primitive && !type.IsNumeric && !ReferenceEquals(type, BoundType.Never)) || ReferenceEquals(ComparisonReferent(type), BoundType.String);
-
-    // The write whose undecided placement's value a node is (HirTables.UndecidedPlacement): `=`'s Right, the value it places derived from
-    // the write's fit failure.
-    private static BinaryKoto? MisfitWrite(Koto node)
-        => node.Parent is BinaryKoto { Akind: KotoKind.Equals } write && ReferenceEquals(write.Right, node) && HirTables.UndecidedPlacement(write) ? write : null;
 
     // The one writer of UndecidedPlacement's verdict, the write's plan row's Mode, written at each binding of the write where BindBinary's
     // one destination check (CheckDestination, then the Holder admission) admitted a typed target: a row only for an undecided placement;
@@ -43,6 +38,11 @@ public sealed partial class Binding
             HirTables.WriteUndecidedPlacement(binary, undecided);
         }
     }
+
+    // The write whose undecided placement's value a node is (HirTables.UndecidedPlacement): `=`'s Right, the value it places derived from
+    // the write's fit failure.
+    private BinaryKoto? MisfitWrite(Koto node)
+        => node.Parent is BinaryKoto { Akind: KotoKind.Equals } write && ReferenceEquals(write.Right, node) && HirTables.UndecidedPlacement(this, write) ? write : null;
 
     private bool IsGenericInteger(BoundType? type, BindingScope scope, QuerySite site)
         => type is { IsProofDecided: true } &&
@@ -245,7 +245,7 @@ public sealed partial class Binding
             : left is null || right is null ? this.CompleteUntyped(binary, binary.Left, binary.Right) : this.CompleteBinary(binary, left, right, scope, decision);
         // An admitted typed target's failure recorded since its destination check is its value's fit, and an update completed without a
         // Type or failure rests on an operand (Undecided): a reference binding's mode record returns above.
-        SetUndecidedPlacement(binary, undecided: !refused && left is not null && Undecided(binary));
+        SetUndecidedPlacement(binary, undecided: !refused && left is not null && this.Undecided(binary));
         return refused ? this.CompleteUntyped(binary) : result;
     }
 
@@ -312,7 +312,7 @@ public sealed partial class Binding
         if (computed is null)
         {
             var rest = this.CompleteUntyped(binary, binary.Left, binary.Right, HirTables.ArithmeticStorage(binary)?.Call);
-            SetUndecidedPlacement(binary, undecided: Undecided(binary));
+            SetUndecidedPlacement(binary, undecided: this.Undecided(binary));
             return rest;
         }
 

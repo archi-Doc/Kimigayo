@@ -28,21 +28,6 @@ public sealed partial class Binding
         Replaced = 8,
     }
 
-    // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a literal the lexer
-    // could not read, which keeps its Type and lacks only its value (its published absence, CharLiteralKoto.Value), or Binding's rejection
-    // (BindingRejected).
-    private static bool Rejected(Koto node) => IsRecovery(node, out _) || node is CompileTimeSwitchKoto or CharLiteralKoto { Value: null } ||
-        BindingRejected(node);
-
-    // Whether Binding rejected a node: a failure of its own; its Invalid verdict with no failure of its own (rule W: an owner resting on a
-    // failed input, Binding.RestOnPart, EndAwait; DECISIONS R4-M88 as amended by R7-M269; never a node Binding left Unresolved); or the
-    // value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that failure. It reads the
-    // verdict alone, never a rest's role or a form: a statement or construct a limit rests is published as its decided twin is, an Error
-    // or, for `=`, the undecided placement (Undecided), and the bare Place a failed call's absent spelling names an Error under that call
-    // (DECISIONS R7-M269).
-    private static bool BindingRejected(Koto node)
-        => node.BindingFailure != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || MisfitWrite(node) is not null;
-
     // SPEC 6.3.3, 6.3.6, 23.1.2 (DECISIONS R7-M115 as R7-M364 amends it): a struct's Op once its members are published, which the publisher
     // asks after its children: Body where its Field initializers are a layer body of their own, as a constructor would place them: some own
     // Field has an initializer whose declaration is published Body (the test by which MIR places a step's value), and no constructor of
@@ -69,6 +54,21 @@ public sealed partial class Binding
 
         static bool Built(FunctionKoto constructor) => HirTables.Evaluates(constructor, (Koto?)constructor.Body ?? constructor.ExpressionBody);
     }
+
+    // Whether Binding rejected a node: a failure of its own; its Invalid verdict with no failure of its own (rule W: an owner resting on a
+    // failed input, Binding.RestOnPart, EndAwait; DECISIONS R4-M88 as amended by R7-M269; never a node Binding left Unresolved); or the
+    // value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that failure. It reads the
+    // verdict alone, never a rest's role or a form: a statement or construct a limit rests is published as its decided twin is, an Error
+    // or, for `=`, the undecided placement (Undecided), and the bare Place a failed call's absent spelling names an Error under that call
+    // (DECISIONS R7-M269).
+    private bool BindingRejected(Koto node)
+        => this.RecordedFailure(node) != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || this.MisfitWrite(node) is not null;
+
+    // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a literal the lexer
+    // could not read, which keeps its Type and lacks only its value (its published absence, CharLiteralKoto.Value), or Binding's rejection
+    // (BindingRejected).
+    private bool Rejected(Koto node) => IsRecovery(node, out _) || node is CompileTimeSwitchKoto or CharLiteralKoto { Value: null } ||
+        this.BindingRejected(node);
 
     // SPEC 23.1.2: a definition's parts (body, defaults, base initializer, initializer, accessor bodies) are published when Binding bound
     // them, whatever the definition's own failure, so their independent records stay visible; a check in them rests only where it reads
@@ -128,7 +128,7 @@ public sealed partial class Binding
             return HirOp.Syntax;
         }
 
-        if (Rejected(node) && !HirTables.UndecidedPlacement(node))
+        if (this.Rejected(node) && !HirTables.UndecidedPlacement(this, node))
         {
             return HirOp.Error;
         }

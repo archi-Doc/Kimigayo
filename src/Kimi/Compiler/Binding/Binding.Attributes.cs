@@ -438,7 +438,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (symbol.Declaration.BindingFailure != BindingFailure.None || this.InvalidDeclarationCause(symbol.Declaration) is not null)
+        if (this.RecordedFailure(symbol.Declaration) != BindingFailure.None || this.InvalidDeclarationCause(symbol.Declaration) is not null)
         {
             return null;
         }

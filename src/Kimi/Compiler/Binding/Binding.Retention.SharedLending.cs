@@ -416,7 +416,7 @@ public sealed partial class Binding
 
     /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending): its rows, the sites where a walk a judgment needed took
     /// Binding's height limit (each judgment that read it rests, SPEC 23.1.2), which the declaration check fails again on a memo hit, so a
-    /// warm pass keeps the record (Fail is idempotent), and the inputs whose crossing no bound is read for (O-889 (A'), until PLAN
+    /// warm pass keeps the record (an equal problem is the one kept), and the inputs whose crossing no bound is read for (O-889 (A'), until PLAN
     /// G2415), each the check's located Unsupported_Kd. Immutable.</summary>
     internal sealed class SharedLendingFact(LendingRow[] rows, Koto[] limits, Koto[] unsupported)
     {

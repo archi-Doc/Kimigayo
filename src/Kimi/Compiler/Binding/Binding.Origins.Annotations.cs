@@ -550,7 +550,7 @@ public sealed partial class Binding
             }
 
             carrier = this.BindOriginSetType(target.Set!, current);
-            repeated = RepeatedSet(target.Set!) ? target.Set : null;
+            repeated = this.RepeatedSet(target.Set!) ? target.Set : null;
             return true;
         }
 
@@ -875,7 +875,7 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, set);
         }
 
-        if (use is TypeSemanticsKoto repeated && RepeatedSet(repeated))
+        if (use is TypeSemanticsKoto repeated && this.RepeatedSet(repeated))
         {
             return null; // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing; its slot's omission rests on that DuplicateBinding_Kd (RestOnRepeatedSet's rule).
         }
@@ -970,7 +970,7 @@ public sealed partial class Binding
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
-        if (slot.BindingFailure != BindingFailure.None || this.deferredDefaults[slot] is not { } row)
+        if (this.RecordedFailure(slot) != BindingFailure.None || this.deferredDefaults[slot] is not { } row)
         {
             return;
         }

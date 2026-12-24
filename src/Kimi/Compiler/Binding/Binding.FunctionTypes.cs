@@ -170,11 +170,6 @@ public sealed partial class Binding
         return failure.Depth == 0 ? null : member;
     }
 
-    // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
-    // its erasure reported for an unformed split (ErasesToFunction).
-    private static bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
-        => node.BindingFailure == BindingFailure.Unsupported && IsErasure(actual, expected);
-
     // SPEC 7.7.4: whether a value of `actual` at `expected` is an erasure's pair, a Closure or Function Item at a Function Type, whatever
     // its judgment (ErasesToFunction).
     private static bool IsErasure(BoundType actual, BoundType expected)
@@ -191,6 +186,11 @@ public sealed partial class Binding
     // JudgeErasedOwned read it.
     private static TryPlan? ErasingFailurePath(Koto use)
         => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure } plan ? plan : null;
+
+    // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
+    // its erasure reported for an unformed split (ErasesToFunction).
+    private bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
+        => this.RecordedFailure(node) == BindingFailure.Unsupported && IsErasure(actual, expected);
 
     // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
     // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
@@ -385,7 +385,7 @@ public sealed partial class Binding
     // fit (a declaration, a join, a store, a return) is identity and the conversion's comparison has one judge; otherwise its own.
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
-        if (node.BindingFailure == BindingFailure.OriginContract || RestsOnErasure(node, actual, expected) ||
+        if (this.RecordedFailure(node) == BindingFailure.OriginContract || this.RestsOnErasure(node, actual, expected) ||
             (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
         {
             return null;

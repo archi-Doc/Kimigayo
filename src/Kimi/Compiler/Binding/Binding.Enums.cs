@@ -623,7 +623,7 @@ public sealed partial class Binding
 
             // A construction that holds its own record (a payload's Type mismatch or acquisition) has no second one: R7-E1's one record
             // per node, whose removal removes this gate (PLAN G418).
-            if (!completed && use.BindingFailure != BindingFailure.None)
+            if (!completed && this.RecordedFailure(use) != BindingFailure.None)
             {
                 return null;
             }

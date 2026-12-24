@@ -301,7 +301,7 @@ public sealed partial class Binding
         // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
         // of a pair is judged.
-        this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
+        this.validationStep = this.RecordedFailure(scope.Owner) == BindingFailure.None ? scope.Owner : null;
         var state = HirTables.State(scope.Owner);
         var contradictions = this.ValidateArithmeticDirections(scope);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
@@ -981,10 +981,10 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: the written Type a failed check read whose formation failed only after it, at the Definition deadline: an associated Type
     // clause's specified Type, whose Origins its formation left open, and a Field's that a call or fit reads (UnformedFieldRead).
-    private Koto? UnformedInput(Koto node) => node switch
+    private Koto? UnformedInput(Koto node) => this.RecordedFailure(node) switch
     {
-        IsKoto { IsAssociatedConstraint: true, BindingFailure: BindingFailure.InvalidOrigin, Right: { } specified } => this.formationCauses.ContainsKey(specified) ? specified : null,
-        { BindingFailure: BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch } => this.UnformedFieldRead(node),
+        BindingFailure.InvalidOrigin when node is IsKoto { IsAssociatedConstraint: true, Right: { } specified } => this.formationCauses.ContainsKey(specified) ? specified : null,
+        BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch => this.UnformedFieldRead(node),
         _ => null,
     };
 
@@ -1137,7 +1137,7 @@ public sealed partial class Binding
     // RequireConstraint's.
     private bool RequireConformance(Koto use, ConstraintProof proof, BindingMode mode, QuerySite frame)
     {
-        for (var i = proof == ConstraintProof.Proven || this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(use)); i >= 0; i = this.report.Next(i))
+        for (var i = proof == ConstraintProof.Proven ? -1 : this.FirstProblem(use); i >= 0; i = this.report.Next(i))
         {
             var problem = this.report.Problem(i);
             if (!IsResource(problem.Code) && (proof == ConstraintProof.Unknown || problem.Requirement != DiagnosticRequirement.Binding(BindingFailure.Duplicate)))

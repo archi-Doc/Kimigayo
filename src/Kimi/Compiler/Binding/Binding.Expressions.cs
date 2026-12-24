@@ -269,7 +269,7 @@ public sealed partial class Binding
         // (formingBody); a declaration's own syntax, bound with no body (a clause, a declared Property Type), asks nothing here: its
         // occurrences are judged after the declaration checks they read (ValidateConstraintUses), a Property's at its certificate.
         // One without a Type that rests on a failure already keeps that rest.
-        if (this.formingBody.IsBody && node.BindingFailure == BindingFailure.None && this.FailedWrittenType(node) is { } failedType && (type is not null || !this.FailureReported(node)))
+        if (this.formingBody.IsBody && this.RecordedFailure(node) == BindingFailure.None && this.FailedWrittenType(node) is { } failedType && (type is not null || !this.FailureReported(node)))
         {
             type = this.CompleteDependent(node, failedType);
         }
@@ -309,7 +309,7 @@ public sealed partial class Binding
         else if (temporary is not null)
         {
             actual = this.BindNodeCore(node, scope, temporary);
-            if (actual is null && node.BindingFailure == BindingFailure.None && this.HasRest(node, RestRole.Read))
+            if (actual is null && this.RecordedFailure(node) == BindingFailure.None && this.HasRest(node, RestRole.Read))
             {
                 HirTables.WriteMeaning(node, temporary);
                 actual = temporary;
@@ -328,7 +328,7 @@ public sealed partial class Binding
         // that record's dependent before its form and its adaptation are judged: it has no Type and rests on the record (rule W), so its
         // readers rest by their own binding.
         actual = actual is null ? null : this.BodyForm(actual, scope);
-        if (this.formingBody.IsBody && actual is { ContainsRested: true } && node.BindingFailure == BindingFailure.None && RestOf(actual) is { } rest)
+        if (this.formingBody.IsBody && actual is { ContainsRested: true } && this.RecordedFailure(node) == BindingFailure.None && RestOf(actual) is { } rest)
         {
             return this.CompleteDependent(node, rest);
         }

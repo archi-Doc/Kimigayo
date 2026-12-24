@@ -152,7 +152,7 @@ public sealed partial class Binding
     // and the earlier record stands. Read from the use's own problems' Constraint facts, never from a clause list.
     private bool HoldsJudgedProposition(Koto use, BoundConstraint proposition)
     {
-        for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(use)); i >= 0; i = this.report.Next(i))
+        for (var i = this.FirstProblem(use); i >= 0; i = this.report.Next(i))
         {
             foreach (var fact in this.report.Facts(i))
             {

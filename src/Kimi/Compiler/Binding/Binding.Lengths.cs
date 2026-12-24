@@ -605,7 +605,7 @@ public sealed partial class Binding
         }
 
         var established = this.BindLengthName(syntax, scope);
-        if (established is not { IsInteger: true, Semantics: SemanticsKind.Owner } || syntax.BindingFailure != BindingFailure.None ||
+        if (established is not { IsInteger: true, Semantics: SemanticsKind.Owner } || this.RecordedFailure(syntax) != BindingFailure.None ||
             (type is not null && !ReferenceEquals(type, established)))
         {
             return false;
@@ -655,7 +655,7 @@ public sealed partial class Binding
         }
         else if (syntax is IdentifierNameKoto or MemberAccessKoto or TypeSemanticsKoto { Type: null })
         {
-            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || syntax.BindingFailure != BindingFailure.None)
+            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || this.RecordedFailure(syntax) != BindingFailure.None)
             {
                 return false;
             }
@@ -689,7 +689,7 @@ public sealed partial class Binding
                         this.BindNode(variable, symbol.Scope);
                     }
 
-                    if (variable.BindingFailure != BindingFailure.None ||
+                    if (this.RecordedFailure(variable) != BindingFailure.None ||
                         !this.EvaluateLength(initializer, symbol.Scope, type, out value, out symbolic))
                     {
                         return false;

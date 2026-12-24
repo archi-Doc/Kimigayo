@@ -45,7 +45,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (function.BindingFailure == BindingFailure.Unsupported)
+            if (this.RecordedFailure(function) == BindingFailure.Unsupported)
             {
                 // Binding a body can complete its result Type without discharging the earlier subset gate. An override pending on a
                 // failed original (VirtualOverrides) holds a plain Unsupported, so its own limit stays unrecorded until it rests on that

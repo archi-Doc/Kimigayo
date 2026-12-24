@@ -1186,7 +1186,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var owned = scope.Owner.BindingFailure == BindingFailure.None;
+            var owned = this.RecordedFailure(scope.Owner) == BindingFailure.None;
             var clauses = this.identityClauses.Count;
             this.identityRecorded.Add(scope, (owned, limited, null, (clauses, 0)));
             if (failure is BindingFailure.AnalysisLimit or BindingFailure.Unsupported)
@@ -1209,7 +1209,7 @@ public sealed partial class Binding
     // site: at the last own premise clause reaching it (PremiseErrorClause), else at its supplier where the supplier holds it erroneous
     // (PremiseErrorSupplier: the supplier's own record stands, none here), else at the owner; RecordNumbered numbers the records at one
     // site. A group in a limit state beside a worse one stays behind the worst. Each clause site is published in the entry's clause range
-    // before its record, which Fail may read in an open frame (HoldsGroupRecord).
+    // before its record, which AddProblem may read in an open frame (HoldsGroupRecord).
     private void RecordErrorGroups(BindingScope scope, ConstraintEnvironment environment, IdentityClasses own, int start)
     {
         var (owned, limited, _, (clauses, _)) = this.identityRecorded[scope];

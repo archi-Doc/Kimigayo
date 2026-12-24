@@ -137,7 +137,7 @@ public sealed partial class Binding
         {
             if (this[node].Parent is not null)
             {
-                _ = binding.Fail(node, BindingFailure.Duplicate, unresolved);
+                binding.Invalidated();
                 return;
             }
 

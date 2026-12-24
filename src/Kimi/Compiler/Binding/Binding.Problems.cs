@@ -10,13 +10,12 @@ namespace Kimi.Compiler;
 //   (SlotCode; a requirement's own is its row's); the summary's walk of a failed node's problems, each direct or derived by its own requirement (CollectProblem,
 //   CollectProblems); the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, UnsupportedSpan, FactOf).
 // - Inputs: a node, its failure and the facts its check read.
-// - Outputs: a problem and its facts in the report; the node's state and failure, through Fail, as its first failure; a node's further
+// - Outputs: a problem and its facts in the report; the node's state and, as its first failure, that problem; a node's further
 //   issues, each by its own code and condition. Record is a check's way in, and an Origin record's is RecordOrigin
 //   (Binding.CallRelations.Records.cs); a problem that sets no slot is an Origin record beside its node's slot, a problem beside its node
 //   (RecordBeside: a selected input's located limit, PLAN G254c, an exclusive borrow of an owning raw layer's Place, SPEC 5.7 J4, a
 //   try's failure path, SPEC 17.3, or a Type's height that no site takes, IMPL A.4) or a report's Defect.
-// - Invariants: one way in data: a problem writes the slot, and no slot value becomes a problem's key, code or facts. Not one way in
-//   control: until a family migrates, its sites read the slot to decide whether to record. A node without a failure has no linked problem
+// - Invariants: a node's failure is the problem that failed it first (KeepSlot, SlotProblem; RecordedFailure its requirement). A node without a failure has no linked problem
 //   but one that sets no slot: a pass's reset empties the report, and inside a pass a failure leaves through ClearFailure or a snapshot
 //   that saves its chain. A problem beside its node is recorded only where its borrow or operation is final: a located limit and an
 //   implicit exclusive borrow at a selected input (JudgeSelectedInput: judged once per pass, never adapted again at another Type; a
@@ -33,11 +32,14 @@ public sealed partial class Binding
 
     /// <summary>Clears a node's failure for a retried attempt: its problems go with it.</summary>
     /// <param name="node">The node.</param>
-    internal void ClearFailure(Koto node)
-    {
-        this.SetRecordedFailure(node, BindingFailure.None);
-        this.UnlinkProblems(node);
-    }
+    internal void ClearFailure(Koto node) => this.UnlinkProblems(node);
+
+    /// <summary>Gets a node's failure: the requirement of the problem that failed it first (SlotProblem), of any module. A frozen library's node
+    /// has none of its own pass, since a library pass with a problem is refused (FreezeLibrary).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Its failure, or None.</returns>
+    internal BindingFailure RecordedFailure(Koto node)
+        => this.SlotProblem(node) is var problem and >= 0 ? (BindingFailure)this.report.Problem(problem).Requirement.Kind : BindingFailure.None;
 
     // A located part's Span fact: start above, length below, read back by LocatedPart.
     private static ProblemFact LocatedFact(Koto node, SourceSpan part)
@@ -52,25 +54,34 @@ public sealed partial class Binding
     // slot set without a record).
     private DiagnosticCode SlotCode(BindingFailure failure, int slot) => slot >= 0 ? this.report.Problem(slot).Code : DiagnosticRequirements.Code(failure);
 
-    // SPEC 23.1.2, DIAGNOSTICS 4.1/4.3 (R7-E5 b1): the one adder. A check's problem at its key's condition, leaving its node Invalid (a definite verdict) or
-    // Unresolved (a later pass may resolve it; MarkUnresolved's rule keeps an Invalid node Invalid). Fail sets the state and slot of the node's first failure,
-    // and its state write numbers the node, so the subject numbers nothing new; the slot keeps the condition its record took (KeepSlot), where SlotProblem
-    // reads it. Its callers are the named recorders below and the constraint family's two recorders (RecordConstraint, FailClauseRecord), which pass their
-    // record's state unchanged; no check calls it.
-    private BoundType? AddProblem(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, ushort condition, BindingState state)
+    // SPEC 23.1.2, DIAGNOSTICS 4.1/4.3 (R7-E5 b1): the one adder. A check's problem at its key's condition; the first fails its node, which the report keeps
+    // (KeepSlot), and leaves it Invalid (a definite verdict) or Unresolved (a later pass may resolve it; MarkUnresolved's rule keeps an Invalid node Invalid).
+    // `code` is the requirement's own but an Origin relation's (RecordOrigin). It decides no failure (a miss's qualification is the resolver's, FailUnselected).
+    // Its callers are the named recorders below, RecordOrigin and the constraint family's two recorders (RecordConstraint, FailClauseRecord), which pass
+    // their record's state unchanged; no check calls it.
+    private BoundType? AddProblem(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, ushort condition, BindingState state, DiagnosticCode? code = null)
     {
-        var first = this.RecordedFailure(node) == BindingFailure.None;
-        this.Fail(node, failure, state == BindingState.Unresolved);
+        this.Invalidated();
+        var first = this.SlotProblem(node) < 0;
+        if (first && state == BindingState.Unresolved)
+        {
+            this.MarkUnresolved(node);
+        }
+        else if (first)
+        {
+            this.SetRecordedState(node, BindingState.Invalid);
+        }
+
         var subject = SourceRef.Of(node);
         if (!first && facts.Contains(new ProblemFact(ProblemFactKind.Cause, subject)))
         {
             return null; // SPEC 23.1.2 (DECISIONS R7-M243): a check that failed over an earlier problem of its own node adds none.
         }
 
-        this.report.Add(new(DiagnosticRequirements.Code(failure), DiagnosticRequirement.Binding(failure), subject, condition), facts);
-        if (first)
+        var problem = this.report.Add(new(code ?? DiagnosticRequirements.Code(failure), DiagnosticRequirement.Binding(failure), subject, condition), facts);
+        if (first && problem >= 0)
         {
-            this.report.KeepSlot(subject, condition);
+            this.report.KeepSlot(subject, problem);
         }
 
         return null;
@@ -207,7 +218,7 @@ public sealed partial class Binding
     // conformance clause, Properties' signature-less setter over its re-bound Type syntax) records it with that node as its one input,
     // so the copy is derived.
     private void RecordCopy(Koto node, Koto source)
-        => this.RecordNumbered(node, source.BindingFailure, this.FailedInput(source) is { } input ? [input] : []);
+        => this.RecordNumbered(node, this.RecordedFailure(source), this.FailedInput(source) is { } input ? [input] : []);
 
     // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by the inputs
     // that it names, else direct (SPEC 23.1.2).
@@ -221,7 +232,7 @@ public sealed partial class Binding
     // its own, direct or derived by its own requirement (CollectProblem), except an Origin record outside Binding.Issues (OutsideIssues).
     private void CollectProblems(Koto node)
     {
-        var first = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node));
+        var first = this.FirstProblem(node);
         if (first < 0)
         {
             return;
@@ -239,10 +250,11 @@ public sealed partial class Binding
     }
 
     // A valid program has no problem, so it pays this test and no dictionary operation.
-    private (int First, int Last, ushort Slot) UnlinkProblems(Koto node)
-        => this.report.Count == 0 ? BindingReport.NoChain : this.report.Unlink(SourceRef.Written(node));
+    private (int First, int Last, int Slot) UnlinkProblems(Koto node)
+        => this.report.IsEmpty ? BindingReport.NoChain : this.report.Unlink(SourceRef.Written(node));
 
-    private void RestoreProblems(Koto node, (int First, int Last, ushort Slot) chain)
+    // The chain given back is an unlinked one, so IsEmpty does not answer here.
+    private void RestoreProblems(Koto node, (int First, int Last, int Slot) chain)
     {
         if (this.report.Count != 0)
         {
@@ -250,10 +262,11 @@ public sealed partial class Binding
         }
     }
 
-    // The problem of the node's slot, the issue's bridge to its facts, at the condition its record took (Record); -1 without one.
-    [Transitional("R7", Reason = "Finds the slot's issue among a node's problems until the slot's reads and Binding.Issues go (R7-E5).")]
-    private int SlotProblem(Koto node)
-        => this.report.Count == 0 ? -1 : this.report.FindSlot(SourceRef.Written(node), DiagnosticRequirement.Binding(this.RecordedFailure(node)));
+    // The problem that failed a node first, of any module, or -1; a valid program has none and pays the guard alone.
+    private int SlotProblem(Koto node) => this.report.IsEmpty ? -1 : this.report.Slot(SourceRef.Written(node));
+
+    // A node's first linked problem, or -1, as cheaply.
+    private int FirstProblem(Koto node) => this.report.IsEmpty ? -1 : this.report.First(SourceRef.Written(node));
 
     // DECISIONS BU-126: an Origin record that is not its node's slot problem stays out of Binding.Issues and is published by its own key
     // (ReportOutsideIssues); so does an owning-layer borrow (RecordBeside), which sets no slot and, as the Origin record it replaces (SPEC

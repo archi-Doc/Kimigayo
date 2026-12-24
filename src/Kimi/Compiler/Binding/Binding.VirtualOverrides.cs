@@ -232,7 +232,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsOverride || function.BindingFailure != BindingFailure.None || HirTables.Symbol(function)?.Scope.Owner is not StructKoto structure || HirTables.Symbol(structure) is not { } typeSymbol)
+            if (!function.IsOverride || this.RecordedFailure(function) != BindingFailure.None || HirTables.Symbol(function)?.Scope.Owner is not StructKoto structure || HirTables.Symbol(structure) is not { } typeSymbol)
             {
                 continue;
             }
@@ -278,7 +278,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (original.BindingFailure != BindingFailure.None)
+                if (this.RecordedFailure(original) != BindingFailure.None)
                 {
                     failedOriginal ??= original;
                     pending = true;
@@ -374,7 +374,7 @@ public sealed partial class Binding
         foreach (var function in this.slotMembers)
         {
             // A failed function, or one completed as the dependent of a failed part (CompleteDependent), did not resolve.
-            if (function.BindingFailure != BindingFailure.None || HirTables.State(function) == BindingState.Unresolved)
+            if (this.RecordedFailure(function) != BindingFailure.None || HirTables.State(function) == BindingState.Unresolved)
             {
                 return null;
             }
