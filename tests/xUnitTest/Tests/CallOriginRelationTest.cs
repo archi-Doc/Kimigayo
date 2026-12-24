@@ -773,9 +773,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
     [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycsCall + "    return r\n", "")]
     [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
-    // their I twins without `h outlives p`: one record, at the reading of r; inside the Closure body two, one for each of the call's
-    // regions that r's Origin names, q's and u's, which the clauses make one variable (SPEC 15.3.6; PLAN G2336, counted, DECISIONS Q13)
-    [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r|UnprovenOriginRelation_Kd@r")]
+    // their I twins without `h outlives p`: one record, at the reading of r, inside the Closure body too: r's Origin is the one value of q's
+    // and u's regions, which the clauses make one variable (SPEC 15.3.6; blind .93, 1225ef)
+    [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r")]
     [InlineData(Cyc + CycOut + CycCall + "    return r\n", "UnprovenOriginRelation_Kd@r")]
     // the direct form: a direct call's opening run is a first solve too, and its waiting part (the erased Function value f1) completes at
     // that run's spelling; before, `(q's region and r1's)`, with no opening (Unsupported_Kd at `.Some(f1@move)`); its I twin, one record
@@ -835,18 +835,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 8.15, 23.1.1 (PLAN G944; DIAGNOSTICS "Semantics cases"): a Constraint step five leaves unproven only in some Semantics cases
-    // names them in its Note and relates their bindings (tw-g944-mask: Unknown where s is ref; the record had no case before G944).
-    // O-757 C1 (o757 ruling 13; PLAN G2134): with the owned atom a true premise, the closures where s is ref and where it is none differ
-    // by the atom's edge, so the call's per-case judgment is a valid form G944's rule does not cover yet: the located Unsupported_Kd at
-    // the callee, with no Note and no related binding (a location only), both stay rejected; G944's per-case rule restores the record.
+    // names them in its Note and relates their bindings (tw-g944-mask). Where s is ref the call has Origin premises of its own and rests on
+    // the located limit (PLAN G1933); where s is owner `U is Copy` is unproven without it, so the record is that requirement's (SPEC 8.3.3
+    // Limits: "`P and Q`, with `P` resting on the limit and `Q` Unknown independently of it, is Unknown, an unproven requirement").
     [Fact]
     public void AConstraintUnprovenInSomeCasesNamesThem()
     {
         var source = "contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickm<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    U is Eats<ref/i32 during q>\n    U is Copy\n    return $abort(\"no\")\n\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    T is Eats<ref/i32 during static>\n    let t = pickm<s/T>(x@move, p)\n    return 0\n\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), "pickm<s/T>"), (error.Code, Text(source, error.Span)));
-        Assert.Null(error.Note);
-        Assert.Null(error.Related);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "pickm<s/T>(x@move, p)"), (error.Code, Text(source, error.Span)));
+        Assert.Equal("Call pickm requires U is Copy; this condition cannot be proven for T; found under the Semantics case s = owner (SPEC 8.15)", error.Note);
+        Assert.Contains(("declaration", "s/T", "the Semantics binding s"), error.Related!.Select(x => (x.Role, Text(source, x.Span), x.Label)));
     }
 
     // SPEC 15.6.1: every failed chain is reported, each at the argument that does not fit.
@@ -1051,7 +1050,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 15.6.1, 15.6.5, 23.1.2 (PLAN G3122): an equality with a region of the body at an end is no failed one at the call: it bounds the region, A5 judges it with every
     // bound recorded and accepts it here, so the call owes its clauses and premises, over either place. Taken as failed, they were dropped with no record, and safe code
-    // read a freed value (O0 and O2). In a comparison it is the located limit that a region's row has there (PLAN G1100), in either order, never an unproven contract. Nor is one
+    // read a freed value (O0 and O2). A comparison reads the call's region as its value, in either order, and proves the equality (each; labels, blind: .90, .91, 1225dx). Nor is one
     // that is proven in the cases that have its place (Cased; SPEC 8.15.2): it leaves no record, so the clause is asked.
     [Theory]
     [InlineData("    put(b, y@uniq, z@uniq)\n    return y\n", "1*UnprovenOriginRelation_Kd")]
@@ -1065,9 +1064,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("    put(b, e@uniq, z@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData("    put(b, z@uniq, e@uniq)\n    return o\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData("    put(o, z@uniq, e@uniq)\n    return z\n", "clean")]
-    [InlineData("    each(same@ref, e@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
-    [InlineData("    each(same@ref, z@uniq, e@uniq)\n    return o\n", "1*Unsupported_Kd")]
-    [InlineData("    each(same@ref, y@uniq, z@uniq)\n    return o\n", "1*Unsupported_Kd")]
+    [InlineData("    each(same@ref, e@uniq, z@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
+    [InlineData("    each(same@ref, z@uniq, e@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
+    [InlineData("    each(same@ref, y@uniq, z@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
     [InlineData(Cased + "\n    putc(b, y, y2@move)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(Cased + "\n    origin b outlives a\n    putc(b, y, y2@move)\n", "clean")]
     public void AnEqualityThatARegionTakesIsNoFailure(string call, string records)

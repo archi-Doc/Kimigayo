@@ -321,11 +321,11 @@ internal readonly record struct RegionCases(BorrowPattern Fixed, BorrowPattern A
     /// <returns>The set, which may be empty (<see cref="IsEmpty"/>).</returns>
     internal RegionCases And(RegionCases other) => new(this.Fixed | other.Fixed, this.Absent | other.Absent);
 
-    /// <summary>Gets the numbers of <paramref name="numbers"/> that a case of the set may have beside <see cref="Fixed"/>; a walk joins what it forms within them
-    /// (<see cref="BorrowPattern.Next"/>) with <see cref="Fixed"/>.</summary>
+    /// <summary>Gets the numbers of <paramref name="numbers"/> that a case of the set may have beside <see cref="Fixed"/>, so neither one that it names nor the
+    /// other number of a binder that Fixed names; a walk joins what it forms within them (<see cref="BorrowPattern.Next"/>) with <see cref="Fixed"/>.</summary>
     /// <param name="numbers">The numbers that vary.</param>
     /// <returns>The numbers left.</returns>
-    internal BorrowPattern Beside(BorrowPattern numbers) => numbers.Less(this.Numbers);
+    internal BorrowPattern Beside(BorrowPattern numbers) => this.Fixed.Beside(numbers).Less(this.Absent);
 }
 
 /// <summary>A pair binder in scope of a body with its admitted set (SPEC 8.3); it is resolved into Semantics cases (SPEC 8.15) when

@@ -83,12 +83,12 @@ public partial class OriginRelationDiagnosticTest
     // no call region still forming, so a Closure's chain over it is judged in the Closure as its own record: hole9's inner call needs
     // `a outlives static`, which no premise derives, Unknown at the inner call's argument (artifacts/units/g1862/out-r/census-labels.md),
     // also in a second callee (hole9_mk2) and through a Tuple (hole9_tuple); MirOriginsTest's Hole9 row is the same program at A5's layer.
-    // It is one failure, told where the relation fails, at the inner call's Closure argument over `static`: the inner call's region is its
-    // value from the call's end (PLAN G2334), so `v` states no second relation over that region.
+    // It is one failure, told at the inner call's `v`: "the relation that leads into its last end fails" (SPEC 15.6.5), v's fit, which brings the
+    // bound; the Closure argument over `static` states no second one (blind .65 for the place, 1225dy).
     [Theory]
-    [InlineData("hole9", MirOriginsTest.Hole9, "UnprovenOriginRelation@5:262")]
-    [InlineData("hole9_mk2", "func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc mk2(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk2(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@6:263")]
-    [InlineData("hole9_tuple", "func mk(p: (Option<ref/(ref/i32 during a) during b>, Option<ref/(ref/i32 during e) during a>, Option<ref/(ref/i32 during d) during b>), y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk((.None, .None, .None), sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk((.None, .None, .None), s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@5:131")]
+    [InlineData("hole9", MirOriginsTest.Hole9, "UnprovenOriginRelation@5:259")]
+    [InlineData("hole9_mk2", "func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc mk2(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk2(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@6:260")]
+    [InlineData("hole9_tuple", "func mk(p: (Option<ref/(ref/i32 during a) during b>, Option<ref/(ref/i32 during e) during a>, Option<ref/(ref/i32 during d) during b>), y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk((.None, .None, .None), sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk((.None, .None, .None), s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@5:128")]
     public void AnEnclosingCallRegionFixedAtItsCallIsJudgedInTheClosure(string form, string body, string records)
         => AssertPositions(form, body, records);
 
@@ -119,10 +119,10 @@ public partial class OriginRelationDiagnosticTest
 
     // PLAN G2695: the invalid counterparts of OriginProofScalingTest.AChainOfCallsThroughLocalsIsJudgedOncePerCall, four calls each: `short`
     // starts from a borrow of a local, which outlives no fixed Origin, and holds its last result at one; `unheld` holds its last result at an
-    // Origin that p does not outlive. Each place that had a record keeps each of its codes. It has one record per choice, fewer than while a
-    // weaker choice stayed, so the distinct ones are listed.
+    // Origin that p does not outlive. SPEC 15.3.6: each slot takes the value that its call fixed, so in `short` nothing fails before the last
+    // one, whose five ends w1 needs (blind .96, 1225ef); the distinct records are listed.
     [Theory]
-    [InlineData("short", "UnsatisfiedOriginRelation@9:29 UnprovenOriginRelation@11:29 UnsatisfiedOriginRelation@11:29 UnprovenOriginRelation@13:29 UnsatisfiedOriginRelation@13:29 UnprovenOriginRelation@15:29 UnsatisfiedOriginRelation@15:29 UnprovenOriginRelation@16:32 UnsatisfiedOriginRelation@16:32")]
+    [InlineData("short", "UnprovenOriginRelation@16:32 UnsatisfiedOriginRelation@16:32")]
     [InlineData("unheld", "UnprovenOriginRelation@31:33")]
     public void AFailingChainOfCallsKeepsItsRecords(string form, string records)
         => Assert.Equal(records, string.Join(' ', Positions(OriginProofScalingTest.CallChain(form, 4)).Distinct()));

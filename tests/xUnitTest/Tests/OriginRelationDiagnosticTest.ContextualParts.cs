@@ -400,8 +400,7 @@ public partial class OriginRelationDiagnosticTest
     // `idr(1)`'s does: `tp2(n, 1)` at `tp2<T>(a: T, b: T)` solves T's Origin to the meet of n and the temporary, at a Tuple place, nested,
     // beside an Array binding, at a pair `s/U` (t02: a Constraint over s keeps J2's limit, PLAN G944, as for `idr(1)`), as a selection, in a
     // loop and in a nested call's argument (r5, r7). A result read past the statement meets the temporary's end (f09, f35 the selection's,
-    // r1, r3, r4, r6), and one returned at `during n` does not outlive n (f12, r8: at the literal and at the call, as `tp2r(n, idr(1))` has
-    // them).
+    // r1, r3, r4, r6), and one returned at `during n` does not outlive n (f12, r8: one record, at the call).
     [Theory]
     [InlineData("f01", Tp + LitHead + "    tp((n, 1))\n", "")]
     [InlineData("f03", Tp2 + LitHead + "    tp2(n, 1)\n", "")]
@@ -418,8 +417,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("r3_i", Tp2r + Use + LitHead + "    var r = n\n    r = tp2r(n, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
     [InlineData("r4_i", Tp2r + Use + LitHead + "    let r = tp2r(tp2r(n, 1), n)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
     [InlineData("r6_i", Tp2r + Use + LitHead + "    var r = n\n    if c\n        let z = 5\n        r = tp2r(z@ref, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1; ComparisonLoanConflict_Kd let z = 5")]
-    [InlineData("f12_i", Tp2r + "func k(n: ref/i32) -> ref/i32 during n\n    return tp2r(n, 1)\n", "UnsatisfiedOriginRelation_Kd 1; UnsatisfiedOriginRelation_Kd tp2r(n, 1)")]
-    [InlineData("r8_i", Tp2r + "func k(n: ref/i32) -> Option<ref/i32 during n>\n    return .Some(tp2r(n, 1))\n", "UnsatisfiedOriginRelation_Kd 1; UnsatisfiedOriginRelation_Kd tp2r(n, 1)")]
+    [InlineData("f12_i", Tp2r + "func k(n: ref/i32) -> ref/i32 during n\n    return tp2r(n, 1)\n", "UnsatisfiedOriginRelation_Kd tp2r(n, 1)")] // SPEC 15.3.6: the temporary bounds the call's own region, which the result gives to n: the one relation (blind .95, 1225ef)
+    [InlineData("r8_i", Tp2r + "func k(n: ref/i32) -> Option<ref/i32 during n>\n    return .Some(tp2r(n, 1))\n", "UnsatisfiedOriginRelation_Kd tp2r(n, 1)")] // SPEC 15.3.6: the temporary bounds the call's own region, which the result gives to n: the one relation (blind .94, 1225ef)
     public void ATemporaryAtASlotBoundsItsSolutionAsABindingDoes(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 

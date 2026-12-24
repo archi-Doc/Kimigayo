@@ -153,6 +153,8 @@ internal sealed class OriginPremiseClosure
     private int[] edgeLonger = new int[64];
     private int[] edgeNext = new int[64];
     private int[] edgeShorter = new int[64];
+    private int[] firstOutgoing = []; // CasesBetween's own: each node's edges as the longer end, linked by edgeAfter.
+    private int[] edgeAfter = [];
     private OriginPremiseRule[] edgeRule = new OriginPremiseRule[64];
     private RegionCases[] edgeCases = new RegionCases[64];
     private int[] meetLink = new int[64];
@@ -535,6 +537,85 @@ internal sealed class OriginPremiseClosure
         return false;
     }
 
+    /// <summary>Gets the numbers of the cases that the edges on a way from one of <paramref name="ends"/> up to one of them hold in: those that an answer about two of
+    /// them may vary by. A way goes as <see cref="Close"/> goes in any case, from a top-like node too (whether a target is at `static`, AtStatic, is one), but passes a meet from any
+    /// of its operands: it asks less than a closure, so none is missed. An edge that no way holds, as a premise between Origins that lead to no end, changes no answer. The
+    /// nodes that the ends lead up to are found first, then those of them that lead up to an end, so it is linear in nodes, edges and meet incidences.</summary>
+    /// <param name="ends">Expressions of the graph.</param>
+    /// <returns>The numbers, some of <see cref="Cases"/>.</returns>
+    internal BorrowPattern CasesBetween(List<BoundOrigin> ends)
+    {
+        var numbers = BorrowPattern.None;
+        if (this.Cases.IsNone)
+        {
+            return numbers;
+        }
+
+        Grow(ref this.firstOutgoing, this.nodeCount);
+        Grow(ref this.edgeAfter, this.edgeCount);
+        Array.Fill(this.firstOutgoing, -1, 0, this.nodeCount);
+        for (var edge = 0; edge < this.edgeCount; edge++)
+        {
+            (this.edgeAfter[edge], this.firstOutgoing[this.edgeLonger[edge]]) = (this.firstOutgoing[this.edgeLonger[edge]], edge);
+        }
+
+        this.NextStamp();
+        var tail = 0;
+        for (var i = 0; i < this.topCount; i++)
+        {
+            Mark(this.topNodes[i], false);
+        }
+
+        Pass(false);
+        Pass(true);
+        return numbers;
+
+        // Every node that the ends and the top-like nodes lead up to; then, down from the ends, those of them that lead up to one, with the edges between.
+        void Pass(bool down)
+        {
+            foreach (var end in ends)
+            {
+                if (this.TryNode(end, out var node))
+                {
+                    Mark(node, down);
+                }
+            }
+
+            for (var head = 0; head < tail; head++)
+            {
+                var node = this.queue[head];
+                for (var edge = down ? this.firstOutgoing[node] : this.firstIncoming[node]; edge >= 0; edge = down ? this.edgeAfter[edge] : this.edgeNext[edge])
+                {
+                    var next = down ? this.edgeShorter[edge] : this.edgeLonger[edge];
+                    Mark(next, down);
+                    numbers |= down && this.reachedStamp[next] == -this.stamp ? this.edgeCases[edge].Numbers : BorrowPattern.None;
+                }
+
+                for (int i = this.operandStart[node], end = i + this.operandCount[node]; i < end; i++)
+                {
+                    Mark(this.operandNodes[i], down);
+                }
+
+                for (var link = this.firstMeet[node]; link >= 0; link = this.meetNext[link])
+                {
+                    Mark(this.meetLink[link], down);
+                }
+            }
+
+            tail = 0;
+        }
+
+        // A node once per pass: its mark is the stamp, then its negative, which no closure reads.
+        void Mark(int node, bool down)
+        {
+            if ((this.reachedStamp[node] == this.stamp) == down)
+            {
+                this.reachedStamp[node] = down ? -this.stamp : this.stamp;
+                this.queue[tail++] = node;
+            }
+        }
+    }
+
     /// <summary>Whether an edge of <paramref name="rule"/> states `longer >= shorter` in every Semantics case: the catalog's rule
     /// relates the two directly.</summary>
     /// <param name="longer">The longer node.</param>
@@ -569,8 +650,7 @@ internal sealed class OriginPremiseClosure
     internal OriginEntailment Entails(int longer, int shorter, RegionCases cases, OriginPremiseRules excluded = default)
     {
         var entailed = this.Close(shorter, longer, cases, excluded);
-        var split = cases.Beside(this.ownerCases);
-        var varying = cases.Fixed.Beside(split);
+        var (split, varying) = (this.ownerCases.Less(cases.Numbers), cases.Beside(this.ownerCases)); // split: each number that an edge may ask as absent and the cases do not spell so
         if (entailed || split.IsNone || !varying.WithinCaseBound)
         {
             return entailed ? OriginEntailment.Proven : split.IsNone ? Unproven(cases) : OriginEntailment.Undecided;
@@ -610,13 +690,7 @@ internal sealed class OriginPremiseClosure
         }
 
         var atStatic = exclusive && !excluded.Contains(OriginPremiseRule.Anchor) && this.AtStatic(shorter, cases.Fixed);
-        if (++this.stamp == int.MaxValue)
-        {
-            Array.Clear(this.reachedStamp);
-            Array.Clear(this.unmetStamp);
-            this.stamp = 1;
-        }
-
+        this.NextStamp();
         this.again.Clear();
         var head = 0;
         var tail = 0;
@@ -760,6 +834,17 @@ internal sealed class OriginPremiseClosure
         if (count > array.Length)
         {
             Array.Resize(ref array, Math.Max(count, array.Length * 2));
+        }
+    }
+
+    // The number of a new closure (Stamp), which no node has as its mark yet.
+    private void NextStamp()
+    {
+        if (++this.stamp == int.MaxValue)
+        {
+            Array.Clear(this.reachedStamp);
+            Array.Clear(this.unmetStamp);
+            this.stamp = 1;
         }
     }
 

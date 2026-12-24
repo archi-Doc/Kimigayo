@@ -156,11 +156,13 @@ public sealed partial class Binding
     // combine by 8.3.2's conjunction (CombineProof: one Refuted case refutes). The clause fact is the least ClauseFact.Order among the
     // cases' facts at their highest rank, with the cases whose fact it is (ClauseFact.Cases). That is exactly the cases in which that
     // clause has that rank: in a case whose fact is a later clause, it ranks lower (DIAGNOSTICS "Semantics cases"). A case whose verdict
-    // stays Unknown where its own premises add an Origin edge (HoldsCasePremise) is BU-22's L, resting on a located limit at the call's
-    // written callee (the owner's O-677 (A); a ComponentSite, Unsupported_Kd there once a failing check rests on it). The callee is a
+    // stays Unknown where its own premises add an Origin edge (HoldsCasePremise) is undecided: there the agreement under the case's
+    // Condition may differ from OriginsAgree's at Condition 0 (removal: PLAN G1933). Where each case that is not proven is so, the verdict is
+    // BU-22's L, resting on a located limit at the call's written callee (the owner's O-677 (A); a ComponentSite, Unsupported_Kd there once a
+    // failing check rests on it), never a Language error. A case Unknown on its own is an unproven requirement whatever the others are
+    // (SPEC 8.3.3 Limits: "`P and Q`, with `P` resting on the limit and `Q` Unknown independently of it, is Unknown"). The callee is a
     // node other than every reader's use, so the call's record is derived; a pinned call has no callee (R7-M210) and is that node itself,
-    // its use being its consumer (VerdictUse). Never a Language error: there the agreement under the case's Condition may differ from
-    // OriginsAgree's at Condition 0 (removal: per-case identity classes after (e)).
+    // its use being its consumer (VerdictUse).
     // Any other candidate judges them once, as written.
     private ConstraintProof CheckCaseConstraints(IReadOnlyList<Koto> clauses, in CandidateBindings bindings, BindingScope scope, bool incomplete, bool skipUnresolved)
     {
@@ -174,7 +176,7 @@ public sealed partial class Binding
         var columns = this.originScratch.Rent(origins + inputs);
         Span<BorrowPattern> judged = stackalloc BorrowPattern[PairBinder.CaseBound];
         Span<int> first = stackalloc int[PairBinder.CaseBound];
-        var (proof, count, cases, best, outer) = (ConstraintProof.Proven, 0, 0UL, (ClauseFact?)null, this.ScopeReads.Clause);
+        var (proof, count, cases, best, premised, outer) = (ConstraintProof.Proven, 0, 0UL, (ClauseFact?)null, false, this.ScopeReads.Clause);
         var each = this.Cases(bindings.Call!);
         try
         {
@@ -197,9 +199,7 @@ public sealed partial class Binding
                     if (verdict == ConstraintProof.Unknown && this.ScopeReads.Clause is { Limit: false } unknown &&
                         this.HoldsCasePremise(scope.Owner, columns.AsSpan(0, origins + inputs), borrows))
                     {
-                        var site = new ComponentSite(this.neededSites) { Use = bindings.Call is InvocationKoto { Method: { } written } ? written : bindings.Call! };
-                        verdict = this.ReadVerdict(ConstraintProof.Unknown, site, null);
-                        this.ScopeReads.Clause = unknown with { Limit = true };
+                        (this.ScopeReads.Clause, premised) = (unknown with { Compared = true }, true);
                     }
 
                     proof = CombineProof(proof, verdict, true);
@@ -220,6 +220,13 @@ public sealed partial class Binding
         {
             each.Dispose();
             this.originScratch.Return(columns, clearArray: true);
+        }
+
+        if (premised && best is { Limit: false, Compared: true } undecided)
+        {
+            var site = new ComponentSite(this.neededSites) { Use = bindings.Call is InvocationKoto { Method: { } written } ? written : bindings.Call! };
+            proof = this.ReadVerdict(proof, site, null);
+            best = undecided with { Limit = true };
         }
 
         for (var i = 0; i < count; i++)

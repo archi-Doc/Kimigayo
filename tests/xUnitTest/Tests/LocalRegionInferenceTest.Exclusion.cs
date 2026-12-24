@@ -86,6 +86,26 @@ public partial class LocalRegionInferenceTest
     public void ARegionWithoutACandidateIsNoBoundOfAnEarlierVariable(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 15.6.4 step 3, 15.3.6 ("Each variable's other bounds are then checked against its candidate"): `rd` makes the call leave its region waiting, so m's row is recorded on
+    // that region before it has a value, which is u, as v is `static`: once the call gives it, the row is one on u too, and x outlives u only where x is `static`. T is the
+    // result (same), an Origin parameter (ida), or needed Owned by the call itself (keep: u is `static`, x is not; blind .95, its twin
+    // .72, 1225el). Labels: `artifacts/units/region-solution/land2/step-c/out-p/mt3`.
+    [Theory]
+    [InlineData("same", "func same<T>(x: T, rd: (T) -> i32) -> T\n    T is Copy\n    return x\n", "UnprovenOriginRelation_Kd: let r = same(m, rd)")]
+    [InlineData("ida", "func ida(x: ref/i32 during a, rd: (ref/i32 during a) -> i32) -> ref/i32 during a => x\n", "UnprovenOriginRelation_Kd: let r = ida(m, rd)")]
+    [InlineData("keep", "func keep<T>(x: T, rd: (T) -> i32) -> i32\n    T is Owned\n    return 0\n", "UnprovenOriginRelation_Kd: let r = keep(m, rd)")]
+    public void ABoundOnAWaitingCallRegionGoesOnToItsValue(string callee, string declaration, string record)
+    {
+        foreach (var premise in new[] { string.Empty, "    origin x outlives static\n" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                callee + (premise.Length == 0 ? "-i" : "-v"),
+                "func need<T>(t: T) -> ()\n    T is Owned\nfunc rd(r: ref/i32) -> i32 => r@follow\n" + declaration + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> i32\n" + premise +
+                $"    unsafe\n        let u = (*p)@ref\n        var v: ref/i32 = s\n        let m: ref/i32 during (u and v) = x\n        let r = {callee}(m, rd)\n        need(r)\n        return 0\npublic func main() => ()\n",
+                premise.Length == 0 ? record : string.Empty);
+        }
+    }
+
     // SPEC 15.3.6 (PLAN G2420; DECISIONS R7-M409): what the exclusion leaves out of a variable's candidate is checked with the candidate's own
     // input, the case variable the read takes in A5's case. Two `var`s that assign each other are one variable whose earliest member precedes
     // `e`, so u.s, which reaches only u2.s, is left out of its candidate z and checked against it: x -> u2.s -> u.s -> z is Unknown at
@@ -319,7 +339,7 @@ public partial class LocalRegionInferenceTest
     // tw-nn-*, c-late-i), and a call's result that a `var` holds (nd-thru-capture-i, accepted before). A variable whose bounds all give nothing is read as
     // they are recorded, in its own body too (let-*-alias), and gives nothing in turn (pass-asker); 15.8.2 publishes it by its sources (a-src-i,
     // published-type-only). A `let` region without one takes none from a later use, before or after the Closure that asks, at any position and read in turn:
-    // `laterPosition` with a `let`, for a relation and for Owned (later-let-*; the twin with a value keeps it). Labels: blind
+    // `laterPosition` with a `let`, for a relation and for Owned (later-let-*; the twin with a value keeps it; *-call-*: the initializer is a call). Labels: blind
     // (units/g2090/join/expect-no2.tsv says where not).
     [Theory]
     [InlineData("c-keep", "func g3(x: ref/i32 during q, e: Option<Option<ref/i32 during q>>) -> ref/i32 during q => x\nfunc keep(y: ref/i32) -> ref/i32 during y\n    let e: Option<ref/i32> = .None\n    let t = g3(y, .Some(e))\n    let k = func [t] () -> ref/i32 during y => t\n    return k()\npublic func main() => ()\n", "")]
@@ -380,6 +400,14 @@ public partial class LocalRegionInferenceTest
     [InlineData("later-let-turn-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(a: ref/i32) -> i32\n    let k: Option<C{v}> = .None\n    let g: Option<ref/(ref/i32 during a) during v.s> = .None\n    let m: Option<C{u}> = k@move\n    let d = func [m@move] (w: ref/i32 during a) -> ref/i32 during u.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [m@move] (w: ref/i32 during a) -> ref/i32 during u.s => w")]
     [InlineData("later-let-owned-i", "struct D {s}\n    Self is Copy\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\nfunc needOwned<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: ref/i32) -> i32\n    let k: Option<D{v}> = .None\n    let g: Option<ref/(ref/i32 during static) during v.s> = .None\n    let d = func [k] () -> i32 => needOwned(k)\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd: let d = func [k] () -> i32 => needOwned(k)")]
     [InlineData("later-let-has-v", "struct D {s}\n    Self is Copy\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\nfunc f(a: ref/i32) -> i32\n    let k: Option<D{v}> = .Some(D.init(item: a))\n    let g: Option<ref/(ref/i32 during a) during v.s> = .None\n    let d = func [k] (w: ref/i32 during v.s) -> ref/i32 during a => w\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("later-let-up-call-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc nul() -> Option<C during z> => .None\nfunc f(a: ref/i32) -> i32\n    let k: Option<C{v}> = nul()\n    let g: Option<ref/(ref/i32 during a) during v.s> = .None\n    let d = func [k@move] (w: ref/i32 during a) -> ref/i32 during v.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [k@move] (w: ref/i32 during a) -> ref/i32 during v.s => w")]
+    [InlineData("later-let-down-call-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc nul() -> Option<C during z> => .None\nfunc f(a: ref/i32) -> i32\n    let k: Option<C{v}> = nul()\n    let g: Option<ref/(ref/i32 during a) during v.s> = .None\n    let d = func [k@move] (w: ref/i32 during v.s) -> ref/i32 during a => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [k@move] (w: ref/i32 during v.s) -> ref/i32 during a => w")]
+    [InlineData("later-let-co-call-i", "struct D {s}\n    Self is Copy\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\nfunc nul() -> Option<D during z> => .None\nfunc f(a: ref/i32) -> i32\n    let k: Option<D{v}> = nul()\n    let g: Option<ref/(ref/i32 during a) during v.s> = .None\n    let d = func [k] (w: ref/i32 during a) -> ref/i32 during v.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [k] (w: ref/i32 during a) -> ref/i32 during v.s => w")]
+    [InlineData("later-let-after-call-i", "struct D {s}\n    Self is Copy\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\nfunc nul() -> Option<D during z> => .None\nfunc f(a: ref/i32) -> i32\n    let k: Option<D{v}> = nul()\n    let d = func [k] (w: ref/i32 during v.s) -> ref/i32 during a => w\n    let g: Option<ref/(ref/i32 during a) during v.s> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [k] (w: ref/i32 during v.s) -> ref/i32 during a => w")]
+    [InlineData("later-let-turn-call-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc nul() -> Option<C during z> => .None\nfunc f(a: ref/i32) -> i32\n    let k: Option<C{v}> = nul()\n    let g: Option<ref/(ref/i32 during a) during v.s> = .None\n    let m: Option<C{u}> = k@move\n    let d = func [m@move] (w: ref/i32 during a) -> ref/i32 during u.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [m@move] (w: ref/i32 during a) -> ref/i32 during u.s => w")]
+    [InlineData("later-let-owned-call-i", "struct D {s}\n    Self is Copy\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\nfunc needOwned<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc nul() -> Option<D during z> => .None\nfunc f(a: ref/i32) -> i32\n    let k: Option<D{v}> = nul()\n    let g: Option<ref/(ref/i32 during static) during v.s> = .None\n    let d = func [k] () -> i32 => needOwned(k)\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd: let d = func [k] () -> i32 => needOwned(k)")]
+    [InlineData("later-let-own-call-i", "struct D {s}\n    Self is Copy\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\nfunc nul() -> Option<D during z> => .None\nfunc needOwned<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc f(n: ref/i32 during a) -> i32\n    let k: Option<D{v}> = nul()\n    let g: Option<ref/(ref/i32 during static) during v.s> = .None\n    return needOwned(k)\npublic func main() => ()\n", "UnprovenConstraint_Kd: return needOwned(k)")]
+    [InlineData("later-let-has-call-v", "struct S {s}\n    public let f: ref/i32 during s\n    public init(f: ref/i32 during s) => self.f = f\nfunc one(n: ref/i32 during z) -> Option<S during z> => .None\nfunc f(nb: ref/i32 during b, nc: ref/i32 during c) -> i32\n    origin c outlives b\n    let v: Option<S{x}> = one(nc)\n        origin x.s outlives b\n    let q: Option<ref/i32 during x.s> = .Some(nc)\n    let d = func [q] () -> Option<ref/i32 during b> => q\n    return 1\npublic func main() => ()\n", "")]
     public void ARegionWithoutACandidateGivesACandidateNothing(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 

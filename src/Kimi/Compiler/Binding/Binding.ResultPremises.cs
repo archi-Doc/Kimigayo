@@ -192,8 +192,14 @@ public sealed partial class Binding
     // both in the Semantics cases `cases` that require them. A relation over an Origin that this inference does not solve is no bound,
     // and one the call's input premises carry in the same cases is read once, as theirs (OriginInference.CarriesInput; SPEC 15.6.4 step 3).
     // An own end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
-    private void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, RegionCases cases = default)
+    // An `equality` is two relations, one each way, so the solve reads its ends as one (SPEC 15.3.6, "connected by a cycle").
+    private void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool equality, bool result, RegionCases cases = default)
     {
+        if (equality)
+        {
+            this.BoundOrigins(inference, (bound.Shorter, bound.ShorterOwn, bound.Longer, bound.LongerOwn), equality: false, result, cases);
+        }
+
         var (longer, shorter) = (bound.Longer, bound.Shorter);
         if (HeldAlone(longer, shorter) || (!bound.LongerOwn && !KnownToInference(inference, longer, result)) ||
             (!bound.ShorterOwn && !KnownToInference(inference, shorter, result)))
@@ -307,7 +313,7 @@ public sealed partial class Binding
             {
                 var bound = this.CallBound(premise, declaringType);
                 inference.Source = (0, inference.Binder, premise.Equality);
-                this.BoundOrigins(inference, bound, result: premise.Rule != OriginPremiseRule.Evidence, premise.Cases); // A conformance's condition shortens, as an input's, and never fails the solve.
+                this.BoundOrigins(inference, bound, premise.Equality, result: premise.Rule != OriginPremiseRule.Evidence, premise.Cases); // A conformance's condition shortens, as an input's, and never fails the solve.
                 AddPremiseClause(inference, premise, bound);
             }
         }
@@ -537,12 +543,8 @@ public sealed partial class Binding
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
 
-            this.BoundOrigins(inference, bound, result: false, premise.Cases);
+            this.BoundOrigins(inference, bound, premise.Equality, result: false, premise.Cases);
             AddPremiseClause(inference, premise, bound);
-            if (premise.Equality)
-            {
-                this.BoundOrigins(inference, (bound.Shorter, bound.ShorterOwn, bound.Longer, bound.LongerOwn), result: false, premise.Cases);
-            }
         }
 
         bool Foreign(BoundType type, BoundOrigin end)

@@ -822,9 +822,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // region nothing bounds, lets, n `let` locals each a waiting call over the last, the first with no candidate, and slots, one `let` whose
     // n slots are one call region of n waiting inputs, none bounded (one region: ValuedRegion). The regions read (CandidateSteps) are
     // `perSlot` for each of the n and `flat` beside them (asserted; the counts and time are printed): none for a `let` over a call of lets,
-    // whose region is the last local's from the call on (PLAN G3167).
+    // whose region is the last local's from the call on (PLAN G3167), and none for the `let` over calls: each call's solve asks once whether the innermost region,
+    // which it reads through its argument, gives it anything, and its own region then says that it gives nothing (PublishCallValue; GivesNothing).
     [Theory]
-    [InlineData("calls", new[] { 2, 4, 8, 16 }, 1, 1)]
+    [InlineData("calls", new[] { 2, 4, 8, 16 }, 1, 0)]
     [InlineData("lets", new[] { 8, 16, 32, 64 }, 0, 1)]
     [InlineData("slots", new[] { 8, 16, 32 }, 2, 0)]
     public void ALetOverNestedCallsIsFollowedOnce(string form, int[] sizes, int perSlot, int flat)
@@ -1100,17 +1101,40 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 8.15.2, 15.3.6: a call has the Semantics cases of the binders that its own substitution names, not of its definition's. n calls that name none of six binders are
-    // solved once each: linear in n, and as many steps as in a definition without a binder.
-    [Fact]
-    public void ACallHasNoCaseOfABinderItDoesNotName()
+    // solved once each, whether their arguments share an Origin or not: linear in n, and as many steps as in a definition without a binder.
+    [Theory]
+    [InlineData("p")]
+    [InlineData("r")]
+    public void ACallHasNoCaseOfABinderItDoesNotName(string second)
     {
         int[] sizes = [8, 16, 32, 64];
         var (six, none) = (Steps(6), Steps(0));
-        output.WriteLine($"calls N {string.Join(", ", sizes)} beside six binders: {string.Join(' ', six)}; without: {string.Join(' ', none)}");
+        output.WriteLine($"calls N {string.Join(", ", sizes)} of p and {second} beside six binders: {string.Join(' ', six)}; without: {string.Join(' ', none)}");
         Assert.Equal(none, six);
         Assert.True(six[0] != 0 && MirBorrowsTest.Grows(six[..3], 2.5) && MirBorrowsTest.Grows(six[1..], 2.5), string.Join(' ', six));
 
-        long[] Steps(int binders) => [.. sizes.Select(n => CarriedMetrics(CallsBesideBinders(binders, n)).CallCaseSteps)];
+        long[] Steps(int binders) => [.. sizes.Select(n => CarriedMetrics(CallsBesideBinders(binders, n, second)).CallCaseSteps)];
+    }
+
+    // SPEC 15.3.6 ("each case keeps its own bounds and the premises of its proofs"; "a lower bound proven to outlive every other lower bound"), 8.15.2: a call that names no
+    // binder still has the cases of a premise that orders two of its ends. c outlives q and m; `w: s/(ref/i32 during q) during m` proves that q outlives m where s is a borrow, so c is
+    // q there and outlives m but not p (invalid at p). `w` at p orders no two ends of the call, which is solved once then, in half the steps.
+    [Fact]
+    public void ACallHasTheCasesOfAPremiseThatOrdersItsEnds()
+    {
+        var (once, cases) = (Steps("p"), Steps("m"));
+        output.WriteLine($"steps of the call: {once}, in the two cases {cases}");
+        Assert.Equal(2 * once, cases);
+        Assert.Equal(["UnprovenOriginRelation_Kd: let z: Option<s/(ref/i32 during u.s) during p> = .None"], CompilationTestHelper.RecordsAtLines(OrderedEnds("m", "p")));
+
+        static long Steps(string at) => CarriedMetrics(Carried(OrderedEnds(at, "m"))).CallCaseSteps;
+
+        static string OrderedEnds(string at, string outlived)
+            => "public func main() => ()\nstruct F {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "func strong(n: Option<ref/i32 during c>, f: F{a}, g: F{b}) -> F{d}\n    origin d.s == c\n    origin c outlives a.s\n    origin c outlives b.s\n    return $abort(\"no\")\n" +
+                $"func f<s/T>(p: ref/i32, q: ref/i32, m: ref/i32, w: s/(ref/i32 during q) during {at}, kq: F, km: F) -> i32\n" +
+                "    s is owner or ref\n    origin kq.s == q\n    origin km.s == m\n    let t: F{u} = strong(.None, kq@move, km@move)\n" +
+                $"    let z: Option<s/(ref/i32 during u.s) during {outlived}> = .None\n    return 0\n";
     }
 
     // SPEC 15.3.6 (the invariant row; "a bound that is another variable stays that variable, whose own candidate is read in turn"): x0, at an invariant place with a lower end
@@ -1170,18 +1194,17 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.6, 8.15.2 (O-1048 (D′)): one call whose callee declares a chain of n relations between its own regions (`a_i outlives a_(i+1)`, then `a_n outlives q`), each a_i
-    // at its own pair slot of one binder. In the case where the binder is a borrow the value of the i-th region is a meet of up to i operands, so the steps (CallCaseSteps) are
-    // quadratic in n: the class, and a ratchet at the first counts, whose bounds may fall, never rise.
+    // at its own pair slot of one binder. In the case where the binder is a borrow the value of the i-th region is a meet of up to i operands. The steps (CallCaseSteps) are 4 (n + 2),
+    // linear: the call's one candidate is solved twice, the second time after its literals are fitted, and each solve forms the value of each of the n + 2 classes (p0, each a_i,
+    // q) once in each of the two cases, from the values of the classes above it. The class, and a ratchet at the first counts, whose bounds may fall, never rise.
     [Fact]
     public void ACallsOwnRelationChainIsAskedPerCase()
     {
         int[] sizes = [8, 16, 32, 64];
-
-        // GAP, to fill from the first run of commit 9's solve (Front): the four counts. Until then the row fails here. The old ratchet, 711, 4811, 35475, 272675, was of CallReachSteps, which goes.
-        long[] ratchet = [];
+        long[] ratchet = [40, 72, 136, 264];
         long[] steps = [.. sizes.Select(static n => CarriedMetrics(OwnRegionChain(n)).CallCaseSteps)];
         output.WriteLine($"own-region chain N {string.Join(", ", sizes)}: {string.Join(' ', steps)}");
-        Assert.True(steps[0] != 0 && MirBorrowsTest.Grows(steps[..3], 4.5) && MirBorrowsTest.Grows(steps[1..], 4.5), "the class " + string.Join(' ', steps));
+        Assert.True(steps[0] != 0 && MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), "the class " + string.Join(' ', steps));
         Assert.True(ratchet.Length == steps.Length && steps.Zip(ratchet).All(static x => x.First <= x.Second), "the ratchet " + string.Join(' ', steps));
     }
 
@@ -2291,14 +2314,14 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(")\n    return 0\n").ToString();
     }
 
-    // ACallHasNoCaseOfABinderItDoesNotName's program: n calls of `gc` in a definition of `binders` binders, none of them in a Type of the call.
-    private static string CallsBesideBinders(int binders, int n)
+    // ACallHasNoCaseOfABinderItDoesNotName's program: n calls of `gc` with p and `second` in a definition of `binders` binders, none of them in a Type of the call.
+    private static string CallsBesideBinders(int binders, int n, string second)
     {
         var range = Enumerable.Range(1, binders).ToArray();
         var source = new StringBuilder("public func main() => ()\nfunc gc(a: ref/i32 during a0, b: ref/i32 during b0) -> ref/i32 during q\n    origin a0 outlives q\n    origin b0 outlives q\n    return a\nfunc f")
-            .Append(binders == 0 ? string.Empty : $"<{string.Join(", ", range.Select(static i => $"s{i}/T{i}"))}>").Append("(p: ref/i32").AppendJoin(string.Empty, range.Select(static i => $", w{i}: s{i}/T{i}")).Append(") -> i32\n")
+            .Append(binders == 0 ? string.Empty : $"<{string.Join(", ", range.Select(static i => $"s{i}/T{i}"))}>").Append("(p: ref/i32, r: ref/i32").AppendJoin(string.Empty, range.Select(static i => $", w{i}: s{i}/T{i}")).Append(") -> i32\n")
             .AppendJoin(string.Empty, range.Select(static i => $"    s{i} is owner or ref\n"));
-        return source.AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"    let t{i} = gc(p, p)\n")).Append("    return 0\n").ToString();
+        return source.AppendJoin(string.Empty, Enumerable.Range(1, n).Select(i => $"    let t{i} = gc(p, {second})\n")).Append("    return 0\n").ToString();
     }
 
     // AnInvariantRegionOverAChainOfRelationsReadsEachOnce's program: x0 is at wx, whose argument e has a region without a candidate, and below h's input; a_n alone has an argument.

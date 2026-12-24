@@ -27,6 +27,14 @@ public partial class CallOriginRelationTest
 
     internal const string SomeWy = "    let g: Option<ref/i32 during t> = .Some(wy)\n    return 0\n";
 
+    private const string BoxedAtB = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pickc<s2/U>(p: Option<D{h}>, w: s2/U during a0, q: ref/i32 during b) -> ref/i32 during b\n    s2 is owner or ref\n    origin h.s outlives b\n    origin a0 outlives b\n    return q\n" +
+        "func f<s/T>(x: ref/i32, v: s/i32 during a, z: ref/i32) -> i32\n    s is owner or ref\n";
+
+    // y stands in the qualifier that the initializer of t writes.
+    private const string PicksBoxed = "pickc<s/i32>(Option<D{y}>.Some(D.init(x)), v@move, z)\n";
+
+    private const string ReadsAtZ = "    let k = func [t] () -> ref/i32 during z => t\n    return 0\n";
+
     // E: Equatable, Addable<i32> and Negatable while T is Owned (PLAN G2990).
     private const string Conditional = "struct E<T>\n    Self is Equatable when T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
         "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    Self is Addable<i32> when T is Owned\n        associate Addable<i32>.Output is i32\n" +
@@ -558,5 +566,22 @@ public partial class CallOriginRelationTest
             $"    s is owner or ref\n    origin b outlives r\n{stated}    var b0: Option<ref/V> = .None\n    let e = b0\n    let t = pick(wa@move, e, hc@move)\n{later}    let best = newest(wb, t)\n" +
             "    let u: Option<ref/V during r> = .Some(best)\n    return 0\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"), 15.3.6, 15.6.5: y is a region of t once its declaration ends, and the value that the
+    // call fixed before that end names that region: a Closure reads it as x, which outlives z. `x outlives z` and `a outlives z` are what it owes. Label of let, blind: .90 (f-1225dy); the others' are the author's.
+    [Theory]
+    [InlineData("let", "    let t = " + PicksBoxed + ReadsAtZ)]
+    [InlineData("annotated", "    let t: ref/i32 = " + PicksBoxed + ReadsAtZ)]
+    [InlineData("var", "    var t = " + PicksBoxed + ReadsAtZ)]
+    [InlineData("nested", "    let t = pickc<s/i32>(Option<D{y}>.Some(D.init(pickc<s/i32>(Option<D{w}>.Some(D.init(x)), v, z))), v@move, z)\n" + ReadsAtZ)]
+    [InlineData("read-in-turn", "    let t0 = pickc<ref/i32>(Option<D{y}>.Some(D.init(x)), z, z)\n    let t = pickc<s/i32>(Option<D{w}>.Some(D.init(t0)), v@move, z)\n" + ReadsAtZ)]
+    public void AValueThatACallFixesInAnInitializerNamesTheLocalsRegion(string form, string body)
+    {
+        const string Record = "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t";
+        foreach (var (given, records) in ((string, string)[])[("    origin x outlives z\n    origin a outlives z\n", string.Empty), ("    origin x outlives z\n", Record), ("    origin a outlives z\n", Record)])
+        {
+            CompilationTestHelper.AssertRecordsAtLines(form, BoxedAtB + given + body + Main, records);
+        }
     }
 }
