@@ -212,7 +212,7 @@ public sealed partial class Binding
         symbol.Type = variable.TypeKoto is null ? declared ?? inferred : declared;
         Debug.Assert(symbol.Type is null || !this.NamesReplacedOrigin(symbol.Type, variable), "A local's Type names an Origin that the local's declaration replaced (InferLocalOrigins).");
         HirTables.WriteSymbol(variable.NameKoto, symbol);
-        Complete(variable.NameKoto, symbol.Type);
+        _ = symbol.Type is { } named ? Complete(variable.NameKoto, named) : this.CompleteUntyped(variable.NameKoto, variable.TypeKoto, variable.InitializerKoto);
         if (variable is PropertyKoto property && !symbol.Property!.IsStored)
         {
             this.BindPropertyParts(property, scope); // A stored one's are bound with the bodies (BindStoredParts, PLAN G2426).
@@ -229,6 +229,6 @@ public sealed partial class Binding
             this.RecordPending(variable, BindingFailure.MissingType, []);
         }
 
-        return rests ? null : Complete(variable, symbol.Type);
+        return rests ? null : symbol.Type is { } formed ? Complete(variable, formed) : this.CompleteUntyped(variable, variable.TypeKoto, variable.InitializerKoto);
     }
 }

@@ -849,12 +849,10 @@ public class ArchitectureRulesTest
     // effect solve), SemanticQuery and the hover. An in-pass caller fails here; it takes the pass's view, as
     // selectableEffectClauses does for the Callable clauses (PassPart's in-pass rule).
     [InlineData("Every pass's effect bounds are read after the Bind", "src/Kimi", @"\bAvailableEffectBounds\(", "Checking/Hover/HoverBuilder.Effects.cs=2;Compiler/Binding/Binding.EffectDeclarations.cs=1;Compiler/Binding/Binding.EffectObligations.cs=2;Compiler/Binding/SemanticQuery.cs=2")]
-    // PLAN G949 S1-r1b (rule (a), F's ruling 170): inside a pass Binding reads a conformance identity's paths only through ImplTable.PathsOf,
-    // the one read that applies the running pass's admission to a library identity (from S1-r1b's split its point-1 paths while the
-    // conditional registrar has not run: OwningIterator's and BorrowingIterator's LendingIterator identity gains its Iterator ancestor's path
-    // at point 2). PathStorage is ImplTable's and the model's own; the public Paths serves readers after the Bind and tests. An inference
+    // PLAN G949 S1-r1b (F's ruling 170; R7-M640): inside a pass Binding reads a conformance identity's paths only through ImplTable.PathsOf.
+    // PathStorage is ImplTable's and the model's own; the public Paths serves readers after the Bind and tests. An inference
     // batch's Paths (a batch's, not an identity's) is read through a batch (R7-C4 removed the last other match).
-    [InlineData("Binding reads an identity's paths through ImplTable.PathsOf", "src/Kimi/Compiler/Binding", @"\.PathStorage\b|(?<!InPass|impls|batch)\.Paths\b|\{ (?:Paths|PathStorage)(?:\.|:)", "Binding.Contracts.Model.cs=7;ImplTable.cs=4")]
+    [InlineData("Binding reads an identity's paths through ImplTable.PathsOf", "src/Kimi/Compiler/Binding", @"\.PathStorage\b|(?<!InPass|impls|batch)\.Paths\b|\{ (?:Paths|PathStorage)(?:\.|:)", "Binding.Contracts.Model.cs=4;ImplTable.cs=5")]
     // PLAN G949 Stage 2 (R8-L1 under O-381 (b)): a reader reaches its Binding's facts through its own Binding, never through a node's
     // compilation, so a compilation's MIR builder can read library nodes after the freeze's Binding is dropped. The route's sites, file
     // by file: the route units lowered them to CodeContext's and the parser's, which R7 owns.

@@ -93,7 +93,7 @@ public sealed partial class Binding
                 // Type reaches none: CollectionBelowLayers), an implementation limit, as MIR's Place keeps the receiver's own Type; any
                 // other receiver, including a range key on an Indexable Type, cannot be indexed by the key. A Dictionary terminal never
                 // reaches here (its arm above).
-                return this.Fail(source, IsSequence(terminal) ? BindingFailure.Unsupported : BindingFailure.NotIndexable);
+                return this.Record(source, IsSequence(terminal) ? BindingFailure.Unsupported : BindingFailure.NotIndexable, []);
             }
 
             if (ReferenceEquals(receiver, BoundType.Never))
@@ -131,10 +131,15 @@ public sealed partial class Binding
 
         if (!this.TryType(source, out var element, out _))
         {
+            if (receiver is null && this.FailureReported(source.Left))
+            {
+                return this.CompleteDependent(source, source.Left); // The receiver's reported failure explains the access (rule W).
+            }
+
             // SPEC 3.4.3, 12.5.1: only a Tuple or a fixed array has these elements; one reached through further layers is not implemented.
             var core = receiver is null ? null : this.OperandTerminal(source.Left, receiver);
             var limit = core is null || (!ReferenceEquals(core, receiver) && core.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray);
-            return this.Fail(source, limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch);
+            return this.Record(source, limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, []);
         }
 
         return Complete(source, element);

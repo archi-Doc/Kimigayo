@@ -266,7 +266,7 @@ public sealed partial class Binding
         // Copy alone admits borrow Types, whose normalized targets select Borrow rather than identity.
         if (!this.CanSelectIdentity(type, scope, conversion))
         {
-            return this.Fail(conversion, BindingFailure.UnprovenConstraint);
+            return this.Fail(conversion, BindingFailure.UnprovenConstraint); // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         }
 
         var fits = this.FitsResult(ConversionBinding.Identity, source, type, conversion.Left, out var failure);
@@ -359,7 +359,7 @@ public sealed partial class Binding
             var reference = this.BindNode(conversion.Left, scope);
             if (reference is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             if (ReferenceEquals(reference, BoundType.Never))
@@ -402,7 +402,7 @@ public sealed partial class Binding
                 return Complete(conversion, pairTarget);
             }
 
-            return this.Fail(conversion, BindingFailure.TypeMismatch);
+            return this.Fail(conversion, BindingFailure.TypeMismatch); // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         }
 
         if (targetOperation == Constants.RawKeyword)
@@ -416,7 +416,7 @@ public sealed partial class Binding
             var actual = this.BindNode(conversion.Left, scope);
             if (pattern is null || actual is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Right, conversion.Left);
             }
 
             if (this.IsNeverValue(conversion.Left, actual))
@@ -506,7 +506,7 @@ public sealed partial class Binding
             var transferred = this.BindNode(conversion.Left, scope);
             if (transferred is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             Complete(conversion.Right, transferred);
@@ -519,7 +519,7 @@ public sealed partial class Binding
             var copied = this.BindNode(conversion.Left, scope);
             if (copied is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             Complete(conversion.Right, copied);
@@ -549,7 +549,7 @@ public sealed partial class Binding
             var operandType = this.BindNode(conversion.Left, scope, operandExpectation);
             if (operandType is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             if (IsExclusive(semantics))
@@ -626,8 +626,8 @@ public sealed partial class Binding
                 return this.Record(conversion, BindingFailure.InvalidAssignment, []);
             }
 
-            this.Fail(conversion.Right, BindingFailure.Unsupported, true);
-            return this.Fail(conversion, BindingFailure.Unsupported, true);
+            this.RecordPending(conversion.Right, BindingFailure.Unsupported, []);
+            return this.RecordPending(conversion, BindingFailure.Unsupported, []);
         }
 
         if (syntax is TypeSemanticsKoto { ConversionOperation: { } operation, Type: GenericsKoto written })
@@ -681,7 +681,7 @@ public sealed partial class Binding
 
         if (source is null || target is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left, conversion.Right);
         }
 
         // A conversion of a Never operand passes it on (Abrupt); its same-Type acquisition of a Place is an Identity (IsNeverValue).
@@ -755,7 +755,7 @@ public sealed partial class Binding
 
         if (!plain)
         {
-            return this.Fail(conversion, BindingFailure.Unsupported, true);
+            return this.RecordPending(conversion, BindingFailure.Unsupported, []);
         }
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
@@ -809,7 +809,7 @@ public sealed partial class Binding
                     return Complete(conversion, target);
                 }
 
-                return this.Fail(conversion, BindingFailure.Unsupported, true);
+                return this.RecordPending(conversion, BindingFailure.Unsupported, []);
             }
 
             HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Integer);
@@ -835,7 +835,7 @@ public sealed partial class Binding
                 return this.FailMismatch(conversion, conversion, source, target, identity);
 
             default:
-                return this.Fail(conversion, BindingFailure.Unsupported, true);
+                return this.RecordPending(conversion, BindingFailure.Unsupported, []);
         }
     }
 }

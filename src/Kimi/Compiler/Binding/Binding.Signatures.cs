@@ -254,7 +254,7 @@ public sealed partial class Binding
     {
         if (symbol.Property is not null && symbol.Type is null)
         {
-            this.Fail(symbol.Declaration, BindingFailure.Cycle, true);
+            this.RecordPending(symbol.Declaration, BindingFailure.Cycle, []);
             this.FailQuery(symbol, DeclQueryKind.Signature);
         }
     }

@@ -64,7 +64,7 @@ public sealed partial class Binding
 
         if (this.BindType(syntax, scope) is { } type && !this.HasSupportedAssociatedFormation(type))
         {
-            this.Fail(declaration, BindingFailure.Unsupported);
+            this.Record(declaration, BindingFailure.Unsupported, []);
         }
     }
 

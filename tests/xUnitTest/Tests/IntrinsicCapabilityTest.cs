@@ -320,8 +320,8 @@ public class IntrinsicCapabilityTest
     // SPEC 3.5.2, 23.1.2 (DECISIONS R7-M233's G2204 line): a Copy read of a stored Type that is missing information (a missing name or
     // Type, or Unsupported_Kd) rests on that node (FailedStoredType), so beside its record nothing is recorded by the opt-in's
     // derivation (cf; box2cf beside its own `Nope`), a use's NominalCopy reading that derivation (cfuse), or an opt-in reading it through
-    // a nested Copy (nm). Guards keep their own records: a Refuted Field (cfind) or payload (pm) beside the missing name, and the use's own
-    // `T` beside an arity failure (pa; its opt-in's record reads a generic Field Type's stored syntax left Unvisited, untraced: A1).
+    // a nested Copy (nm); a stored Type that failed at its arity is such a node too (pa). Guards keep their own records: a Refuted Field
+    // (cfind) or payload (pm) beside the missing name, and the use's own `T` beside pa's arity failure.
     [Theory]
     [InlineData("struct Box\n    Self is Copy\n    let other: Nada\n", "UnresolvedBinding_Kd 3:16")] // cf
     [InlineData("struct Box<T>\n    Self is Nope\n    T is Copy\n    Self is Copy\n    let value: T\n    let other: Nada\n", "UnresolvedBinding_Kd 2:13; UnresolvedBinding_Kd 6:16")] // box2cf
@@ -329,7 +329,7 @@ public class IntrinsicCapabilityTest
     [InlineData(NestedMissing, "UnresolvedBinding_Kd 3:12")] // nm
     [InlineData("struct NC\n    let v: i32\nstruct Box\n    Self is Copy\n    let a: NC\n    let other: Nada\n", "UnsatisfiedConstraint_Kd 4:5; UnresolvedBinding_Kd 6:16")] // cfind
     [InlineData("struct NC\n    let v: i32\nenum Box\n    Self is Copy\n    A(Nada)\n    C(NC)\n    B\n", "UnsatisfiedConstraint_Kd 4:5; UnresolvedBinding_Kd 5:7")] // pm
-    [InlineData("struct W2\n    Self is Copy\n    let v: i32\nenum Box<T>\n    Self is Copy when T is Copy\n    A(W2<i32>)\n    C(T)\n    B\nfunc need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use<T>(b: Box<T>) -> i32\n    return need(b)\n", "UnprovenConstraint_Kd 5:5; InvalidTypeFormation_Kd 6:7; TransferRequired_Kd 13:17")] // pa
+    [InlineData("struct W2\n    Self is Copy\n    let v: i32\nenum Box<T>\n    Self is Copy when T is Copy\n    A(W2<i32>)\n    C(T)\n    B\nfunc need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use<T>(b: Box<T>) -> i32\n    return need(b)\n", "InvalidTypeFormation_Kd 6:7; TransferRequired_Kd 13:17")] // pa
     public void ACopyReadOfAMissingStoredTypeRestsOnIt(string source, string records)
     {
         var located = DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n");

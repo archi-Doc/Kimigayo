@@ -199,7 +199,7 @@ public sealed partial class Binding
     {
         if (this.BorrowsStaticRoot(source, kind, mode))
         {
-            this.Fail(source, BindingFailure.Unsupported);
+            this.Record(source, BindingFailure.Unsupported, []);
             return true;
         }
 

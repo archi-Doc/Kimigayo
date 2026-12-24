@@ -99,7 +99,7 @@ public sealed partial class Binding
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: null } path, Cyclic: true } node)
             {
-                this.Fail(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout);
+                this.Record(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout, []);
                 if (this.AssociatedBindingOf(path.RootPath, node.Identity) is { } binding)
                 {
                     binding.InlineCycle = true;

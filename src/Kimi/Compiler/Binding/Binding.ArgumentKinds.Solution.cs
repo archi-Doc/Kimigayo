@@ -411,7 +411,7 @@ public sealed partial class Binding
                 opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
                 if (evidence > MaxSlotVariables)
                 {
-                    binding.Fail(this.Call, BindingFailure.Unsupported);
+                    binding.Record(this.Call, BindingFailure.Unsupported, []);
                     return;
                 }
             }
@@ -454,7 +454,7 @@ public sealed partial class Binding
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
-                    binding.Fail(this.Call, BindingFailure.Unsupported);
+                    binding.Record(this.Call, BindingFailure.Unsupported, []);
                     return;
                 }
             }
@@ -656,15 +656,17 @@ public sealed partial class Binding
             var binding = this.Binding;
             var node = KotoHelper.UnwrapParentheses(argument);
             operation = default;
+            var selection = CallSelection.NoneApplicable;
             if (binding.PerCallStandIn(type, argument, type, true) is { } instantiated && binding.PerCallStandIn(instantiated, argument, type) is null &&
-                this.FitsCallable(node, instantiated))
+                (selection = this.CallableAt(node, instantiated)) == CallSelection.Selected)
             {
                 binding.InstantiateOpenOrigins(this.Frame, CallOwnSlots(this.Function).Count, argument, type);
                 operation = new(argument, HirTables.TypeOf(node), instantiated, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             }
 
-            if (binding.PerCallStandIn(type, argument, type) is { } standIn && this.FitsCallable(node, standIn))
+            // SPEC 10.5.1: a group that is ambiguous at the instantiated S does not check there, and no Origin is what it misses.
+            if (selection != CallSelection.Ambiguous && binding.PerCallStandIn(type, argument, type) is { } standIn && this.CallableAt(node, standIn) == CallSelection.Selected)
             {
                 operation = new(argument, HirTables.TypeOf(node), type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure, MissingOrigin: true);
                 return CandidateApplicability.Applicable;
@@ -712,16 +714,16 @@ public sealed partial class Binding
             }
         }
 
-        // Whether the callable value converts to the common Function Type: a function group by one of its functions (SPEC 7.7.4).
-        private readonly bool FitsCallable(Koto node, BoundType type)
+        // Whether the callable value converts to the common Function Type (SPEC 7.7.4): a function group by its own selection there.
+        private readonly CallSelection CallableAt(Koto node, BoundType type)
         {
             var binding = this.Binding;
             if (HirTables.TypeOf(node) is not { } actual)
             {
-                return binding.FunctionGroupFits(node, HirTables.Symbol(node)!, type, this.Scope);
+                return binding.SelectReferenceAt(node, HirTables.Symbol(node)!, type, this.Scope);
             }
 
-            return binding.ErasureSignatureFits(actual, type, node);
+            return binding.ErasureSignatureFits(actual, type, node) ? CallSelection.Selected : CallSelection.NoneApplicable;
         }
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a

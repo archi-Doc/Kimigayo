@@ -330,7 +330,7 @@ public sealed partial class Binding
                 ? !this.IsReceiverType(accessor.Receiver, HirTables.Symbol(owner)!)
                 : accessor.Receiver is not null)
             {
-                this.Fail(syntax!, BindingFailure.InvalidTypeFormation);
+                this.Record(syntax!, BindingFailure.InvalidTypeFormation, []);
                 return ConstraintProof.Error;
             }
 
@@ -464,7 +464,7 @@ public sealed partial class Binding
             }
         }
 
-        return Complete(syntax, accessor.Result);
+        return accessor.Result is { } stated ? Complete(syntax, stated) : this.CompleteUntyped(syntax, syntax.ReturnType, accessor.Property.Declaration.TypeKoto, accessor.Property.Declaration);
     }
 
     // SPEC 11.3, 23.1.2: a receiver rejected under an accessor's wrongly shaped written receiver, but accepted under the shape

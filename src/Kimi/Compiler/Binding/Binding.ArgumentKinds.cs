@@ -650,7 +650,7 @@ public sealed partial class Binding
         if (classified && (evaluation.Applicable > 1 || solution.ResultHoldsUnsolved()))
         {
             this.DeferNestedCall(call, evaluation.Expected, evaluation.Applicable > 1 ? null : solution.AloneType());
-            Complete(call, null);
+            this.CompleteUntyped(call);
             return false;
         }
 
@@ -681,7 +681,7 @@ public sealed partial class Binding
 
         if (this.DeferNestedCall(call, evaluation.Expected))
         {
-            Complete(call, null);
+            this.CompleteUntyped(call);
         }
         else
         {

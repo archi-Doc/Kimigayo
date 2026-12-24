@@ -182,14 +182,14 @@ public sealed partial class Binding
                         enclosing.OriginSets?.ContainsKey(name.IdentifierName) == true ||
                         this.originDeclarations.GetValueOrDefault(enclosing.Owner)?.Set(name.IdentifierName) is not null)
                     {
-                        this.Fail(node, BindingFailure.Duplicate);
+                        this.Record(node, BindingFailure.Duplicate, []);
                     }
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(name.IdentifierName, origin))
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.Record(node, BindingFailure.Duplicate, []);
                 }
 
                 Complete(syntax, BoundType.Unit);
@@ -240,7 +240,7 @@ public sealed partial class Binding
             if (projection?.Kind != BoundTypeKind.AssociatedProjection || projection.Symbol is not { } associated ||
                 this.AssociatedParameters(associated.Declaration).Length != count || count == 0)
             {
-                return this.Fail(application, BindingFailure.InvalidAssociatedType);
+                return this.Record(application, BindingFailure.InvalidAssociatedType, []);
             }
 
             if (failedArgument is not null)

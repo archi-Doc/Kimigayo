@@ -67,7 +67,7 @@ public sealed partial class Binding
         var target = this.BindType(test.Right, scope);
         if (operand is null || target is null)
         {
-            return Complete(test, null);
+            return this.CompleteUntyped(test, test.Left, test.Right);
         }
 
         // Written annotations are invalid even when the otherwise formed target has an unsupported dependency.
@@ -81,7 +81,7 @@ public sealed partial class Binding
         var associated = HirTables.Symbol(test.Right)?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
-            return this.Fail(test, BindingFailure.Unsupported, true);
+            return this.RecordPending(test, BindingFailure.Unsupported, []);
         }
 
         if (associated || !IsRuntimeStructCore(target))
@@ -90,7 +90,7 @@ public sealed partial class Binding
         }
 
         // SPEC 13.6.4: refinement would give the operand an object form of the target, which an opt-out forbids.
-        if (this.ObjectPayloadOptOut(target.Symbol) is { } renounced)
+        if (target.Symbol?.ObjectPayloadOptOut is { } renounced)
         {
             return this.FailObjectPayload(test, renounced);
         }
@@ -101,7 +101,7 @@ public sealed partial class Binding
         {
             if (this.HasRuntimeTypeDependency(operand))
             {
-                return this.Fail(test, BindingFailure.Unsupported, true);
+                return this.RecordPending(test, BindingFailure.Unsupported, []);
             }
 
             if (operand.Kind != BoundTypeKind.Semantics ||

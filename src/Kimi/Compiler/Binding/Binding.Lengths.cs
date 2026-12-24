@@ -524,7 +524,7 @@ public sealed partial class Binding
         if (IsRecovery(syntax, out _))
         {
             this.BindNode(syntax, scope);
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the recovery's record.
             return null;
         }
 
@@ -538,7 +538,7 @@ public sealed partial class Binding
         if (!this.LengthTypeEvidence(syntax, scope, ref type) ||
             !this.EvaluateLength(syntax, scope, type ?? BoundType.ISize, out var value, out var symbolic))
         {
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the length name's record where it stands at this node (BindLengthName).
             return null;
         }
 
@@ -549,7 +549,7 @@ public sealed partial class Binding
             // obligation reaches Final unproven (DECISIONS BU-85).
             if ((scope.Function is not { } function || !IsSignatureLength(syntax, function)) && !this.ProveLength(symbolic, scope.Function))
             {
-                this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+                this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
                 return null;
             }
 
@@ -559,7 +559,7 @@ public sealed partial class Binding
 
         if (!TryLiteral(BoundType.ISize, value, false, out _))
         {
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
             return null;
         }
 
@@ -823,7 +823,7 @@ public sealed partial class Binding
 
             var result = this.BindReference(member, symbol, scope);
             this.PublishMemberAccess(member, symbol, null, LookupRole.Qualifier, null); // The group's member; its qualifier published at its read.
-            Complete(member.Right, result);
+            _ = result is { } selected ? Complete(member.Right, selected) : this.CompleteUntyped(member.Right, member);
             return result;
         }
 

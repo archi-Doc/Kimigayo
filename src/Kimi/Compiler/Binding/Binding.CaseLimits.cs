@@ -108,7 +108,7 @@ public sealed partial class Binding
             {
                 if (binder.Bit == BorrowPattern.All || (MixesOwner(binder.Admitted) && binder.NotOwner(binder.Admitted) == BorrowPattern.All))
                 {
-                    this.Fail(binder.Target.Declaration, BindingFailure.Unsupported);
+                    this.Record(binder.Target.Declaration, BindingFailure.Unsupported, []);
                 }
             }
         }
@@ -142,7 +142,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.Fail(at, BindingFailure.Unsupported);
+            this.Record(at, BindingFailure.Unsupported, []);
         }
     }
 

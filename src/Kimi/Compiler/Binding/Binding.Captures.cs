@@ -195,7 +195,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.Fail(function, BindingFailure.Unsupported);
+                this.Record(function, BindingFailure.Unsupported, []);
             }
 
             return null;
