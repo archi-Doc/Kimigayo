@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 //   site frame, opened at its node by the outermost proof scope where none is open (BeginProof, OpenQuerySite; R7-C6 a), and a pass
 //   step's element that forms Types outside a proof, where none is open (OpenQuerySite; PLAN G651 a2, F2). A frame is a site only
 //   while the pass produces its failures (RunSite).
-// - Outputs: the site's failure (BindingFailure.TypeHeightLimit, its first failure only); a refused node publishes no Type, so a node
+// - Outputs: the site's failure (BindingFailure.TypeHeightLimit, one record a site); a refused node publishes no Type, so a node
 //   reading it rests on it (SPEC 23.1.2, 8.3.3 Limits) and a later failure of the same node is not recorded; inside a capability work's
 //   evaluation during the run, the proof's limit, the site's declaration's refusal (RefuseProof: one record a declaration and limit),
 //   so a verdict cached with it gives every later reader that record (R7-C6 a: the capability proof's limit; a proof keeps no growth
@@ -314,7 +314,7 @@ public sealed partial class Binding
 
         if (this.RunSite is { } site)
         {
-            return this.Fail(site, BindingFailure.TypeHeightLimit);
+            return this.Record(site, BindingFailure.TypeHeightLimit, []);
         }
 
         if (this.answer.Open)
@@ -337,13 +337,13 @@ public sealed partial class Binding
     }
 
     // A node's Type under the limit: null when the node was refused while it formed or its own Type passes the limit, which is then
-    // refused at the node (a node that failed first keeps that failure); a refused node keeps no Type.
+    // refused at the node, beside an earlier failure of it; a refused node keeps no Type.
     private BoundType? HeightChecked(Koto node, BoundType? type)
     {
         var over = OverHeight(type);
         if (over)
         {
-            this.Fail(node, BindingFailure.TypeHeightLimit);
+            this.Record(node, BindingFailure.TypeHeightLimit, []);
         }
 
         if (!over && node.BindingFailure != BindingFailure.TypeHeightLimit)

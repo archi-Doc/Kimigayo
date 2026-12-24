@@ -176,8 +176,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.6, 23.1.1 (the owner's O-351 (a); ArgFlow ruling 188): where the resolution an entry began ends: past the limit nothing is
-    // selected there; its outermost call or part is refused, a Resource record with its limit as every implementation limit's (Fail,
-    // ImplementationLimit), not a selection's record of parties (RecordSelection), and a call's waiting parts rest on it. True when
+    // selected there; its outermost call or part is refused, a Resource record with its limit as every implementation limit's
+    // (ImplementationLimit), not a selection's record of parties (RecordSelection), and a call's waiting parts rest on it. True when
     // refused; the one reader of resolutionLimited.
     private bool RefusesResolution(Koto site, bool began)
     {
@@ -191,7 +191,7 @@ public sealed partial class Binding
             this.MarkWaitingHeaders(call);
         }
 
-        this.Fail(site, BindingFailure.ResolutionWorkLimit, true);
+        this.RecordPending(site, BindingFailure.ResolutionWorkLimit, []);
         return true;
     }
 

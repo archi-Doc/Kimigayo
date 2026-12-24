@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // Binding's recorder (R7-E1; DIAGNOSTICS 4.1): a check records its failure as a problem with typed facts in BindingReport.
 // - Responsibility: Record, a check's problem; ClearFailure, how a failure leaves a node inside a pass; the code of a node's failure
 //   (SlotCode; a requirement's own is its row's); the summary's walk of a failed node's problems, each direct or derived by its own requirement (CollectProblem,
-//   CollectProblems); the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, FactOf).
+//   CollectProblems); the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, UnsupportedSpan, FactOf).
 // - Inputs: a node, its failure and the facts its check read.
 // - Outputs: a problem and its facts in the report; the node's state and failure, through Fail, as its first failure; a node's further
 //   issues, each by its own code and condition. Record is a check's way in, and an Origin record's is RecordOrigin
@@ -258,6 +258,11 @@ public sealed partial class Binding
     private SourceSpan? LocatedPart(int problem)
         => problem >= 0 && this.FactOf(problem, ProblemFactKind.Span) is { } fact ? LocatedPart(fact) : null;
 
+    // SPEC 23.1.1 (DIAGNOSTICS rule 3): where an Unsupported record is located, its one rule: the part its check recorded (its Span fact),
+    // else a function at its signature, else its node (null).
+    private SourceSpan? UnsupportedSpan(Koto node, int problem)
+        => this.LocatedPart(problem) ?? (node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
+
     // A problem's fact of a kind, or null.
     private ProblemFact? FactOf(int problem, ProblemFactKind kind)
     {
@@ -273,8 +278,8 @@ public sealed partial class Binding
     }
 
     // The adapter's rows of a problem whose facts are its whole record, so no table of its node's first failure answers for it: a requirement's
-    // row that renders its facts and its subject's syntax, the operator row, then the fact-less row; false for a mismatch or a located part,
-    // whose ReportIssue arms read their facts.
+    // row that renders its facts and its subject's syntax, the operator row, the Unsupported row, then the fact-less row; false for a
+    // mismatch, whose ReportIssue arm reads its facts.
     private bool ReportProblem(Koto node, DiagnosticCollection? store, int index)
     {
         var problem = this.report.Problem(index);
@@ -315,9 +320,13 @@ public sealed partial class Binding
                 break;
             case BindingFailure.Capture or BindingFailure.TransferRequired or BindingFailure.InvalidAssignment or BindingFailure.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:
-                // A capture record (RecordCapture), ahead of these requirements' other rows: no other recorder of the four records a Span,
-                // so they scope the discriminator, which another requirement's record shares (an override's, VirtualOverrides).
+                // A capture record (RecordCapture), ahead of these requirements' other rows: no other recorder of the four records a Span with
+                // a Reason (a binding set's Duplicate has a Span alone, RecordReusedName), so they scope the discriminator, which another
+                // requirement's record shares (an override's, VirtualOverrides).
                 this.ReportCapture(node, store, index, problem);
+                break;
+            case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 or 2 } named:
+                this.ReportDuplicateBindingSet((TypeSemanticsKoto)node, store, index, problem, named); // A binding set's reused name (RecordReusedName).
                 break;
             case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { } first:
                 ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site));
@@ -378,8 +387,9 @@ public sealed partial class Binding
             case BindingFailure.AssociatedInference when this.FactOf(index, ProblemFactKind.Reason) is not null:
                 this.ReportAssociatedInference(node, store, index, problem);
                 break;
-            case BindingFailure.AnalysisLimit when this.FactOf(index, ProblemFactKind.Reason) is { } bound:
-                var (limitValue, limitText) = AnalysisLimitOf((AnalysisBound)bound.Value);
+            case BindingFailure.TypeHeightLimit or BindingFailure.AnalysisLimit or BindingFailure.ResolutionWorkLimit:
+                var (limitValue, limitText) = this.FactOf(index, ProblemFactKind.Reason) is { } bound
+                    ? AnalysisLimitOf((AnalysisBound)bound.Value) : ImplementationLimit((BindingFailure)problem.Requirement.Kind)!.Value;
                 node.ReportIn(store, problem.Requirement, problem.Code, limitValue, limitText, condition: problem.Condition);
                 break;
             case BindingFailure.CaseLimit: // CheckCaseBound's record, fact-less: its count is the adapter's (Binding.CaseLimits' contract).
@@ -481,6 +491,9 @@ public sealed partial class Binding
                 break;
             case var _ when this.FactOf(index, ProblemFactKind.Operand) is not null:
                 this.ReportOperatorOperand(node, store, index, problem);
+                break;
+            case BindingFailure.Unsupported: // SPEC 23.1.1: a form outside the implemented subset, its location only (UnsupportedSpan).
+                node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition, span: this.UnsupportedSpan(node, index));
                 break;
             case var _ when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause, Value: -1 }]: // A never-shown cause is no shown fact (a rest's record).
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);

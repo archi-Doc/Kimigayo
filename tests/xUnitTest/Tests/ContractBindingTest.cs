@@ -14,6 +14,7 @@ namespace XunitTest;
 public class ContractBindingTest
 {
     private const string Labels = "    func f(self: ref/Self, x: i32) -> i32\n    func f(self: ref/Self, y: i32) -> i32\n";
+    private const string OuterC = "struct Outer<T>\n    public contract C\n        associate X\n";
     private const string Projected = "Self is Iter<S.(HasItem).Item>\n    associate Tag is bool";
     private const string Uses = "func f(a: ref/B<SrcI>, b: ref/B<Src>) -> ()\n    use(a)\n    use(b)";
     private const string NameKey = "struct Name\n    Self is Copy\n    public let id: isize\n    public init(id: isize) => self.id = id\n";
@@ -208,13 +209,28 @@ public class ContractBindingTest
     // R7-E2 E2-5a (the Front's B1; probes a1, a2, q1, labelled from SPEC first): a refinement's reference without its Type arguments
     // (9.7.1) and a specification's Name ambiguous among its owner's conformances (8.5.2) are each one failed requirement at that node;
     // its verdict that nothing was formed rests on it and adds no record (the slot's first failure until R7-E5, D-924). Regression rows
-    // for the records E2-5a's first commit published there, as `Code: span`; a2 keeps dev's records, a dependent one at `K<i32>` among them
-    // (D-924's E5 row); the twins are valid. q1-held: the same Name ambiguity on a held clause, judged after completion, is that one
-    // record; the bindings it would name rest on it (rule W).
+    // for the records E2-5a's first commit published there, as `Code: span`; the twins are valid. q1-held: the same Name ambiguity on a
+    // held clause, judged after completion, is that one record; the bindings it would name rest on it (rule W).
+    // R7-E5 W3 (SPEC 9.7.1, 9.7.3): a reference failed by a part holds that part's failure in every position, and neither it nor the
+    // projection, parent, requirement or specification over it adds a record: failed Type arguments (arg), below a root name (root), a
+    // failed qualifier (qual), a member path that resolves both ways (amb), each beside its valid twin.
     [Theory]
     [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K")]
     [InlineData("a1t", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "")]
-    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "InvalidConstraint_Kd: K<i32> | InvalidConstraint_Kd: contract | TypeMismatch_Kd: K<i32>")]
+    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K<i32>")]
+    [InlineData("parent-arg", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<Missing>", "InvalidConstraint_Kd: contract | UnresolvedBinding_Kd: Missing")]
+    [InlineData("parent-qual", OuterC + "contract D: Outer<Missing>.C", "InvalidConstraint_Kd: contract | UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-arg", "contract C<V, W>\n    associate X\nfunc f<T>(x: T.(C<Missing1, Missing2>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing1 | UnresolvedBinding_Kd: Missing2")]
+    [InlineData("projection-root", "contract C<V>\n    associate X\nfunc f<T>(x: T.(::C<Missing>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-qual", OuterC + "func f<T>(x: T.(Outer<Missing>.C).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-qual-v", OuterC + "func f<T>(x: T.(Outer<i32>.C).X) -> i32\n    T is Outer<i32>.C\n    return 0", "")]
+    [InlineData("projection-amb", "contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "AmbiguousBinding_Kd: S.Item")]
+    [InlineData("projection-amb-v", "struct S\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    T is S.Item<i32>\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "")]
+    [InlineData("requirement-qual", OuterC + "struct S<U>\n    U is Outer<Missing>.C", "InvalidConstraint_Kd: struct | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-arity", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | TypeMismatch_Kd: C")]
+    [InlineData("specification-arg", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C<Missing>.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-qual", OuterC + "struct S\n    Self is Outer<i32>.C\n    associate Outer<Missing>.C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is Outer<i32>.C | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-when", "contract C<V>\n    associate X\nstruct W<T>\n    Self is C<i32> when T is Copy\n        associate C<Missing>.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | UnresolvedBinding_Kd: Missing")]
     [InlineData("q1", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    Self is C<i64>\n    associate Item is i32", "AmbiguousBinding_Kd: Item | AssociatedTypeInferenceFailed_Kd: Self is C<i32> | AssociatedTypeInferenceFailed_Kd: Self is C<i64>")]
     [InlineData("q1t", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    associate Item is i32", "")]
     [InlineData("q1-held", "contract HasItem\n    associate Item\nstruct Vi\n    Self is HasItem\n    associate HasItem.Item is i32\ncontract C<E>\n    associate X\nstruct S\n    Self is C<Vi.(HasItem).Item>\n    Self is C<u8>\n    associate X is bool", "AmbiguousBinding_Kd: X")]
@@ -1099,9 +1115,9 @@ public class ContractBindingTest
 
     // PLAN G949 S1-r2 (s1r1-design 1.4; review-s1r2 C1): ImplTable's pass view lists only the stores of the pass's modules. Begun again
     // at the overlay's own value (the run's, so no row goes stale) with the source modules alone, it lists the program's paths,
-    // identities and Type lists and no library one; at the pass's last registrar step the composed lists are that view, then the base's
+    // identities and Type lists and no library one; the composed lists are that view, then the base's
     // rows, each a library Type's, and they equal the composed lists after the Bind. PLAN G949 S1-1 (B6; ruling 203 (3b)): no pass
-    // begins the frozen base again (its Begin clears the base's admission points, a write to the frozen layer), so the base's rows are
+    // begins the frozen base again (a write to the frozen layer), so the base's rows are
     // read through a program pass's composed lists, not a library-only view.
     [Fact]
     public void ThePassViewListsOnlyThePassModulesStores()
@@ -1116,7 +1132,6 @@ public class ContractBindingTest
         Assert.All(impls.InPass.Identities, static x => Assert.False(Library(x.Type)));
         Assert.All(impls.InPass.ByType, static x => Assert.All(x, static y => Assert.False(Library(y.Type))));
         var (programPaths, programIdentities) = (impls.InPass.Paths.ToList(), impls.InPass.Identities.ToList());
-        impls.Advance(ImplTable.AdmissionPoint.AssociatedBindings);
         var (libraryPaths, libraryIdentities) = (impls.Paths.Skip(programPaths.Count).ToList(), impls.Identities.Skip(programIdentities.Count).ToList());
         Assert.NotEmpty(libraryPaths);
         Assert.All(libraryPaths, static x => Assert.True(Library(x.Type)));
@@ -1248,77 +1263,20 @@ public class ContractBindingTest
         Assert.Same(path, path.Scope.ConformancePath);
     }
 
-    // PLAN G949 S1-r1b, rule (a) (F's rulings 169 and 170; the S1-r2 note's v6: R5, R6, R10; SPEC 8.6.1, 8.5.2, 9.6): a program pass reads a
-    // library Type's conformances as registered only from its own registrar's step. A Self clause binds before the program's conformance
-    // declarations register (pass 0), so a projection over a library Type there finds no associated Type yet; it is an early read judged
-    // again at point 1 (VerifyEarlyProjections, G621: a member it finds then rests on its location-only Unsupported_Kd, R5, R6), and a
-    // conditional conformance (Range's Iterable when S is PrimitiveInteger) is not registered at point 1 either (R10: no IteratorType).
-    // These are today's records; from the split the library pass registers the base before the program pass, and a program pass that read
-    // the base from its start would find Array's Element at once (R5 and R6 lose their Unsupported_Kd) and Range's IteratorType at point 1
-    // (R10 moves: on the trial split it read three InvalidConstraint_Kd and an AmbiguousBinding_Kd). Each clause's InvalidConstraint_Kd
-    // rests on that missing information (R7-M62), a derived issue since R7-E5 c2-0.
+    // SPEC 8.3.3 Finality, 8.5.2, 8.6.1 (R7-D2 d3; DECISIONS R7-M640): a program pass reads a library Type's conformances from its start, so an
+    // unqualified projection over a library Type in a conformance declaration (R5, R6) or a Contract's header (R7) finds its associated Type,
+    // as its qualified twin does, and its value counts: it breaks the Contract's own Constraint (bound), or makes two references one (two). A
+    // Name that no Contract of the Type declares is missing (R5n); one that three declare is ambiguous (R10).
     [Theory]
-    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Element>", "Unsupported_Kd")]
-    [InlineData("contract K<T>\nstruct V\n    Self is K<i32>\nstruct W\n    Self is K<Kimi.Dictionary<i32, i32>.Element>", "Unsupported_Kd")]
-    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Range<i32, i32>.IteratorType>", "UnresolvedBinding_Kd")]
-    public void ALibraryConformanceIsReadFromItsRegistrarsStep(string source, string codes) => AssertBindingCodes(source, codes);
-
-    // PLAN G949 S1-r1b, rule (a) at ImplTable's lookups (F's ruling 170 condition (2), and g9 of the S1-r2 note's C7): a reader that does not
-    // bind the library reads a library identity with the paths of the registrar steps it reached. OwningIterator's and BorrowingIterator's
-    // LendingIterator identity has its direct path from the Self-clause registrar (point 1) and the ancestor path of `Self is Iterator when
-    // I is Iterator` from the conditional registrar (point 2): one path at point 1, two at point 2. Range's Iterable is conditional only: not
-    // found and not in Range's list at point 1, found with its path at point 2. The reader's step is set on the compilation's overlay after a
-    // Bind (the one pass binds the library, so its own reads are every row's).
-    [Fact]
-    public void ALibraryIdentityReadsThePathsOfTheStepsItsReaderReached()
-    {
-        var c = CompilationTestHelper.ParseSuccess(string.Empty);
-        Assert.True(c.Bind().IsComplete);
-        var impls = Impls(c);
-        var identities = impls.Identities.ToArray();
-        var (owning, lending) = Named("OwningIterator", "LendingIterator");
-        var (borrowing, _) = Named("BorrowingIterator", "LendingIterator");
-        var (range, iterable) = Named("Range", "Iterable");
-        var direct = impls.PathsOf(impls.Find(owning, lending)!)[0];
-        var all = (impls.Paths.Count, impls.Identities.Count, impls.ByType.Count);
-        typeof(ImplTable).GetField("holdsBase", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(impls, false);
-        var counts = new List<(int, int, int)>();
-        foreach (var point in Enum.GetValues<ImplTable.AdmissionPoint>())
-        {
-            // Every step (review-s1r1b Part 2, N1): the composed lists' base parts are their prefixes at the step, and a path is found
-            // by its key from its point on.
-            typeof(ImplTable).GetField("step", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(impls, point);
-            counts.Add((impls.Paths.Count, impls.Identities.Count, impls.ByType.Count));
-            Assert.Equal(point != ImplTable.AdmissionPoint.PassStart, impls.TryPath(direct.Type, direct.Contract, direct.Declaration, direct.RootContract) is not null);
-            if (point is ImplTable.AdmissionPoint.PassStart or ImplTable.AdmissionPoint.AssociatedBindings)
-            {
-                Assert.Equal(point == ImplTable.AdmissionPoint.PassStart, impls.Find(owning, lending) is null);
-                Assert.Equal(point == ImplTable.AdmissionPoint.PassStart, impls.OfType(range) is not { Count: not 0 });
-                continue;
-            }
-
-            var first = point == ImplTable.AdmissionPoint.SelfClauses;
-            foreach (var adapter in (BindingSymbol[])[owning, borrowing])
-            {
-                var identity = impls.Find(adapter, lending);
-                Assert.NotNull(identity);
-                Assert.Equal(first ? 1 : 2, impls.PathsOf(identity).Count);
-            }
-
-            var conditional = impls.Find(range, iterable);
-            Assert.Equal(first, conditional is null);
-            Assert.Equal(first ? 0 : 1, conditional is null ? 0 : impls.PathsOf(conditional).Count);
-            Assert.Equal(!first, impls.OfType(range)?.Exists(x => ReferenceEquals(x.Contract, iterable)) == true);
-        }
-
-        Assert.Equal((0, 0, 0), counts[0]);
-        Assert.Equal(all, counts[^1]);
-        Assert.All(counts.Zip(counts.Skip(1)), x => Assert.True(x.First.Item1 <= x.Second.Item1 && x.First.Item2 <= x.Second.Item2 && x.First.Item3 <= x.Second.Item3, string.Join(", ", counts)));
-        Assert.True(counts[1].Item1 < counts[2].Item1, $"point 2 adds paths: {string.Join(", ", counts)}");
-
-        (BindingSymbol Type, BindingSymbol Contract) Named(string type, string contract)
-            => identities.Where(x => x.Type.Name == type && x.Contract.Name == contract).Select(static x => (x.Type, x.Contract)).Single();
-    }
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Element>", "")]
+    [InlineData("contract K<T>\nstruct V\n    Self is K<i32>\nstruct W\n    Self is K<Kimi.Dictionary<i32, i32>.Element>", "")]
+    [InlineData("contract K<T>\ncontract Sub: K<Kimi.Array<i32>.Element>", "")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Nope>", "UnresolvedBinding_Kd")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Range<i32, i32>.IteratorType>", "AmbiguousBinding_Kd")]
+    [InlineData("contract K<T>\n    T is PrimitiveInteger\nstruct W\n    Self is K<Kimi.Array<string>.Element>", "UnsatisfiedConstraint_Kd")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<i32>\n    Self is K<Kimi.Array<i32>.Element>", "DuplicateBinding_Kd")]
+    [InlineData("contract K<T>\n    T is PrimitiveInteger\ncontract Sub: K<Kimi.Array<string>.Element>", "InvalidConstraint_Kd")]
+    public void ALibraryConformanceIsReadFromThePassStart(string source, string codes) => AssertBindingCodes(source, codes);
 
     // SPEC 8.4-8.6, 22.4.5: Binding verifies the conformance of the Kernel's Board (Hello.kimi's body beside Board.kimi) to the
     // library's Platform, hosted or freestanding; without `terminate`, Binding's issues are the clause's one missing-requirement record

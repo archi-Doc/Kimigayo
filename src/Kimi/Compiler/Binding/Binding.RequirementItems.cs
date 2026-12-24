@@ -30,7 +30,7 @@ public sealed partial class Binding
                 var member = group.Members[i];
                 if (member.Declaration is not FunctionKoto { GenericArguments.Count: 0 } function || function.Origins.Count != 0)
                 {
-                    return this.Fail(use, BindingFailure.Unsupported);
+                    return this.Record(use, BindingFailure.Unsupported, []);
                 }
 
                 var contract = group.Contracts[i];

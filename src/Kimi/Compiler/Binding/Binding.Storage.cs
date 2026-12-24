@@ -446,7 +446,7 @@ public sealed partial class Binding
             // An `open` on an enum is the parser's (ModifierKind.Judged), kept only for recovery: no check here judges it again (SPEC 23.1.2).
             if (container is EnumKoto && (container.Bases.Count != 0 || container.NestedContainers.Count != 0))
             {
-                this.Fail(container, BindingFailure.InvalidTypeFormation);
+                this.RecordNumbered(container, BindingFailure.InvalidTypeFormation, []);
             }
 
             for (var i = 0; i < container.Bases.Count; i++)
@@ -467,14 +467,14 @@ public sealed partial class Binding
                         shape.DestructorKoto ??= destructor;
                         if (container is EnumKoto)
                         {
-                            this.Fail(member, BindingFailure.InvalidTypeFormation);
+                            this.Record(member, BindingFailure.InvalidTypeFormation, []);
                         }
                     }
                     else if (container is EnumKoto && member is not (FunctionKoto { IsConstructor: false, IsDestructor: false } or IsKoto or EffectBoundKoto or PropertyKoto or
                         SyntaxFormKoto { Akind: KotoKind.ConditionalConformance or KotoKind.AssociatedType }))
                     {
                         // An effect item's place is the parser's judgment (Parser.ParseEffectItem); it leaves the enum's formation valid.
-                        this.Fail(member, BindingFailure.InvalidTypeFormation);
+                        this.Record(member, BindingFailure.InvalidTypeFormation, []);
                     }
 
                     continue;
@@ -484,7 +484,7 @@ public sealed partial class Binding
                 {
                     if (container is EnumKoto)
                     {
-                        this.Fail(member, BindingFailure.InvalidTypeFormation);
+                        this.Record(member, BindingFailure.InvalidTypeFormation, []);
                     }
 
                     // SPEC 15.3.2 (DECISIONS R7-M422 L1; PLAN G2426): a written Type is its header's, formed before the formations are
@@ -507,7 +507,7 @@ public sealed partial class Binding
 
             if (container is EnumKoto && shape.Cases.Length == 0)
             {
-                this.Fail(container, BindingFailure.InvalidTypeFormation);
+                this.RecordNumbered(container, BindingFailure.InvalidTypeFormation, []);
             }
 
             shape.SetFields(this.storedFields);

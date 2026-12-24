@@ -99,7 +99,7 @@ public sealed partial class Binding
         var proof = this.ProveConstraint(clause.Constraint, this.ConstraintScope(use), use);
         if (proof == ConstraintProof.Proven)
         {
-            this.Fail(use, BindingFailure.Unsupported);
+            this.Record(use, BindingFailure.Unsupported, []);
         }
         else if (proof == ConstraintProof.Unknown)
         {

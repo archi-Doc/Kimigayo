@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 //   owns every check of the written reference: the arity of its own list (`C<>` is parsed as one error argument), its own Type arguments
 //   in the use-site context, its outer arguments from its path or the environment (9.7.1), its Origins, and the completion of its syntax.
 // - Inputs: the reference's syntax, the declaration its lookup selected, the use-site scope. Outputs: the bound reference (the declaration
-//   itself when it has no parameters, or for its own parameters inside it), each level completed with it; null after a located failure.
+//   itself when it has no parameters, or for its own parameters inside it), each level completed with it; null with the reference
+//   holding its failure (SPEC 23.1.2): a record of its own, or its rest on the part that failed.
 // - BoundContractReference interns the symbol of a reference Type already formed, and reads no syntax; a reference the library layer's
 //   part holds is current (Version Frozen) from the library's seal and never rebuilt (PLAN G949 Stage 2 U4: the internal-invariant form). Its callers: that path, internal
 //   Type substitution, a compiler-made reference of a library Contract (arithmetic operators), and readers of a formed reference
@@ -125,7 +126,7 @@ public sealed partial class Binding
         if ((generic?.TypeArguments.Count ?? 0) != container.GenericParameterNodes.Count)
         {
             this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax, scope).Nested);
-            this.Fail(syntax, BindingFailure.TypeMismatch);
+            this.Record(syntax, BindingFailure.TypeMismatch, []);
             return null;
         }
 
@@ -134,6 +135,40 @@ public sealed partial class Binding
             return declaration;
         }
 
+        // SPEC 23.1.2 (rule W): the reference binds in a frame of its own, as a written Type does (BindType), so a null one leaves `syntax`
+        // with its outcome: a record of its own, or its rest on what failed at another node (a Type argument, the qualifier, the member
+        // path's 9.7.3 ambiguity). The arity check above stays outside: its record is its own and reads no argument.
+        var frame = this.BeginConsultation(syntax);
+        BoundType? reference;
+        try
+        {
+            reference = this.FormContractReference(syntax, unwrapped, generic, declaration, scope);
+            if (reference is null)
+            {
+                this.CompleteUntyped(syntax, this.UntypedPart(syntax)); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
+            }
+        }
+        finally
+        {
+            this.EndConsultation(syntax, frame);
+            this.Consulted(syntax);
+        }
+
+        if (reference is null)
+        {
+            return null;
+        }
+
+        var site = this.OpenQuerySite(syntax); // IMPL 21.3.2: an ancestor's image past the height limit is refused at the written reference.
+        var bound = this.BoundContractReference(reference);
+        this.CloseQuerySite(site);
+        return bound;
+    }
+
+    // The Type of a written Contract reference whose arity holds, completed on its syntax levels; null where a part of it failed at that
+    // part, or a check of its own recorded at `syntax`: BindContractReference, its one caller, gives `syntax` the outcome.
+    private BoundType? FormContractReference(Koto syntax, Koto unwrapped, GenericsKoto? generic, BindingSymbol declaration, BindingScope scope)
+    {
         var context = this.TypeContext(syntax, scope) with { SuppressOuter = true, Projected = QualifiesProjection(syntax) };
         BoundType? own = null;
         if (generic is not null)
@@ -149,10 +184,6 @@ public sealed partial class Binding
         var reference = this.BindContainerReference(syntax, declaration, scope, context, own is null ? [] : (BoundType[])own.Components);
         if (reference is null)
         {
-            // Transitional, R7-E5 (E4c, B1, n2): a null reference reads BindContainerReference's record (its arity, its qualifier's
-            // dependence, or a Core qualifier's Ambiguous at the member path, ContainerReferences.cs:319), so it keeps `Fail` until
-            // R7-E5's per-problem inputs.
-            this.Fail(syntax, BindingFailure.InvalidOrigin);
             return null;
         }
 
@@ -164,7 +195,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (reference.OriginArguments.Count != declaration.Schema.Origins.Count || reference.OriginArguments.Contains(null!))
+        if (reference.OriginArguments.Count != declaration.Schema!.Origins.Count || reference.OriginArguments.Contains(null!))
         {
             this.Record(syntax, BindingFailure.InvalidOrigin, []);
             return null;
@@ -187,11 +218,7 @@ public sealed partial class Binding
         }
 
         FormedTypeRows.Add(syntax, this.formingBody);
-        Complete(syntax, reference);
-        var site = this.OpenQuerySite(syntax); // IMPL 21.3.2: an ancestor's image past the height limit is refused at the written reference.
-        var bound = this.BoundContractReference(reference);
-        this.CloseQuerySite(site);
-        return bound;
+        return Complete(syntax, reference);
     }
 
     // SPEC 8.4.1, 8.6.1, 9.7.1 (PLAN G837, G2646): a Contract symbol stands for one bound reference, its Type, and each reference Type has

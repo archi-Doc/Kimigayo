@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
 // A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
-// BindType: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
+// BindType, BindContractReference: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
 // RequireConstraintInFrame or RequireCallVerdicts' EndConsultation after it), which records the use it judges; a site frame
 // (BeginSite(element) around a pass element whose reads explain no outcome, ResumeConsultation after it: it keeps no reads and sets only
 // the running site, runningSite (R7-E5 c4-site, D-QS); where none runs, OpenQuerySite's at a judgment's proof query or at a pass element
@@ -503,11 +503,11 @@ public sealed partial class Binding
                 top = node;
             }
 
-            Complete(node, null);
+            WriteCompletion(node, null);
             for (var place = node; !ReferenceEquals(place, top); place = place.Parent!)
             {
                 this.RecordRead(place.Parent!, place);
-                Complete(place.Parent!, null);
+                WriteCompletion(place.Parent!, null);
             }
 
             return null;
@@ -515,6 +515,58 @@ public sealed partial class Binding
 
         ref var entry = ref this.ForeignEntry(node);
         entry.State = CompletedState(entry.State, null);
+        return null;
+    }
+
+    // SPEC 23.1.2 (rule W; R7-E5 c4-node): a node's end without a Type, from what its check read (`reads`, in their order). A node rests
+    // on the first read that failed (ReadFailed; RestInput); one whose reads all hold waits for what a later step decides, names none and
+    // keeps the rest it has; a node that holds a failure, is a recovery or rests on a failure already keeps it (FailureReported: one
+    // verdict per node) and names nothing here. Complete takes a Type, CompleteDependent the one failed input its caller found.
+    private BoundType? CompleteUntyped(Koto node, params ReadOnlySpan<Koto?> reads)
+    {
+        if (!this.FailureReported(node))
+        {
+            foreach (var read in reads)
+            {
+                if (read is not null && this.ReadFailed(read))
+                {
+                    return this.CompleteDependent(node, this.RestInput(read));
+                }
+            }
+        }
+
+        WriteCompletion(node, null);
+        return null;
+    }
+
+    // SPEC 23.1.2: whether a check that read `read` read a failed input: a node with a cause Binding recorded (HasFailureCauses), or a part
+    // its own decider failed, typed or not (PartFailed).
+    private bool ReadFailed(Koto read) => this.HasFailureCauses(read) || this.PartFailed(read);
+
+    // The first failed part of a call (its positions, PartAt) or of a Tuple, array or Dictionary literal (LiteralPart), in source order;
+    // inside a literal part that waits, its own: the call that ends without a Type never bound that literal (PrepareComposite).
+    private Koto? FirstFailedPart(Koto whole)
+    {
+        var call = whole as InvocationKoto;
+        var count = call is null ? LiteralPartCount(whole) : PartCount(call);
+        for (var i = 0; i < count; i++)
+        {
+            if ((call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node) is not { } part)
+            {
+                continue;
+            }
+
+            if (this.ReadFailed(part))
+            {
+                return part;
+            }
+
+            if (HirTables.TypeOf(part) is null && PartCore(part) is var literal && LiteralPartCount(literal) > 0 && this.FirstFailedPart(literal) is { } failed)
+            {
+                return failed;
+            }
+        }
+
         return null;
     }
 
@@ -839,18 +891,12 @@ public sealed partial class Binding
     private bool ResourceFailed(Koto node)
         => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.SlotCode(failure, this.SlotProblem(node)));
 
-    // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when its slot's failure is Resource (ResourceFailed: a
-    // Binding limit whose record may be its slot alone, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
-    // problems is, whatever its first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit),
-    // read only at publication and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the
-    // read (ConstraintInputs); a valid program has no problem and pays the slot's test alone.
+    // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when one of its problems is Resource, whatever its
+    // first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit), read only at publication
+    // and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs); a
+    // valid program has no problem and pays the count's test alone.
     private bool HoldsLimit(Koto node)
     {
-        if (this.ResourceFailed(node))
-        {
-            return true;
-        }
-
         for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node)); i >= 0; i = this.report.Next(i))
         {
             if (IsResource(this.report.Problem(i).Code))

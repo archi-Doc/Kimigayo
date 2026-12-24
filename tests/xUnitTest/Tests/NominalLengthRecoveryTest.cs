@@ -2,6 +2,7 @@
 
 using Kimi;
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -10,7 +11,7 @@ public class NominalLengthRecoveryTest
 {
     [Theory]
     [InlineData("struct Cursor<length N> {source}\n    let value: ref/i32 during source\n    public func read(self: ref/Self) -> i32 => self.value")]
-    [InlineData("enum Cursor<length N> {source}\n    case Some(ref/i32 during source)\n    public func read(self: ref/Self) -> i32 => 0")]
+    [InlineData("enum Cursor<length N> {source}\n    Some(ref/i32 during source)\n    public func read(self: ref/Self) -> i32 => 0")]
     [InlineData("contract Cursor<length N> {source}\n    func read(self: ref/Self) -> i32")]
     [InlineData("struct Outer<length N> {source}\n    struct Cursor\n        let value: ref/i32 during source\n        public func read(self: ref/Self) -> i32 => self.value")]
     [InlineData("struct Cursor<length N>\n    public init() => ()")]
@@ -27,6 +28,29 @@ public class NominalLengthRecoveryTest
             Assert.False(c.Generate(TextWriter.Null));
         }
     }
+
+    // SPEC 6.5.1, 23.1.2 (R7-E5 b2-else): a Case is written by its Name, so a `case` line declares none and the enum is left without a
+    // Case: a requirement of its own, reported at the enum beside its length slot's formation, which rests on the parser's record.
+    [Fact]
+    public void AnEnumWithoutACaseIsReportedBesideItsLengthSlot()
+    {
+        var c = MinimalEmissionTest.Analyze("enum Cursor<length N> {source}\n    case Some(ref/i32 during source)\n    public func read(self: ref/Self) -> i32 => 0");
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.False(c.Bind().IsComplete);
+            Assert.Contains(c.Binding.DerivedIssues, static issue => issue.Node is EnumKoto && issue.Code == DiagnosticCode.InvalidTypeFormation_Kd);
+            Assert.IsType<EnumKoto>(Assert.Single(c.Binding.Issues, static issue => issue.Code == DiagnosticCode.InvalidTypeFormation_Kd).Node);
+            Assert.False(c.Generate(TextWriter.Null));
+        }
+    }
+
+    // SPEC 6.2, 23.1.2 (R7-E5 b2-else): a struct's formation fails over its length slot and over its base clause, each with its own input: two
+    // problems of one requirement, both resting on records of their inputs, never a compiler defect.
+    [Fact]
+    public void AFailedBaseStandsBesideTheLengthSlot()
+        => Assert.Equal(
+            "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd",
+            DiagnosticCorpus.RecordProfile("struct S<length N>: Missing\n    public init(): base() => ()\n"));
 
     // SPEC 4.4.1, 4.4.2 (DECISIONS BU-85): only functions have length slots, so outside a Function scope nothing proves a compound
     // length; its formation fails at the length, and no length obligation is left unproven for Final. A bare slot is a valid length.

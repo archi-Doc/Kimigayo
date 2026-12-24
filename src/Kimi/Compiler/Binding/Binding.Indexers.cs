@@ -162,7 +162,7 @@ public sealed partial class Binding
 
         if (element is null)
         {
-            result = Complete(source, null);
+            result = this.CompleteUntyped(source, shared);
             return true;
         }
 
