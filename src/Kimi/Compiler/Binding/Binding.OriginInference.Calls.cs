@@ -920,7 +920,8 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("every fixed Origin, finite Origin and meet that the body's relations lead to from it through the inner nodes of a chain"), 15.6.5: the ends of the class
     // `at` in the case, appended to `into`: another class by its own lower bounds in turn, a region of the body as its value there or, without one, by what the
     // body's chains gather (GatheredEnds). A meet stays whole (Choices takes it apart), each class in it by its region; one that names `at` is none. Where an end is not
-    // known yet it is left out and callWaits is set.
+    // known yet it is left out and callWaits is set, and so it is where such a chain passes a call's open region (ChainSet.Open), a class too: the body reads that one as what its call
+    // fixes, so nothing beyond it bounds `at`, which stays its region.
     private void CallEnds(int at, List<BoundOrigin> into)
     {
         var (region, borrows, body, scratch) = (this.callClasses[at].Region!, this.callAt.Fixed, this.BodyFunction(this.formingBody), this.RentRegionScratch());
@@ -982,9 +983,13 @@ public sealed partial class Binding
                 {
                     into.Add(end);
                 }
+                else if (this.ChainsOf(end, region, body, borrows) is { Open: false } set)
+                {
+                    this.GatheredEnds(set, borrows, into);
+                }
                 else
                 {
-                    this.GatheredEnds(this.ChainsOf(end, region, body, borrows), borrows, into);
+                    this.callWaits = true;
                 }
             }
         }
