@@ -153,8 +153,8 @@ internal sealed class ImplTable
         /// runs the built-in target.</summary>
         Composed,
 
-        /// <summary>A <c>Wrapping&lt;T&gt;</c>'s arithmetic over a Type parameter or projection T (SPEC 13.3.3): it holds by its head, since
-        /// <c>T is PrimitiveInteger</c> is its formation (SPEC 3.1.1), proven where it is written; an instance runs its own row.</summary>
+        /// <summary>A <c>Wrapping&lt;T&gt;</c>'s arithmetic or comparison over a Type parameter or projection T (SPEC 3.1.1, 13.3.3): it holds
+        /// by its head, since <c>T is PrimitiveInteger</c> is its formation, proven where it is written; an instance runs its own row.</summary>
         Entailed,
 
         /// <summary>The table states it does not hold: a scalar's or Unit's Comparable (SPEC 13.4.1).</summary>
@@ -188,11 +188,11 @@ internal sealed class ImplTable
     // SPEC 13.3.3, 13.4.1, 4.6.1, 8.7.5, 22.1, 22.10.2 (R7-V2c): the built-in rows, a closed table over a Type and a Contract
     // declaration's identity (the keying invariant in the contract above): a conformance no declaration states, one row per Type and
     // Contract. Arithmetic: each numeric Type to each arithmetic Contract it supports (TyCtxt.HasBuiltinArithmetic), whose bound
-    // reference is `C<Self>` (no Left row); a `Wrapping<T>`'s six over a Type parameter or projection T, by its head (`T is
-    // PrimitiveInteger` is its formation, SPEC 3.1.1; T's own five are PrimitiveInteger's refinement parents, SPEC 8.7.4). Comparison: by the one composition rule
-    // (Binding.ComparisonKindOf), the operator table's Types and the composed Tuple and safe reference layer, Absent under Comparable where
-    // only Equatable runs. Library: the witness table (Binding.WitnessGroup). The rows are disjoint. A new built-in conformance adds a row
-    // here, never an arm at a reader.
+    // reference is `C<Self>` (no Left row). Comparison: by the one composition rule (Binding.ComparisonKindOf), the operator table's Types
+    // and the composed Tuple and safe reference layer, Absent under Comparable where only Equatable runs. A `Wrapping<T>` over a Type
+    // parameter or projection T has its six arithmetic and its two comparison rows by its head: `T is PrimitiveInteger` is its formation
+    // (SPEC 3.1.1); T's own are PrimitiveInteger's refinement parents and supplies (SPEC 8.7.4). Library: the witness table
+    // (Binding.WitnessGroup). The rows are disjoint. A new built-in conformance adds a row here, never an arm at a reader.
     internal static BuiltinRow Builtin(BoundType? self, BindingSymbol? contract)
     {
         if (self is null || contract is null || HirTables.Symbol(contract.Declaration)?.LibraryDeclaration is not { } id)
@@ -200,12 +200,16 @@ internal sealed class ImplTable
             return default;
         }
 
+        if (self is { Kind: BoundTypeKind.Constructed, Components: [{ IsProofDecided: true }], Symbol.LibraryDeclaration: KimiDeclarationId.Wrapping } &&
+            !KimiLibraryCatalog.IsLeftContract(id) &&
+            (KimiLibraryCatalog.IsArithmeticContract(id) || id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable))
+        {
+            return new(BuiltinKind.Entailed, id);
+        }
+
         if (KimiLibraryCatalog.IsArithmeticContract(id))
         {
-            return TyCtxt.HasBuiltinArithmetic(self, id) ? new(BuiltinKind.Target, id)
-                : KimiLibraryCatalog.IsLeftContract(id) ? default
-                : self is { Kind: BoundTypeKind.Constructed, Components: [{ IsProofDecided: true }], Symbol.LibraryDeclaration: KimiDeclarationId.Wrapping }
-                    ? new(BuiltinKind.Entailed, id) : default;
+            return TyCtxt.HasBuiltinArithmetic(self, id) ? new(BuiltinKind.Target, id) : default;
         }
 
         if (id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable)
