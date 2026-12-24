@@ -4,10 +4,9 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// The Origin part of the Type relation (SPEC 8.1.2, 15.6.1): the common Type of a place's parts (PlaceCommonType, StatedPlaceType), one
-// binding of a function reference's slot over the others (OwnPlaceType), the common supertype of two Types that differ only in Origins
-// (CommonOriginType) and the one decision on the outer Origins of a fit
-// (FitOuterOrigins).
+// The Origin part of the Type relation (SPEC 8.1.2, 15.6.1): the common Type of a place's parts (PlaceCommonType, StatedPlaceType), the
+// solution of a function reference's slots over their bindings (OwnPlaceType, ReferenceSlots), the common supertype of two Types that
+// differ only in Origins (CommonOriginType) and the one decision on the outer Origins of a fit (FitOuterOrigins).
 // Contract (PLAN G1379): the place's common Type is decided here once; its readers (the array, Dictionary and element hole places, a
 // waiting part's default) record its failure at the part and fit each part to it, and none decides an Origin of it. Only Origins are
 // met: no Core conversion or common base search is introduced, and the walk forms no relation and no record.
@@ -156,32 +155,32 @@ public sealed partial class Binding
         static BoundOrigin? Stated(BoundOrigin? origin) => origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? null : origin;
     }
 
-    // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot by its binding `own`, over `other`, which agrees with it in
-    // structure: their meet at a covariant place, `own`'s Origin at any other. A binding is an equality at an invariant place, no bound as
-    // a place's part is (PlaceCommonType). `differs` rises to the strongest place that differs (OwnPlaceOrigin). A raw layer is the
-    // place's (CommonRawOrigin, over the layer that states none: PairBinding); a Type with an open slot is `own` as it is.
-    private BoundType OwnPlaceType(BoundType own, BoundType other, OriginVariance polarity, Koto use, in CallableInstance comparison, ref OriginVariance differs)
+    // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot whose place so far is `own`, over its binding `other`, which agrees with it
+    // in structure: each Origin its candidate (OwnPlaceOrigin). Two Function Types quantify the same inputs (SPEC 15.3.4), so `other` is read with
+    // `own`'s. A raw layer is the place's (CommonRawOrigin, over the layer that states none: PairBinding); a Type with an open slot is `own` as it is.
+    private BoundType OwnPlaceType(BoundType own, BoundType other, OriginVariance polarity, Koto use, ref ReferenceSlots slots)
     {
         if (ReferenceEquals(own, other) || own.ContainsOpenSlot || other.ContainsOpenSlot)
         {
             return own;
         }
 
+        other = own is { Kind: BoundTypeKind.Function, Binder: { } inputs } && other.Binder is not null ? this.RestatedSignature(other, inputs, 0) : other;
         var (fit, slot, otherSlot) = this.FitOuterOrigins(own, other, null, use, default);
         var outer = own.IsPointer ? CommonRawOrigin(own, other)
-            : fit == OuterOriginFit.Relation && this.OwnPlaceOrigin(slot, otherSlot, polarity, use, comparison, ref differs) is var met && !ReferenceEquals(met, slot) ? met : own.Origin;
+            : fit == OuterOriginFit.Relation && this.OwnPlaceOrigin(slot, otherSlot, polarity, ref slots) is var met && !ReferenceEquals(met, slot) ? met : own.Origin;
         var (parts, others) = (this.PartsOf(own), this.PartsOf(other));
         var (components, origins) = (this.RentTypes(parts.Types.Count), this.originScratch.Rent(parts.Origins.Count));
         try
         {
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OwnPlaceType(parts.Types[i], others.Types[i], ComposeVariance(polarity, this.PartVariance(own, i, this, null, default)), use, comparison, ref differs);
+                components[i] = this.OwnPlaceType(parts.Types[i], others.Types[i], ComposeVariance(polarity, this.PartVariance(own, i, this, null, default)), use, ref slots);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.OwnPlaceOrigin(parts.Origins[i], others.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(own, i)), use, comparison, ref differs);
+                origins[i] = this.OwnPlaceOrigin(parts.Origins[i], others.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(own, i)), ref slots);
             }
 
             return this.RebuildParts(own, this.types.Rebuild(this.types.PairBinding(own), components.AsSpan(0, own.Components.Count), outer, origins.AsSpan(0, own.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count));
@@ -193,19 +192,62 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6: OwnPlaceType's Origin at a place of variance `at`. Two that differ are a choice at a covariant or contravariant place; at an
-    // invariant one they are equal where each is proven to outlive the other, as the reference's contract asks (`comparison`), or where
-    // a variable of the body (PlaceVariable) takes the other.
-    private BoundOrigin OwnPlaceOrigin(BoundOrigin own, BoundOrigin other, OriginVariance at, Koto use, in CallableInstance comparison, ref OriginVariance differs)
+    // SPEC 15.3.6: OwnPlaceType's Origin at a place of variance `at`, by the table's row. Upper bounds: the meet. Lower bounds: the one proven to outlive every
+    // other, a region of the body giving none (Lower bounds in an executable body); without one there is no candidate, and the meet, equal to no bound, stands
+    // there. Equalities: `own`, with which `other` is one (Unite). `Differs`: the strongest place, in OriginVariance's order, that they leave open.
+    private BoundOrigin OwnPlaceOrigin(BoundOrigin own, BoundOrigin other, OriginVariance at, ref ReferenceSlots slots)
     {
-        if (ReferenceEquals(own, other) || (at == OriginVariance.Invariant && (this.PlaceVariable(own) || this.PlaceVariable(other) ||
-            (this.ProvesOriginOutlives(own, other, use, this.formingBody, comparison) && this.ProvesOriginOutlives(other, own, use, this.formingBody, comparison)))))
+        if (ReferenceEquals(own, other) || (at == OriginVariance.Contravariant && slots.Outlives(own, other)))
         {
             return own;
         }
 
-        differs = at > differs ? at : differs; // In OriginVariance's order.
-        return at == OriginVariance.Covariant ? this.CandidateMeet(own, other) : own;
+        var (ownRegion, region, open) = (this.PlaceVariable(own), this.PlaceVariable(other), at != OriginVariance.Invariant || slots.Unite(own, other));
+        slots.Differs = open && at > slots.Differs ? at : slots.Differs;
+        return at == OriginVariance.Invariant ? own : at == OriginVariance.Covariant || (slots.Found && ownRegion == region) ? this.CandidateMeet(own, other)
+            : ownRegion || (!region && slots.Outlives(other, own)) ? other : own;
+    }
+
+    // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots). `Found`: the lower bounds' candidates are
+    // found, and only asked of every binding. `Equal`: the Origins of all its slots that equalities make one, each with the one read in its place.
+    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance comparison) : IPartRewrite, IOriginImage
+    {
+        internal OriginVariance Differs;
+        internal bool Found;
+
+        internal readonly List<(BoundOrigin Member, BoundOrigin Root)> Equal => binding.equalOrigins;
+
+        public readonly BoundOrigin Of(BoundOrigin origin)
+        {
+            foreach (var (member, root) in this.Equal)
+            {
+                origin = this.Same(member, origin) || this.Same(root, origin) ? root : origin;
+            }
+
+            return origin;
+        }
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
+            => this.Of(origin) is var read && !ReferenceEquals(read, origin) ? read : binding.MeetImage(origin, ref this, out _);
+
+        public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default) => part.CarriesOrigin ? binding.RebuildEachPart(part, row, ref this) : part;
+
+        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter) => binding.ProvesOriginOutlives(longer, shorter, use, binding.formingBody, comparison);
+
+        internal readonly bool Same(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (this.Outlives(a, b) && this.Outlives(b, a));
+
+        // Two classes become one, read at the member proven to outlive the others, else at one that is no region of the body, the equality proven or not
+        // (PLAN Q-1569). Whether it is open: neither proven nor one that a variable of the body takes.
+        internal bool Unite(BoundOrigin own, BoundOrigin other)
+        {
+            var (a, b) = (this.Of(own), this.Of(other));
+            if (!ReferenceEquals(a, b))
+            {
+                this.Equal.Add(this.Outlives(a, b) || (!this.Outlives(b, a) && (!binding.PlaceVariable(a) || binding.PlaceVariable(b))) ? (b, a) : (a, b));
+            }
+
+            return !binding.PlaceVariable(own) && !binding.PlaceVariable(other) && !this.Same(own, other);
+        }
     }
 
     // The place's common Type at a position of variance `polarity` within the place's Type.

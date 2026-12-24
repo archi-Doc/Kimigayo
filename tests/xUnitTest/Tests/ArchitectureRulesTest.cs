@@ -378,7 +378,6 @@ public class ArchitectureRulesTest
         "Binding.Expressions.cs:BindNodeCore=1 kind",
         "Binding.Expressions.cs:IsIntegerLiteralOnly=1 kind",
         "Binding.Expressions.cs:NumericLiteralDefault=2 kind",
-        "Binding.FunctionReferences.cs:ProveReferenceSlots=1 sufficient", // PLAN G379 (b): bindings that give one place give one proof.
         "Binding.FunctionReferences.cs:SolveOmittedOrigins=1 sufficient",
         "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient",
         "Binding.FunctionTypes.cs:SameExceptOmittedOrigins=1 sufficient",

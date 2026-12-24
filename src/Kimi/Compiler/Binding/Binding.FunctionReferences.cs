@@ -18,6 +18,8 @@ namespace Kimi.Compiler;
 // the first one. The wildcards are the reference's alone, the reader of that verdict: every other comparison takes none.
 public sealed partial class Binding
 {
+    private readonly List<(BoundOrigin Member, BoundOrigin Root)> equalOrigins = new(); // ReferenceSlots.Equal, of one reference at a time
+
     // SPEC 10.5.3, 10.8, 15.3.6: what a reference row's trial found (EvaluatedCandidate.ReferenceFailure, written once by it): a slot that S leaves
     // unbound or that its Constraints refuse; what the slots of the selected row ask (PlaceReferenceSlots, FailReferenceSlots), which fails
     // no row; its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
@@ -422,23 +424,21 @@ public sealed partial class Binding
         }
 
         // At a contravariant place another Type than the bindings' may meet the clause: an Unknown over theirs is no answer, but the limit.
-        var (differs, holdsInput) = this.PlaceReferenceSlots(use, function, frame, required);
-        proof = this.ProveReferenceSlots(use, function, frame, required, scope, container, site);
-        proof = proof == ConstraintProof.Unknown && differs == OriginVariance.Contravariant ? ConstraintProof.Proven : proof;
-        row.ReferenceFailure = new(proof is not (ConstraintProof.Proven or ConstraintProof.Unknown), differs, holdsInput);
+        var (slots, holdsInput) = this.PlaceReferenceSlots(use, function, frame, required);
+        proof = this.ProveReferenceSlots(function, frame, slots, scope, container, site);
+        proof = proof == ConstraintProof.Unknown && slots.Differs == OriginVariance.Contravariant ? ConstraintProof.Proven : proof;
+        row.ReferenceFailure = new(proof is not (ConstraintProof.Proven or ConstraintProof.Unknown), slots.Differs, holdsInput);
         return proof == ConstraintProof.Proven;
     }
 
-    // SPEC 10.8, 15.3.6, G1128 R1.3 (h) (PLAN G379 (b)): the slots of a reference once S is matched: a slot that S binds to Types of distinct
-    // Origins takes its first binding's over the others (OwnPlaceType). `Differs` is the strongest difference left: Invariant, two Origins
-    // that are not equal, so that the contract fails whatever the slot takes; else a choice, which takes slot variables. A reference solves none
-    // (SPEC 10.5.3 applies 10.8, but S's result bounds the other end: the gap of the design's R1.6), so the selected one is the located
-    // Unsupported_Kd (PLAN). `HoldsInput`: a slot holds an input Origin of S (InputOrigins), in whichever binding; SPEC 10.8's rule judges
-    // that slot, not the limit. One binding, or bindings of one Type, at any polarity give that binding (R1.3 (e)'s shortcut theorem).
-    private (OriginVariance Differs, bool HoldsInput) PlaceReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required)
+    // SPEC 10.8, 15.3.6, G1128 R1.3 (h) (PLAN G379 (b)): the slots of a reference once S is matched: each Origin of a slot that S binds to Types of distinct
+    // Origins takes its candidate over all of them (OwnPlaceType), at their recorded polarity (bindings of two are placed as upper bounds). `HoldsInput`: a slot
+    // holds an input Origin of S (InputOrigins), in its place or a binding an equality joins to it; SPEC 10.8's rule judges it, not the limit.
+    private (ReferenceSlots Slots, bool HoldsInput) PlaceReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required)
     {
-        var (strongest, holdsInput) = (OriginVariance.Unused, false);
-        var inputs = this.OpenedSignature(required, null).Components[0];
+        this.equalOrigins.Clear();
+        var comparison = this.ContractComparison(required, null);
+        var (slots, strongest, holdsInput, inputs) = (new ReferenceSlots(this, use, comparison), OriginVariance.Unused, false, comparison.Expected!.Components[0]);
         for (var i = 0; i < function.GenericArguments.Count; i++)
         {
             if (frame.Types[i] is not { } place)
@@ -446,53 +446,70 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (differs, perCall, foreign) = (OriginVariance.Unused, 0UL, false);
-            InputOrigins(place, inputs, use, false, ref perCall, ref foreign);
-            for (var node = frame.BindsDistinctTypes(i) ? frame.Bindings(i) : null; node is not null; node = node.Next)
+            var (perCall, foreign, equal, head) = (0UL, false, slots.Equal.Count, frame.BindsDistinctTypes(i) ? frame.Bindings(i) : null);
+            var polarity = head?.Polarity ?? 1;
+            for (var node = head; node is not null; node = node.Next)
             {
-                InputOrigins(node.Type, inputs, use, false, ref perCall, ref foreign);
-                place = this.OwnPlaceType(place, node.Type, OriginVariance.Covariant, use, this.ContractComparison(required, null), ref differs);
+                polarity = node.Polarity == polarity ? polarity : 1;
+            }
+
+            for (var round = 0; round < 2; round++)
+            {
+                (slots.Differs, slots.Found) = (OriginVariance.Unused, round != 0);
+                for (var node = head; node is not null; node = node.Next)
+                {
+                    place = this.OwnPlaceType(place, node.Type, polarity == 0 ? OriginVariance.Invariant : polarity == 1 ? OriginVariance.Covariant : OriginVariance.Contravariant, use, ref slots);
+                }
             }
 
             frame.SetType(i, place);
+            InputOrigins(place, inputs, use, false, ref perCall, ref foreign);
+            for (var node = slots.Equal.Count == equal ? null : head; node is not null; node = node.Next)
+            {
+                InputOrigins(node.Type, inputs, use, false, ref perCall, ref foreign);
+            }
+
             var holds = perCall != 0 || foreign;
             holdsInput |= holds;
-            strongest = differs > strongest && (!holds || differs == OriginVariance.Invariant) ? differs : strongest;
+            strongest = slots.Differs > strongest && (!holds || slots.Differs == OriginVariance.Invariant) ? slots.Differs : strongest;
         }
 
-        return (strongest, holdsInput);
+        return (slots with { Differs = strongest }, holdsInput);
     }
 
-    // SPEC 10.1, 15.3.6: the Constraints of the function over its placed slots, joined over each binding of a slot in the slot's place: the
-    // slot's Origin equals every binding's at an invariant place, so one that refutes a clause refutes it, in any order of S's parts. The
-    // join holds its facts as ReferenceArgumentProof does; two clauses refuted by the bounds so far are owed as one conjunction.
-    private ConstraintProof ProveReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required, BindingScope scope, BoundType? container, QuerySite site)
+    // SPEC 10.1, 15.3.6: the Constraints of the function over its placed slots, last with each class of equal Origins read as one in every slot, which the
+    // slots keep (ReferenceSlots). A region of the body in a class has no value yet, so they are proven at it too, and refuted where one refutes
+    // them: the join holds its facts as ReferenceArgumentProof does, two clauses refuted by the bounds so far owed as one conjunction.
+    private ConstraintProof ProveReferenceSlots(FunctionKoto function, SlotFrame frame, ReferenceSlots slots, BindingScope scope, BoundType? container, QuerySite site)
     {
-        var proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths);
-        var (unknown, held, differs) = (this.TakeUnknownFact(), this.HoldClause(null), OriginVariance.Unused);
-        for (var i = 0; i < function.GenericArguments.Count; i++)
+        var (proof, unknown, held, equal, rows) = (ConstraintProof.Proven, default(CallableUnknown), default(ClauseFact?), slots.Equal, slots.Equal.Count);
+        for (var k = 0; k <= rows; k++)
         {
-            var placed = frame.Types[i];
-            for (var node = frame.BindsDistinctTypes(i) ? frame.Bindings(i) : null; node is not null; node = node.Next)
+            if (k < rows)
             {
-                var place = this.OwnPlaceType(node.Type, placed!, OriginVariance.Covariant, use, this.ContractComparison(required, null), ref differs);
-                if (ReferenceEquals(place, placed))
+                var (region, root) = (equal[k].Member, slots.Of(equal[k].Member));
+                if (!this.PlaceVariable(region) || slots.Outlives(root, region))
                 {
                     continue;
                 }
 
-                frame.SetType(i, place);
-                proof = CombineProof(proof, this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths), true);
-                var fact = this.TakeUnknownFact();
-                unknown ??= fact;
-                if (this.HoldClause(null) is { } clause)
-                {
-                    held = held is { Outcome: ConstraintProof.Refuted, SoFar: true } first && clause is { Outcome: ConstraintProof.Refuted, SoFar: true }
-                        ? first with { Constraint = this.InternConstraint(new(ConstraintKind.And, left: first.Constraint, right: clause.Constraint)) } : FirstAtVerdict(held, clause);
-                }
+                equal.Add((root, region));
             }
 
-            frame.SetType(i, placed);
+            for (var i = 0; rows != 0 && i < frame.Types.Length; i++)
+            {
+                frame.SetType(i, frame.Types[i] is { } place ? slots.Part(place, OriginVariance.Covariant) : null);
+            }
+
+            equal.RemoveRange(rows, equal.Count - rows);
+            proof = CombineProof(proof, this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths), true);
+            var fact = this.TakeUnknownFact();
+            unknown ??= fact;
+            if (this.HoldClause(null) is { } clause)
+            {
+                held = held is { Outcome: ConstraintProof.Refuted, SoFar: true } first && clause is { Outcome: ConstraintProof.Refuted, SoFar: true }
+                    ? first with { Constraint = this.InternConstraint(new(ConstraintKind.And, left: first.Constraint, right: clause.Constraint)) } : FirstAtVerdict(held, clause);
+            }
         }
 
         this.LeaveUnknown(unknown, proof);
