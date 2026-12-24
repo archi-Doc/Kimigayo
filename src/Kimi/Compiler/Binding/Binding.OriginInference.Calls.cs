@@ -415,6 +415,7 @@ public sealed partial class Binding
             }
         }
 
+        this.LeaveItselfOut(entries, first, region);
         if (entries.Count != first)
         {
             ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[first..];
@@ -434,6 +435,32 @@ public sealed partial class Binding
         }
 
         entries.RemoveRange(start, entries.Count - start);
+    }
+
+    // SPEC 15.3.6: of the entries from `start` on, the value of `region`, what names it itself is left out, as a region that they name may have a value that names it:
+    // an operand of a meet, as `region` below `a & region` is `region` below `a`, and an entry that is the region alone.
+    private void LeaveItselfOut(List<RegionEntry> entries, int start, BoundOrigin region)
+    {
+        for (var i = entries.Count - 1; i >= start; i--)
+        {
+            var value = entries[i].Origin;
+            if (ReferenceEquals(value, region))
+            {
+                entries.RemoveAt(i);
+            }
+            else if (value.Kind == OriginKind.Intersection && value.Operands.Contains(region))
+            {
+                var (rest, count) = (this.originScratch.Rent(value.Operands.Count), 0);
+                for (var k = 0; k < value.Operands.Count; k++)
+                {
+                    rest[count] = value.Operands[k];
+                    count += ReferenceEquals(rest[count], region) ? 0 : 1;
+                }
+
+                entries[i] = entries[i] with { Origin = this.MeetOf(rest.AsSpan(0, count)) };
+                this.originScratch.Return(rest, clearArray: true);
+            }
+        }
     }
 
     private void BeginCallSolve(Koto use, OriginInference? inference)

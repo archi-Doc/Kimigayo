@@ -196,6 +196,7 @@ public sealed partial class Binding
             if (!binding.turnReads.TryGetValue(atom, out var read))
             {
                 var image = this;
+                binding.turnReads[atom] = atom; // Met again while it is read, it is itself (15.3.6: a bound that names the variable itself is none).
                 binding.turnReads[atom] = read = binding.PresentMeet(row.Published, row.Body, borrows) is { } value
                     ? binding.MeetImage(binding.ResolveReceiver(binding.CompletedOrigin(value)), ref image, out _) : atom;
             }

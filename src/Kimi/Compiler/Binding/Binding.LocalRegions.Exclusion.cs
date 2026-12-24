@@ -29,6 +29,7 @@ public sealed partial class Binding
 {
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private readonly List<BoundOrigin?> givingWork = new(); // KeepGiving's answers, a range per list, as a bound's read may form another.
+    private readonly List<BoundOrigin> settledWork = new(); // Settled's Origins, a range per question.
     private readonly List<RegionEntry> givenWork = new(); // GivenEntries' lists while they are formed, a range each, as givingWork.
     private ReachWalk reachExists = new(); // HasCandidateBy's walk, kept with its answers (reachRows; KeepTable), a store of the table (ExistenceAside).
     private ReachWalk? reachSpare; // DEBUG: the walk a check reads (ExistenceAside).
@@ -153,32 +154,36 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 15.6.4 step 3: whether nothing that `body` relates later changes what `atom` gives: an Origin fixed in the body, a Borrow's or a
     // raw Borrow's that it formed, or a region whose bounds are complete (RegionBounded) and whose value names, in a case where it gives (Recorded), only
-    // such Origins. A region of a call with a recorded failure is none: the record stands alone (23.1.2). The reads end, as a value names no region whose
-    // value names it back. Must not: ask whether it gives anything (Gives).
+    // such Origins. A region of a call with a recorded failure is none: the record stands alone (23.1.2). It is asked of every case at once, and two regions may
+    // name each other, each in cases of its own (ValueSources), so each Origin is read once. Must not: ask whether it gives anything (Gives).
     private bool Settled(BoundOrigin atom, ExecutableBody body)
     {
-        if (FixedIn(atom, body) || FormedIn(atom, body))
+        var (work, start, settled) = (this.settledWork, this.settledWork.Count, true);
+        work.Add(atom);
+        for (var i = start; settled && i < work.Count; i++)
         {
-            return true;
-        }
-
-        if (!RegionIn(atom, body) || (atom.IsOpenStandIn && this.RecordedFailure(atom.Binder!) != BindingFailure.None) || !this.RegionBounded(atom))
-        {
-            return false;
-        }
-
-        foreach (var entry in this.Region(atom) is { GivesNothing: false } row ? row.Published : [])
-        {
-            for (var k = 0; !entry.Recorded && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
+            var origin = work[i];
+            if (FixedIn(origin, body) || FormedIn(origin, body))
             {
-                if (!this.Settled(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin, body))
+                continue;
+            }
+
+            settled = RegionIn(origin, body) && (!origin.IsOpenStandIn || this.RecordedFailure(origin.Binder!) == BindingFailure.None) && this.RegionBounded(origin);
+            foreach (var entry in settled && this.Region(origin) is { GivesNothing: false } row ? row.Published : [])
+            {
+                for (var k = 0; !entry.Recorded && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
                 {
-                    return false;
+                    var named = entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin;
+                    if (work.IndexOf(named, start) < 0)
+                    {
+                        work.Add(named);
+                    }
                 }
             }
         }
 
-        return true;
+        work.RemoveRange(start, work.Count - start);
+        return settled;
     }
 
     // SPEC 15.3.6: whether `atom`, an Origin that bounds a variable of `body`, gives the variable's candidate something in the case: the existence walk's
@@ -415,7 +420,7 @@ public sealed partial class Binding
 
     // SPEC 8.15.2 ("Cases are never merged"): the same for a reader of the case `least` alone that reads what the entries name in turn (RegionValueIn): of the numbers
     // that they stand by, those that stand there. Two regions may name each other, each in cases where the other's value does not name it back, so a list of every
-    // case would read itself. A pattern with both numbers of a binder is no case, and every entry is read.
+    // case would read itself, also one of a single entry. A pattern with both numbers of a binder is no case, and every entry is read.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region, BorrowPattern least)
     {
         var sources = this.RecordedValue(region);
@@ -426,7 +431,7 @@ public sealed partial class Binding
         }
 
         var stands = least & numbers;
-        return sources.Length <= 1 || numbers.IsNone || !stands.IsCase ? this.ValueSources(region)
+        return numbers.IsNone || !stands.IsCase ? this.ValueSources(region)
             : this.GivenEntries(region, stands) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 

@@ -151,6 +151,7 @@ public sealed partial class Binding
     // The bound atoms with their Conditions (BoundEntries' and the entries' readers) and the chain ends being compared, one range per
     // reader, read by index and removed, as runs nest; reused.
     private readonly List<RegionEntry> valueAtoms = new();
+    private readonly List<(BoundOrigin Region, BorrowPattern Least)> readingValues = new(); // The regions whose value RegionValueIn is reading, each in its case.
     private readonly List<RegionCases> aloneCases = new(); // The sets of AloneCases, PresentCases and KeepGiving, one range per reader as in valueAtoms.
 
     // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M251):
@@ -4358,7 +4359,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.15.2 (rule B's read; RS-7d): `origin` with each region of `body` with a published value, itself or a meet's operand,
     // read as the meet of what its entries present in the case `least` give it (ValueSources, PresentMeet), raw: no completion and no receiver resolution, which
-    // SuppliedAtUse and OriginAtUse apply after it (DECISIONS R4-M133); a region with no entry present there stays itself.
+    // SuppliedAtUse and OriginAtUse apply after it (DECISIONS R4-M133); a region with no entry present there stays itself. So does one met again while its value in that
+    // case is being read (readingValues; 15.3.6: a bound that names the variable itself is none), as where the case has both numbers of a binder, whose entries no case has
+    // together.
     private BoundOrigin RegionValueIn(BoundOrigin origin, Koto? body, BorrowPattern least)
     {
         if (origin.Kind != OriginKind.Intersection)
@@ -4368,8 +4371,16 @@ public sealed partial class Binding
                 return origin;
             }
 
+            if (this.readingValues.Contains((origin, least)))
+            {
+                return origin;
+            }
+
+            this.readingValues.Add((origin, least));
             var value = this.PresentMeet(this.ValueSources(origin, least), row.Body, least);
-            return value is null ? origin : row.Value is null ? this.RegionValueIn(value, body, least) : value;
+            value = value is null ? origin : row.Value is null ? this.RegionValueIn(value, body, least) : value;
+            this.readingValues.RemoveAt(this.readingValues.Count - 1);
+            return value;
         }
 
         var image = new RegionValueImage(this, body, least);
@@ -6277,6 +6288,7 @@ public sealed partial class Binding
 
             if (!read.TryGetValue(origin, out var value))
             {
+                read[origin] = origin; // Met again while it is read, it is itself, as in ValueInTurnImage.
                 read[origin] = value = this.PresentMeet(row.Published, row.Body, inCase) is { } present ? Read(this.ResolveReceiver(this.CompletedOrigin(present))) : origin;
             }
 

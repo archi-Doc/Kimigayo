@@ -45,6 +45,19 @@ public partial class CallOriginRelationTest
         "func both<s2/U>(p: Option<E{h}>, q: Option<ref/i32 during b1>, w: s2/U during a0) -> ref/i32 during b1\n    s2 is owner or ref\n    origin b1 outlives h.s\n    origin h.s outlives a0\n    origin a0 outlives h.s\n" +
         "    return $abort(\"no\")\nfunc f<s/T>(x: ref/i32, z: ref/i32, v: s/i32 during a) -> i32\n    s is owner or ref\n";
 
+    private const string NamesAcross = "    let t = both<s/i32>(Option<E{y}>.None, Option.Some(both<r/i32>(Option<E{w}>.None, Option<ref/i32 during y.s>.None, u@move)), v@move)\n        origin w.s == y.s\n";
+
+    private const string UnderTwoBinders = "func up<s2/U>(p: Option<E{h}>, q: Option<ref/i32 during b1>, w: s2/U during a0) -> ref/i32 during b1\n    s2 is owner or ref\n    origin h.s outlives b1\n    origin b1 outlives a0\n" +
+        "    origin a0 outlives b1\n    return $abort(\"no\")\n" +
+        "func eq<s2/U>(p: Option<E{h}>, q: Option<ref/i32 during b1>, w: s2/U during a0) -> ref/i32 during b1\n    s2 is owner or ref\n    origin b1 == h.s\n    origin h.s outlives a0\n    origin a0 outlives h.s\n" +
+        "    return $abort(\"no\")\nfunc f<s/T, r/R>(x: ref/i32, z: ref/i32, v: s/i32 during a, v2: s/i32 during a, u: r/i32 during b)";
+
+    private const string ThreeCalls = "let t = up<s/i32>(Option<E{y}>.None, Option.Some(both<r/i32>(Option<E{w}>.None, Option.Some(up<s/i32>(Option<E{m}>.None, Option<ref/i32 during w.s>.None, v2@move)), u@move)), v@move)";
+
+    private const string NamesInThree = "    " + ThreeCalls + "\n        origin w.s outlives y.s\n        origin m.s == w.s\n";
+
+    private const string NamesWithin = "    let t = eq<s/i32>(Option<E{y}>.None, Option.Some(eq<r/i32>(Option<E{w}>.None, Option<ref/i32 during y.s>.None, u@move)), v@move)\n        origin w.s == y.s\n";
+
     private const string InInitializer = "    let t = both<s/i32>(Option<E{y}>.None, Option<ref/i32 during y.s>.None, v@move)\n";
 
     private const string BoxedAtB = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pickc<s2/U>(p: Option<D{h}>, w: s2/U during a0, q: ref/i32 during b) -> ref/i32 during b\n    s2 is owner or ref\n    origin h.s outlives b\n    origin a0 outlives b\n    return q\n" +
@@ -678,4 +691,19 @@ public partial class CallOriginRelationTest
     [InlineData("before-i", "    let e: (Option<E{y}>, Option<ref/i32 during y.s>) = (.None, .None)\n    let t = both<s/i32>(e.0@move, e.1, v@move)\n    let k = func [t] () -> ref/i32 during z => t\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t")]
     public void TwoRegionsThatNameEachOtherInDifferentCasesAreReadInEach(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, OneByClauses + body + "    return 0\n" + Main, records);
+
+    // The same with a pair binder for each call: y.s is a and the inner call's region where s alone is a borrow, b and the outer one's where r alone is. Each call's region has a value in one of the two
+    // alone, a single entry, and names y.s there: read in the case of the other it is itself. three-*: whether what a region gives is settled asks every case at once.
+    // within-*: a call's region names y.s, whose value names that region in the same case: its value leaves itself out. Labels: the author's.
+    [Theory]
+    [InlineData("two-v", "    origin a outlives b\n", NamesAcross, "y.s", "")]
+    [InlineData("two-i", "    origin a outlives b\n", NamesAcross, "z", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t")]
+    [InlineData("two-apart-v", "", NamesAcross, "y.s", "")]
+    [InlineData("within-i", "    origin a outlives b\n", NamesWithin, "z", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t")]
+    [InlineData("three-i", "    origin z outlives a\n", NamesInThree, "z", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during z => t | UnprovenOriginRelation_Kd: " + ThreeCalls)]
+    public void RegionsThatNameEachOtherUnderTwoPairBindersAreReadInEachCase(string form, string premise, string call, string kept, string records)
+    {
+        var declared = OneByClauses.Replace("func f<s/T>(x: ref/i32, z: ref/i32, v: s/i32 during a)", UnderTwoBinders, StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines(form, declared + "    r is owner or ref\n" + premise + call + $"    let k = func [t] () -> ref/i32 during {kept} => t\n    return 0\n" + Main, records);
+    }
 }
