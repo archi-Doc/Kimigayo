@@ -111,9 +111,16 @@ public partial class ResultPremiseTest
 
     private const string PairClause = "struct D {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n";
 
+    private const string EqualClause = "struct D {a, b}\n    origin a == b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n";
+
     private const string Stores = "func mk(p: ref/i32, q: ref/i32, slot: uniq/(ref/i32 during q)) -> Option<D{r}>\n    origin r.a == p\n    origin r.b == q\n    slot@follow = p\n    return .None\n";
 
+    // Stores beside a second invariant slot, which fixes p.
+    private const string StoresHeld = "func mk(p: ref/i32, q: ref/i32, slot: uniq/(ref/i32 during q), held: uniq/(ref/i32 during p)) -> Option<D{r}>\n    origin r.a == p\n    origin r.b == q\n    slot@follow = p\n    return .None\n";
+
     private const string Converted = "let f: (ref/i32 during e, ref/i32 during c, uniq/(ref/i32 during c)) -> Option<D> = mk";
+
+    private const string ConvertedHeld = "let f: (ref/i32 during e, ref/i32 during c, uniq/(ref/i32 during c), uniq/(ref/i32 during e)) -> Option<D> = mk";
 
     private const string Give = "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n";
 
@@ -407,13 +414,19 @@ public partial class ResultPremiseTest
     // bindings need, those that the Contract declaring the requirement declares or inherits (SPEC 8.6.1, 8.5.5; parent, parent-own): neither
     // another conformance's, conditional or not (published-other, published-later, published-conditional), nor a child Contract's, which a
     // use through the parent does not owe (child). A pair binder's layer is the layer its binding forms (SPEC 8.1.2; PLAN G2249: pair).
-    // Labels from SPEC before the runs:
+    // An equality of the result's Type is solved as one that the definition states (equality-stated-v): q is c by the invariant slot, so p is c too, which e
+    // outlives (equality-v; SPEC 15.3.6, "connected by a cycle"; the owner's O-802 (A); blind .82, .85, equality-i .94, 1225ek); where a second invariant slot
+    // fixes p at e, the clause needs both directions (equality-both; blind .93, 1225el). Labels from SPEC before the runs:
     // `artifacts/units/root-relations/rr1c1/labels.md`. Fail first: every `-i` row was accepted.
     public static TheoryData<string, string, string> ComparedResultRows => new()
     {
         { "reference-i", PairClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
         { "reference-v", PairClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
-        { "equality-i", "struct D {a, b}\n    origin a == b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" + Stores + Reference("    origin e outlives c\n"), "UnprovenOriginContract_Kd: " + Converted },
+        { "equality-v", EqualClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
+        { "equality-stated-v", EqualClause.Replace("    origin a == b\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    origin p == q\n    slot@follow", StringComparison.Ordinal) + Reference("    origin e outlives c\n"), string.Empty },
+        { "equality-i", EqualClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
+        { "equality-both-v", EqualClause + StoresHeld + Reference("    origin e == c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
+        { "equality-both-i", EqualClause + StoresHeld + Reference("    origin e outlives c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), "UnprovenOriginContract_Kd: " + ConvertedHeld },
         { "method-i", ClauseConformance(string.Empty, "d"), "IncompatibleContractImplementation_Kd: Self is K" },
         { "method-v", ClauseConformance("    origin a outlives b\n", "d"), string.Empty },
         { "set-aside-v", ClauseConformance("    origin a outlives b\n", "b"), string.Empty },
@@ -497,18 +510,15 @@ public partial class ResultPremiseTest
             => CompilationTestHelper.RecordsAtLines(PairInherited($"Option<({first}, {second})>", "    origin a outlives b\n").Replace($"Option<{Stored}>", $"Option<({required})>", StringComparison.Ordinal) + Main);
     }
 
-    // The record names the clause's relation, an equality's failing direction (DIAGNOSTICS; PLAN G1084's result half).
+    // The record names the clause's relation, an equality's failing direction (DIAGNOSTICS; PLAN G1084's result half): with `a == b`, p is solved as c
+    // (ComparedResultRows' equality-v), so what fails is that e outlives it (blind .94, 1225ek).
     [Fact]
     public void AResultClausesFailureNamesItsRelation()
     {
-        foreach (var (clause, premise, label) in new[]
+        foreach (var declaration in new[] { PairClause, EqualClause })
         {
-            ("origin a outlives b", string.Empty, "the result's well-formedness requires e outlives c, which is not proven"),
-            ("origin a == b", "    origin e outlives c\n", "the result's well-formedness requires c outlives e, which is not proven"),
-        })
-        {
-            var error = Assert.Single(DiagnosticCorpus.Check(PairClause.Replace("origin a outlives b", clause, StringComparison.Ordinal) + Stores + Reference(premise) + Main).Diagnostics);
-            Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), label), (error.Code, error.Label));
+            var error = Assert.Single(DiagnosticCorpus.Check(declaration + Stores + Reference(string.Empty) + Main).Diagnostics);
+            Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), "the result's well-formedness requires e outlives c, which is not proven"), (error.Code, error.Label));
         }
     }
 

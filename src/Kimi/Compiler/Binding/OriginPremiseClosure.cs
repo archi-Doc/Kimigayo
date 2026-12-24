@@ -650,8 +650,7 @@ internal sealed class OriginPremiseClosure
     internal OriginEntailment Entails(int longer, int shorter, RegionCases cases, OriginPremiseRules excluded = default)
     {
         var entailed = this.Close(shorter, longer, cases, excluded);
-        var split = cases.Beside(this.ownerCases);
-        var varying = cases.Fixed.Beside(split);
+        var (split, varying) = (this.ownerCases.Less(cases.Numbers), cases.Beside(this.ownerCases)); // split: each number that an edge may ask as absent and the cases do not spell so
         if (entailed || split.IsNone || !varying.WithinCaseBound)
         {
             return entailed ? OriginEntailment.Proven : split.IsNone ? Unproven(cases) : OriginEntailment.Undecided;
