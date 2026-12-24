@@ -214,7 +214,7 @@ public sealed partial class Binding
         {
             // The capture site judged every carrier but a region's later source, and CarrierOf found this one through the walk that finds
             // its use; the storage entry exists because of its entry or first occurrence. A broken contract, without recovery.
-            this.Fail(closure, BindingFailure.Internal);
+            this.Record(closure, BindingFailure.Internal, []);
             return;
         }
 

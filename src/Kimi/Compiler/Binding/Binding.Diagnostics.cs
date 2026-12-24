@@ -456,7 +456,7 @@ public sealed partial class Binding
             ? (a, e) : (actual.Type, expected.Type);
         if (TyCtxt.StorageMatches(walkedExpected, walkedActual) && failure.Kind != ComparisonFailureKind.Shape)
         {
-            return failure.Kind == ComparisonFailureKind.None ? this.Fail(node, BindingFailure.Internal)
+            return failure.Kind == ComparisonFailureKind.None ? this.Record(node, BindingFailure.Internal, [])
                 : this.RecordComparisonFacts(node, at, walkedActual!, walkedExpected!, failure);
         }
 
@@ -478,7 +478,7 @@ public sealed partial class Binding
 
         if (!failure.IsCondition && this.RecordedFailure(node) == BindingFailure.None)
         {
-            this.Fail(node, BindingFailure.Internal); // Before any RecordOrigin, so the node keeps its Internal slot.
+            this.Record(node, BindingFailure.Internal, []); // Before any RecordOrigin, so the node keeps its Internal slot.
         }
 
         var facts = this.comparisonFacts;

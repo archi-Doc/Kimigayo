@@ -97,7 +97,7 @@ public sealed partial class Binding
             return this.OwnFrame(use, fact?.Epoch) ? fact : null;
         }
 
-        this.Fail(use, BindingFailure.Internal);
+        this.Record(use, BindingFailure.Internal, []);
         return null;
     }
 

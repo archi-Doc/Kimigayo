@@ -259,6 +259,13 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal(BindingFailure.InvalidConstraint, c.Semantics.FailureOf(use));
         typeof(Binding).GetMethod("SettleDerivedUses", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, []);
         Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
+
+        // R7-E5 b2-int: the broken contract is the check's own record, the use's one problem.
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        var subject = SourceRef.Written(use);
+        var problem = report.Find(subject, DiagnosticRequirement.Binding(BindingFailure.Internal), 0);
+        Assert.True(problem >= 0);
+        Assert.Equal((problem, -1, DiagnosticCode.InternalInvariant_Kd), (report.First(subject), report.Next(problem), report.Problem(problem).Code));
     }
 
     // SPEC 8.3.2, 8.3.3, 23.1.2 (DECISIONS BU-76, R7-M233): a stored Type that nests a conformance resolution using itself (Option, tuple,

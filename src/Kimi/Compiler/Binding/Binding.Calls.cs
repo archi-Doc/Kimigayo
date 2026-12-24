@@ -93,7 +93,7 @@ public sealed partial class Binding
             // has no written callee, so no callee is published on (CallEvaluation.Callee is none). A pin names a function (b4).
             if (pin.Symbol is null)
             {
-                return this.Fail(call, BindingFailure.Internal);
+                return this.Record(call, BindingFailure.Internal, []);
             }
 
             var pinned = GroupOf(pin);
@@ -670,7 +670,7 @@ public sealed partial class Binding
 
         if (this.ExecutedTarget(symbol, evaluation.Self) is not { } executed)
         {
-            return this.Fail(call, BindingFailure.Internal); // SPEC 22.1: the catalog links every linked constructor.
+            return this.Record(call, BindingFailure.Internal, []); // SPEC 22.1: the catalog links every linked constructor.
         }
 
         if (RefusedReceiver(evaluation.Target.Receiver))

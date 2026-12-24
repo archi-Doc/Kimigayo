@@ -414,7 +414,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.ClassifyMove();
         foreach (var use in effects.Unlisted)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingFailure.Internal, []);
         }
     }
 
