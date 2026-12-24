@@ -434,10 +434,11 @@ public sealed partial class Binding
         // structure its default would have; it binds no slot, and it is no evidence, so it meets the position as its default will
         // (FittedPattern of the Literal part: every pair layer whose binder evidence fixed formed; the owner's O-294 (b)). `met` is
         // that pattern, whose outer layer decides the operation the position is ranked by (SPEC 10.2.2's Literal row; PLAN G915).
-        // Where the default has nothing to bind (DefaultBindsAt) its shape is not checked: the Literal fits the layer's target once
-        // the binder is fixed. Where the pattern forms no Type (Unformed, BU-240), `met` is null and the Literal meets what the one Literal
-        // layer rule gives (LiteralInputType: a pair layer that formed nothing passes to its target, a ref layer to its referent, any
-        // other layer as it is), a fit every case needs: a misfit fails the part, a fit leaves it unknown (PLAN G886).
+        // The Literal meets what the one Literal layer rule gives (LiteralInputType: a pair layer that formed nothing passes to its target, a
+        // ref layer to its referent, any other layer as it is), a fit every case needs. A target that holds no unbound slot needs no default:
+        // the Literal itself is fitted there, whatever fixes the binder (the owner's O-355 (a)); one that holds an enclosing candidate's slot
+        // (Binding.OpenSlots) waits for it. Where the pattern forms no Type (Unformed, BU-240), `met` is null: a misfit fails the part, a fit
+        // leaves it unknown.
         internal readonly bool FitsLiteralShape(BoundType pattern, BoundType shape, Koto literal, out BoundType? met)
         {
             var binding = this.Binding;
@@ -452,14 +453,10 @@ public sealed partial class Binding
             try
             {
                 met = binding.FittedPattern(memberPattern, this.SlotOwner, this.Frame, literal, ref formedSlots);
-                if (met is not { } formed)
-                {
-                    var target = binding.LiteralInputType(memberPattern);
-                    return this.FrameType(target) is { } complete
-                        ? binding.FitsLiteralPart(literal, complete, this.Scope) : binding.Infer(ShapeTarget(target, shape), shape, this.Solve, this.Frame);
-                }
-
-                return !this.DefaultBindsAt(memberPattern, out _, out _) || binding.Infer(ShapeTarget(binding.LiteralInputType(formed), shape), shape, this.Solve, this.Frame);
+                var target = binding.LiteralInputType(met ?? memberPattern);
+                return this.FrameType(target) is { } complete
+                    ? complete.ContainsOpenSlot || binding.FitsLiteralPart(literal, complete, this.Scope)
+                    : binding.Infer(ShapeTarget(target, shape), shape, this.Solve, this.Frame);
             }
             finally
             {
@@ -803,8 +800,7 @@ public sealed partial class Binding
         // slot left unbound (a closed leaf, or a Type slot another input bound) gives it no Type to bind, whatever fixes the binder and
         // whenever, so the Literal fits that target once the binder is fixed (SPEC 12.3), in any argument order and beside an expected
         // result; `layer` is that layer and `target` its fixed target. The original, and a layer over a slot still open, are where the
-        // default binds (the binder owner when nothing else fixes it). Read by the shape check before selection (FitsLiteralShape) and by
-        // the late pass (InferLiteral).
+        // default binds (the binder owner when nothing else fixes it). Read by the late pass (InferLiteral).
         private readonly bool DefaultBindsAt(BoundType pattern, out BoundType? layer, out BoundType? target)
         {
             while (pattern is { Kind: BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication, Components: [var inner] })
@@ -848,7 +844,9 @@ public sealed partial class Binding
             if (layer is { Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
                 FrameSlot(this.SlotOwner, selector) is >= 0 and var slot && Selector(this.Frame, slot) is null)
             {
-                _ = binding.IsSource(this.Frame, slot, target!, layer.Components[0]); // No source to compare with: it fixes the binder.
+                // It fixes the binder where no source has; one that this stage fixed already is held (Selector) and stays, since a Literal is no
+                // evidence to compare.
+                _ = binding.IsSource(this.Frame, slot, target!, layer.Components[0]);
             }
 
             // Nothing for the default to bind: a temporary borrowed under a binder already fixed `ref` (by evidence or the expected result;

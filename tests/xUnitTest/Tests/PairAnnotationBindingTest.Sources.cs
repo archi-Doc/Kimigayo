@@ -482,6 +482,28 @@ public partial class PairAnnotationBindingTest
             => count == 0 ? [[]] : Orders(count - 1).SelectMany(order => Enumerable.Range(0, count).Select(i => (int[])[.. order[..i], count - 1, .. order[i..]]));
     }
 
+    // SPEC 10.2.1, 10.8 (the owner's O-355 (a); PLAN G934): a literal whose layer's target holds no unbound slot needs no default, so its fit is
+    // judged while the candidates are compared, though no evidence fixes the binder: one that fits the target in no case refuses the candidate,
+    // whichever is declared first, and leaves the other, also where the expected Type of a nested call gives the target (case); one that
+    // fits both stays ambiguous. A target that holds an enclosing candidate's unbound slot is no closed one: the literal waits there (nested).
+    [Theory]
+    [InlineData("shape", "func kf<s/W>(m: s/W, y: s/i32) -> bool\n    s is owner\n    return true\n|func kf(m: i64, y: f64) -> i64 => 1\n", "let r: i64 = kf(5, 1.5)", "clean")] // Qs1
+    [InlineData("value", "func kf<s/W>(m: s/W, y: s/i32) -> bool\n    s is owner\n    return true\n|func kf(m: i64, y: i64) -> i64 => 1\n", "let r: i64 = kf(5, 5000000000)", "clean")] // Qs2
+    [InlineData("alone", "func kf<s/W>(m: s/W, y: s/i32) -> bool\n    s is owner\n    return true\n|", "let r = kf(5, 5000000000)", "1*NoApplicableOverload_Kd")]
+    [InlineData("both", "func kf<s/W>(m: s/W, y: s/i32) -> bool\n    s is owner\n    return true\n|func kf(m: i64, y: i64) -> i64 => 1\n", "let r = kf(5, 5)", "1*AmbiguousBinding_Kd")]
+    [InlineData("nested", "func deo<s/T, X>(a: s/X, m: s/T) -> Option<X>\n    s is owner\n    return .None\n|func idk<X>(a: Option<X>, b: X) -> Option<X> => .None\n", "let r = idk(deo(5, 7), 6)", "clean")]
+    [InlineData("nested-borrowed", "func deep<s/T, X>(a: s/(ref/X during c) during c, m: s/T) -> Option<X>\n    s is owner or ref\n    return .None\n|func idk<X>(a: Option<X>, b: X) -> Option<X> => .None\n", "let r = idk(deep(5, 7), 6)", "clean")]
+    [InlineData("nested-layer", "func deo<s/T, X>(a: s/X, m: s/T) -> Option<X>\n    s is owner\n    return .None\n|func idw<X>(a: Option<Wrapping<X>>, b: X) -> Option<X>\n    X is PrimitiveInteger\n    return .None\n", "let r = idw(deo(5, 7), 6)", "clean")]
+    [InlineData("borrowed", "func deep<s/T, X>(a: s/(ref/X during c) during c, m: s/T) -> Option<X>\n    s is owner or ref\n    return .None\n|", "let r: Option<i32> = deep(5, 7)", "clean")]
+    [InlineData("case", "func eo<s/T, X>(m: s/T, a: s/(ref/X during c) during c) -> Option<X>\n    s is owner or ref\n    return .None\n|func eo<s/T, X>(m: s/T, a: s/Option<X>) -> Option<X>\n    s is owner or ref\n    return .None\n", "let r = E.P(eo(7, 5), (k, k), 7)", "clean")]
+    public void ALiteralAtAFixedTargetIsFittedWhileCandidatesAreCompared(string form, string candidates, string use, string records)
+    {
+        const string Tail = "enum E<s/T, X> {c}\n    s is owner or ref\n    P(s/Option<X> during c, s/(X, i32) during c, s/T)\nfunc use(k: i32) -> ()\n    ";
+        var declared = candidates.Split('|');
+        Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(declared[0] + declared[1] + Tail + use + "\n")));
+        Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(declared[1] + declared[0] + Tail + use + "\n")));
+    }
+
     // SPEC 8.1.1, 10.5.1 bullet 2, 10.8, 12.3.1 (PLAN G1266; DECISIONS BU-207; F's ruling G1266-2): the late evidence walk takes
     // the own Types in OwnTypeSteps' order, each literal's default first and the call step's own Types after every literal, and a
     // literal at an exact source whose pattern fixes its target binds a still-unbound pair binder to owner there. A nested call's
