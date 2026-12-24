@@ -23,7 +23,7 @@ public sealed partial class Binding
             this.BindUnknownChildren(reference, scope);
             return HirTables.State(name) == BindingState.Resolved
                 ? this.Record(reference, BindingFailure.NoApplicableCandidate, [])
-                : this.RecordPending(reference, BindingFailure.Unsupported, []);
+                : this.RecordPending(reference, BindingFailure.Unsupported, this.FailedInput(name) is { } input ? [input] : []);
         }
 
         // SPEC 23.1.2, 10.5 (R7-N6, G535): every explicit Type argument binds; the reference rests on the first failed one.
@@ -94,11 +94,11 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: what left a symbol without its Type, which a use of it rests on: a Property's failed header (Error, its re-entry's
-    // cycle: the declaration's record in every binding of the pass, DECISIONS BU-105), else the part that gives the header its Type; any
-    // other local's declaration; another symbol's TypeSource.
+    // cycle: the declaration's record in every binding of the pass, DECISIONS BU-105), else its written Type (SPEC 11.6); any other local's
+    // declaration; another symbol's TypeSource.
     private Koto? UntypedSource(BindingSymbol symbol) => symbol.Declaration switch
     {
-        PropertyKoto property => this.QueryRecord(HirTables.Symbol(property)!, DeclQueryKind.Signature) ?? property.TypeKoto ?? property.InitializerKoto ?? property,
+        PropertyKoto property => this.QueryRecord(HirTables.Symbol(property)!, DeclQueryKind.Signature) ?? property.TypeKoto!,
         VariableKoto variable => variable,
         _ => TypeSource(symbol),
     };

@@ -277,6 +277,7 @@ public sealed partial class Binding
             FunctionKoto? second = null;
             var count = 0;
             var pending = selection.Pending;
+            Koto? failedOriginal = null;
             for (var candidate = selection.Member; candidate is not null; candidate = candidate.Next)
             {
                 if (candidate.Declaration is not FunctionKoto { IsVirtual: true } original || !this.Accessible(candidate, this.scopes[function], receiverType: self))
@@ -286,7 +287,7 @@ public sealed partial class Binding
 
                 if (original.BindingFailure != BindingFailure.None)
                 {
-                    this.AddPrerequisite(function, original);
+                    failedOriginal ??= original;
                     pending = true;
                     continue;
                 }
@@ -306,7 +307,7 @@ public sealed partial class Binding
             this.CloseQuerySite(site);
             if (pending)
             {
-                this.RecordPending(function, BindingFailure.Unsupported, []);
+                this.RecordPending(function, BindingFailure.Unsupported, this.FailedInput(failedOriginal) is { } input ? [input] : []);
                 continue;
             }
 

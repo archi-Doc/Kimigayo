@@ -25,9 +25,7 @@
 //   omitted parameter Type or an entry's source binds (abandoned, no record); FormClosure resets the receiver facts (Shared, no
 //   exclusive cause), which ClassifyReceiver classifies right after the body is bound (a relation naming a pending atom is a row, DECISIONS
 //   R7-M66); PublishClosure publishes the definition on both paths, with no Signature where a parameter's or the
-//   result's slot failed (BoundClosure's Access paragraph), and, in a Property header's frame, for a literal its header types before
-//   any body (TypedByHeader), whose body the Property's variable binding binds with its parts (BindLeftBodies), as it binds a named
-//   function there (BindNamedFunction): the two say all that such a header leaves; a header probe binds no
+//   result's slot failed (BoundClosure's Access paragraph); a header probe binds no
 //   parameter, visits no body and restores the enclosing probe on exit (its header scope records the literal's written entries'
 //   regions, as the binding's does, and forms no capture). A literal's body binds once per pass: a literal whose body the pass bound
 //   is never bound again (BodyBound), and a later binding reads that binding's Type, or none.
@@ -215,7 +213,7 @@ public sealed partial class Binding
                 var parameter = function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? inputs.Components[i] : this.BindType(function.Parameters[i].Type, scope);
                 if (parameter is null)
                 {
-                    return this.Record(function, BindingFailure.TypeMismatch, []);
+                    return this.Record(function, BindingFailure.TypeMismatch, [this.Cause(function.Parameters[i].Type)]);
                 }
 
                 types[i] = parameter;
@@ -225,7 +223,7 @@ public sealed partial class Binding
             var result = function.ReturnType is not null ? this.FormNestedResult(this.ClosureResultType(function, inputs, scope), function.ReturnType) : restated.Components[1];
             if (result is null)
             {
-                return this.Record(function, BindingFailure.TypeMismatch, []);
+                return this.Record(function, BindingFailure.TypeMismatch, [this.Cause(function.ReturnType!)]);
             }
 
             return this.FailMismatch(function, function, this.HeaderSignature(types.AsSpan(0, count), result), expected, ComparisonFailure.Shape);
@@ -355,15 +353,7 @@ public sealed partial class Binding
             return null; // A pending entry source it rests on (SPEC 23.1.2).
         }
 
-        var plan = HirTables.ClosureStorage(function)!;
-        if (this.TypedByHeader(function, scope, plan, open) is { } property)
-        {
-            // Typing the Property needs this Type, not the body, which its variable binding binds with its parts (BindLeftBodies).
-            (property.LeftBodies ??= []).Add((function, expected));
-            return this.PublishClosure(function, plan, expected, open);
-        }
-
-        return this.BindClosureChecks(function, scope, plan, expected, open);
+        return this.BindClosureChecks(function, scope, HirTables.ClosureStorage(function)!, expected, open);
     }
 
     // The literal before its body: its reset receiver facts, its header against `expected` (restated over its binder, or null) and its
@@ -670,86 +660,6 @@ public sealed partial class Binding
         return DeclState.Error;
     }
 
-    // SPEC 11.6, 3.2.1, 7.7.1, 7.7.2, 10.5.4 (G812 rulings 174, 176): typing a Property's initializer needs a literal's Type, not its body,
-    // where the header fixes that Type and the call receiver checks in the header read without the body: its signature (a written or
-    // expected result, no input a split leaves open) and an empty environment (a written empty list, or no runtime binding visible at it
-    // between it and the Property, CanCapture), whose receiver is Shared whatever the body does (SPEC 7.7.3). A capturing literal keeps its body
-    // in the frame: its receiver comes from the body (G812 ruling 179). While that Property's header is computed or failed
-    // (HeaderRunningOrFailed), such a literal of its initializer is published with its Type and no body (BoundProperty.LeftBodies): the
-    // Property, or null.
-    private BoundProperty? TypedByHeader(FunctionKoto function, BindingScope scope, BoundClosure plan, OpenParts open)
-    {
-        if (plan.InfersResult || open.Inputs != 0 || function.Captures is { Length: > 0 } || this.InitializerHeader(function) is not { } property)
-        {
-            return null;
-        }
-
-        var declaration = this.DeclarationScope(property);
-        for (var enclosing = scope.Parent; function.Captures is null && !ReferenceEquals(enclosing, declaration); enclosing = enclosing.Parent)
-        {
-            if (enclosing is null || this.CanCapture(enclosing, function))
-            {
-                return null;
-            }
-        }
-
-        return property.Property;
-    }
-
-    // SPEC 10.5, 11.6: a named function's result is written or Unit, so nothing but its header can type a Property, and a use demands that
-    // header itself: in an initializer whose Property's header is computed or failed (InitializerHeader) the declaration is left whole
-    // (BoundProperty.LeftBodies), its Constraints among it (they bind after the formations, DECISIONS R7-M432). It is Unit until then, so
-    // that a second binding of the initializer does not meet it again.
-    private BoundType? BindNamedFunction(FunctionKoto function, BindingScope scope)
-    {
-        if (this.InitializerHeader(function)?.Property is not { } property)
-        {
-            return this.BindFunction(function, scope);
-        }
-
-        (property.LeftBodies ??= []).Add((function, null));
-        return Complete(function, BoundType.Unit);
-    }
-
-    // SPEC 11.6: the Property whose initializer holds the function, in no other named function's body, while that Property's header is
-    // computed or failed (HeaderRunningOrFailed), else null.
-    private BindingSymbol? InitializerHeader(FunctionKoto function)
-        => Definition(function) is PropertyKoto { InitializerKoto: { } initializer } definition && IsWithin(function, initializer) &&
-            this.symbols[definition] is { Property: not null } property && this.HeaderRunningOrFailed(property) ? property : null;
-
-    // SPEC 10.5.4, 23.1.2 (G812 ruling 174): what a Property's header left (a literal's body, TypedByHeader; a named function,
-    // BindNamedFunction), bound by its variable binding with its parts, outside its frame (DECISIONS G52-1): its header is complete, so
-    // each body is checked against its written signature and reads formed headers; its records are its own, as when the header bound it.
-    // A named function has its own node frame, as its dispatch gives it (BindNode).
-    private void BindLeftBodies(BoundProperty property)
-    {
-        if (property.LeftBodies is not { Count: > 0 } left)
-        {
-            return;
-        }
-
-        for (var i = 0; i < left.Count; i++)
-        {
-            var (function, expected) = left[i];
-            if (BodyBound(function))
-            {
-                continue; // Met again while unresolved or failed, and bound: a body binds once per pass.
-            }
-
-            if (function.IsAnonymous)
-            {
-                this.BindClosureChecks(function, this.scopes[function], HirTables.ClosureStorage(function)!, expected, default);
-                continue;
-            }
-
-            var frame = this.BeginConsultation(function);
-            this.BindFunction(function, this.scopes[function]);
-            this.EndConsultation(function, frame);
-        }
-
-        left.Clear();
-    }
-
     // SPEC 10.5.4, 23.1.2 (PLAN R1e; DECISIONS BU-224): the body of a literal whose call ends with no selection (CompleteUnselectedPart's
     // function leaf, `call` the innermost call whose argument it is) is checked once in the pass, so its own failures are reported beside
     // the call's record.
@@ -760,9 +670,8 @@ public sealed partial class Binding
     //   which decides its result, is the selected binding's alone (BindClosureBody). It starts from the pass's reset (BoundClosure.ResetPass)
     //   and FormClosure's receiver reset; it leaves the literal Classified with an undecided result context, which no later binding in the
     //   pass replaces (BodyBound) and the next pass's reset clears (BoundClosure.ResetPass; the result contexts are per pass). A literal
-    //   of a Property's initializer whose header is running or failed (InitializerHeader, TypedByHeader's Property condition) and a literal
-    //   with written entries (they record at the literal) are skipped.
-    // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, TypedByHeader, PublishClosure, Complete).
+    //   with written entries (they record at the literal) is skipped.
+    // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, PublishClosure, Complete).
     //   The one exception: under an omitted list, a use whose capture Binding.Captures' interim rows refuse fails the literal (PLAN R1e (6)).
     private void CheckUnselectedClosure(FunctionKoto closure, InvocationKoto call, BindingScope scope)
     {
@@ -775,7 +684,7 @@ public sealed partial class Binding
         var parent = this.BeginSite(closure);
         try
         {
-            if (body is null || this.InitializerHeader(closure) is not null || closure.Captures is { Length: > 0 } ||
+            if (body is null || closure.Captures is { Length: > 0 } ||
                 this.FormClosure(closure, null, default) is DeclState.Error or DeclState.NotStarted)
             {
                 return;

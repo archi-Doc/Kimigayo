@@ -108,6 +108,14 @@ public partial class ModuleBindingTest
         Assert.False(compilation.Bind().IsComplete);
     }
 
+    // SPEC 4.2, 8.3.3 (PLAN G2975 (b2)): a length's constant may read another module's static through its groups.
+    [Fact]
+    public void ALengthReadsAnotherModulesConstant()
+    {
+        var c = Create("group G\n    public let n: i32 = Lib.Outer.Inner.m + 1\n    public let a: [G.n of i32] = [1, 2, 3]\npublic func main() => ()", "public group Outer\n    public group Inner\n        public let m: i32 = 2");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     [Fact]
     public void RebindingRetainsModuleSymbolsAndInvalidatesAllBodies()
     {

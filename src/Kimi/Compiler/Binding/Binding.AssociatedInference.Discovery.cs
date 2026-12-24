@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 //   (O-639 (e) R-H: each part walked once per pass, whoever asks); the pass's identities' paths with their bindings and heads as bound
 //   (Constraint clauses, bound before discovery; O-639 (e) A1c) and their bound references (O-639 (e) A3: the overlaps); the pass's
 //   inherited paths and every declaration part holding a written Type (DiscoverEligibility's parts table), by declaration rows (O-639 (e)
-//   A1e; SPEC 8.6.1, 8.2.3, 8.5.5; 11.6's Initializer: PLAN G1849).
+//   A1e; SPEC 8.6.1, 8.2.3, 8.5.5).
 // - Outputs: per batch its Reads (the inferring definitions it can read by name: a projection's subject definition; and its row's
 //   SCC's reader, whose closure holds what a value-dependent projection's subject can name: SPEC 8.5.5 Extraction reads the subject's
 //   value first) and its projection reads by owning part (MemberReads: a member; the declaration for its and its enclosing
@@ -910,8 +910,7 @@ public sealed partial class Binding
         this.declarationRowRanges[row] = (start, this.declarationRowEdges.Count - start);
     }
 
-    // A member's parts: a function's header (Part) and leading Constraint clauses; a Field's or Property's written Type (an un-annotated
-    // stored Property's Initializer is no part: no request reads the Type it gives, PLAN G1849); an enum case's payload Types; an
+    // A member's parts: a function's header (Part) and leading Constraint clauses; a Field's or Property's written Type; an enum case's payload Types; an
     // associated Type's formation Type; a specification (with its formation Type); a conditional conformance's clause and conditions
     // (Part), and its block's items (a directive's selected items are its owner's items, SPEC 19.4).
     private void WalkRowMember(DeclarationContainerKoto declaration, Koto member, BindingScope scope)

@@ -118,7 +118,7 @@ public sealed partial class Binding
             if (receiver?.SafeReferent is { Kind: BoundTypeKind.Tuple })
             {
                 return this.TryBorrowedTupleElement(source, out var borrowedElement, out _)
-                    ? Complete(source, borrowedElement) : this.Fail(source, BindingFailure.TypeMismatch);
+                    ? Complete(source, borrowedElement) : this.Record(source, BindingFailure.TypeMismatch, []);
             }
         }
 
@@ -139,7 +139,7 @@ public sealed partial class Binding
             // SPEC 3.4.3, 12.5.1: only a Tuple or a fixed array has these elements; one reached through further layers is not implemented.
             var core = receiver is null ? null : this.OperandTerminal(source.Left, receiver);
             var limit = core is null || (!ReferenceEquals(core, receiver) && core.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray);
-            return this.Record(source, limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, []);
+            return this.Record(source, limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, this.FailedInput(source.Left) is { } input ? [input] : []);
         }
 
         return Complete(source, element);

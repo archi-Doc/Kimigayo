@@ -380,7 +380,8 @@ internal static partial class NativeToolchain
         var declared = new Dictionary<string, (string Library, string Form)>(StringComparer.Ordinal);
         foreach (var declaration in LinkManifest.Items(manifest, "externalDeclarations"))
         {
-            var (symbol, library) = (LinkManifest.Text(declaration, "externalDeclarations.symbol"), LinkManifest.Text(declaration, "externalDeclarations.library"));
+            var symbol = LinkManifest.Text(declaration, "externalDeclarations.symbol");
+            var library = LinkManifest.Text(declaration, "externalDeclarations.library");
             declared.Add(symbol, (library, kinds[library] == "import" ? "__imp_" + symbol : symbol));
         }
 
@@ -1122,7 +1123,8 @@ internal static partial class NativeToolchain
         private string Definers(string symbol)
         {
             var names = this.inputs.Select(static x => x.Name).Distinct().Where(x => this.Defines(x, symbol)).Order(StringComparer.Ordinal).ToList();
-            return names.Count == 0 ? string.Empty : $"{Names(names)} {(names.Count == 1 ? "defines" : "define")} '{symbol}'";
+            var verb = names.Count == 1 ? "defines" : "define";
+            return names.Count == 0 ? string.Empty : $"{Names(names)} {verb} '{symbol}'";
         }
 
         // A unit joins once: its strong references and rooted names (I) are referenced, its /alternatename: pairs kept, and a bitcode

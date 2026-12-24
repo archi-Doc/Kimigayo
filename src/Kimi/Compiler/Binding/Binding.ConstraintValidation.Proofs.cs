@@ -197,6 +197,11 @@ public sealed partial class Binding
         return ConstraintProof.Error;
     }
 
+    // An Error answer that rests on the failed node `failed`: the node's one cause (BindingScope.FailedCause) joins the open proof, or is
+    // left in the channel where no proof is open (SPEC 23.1.2). A failed declaration that an open proof reads joins it at the read
+    // (ReadFailedDeclaration).
+    private ConstraintProof ErrorFrom(Koto failed) => this.JoinOrSettle(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null);
+
     // The cause the answer of the proof scope in progress rests on: an Unknown's limit, an Error's cause (EndProof).
     private ICheckCause? ProofCause(ConstraintProof proof)
         => proof switch { ConstraintProof.Unknown => this.ScopeReads.Limit, ConstraintProof.Error => this.ScopeReads.Error, _ => null };
@@ -622,15 +627,15 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1 (design-r2 Amendment 4): a Callable proof that is Unknown only in the Origin part of its whole-contract comparison, with
-    // the proposition it judged (its record's Constraint fact, R7-E4 E4e) and that comparison's failure, stamped with the outermost
-    // CheckConstraints clause it was proven for. Diagnostic payload only.
+    // the proposition it judged (its record's Constraint fact, R7-E4 E4e) and that comparison's failure. `Clause`: each
+    // clause list hands on a copy stamped with its clause (JudgeClause), so the outermost list's is the last. Diagnostic payload only.
     internal sealed class CallableUnknown(BoundConstraint proposition, ComparisonFailure failure)
     {
         internal BoundConstraint Proposition { get; } = proposition;
 
         internal ComparisonFailure Failure { get; } = failure;
 
-        internal IsKoto? Clause { get; set; }
+        internal IsKoto? Clause { get; init; }
 
         // Whether the comparison is the located limit (ComparedRegionLimit), recorded as Unsupported_Kd, never as an unproven Constraint.
         internal bool OnLimit => this.Failure.Kind == ComparisonFailureKind.Limit;
@@ -639,8 +644,8 @@ public sealed partial class Binding
         internal long Epoch { get; set; }
     }
 
-    // A clause of a clause list with its outcome: Refuted, Unknown (on a limit when `Limit`), or Error; the Constraint as proven, none
-    // for a clause that did not bind. Diagnostic payload only (G351a).
+    // A clause of a clause list with its outcome (JudgeClause): Refuted, Unknown (on a limit when `Limit`), Error, or Proven, which no list
+    // keeps; the Constraint as proven, none for a clause that did not bind. Diagnostic payload only (G351a).
     internal readonly record struct ClauseFact(IsKoto Clause, BoundConstraint? Constraint, ConstraintProof Outcome, bool Limit)
     {
         // The epoch of the innermost open frame it is read in (design-r2 Amendment 5).
@@ -653,7 +658,7 @@ public sealed partial class Binding
         // i, in which this clause has this rank (the cases whose own clause fact it is); 0 for a judgment made once for every case.
         internal ulong Cases { get; init; }
 
-        // The clause's index in its clause list (CheckConstraints): the visit order by which a judgment per Semantics case names the first
+        // The clause's index in its clause list: the visit order by which a judgment per Semantics case names the first
         // clause at the highest rank among its cases' facts (CheckCaseConstraints; G944).
         internal int Order { get; init; }
 
@@ -685,7 +690,7 @@ public sealed partial class Binding
     // Unknown rests on (design-r2 Amendment 4); the clause fact, the clause a clause list's combined verdict rests on, handed one step
     // outward (G351a); the first Origin not proven `static` an Owned answer rests on, kept only when the answer is not Proven
     // (R4-M161, r2-1b; CapabilityWork.Origin); and the R fact, the conformance a Refuted Contract answer selected (ResolveConformance
-    // writes it first in its own scope), kept only when the answer is Refuted and taken per clause into its clause fact (CheckConstraints;
+    // writes it first in its own scope), kept only when the answer is Refuted and taken per clause into its clause fact (JudgeClause;
     // PLAN G1386). All but the causes are diagnostic payload only.
     private struct ProofReads
     {

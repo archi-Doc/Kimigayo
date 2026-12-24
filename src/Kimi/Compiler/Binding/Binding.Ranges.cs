@@ -67,10 +67,6 @@ public sealed partial class Binding
     private BoundType? FromEndOffsetType(BoundType? type)
         => type is { Kind: BoundTypeKind.Constructed, Components.Count: 1 } && ReferenceEquals(type.Symbol, this.Library.FromEnd) ? type.Components[0] : null;
 
-    // Whether the Type is one that prefix ^ or range syntax constructs, so a literal-only expression may fit it.
-    private bool IsSyntaxPositionType(BoundType type)
-        => type.Kind == BoundTypeKind.Constructed && (ReferenceEquals(type.Symbol, this.Library.FromEnd) || ReferenceEquals(type.Symbol, this.Library.Range) || ReferenceEquals(type.Symbol, this.Library.ClosedRange));
-
     // SPEC 12.3: the default Type of a literal-only `^a` or range: i32 boundaries and offsets, Start and End for omitted ones.
     private BoundType? LiteralPositionDefault(Koto node) => node switch
     {
@@ -297,7 +293,7 @@ public sealed partial class Binding
         failed = false;
         if (range.IsInclusive && range.End is null)
         {
-            this.Fail(range, BindingFailure.TypeMismatch); // SPEC 4.6.2: an inclusive end cannot be omitted.
+            this.Record(range, BindingFailure.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
             failed = true;
             return false;
         }
@@ -362,17 +358,12 @@ public sealed partial class Binding
             return null;
         }
 
-        if (this.IsIntegerOperand(type, scope, site))
+        if (fromEnd is null ? this.IsIntegerOperand(type, scope, site) : this.TakesOffset(fromEnd, type, scope, site))
         {
             return type;
         }
 
-        if (fromEnd is not null)
-        {
-            this.Fail(boundary, BindingFailure.TypeMismatch); // SPEC 4.6.1: `^x` needs an integer operand.
-            failed = true;
-        }
-
+        failed = fromEnd is not null;
         direct = false;
         return null;
     }
@@ -401,7 +392,7 @@ public sealed partial class Binding
     {
         if (range.IsInclusive && range.End is null)
         {
-            return this.Fail(range, BindingFailure.TypeMismatch); // SPEC 4.6.2: an inclusive end cannot be omitted.
+            return this.Record(range, BindingFailure.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
         }
 
         var shape = range.IsInclusive ? this.Library.ClosedRange : this.Library.Range;
@@ -509,8 +500,24 @@ public sealed partial class Binding
         }
 
         var offset = this.BindPositionKey(node.Operand, scope);
-        // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
-        return offset is null || ReferenceEquals(offset, BoundType.Never) || this.IsIntegerOperand(offset, scope, node) ? offset : this.Fail(node, BindingFailure.TypeMismatch);
+        return offset is null || ReferenceEquals(offset, BoundType.Never) || this.TakesOffset(node, offset, scope, node) ? offset : null;
+    }
+
+    // SPEC 4.6.1: whether `^x` takes its operand's Type, an integer. A proof cut at a limit is no mismatch: the node rests on the limit (SPEC 8.3.3).
+    private bool TakesOffset(FromEndIndexKoto node, BoundType offset, BindingScope scope, QuerySite site)
+    {
+        this.failedCause = null; // What the channel holds after the proof is that proof's (ICheckCause).
+        if (this.IsIntegerOperand(offset, scope, site))
+        {
+            return true;
+        }
+
+        if (!this.ProofRestsOnLimit(node, ConstraintProof.Error))
+        {
+            this.Record(node, BindingFailure.TypeMismatch, []);
+        }
+
+        return false;
     }
 
     // A synthesized call of the PositionSyntax function `name`, cached per source node, with the Type arguments `firstType`

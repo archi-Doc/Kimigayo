@@ -151,6 +151,67 @@ public sealed class BindingReportTest
         Assert.Equal([second], Chain(report, Subject));
     }
 
+    // SPEC 23.1.2 (R7-E5 c2-rw; R4-M132): a problem's causes are no part of its identity: a report over another cause is the first's problem,
+    // numbered as it, never a defect, and its causes are the union; a report without one leaves none, whichever came first.
+    [Theory]
+    [InlineData(true, true, 2)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    [InlineData(false, false, 0)]
+    public void AProblemsCausesAreNoPartOfItsIdentity(bool first, bool second, int causes)
+    {
+        var report = new BindingReport();
+        ProblemFact part = new(ProblemFactKind.Span, Subject, 1);
+        ProblemFact[] recorded = first ? [part, new(ProblemFactKind.Cause, Other, -1)] : [part];
+        ProblemFact[] again = second ? [part, new(ProblemFactKind.Cause, Subject, -1)] : [part];
+        var kept = report.Add(Problem(Subject, Mismatch), recorded);
+        Assert.Equal(0, report.Condition(Problem(Subject, Mismatch), again));
+        Assert.Equal(kept, report.Add(Problem(Subject, Mismatch), again));
+        Assert.Equal(1, report.Count);
+        Assert.Equal([part], report.Facts(kept).ToArray());
+        Assert.Equal(causes, report.Causes(kept).Length);
+        Assert.Equal(1, report.Condition(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2), .. again[1..]])); // Another part is another problem.
+    }
+
+    // SPEC 8.5.1, 8.5.5, 23.1.2 (R7-E5 c2-rw): the associated Type C that S never specifies is S's own record beside the failed
+    // associated declarations of K's ancestors, whose one record names both (the use's part is the last of them).
+    [Fact]
+    public void AnOwnRecordStaysBesideOneThatNamesTwoCauses()
+        => Assert.Equal(
+            "2*ExpectedSyntax_Kd 1*InvalidAssociatedType_Kd",
+            DiagnosticCorpus.RecordProfile("contract R\n    func r(self: ref/Self) -> i32\ncontract Q\n    associate B(b, _) is i32\ncontract P : R\n    associate A(a, _) is i32\ncontract K : P, Q\n    associate C(step)\nstruct S\n    Self is K\n    public func r(self: ref/Self) -> i32 => 1\n"));
+
+    // SPEC 23.1.2 (R7-E5 c2-rw): a check names the failed input that it read, so its record goes where that input's is reported: a loop's
+    // limit over its ambiguous entry call (SPEC 14.6.2), an omitted parameter Type over the failed call that expects its closure, an
+    // Expected-target conversion over its target's limit, a join over a branch that the parser supplied, a specification over its failed
+    // Contract reference, a value call or Case construction over a Field whose Type fails only at the Definition deadline, a use's proof over
+    // a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or an argument the parser guessed, and
+    // an interpolated write over its writer, and a construction over its Struct's base clause, whose Constraints are judged after it (SPEC
+    // 6.3.6), and a member of an omitted parameter's value whose Type the failed call does not give. A Case's arity reads no payload Type, so
+    // its mismatch stays beside a failed one (SPEC 6.5.2), as an omitted capture list's limit stays, which reads no failed input (SPEC
+    // 7.7.2). Of a cycle of associated Types the first record stands
+    // (SPEC 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
+    [Theory]
+    [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("func f()\n    var y = 1\n    missing(y, func (a) => a)\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("func f() -> ()\n    let x = (return)@objref\n", "1*Unsupported_Kd")]
+    [InlineData("contract C\n    associate X\nfunc c<T, U>(x: T.(C).X, u: ref/U) -> i32\n    T is C\n    U is C\n    U.(C).X is i32\n    T.(C).X is Copy\n    let g = func () -> i32\n        let k = x@ref\n        return 0\n    return g()\n", "1*InvalidCaptureBinding_Kd 1*Unsupported_Kd")]
+    [InlineData("func g(x: string, y: string = if (1 => x else => \"b\") => ()\n", "1*MissingSyntax_Kd")]
+    [InlineData("contract C<T>\n    associate Item\nstruct S<U>\n    Self is C<i32> when U is Copy\n        associate C.Item is i32\n", "1*AssociatedTypeInferenceFailed_Kd 1*TypeMismatch_Kd")]
+    [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run(g: (string) -> i32) -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    return g(h.other)\n", "1*MissingOriginBinding_Kd")]
+    [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run() -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    let o: Option<string> = .Some(h.other, 1)\n    return 0\n", "1*MissingOriginBinding_Kd")]
+    [InlineData("contract C\n    associate X\nstruct S\n    Self is C\n    associate C.X is S.(C).X\n", "1*InvalidAssociatedType_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n        associate C.X is A\nfunc needD<V>(v: ref/V) -> ()\n    V is D\nfunc f<U>(u: ref/U) -> ()\n    Box<U>.(C).X is D\n    needD(u)\n", "1*InvalidConstraint_Kd")]
+    [InlineData("enum G<T>\n    T is Missing\n    C(T)\nfunc f() -> ()\n    let a = G<i32>.C(1)\n", "1*InvalidConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("enum E\n    A(Missing)\nfunc f() -> ()\n    let a = E.A(1)\n    let b = E.A(1, 2)\n", "1*TypeMismatch_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("enum E\n    B(i32, i32)\nfunc f() -> ()\n    let a: E = .B(1, , 2)\n", "1*ExpectedSyntax_Kd")]
+    [InlineData("func g(w: Missing) -> ()\n    let r = $tryWrite(w, \"p\")\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("struct N\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<N>\nfunc f() -> ()\n    let leaf = Leaf.init()\n", "2*UnsatisfiedConstraint_Kd")]
+    [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*UnprovenConstraint_Kd")]
+    [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd 5*InvalidConstraint_Kd")]
+    public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
     // An abandoned attempt (PropertyTypeVisitor's snapshot): the chain comes back with its index, and what the attempt recorded goes.
     [Fact]
     public void AnAbandonedAttemptGivesTheSubjectItsChainBack()
@@ -234,6 +295,10 @@ public sealed class BindingReportTest
     [InlineData("enum E\n    let x: i32\n", "InvalidTypeFormation_Kd", true)]
     [InlineData("struct S {a, a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]
     [InlineData("func f(a: ref/[3 of i32]) -> isize => a.capacity\n", "UnresolvedBinding_Kd", true)]
+    [InlineData("func f() -> Option<i32> => .Some(1, 2)\n", "TypeMismatch_Kd", true)]
+    [InlineData("func f(c: bool, a: i32, b: bool) -> ()\n    let x = if c => a else => b\n", "TypeMismatch_Kd", true)] // A join's conflict.
+    [InlineData("struct B\n    public init() : base() => ()\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("func f(g: (i32, i32) -> i32) -> i32 => g(true, false)\n", "NoApplicableOverload_Kd", true)] // Two misfits, the call's one record.
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);
