@@ -317,9 +317,8 @@ is restricted to Parsing/Binding.
   - R7-E5 c2-ard's: `Binding.directionRecorded` (Transitional), the direction check's once-per-pass set beside `identityRecorded`, until R7-E5 a1's
     per-pass table of the validation step's premise errors at a scope (DECISIONS R7-M240's c2-ard bullet);
   - R7-E4 E4c's (DECISIONS R7-M119): two first-failure reads, TypeOrigins' stop after a site's first failing uniq slot and
-    FailTypeRole's L11 meet arm (Transitional), removed by PLAN G1442; and three `Fail` arms that read a failed input whose
-    record is already reported (Aliases' failed Origin clause, BoundContracts' BindContainerReference, Origins.Annotations'
-    BindOriginName or operand; Transitional), kept until R7-E5's per-problem inputs.
+    FailTypeRole's L11 meet arm (Transitional), removed by PLAN G1442; and one `Fail` arm that reads a failed input whose
+    record is already reported (BoundContracts' BindContainerReference; Transitional), kept until R7-E5's per-problem inputs.
   - R7-N2d's, removed at R7-D2 d3 (a conformance's specification read by demand; DECISIONS R7-M9): `clausesBindable` (with its RS-1c readers: RetainLayerOutlives' deferred rows, `deferredLayers` and `FormDeferredLayers`, and PairSlotCondition's assertion; DECISIONS R7-M348), `semanticsBound`, the Semantics sweep (BindSemanticsPremises) and the clause order's Semantics and NamesContract rows, W (NoSupplyReaches) and PairSlotCases' Unsettled answer (DECISIONS R7-M372), `notReadyReads`,
     `earlyReads`, `knownBases`, DirectBase's name read of a clause not yet bound (`BaseLayers.cs`, a `ProbePath`; DECISIONS BU-144's exception E1), `knownMode`, `secondRun`, `verifiedClause`, `StartRuns`, `VerifyEarlyReads`, the loop in `Bind` and the second
     `PublishInheritedOptOuts`;
