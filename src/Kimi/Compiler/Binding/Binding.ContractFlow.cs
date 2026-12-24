@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -115,7 +116,7 @@ public sealed partial class Binding
         {
             if (callables[i].Nodes.Count >= 2 && handed[i].Row == HandedRow.Erased)
             {
-                flow.AddUnseen(CollectionsMarshal.AsSpan(callables[i].Nodes), CollectionsMarshal.AsSpan(callables[i].Takers));
+                callables[i].Takers.ForEach(taker => flow.AddUnseen(CollectionsMarshal.AsSpan(callables[i].Nodes), [taker], [taker]));
             }
             else if (callables[i].Nodes.Count >= 2)
             {
@@ -670,7 +671,7 @@ internal sealed class ContractFlow
     private readonly int words;
     private readonly ulong[] outlives;
     private readonly (short Input, short Position, bool Many)[] exclusive;
-    private readonly List<ulong> unseen = new(); // Per group, its nodes, then its takers.
+    private readonly List<ulong> unseen = new(); // StatedUnseen.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
     /// <param name="types">The Type of each input, then the result's.</param>
@@ -701,15 +702,15 @@ internal sealed class ContractFlow
     /// <summary>Gets the rows of <see cref="Proven"/>, for <see cref="Tie"/>.</summary>
     internal ReadOnlySpan<ulong> Rows => this.outlives;
 
-    /// <summary>Gets the number of words that a group of <see cref="StatedUnseen"/> has: its nodes, a bit for each, then in as many words those of them that
-    /// its callable may leave a Loan at.</summary>
-    internal int GroupWords => 2 * this.words;
+    /// <summary>Gets the number of words that an entry of <see cref="StatedUnseen"/> has, three times a bit for each node.</summary>
+    internal int GroupWords => 3 * this.words;
 
     /// <summary>Gets the number of words that a row of <see cref="Rows"/> has, a bit for each node.</summary>
     internal int Words => this.words;
 
-    /// <summary>Gets the groups, one after another: each the nodes of a callable that the contract hands its body, or of the callee itself,
-    /// whose own contract no one knows here. What it relates is decided per call.</summary>
+    /// <summary>Gets what the callables may do that the contract hands its body, or the callee itself, whose own contract no one knows here (SPEC 15.6.4): entries,
+    /// each the nodes of one, its group; the nodes to whose meet a Loan must come, none where these are not known; and the nodes that it comes to then. Which
+    /// of the group lead to the meet is decided per call.</summary>
     internal ReadOnlySpan<ulong> StatedUnseen => CollectionsMarshal.AsSpan(this.unseen);
 
     /// <summary>Gets the function, or the Closure's definition, whose contract it is; null for a Function value's.</summary>
@@ -734,16 +735,31 @@ internal sealed class ContractFlow
     /// <summary>Gets or sets what the graph is worth.</summary>
     internal FlowState State { get; set; }
 
-    /// <summary>Adds a group to a list of them, unless one of it has all its nodes and takers.</summary>
-    /// <param name="groups">The groups, one after another.</param>
-    /// <param name="group">The group, in <see cref="GroupWords"/>.</param>
+    /// <summary>Adds an entry to a list of them (<see cref="StatedUnseen"/>), unless it brings no node to another, or one of the list says as much.</summary>
+    /// <param name="groups">The entries, one after another.</param>
+    /// <param name="group">The entry.</param>
     /// <returns>Whether it was added.</returns>
     internal static bool AddGroup(List<ulong> groups, ReadOnlySpan<ulong> group)
     {
+        var words = group.Length / 3;
+        var (from, to, all) = (0, 0, 0);
+        for (var word = 0; word < words; word++)
+        {
+            from += BitOperations.PopCount(group[word]);
+            to += BitOperations.PopCount(group[(2 * words) + word]);
+            all += BitOperations.PopCount(group[word] | group[(2 * words) + word]);
+        }
+
+        if (from == 0 || to == 0 || all < 2)
+        {
+            return false;
+        }
+
         for (var start = 0; start < groups.Count; start += group.Length)
         {
+            var has = CollectionsMarshal.AsSpan(groups).Slice(start, group.Length);
             var word = 0;
-            while (word < group.Length && (group[word] & ~groups[start + word]) == 0)
+            while (word < group.Length && (word / words == 1 ? group[word] == has[word] : (group[word] & ~has[word]) == 0))
             {
                 word++;
             }
@@ -825,28 +841,25 @@ internal sealed class ContractFlow
     /// <param name="to">The node outlived.</param>
     internal void Relate(int from, int to) => this.outlives[(from * this.words) + (to >> 6)] |= 1UL << to;
 
-    /// <summary>Adds the group of a callable whose own contract is not known (<see cref="StatedUnseen"/>), once.</summary>
-    /// <param name="nodes">Its nodes.</param>
-    /// <param name="takers">Those of them that it may leave a Loan at; with none it relates nothing.</param>
-    internal void AddUnseen(ReadOnlySpan<short> nodes, ReadOnlySpan<short> takers)
+    /// <summary>Adds what a callable may do whose own contract is not known (<see cref="StatedUnseen"/>).</summary>
+    /// <param name="nodes">Its group.</param>
+    /// <param name="above">The nodes to whose meet a Loan must come.</param>
+    /// <param name="into">The nodes that it comes to then.</param>
+    internal void AddUnseen(ReadOnlySpan<short> nodes, ReadOnlySpan<short> above, ReadOnlySpan<short> into)
     {
-        if (takers.IsEmpty)
-        {
-            return;
-        }
-
         Span<ulong> group = new ulong[this.GroupWords];
-        foreach (var node in nodes)
-        {
-            group[node >> 6] |= 1UL << node;
-        }
-
-        foreach (var node in takers)
-        {
-            group[this.words + (node >> 6)] |= 1UL << node;
-        }
-
+        Fill(nodes, group);
+        Fill(above, group[this.words..]);
+        Fill(into, group[(2 * this.words)..]);
         AddGroup(this.unseen, group);
+
+        static void Fill(ReadOnlySpan<short> nodes, Span<ulong> bits)
+        {
+            foreach (var node in nodes)
+            {
+                bits[node >> 6] |= 1UL << node;
+            }
+        }
     }
 
     /// <summary>Finds the relations of a call that last (SPEC 15.6): each edge of its graph from one exclusive position of an input or of the result

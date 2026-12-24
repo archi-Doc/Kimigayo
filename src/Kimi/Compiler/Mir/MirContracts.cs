@@ -486,7 +486,7 @@ internal sealed class ContractRow
     /// <summary>Gets the rows without what enters at a stored meet, over which nothing is closed.</summary>
     internal ReadOnlySpan<ulong> Closed => this.edges;
 
-    /// <summary>Gets the groups of the callables whose own contract is not known, as <see cref="ContractFlow.StatedUnseen"/>, those that a handed
+    /// <summary>Gets what the callables may do whose own contract is not known, as <see cref="ContractFlow.StatedUnseen"/>, those that a handed
     /// callable is handed among them.</summary>
     internal ReadOnlySpan<ulong> Unseen => CollectionsMarshal.AsSpan(this.unseen);
 
@@ -527,36 +527,31 @@ internal sealed class ContractRow
         return true;
     }
 
-    /// <summary>Adds the groups of a handed callable's row at the nodes that it meets this contract at.</summary>
+    /// <summary>Adds what a handed callable's row leaves to the calls (<see cref="ContractFlow.StatedUnseen"/>), at the nodes that it meets this contract
+    /// at.</summary>
     /// <param name="own">The callable's row.</param>
     /// <param name="places">Where the two meet.</param>
     /// <returns>Whether the row changed.</returns>
     internal bool AddUnseen(ContractRow own, HandedPlace[] places)
     {
-        var changed = false;
+        var (changed, words) = (false, own.Premises.Words);
         for (var start = 0; start < own.unseen.Count; start += own.Premises.GroupWords)
         {
             MirDataflow.Grow(ref this.group, this.Premises.GroupWords);
-            var nodes = this.group.AsSpan(0, this.Premises.GroupWords);
-            nodes.Clear();
-            var (first, more, takes) = (-1, false, false);
+            var group = this.group.AsSpan(0, this.Premises.GroupWords);
+            group.Clear();
             foreach (var place in places)
             {
-                if ((own.unseen[start + (place.Own >> 6)] & (1UL << place.Own)) != 0)
+                for (var part = 0; part < 3; part++)
                 {
-                    nodes[place.Node >> 6] |= 1UL << place.Node;
-                    more |= first >= 0 && first != place.Node;
-                    first = first < 0 ? place.Node : first;
-                }
-
-                if ((own.unseen[start + own.Premises.Words + (place.Own >> 6)] & (1UL << place.Own)) != 0)
-                {
-                    nodes[this.Premises.Words + (place.Node >> 6)] |= 1UL << place.Node;
-                    takes = true;
+                    if ((own.unseen[start + (part * words) + (place.Own >> 6)] & (1UL << place.Own)) != 0)
+                    {
+                        group[(part * this.Premises.Words) + (place.Node >> 6)] |= 1UL << place.Node;
+                    }
                 }
             }
 
-            changed |= more && takes && ContractFlow.AddGroup(this.unseen, nodes);
+            changed |= ContractFlow.AddGroup(this.unseen, group);
         }
 
         return changed;
