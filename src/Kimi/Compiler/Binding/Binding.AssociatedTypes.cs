@@ -408,14 +408,15 @@ public sealed partial class Binding
             // missing there.
             if (this.ProjectionQualifier(qualified, scope) is not { } contract)
             {
-                if (WrittenReference(qualified.Right) is { } reference && this.FailureReported(reference))
+                var reference = WrittenReference(qualified.Right);
+                if (reference is not null && this.FailureReported(reference))
                 {
                     recorded = reference;
                     return null;
                 }
 
                 recorded = qualified;
-                return this.FailMissing(qualified, scope, BindingFailure.MissingType, null, null);
+                return this.FailMissing(qualified, scope, BindingFailure.MissingType, null, reference);
             }
 
             qualifier = contract;
@@ -470,8 +471,10 @@ public sealed partial class Binding
                 {
                     // SPEC 8.3.3: a miss over cut rows is the limit's; the site rests on the limit's refusal (ReadIdentityLimit's
                     // RestOnPart), so the miss records nothing more (N1D-5); nor does an ambiguity FindAssociated recorded here,
-                    // which an access over the projection reads (Member, ConstructorMember; R7-M239).
-                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) || search.Alternative is not null ? syntax : null;
+                    // which an access over the projection reads (Member, ConstructorMember; R7-M239). A Name missing through a projection that
+                    // stays one rests on that projection's use, as a member does (Member).
+                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) || search.Alternative is not null ? syntax
+                        : type.Kind == BoundTypeKind.AssociatedProjection ? receiver : null;
                 }
 
                 return null;

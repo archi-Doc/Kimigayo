@@ -274,7 +274,7 @@ public sealed partial class Binding
         }
 
         var found = this.SelectMember(member, qualifier, typeSide, default, scope, out recorded);
-        recorded = found is null ? recorded ?? projectionRecorded : null; // A projection left that formed nothing: the miss rests on its record.
+        recorded = found is null ? projectionRecorded ?? recorded : null; // A projection left that formed nothing: the miss rests on its record.
         return found;
     }
 
@@ -443,7 +443,7 @@ public sealed partial class Binding
             {
                 // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse); the miss records.
                 this.ReadForFailure(member, qualifier?.Declaration);
-                recorded = qualifier is null && this.ReadFailed(member.Left) ? member.Left : null; // A failed receiver is the miss's input.
+                recorded = qualifier is null && (HirTables.TypeOf(member.Left) is null || this.ReadFailed(member.Left)) ? member.Left : null; // A failed receiver, or one without a Type yet, is the miss's input.
             }
 
             return null;

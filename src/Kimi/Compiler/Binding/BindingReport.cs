@@ -280,7 +280,11 @@ internal sealed class BindingReport
     {
         var row = this.rows[problem];
         this.rows[problem] = row with { Start = this.facts.Count, Count = row.Count + 1 }; // The problem's facts move to the end with the new one.
-        this.facts.AddRange(this.facts.GetRange(row.Start, row.Count));
+        for (var i = 0; i < row.Count; i++)
+        {
+            this.facts.Add(this.facts[row.Start + i]);
+        }
+
         this.facts.Add(new(ProblemFactKind.Cause, input));
     }
 

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -543,7 +544,9 @@ public sealed partial class Binding
                 else
                 {
                     this.AddPendingPrerequisite(conformance.Use, limit.Use); // a pending part: its state is read at publication
-                    proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, [.. this.InferenceFacts(limit.Identity, limit.Binding), this.Cause(limit.Use)]), true);
+                    this.InferenceFacts(limit.Identity, limit.Binding);
+                    this.inferenceFacts.Add(this.Cause(limit.Use));
+                    proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, CollectionsMarshal.AsSpan(this.inferenceFacts)), true);
                 }
             }
             else if (specification is { } specified)
@@ -628,8 +631,13 @@ public sealed partial class Binding
         {
             this.Rest(conformance.Use, RestRole.Part, clause);
             (this.specificationLinks ??= new()).Add(conformance.Use);
-            ReadOnlySpan<ProblemFact> causes = clause.Right is { } type ? [this.Cause(clause), this.Cause(type)] : [this.Cause(clause)];
-            return Invalid(BindingFailure.InvalidAssociatedType, requirement is null ? causes : [Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0), .. causes]);
+            Span<ProblemFact> facts = [default, default, this.Cause(clause), clause.Right is { } type ? this.Cause(type) : default];
+            if (requirement is not null)
+            {
+                (facts[0], facts[1]) = (Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0));
+            }
+
+            return Invalid(BindingFailure.InvalidAssociatedType, facts[(requirement is null ? 2 : 0)..(clause.Right is null ? 3 : 4)]);
         }
 
         // The requirement an own check failed (Related, role 1), so each failed requirement is its own record (RecordNumbered).
