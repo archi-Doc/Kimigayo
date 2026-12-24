@@ -5548,7 +5548,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     state guard, a second copy of `BindHeader`'s entry rule, is deleted.
   - Interims: the cycle record stays at today's demanders (`BindReference`, `BindVariableCore`) until D2 d2 moves it into the row
     with the Error state; the header and variable guards read each other's Running state (`Resolving`) until D2 d4 makes the
-    variable binding a kind. These two are the only reads of a state outside the component, and `SetQueryState` is called only in
+    variable binding a kind (done: R7-M636; no state is read outside the component). These two are the only reads of a state outside the component, and `SetQueryState` is called only in
     it (ArchitectureRulesTest counts both).
   - Removes `BindingSymbol.HeaderBound` (6 references) and `Resolving`'s header use (5 of 10 references; the other 5, the variable
     binding's, are counted by ArchitectureRulesTest, at most 5, 0 at d4); D2 d1-d4 call through it. `SourceState` is not a kind
@@ -10856,7 +10856,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     rejected per-kind fields); the state alone with the recording left at `BindReference` (two sites of one rule); keeping BU-105's
     rows (only a cause-less derived record passes them: the record-less loop back, or an exception to DIAGNOSTICS 4.3's suppression
     for cycles).
-  - Remaining interim: `BindVariableCore`'s guard reads Signature's Running state until D2 d4. ArchitectureRulesTest: writes
+  - Remaining interim, met by R7-M636 (reads `DeclQuery.cs=11`, `Resolving` gone): `BindVariableCore`'s guard reads Signature's Running state until D2 d4. ArchitectureRulesTest: writes
     `DeclQuery.cs=4`; reads `DeclQuery.cs=10;Variables.cs=1` (`HeaderRunningOrFailed`); `BindingSymbol.Resolving` 5, unchanged.
 - **BU-238 A member access's left is read by SPEC 9.6 before either reading publishes: `ReadLeft`, `PickReading` and one Type-path
   verdict, `TypePathFailure`; a projection qualifier's member is selected over its formed normal form (PLAN G488, G634, G724 (a)-(c))**
@@ -26956,7 +26956,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - the library table's parsed count;
     - every parsed node's facts and HIR row, as the semantic snapshot's printer gives them;
     - every library declaration's own symbol state: Type, WholeType, ContractSelf, ReceiverIndex, Next, SelfOf, Pair,
-      ObjectPayloadOptOut, Scope, the Contract, Property, Schema and Adt presence, the enum Case's ordinal, SourceState, Resolving,
+      ObjectPayloadOptOut, Scope, the Contract, Property, Schema and Adt presence, the enum Case's ordinal, SourceState,
       Slot and AggregateInputOrigins;
     - the library's scopes: members, Origins, Constraints, ImplementationPremises and ConformancePath. A program pass that added to
       a library scope would show here. None does today.
@@ -36378,7 +36378,7 @@ edges; the call-region reading (FixedAtCall) stays.
   (Functions.cs:144), where an input the first binding's demand began (a cycle through the header included) reads as final, and no
   published fact tells that failure from an independent one. The test also keeps the body's positions outside any local, accessor or
   literal (a Type argument in a `return`), which the second binding never reaches. Removal condition: a named header binds once (G230-H
-  (rest)); the input's state at the demand (`resolvingTypes` or `symbol.Resolving`) then decides those Origins and the condition goes
+  (rest)); the input's state at the demand (`resolvingTypes` or the Variable query's Running state) then decides those Origins and the condition goes
   (PLAN G2183). Rejected: FailureReported alone (cyc_init's owner-decided record at 3:33 moves to `let r` 2:5; cyc_two and selfpar lose
   theirs); a walk to the use's own declaration (a second copy of the derivation rule).
   - **Amended (PLAN G2190):** the Origin consults the Type source it rests on (`Consulted`) at both FailedTypeSource callers
@@ -41472,3 +41472,4 @@ current plan's prefix (R7-M* during R7).
   - **Rejected.** Every relation of the body as a bound of a call's own Origins (O-1156 (B)): `var` and `let` would differ, and a later line would move the verdict on an earlier call. A second solve by case only where a gate finds that the cases differ (O-1153 (A): one unit, no second solve beside the new one). A mark on the bounds that a Constraint's Type gives (`Own`): the word says something else, and a call would take the region later and in another way. Every atom of an entry handed on to a row's binders: a ring through the premise graph (`CheckFaulted_Kd` for the VALID `artifacts/units/g2199/u1/review/f/cpmix-0022-clet-v`). Three bodies for a binder with two numbers (PLAN G3216). A constructor's own slots in the same solve (PLAN G1957, G2808). "A case without an entry" as the test of `Unsettled`: a case without a candidate for good has none either, and its value is complete.
   - **Price**: `artifacts/units/region-solution/land2/lost.md`.
   - **Closes:** PLAN G1948, G2154, G2429, G2880, G2908, G3211 and, with the same cause, G1852, G1869, G2821, G2848, G3103, G3155, G3165, G1853, G2153, G3013; also G1927, G2060, G2061, G2849, G2982, G3039. **Narrowed to what is left:** G834 (a method's own Origin slot, a result premise over a fixed end), G1208 (the comparison), G1957 (a constructor's own slots), G3167 (`enum-i`), G3212 (G3082's family), G3158 (`c-tb-an-v`, `ng-c-tb-{ref-owner,owner-ref}`; the rest is answered by O-1156 (A)), G3215. **Stays open:** G1958 (`r-invw2-i`), G2808 (constructions).
+- **R7-M636 A variable's binding is a kind of DeclQuery, `Variable` (R7-D2 d4)** (2026-12-24; Front; Q-1528; Major) SPEC 9, 11.6. The kind's one fact is Running, from `BindVariableCore`'s guard until the initializer is bound; a demand in between is the re-entry, a pending `CyclicBinding_Kd` at the declaration. Each run ends at NotStarted: whether a declaration is bound is its node's recorded state, which each demander reads first. Removes `BindingSymbol.Resolving` (the flag, its two writes, its two reads, its reset) and the one read of a query state outside `Binding.DeclQuery`. BU-105's interim and its rejection of a `Variable` kind are superseded: since PLAN G1110 (D-865) a use reads a bound declaration's recorded verdict and binds only an unvisited one. **Moves records on refused programs alone:** a `let` static with a forbidden `set` (11.1) whose Type has a length that names the static (4.2). Its header demanded its variable, and the old cross read answered with a pending cycle: a false `InvalidTypeFormation_Kd` at each length that names it. Now the length is read, and the setter's Type is judged (`TypeMismatch_Kd`). No other demand meets the header's Running state. Rejected: Done at a Resolved end (a second copy of the node's state, read by nothing); a rule in DeclQuery across two kinds (it would bring the false records back); Error at a re-entry (it moves records).
