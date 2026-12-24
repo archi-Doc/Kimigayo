@@ -184,17 +184,18 @@ public sealed class BindingReportTest
     // SPEC 23.1.2 (R7-E5 c2-rw): a check names the failed input that it read, so its record goes where that input's is reported: a loop's
     // limit over its ambiguous entry call (SPEC 14.6.2), an omitted parameter Type over the failed call that expects its closure, an
     // Expected-target conversion over its target's limit, a join over a branch that the parser supplied, a specification over its failed
-    // Contract reference, a value call or Case construction over a Field whose Type fails only at the Definition deadline, a use's proof over
-    // a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or an argument the parser guessed, and
-    // an interpolated write over its writer, a construction over its Struct's base clause, whose Constraints are judged after it (SPEC
-    // 6.3.6), a member of an omitted parameter's value whose Type the failed call does not give, an associated Type missing in a Contract
-    // whose parent failed at any level, where that parent may have the name (SPEC 8.4.3), and a join or a call over an `if` or `match` of
-    // which the parser supplied the first condition, the subject or every body (SPEC 14.7, 14.8). What a whole declaration answers stays: a
-    // Case's arity beside a failed payload Type (SPEC 6.5.2), and a name that no parent has beside a failed one, or a Struct or an enum
-    // beside its failed Constraint; a qualifier that formed no Type was not searched. A written argument's misfit, the argument count and a
-    // refused receiver stay beside such an `if`, as the misfit of a form with a written condition and body does, whatever failed in the
-    // condition. An omitted capture list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of associated Types the
-    // first record stands (SPEC 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
+    // Contract reference, a value call or Case construction over a Field whose Type fails only at the Definition deadline, a use's proof
+    // over a failed declaration, a Case construction over an invalid enum, a payload Type that did not form or a list in which the parser
+    // skipped text, as an array literal's length and a call do, an interpolated write over its writer, a construction over its Struct's
+    // base clause, whose Constraints are judged after it (SPEC 6.3.6), a member of an omitted parameter's value whose Type the failed call
+    // does not give, an associated Type missing in a Contract whose parent failed at any level, where that parent may have the name (SPEC
+    // 8.4.3), and a join or a call over an `if` or `match` whose first condition or subject the parser supplied (SPEC 14.7, 14.8). What a
+    // whole declaration answers stays: a Case's arity beside a failed payload Type (SPEC 6.5.2), and a name that no parent has beside a
+    // failed one, or a Struct or an enum beside its failed Constraint; a qualifier that formed no Type was not searched. A written
+    // argument's misfit, the argument count and a refused receiver stay beside such an `if`, as the misfit under a written condition does,
+    // whatever failed in it and with an absent body (an omitted `else` is `else => ()`); so does the count of written parts, whatever
+    // failed in one. An omitted capture list's limit stays too, which reads no failed input (SPEC 7.7.2). Of a cycle of associated Types
+    // the first record stands (SPEC 8.5.5); its uses keep an InvalidConstraint_Kd each, the last Node row.
     [Theory]
     [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
     [InlineData("func f()\n    var y = 1\n    missing(y, func (a) => a)\n", "1*UnresolvedBinding_Kd")]
@@ -227,7 +228,17 @@ public sealed class BindingReportTest
     [InlineData("struct S\n    public init() => ()\n    public func inc(self: uniq/Self, x: i32) -> () => ()\nfunc f(s: ref/S, b: bool) -> ()\n    s.inc(if => b else => b)\n", "1*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
     [InlineData("func g(x: i32) -> () => ()\nfunc f(b: bool) -> ()\n    let v = (b and )\n    g(if v => b else => b)\n    g(if (b and ) => b else => b)\n", "2*ExpectedSyntax_Kd 2*NoApplicableOverload_Kd")]
     [InlineData("func g(x: i32) -> () => ()\nfunc f(b: bool, c: bool, n: i32) -> ()\n    g(if (b c) => b else => b)\n    g(if 1 < n < 3 => b else => b)\n    g(if b => else => \"s\")\n", "1*ChainedComparison_Kd 2*ExpectedSyntax_Kd 3*NoApplicableOverload_Kd")]
-    [InlineData("func f(a: i32) -> ()\n    let x: string = if (1 => a else => a\n", "1*MissingSyntax_Kd")]
+    [InlineData("func f(a: i32, c: bool) -> ()\n    let x: string = if c =>\n", "1*MissingSyntax_Kd 1*TypeMismatch_Kd")]
+    [InlineData("func f(a: i32, c: bool) -> ()\n    let x: string = if c => a\n", "1*TypeMismatch_Kd")]
+    [InlineData("enum E\n    P(i32, i32)\nfunc f(a: i32) -> ()\n    let x = E.P(1 < a < 3)\n    let y = E.P(1 2)\n", "1*ChainedComparison_Kd 1*ExpectedSyntax_Kd 1*TypeMismatch_Kd")]
+    [InlineData("func g(x: i32, y: i32) -> () => ()\nfunc f(a: i32) -> ()\n    g(1 < a < 3)\n    g(1 2)\n    g(x: a, a)\n", "1*ChainedComparison_Kd 1*ExpectedSyntax_Kd 1*MisplacedSyntax_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("func f(a: i32) -> ()\n    let x: [2 of bool] = [1 < a < 3]\n    let y: [2 of i32] = [1 2]\n", "1*ChainedComparison_Kd 1*ExpectedSyntax_Kd 1*TypeMismatch_Kd")]
+    [InlineData("enum E\n    P(i32, i32)\nfunc f() -> ()\n    let x = E.P(x: 1 2)\n", "1*ExpectedSyntax_Kd 1*TypeMismatch_Kd")]
+    [InlineData("enum E\n    N\nfunc f() -> ()\n    let x = E.N(1 2)\n", "1*ExpectedSyntax_Kd 1*TypeMismatch_Kd")]
+    [InlineData("enum E\n    P(i32, i32)\nfunc f() -> ()\n    let x = E.P(1, 2 3, 4)\n", "1*ExpectedSyntax_Kd 1*TypeMismatch_Kd")]
+    [InlineData("enum E\n    P(i32, i32)\nfunc f() -> ()\n    let x = E.P(1, , 2)\n", "1*ExpectedSyntax_Kd")]
+    [InlineData("func f() -> ()\n    let x: [2 of i32] = [1, 2 3, 4]\n", "1*ExpectedSyntax_Kd 1*TypeMismatch_Kd")]
+    [InlineData("func g(x: i32, y: i32) -> () => ()\nfunc f() -> ()\n    g(1, 2 3, 4)\n    g(1, 2 3)\n", "2*ExpectedSyntax_Kd 1*NoApplicableOverload_Kd")]
     public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 

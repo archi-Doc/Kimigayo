@@ -753,11 +753,14 @@ public sealed partial class Binding
         }
 
         var argumentCount = PartCount(call);
-        var guess = GuessedPart(call);
+        Koto? guess = null;
+        var fits = 0;
         for (var i = 0; i < evaluation.Count; i++)
         {
+            var function = (FunctionKoto)evaluated[i].Symbol!.Declaration;
             var operations = evaluation.OperationsOf(i);
             var receiver = operations[argumentCount];
+            fits = Math.Max(fits, function.Parameters.Count - (evaluation.Target.Receiver is null ? 0 : 1));
             guess ??= GuessedArgument(in evaluation, i);
             (Koto, BoundType, BoundType?)? pair = null;
             var flags = CandidateFlags.None;
@@ -781,12 +784,12 @@ public sealed partial class Binding
             }
 
             var receivers = evaluated[i].ClosureReceiver is { } closure ? (closure.Actual, closure.Required, closure.Parameter) : ((SemanticsKind, SemanticsKind, int)?)null;
-            this.CandidateFacts((FunctionKoto)evaluated[i].Symbol!.Declaration, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
+            this.CandidateFacts(function, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
         }
 
-        if (guess is not null)
+        if ((GuessedPart(call, fits) ?? MisplacedPart(call) ?? guess) is { } input)
         {
-            this.candidateFacts.Add(this.Cause(guess)); // No candidate takes the arguments as they were read.
+            this.candidateFacts.Add(this.Cause(input)); // No candidate takes the arguments as they were read.
         }
 
         return this.FailWaitingSelection(call, failure);
