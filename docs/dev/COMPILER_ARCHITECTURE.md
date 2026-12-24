@@ -257,7 +257,7 @@ review obligations.
 | Syntax identity | No Koto-keyed dictionary, set or weak table outside Syntax; `ArchitectureRulesTest.NodeKeyedTablesStayAtTheirSites` pins the remaining sites, none in Binding. |
 | Capability gates | No boolean `Supports*` method or property. |
 | MIR dispatch | No Koto type test or `KotoKind` dispatch in Mir/Build that chooses an operation no published `HirOp` decided. Reading an operator token or form under its published `HirOp`, and a cast to read a child, are syntax data (DECISIONS R5-M10). |
-| Transitional declarations | Keep a removal stage and reason; the stage ledger governs when removal is due. |
+| Transitional declarations | `[Transitional("PLAN <row>", Reason = ...)]` names the PLAN row whose work removes the declaration, and why it stands. `ArchitectureRulesTest` fixes the marks' places and number (DECISIONS Q41); review checks that the row is open. |
 | Catch boundaries | No unfiltered catch-all outside CLI, LSP and test-runner boundaries, and `CompilerThread`'s exception transfer, which handles nothing and rethrows every exception (the owner, O-24, 2026-11-06; DECISIONS R4-M178). |
 | Member and file structure | Follow the parameter, nesting and logical-chain limits above. |
 | Density | No nested conditional expression. |
@@ -267,14 +267,13 @@ review obligations.
 
 Existing excess cannot grow: a member over a limit is split by responsibility before it grows. Only the nesting
 limit admits `CodeRuleException`, with an explicit bound and reason. `Transitional` records a removal
-obligation; neither attribute is an analyzer certificate. New/increased exceptions and later removal stages need
-owner approval recorded in the commit. Reduced bounds and earlier stages do not. Mechanical evasions fail
+obligation by its PLAN row; neither attribute is an analyzer certificate. New/increased exceptions and a mark moved to a later row need
+owner approval recorded in the commit. Reduced bounds and an earlier removal do not. Mechanical evasions fail
 review. At a stage exit, record measurements and review exceptions and transitional declarations with the owner;
 the deleted Report command is not a gate.
 
-At R7, Syntax's restriction extends to the whole Binding layer (moved from R6, DECISIONS R5-M9; SyntaxTable holds no Binding store
-since R7-Y4 s2, R7-M244, and R7-E5 a1 deleted Parsing's last forwarder into HirTables, `Koto.BindingFailure`), and UnwrapParentheses
-is restricted to Parsing/Binding.
+Syntax reads nothing of the Binding layer (`ArchitectureRulesTest`'s row "Syntax's names of Binding"; DECISIONS R5-M9, R7-M244), and
+UnwrapParentheses is restricted to Parsing and Binding.
 
 ## Standing rules
 
@@ -306,9 +305,9 @@ is restricted to Parsing/Binding.
   state change is stale. Units land only through the windows ([WORKFLOW](WORKFLOW.md#windows), DECISIONS Q15): R6-check's through the flip group's were the
   back's (DECISIONS R5-M182), later ones the middle's through W-45, and the Coordinator's from W-46 (R7-M4). A unit implemented outside its files' owner holds the files and is reviewed by the owner (RP17).
 
-## Rules during the migration
+## Temporary structures
 
-- **Temporary structures**, with the stage that removes them; Transitional attributes identify these declarations (CR-A7):
+- Each goes with the PLAN row that it names, in the phase of repairs (DECISIONS Q34, Q40). Where the row removes a whole declaration, the declaration carries `[Transitional("PLAN <row>")]` ([Code rules](#code-rules)); the others are parts of a declaration that stays.
   - F1's located `Unsupported_Kd` at a returned Closure's call,
     `Binding.ValueCalls.CallAtomsOf`'s `Foreign` row (F1's representation unit, PLAN G3331; DECISIONS R4-M152);
   - R5's temporaries (recorded by their first units, DECISIONS R5-M18; reviewed with the owner at R5's exit, R5-M148):
@@ -330,17 +329,19 @@ is restricted to Parsing/Binding.
     CaseStrongest compares a call's region as an atom; it joins `Targets` when CaseStrongest reads a call's region in turn (PLAN G1589's unit; its
     Reason restated by RS-4b c2, R7-M371).
   - RegionSolution's landing II's (DECISIONS R7-M635): `SolveComparison` (`Binding.OriginInference.Comparisons.cs`), the Origin solve of a contract comparison with one value for all its Semantics cases and `RowCandidate`'s reading of SPEC 15.3.6's table; removed when a comparison is solved in each case, as a call is by `SolveCall` (PLAN G2962).
-  - RS-6a c3-3's (DECISIONS R7-M490): `MeetCeiling` (`Binding.LocalRegions.Chains.cs`; Transitional `RS-6a c3-4`), a meet's ceiling as its
+  - RS-6a c3-3's (DECISIONS R7-M490): `MeetCeiling` (`Binding.LocalRegions.Chains.cs`; `[Transitional("PLAN G2705")]`), a meet's ceiling as its
     read at the request's least case where no operand varies; removed, the end itself taking its place, by PLAN G2705, now that a published position reads its
     entries in turn (R7-M527) and the oracle of a nested body reads an open call's region without a source (R7-M501).
   - RR-1 c2's (DECISIONS R7-M417): `ContractRelations.ComparedFit`'s own readings beside `FitOrigin` (a required per-call Origin related only through the required signatures' well-formedness or the comparison's row; a meet operand by operand), removed when `FitOrigin` reads them at every comparison with 0 moves; `StoredOrigin.Held`, read only by `InputPremises.SkipNestedLayer`, removed when that reads the held part from the walk (both PLAN G3329); `ContractRelations.RestsOnSplit`, BU-240's verdict, removed with it (PLAN G886 (R)).
-  - Q-1575's (DECISIONS R7-M663): the first of A5's two runs of a view with a projection that names Origins (`MirBorrows.AddGroupEnds`, `MirBorrows.Outliving`); removed when the origin judge has the three relations of SPEC 15.6.4 that it owes (PLAN G3360).
   - O-757 C1's (DECISIONS R7-M422): `WellFormedPremises.TypeClauses`' formation rows beside the same Type only (ArchitectureRulesTest
     site `Binding.WellFormedPremises.cs:TypeClauses=1 sufficient`, the owner's O-870 (A)), removed when one published fact "the argument
     covers this Type's rows" is read by both walks (PLAN G3330); L1's located `Unsupported_Kd` at a formation root held before `PublishFormations`
     (BindType), removed with PLAN G2182.
-  - PLAN G2677's (DECISIONS R7-M553): `EvidenceWay.Kept`, `EvidenceNode.Kept` and `HasEvidence` (`Binding.Retention.cs`), removed by its second unit (Q-1504).
+  - PLAN G2677's (DECISIONS R7-M553): `EvidenceWay.Kept`, `EvidenceNode.Kept` and `HasEvidence` (`Binding.Retention.cs`), removed by the second unit that PLAN G2677 states.
   - R7-M604's: the two rows of `OweStatement` (`Binding.Indexers.cs`) for the well-formedness of `Key` and `Element`, removed by PLAN G2242 (g) in the phase of repairs, since that moves acceptance (`artifacts/units/r7-exit/gate.md`, 7).
+  - What R7 left to the phase of repairs, each a second arrangement beside the one that stays: a use's own proof of a declared signature (`Binding.FormSignature`'s second computing; PLAN G375, G382; DECISIONS Q37); the premises that a use supplies by naming a constrained Type (PLAN G3285; DECISIONS Q39); the formation step's Origin part, `CheckTypeOriginRelations` (PLAN G1459; DECISIONS Q39); `RecordRefuted`, a refuted part's record beside the check's own (PLAN G1842; DECISIONS Q41).
+  - Q-1569's `MeetReferenceSlots` (DECISIONS R7-M666): an outer candidate's query of a function reference asks the parts' common Types in their order; it goes when an outer selection owes what it drops (PLAN G379).
+  - Q-1575's run without names (`MirBorrows.naming`, `[Transitional("PLAN G3360")]`; `Mir/Analysis/MirBorrows.Solve.cs`): the first of a view's two runs, for a call whose projection names Origins; it goes when the origin judge has the relations of SPEC 15.6.4 that the head of `MirBorrows.Outliving.cs` names.
 
 ## Stage ledger
 

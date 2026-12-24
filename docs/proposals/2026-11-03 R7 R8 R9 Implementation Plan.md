@@ -922,7 +922,7 @@ a session asks the owner and closed with the verbatim answer and where it is rec
 2. ArchitectureRulesTest zero-reference rows: the Koto forwarding properties, the synthetic Kotos (EvaluatedKoto and FormattingKoto
    deleted by R9 G1733 (S)-op-2, W-487; R9-M37), Koto-keyed tables in Binding,
    `BindingFailure`, `StorageSubst`, `InstantiateRequirementCall`, the root helpers in Binding, `Supports*` gates; no
-   `[Transitional("R7")]`; the capability row `StorageNesting` gone, and `EnclosingInstance` gone but for its group-static Closure member, `[Transitional("P42")]` until P42 keys that storage (the owner's O-617 (a), DECISIONS R5-M157's R7-P7d amendment); ARCH's Syntax restriction holds for Binding.
+   `[Transitional("R7")]`; the capability row `StorageNesting` gone, and `EnclosingInstance` gone but for its group-static Closure member, `[Transitional("PLAN P42")]` until P42 keys that storage (the owner's O-617 (a), DECISIONS R5-M157's R7-P7d amendment); ARCH's Syntax restriction holds for Binding.
 3. Bind with publication: cold and warm time not above R7's start (the census harness, `--compiler-pipeline` stage 2, BindingBenchmark),
    warm 0 B, cold allocation and retained memory not above the start; the four scaling classes linear at their n = 40 rows, resting on P3 for `InferenceSlotScalingTest`'s id and ov rows.
 4. The families of §5.1's table and R6-check's moved items closed or re-recorded with a new owner (I2's e2: postponed past R7's exit to
