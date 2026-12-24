@@ -148,12 +148,8 @@ public sealed partial class Binding
         }
 
         // SPEC 8.3.3 Limits: the list's U fact is its first that is no comparison's limit, else its first.
-        var own = this.ScopeReads.Unknown;
-        if (own is not null)
-        {
-            own.Clause = clause; // The outermost clause list's stamp is the last (design-r2 Amendment 4).
-        }
-
+        // The clause stamps a copy: every clause that asks one capability reads the same kept fact (CapabilityWork.Fact).
+        var own = this.ScopeReads.Unknown is { } fact ? new CallableUnknown(fact.Proposition, fact.Failure) { Clause = clause } : null;
         this.ScopeReads.Unknown = unknown is null || (unknown.OnLimit && own is { OnLimit: false }) ? own : unknown;
         var outcome = written.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
         var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);

@@ -636,7 +636,7 @@ public sealed partial class Binding
     // PLAN G2497's residue (review-f R1 to R3): whether a read of a document-local function's unbound clause comes before the clause's pass
     // (BindsConstraint's: 2 for a clause after the conformances, its DeferredConstraint row) began for its function in its step
     // (constraintPasses). Only a body that a second-half Constraint demands reads such a clause, a second-half function's: the read is its
-    // reader's located limit (CheckConstraints). A clause whose pass began is in binding (a cycle keeps its path). Once its function's
+    // reader's located limit (UnboundClause). A clause whose pass began is in binding (a cycle keeps its path). Once its function's
     // clauses are bound, only a recovery clause or one that failed with its own record is unbound: any other is a broken contract.
     private bool UnreachedClause(FunctionKoto function, IsKoto clause)
     {

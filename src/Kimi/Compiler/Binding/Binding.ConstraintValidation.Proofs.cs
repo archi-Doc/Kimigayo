@@ -616,15 +616,15 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1 (design-r2 Amendment 4): a Callable proof that is Unknown only in the Origin part of its whole-contract comparison, with
-    // the proposition it judged (its record's Constraint fact, R7-E4 E4e) and that comparison's failure, stamped with the clause of
-    // the outermost clause list it was proven for (JudgeClause). Diagnostic payload only.
+    // the proposition it judged (its record's Constraint fact, R7-E4 E4e) and that comparison's failure. `Clause`: each
+    // clause list hands on a copy stamped with its clause (JudgeClause), so the outermost list's is the last. Diagnostic payload only.
     internal sealed class CallableUnknown(BoundConstraint proposition, ComparisonFailure failure)
     {
         internal BoundConstraint Proposition { get; } = proposition;
 
         internal ComparisonFailure Failure { get; } = failure;
 
-        internal IsKoto? Clause { get; set; }
+        internal IsKoto? Clause { get; init; }
 
         // Whether the comparison is the located limit (ComparedRegionLimit), recorded as Unsupported_Kd, never as an unproven Constraint.
         internal bool OnLimit => this.Failure.Kind == ComparisonFailureKind.Limit;
