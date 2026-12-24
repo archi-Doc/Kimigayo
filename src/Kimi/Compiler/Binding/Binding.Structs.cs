@@ -473,8 +473,8 @@ public sealed partial class Binding
         return this.Record(node, failure, facts[..count]);
     }
 
-    // An absence's record from its facts: the related premise, base clause or Field and, until the owner rules on the reason's form
-    // (R7-E2 E2-5b O3: a CLI/LSP row pins it), the Note its row states, read from the kept Type and the related locations.
+    // An absence's record from its facts: the related premise, base clause or Field and the Note its row states, read from the kept
+    // Type and the related locations. The Note stays, since CLI and LSP rows pin it (DECISIONS R7-M62, E2-5b, Notes).
     private void ReportConstructorAbsence(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);

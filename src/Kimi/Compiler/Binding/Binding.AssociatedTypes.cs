@@ -1532,7 +1532,7 @@ public sealed partial class Binding
     }
 
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
-    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A4.
+    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until PLAN G3325 (c).
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
 
