@@ -131,6 +131,11 @@ public sealed partial class Binding
 
         if (!this.TryType(source, out var element, out _))
         {
+            if (receiver is null && this.FailureReported(source.Left))
+            {
+                return this.CompleteDependent(source, source.Left); // The receiver's reported failure explains the access (rule W).
+            }
+
             // SPEC 3.4.3, 12.5.1: only a Tuple or a fixed array has these elements; one reached through further layers is not implemented.
             var core = receiver is null ? null : this.OperandTerminal(source.Left, receiver);
             var limit = core is null || (!ReferenceEquals(core, receiver) && core.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray);
