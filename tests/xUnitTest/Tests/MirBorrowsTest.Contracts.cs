@@ -219,6 +219,42 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6: each part of a value is equal to the part of the storage that it is put in, whichever comes first: the Loan at s1 comes to r.1, or to q.1, by both parts.
+    [Theory]
+    [InlineData("(s1@uniq, q.0@move)", "(p.0@move, p.1@move)", "q.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(q.0@move, s1@uniq)", "(p.1@move, p.0@move)", "q.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(s1@uniq, q.0@move)", "(p.0@move, p.1@move)", "r.1", "")]
+    [InlineData("(p.0@move, p.1@move, r.0@move)", "(s1@uniq, q.0@move, q.1@move)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(r.0@move, p.1@move, p.0@move)", "(q.1@move, q.0@move, s1@uniq)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(p.1@move, r.0@move, p.0@move)", "(q.0@move, q.1@move, s1@uniq)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(p.0@move, p.1@move, r.0@move)", "(s1@uniq, q.0@move, s2@uniq)", "r.1", "")]
+    [InlineData("s3@uniq", "if c => p.0@move else => s1@uniq", "p.1", "")]
+    public void ThePartsOfAStorePassOnInAnyOrder(string storage, string value, string end, string records)
+        => Assert.Equal(records, Records($$"""
+            func id<T>(x: uniq/T during s) -> uniq/T during s => x
+            func halves<T>(x: uniq/(T, T) during s) -> (uniq/T during s, uniq/T during s) => (x@follow.0@uniq, x@follow.1@uniq)
+            func g(y: uniq/i32 during w, c: bool) -> i32
+                let one = 1
+                var s1 = one@ref
+                var s2 = one@ref
+                var s3 = one@ref
+                var ps = (one@ref, one@ref)
+                var qs = (one@ref, one@ref)
+                var rs = (one@ref, one@ref)
+                let p = halves(ps@uniq)
+                let q = halves(qs@uniq)
+                let r = halves(rs@uniq)
+                s1 = y@follow@ref
+                var a = {{storage}}
+                let u = id(a@uniq)
+                let v = {{value}}
+                u@follow = v@move
+                y@follow = 5
+                return {{end}}@follow@follow
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6.4: a body that calls a Closure passes on what an unseen callable that the Closure holds may leave: what comes to it by the Closure's own relations.
     [Theory]
     [InlineData("b@follow[0]@ref", "ComparisonLoanConflict_Kd b@follow = []")]
