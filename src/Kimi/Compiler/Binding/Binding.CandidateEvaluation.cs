@@ -506,6 +506,11 @@ public sealed partial class Binding
         // SPEC 10.5.1: an inapplicable candidate's failed check of a part against its expected Type (TakeTrialChecked).
         internal CheckedPartFailure? CheckedFailure { get; set; }
 
+        // SPEC 10.1, 23.1.2: whether the candidate took what is written before the arguments' Types: their number and names, the number of
+        // the Type arguments, the receiver as adapted, and the clauses over written Type arguments. Where it did not, no argument's Type
+        // decided its fall (GuessedArgument).
+        internal bool HeadFits { get; set; }
+
         // SPEC 10.5.1 bullet 1 (ArgFlow rulings 160 C3, 171 C2): the trial left a checked part unqueried at a classified position
         // (ClassifiedResultOpen), which gives the part no class: applicable, the candidate makes the call not independently typable
         // whatever the others give, so the call defers unranked (ClassifySelection, SolveSelected).

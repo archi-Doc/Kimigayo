@@ -239,17 +239,26 @@ public sealed partial class Binding
     private ConstructionTarget PublishedTarget(Koto reference, BindingSymbol symbol, BoundType? expected)
         => new(symbol, reference is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType : this.ExpectedTypeOf(expected));
 
-    // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: its arity, its and its
-    // enum's declarations not invalid, a qualified reference's member on the Type side, no labelled argument and every payload Type
+    // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: no labelled argument, its
+    // arity, its and its enum's declarations not invalid, a qualified reference's member on the Type side and every payload Type
     // bound. E-free; the publisher's TypeMismatch otherwise, whose input `failed` is where the test that refused read one (SPEC 23.1.2): an
-    // argument at which the parser recovered (the arity is then its guess), an invalid declaration, a payload Type that did not form.
+    // argument at which the parser lost the list (the arity is then its guess), an invalid declaration, a payload Type that did not form.
     private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call, out Koto? failed)
     {
         var enumeration = symbol.EnumCase!;
         var payload = enumeration.Payload;
+        failed = null;
+        for (var i = 0; call is not null && i < PartCount(call); i++)
+        {
+            if (call.GetArgumentLabel(i) is not null)
+            {
+                return false;
+            }
+        }
+
         if (!EnumArityMatches(payload.Length, call))
         {
-            failed = call is null ? null : GuessedPart(call);
+            failed = call is null || payload.Length == 0 ? null : GuessedPart(call, payload.Length); // A payload-free Case takes no parentheses.
             return false;
         }
 
@@ -262,11 +271,6 @@ public sealed partial class Binding
 
         for (var i = 0; i < payload.Length; i++)
         {
-            if (call!.GetArgumentLabel(i) is not null)
-            {
-                return false;
-            }
-
             if (HirTables.TypeOf(payload[i]) is null)
             {
                 failed = payload[i];

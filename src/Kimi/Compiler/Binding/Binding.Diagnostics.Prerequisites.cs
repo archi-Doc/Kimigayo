@@ -188,70 +188,52 @@ public sealed partial class Binding
     // A record of a reached implementation limit: its code's category is Resource (SPEC 23.1.1).
     private static bool IsResource(DiagnosticCode code) => DiagnosticEntries.TryGet(code, out var entry) && entry.Category == DiagnosticCategory.Resource;
 
-    // SPEC 23.1.2: the first part of a call or literal (as FirstFailedPart's) at which the parser recovered: how many parts were written is
-    // then not known, so a check that reads their count rests on that part.
-    private static Koto? GuessedPart(Koto whole)
+    // SPEC 23.1.2: the first part of a call or literal (as FirstFailedPart's) that the parser supplied, or behind which it lost the list
+    // (CodeContext.BreaksList): how many parts were written is then not known, so a check that reads their count rests on that part. The
+    // parts that are written (no Error node) are at least there, so null where they alone are more than `fits`. A recovery of a written
+    // part itself, such as a chained comparison or a misplaced argument (MisplacedPart), leaves the count known.
+    private static Koto? GuessedPart(Koto whole, long fits)
     {
         var call = whole as InvocationKoto;
         var count = call is null ? LiteralPartCount(whole) : PartCount(call);
+        Koto? guess = null;
         for (var i = 0; i < count; i++)
         {
-            if ((call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node) is { } part && IsRecovery(part, out _))
+            var part = call is null ? LiteralPart(whole, i, out _) : PartAt(call, i).Node;
+            if (part is ErrorKoto)
             {
-                return part;
+                guess ??= part;
+                continue;
+            }
+
+            fits--;
+            if (guess is null && part is not null && part.CodeContext.BreaksList(part))
+            {
+                guess = part;
             }
         }
 
-        return null;
+        return fits < 0 ? null : guess;
     }
 
-    // SPEC 14.7, 14.8, 23.1.2: the node that the parser supplied for an absent part of an `if` or `match` of which nothing that decides its
-    // Type is written: its first condition or its subject, else its first body where it has no written one. The whole form is then the
-    // parser's guess, so a check that reads its Type rests on that node. Null where the head and some body are written, whatever failed in
-    // them or behind them (a node that the parser only recovered at is written), and for any other node.
-    private static Koto? GuessedInput(Koto form)
-    {
-        var (choice, match) = (form as IfKoto, form as MatchKoto);
-        if (Supplied(choice?.Branches[0].Condition ?? match?.Expression) is { } absent)
-        {
-            return absent;
-        }
-
-        Koto? first = null;
-        for (var i = (choice?.Branches.Count ?? match?.Arms.Count ?? 0) - 1; i >= 0; i--)
-        {
-            first = Supplied(choice?.Branches[i].Body ?? match!.Arms[i].Body);
-            if (first is null)
-            {
-                return null;
-            }
-        }
-
-        return choice?.ElseBody is { } last && Supplied(last) is null ? null : first;
-
-        // An Error node, for an absent expression, or the recorded empty block, for an absent block (ParseRequiredBlock).
-        static Koto? Supplied(Koto? part)
-        {
-            var node = part is CodeBlockKoto { IsExpressionBody: true } body ? body.Items[0] : part;
-            return node is ErrorKoto || (node is CodeBlockKoto && IsRecovery(node, out _)) ? node : null;
-        }
-    }
+    // SPEC 14.7, 14.8, 23.1.2: the Error node that the parser supplied for an absent first condition or subject of an `if` or `match`. The
+    // whole form is then the parser's guess, so a check that reads its Type rests on that node. Null where the head is written, whatever
+    // failed in it or behind it (an omitted `else` is then `else => ()`, so its misfit stands beside an absent body), and for any other node.
+    private static ErrorKoto? GuessedInput(Koto form)
+        => ((form as IfKoto)?.Branches[0].Condition ?? (form as MatchKoto)?.Expression) as ErrorKoto;
 
     // SPEC 10.1, 23.1.2: what the one argument that a candidate did not take was guessed over (GuessedInput), null for a written one, for
-    // several, of which a written one may misfit by itself, and where no argument's Type decided: the argument list does not fit the
-    // candidate, or its receiver was refused before any argument was read.
+    // several, of which a written one may misfit by itself, and where no argument's Type decided (EvaluatedCandidate.HeadFits).
     private static Koto? GuessedArgument(in CallEvaluation evaluation, int candidate)
     {
-        ref readonly var row = ref evaluation.Evaluated[candidate];
-        var operations = evaluation.OperationsOf(candidate);
-        var mapping = evaluation.MappingOf(candidate);
-        if (!row.ArgumentMap.Valid || (row.Symbol!.ReceiverIndex is >= 0 and var slot && !operations[^1].Made && !mapping.Contains(slot)))
+        if (!evaluation.Evaluated[candidate].HeadFits)
         {
             return null;
         }
 
+        var operations = evaluation.OperationsOf(candidate);
         Koto? refused = null;
-        for (var i = 0; i < mapping.Length; i++)
+        for (var i = 0; i < PartCount(evaluation.Call); i++)
         {
             if (!operations[i].Made)
             {

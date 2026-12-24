@@ -33,6 +33,19 @@ public partial class SourceDocumentAndDiagnosticTest
     }
 
     [Fact]
+    public void MovingAPartKeepsTheBreakOfItsList()
+    {
+        var donor = CompilationTestHelper.Parse("let x = g(1 2)", "donor.kimi");
+        var recipient = CompilationTestHelper.ParseSuccess("let x = 3", "recipient.kimi");
+        var moved = Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<InvocationKoto>()).ArgumentNodes[0];
+        Assert.True(moved.CodeContext.BreaksList(moved));
+        ParseTestHelper.Detach(moved, new CodeBlockKoto(moved.CodeContext));
+        var target = Assert.Single(KotoTree.Walk(recipient.Kotonoha.RootKoto).OfType<FieldKoto>());
+        Assert.True(KotoHelper.Replace(target, target.InitializerKoto!, moved));
+        Assert.True(moved.CodeContext.BreaksList(moved));
+    }
+
+    [Fact]
     public void MovingAContextRecordedRecoveryKeepsTheKnownPrerequisite()
     {
         const string Header = "func f(x: ref/i32 during a, y: ref/i32 during b)\n";

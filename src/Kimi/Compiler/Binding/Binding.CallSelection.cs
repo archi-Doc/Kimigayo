@@ -510,6 +510,11 @@ public sealed partial class Binding
         row.StableConstruction = function.IsConstructor && StableConstructionPremises(state, row.Unsolved, declaringType, operations);
         row.PremiseReadsMark = this.premiseReadsSplit && HoldsMark(evaluation.Frames[index].Types); // DECISIONS BU-240 (G812 ruling 159)
         row.CheckedFailure = state == CandidateApplicability.Inapplicable ? checkedPart : null;
+        if (state == CandidateApplicability.Inapplicable && GuessedArgument(in evaluation, index) is not null)
+        {
+            row.HeadFits = !this.RefutedAsWritten(in evaluation, index, function, declaringType);
+        }
+
         // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86); an unformed split (BU-240) only of a candidate that
         // rests on it (Pending; TryCandidate's verdict), as an environment result.
         var judgment = this.TakeTrialPending(call);
@@ -544,6 +549,27 @@ public sealed partial class Binding
 
         evaluation.Applicable++;
         evaluation.Winner = index;
+    }
+
+    // SPEC 10.1 steps 1 and 5: whether a clause refutes the candidate over the call's written Type arguments, which bind each of its own
+    // slots, so no argument decides it. A trial that ended at an argument never read its clauses (EvaluatedCandidate.HeadFits).
+    private bool RefutedAsWritten(in CallEvaluation evaluation, int candidate, FunctionKoto function, BoundType? declaringType)
+    {
+        if (evaluation.ExplicitCount == 0)
+        {
+            return false;
+        }
+
+        var query = this.BeginSelectionQuery();
+        try
+        {
+            var solution = this.Solution(evaluation, candidate, function, declaringType) with { Site = QuerySite.Nested };
+            return solution.Prove(solution.Frame.Types[..CallOwnSlots(function).Count], incomplete: true) == ConstraintProof.Refuted;
+        }
+        finally
+        {
+            this.EndSelectionQuery(query);
+        }
     }
 
     // The selection the evaluated candidates determine. A failed candidate declaration or signature leaves the selection resting on

@@ -285,7 +285,7 @@ public static partial class Parser
                 reader.SkipSeparators();
             }
 
-            RecoverItem(ref reader, elements[^1], reader.ExpectCloser(TokenKind.CloseParenthesis, out var close));
+            BreakList(ref reader, elements[^1], reader.ExpectCloser(TokenKind.CloseParenthesis, out var close));
             return new TupleLiteralKoto(ref reader, SourceSpan.FromBounds(openToken.Span.Start, Math.Max(end, close.End)), elements);
         }
 
@@ -362,7 +362,7 @@ public static partial class Parser
         {
             if (reader.CurrentTokenKind != TokenKind.Comma)
             {
-                RecoverItem(ref reader, elements[^1], reader.Expect(SyntaxForm.Comma));
+                BreakList(ref reader, elements[^1], reader.Expect(SyntaxForm.Comma));
                 reader.SkipListItem();
                 if (reader.CurrentTokenKind != TokenKind.Comma)
                 {
@@ -381,7 +381,7 @@ public static partial class Parser
             reader.SkipSeparators();
         }
 
-        RecoverItem(ref reader, elements[^1], reader.ExpectCloser(TokenKind.CloseBracket, out var closeRange));
+        BreakList(ref reader, elements[^1], reader.ExpectCloser(TokenKind.CloseBracket, out var closeRange));
         var end = Math.Max(elements[^1].Span.End, closeRange.End);
         return new ArrayLiteralKoto(ref reader, SourceSpan.FromBounds(openRange.Start, Math.Max(openRange.End, end)), elements);
     }
@@ -418,7 +418,7 @@ public static partial class Parser
                 var cause = reader.Expect(SyntaxForm.Comma);
                 if (entries.Count > 0)
                 {
-                    RecoverItem(ref reader, entries[^1].Value, cause);
+                    BreakList(ref reader, entries[^1].Value, cause);
                 }
 
                 reader.SkipListItem();
@@ -442,7 +442,7 @@ public static partial class Parser
         var unclosed = reader.ExpectCloser(TokenKind.CloseBracket, out var closeRange);
         if (entries.Count > 0)
         {
-            RecoverItem(ref reader, entries[^1].Value, unclosed);
+            BreakList(ref reader, entries[^1].Value, unclosed);
         }
 
         var end = Math.Max(entries.Count == 0 ? firstKey.Span.End : entries[^1].Value.Span.End, closeRange.End);
