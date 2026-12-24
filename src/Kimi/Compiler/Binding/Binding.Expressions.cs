@@ -77,11 +77,12 @@ public sealed partial class Binding
         return ReferenceEquals(declarationScope.Function, scope.Function);
     }
 
-    // SPEC 12.3: an unfitted literal is an untyped literal or literal-only expression still waiting for its Type.
+    // SPEC 12.3: an unfitted literal is an untyped literal or literal-only expression still waiting for its Type. An operation already
+    // asked for its operands (BindOperands leaves it Unresolved) is none, and is not walked again: nested operations are read on the way in.
     private static bool IsUnfittedLiteral(Koto node)
     {
         node = KotoHelper.UnwrapParentheses(node);
-        return HirTables.TypeOf(node) is null && IsLiteralForm(node);
+        return HirTables.TypeOf(node) is null && !(HirTables.State(node) == BindingState.Unresolved && IsNumericOperation(node)) && IsLiteralForm(node);
     }
 
     // SPEC 12.3, 10.5.1: a literal or literal-only expression by its form, fitted or not, whose Type is always its position's.
@@ -278,6 +279,7 @@ public sealed partial class Binding
             type = this.CompleteDependent(node, failedType);
         }
 
+        this.NoteBound(node);
         this.EndConsultation(node, parent);
         if (!this.RestsBelowOpenPosition(node, type, expected))
         {
@@ -529,7 +531,7 @@ public sealed partial class Binding
 
                 return Complete(node, HirTables.Symbol(container)?.Type ?? BoundType.Unit);
             case FunctionKoto function:
-                return function.IsAnonymous ? this.BindClosure(function, scope, expected) : this.BindFunction(function, scope);
+                return function.IsAnonymous ? this.BindClosure(function, scope, expected) : this.BindNamedFunction(function, scope);
             case VariableKoto variable:
                 return this.BindVariable(variable, scope);
             case NoInitKoto directive:

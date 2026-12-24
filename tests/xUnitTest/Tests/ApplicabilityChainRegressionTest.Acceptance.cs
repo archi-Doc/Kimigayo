@@ -242,12 +242,10 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2793", "q-two-exp-sv-ok2", SelExp + "func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n    s is owner or ref\n    return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
     [InlineData("G2793", "r2c-two-ok", "func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n    s is ref\n    return 0\nfunc g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n    s is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
     [InlineData("guard", "m-target-lit", "func g<T>(m: T) -> i32\n    T is not PrimitiveInteger\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
-    // q-two-unk: a record dropped under O-1067 (A) (F s1277, RS-7f c1b-3's landing; blind I 0.75, artifacts/units/f-blind-1221ag/labels.tsv):
-    // AmbiguousBinding_Kd becomes the located Unsupported_Kd at the call. Cause: c1b-3 commit 2's removal of R7-M256's gate (b) (`bounded`)
-    // opens the second candidate's case-limit-only variable, which reaches the located limit before G2793's step 5 compares the two
-    // candidates (artifacts/units/rs-7/c1b3/land/leak-gen1/q-two-unk.md). Way back, as for dir3-v and n3-v: the RS region-value class
-    // (R7-M328 / R7-M350; PLAN G834's row, G2154-b).
-    [InlineData("guard", "q-two-unk", SelTwo + "func call<t/U>(y: t/i64, u: t/U) -> ()\n    let v = g(1, y)\n", "Unsupported_Kd: let v = g(1, y)")]
+    // q-two-unk: where t is ref the first candidate rests on the located limit (PLAN G1933), and where t is owner `s is owner` is
+    // Unknown without it, so the candidate stays Unknown in the comparison and neither is better (SPEC 8.3.3 Limits: "`P and Q`, with `P`
+    // resting on the limit and `Q` Unknown independently of it, is Unknown, an unproven requirement").
+    [InlineData("guard", "q-two-unk", SelTwo + "func call<t/U>(y: t/i64, u: t/U) -> ()\n    let v = g(1, y)\n", "AmbiguousBinding_Kd: let v = g(1, y)")]
     [InlineData("guard", "qp4-abs-owner-no", "func g<s/T>(n: s/i64) -> i32\n    s is owner\n    return 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let v = g(y)\n", "UnboundTypeArgument_Kd: let v = g(y)")]
     [InlineData("guard", "q-not-owner-ok", "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is not owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
     [InlineData("guard", "q-abs-prim-ok", "func g<s/T, V>(m: s/T, n: s/V) -> i32\n    s is owner\n    return 0\nfunc call<X>(y: X) -> ()\n    X is PrimitiveInteger\n    let v = g(1, y)\n", "")]
@@ -273,8 +271,8 @@ public partial class ApplicabilityChainRegressionTest
     // (Binding.Closures' CheckUnselectedClosure). t-vc1m is the value call's arity form, hc1m and hc1r a written header's, op1m an
     // operand's, pr1t a top-level local's (6.1.1), n1m a nested deferred call's and par1 a parenthesized literal's. The guards: the
     // selected call keeps the body's record (r1e-mutsel), a valid or dependent body leaves the call's alone (r1e-mutok, t-vc1, hc1, n1),
-    // and a literal of a Property's initializer read while its header runs or failed stays skipped (pr1g, pr2g: no CyclicBinding_Kd);
-    // pr3g's header is Done when the Property's variable binding binds the initializer, so its body reports (F's ruling R1E-6).
+    // and a literal in a stored Property's initializer reads the Property by its written Type (pr1g, pr2g) and reports its body's own
+    // failure (pr3g; F's ruling R1E-6).
     // n1m's and n1's call record is NoApplicableOverload_Kd at `outer`, SPEC's record: a nested call ambiguous at the expected Type
     // does not check there (SPEC 10.5.1), so `outer` is inapplicable (F's ruling G1556-1). A row whose unit is "R1e (n)" is PLAN R1e's
     // remainder item (n): it pins today's records, short of, or beside, SPEC's (c6 pins the interim Unsupported_Kd at the literal), and
@@ -292,14 +290,14 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R1e", "hc1m", ValueCallee + "    return h(func (v: i64) -> i64 => missing, 1, 2)\n", "NoApplicableOverload_Kd: return h(func (v: i64) -> i64 => missing, 1, 2) | UnresolvedBinding_Kd: return h(func (v: i64) -> i64 => missing, 1, 2)")]
     [InlineData("R1e", "hc1r", ValueCallee + "    return h(func (v: i64) -> i64 => true, 1, 2)\n", "NoApplicableOverload_Kd: return h(func (v: i64) -> i64 => true, 1, 2) | TypeMismatch_Kd: return h(func (v: i64) -> i64 => true, 1, 2)")]
     [InlineData("guard", "hc1", ValueCallee + "    return h(func (v: i64) -> i64 => v + 1, 1, 2)\n", "NoApplicableOverload_Kd: return h(func (v: i64) -> i64 => v + 1, 1, 2)")]
-    [InlineData("R1e", "op1m", ApplyPair + "func m() -> ()\n    let n = 1 + apply(func [] (x) => missing)\n", "AmbiguousBinding_Kd: let n = 1 + apply(func [] (x) => missing) | UnresolvedBinding_Kd: let n = 1 + apply(func [] (x) => missing)")]
+    [InlineData("R1e", "op1m", ApplyPair + "func m() -> ()\n    let n = 1 + apply(func [] (x) => missing)\n", "UnresolvedBinding_Kd: let n = 1 + apply(func [] (x) => missing)")] // SPEC 13.3.1 (G2977): the call takes i32 from `1`, which selects.
     [InlineData("R1e", "par1", ApplyPair + "func m() -> ()\n    let n = apply((func [] (x) => missing))\n", "AmbiguousBinding_Kd: let n = apply((func [] (x) => missing)) | UnresolvedBinding_Kd: let n = apply((func [] (x) => missing))")]
     [InlineData("R1e", "n1m", ApplyPair + Outer + "func m() -> ()\n    let n = outer(apply(func [] (x) => missing))\n", "NoApplicableOverload_Kd: let n = outer(apply(func [] (x) => missing)) | UnresolvedBinding_Kd: let n = outer(apply(func [] (x) => missing))")]
     [InlineData("guard", "n1", ApplyPair + Outer + "func m() -> ()\n    let n = outer(apply(func [] (x) => x + 1))\n", "NoApplicableOverload_Kd: let n = outer(apply(func [] (x) => x + 1))")]
     [InlineData("R1e", "pr1t", ApplyPair + "let n = apply(func [] (x: i32) -> i32 => n, 1, 2)\n", "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) -> i32 => n, 1, 2) | UnresolvedBinding_Kd: let n = apply(func [] (x: i32) -> i32 => n, 1, 2)")]
-    [InlineData("guard", "pr1g", "group G\n    let n = apply(func [] (x: i32) -> i32 => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) -> i32 => n, 1, 2)")]
-    [InlineData("guard", "pr2g", "group G\n    let n = apply(func [] (x: i32) => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) => n, 1, 2)")]
-    [InlineData("R1e", "pr3g", "group G\n    let n = apply(func [] (x: i32) -> i32 => missing, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n = apply(func [] (x: i32) -> i32 => missing, 1, 2) | UnresolvedBinding_Kd: let n = apply(func [] (x: i32) -> i32 => missing, 1, 2)")]
+    [InlineData("guard", "pr1g", "group G\n    let n: i32 = apply(func [] (x: i32) -> i32 => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => n, 1, 2)")]
+    [InlineData("guard", "pr2g", "group G\n    let n: i32 = apply(func [] (x: i32) => n, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n: i32 = apply(func [] (x: i32) => n, 1, 2)")]
+    [InlineData("R1e", "pr3g", "group G\n    let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2) | UnresolvedBinding_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2)")]
     [InlineData("R1e (4)", "cap1", "func run(action: () -> ()) -> i32 => 0\nfunc run(action: () -> i32) -> i32 => 1\nfunc compute() -> i32 => 3\nfunc m() -> ()\n    let v = run(func [nothere] () => compute())\n", "AmbiguousBinding_Kd: let v = run(func [nothere] () => compute())")]
     [InlineData("R1e (4)", "cap2", Apply2Pair + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
     [InlineData("R1e (1)", "ce1", CommonPair + "let result = apply(func [] (x) => x + true)\n", "AmbiguousBinding_Kd: let result = apply(func [] (x) => x + true)")]

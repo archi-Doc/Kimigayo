@@ -17,7 +17,7 @@ public class RequirementTypeParsingTest
     [InlineData("Box<i32>.(C).Element")]
     [InlineData("Box<Box<i32>>.(C).Element")]
     [InlineData("(Box<i32>.(C).Element or (i32, string))")]
-    [InlineData("not (i32, string) or Box<i32>.(C).Element")]
+    [InlineData("not ((i32, string) or Box<i32>.(C).Element)")]
     [InlineData("(((i32,)))")]
     [InlineData("(Pair<i32, string> or [1 of (bool, i32)])")]
     [InlineData("(::Api.Box<(i32, string)>.(C).Element and Copy)")]
@@ -58,9 +58,9 @@ public class RequirementTypeParsingTest
     [Fact]
     public void RequirementPrecedenceIsUnchanged()
     {
-        var function = ParseTestHelper.ParseSingleFunction("func use<T>(value: T)\n    T is not (i32,) or Box<i32>.(C).Element and Copy\n    ()");
+        var function = ParseTestHelper.ParseSingleFunction("func use<T>(value: T)\n    T is not ((i32,) or Box<i32>.(C).Element and Copy)\n    ()");
         var root = ParseTestHelper.Unary(KotoKind.Not, Assert.IsType<IsKoto>(Assert.Single(function.TypeConstraints)).Right);
-        var either = ParseTestHelper.Binary(KotoKind.Or, root.Operand);
+        var either = ParseTestHelper.Binary(KotoKind.Or, Assert.IsType<ParenthesizedKoto>(root.Operand).Operand);
         Assert.IsType<TupleTypeKoto>(either.Left);
         var both = ParseTestHelper.Binary(KotoKind.And, either.Right);
         var projection = Assert.IsType<MemberAccessKoto>(both.Left);
@@ -276,7 +276,7 @@ public class RequirementTypeParsingTest
     [Fact]
     public void ConstantPathArgumentWaitsWithTheSameRecords()
     {
-        const string Source = "group Sizes\n    public let N = 2\nstruct Zbox<T>\nfunc g<T>(x: T)\n    T is Zbox<Sizes.N>\n    ()\npublic func main() => ()\n";
+        const string Source = "group Sizes\n    public let N: isize = 2\nstruct Zbox<T>\nfunc g<T>(x: T)\n    T is Zbox<Sizes.N>\n    ()\npublic func main() => ()\n";
         Assert.Equal("InvalidConstraint_Kd InvalidConstraint_Kd UnresolvedBinding_Kd", string.Join(' ', ContextualCaptureTest.PublishedRecords(Source).Select(static x => x.Code)));
     }
 

@@ -1,0 +1,416 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler;
+using Kimi.Compiler.Mir;
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>At which positions of an operand or of a destroyed Place the graph of a call or a `drop` has its own (SPEC 15.6.4; PLAN G3008).</summary>
+public sealed partial class MirBorrowsTest
+{
+    private const string ProjectionShapes = """
+        contract Src
+            associate Item
+        struct Box<I>
+            I is Src
+            public let item: I.Item
+            public init(item: I.Item) => self.item = item@move
+        struct Two<A, B>
+            public let a: A
+            public let b: B
+            public init(a: A, b: B)
+                self.a = a@move
+                self.b = b@move
+
+        """;
+
+    private const string RelatingDrops = """
+        struct Both {x, y, o, p}
+            origin y outlives x
+            let a: uniq/(ref/i32 during x) during o
+            let b: uniq/(ref/i32 during y) during p
+            public init(a: uniq/(ref/i32 during x) during o, b: uniq/(ref/i32 during y) during p)
+                self.a = a@move
+                self.b = b@move
+            drop => self.a@follow = self.b@follow
+
+        """;
+
+    // Per hidden part of `v`, the positions of `v` that it stands at: a projection, which the whole need not show, at those of its root.
+    [Theory]
+    [InlineData("T", "T: 0")]
+    [InlineData("Two<T, Option<T>>", "T: 0")]
+    [InlineData("Two<T, Box<I>>", "T: 0; I.Item: 1")]
+    [InlineData("Two<I.Item, Box<I>>", "I.Item: 0 1")]
+    [InlineData("Box<I.Item>", "I.Item.Item: 0")]
+    public void AHiddenPartIsDestroyedWhereItsRootStands(string type, string expected)
+        => Assert.Equal(expected, Standing(type, static (c, whole, other) =>
+        {
+            var parts = new List<BoundType>();
+            var visitor = new ErasedParts(parts);
+            _ = MirTypes.Destruction(c.Types, whole, [], ref visitor);
+            return parts;
+        }));
+
+    // A part whose root the whole does not have either may stand anywhere in it.
+    [Fact]
+    public void APartThatNothingPlacesStandsEverywhere()
+        => Assert.Equal("I.Item: 0 1", Standing("Two<T, ref/i32 during a>", static (_, _, other) => [other]));
+
+    // SPEC 15.6.4, 16.3: a `drop` writes what stands at y to x, as its Type's premise allows; each call that gives such a value has that premise, so it has tied
+    // the two at its result, and the graph of the `drop` ties nothing.
+    [Theory]
+    [InlineData("init", "Both.init(a@move, b@move)")]
+    [InlineData("made", "made(a@move, b@move)")]
+    public void WhatADropRelatesItsValuesGiverHasTied(string callee, string call)
+    {
+        const string made = """
+            func made(a: uniq/(ref/i32 during k) during o, b: uniq/(ref/i32 during l) during p) -> Both{s}
+                origin s.x == k
+                origin s.y == l
+                origin s.o == o
+                origin s.p == p
+                return Both.init(a@move, b@move)
+            func f(a: uniq/(ref/i32 during k) during o, b: uniq/(ref/i32 during l) during p)
+                origin l outlives k
+
+            """;
+        var graph = CallGraph($"{RelatingDrops}{made}    let d = {call}\n", x => x.Symbol?.Name == callee);
+        Assert.Contains("-1.1>-1.0", graph.Ties.Split(' '));
+    }
+
+    // The positions of a call are its contract's: per input, then of the result, the node of each, the operand's positions that stand there, `+` for an exit
+    // and `*` for one that stands at two places. Two names of the callee are two nodes where the call has one Origin; one name is one, whatever
+    // the call has there. Where the caller proves a hidden part Owned no Loan stands, so nothing leaves there and no relation lasts. After `|` those that do.
+    [Theory]
+    [InlineData("func g<A, B>(x: uniq/(Array<A>, Array<B>), v: B) => ()\n", "(x: uniq/(Array<ref/i32 during k>, Array<ref/i32 during k>), v: ref/i32 during k)", "g(x, v)", "0:0 1:1+ 2:1+; 2:0;  | ")]
+    [InlineData("func g<T>(t: (uniq/T during p, uniq/T during q)) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g((v, w))", "0:0 1:1+* 2:2;  | 0.1>0.1")]
+    [InlineData("func g(x: (ref/i32 during p, ref/i32 during p)) => ()\n", "(v: ref/i32 during a, w: ref/i32 during b)", "g((v, w))", "0:0,1;  | ")]
+    [InlineData("func g<T>(x: T) -> (T, T)\n    T is Copy\n    return (x, x)\n", "(v: ref/i32 during a, w: ref/i32 during b)", "let r: (ref/i32 during a, ref/i32 during a) = g(v)", "0:0; 0:0+ | ")]
+    [InlineData("func g<T>(x: uniq/Array<T>, v: T) => ()\n", "<U>(x: uniq/Array<U>, v: U)", "g(x, v@move)", "0:0 1:1+; 1:0+;  | 0.1>1.0 1.0>0.1")]
+    [InlineData("func g<T>(start: T, end: T) => ()\n", "<U>(x: U, y: U)", "g(x@move, y@move)", "0:0+; 0:0+;  | 0.0>1.0 1.0>0.0")]
+    [InlineData("func g<T>(start: T, end: T) => ()\n", "<U>(x: U, y: U)\n    U is Owned", "g(x@move, y@move)", "-1:0; -1:0;  | ")]
+    [InlineData("func g<T>(x: uniq/Array<T>, v: T) => ()\n", "<U>(x: uniq/Array<U>, v: U)\n    U is Owned", "g(x, v@move)", "0:0 -1:1; -1:0;  | ")]
+    public void ACallsPositionsAreItsContracts(string callee, string signature, string call, string positions)
+    {
+        var graph = CallGraph($"{callee}func f{signature}\n    {call}\n", static x => x.Symbol?.Name == "g");
+        Assert.Equal(positions, $"{graph.Positions} | {graph.Ties}");
+    }
+
+    // SPEC 15.6, 7.7.4: a Function Type's environment is Owned, so its signature is no place of its own: what such a callable takes comes out again only by its
+    // result or by what it may write. `child` is a Loan of `v`; the callable gets it beside a T, or beside a value that names its Origin too, by `uniq` or by `ref`.
+    [Theory]
+    [InlineData("uniq", "", "v@follow = 5")]
+    [InlineData("ref", "", "")]
+    [InlineData("uniq", "both<T, uniq/i32 during o>(s@uniq, child@move, set@move, see@move)", "v@follow = 5")]
+    [InlineData("ref", "both<T, uniq/i32 during o>(s@uniq, child@move, set@move, see@move)", "")]
+    public void AFunctionTypesSignatureIsNoPlaceOfItsOwn(string layer, string handed, string conflict)
+        => Assert.Equal(conflict.Length == 0 ? conflict : $"ComparisonLoanConflict_Kd {conflict}", Records($$"""
+            func both<T, E>(x: uniq/T, y: E, set: ({{layer}}/T, E) -> (), see: (ref/T) -> ()) -> ()
+                set(x@follow@{{layer}}, y@move)
+                see(x@follow@ref)
+            func f<T>(value: uniq/i32 during o, other: T, set: ({{layer}}/T, uniq/i32 during o) -> (), see: (ref/T) -> ()) -> ()
+                var v = value@move
+                var s = other@move
+                let child: uniq/i32 during o = v
+                {{(handed.Length == 0 ? $"set(s@{layer}, child@move)" : handed)}}
+                v@follow = 5
+            public func main() => ()
+
+            """));
+
+    // What a callable inside such a signature gives goes to the function called: no value that the signature gives, at an Origin of the inner call or at none.
+    [Theory]
+    [InlineData("uniq", "(ref/T) -> ref/i32", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("ref", "(ref/T) -> ref/i32", "")]
+    [InlineData("ref", "(T) -> T", "")]
+    public void ACallableInsideASignatureGivesNothingOutOfIt(string layer, string inner, string records)
+        => Assert.Equal(records, Records($$"""
+            func both<T, E>(x: uniq/T, y: E, key: {{inner}}, set: ({{layer}}/T, E, {{inner}}) -> ()) -> () => set(x@follow@{{layer}}, y@move, key@move)
+            func f<T>(value: uniq/i32 during o, other: T, key: {{inner}}, set: ({{layer}}/T, uniq/i32 during o, {{inner}}) -> ()) -> ()
+                var v = value@move
+                var s = other@move
+                let child: uniq/i32 during o = v
+                both<T, uniq/i32 during o>(s@uniq, child@move, key@move, set@move)
+                v@follow = 5
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6, 15.6.4: a requirement of an abstract Type may keep what it is given, but nothing past a shared layer, unless a part that stands there is in its result too.
+    [Theory]
+    [InlineData("uniq", "()", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("ref", "()", "")]
+    [InlineData("ref", "Self", "ComparisonLoanConflict_Kd v@follow = 5")]
+    public void ARequirementKeepsNothingPastASharedLayer(string layer, string result, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Put<E>
+                func put(self: {{layer}}/Self, x: E) -> {{result}}
+            func both<T, E>(x: uniq/T, y: E) -> {{result.Replace("Self", "T")}}
+                T is Put<E>
+                return x@follow.put(y@move)
+            func f<T>(value: uniq/i32 during o, other: T) -> T
+                T is Put<uniq/i32 during o>
+                var v = value@move
+                var s = other@move
+                let child: uniq/i32 during o = v
+                let r = both<T, uniq/i32 during o>(s@uniq, child@move)
+                v@follow = 5
+                return {{(result == "()" ? "s" : "r")}}@move
+            public func main() => ()
+
+            """));
+
+    // The same of an Origin that stands in a Field of another argument.
+    [Theory]
+    [InlineData("uniq", "keep", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("ref", "look", "")]
+    public void AFunctionTypeStoresOnlyWhereItMayWrite(string layer, string given, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Cell {a}
+                public var r: ref/i32 during a
+                public init(r: ref/i32 during a) => self.r = r
+            func call<E>(x: {{layer}}/(Cell during c), y: E, set: ({{layer}}/(Cell during c), E) -> ()) -> ()
+                set(x, y@move)
+            func keep(x: uniq/(Cell during c), y: ref/i32 during c) => x@follow.r = y
+            func look(x: ref/(Cell during c), y: ref/i32 during c) => ()
+            func g(y: uniq/i32 during w, z: ref/i32 during c) -> i32
+                origin w outlives c
+                var cell: Cell during c = Cell.init(z)
+                call<ref/i32 during c>(cell@{{layer}}, y@follow@ref, {{given}})
+                y@follow = 5
+                return cell.r@follow
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6: the signature of a Function Type in a Field is a place where a call may put a Loan past a shared layer only if it gives a value at an Origin of
+    // the call: by its result, in a nested declaration too; what a callable inside it gives goes to the function called. Past `uniq` the Field `r` makes it one.
+    [Theory]
+    [InlineData("ref", "(ref/i32 during w) -> i32", "g(p: ref/i32) -> i32 => p@follow", "g", "")]
+    [InlineData("ref", "(ref/i32 during w) -> ()", "g(p: ref/i32) -> () => ()", "g", "")]
+    [InlineData("ref", "(ref/i32 during w) -> ref/i32 during w", "g(p: ref/i32 during q) -> ref/i32 during q => p", "g", "")]
+    [InlineData("ref", "((ref/(ref/i32 during w)) -> ref/(ref/i32 during w), ref/i32 during w) -> ()", "g(p: (ref/(ref/i32 during q)) -> ref/(ref/i32 during q), v: ref/i32 during q) -> () => ()", "g", "")]
+    [InlineData("ref", "(ref/(ref/i32 during w)) -> ref/(ref/i32 during w)", "g() => ()", "same", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("ref", "Lend during w", "g() => ()", "Lend.init(same)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("uniq", "(ref/i32 during w) -> i32", "g(p: ref/i32) -> i32 => p@follow", "g", "ComparisonLoanConflict_Kd y = 5")]
+    public void AFieldsSignatureIsAPlacePastASharedLayerOnlyIfItGives(string layer, string field, string function, string value, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Lend {w}
+                public let f: (ref/(ref/i32 during w)) -> ref/(ref/i32 during w)
+                public init(f: (ref/(ref/i32 during w)) -> ref/(ref/i32 during w)) => self.f = f@move
+            struct Hold {w}
+                public let r: ref/i32 during w
+                public let f: {{field}}
+                public init(r: ref/i32 during w, f: {{field}})
+                    self.r = r
+                    self.f = f@move
+            func same(p: ref/(ref/i32 during q) during o) -> ref/(ref/i32 during q) during o => p
+            func {{function}}
+            func ask(t: {{layer}}/(Hold during a) during b, x: ref/i32 during a) -> i32 => x@follow
+            public func main()
+                var y: i32 = 1
+                let z: i32 = 2
+                var h = Hold.init(z@ref, {{value}})
+                let n = ask(h@{{layer}}, y@ref)
+                y = 5
+                let m = h.r@follow
+
+            """));
+
+    // The same of a Type argument, with a member that calls the Field; and below a pair layer, in each Semantics case as the layer that it is there.
+    [Theory]
+    [InlineData("(ref/T, ref/T) -> bool", "same(a: ref/(ref/i32 during p) during q, b: ref/(ref/i32 during p) during r) -> bool => a@follow@follow == b@follow@follow", "self.eq(self.item@ref, k)", "")]
+    [InlineData("(ref/T) -> ref/T", "same(a: ref/(ref/i32 during p) during q) -> ref/(ref/i32 during p) during q => a", "true", "ComparisonLoanConflict_Kd y = 5")]
+    public void AContainerIsAPlacePastASharedLayerOnlyIfItsFieldGives(string field, string function, string body, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Bag<T>
+                public let item: T
+                public let eq: {{field}}
+                public init(item: T, eq: {{field}})
+                    self.item = item@move
+                    self.eq = eq@move
+                public func has(self: ref/Self, k: ref/T) -> bool => {{body}}
+            func {{function}}
+            public func main()
+                var y: i32 = 1
+                let z: i32 = 2
+                let g = Bag<ref/i32>.init(z@ref, same)
+                let k = y@ref
+                let n = g@ref.has(k@ref)
+                y = 5
+                let m = g.item@follow
+
+            """));
+
+    [Theory]
+    [InlineData("ref", "")]
+    [InlineData("uniq", "ComparisonLoanConflict_Kd y = 5")]
+    public void AFieldsSignatureBelowAPairLayerIsAPlaceByCase(string layer, string records)
+        => Assert.Equal(records, Records($$"""
+            struct Hold {w}
+                public let r: ref/i32 during w
+                public let f: (ref/i32 during w) -> i32
+                public init(r: ref/i32 during w, f: (ref/i32 during w) -> i32)
+                    self.r = r
+                    self.f = f@move
+            func g(p: ref/i32) -> i32 => p@follow
+            func ask<s/T>(t: s/(Hold during a) during b, x: ref/i32 during a) -> i32
+                s is ref or uniq
+                return x@follow
+            public func main()
+                var y: i32 = 1
+                let z: i32 = 2
+                var h = Hold.init(z@ref, g)
+                let n = ask<{{layer}}/i32>(h@{{layer}}, y@ref)
+                y = 5
+                let m = h.r@follow
+
+            """));
+
+    // SPEC 5.6 (DECISIONS R4-M40): the third operand of a range's RawSlice, which its declaration does not name, stands in the Slice that it forms: a Loan
+    // at an element comes to the same place of the Slice's element, one at a layer above the elements to the Slice's own Origin alone, and each on from there.
+    [Theory]
+    [InlineData("i32", "; ; 1:0; 0:0+", "1>0")]
+    [InlineData("ref/i32 during a", "; ; 2:0 3:1; 0:0+ 1:1+", "1>0 2>0 3>0 3>1")]
+    public void WhatASliceRetainsStandsInIt(string element, string positions, string edges)
+    {
+        var graph = CallGraph($"func f(v: Slice<{element}> during k)\n    _ = v[0..1]\n", static x => x is { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.RawSlice });
+        Assert.Equal((positions, edges), (graph.Positions, graph.Edges));
+    }
+
+    // The same of a shared borrow of an array, whose own Origin is the borrow's.
+    [Theory]
+    [InlineData("ref/Array<ref/i32 during a> during k")]
+    [InlineData("ref/[2 of ref/i32 during a] during k")]
+    public void WhatASliceRetainsOfAnArrayStandsInIt(string sequence)
+    {
+        var graph = CallGraph($"func f(v: {sequence})\n    _ = v[0..1]\n", static x => x is { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.RawSlice });
+        Assert.Equal(("2:0 3:1", "1>0 2>0 3>0 3>1"), (graph.Positions.Split("; ")[2], graph.Edges));
+    }
+
+    // SPEC 5.6, 15.6: an element that is read through the Slice of a range lasts past a change of the sequence, and the Slice does not: of an Array, a fixed array,
+    // a Slice, and in a Closure that captures the borrow.
+    [Theory]
+    [InlineData("    let s = xs[1..]\n", "s[0]", "", "xs = [e, e]")]
+    [InlineData("    let t = xs[..]\n    let s = t[1..]\n", "s[0]", "", "xs = [e, e]")]
+    [InlineData("    var zs: [2 of ref/i32 during w] = [e, e]\n    let s = zs[1..]\n", "s[0]", "", "zs = [e, e]")]
+    [InlineData("    let r = xs@ref\n    let last = func [r] () -> ref/i32 during w => r[1..][0]\n", "last()", "", "xs = [e, e]")]
+    [InlineData("    let s = xs[1..]\n", "s[0]", "show(s[0])", "xs = [e, e]")]
+    [InlineData("    let t = xs[..]\n    let s = t[1..]\n", "s[0]", "show(s[0])", "xs = [e, e]")]
+    [InlineData("    var zs: [2 of ref/i32 during w] = [e, e]\n    let s = zs[1..]\n", "s[0]", "show(s[0])", "zs = [e, e]")]
+    [InlineData("    let r = xs@ref\n    let last = func [r] () => r[1..]\n    let s = last()\n", "s[0]", "show(s[0])", "xs = [e, e]")]
+    public void ASliceOfARangeKeepsItsSequenceAndItsElementsDoNot(string slice, string element, string later, string write)
+        => Assert.Equal(
+            later.Length > 0 ? $"ComparisonLoanConflict_Kd {write}" : string.Empty,
+            Records($"func show(x: ref/i32) => ()\nfunc f(e: ref/i32 during w)\n    var xs: Array<ref/i32 during w> = [e, e]\n{slice}    let v = {element}\n    {write}\n    show(v)\n{(later.Length > 0 ? $"    {later}\n" : string.Empty)}public func main() => ()\n"));
+
+    // A graph is formed again in each view and in each version of the program, in the storage that the first ones took: a call that ties, one of a callable
+    // that this body does not see, one with a stored meet, a `drop`.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmGraphAllocatesNothing()
+    {
+        const string callees = """
+            struct Met {a, b}
+                let r: ref/i32 during (a and b)
+                public init(r: ref/i32 during (a and b)) => self.r = r
+            func g<T>(x: uniq/Array<T>, v: T) => ()
+            func m(w: uniq/Met{r}, v: ref/i32) => ()
+            func f(h: (ref/i32 during a) -> ref/i32 during a, x: uniq/Array<ref/i32 during a>, v: ref/i32 during a, d: Both{s}, w: uniq/Met{r})
+                g(x, v)
+                _ = h(v)
+                m(w, v)
+            public func main() => ()
+
+            """;
+        var c = MirBuildTest.Compile(RelatingDrops + callees);
+        var program = c.BuildMir();
+        Assert.Empty(c.Binding.Issues);
+        var (body, stratum, graphs, bytes) = (Body(program, "f"), new Stratum(c.Types), 0, -1L);
+        stratum.Run(program, body, () =>
+        {
+            var whole = c.Types.Numbered(stratum.TypeOf(body, 4)!);
+            void Form()
+            {
+                program.Version++;
+                stratum.Borrows.BeginGraphs();
+                _ = stratum.Borrows.FormFlow(AdtDef.DestructorSymbol(whole), whole, whole, default);
+                graphs = 1;
+                foreach (ref readonly var block in body.Blocks)
+                {
+                    if (block.Terminator.Kind == MirTerminatorKind.Call)
+                    {
+                        _ = stratum.Borrows.FormFlow(block.Terminator, body.Subject(block.Terminator.Source));
+                        graphs++;
+                    }
+                }
+            }
+
+            Form();
+            bytes = AllocationMeasurement.Measure(Form);
+        });
+        Assert.Equal((4, 0L), (graphs, bytes));
+    }
+
+    // The graph of f's first call of a callee: per input, then of the result, its positions; its edges; what it ties.
+    private static (string Positions, string Edges, string Ties) CallGraph(string source, Func<MirCallee, bool> callee)
+    {
+        var c = MirBuildTest.Compile($"{source}public func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(c.Binding.Issues);
+        var (body, stratum, found, edges, ties) = (Body(program, "f"), new Stratum(c.Types), new List<string>(), string.Empty, string.Empty);
+        stratum.Run(program, body, () =>
+        {
+            var at = body.Blocks.ToArray().First(x => x.Terminator.Kind == MirTerminatorKind.Call && callee(x.Terminator.Callee)).Terminator;
+            var flow = stratum.Borrows.Flow(stratum.Borrows.FormFlow(at, body.Subject(at.Source)));
+            for (var input = 0; input <= at.Count; input++)
+            {
+                var (run, places) = (input < at.Count ? input : ContractFlow.Result, new List<string>());
+                for (var p = 0; p < flow.Nodes(run).Length; p++)
+                {
+                    places.Add($"{flow.Nodes(run)[p]}:{string.Join(',', flow.Stands(run, p).ToArray())}{(flow.Exit(run, p) ? "+" : string.Empty)}{(flow.Many(run, p) ? "*" : string.Empty)}");
+                }
+
+                found.Add(string.Join(' ', places));
+            }
+
+            edges = string.Join(' ', flow.Edges.ToArray().Order().Select(static x => $"{x.From}>{x.To}"));
+            ties = string.Join(' ', flow.Tied.ToArray().Select(static x => $"{x.LeftInput}.{x.LeftPosition}>{x.RightInput}.{x.RightPosition}"));
+        });
+        return (string.Join("; ", found), edges, ties);
+    }
+
+    private static string Standing(string type, Func<Compilation, BoundType, BoundType, List<BoundType>> parts)
+    {
+        var c = MirBuildTest.Compile($"{ProjectionShapes}func f<T, I>(v: {type}, w: I.Item)\n    I is Src\n    I.Item is Src\n    ()\npublic func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Empty(c.Binding.Issues);
+        var (body, stratum, standing) = (Body(program, "f"), new Stratum(c.Types), new List<string>());
+        stratum.Run(program, body, () =>
+        {
+            var whole = c.Types.Numbered(stratum.TypeOf(body, 1)!);
+            foreach (var part in parts(c, whole, stratum.TypeOf(body, 2)!))
+            {
+                var flow = stratum.Borrows.Flow(stratum.Borrows.FormFlow(null, part, whole, default));
+                standing.Add($"{part}: {string.Join(' ', flow.Stands(0, 0).ToArray())}");
+            }
+        });
+        return string.Join("; ", standing);
+    }
+
+    private readonly struct ErasedParts(List<BoundType> parts) : IMirDestruction
+    {
+        public bool First(BoundType type, int depth) => !parts.Contains(type);
+
+        public bool Visit(BoundType type, int depth)
+        {
+            parts.Add(type);
+            return false;
+        }
+
+        public bool Deep(BoundType type) => throw new InvalidOperationException($"`{type}` is past the depth bound.");
+    }
+}

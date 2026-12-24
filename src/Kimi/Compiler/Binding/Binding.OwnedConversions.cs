@@ -204,7 +204,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,
-    // recorded by ErasesToFunction and RequireObjectErasure when the proof read a region with no answer yet while a body is bound), judged
+    // recorded by ErasesToFunction, RequireObjectErasure and FormFunctionItem when the proof read a region with no answer yet while a body is bound), judged
     // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
     // (RegionValue, CarriedIn's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
     // erasure's expected Type is each erasure the use published of it, a try's failure value's first, judged as the failure path's own
@@ -234,7 +234,7 @@ public sealed partial class Binding
         if (actual.Symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsRequirement: false, IsAnonymous: false } } item && ReferenceEquals(HirTables.Symbol(node), item) &&
             this.ProveItemArguments(actual, node) is not ConstraintProof.Proven and var unproven)
         {
-            this.RequireConstraint(node, unproven, this.capabilityMode);
+            this.RequireClauses(node, unproven, this.capabilityMode);
             return;
         }
 
@@ -433,7 +433,7 @@ public sealed partial class Binding
     private ConstraintProof ProveErasedOwned(BoundType actual, Koto node, ExecutableBody body, out OwnedFact owned)
     {
         this.failedCause = null;
-        var proof = this.ProveOwned(this.ErasureSubject(actual), node, out var rest);
+        var proof = this.ProveOwned(this.ErasureSubject(actual), QuerySite.Owing(node, node), out var rest);
         owned = proof == ConstraintProof.Proven ? default : this.OwnedMember(proof == ConstraintProof.Error ? this.HoldCause() : null, rest, node, body);
         return proof;
     }
@@ -503,7 +503,7 @@ public sealed partial class Binding
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
             var (member, written, _, _) = parts[p];
-            var origin = written is null ? null : this.SuppliedAtUse(written, use, BorrowPattern.None);
+            var origin = written is null ? null : this.SuppliedAtUse(written, use, RegionCases.Every);
             var leaf = this.RefutedLeaf(parts[p], origin, rest.Scope, use, body, ref final);
             if (first.Member < 0 || member < first.Member)
             {
@@ -565,7 +565,7 @@ public sealed partial class Binding
                     {
                         var next = parts[frame.Next++];
                         (type, slot) = (next.Type, next.Slot);
-                        origin = next.Origin is { } written ? this.SuppliedAtUse(written, use, BorrowPattern.None) : null;
+                        origin = next.Origin is { } written ? this.SuppliedAtUse(written, use, RegionCases.Every) : null;
                         break;
                     }
                 }
@@ -595,7 +595,7 @@ public sealed partial class Binding
             return true;
         }
 
-        final |= this.formingBody.IsBody && this.RegionLeaf(this.OriginAtUse(origin, use, BorrowPattern.None), this.formingBody);
+        final |= this.formingBody.IsBody && this.RegionLeaf(this.OriginAtUse(origin, use, RegionCases.Every), this.formingBody);
         return false;
     }
 

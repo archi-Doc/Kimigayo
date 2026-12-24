@@ -89,6 +89,13 @@ public sealed partial class Binding
     private static ConstraintProof PremiseJoin(bool premise, ConstraintProof proof)
         => !premise || proof == ConstraintProof.Error ? proof : proof == ConstraintProof.Refuted ? ConstraintProof.Error : CombineProof(ConstraintProof.Proven, proof, false);
 
+    // SPEC 8.3.3 (an instance repeats no judgment), 8.8.2: the one reading of a condition in an instance, a Type with no abstract part read
+    // after the judgment that proved its use: only a structure that refutes it selects nothing; it holds otherwise. What is left Unknown
+    // there is a relation of Origins that the use proved and the instance does not hold (a body's region, a premise of the calling function,
+    // an Origin of the function around a Closure, DECISIONS R4-M159). It never chooses: a conformance's condition is positive (8.8.1) and
+    // tells no two conformances or paths of a Type apart (8.9.1, 8.9.2). Reader: the path of a requirement's witness (WitnessPath).
+    private static ConstraintProof InstanceProof(ConstraintProof proof) => proof == ConstraintProof.Unknown ? ConstraintProof.Proven : proof;
+
     // SPEC 8.3.2's connectives (the owner's O-711 (A); DECISIONS R7-M286, Q13 rule W): an Error operand rests on a failure reported
     // elsewhere and is a wildcard, so in a conjunction a Refuted or Unknown operand fails under every repair of it and decides (its own
     // record stays, SPEC 23.1.2); beside a Proven operand, and in a disjunction (a repair could prove it), Error absorbs. The cost (O-711):
@@ -143,6 +150,10 @@ public sealed partial class Binding
         => (constraint.Contract is { } contract && IntrinsicContract.Of(contract.Intrinsic).SelfRequirement) ||
         (constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload);
 
+    // Whether a clause's requirement is the parser's guess of a rejected form (BindRequirement's Error of it).
+    private static bool RequirementIsGuess(IsKoto clause, BoundConstraint requirement)
+        => requirement.Kind == ConstraintKind.Error && IsRecovery(clause.Right, out _);
+
     // SPEC 6.1.4 (8.3.1: one condition of a clause's `and` split): the row of `condition`, a condition of the Contract's or Type
     // declaration's clause `clause`; the one selection. The clause's form first: a Contract's `associate` is an implementation requirement
     // in any binding state (its subject `Self.(C).X`); a `Self` clause whose condition names no Contract's Self (a Type declaration's, or one
@@ -182,12 +193,10 @@ public sealed partial class Binding
     private bool NamesInputs(BoundType? type) => type is { NamedInputs: not ConstraintDependence.None };
 
     // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
-    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference (ContractReferenceType, after its Type is
-    // tested as SubstituteConstraint does, so an own reference collapsed to its symbol counts its arguments); the constructor joins its
-    // operands'.
+    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference; the constructor joins its operands'.
     private ConstraintDependence TypeInputs(in ConstraintKey key)
         => (key.Subject?.NamedInputs ?? ConstraintDependence.None) | (key.RequiredType?.NamedInputs ?? ConstraintDependence.None) |
-            (key.Contract is { Type: not null } contract ? this.ContractReferenceType(contract).NamedInputs : ConstraintDependence.None);
+            (key.Contract?.Type?.NamedInputs ?? ConstraintDependence.None);
 
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
@@ -250,6 +259,13 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
+                // Two Types whose only inputs are Origins differ where they do without them, whatever these are (as CallableSignatureRefuted).
+                var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
+                if (!this.DependentType(left) && !this.DependentType(right) && this.IdentityRefuted(left, right, scope, out _))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
                 // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
                 // and its answer reads no table (IdentityRead, G1406-60).
                 this.ReadIdentityLimit(null, scope, read);
@@ -291,8 +307,8 @@ public sealed partial class Binding
             }
 
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
-            // never Refuted (CallableOriginFailure explains it). A required signature over an open region is decided by the per-call
-            // stand-in instead (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
+            // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
+            // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
             // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, JudgedBody), as an Owned proof is.
@@ -320,13 +336,11 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
+            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
-                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
-                // stand-in decides an open region's (PerCallCallables).
-                if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
+                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes.
+                if (this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -487,10 +501,10 @@ public sealed partial class Binding
     // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
     // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
     // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
-    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's
-    // judgments, VerifyEarlyProjections; G2588 r2.4) and their
-    // projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are exactly those that BindConstraints leaves
-    // out (BodyFunction).
+    // scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes), what
+    // waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
+    // projections' access (ValidateConstraintProjectionAccess').
+    // The functions of laterHeaders are exactly those that BindConstraints leaves out (BodyFunction).
     // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
     // a body (EntersBody, read before any clause of the step binds) bind after the others: the first half, then the second, each in
     // declaration order with its passes 0 and 2. A first-half Constraint reads no body, so every Constraint a demanded body reads is bound
@@ -529,17 +543,26 @@ public sealed partial class Binding
             }
         }
 
+        (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         for (var i = 0; i < this.laterHeaders.Count; i++)
         {
             if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function && HeaderRank(this.laterHeaders[i]) == rank)
             {
                 this.constraintPasses[this.laterHeaders[i]] = 3;
-                this.ExpandScopeContractPremises(this.scopes[function]);
+                _ = this.SupplyOwnPremises(function);
             }
         }
 
-        (this.bindingConstraintTypes, this.bindingLaterClauses, this.suppliedRank) = (false, false, rank);
-        this.SupplyHeld();
+        // The rank's final publication, once every premise around a function is supplied: a form that a demand published before
+        // (SupplyOwnPremises) may lack one of an enclosing function's.
+        for (var i = 0; i < this.laterHeaders.Count; i++)
+        {
+            if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
+            {
+                this.PublishStatedTypes(this.scopes[function]);
+            }
+        }
+
         this.FormDeferredLayers();
         this.VerifyEarlyObjectForms();
         this.VerifyEarlyProjections();
@@ -833,7 +856,7 @@ public sealed partial class Binding
         var subjectProjections = this.projectionUses.Count; // The projection uses the subject's binding registers: from here to subjectEnd.
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
-        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope);
+        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope, this.TypeContext(clause.Left, bindingScope));
         HirTables.WriteSymbol(clause.Left, symbol ?? HirTables.Symbol(clause.Left));
         this.PublishType(clause.Left, subject);
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
@@ -891,8 +914,10 @@ public sealed partial class Binding
         // SPEC 8.7.3, 8.7: inside a Contract, `Self is K` for the table's Self requirements and `Self is not ObjectPayload` are
         // Self-dependent implementation requirements: premises for the Contract's own signatures, derived for every Type
         // that the Contract is available for, and obligations of every conformer.
-        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && IsSelfRequirement(requirement);
-        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && requirement.ReadsInput;
+        // A guessed requirement holds nothing against the subject: the two propositions that read it are taken to hold.
+        var guess = RequirementIsGuess(clause, requirement);
+        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (guess || IsSelfRequirement(requirement));
+        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (guess || requirement.ReadsInput);
         var input = symbol is { IsGenericInput: true } || (subject?.Kind == BoundTypeKind.AssociatedProjection && root?.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
         input |= typeInput || contractSelfClause;
         var closedSubject = closedScope && subject is not null && !this.DependentType(subject, unresolvedProjection: false);
@@ -922,6 +947,10 @@ public sealed partial class Binding
 
             this.Record(clause, BindingFailure.InvalidConstraint, []);
         }
+        else
+        {
+            this.RestsOnRequirement(clause, requirement); // After the subject, whose own failure is independent of the guess (SPEC 23.1.2).
+        }
 
         HirTables.WriteConstraint(clause, requirement);
         Complete(clause, BoundType.Boolean);
@@ -950,12 +979,26 @@ public sealed partial class Binding
         // Self clauses remain implementation obligations, never assumptions.
     }
 
+    // A clause with a guessed requirement fails resting on its syntax Error, as a recovery clause does, its subject and the requirement's
+    // operands checked on their own (DIAGNOSTICS.md §4.3): asked once the subject holds.
+    private bool RestsOnRequirement(IsKoto clause, BoundConstraint requirement)
+    {
+        if (!RequirementIsGuess(clause, requirement))
+        {
+            return false;
+        }
+
+        this.AddPrerequisite(clause, clause.Right);
+        this.Record(clause, BindingFailure.InvalidConstraint, []);
+        return true;
+    }
+
     // R7-C3 (F's C2 rulings 272-273; PLAN G2437 B7): each failed atom of a requirement's conjunction, the whole requirement included, keeps
     // the clause's bound subject, so each failed fact the environment holds of the clause (AddConjuncts) is a premise of that subject, which
     // every judgment of it consults (the rows, RowKinds). An atom under `not` or `or` is no fact of its own and stays as bound.
     private BoundConstraint WithSubject(BoundConstraint requirement, BoundType subject) => requirement switch
     {
-        { Kind: ConstraintKind.Error, Subject: null } => this.InternConstraint(new(ConstraintKind.Error, subject)),
+        { Kind: ConstraintKind.Error, Subject: null } => this.InternConstraint(new(ConstraintKind.Error, subject, left: requirement.Left)),
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } when this.WithSubject(left, subject) is var l && this.WithSubject(right, subject) is var r &&
             (!ReferenceEquals(l, left) || !ReferenceEquals(r, right)) => this.InternConstraint(new(ConstraintKind.And, left: l, right: r)),
         _ => requirement,
@@ -997,7 +1040,7 @@ public sealed partial class Binding
         // through its input, never as its own premise error: KeepsPremiseErrorContext). The proposition stays as written for every other
         // reader (its capability key, the assumptions that meet it).
         if (normalized.Subject is not null && (this.ContractRestRead(scope, normalized.Subject, normalized.RequiredType) ??
-            (normalized.Contract is { } contract && IsBoundContractReference(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
+            (normalized.Contract is { } contract && HasArguments(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
         {
             this.ScopeReads.Limit ??= rest;
         }
@@ -1079,7 +1122,7 @@ public sealed partial class Binding
         }
 
         var contract = constraint.Contract;
-        if (contract is not null && IsBoundContractReference(contract))
+        if (contract is not null && HasArguments(contract))
         {
             contract = this.NormalizedContract(contract, scope, out var part);
             completion = Meet(completion, part);

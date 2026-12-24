@@ -38,7 +38,7 @@ public sealed partial class Binding
     // shortfall is a broken contract, never a dropped slot.
     private static void RequireOriginWidths(FunctionKoto function, int originSlots, int inputSlots)
     {
-        if ((originSlots | inputSlots) != 0 && (function.Origins.Count > originSlots || InputOriginCount(function) > inputSlots))
+        if ((originSlots | inputSlots) != 0 && (CallOriginCount(function) > originSlots || InputOriginCount(function) > inputSlots))
         {
             throw new InvalidOperationException($"`{HirTables.Symbol(function)?.Name}` has more Origin slots than its call measured (InternalInvariant; R7-P2 A9).");
         }
@@ -127,7 +127,7 @@ public sealed partial class Binding
             var function = row.Signature.Function!;
             shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
             shape.Generics = Math.Max(shape.Generics, FrameWidth(function));
-            shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
+            shape.Origins = Math.Max(shape.Origins, CallOriginCount(function));
             shape.InputOrigins = Math.Max(shape.InputOrigins, InputOriginCount(function));
             shape.SolveOrigins |= function.Origins.Count != 0 || (row.Symbol!.Type is { } resultPattern && resultPattern.CarriesOrigin);
             for (var p = 0; !shape.SolveOrigins && p < function.Parameters.Count; p++)
@@ -233,18 +233,14 @@ public sealed partial class Binding
         }
     }
 
-    // A query's entry (a selection that must not publish, SPEC 10.1: nothing of a candidate that is not selected is reported): the
-    // state its evaluation touches outside its own scratch, saved here and restored by EndSelectionQuery at its exit whatever the
-    // outcome: the obligations its trials add, the deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement
-    // reference each candidate sets (null on entry: the arguments are the caller's expressions, as in BindCall), the inference counters,
-    // an enclosing trial's facts and the proofs' single-slot facts, which its trials replace (OpenTrial), the walk's open positions, and
-    // the waiting parts the enclosing fit met (its own fits start theirs above them: waitingBase). The one owner of that set for every
-    // query (ProbeSelection, OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part
-    // checked against its expected Type, SelectCallAt and FitConstructionAt).
-    // The layers its trials defer (deferredLayers) are saved and truncated with its obligations.
-    private SelectionQuery BeginSelectionQuery()
+    // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside while a query evaluates (BeginSelectionQuery) or a
+    // header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
+    // deferred acquisition and failed cause EvaluateCallCandidates clears, an enclosing trial's facts and the proofs' single-slot facts,
+    // which a trial replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own
+    // above them: waitingBase).
+    private JudgeState SuspendJudge()
     {
-        var query = new SelectionQuery(this.obligations.Count, this.acquisitionFailure, this.failedCause, this.activeRequirementContract, (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks))
+        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause)
         {
             TrialUnknown = this.trialUnknown,
             TrialClause = this.trialClause,
@@ -255,35 +251,41 @@ public sealed partial class Binding
             FailedClause = this.failedClause,
             PositionParts = this.positionParts.Count,
             Waiting = (this.waitingBase, this.waitingParts.Count),
-            DeferredLayers = this.deferredLayers.Count,
         };
-        this.activeRequirementContract = null;
+        this.querying = false;
         this.waitingBase = this.waitingParts.Count;
+        return state;
+    }
+
+    private void ResumeJudge(in JudgeState state)
+    {
+        (this.querying, this.acquisitionFailure, this.failedCause) = (state.Querying, state.Acquisition, state.Cause);
+        (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (state.TrialUnknown, state.TrialClause, state.TrialPending, state.TrialRefusal, state.TrialChecked);
+        (this.failedUnknown, this.failedClause) = (state.FailedUnknown, state.FailedClause);
+        this.ClosePosition(state.PositionParts);
+        this.waitingParts.RemoveRange(state.Waiting.Count, this.waitingParts.Count - state.Waiting.Count);
+        this.waitingBase = state.Waiting.Base;
+    }
+
+    // A query's entry (a selection that must not publish, SPEC 10.1: nothing of a candidate that is not selected is reported): the enclosing
+    // judge's state and the inference counters, restored by EndSelectionQuery at its exit. The one entry of every query (ProbeSelection,
+    // OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part checked against its
+    // expected Type, SelectCallAt and FitConstructionAt). It forms no row (querying), so its exit removes none.
+    private SelectionQuery BeginSelectionQuery()
+    {
+        var query = new SelectionQuery(this.SuspendJudge(), (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks));
+        this.querying = true;
         return query;
     }
 
     private void EndSelectionQuery(in SelectionQuery query)
     {
-        for (var i = query.Obligations; i < this.obligations.Count; i++)
-        {
-            this.obligationSet.Remove(new(this.obligations[i]));
-        }
-
-        this.obligations.RemoveRange(query.Obligations, this.obligations.Count - query.Obligations);
-        this.deferredLayers.RemoveRange(query.DeferredLayers, this.deferredLayers.Count - query.DeferredLayers);
-        this.acquisitionFailure = query.Acquisition;
-        this.failedCause = query.Cause;
-        this.activeRequirementContract = query.Contract;
+        this.ResumeJudge(query.Judge);
         (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks) = query.Counters;
-        (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (query.TrialUnknown, query.TrialClause, query.TrialPending, query.TrialRefusal, query.TrialChecked);
-        (this.failedUnknown, this.failedClause) = (query.FailedUnknown, query.FailedClause);
-        this.ClosePosition(query.PositionParts);
-        this.waitingParts.RemoveRange(query.Waiting.Count, this.waitingParts.Count - query.Waiting.Count);
-        this.waitingBase = query.Waiting.Base;
     }
 
     // SPEC 10.1, 9.4.1: a candidate set's rows, rented before the set is measured. Each candidate's accessibility is decided once, into
-    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a built-in operation's helper, named by no use,
+    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a target that a form's rule fixes and no use names,
     // SPEC 9.4) is accessible without a judgment. Each accessible candidate's header is bound here, so the set is measured once, after
     // every header fact MeasureCandidates reads is published, also for a call bound before BindDeclarations' header loop reaches a
     // candidate. The caller returns the rows; `count` is how many it wrote, one per function candidate.
@@ -339,6 +341,7 @@ public sealed partial class Binding
         var evaluation = new CallEvaluation
         {
             Call = call,
+            Site = call,
             Callee = callee,
             Generic = generic,
             Target = target,
@@ -587,6 +590,13 @@ public sealed partial class Binding
             return (CallSelection.Selected, deferred); // SPEC 10.5.1 (ArgFlow ruling 171 C2): unranked; SolveSelected defers the call.
         }
 
+        if (evaluation.Target.Requirements is not null)
+        {
+            // SPEC 4.7.1 step 1: an index's key fits exactly one conformance of its Self, and several are an ambiguity; 10.4 ranks the
+            // candidates of a Name. A pinned requirement's candidates are the references that supply it, each a conformance.
+            return (CallSelection.Ambiguous, -1);
+        }
+
         var comparable = true;
         foreach (ref readonly var candidate in candidates)
         {
@@ -729,8 +739,10 @@ public sealed partial class Binding
     }
 
     // What BeginSelectionQuery saves (see there).
-    private readonly record struct SelectionQuery(
-        int Obligations, AcquisitionFailure? Acquisition, ICheckCause? Cause, BindingSymbol? Contract, (long, long, long) Counters)
+    private readonly record struct SelectionQuery(JudgeState Judge, (long, long, long) Counters);
+
+    // What SuspendJudge sets aside (see there).
+    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause)
     {
         internal CallableUnknown? TrialUnknown { get; init; }
 
@@ -750,9 +762,6 @@ public sealed partial class Binding
 
         // The enclosing fit's waiting parts: their base and count (waitingBase, waitingParts).
         internal (int Base, int Count) Waiting { get; init; }
-
-        // The layers deferred before the query (deferredLayers).
-        internal int DeferredLayers { get; init; }
     }
 
     // The inputs and rented scratch of one call's candidate evaluation, and the facts it accumulates for the selection. Each candidate's
@@ -767,6 +776,9 @@ public sealed partial class Binding
     private struct CallEvaluation
     {
         internal InvocationKoto Call;
+        // SPEC 10.1, 8.3.3 (PLAN G2331): where its trials' clauses are asked. The publishing call's selection owes what they answer (its winner's
+        // clauses, CheckCallObligation; each that dropped a candidate, OweRefutations: SelectFromGroup); a query's owes nothing (RentEvaluation).
+        internal QuerySite Site;
         internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M210).
         internal GenericsKoto? Generic;
         internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M203).
@@ -837,5 +849,9 @@ public sealed partial class Binding
         // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract
         // (a pinned call's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
         internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index];
+
+        // SPEC 8.6.1: the conformance a call of candidate `index` rests on, as its plan publishes it (CallPlan.Rests).
+        internal readonly (BoundType Self, BindingSymbol Contract)? RestsOf(int index)
+            => this.RequirementContractOf(index) is { } contract && this.Self is { } self ? (self, contract) : this.Target.Rests;
     }
 }

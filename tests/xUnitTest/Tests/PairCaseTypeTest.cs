@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
@@ -163,12 +164,16 @@ public class PairCaseTypeTest
         // The numbers (SPEC 8.15.2, 15.6.5): the binders that mix a borrow with another Semantics in their declaring scopes, outer first.
         Assert.Equal([BorrowPattern.Of(0), BorrowPattern.Of(1), BorrowPattern.None], binders.Select(static x => x.Bit));
 
+        // Those that mix `owner` with a Semantics that is neither it nor a borrow have one too (3.5.2: such a pair's Copy may rest on `owner` alone): a binder's rank is its bit in both words.
+        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
+
         var closure = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsAnonymous);
         PairBinder.Collect(c.Binding, closure, binders);
         Assert.Equal(3, binders.Count);
         Assert.Equal("H", binders[0].Target.Name);
         Assert.Equal("T", binders[1].Target.Name);
         Assert.Equal([BorrowPattern.Of(0), BorrowPattern.Of(1), BorrowPattern.None], binders.Select(static x => x.Bit));
+        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
     }
 
     // SPEC 8.3.4, 8.15 (PLAN G750, C-285): a binder that admits no case makes the product 0, read before any division, even after the
@@ -176,7 +181,7 @@ public class PairCaseTypeTest
     [Fact]
     public void CaseProductIsZeroWhenABinderAdmitsNoCase()
     {
-        var none = new PairBinder(null!, SemanticsMask.None, BorrowPattern.None);
+        var none = new PairBinder(null!, SemanticsMask.None, BorrowPattern.None, BorrowPattern.None);
         var all = none with { Admitted = SemanticsMask.All };
         Assert.Equal(0, PairBinder.CaseProduct([all, none, all]));
         Assert.Equal(0, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30), none]));
@@ -278,12 +283,15 @@ public class PairCaseTypeTest
     [InlineData(100, "func f<t/U{z1}, u/V, s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    t is owner or ref\n    u is owner or ref\n    s is owner or ref or uniq\n    return x\n", "UnprovenOriginRelation_Kd 105:12")] // il3-i: I: three binders that mix (numbers 0, 1, 2) around 100 one-case ones; `a outlives c` unproven where s is owner
     [InlineData(64, "struct S<{z}m64/M64>\n{os}    m64 is owner or ref\n    public func g() -> i32\n{rs}        return 0\n", "OwnershipCaseLimit_Kd 1:1 | Unsupported_Kd 1:566")] // res-v: V, Resource: the Type's 2^65 cases, and m64, the 65th to mix, has no number (the residue beside a Resource record)
     [InlineData(64, "struct S<{z}C0>\n{os}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{rs}        s is owner or ref\n        origin a outlives c\n        return x\n", "Unsupported_Kd 133:19")] // res-n-v: V named (PLAN G1943): every definition within the case bound, the method's own s the 65th to mix: the limit alone
+    [InlineData(63, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "")] // num63-v: V, guard: 63 binders of three kinds have the first 63 numbers, one each, s the 64th (`owner or raw`: is it `owner`?)
+    [InlineData(64, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "Unsupported_Kd 133:19")] // num64-v: V named (PLAN G1943): s is the 65th that needs a number and has none; every definition is within the case bound
     public void ABinderIsNumberedAmongThoseThatMixInTheirDeclaringScopes(int count, string source, string records)
         => Assert.Equal(records, Records(source
             .Replace("{z}", string.Concat(Enumerable.Range(0, count).Select(static i => $"z{i}/Z{i}, ")), StringComparison.Ordinal)
             .Replace("{z1}", string.Concat(Enumerable.Range(0, count).Select(static i => $", z{i}/Z{i}")), StringComparison.Ordinal)
             .Replace("{is}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is ref\n")), StringComparison.Ordinal)
             .Replace("{os}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is owner or ref\n")), StringComparison.Ordinal)
+            .Replace("{o3}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is owner or ref or raw\n")), StringComparison.Ordinal)
             .Replace("{rs}", string.Concat(Enumerable.Range(0, count).Select(static i => $"        z{i} is ref\n")), StringComparison.Ordinal)));
 
     // SPEC 8.3.4, 8.15.2, 15.6.5 (DECISIONS RS-1b, R7-M348): a binder's number is taken in its declaring scope after clause binding ends,
@@ -337,11 +345,67 @@ public class PairCaseTypeTest
     [InlineData("contract Peek<s/T, U>\n    s is ref or uniq\n\ncontract Child<W>: Peek<W, i32>\n\nfunc g<s2/V, X, F>(d: s2/V, x: X, f: F) -> i32\n    X is Child<s2/V>\n    F is Callable<owner, (s2/V) -> uniq/i32>\n    return 0\n", "Unsupported_Kd 8:36")] // tw-child-w: V (O-784 (A)), W's limit: a child Contract supplies its parent's input condition through its argument
     [InlineData("contract K\n\nfunc g<s/U, X, F>(d: s/U, x: X, f: F) -> i32\n    s is owner or ref\n    X is Copy and K\n    F is Callable<owner, (s/U) -> ref/i32>\n    return 0\n", "Unsupported_Kd 6:35")] // tw-and-v: V, W's limit: tw-and-m-v's clause in g's own list; g's record rests on it (G2196)
     [InlineData("contract M<P>\n\nstruct H<s/T> {a, b}\n    s is owner or ref\n    Self is M<s/(ref/i32 during b) during a> when s is owner\n    let p: ref/i32 during a\n    let q: ref/i32 during b\n", "")] // tw-whead-v: V, guard: a conformance head's layer rows are formed after its `when` list
-    [InlineData("contract M<P>\n\nstruct H<s/T> {a, b}\n    s is owner or ref\n    Self is M<s/(ref/i32 during b) during a> when s is ref\n    let p: ref/i32 during a\n    let q: ref/i32 during b\n", "UnprovenOriginRelation_Kd 5:15")] // tw-whead-i: I, guard: the slot exists in the ref case, and nothing proves `b outlives a`
+    [InlineData("contract M<P>\n\nstruct H<s/T> {a, b}\n    s is owner or ref\n    Self is M<s/(ref/i32 during b) during a> when s is ref\n    let p: ref/i32 during a\n    let q: ref/i32 during b\n", "")] // tw-whead-u: V (SPEC 8.6.1, the owner's O-820 (B')): the slot exists in the ref case, and the conformance publishes its `b outlives a`, owed at each use
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\nfunc g<s2/V, U, X>(d: s2/V, x: X, f: (s2/V) -> uniq/i32) -> i32\n    X is Peek<s2/V, U>\n    return 0\n", "")] // tw-peek-hdr-i: V (O-784 (A)), guard: Peek's input condition, supplied by the premise, narrows s2 for the header
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\ncontract K<W>\n\nfunc f<z/Z, s2/V, U, X, T>(t: T, x: X, e: Option<s2/(ref/i32 during q) during p>) -> ()\n    T is K<Option<s2/(ref/i32 during q) during p>>\n    z is owner or ref\n    X is Peek<s2/V, U>\n", "")] // tw-peek-k-v: V (O-784 (A)), guard: a binder's number is taken after the supply
     public void AClauseTimeResultDefaultReadsSettledAdmittedSets(string source, string records)
         => Assert.Equal(records, Records(source));
+
+    // SPEC 8.1.1, 8.15.1, 6.5.1, 23.1.1 (PLAN G2158): an argument `s/V` whose split differs by s's case is the located limit at a slot whose
+    // declaration reads the split, wherever its header keeps the reading Type: a Field, an enum payload (6.5.1: checked like a Field) or a
+    // conditional conformance's condition (8.8.1). A default is read by the call that omits it, which evaluates it under its own substitution
+    // (7.2.3). A required clause, a result, a parameter and a Function Item read it too: the native leaks on dev are rows here.
+    [Theory]
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/i32 during b\n    s is owner or ref\n    return match x@move\n        .A(let o) => o@follow\n        .B => $abort(\"no\")\n", "Unsupported_Kd 5:24")] // tcp-rd-i: I, fail-first: an enum payload is Box's only reader
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, u: ref/(ref/i32 during b) during a) -> i32\n    s is owner or ref\n    let x: Box<s/(ref/(ref/i32 during b) during a)> = .A(u)\n    return 4\n", "Unsupported_Kd 7:12 | Unsupported_Kd 7:55")] // tc-con-i: I, fail-first: the same payload, read by a construction
+    [InlineData("struct Box<s2/U>\n    s2 is owner or ref\n    public let o: U\n    public init(v: U) => self.o = v@move\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/i32 during b\n    s is owner or ref\n    return x.o@follow\n", "Unsupported_Kd 5:24")] // tcf-rd-i: I, guard: the same Type as a Field
+    [InlineData("struct Box<s2/U>\n    s2 is owner or ref\n    public let n: i32\n    Self is Copy when U is Copy\n    public init() => self.n = 4\nfunc k<s/T>(z: s/T, b: Box<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    let c = b\n    let d = b\n    return c.n + d.n\n", "Unsupported_Kd 6:24 | Unsupported_Kd 8:9 | Unsupported_Kd 9:9")] // cc-cp-i: I, fail-first: a conditional conformance's condition is the only reader
+    [InlineData("enum D<t/X> {r}\n    t is ref or uniq\n    A(Option<t/X during r>)\n    B\nfunc mk<s2/U>(d: s2/U, x: ref/i32 during w) -> D<s2/U>{c}\n    origin c.r == w\n    s2 is ref or uniq\n    return $abort(\"no\")\nfunc wr<Z>(z: ref/Z) -> i32 => 0\nfunc k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is owner or uniq\n    let h = mk(d@move, p)\n    return wr(h@ref)\n", "Unsupported_Kd 12:9 | Unsupported_Kd 12:13")] // cn-enum-v: V, the limit until the owner's case is a view of its own, fail-first: a payload applies the binder
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(s2/U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> i32\n    s is owner or ref\n    return match x@move\n        .A(let o) => 4\n        .B => 5\n", "")] // V, guard: a payload takes the argument whole
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/(ref/i32 during b) during a\n    s is ref\n    return match x@move\n        .A(let o) => o\n        .B => $abort(\"no\")\n", "")] // V, guard: one case, one split
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = kind<U>()) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 7:12")] // df-size-v: V, the limit until the owner's case is a view of its own, guard: a default names the target (its caller's copy gave the ref case's value)
+    [InlineData("func kind<X>() -> i32 => 0\nfunc size<s3/X>(x: ref/(s3/X), m: i32 = kind<X>()) -> i32\n    s3 is owner or ref\n    return m\nfunc g<s2/U>(w: s2/U, n: i32 = size(w@ref)) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 10:12")] // df-nest-v: V, the limit, fail-first: a call in the default omits a default that names its own target; the call alone states its solved arguments
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = label q: do\n    let m = kind<U>()\n    exit to q m\n) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 10:12")] // df-do-v: V, the limit, fail-first: a local's initializer in the default
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = [\"a\": kind<U>()][\"a\"]) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 7:12")] // dx-dict-v: V, the limit, fail-first: a Dictionary literal's entry in the default
+    [InlineData("func kind<X>() -> i32 => 0\nfunc kindw<s3/X>(x: ref/(s3/X)) -> i32\n    s3 is owner or ref\n    return kind<X>()\nfunc g<s2/U>(w: s2/U, n: i32 = kindw(w@ref)) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "")] // df-body-v: V, guard: the default's callee reads its target in its body alone, an instance of its own
+    [InlineData("func kind<X>() -> i32 => 0\nfunc whole<s3/X>(x: ref/(s3/X), m: i32 = 4) -> i32\n    s3 is owner or ref\n    return m\nfunc g<s2/U>(w: s2/U, n: i32 = whole(w@ref)) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "")] // dx-whole-v: V, guard: the default's callee takes the argument whole and its own default reads nothing
+    [InlineData("group Fn\n    public func kind<X>() -> i32 => 0\nstruct Box<s2/U>\n    s2 is owner or ref\n    public let m: i32 = Fn.kind<U>()\nfunc k<s/T>(z: s/T, x: Box<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return x.m\n", "")] // dx-field-v: V, guard: a Field's initializer is built in its constructor's own instance
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = kind<U>()) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move, 5)\n", "")] // dx-given-v: V: the call gives the argument, so it evaluates no default
+    [InlineData("group Fn\n    public func kind<X>() -> i32 => 0\nstruct D<s2/U>\n    s2 is owner or ref\n    public init() => ()\n    public func m(self: ref/Self, n: i32 = Fn.kind<U>()) -> i32 => n\n    public func other(self: ref/Self) -> i32 => 4\nfunc k<s/T>(z: s/T) -> i32\n    s is owner or ref\n    return D<s/(ref/string during static) during static>.init().other()\n", "")] // dg-hold-v: V: no call omits m's default
+    [InlineData("group Fn\n    public func kind<X>() -> i32 => 0\nstruct D<s2/U>\n    s2 is owner or ref\n    public init() => ()\n    public func m(self: ref/Self, n: i32 = Fn.kind<U>()) -> i32 => n\n    public func other(self: ref/Self) -> i32 => 4\nfunc k<s/T>(z: s/T) -> i32\n    s is owner or ref\n    return D<s/(ref/string during static) during static>.init().m()\n", "Unsupported_Kd 10:12")] // dn-heldomit-v: V, the limit: the call omits it, and it names its declaring Type's slot
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = label q: do\n    func b(n: i32 = kind<U>()) -> i32 => n\n    exit to q b()\n) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 10:12")] // dx-locdef-v: V, the limit: the default omits a default of its local function, which names g's slot
+    [InlineData("struct R<s2/U>\n    s2 is owner or ref\n    public var f0: Option<obj/F<s2/U>>\n    public var f1: Option<obj/N<s2/U>>\n    public var f2: Option<U>\nstruct F<s2/U>\n    s2 is owner or ref\n    public var f0: Option<obj/R<s2/U>>\n    public var f1: Option<obj/N<s2/U>>\nstruct N<s2/U>\n    s2 is owner or ref\n    public var f0: Option<obj/O<s2/U>>\n    public var f1: Option<obj/N<s2/U>>\nstruct O<s2/U>\n    s2 is owner or ref\n    public var f0: Option<obj/N<s2/U>>\n    public var f1: Option<s2/U>\nfunc kR<s/T>(z: s/T, x: R<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return 4\nfunc kF<s/T>(z: s/T, x: F<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return 4\nfunc kN<s/T>(z: s/T, x: N<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return 4\nfunc kO<s/T>(z: s/T, x: O<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return 4\n", "Unsupported_Kd 18:25 | Unsupported_Kd 21:25")] // cyc3-v: V, the limit at kR and kF alone: F rests on R while R is open, and R reads after it asked F
+    [InlineData("func g<s2/U>(b: ref/i32 during q, w: s2/U) -> i32\n    s2 is owner or ref\n    U is Copy\n    let d: U = w@follow\n    return 11\nfunc k<s/T>(z: s/T, p: ref/i32, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    let r = g<s/(ref/string during a)>(p, w@move)\n    return r\n", "Unsupported_Kd 8:13")] // c-raf: I, a native double free on dev: a required clause `U is Copy` reads U (PLAN G2158)
+    [InlineData("func g<s2/U>(w: s2/U) -> U\n    s2 is owner or ref\n    U is Copy\n    return w@follow\nfunc k<s/T>(z: s/T, w: s/(ref/(ref/i32 during b) during a)) -> ref/(ref/i32 during b) during a\n    s is owner or ref\n    let r = g<s/(ref/(ref/i32 during b) during a)>(w@move)\n    return r\n", "Unsupported_Kd 7:13")] // tc-ret-i: I, a native crash on dev: a result `-> U`
+    [InlineData("func g<s2/U>(w: s2/U, u: U) -> Option<U>\n    s2 is owner or ref\n    U is Copy\n    return .Some(w@follow)\nfunc k<s/T>(z: s/T, w: s/(ref/(ref/i32 during b) during a), u: ref/(ref/i32 during b) during a) -> Option<ref/(ref/i32 during b) during a>\n    s is owner or ref\n    let r = g<s/(ref/(ref/i32 during b) during a)>(w@move, u)\n    return r\n", "Unsupported_Kd 7:13")] // lay-par-i: I: a parameter `u: U` and the result `Option<U>`
+    [InlineData("struct Box<s2/U>\n    s2 is owner or ref\n    U is Copy\n    public let o: U\n    public init(v: s2/U) => self.o = v@follow\nfunc k<s/T>(z: s/T, w: s/(ref/(ref/i32 during b) during a)) -> ref/(ref/i32 during b) during a\n    s is owner or ref\n    let x = Box<s/(ref/(ref/i32 during b) during a)>.init(w@move)\n    return x.o\n", "Unsupported_Kd 8:9 | Unsupported_Kd 8:13")] // tc-fld-i: I: a Field `o: U` (the Type and its constructor)
+    [InlineData("func g<s2/U>(w: s2/U) -> U\n    s2 is owner or ref\n    U is Copy\n    return w@follow\nfunc k<s/T>(z: s/T, w: s/(ref/(ref/i32 during b) during a)) -> ref/(ref/i32 during b) during a\n    s is owner or ref\n    let f = g<s/(ref/(ref/i32 during b) during a)>\n    let r = f(w@move)\n    return r\n", "Unsupported_Kd 7:9 | Unsupported_Kd 7:13")] // tc-fref3-i: I: a Function Item of g, then its call
+    [InlineData("func g<s2/U>(b: ref/i32 during q, w: s2/U) -> i32\n    s2 is owner or ref or uniq\n    U is Copy\n    let d: U = w@follow\n    return 11\nfunc k<s/T>(z: s/T, p: ref/i32, w: s/(ref/string during a)) -> i32\n    s is owner or uniq\n    let r = g<s/(ref/string during a)>(p, w@move)\n    return r\n", "Unsupported_Kd 8:13")] // m-uq-i: I: a binder `owner or uniq`
+    [InlineData("func g<s2/U>(b: ref/i32 during q, w: s2/U) -> i32\n    s2 is owner or ref\n    U is Copy\n    let d: U = w@follow\n    return 11\nfunc k<s/T, t/Y>(z: s/T, x: t/Y, p: ref/i32, w: s/(t/(ref/string during a) during b)) -> i32\n    s is owner or ref\n    t is owner or ref\n    let r = g<s/(t/(ref/string during a) during b)>(p, w@move)\n    return r\n", "Unsupported_Kd 9:13")] // m-nest2-i: I: a nested application `s/(t/(..))`
+    [InlineData("struct F<s/T> {a}\n    s is owner or ref\n    public let v: s/T during a\n    public init(v: s/T during a) => self.v = v@move\nfunc mk<t/Y>(w: t/(ref/i32 during c) during b, k: t/Y, q: ref/i32 during b) -> F<t/(ref/i32 during c) during b>{r}\n    origin r.a == b\n    t is owner or ref\n    return F<t/(ref/i32 during c) during b>.init(w@move)\nfunc leak(q: ref/i32) -> ref/i32 during q\n    let short: i32 = 7\n    return mk<i32>(short@ref, 1, q).v\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\n", "Unsupported_Kd 5:80")] // mk-con-i: I, a native read of dead storage on dev: a pair layer `s/T during a` of a Field
+    [InlineData("struct Cell<s2/U>\n    public let v: s2/U\n    public init(v: s2/U) => self.v = v@move\nfunc k<s/T, V>(z: s/T, value: s/V) -> i32\n    s is owner or ref\n    let c = Cell<s/V>.init(value@move)\n    return 1\n", "")] // ord-v: V: Cell takes its slot whole
+    [InlineData("contract Has\n    associate Item\nstruct Box<s2/U>\n    s2 is owner or ref\n    Self is Has\n    associate Has.Item is U\n    public let o: Option<U>\n    public init() => self.o = .None\nfunc k<s/T>(z: s/T) -> i32\n    s is ref\n    let b = Box<s/(ref/i32)>.init()\n    return 4\n", "")] // bare-refonly-v: V: the argument's binder admits ref alone, so no split varies
+    [InlineData("struct Box<W>\n    public let o: Option<W>\n    public init() => self.o = .None\nfunc k<s/T>(z: s/T) -> i32\n    s is owner or ref\n    let b = Box<s/(ref/i32)>.init()\n    return 4\n", "")] // bare-whole-v: V: a plain slot that holds its argument whole
+    public void ACaseDependentSplitIsLimitedWhereTheDeclarationReadsIt(string source, string records)
+        => Assert.Equal(records, Records(source));
+
+    // PLAN G2158: a query whether a declaration reads its slot's split walks each declaration once, so a ring of 64, each holding the next,
+    // costs 64 walks; a walk per path meets 2^64 of them (a hang the runner's timeout reports).
+    [Theory]
+    [InlineData("", "")] // V: no declaration of the ring reads the split
+    [InlineData("    public let r: Option<U>\n", "Unsupported_Kd 194:24")] // I: the last one does
+    public void ARingOfDeclarationsIsWalkedOnce(string last, string records)
+    {
+        const int Size = 64;
+        var source = new StringBuilder();
+        for (var i = 0; i < Size; i++)
+        {
+            source.Append($"struct L{i}<s2/U>\n    s2 is owner or ref\n    public var next: Option<obj/L{(i + 1) % Size}<s2/U>>\n");
+        }
+
+        source.Append(last).Append("func k<s/T>(z: s/T, x: L0<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return 4\n");
+        Assert.Equal(records, Records(source.ToString()));
+    }
 
     private static string Records(string source)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))));

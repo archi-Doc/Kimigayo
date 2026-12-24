@@ -250,7 +250,7 @@ public sealed partial class Binding
         this.Consulted(UseNode(member.Left));
         var qualifier = qualifierPath.Symbol;
         Koto? projectionRecorded = null;
-        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, out projectionRecorded) is { } projected)
+        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) is { } projected)
         {
             // SPEC 8.5.2, 9.6 (PLAN G724 (a)): a projection qualifier is a Type whose members are its normal form's and its Constraints'
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
@@ -553,7 +553,7 @@ public sealed partial class Binding
             this.unreadIdentityWork++;
             if (HirTables.Constraint(bounds[i]) is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
                 ReferenceEquals(boundSubject, subject) && HirTables.Symbol(refined.Declaration) is { } child && !ReferenceEquals(child, qualifier) &&
-                IsRefinement(child, qualifier) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
+                RefinesDeclaration(child, qualifier.Declaration) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
             {
                 restsOn = null;
                 return true;

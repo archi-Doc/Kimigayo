@@ -122,50 +122,6 @@ public partial class TypeDagScalingTest
         Assert.True(counts[0].Steps == counts[2].Steps, text);
     }
 
-    // SPEC 11.6 (DECISIONS BU-267; G1220-1 C11): the header walk visits each Type once per request, so its visits per
-    // added declaration stay flat: an inferred Property requesting Owned and Copy of a chain of N stored declarations (chain), N
-    // Properties each requesting one 32-deep chain (fan), and N inferred Properties each typed through the next's header (nested, SPEC
-    // 11.6's demand of another header, f2's twin). Each program is valid: no request's Type contains its Property.
-    [Theory]
-    [InlineData("chain")]
-    [InlineData("fan")]
-    [InlineData("nested")]
-    public async Task AnInferredHeaderVisitsEachContainedPartOncePerRequest(string shape)
-    {
-        const string Tags = "group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n";
-        var cancel = TestContext.Current.CancellationToken;
-        var sizes = shape == "nested" ? new[] { 16, 32, 64 } : new[] { 16, 64, 256 };
-        var counts = new List<(int N, int Visits)>();
-        foreach (var n in sizes)
-        {
-            var source = Tags + shape switch
-            {
-                "chain" => Chain(n) + "struct Entry\n    var tag = Tags.tagOf<D0>()\n    var dup = Tags.dupOf<D0>()\n",
-                "fan" => Chain(32) + string.Concat(Enumerable.Range(0, n).Select(static j => $"struct E{j}\n    var tag = Tags.tagOf<D0>()\n")),
-                _ => string.Concat(Enumerable.Range(0, n).Select(i => i + 1 < n ? $"struct A{i}\n    var a = Tags.tagOf<A{i + 1}>()\n" : $"struct A{i}\n    var a = 0\n")),
-            };
-            var run = Task.Run(
-                () =>
-                {
-                    var c = CompilationTestHelper.ParseSuccess(source);
-                    Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
-                    return (n, c.Binding.HeaderWalkWork);
-                },
-                cancel);
-            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
-            counts.Add(await run);
-        }
-
-        var text = string.Join(", ", counts.Select(static x => $"N {x.N}: {x.Visits} visits"));
-        TestContext.Current.TestOutputHelper?.WriteLine(text);
-        var low = (counts[1].Visits - counts[0].Visits) / (double)(counts[1].N - counts[0].N);
-        var high = (counts[2].Visits - counts[1].Visits) / (double)(counts[2].N - counts[1].N);
-        Assert.True(low > 0 && high <= low * 1.5, text);
-
-        static string Chain(int n) => string.Concat(Enumerable.Range(0, n).Select(static i => $"struct D{i}\n    Self is Copy\n    var next: D{i + 1}\n")) +
-            $"struct D{n}\n    Self is Copy\n    var x: i32\n";
-    }
-
     // SPEC 8.15.2, 8.3.4 (the owner's O-417 (a); the Front's C-397 C1): the capability engine judges a pair layer once per case its own
     // binder admits, each case's complete Type a part (SymbolicCapability), so a Copy requirement's capability evaluations grow
     // linearly with the layers that share one binder in a flat Tuple (N = 32, 64, 128) and with distinct binders, nested two to a layer,
@@ -791,6 +747,49 @@ public partial class TypeDagScalingTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 15.6.4 (PLAN G3008): the positions of the DAGs above: each place holds the one Origin, or the one abstract part, so a list has one entry (a
+    // reference its layer's too), where one per path would be 2^26 or more; also the relation of a flow whose two ends list the parts apart.
+    [Theory]
+    [InlineData("use", 26)]
+    [InlineData("capture", 26)]
+    [InlineData("genericLets", 26)]
+    [InlineData("originLets", 28)]
+    public void ASharedPartsPlacesAreOnePosition(string shape, int size)
+    {
+        var c = MirBuildTest.Compile(shape is "use" or "capture" ? LetDagUse(shape, size) : Source(shape, size));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var lists = c.BuildMir().Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()).Select(x => c.Types.Positions(x.Type).Length).ToArray();
+        Assert.InRange(lists.Max(), 1, 2);
+        Assert.True(lists.Count(static x => x > 0) > size, $"{lists.Length}");
+    }
+
+    // Below an exclusive layer too, where the one position says that it stands at more than one place. Layers that state no Origin are the only ones
+    // apart at each place: past the limit there is no list, which is not an empty one.
+    [Fact]
+    public void ASharedPartBelowAnExclusiveLayerIsOnePosition()
+    {
+        var c = MirBuildTest.Compile("func f(p: ref/i32 during a) -> i32 => 0\npublic func main() => ()\n");
+        var given = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f").Locals[1].Type!;
+        var held = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [Dag(given, 26)], origin: given.Origin);
+        Assert.Equal([(false, false), (true, true)], c.Types.Positions(held).ToArray().Select(static x => (x.Exclusive, x.Many)));
+
+        var unstated = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [BoundType.I32]);
+        Assert.Equal(1 << 16, c.Types.Positions(Dag(unstated, 16)).Length);
+        Assert.False(c.Types.PastPositionLimit(Dag(unstated, 16)));
+        Assert.True(c.Types.PastPositionLimit(Dag(unstated, 17)));
+        Assert.Throws<InvalidOperationException>(() => _ = c.Types.Positions(Dag(unstated, 17)).Length);
+
+        BoundType Dag(BoundType leaf, int depth)
+        {
+            for (var i = 0; i < depth; i++)
+            {
+                leaf = c.Types.Tuple([leaf, leaf]);
+            }
+
+            return leaf;
+        }
+    }
+
     // R7-T3 R1 (DECISIONS BU-19): the relation's walks (RelationVisitWork, one step per pair past fittingParts and enteredParts) take the
     // same steps at each level the rows above add, on the shapes where they grow: BindingWalksAreLinearInDistinctParts' and
     // WalksAreLinearInDistinctParts' chains, structs and enums, AUsedLetDagIsLinearInDistinctParts' meet and
@@ -1027,8 +1026,8 @@ public partial class TypeDagScalingTest
                 var item = string.Concat(Enumerable.Repeat("Dup<", size)) + leaf + string.Concat(Enumerable.Repeat(">.Item", size));
                 return text.Append("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n").Append(shape switch
                 {
-                    "staticHandles" => $"struct D\n    var f: Option<{item}> = .None\ngroup G\n    var s = D.init()\n",
-                    "mutualHandles" => $"struct D\n    var f: Option<{item}> = .None\nstruct E\n    var d: D = D.init()\ngroup G\n    var s = E.init()\n",
+                    "staticHandles" => $"struct D\n    var f: Option<{item}> = .None\ngroup G\n    var s: D = D.init()\n",
+                    "mutualHandles" => $"struct D\n    var f: Option<{item}> = .None\nstruct E\n    var d: D = D.init()\ngroup G\n    var s: E = E.init()\n",
                     "runtimeTest" => $"struct S<T>\n    public init() => ()\nfunc probe(o: rc/S<{item}>) -> bool\n    return o is S<{item}>\n",
                     "slotFreeOption" => $"func take(x: Option<{item}>, y: i32) -> ()\n    return\nfunc call() -> ()\n    take(.None, 1)\n    return\n",
                     "identityArgument" => $"func take<T>(x: {item}, y: T) -> ()\n    return\nfunc pass(c: {item}) -> ()\n    take(c, 1)\n    return\n",
@@ -1129,7 +1128,7 @@ public partial class TypeDagScalingTest
             text.Append($"struct S{i}\n    var a: S{i - 1} = S{i - 1}.init()\n");
         }
 
-        return text.Append($"group G\n    var s = S{depth}.init()\n").ToString();
+        return text.Append($"group G\n    var s: S{depth} = S{depth}.init()\n").ToString();
     }
 
     // A deep-heir chain of a conditional conformance (valid, SPEC 8.8.1, 8.8.2, 8.6.2): L0 conforms when X is Copy, L(k) : L(k-1), and a

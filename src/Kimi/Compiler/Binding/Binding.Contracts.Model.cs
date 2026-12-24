@@ -362,8 +362,14 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal List<BoundAssociatedTypeEvidence> InferenceStorage { get; } = new();
 
-    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published conditions, `Longer outlives Shorter` over its Type's own Origins (Binding.ConformanceConditions).
-    internal List<(BoundOrigin Longer, BoundOrigin Shorter)> OriginConditions { get; } = new();
+    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published well-formedness: its conditions, those of the conformances that its
+    // Types' formation uses as evidence included, each `Longer outlives Shorter` over its Type's own Origins in its Semantics cases with
+    // the clause that publishes it (Binding.ConformanceConditions).
+    internal List<Binding.OriginRelation> OriginConditions { get; } = new();
+
+    // SPEC 8.5.4, 8.6.1 (PLAN G3021): those that name another Origin than its Type's, each with the place that proves it: the requirement, in its
+    // comparison with the implementation (Binding.Owe), or a family's (Binding.ProvePlaced); null until its column is read (PublishColumns, the one writer).
+    internal List<(Koto At, Binding.OriginRelation Row)>? PlacedConditions { get; set; }
 
     internal Koto Use { get; set; } = null!;
 
@@ -499,6 +505,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
         this.OriginConditions.Clear();
+        this.PlacedConditions?.Clear();
         this.RequirementMatches?.Clear();
         this.InferencePublished = false;
         if (this.AssociatedBindings is { } bindings)

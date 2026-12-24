@@ -132,22 +132,6 @@ public class EnumBindingTest
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
     }
 
-    // SPEC 15.3.2, 11.6, 11.8 (O-1054 (L), O-1066 (B)): a group's static Property initializer forms its Case construction as its call twin
-    // `H.init($abort("x"))` forms its call, so `E.B`'s and `E.A($abort("x"))`'s slot `a` is a local region of the initializer, never
-    // replaced by static; the Property's Type taken from the initializer would name it: one MissingOriginBinding_Kd at the initializer
-    // (PropertyBindingTest.AStoredTypeFromItsInitializerNamesNoLocalRegion), and the Owned check reads a failed declaration (L had its
-    // UnprovenConstraint_Kd at the Property; I either way).
-    [Theory]
-    [InlineData("E.B")]
-    [InlineData("E.A($abort(\"x\"))")]
-    public void AConstructionInAStaticPropertyLeavesNoLocalRegionInItsType(string construction)
-    {
-        var source = Case + "group G\n    public let g = " + construction + "\n" + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.MissingOriginBinding_Kd), error.Code);
-        Assert.Equal(new SourceSpan(source.IndexOf(construction, StringComparison.Ordinal), construction.Length), error.Span);
-    }
-
     // SPEC 6.5.2, 15.3.6 (O-1054 (L)): a Case construction's Origins are inferred from the expected Type and the payloads as any
     // construction's; in an executable body an Origin neither determines is the construction's local region, for a payload-free Case too, and
     // nothing here reads it (MissingOriginBinding_Kd at the construction before, each V); a stored Property's initializer is such a body too,
@@ -231,6 +215,21 @@ public class EnumBindingTest
     {
         const string Static = "enum K {a}\n    origin a outlives static\n    A(ref/i32 during a)\n    B\n";
         Assert.Equal(code.Length == 0 ? Array.Empty<string>() : new[] { code }, DiagnosticCorpus.Check(Static + Need + body + Main).Diagnostics.Select(static x => x.Code));
+    }
+
+    // SPEC 15.3.6, 6.5.2: a Case without payload is a construction as any other, its Origins solved at its own node. The solve took the call for that node,
+    // which such a Case has none of (CheckFaulted_Kd). Each row has the same answer for `E.B` and for `E.C(1)`, whose payload names no Origin.
+    [Theory]
+    [InlineData("func f(x: ref/i32) -> i32\n    let e = §\n    let m: Option<ref/i32 during e.a> = .Some(x)\n    return 0\n", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref/i32 during y\n    let e = §\n    let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during e.b => z\n    return k(x)\n", "UnprovenOriginRelation_Kd 11:12")]
+    public void ACaseWithoutPayloadSolvesItsOriginsAsOneWithAPayload(string body, string record)
+    {
+        const string Related = "enum E {a, b}\n    Self is Copy\n    origin a outlives b\n    A(ref/i32 during a)\n    D(ref/i32 during b)\n    B\n    C(i32)\n";
+        foreach (var construction in (string[])["E.B", "E.C(1)"])
+        {
+            var records = DiagnosticCorpus.LocatedRecords(Related + body.Replace("§", construction, StringComparison.Ordinal) + Main);
+            Assert.Equal((construction, record), (construction, string.Join(" | ", records.Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))))));
+        }
     }
 
     // SPEC 6.5.2, 3.5: a bare Non-Copy or Copy-unproven Place never Moves into a payload.
@@ -340,13 +339,13 @@ public class EnumBindingTest
     // SPEC 6.5.2 item 2, 10.8.1, 10.5.1: a Case construction takes the expected Type's slots first, then its payloads' evidence by kind,
     // element by element, then the Literal defaults; under the argument probe a construction with an unbound slot waits for its call.
     // An anonymous payload's written header is evidence at a callable position (SPEC 10.5.4), and a waiting callable at an F binds it and
-    // is completed once every other slot is bound (SPEC 10.5). A Field's inferred Type, bound with its header, constructs a Case whose
-    // payload Types are bound before every header (G381), also of an enum declared later. An enum's own inferred Case construction
+    // is completed once every other slot is bound (SPEC 10.5). A Field's initializer constructs a Case at the Field's Type, also of an enum
+    // declared later. An enum's own inferred Case construction
     // inside the enum leaves T open and takes T' := T from its payload part by part (c2-case, PLAN G1516, SPEC 10.8: V,
     // UnresolvedBinding_Kd before, a Q13 named class 1 acceptance move), as at the expected `Wrap<T>` (c2-casee).
     [Theory]
-    [InlineData("struct S\n    public let x = Option.Some(1)")]
-    [InlineData("struct S\n    public var x = P.Pair(1, (2, 3))\nenum P<T>\n    Pair(T, (T, T))")]
+    [InlineData("struct S\n    public let x: Option<i32> = Option.Some(1)")]
+    [InlineData("struct S\n    public var x: P<i32> = P.Pair(1, (2, 3))\nenum P<T>\n    Pair(T, (T, T))")]
     [InlineData("enum Two<T>\n    Both(T, (T) -> i64)\nfunc f(a: i64)\n    let x = Two.Both(a, func (v) => v)")]
     [InlineData("enum Two<T>\n    Both(T, (T) -> i64)\nfunc f(a: i64)\n    let x = Two.Both(a, func (v: i64) -> i64 => v)")]
     [InlineData("enum F<T>\n    Pair(T, (T, (T) -> T))\nfunc f()\n    let x = F.Pair(1@i32, (2, func (v) => v))")]
@@ -442,48 +441,37 @@ public class EnumBindingTest
         => Assert.Empty(DiagnosticCorpus.Check(source + "public func main() -> () => ()\n").Diagnostics);
 
     // SPEC 15.6.1, 10.2 row 2 (PLAN G585, G430; DECISIONS Q13, R4-M108, R4-M111): a payload borrowed from a body Place, a literal's
-    // temporary or a local, that does not outlive the Case's Origin is UnsatisfiedOriginRelation_Kd at the payload, twice: Binding's
-    // record and A5's row of the same body chain, the twin pair of PLAN G430. R7's twin removal makes each row one record.
+    // temporary or a local, that does not outlive the Case's Origin is UnsatisfiedOriginRelation_Kd at the payload, once; the failed relation
+    // passes no Loan (15.6.5; DECISIONS Q34), so the borrowed Place's end has no record.
     [Theory]
-    // R7-O1 H: one record (the twin went) and the Loan conflict at the borrowed Place's end that its node hid (counted, Q13).
-    [InlineData("    return Option<ref/i32 during a>.Some(1)\n", "1", "1")]
-    [InlineData("    let n = 1\n    return Option<ref/i32 during a>.Some(n)\n", "n", "let n = 1")]
-    public void ABorrowedPayloadThatDoesNotOutliveItsCaseIsTheTwinPair(string body, string at, string conflict)
+    [InlineData("    return Option<ref/i32 during a>.Some(1)\n", "1")]
+    [InlineData("    let n = 1\n    return Option<ref/i32 during a>.Some(n)\n", "n")]
+    public void ABorrowedPayloadThatDoesNotOutliveItsCaseIsOneRecord(string body, string at)
     {
         var source = "func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n" + body + "public func main() -> () => ()\n";
-        var errors = DiagnosticCorpus.Check(source).Diagnostics.OrderBy(static x => x.Span!.Value.Start);
-        (string Code, string Text)[] expected = [(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), conflict), (nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), at)];
-        Assert.Equal(expected, errors.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), at), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }
 
-    // SPEC 6.5.2, 10.8.1 (PLAN G381): a Case constructed in a Field initializer reports its own Type mismatch, and only it: the Field
-    // has no stored Type, which its constructor does not require (SPEC 23.1.2; DECISIONS Q13).
+    // SPEC 6.5.2, 10.8.1 (PLAN G381): a Case constructed in a Field initializer reports its own Type mismatch, and only it.
     [Fact]
     public void ACaseConstructionInAFieldInitializerReportsItsOwnFailure()
     {
-        const string Source = "struct S\n    public let x = Option<bool>.Some(1)\npublic func main() -> () => ()\n";
+        const string Source = "struct S\n    public let x: Option<bool> = Option<bool>.Some(1)\npublic func main() -> () => ()\n";
         var errors = DiagnosticCorpus.Check(Source).Diagnostics.OrderBy(static x => x.Span!.Value.Start);
         (string Code, string Text)[] expected = [(nameof(DiagnosticCode.TypeMismatch_Kd), "1")];
         Assert.Equal(expected, errors.Select(x => (x.Code, Source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
     }
 
-    // SPEC 6.5.2, 7.7.4 (DECISIONS BU-107, PLAN G381, G826): a payload erased in a Field initializer, bound with the Field's header before
-    // the capability engine judges, is one located Unsupported_Kd at a converted Function Item with bound Type arguments, the only
-    // record: the Field has no stored Type, which its constructor does not require (SPEC 23.1.2; DECISIONS Q13). It was
-    // the construction's TypeMismatch_Kd; typed and local twins are valid. A Closure there captures nothing (SPEC 7.7.2, 6.1.3), so its
-    // environment is empty and decided (it was the located limit before G826). In a group the Field is static storage: its Closure
-    // storage limit sits at the `let`, with the located limit at a use, as its annotated twin has them (v45; it was one located limit at
-    // the literal before G826).
-    [Theory]
-    [InlineData("struct S\n    public let e = E.A(func (x: i32) -> i32 => x)\n")]
-    [InlineData("group K\n    public func idg<T>(x: i32) -> i32 => x\nstruct S\n    public let e = E.A(K.idg<i32>)\n", "K.idg<i32>")]
-    [InlineData("group S5\n    public let e = E.A(func (x: i32) -> i32 => x)\nfunc h() -> i32\n    let r = S5.e@ref\n    return 0\n", "let e = E.A(func (x: i32) -> i32 => x)", "S5.e@ref")]
-    public void APayloadErasedInAFieldHeaderIsTheLocatedLimitWithBoundArguments(string declarations, params string[] at)
+    // SPEC 6.5.2, 7.7.4 (PLAN G381, G826): a payload erased in the initializer of a group's Property, which is static storage: its Closure
+    // storage limit sits at the `let`, with the located limit at a use (v45). A Field's payload is valid: h2t in PropertyBindingTest.
+    [Fact]
+    public void APayloadErasedInAStaticPropertyHasTheStorageLimit()
     {
-        var source = "enum E\n    A((i32) -> i32)\n    B\n" + declarations + "public func main() -> () => ()\n";
-        var errors = DiagnosticCorpus.Check(source).Diagnostics.OrderBy(static x => x.Span!.Value.Start);
-        var expected = at.Select(static x => (nameof(DiagnosticCode.Unsupported_Kd), x));
-        Assert.Equal(expected, errors.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
+        const string Source = "enum E\n    A((i32) -> i32)\n    B\ngroup S5\n    public let e: E = E.A(func (x: i32) -> i32 => x)\nfunc h() -> i32\n    let r = S5.e@ref\n    return 0\npublic func main() -> () => ()\n";
+        var errors = DiagnosticCorpus.Check(Source).Diagnostics.OrderBy(static x => x.Span!.Value.Start);
+        (string Code, string Text)[] expected = [(nameof(DiagnosticCode.Unsupported_Kd), "let e: E = E.A(func (x: i32) -> i32 => x)"), (nameof(DiagnosticCode.Unsupported_Kd), "S5.e@ref")];
+        Assert.Equal(expected, errors.Select(x => (x.Code, Source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
     }
 
     // SPEC 10.8, 3.8 (DECISIONS BU-2, R11): a Never element is no evidence, while a Never component of a typed part's Type is.

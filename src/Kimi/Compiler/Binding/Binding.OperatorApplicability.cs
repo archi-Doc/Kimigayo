@@ -103,7 +103,7 @@ public sealed partial class Binding
             left = this.OperandTerminal(source, left);
         }
 
-        var decision = this.LeftOperatorApplicability(left, kind, scope, operation);
+        var decision = this.LeftOperatorApplicability(left, kind, scope, QuerySite.Owing(operation, operation));
         if (decision.Failure != BindingFailure.None)
         {
             return decision with { Operand = operand };
@@ -132,14 +132,7 @@ public sealed partial class Binding
         }
 
         var expected = left;
-        if (Parser.IsComparison(kind))
-        {
-            if (expected.CarriesAnyOrigin && !IsUnfittedLiteral(pair.Right))
-            {
-                expected = null;
-            }
-        }
-        else if (left.IsPointer && kind is KotoKind.Plus or KotoKind.Minus)
+        if (left.IsPointer && kind is KotoKind.Plus or KotoKind.Minus)
         {
             expected = BoundType.ISize;
         }
@@ -162,7 +155,7 @@ public sealed partial class Binding
     {
         var kind = OperatorKind(binary);
         var arithmetic = kind is KotoKind.Asterisk or >= KotoKind.Slash and <= KotoKind.Minus;
-        if (ReferenceEquals(right, BoundType.Never) || !IsUnfittedLiteral(binary.Left) ||
+        if (ReferenceEquals(right, BoundType.Never) || !this.Deferred(binary.Left) ||
             kind is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan)
         {
             return default;
@@ -174,7 +167,7 @@ public sealed partial class Binding
             right = this.OperandTerminal(binary.Right, right);
         }
 
-        var decision = this.LeftOperatorApplicability(right, kind, scope, binary);
+        var decision = this.LeftOperatorApplicability(right, kind, scope, QuerySite.Owing(binary, binary));
         if (arithmetic && !right.IsNumeric && !right.HasIntegerArithmetic && decision.Proof != ConstraintProof.Proven)
         {
             return default;
@@ -310,7 +303,7 @@ public sealed partial class Binding
             return this.OperatorRequirement(type, contract, scope, site, BindingFailure.UnsatisfiedConstraint);
         }
 
-        var proof = this.ComparisonProof(type, contract, scope, site, operators: true, out var witness);
+        var proof = this.RequirementPremise(type, contract, byParts: true, scope, site, out var witness);
         return new(
             null,
             null,
@@ -328,8 +321,7 @@ public sealed partial class Binding
     // discards (ComparisonApplicability's PrimitiveInteger probe) drops the cause it took, so none stays in the channel.
     private OperatorApplicability OperatorRequirement(BoundType subject, BindingSymbol contract, BindingScope scope, QuerySite site, BindingFailure refuted)
     {
-        var requirement = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: contract));
-        var proof = this.ProveConstraint(requirement, scope, site);
+        var proof = this.RequirementPremise(subject, contract, byParts: false, scope, site, out var requirement);
         return new(
             null,
             null,

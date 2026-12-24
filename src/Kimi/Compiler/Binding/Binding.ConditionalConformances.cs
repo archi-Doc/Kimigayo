@@ -8,7 +8,8 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 8.3.3 Finality, 15.3.6 (R7-O2 A1+A2; the owner's O-471 (a)): the depth of a bound body's binding, below every obligation's: an
-    // answer that read a local region with no answer yet (StaticOrigin, through ValueIn's deferral fact) depends on that binding (EndAnswer),
+    // answer that read a local region with no answer yet (StaticOrigin, through ValueIn's deferral fact), an Unknown, or a Proven by the bounds
+    // that the region has so far (SolvedStatic), depends on that binding (EndAnswer),
     // so its work is forgotten after its outermost request (ForgetDependentCapabilities) and its asker judges it once the body is bound
     // (JudgeErasedOwned). Its second source (SPEC 8.3.3 "held pending"; R7-E3 E3e ruling 20): a program path's Unknown read before the
     // pass's final conformance decision (ResolveConformance; conformancesDecided), a verdict that waits on the bound bodies' validations
@@ -90,7 +91,7 @@ public sealed partial class Binding
 
             if (!conditions)
             {
-                this.ValidateConditionalBlock(syntax, container);
+                this.ValidateConditionalBlock(syntax);
                 this.BindConstraint(target, outer);
                 // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
                 if (HirTables.Symbol(container)!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
@@ -212,9 +213,9 @@ public sealed partial class Binding
             return ConstraintProof.Error;
         }
 
-        // SPEC 8.6.1, 8.9: the one conformance the Contract selects (a Contract named without Type arguments, a requirement's owner, by
-        // its declaration); an ambiguous selection (several by declaration, or two colliding direct conformances) stays undecided here.
-        var identity = this.SelectConformance(type, contract, scope, site, out var candidates);
+        // SPEC 8.6.1, 8.9, 9.7.1: the one conformance the Contract's reference selects, the own reference of the Contract that a member of its
+        // outer Type names included; an ambiguous selection (two colliding direct conformances) stays undecided here.
+        var identity = this.SelectConformance(type, contract.Type!, scope, site, out var candidates);
         if (identity is null)
         {
             return candidates == 0 && this.capabilityMode == BindingMode.Final && !this.PathNotRuledOut(type, symbol, contract, scope, site) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
@@ -292,11 +293,12 @@ public sealed partial class Binding
             (contract.Type is not { Components: [var counterpart] } || !this.SameConformanceType(counterpart, fixedArgument, scope, site))
             ? default : ImplTable.Builtin(type, contract);
 
-    // The start of an answer whose dependence a reader asks: the depth now and the dependence of the answers enclosing it.
-    private (int Depth, int Enclosing) BeginAnswer()
+    // The start of an answer whose dependence a reader asks: the depth now, and the dependence and the deferral fact of the answers
+    // enclosing it.
+    private (int Depth, int Enclosing, bool Unbounded) BeginAnswer()
     {
-        var mark = (this.openObligations.Count, this.dependence);
-        this.dependence = int.MaxValue;
+        var mark = (this.openObligations.Count, this.dependence, this.readsUnboundedRegion);
+        (this.dependence, this.readsUnboundedRegion) = (int.MaxValue, false);
         return mark;
     }
 
@@ -304,13 +306,15 @@ public sealed partial class Binding
     // answer begun at `mark`, with `verdict`, depends on an obligation open before it began: it read one (an obligation opened and closed
     // inside it reads at or above its depth) and is Unknown. A re-entry reads Unknown, so the answer already holds the obligation pending,
     // and the proof rules are monotone in an Unknown operand: a Proven or Refuted answer stays decided whatever the obligation settles to
-    // (Error absorbs, but a failed obligation has its own record: record selection, Q13), so it depends on none. The enclosing answers
-    // keep what it read.
-    private bool EndAnswer((int Depth, int Enclosing) mark, ConstraintProof verdict)
+    // (Error absorbs, but a failed obligation has its own record: record selection, Q13), so it depends on none; but on the
+    // body's binding where a region gave it by the bounds recorded so far (StaticOrigin's deferral fact). The enclosing answers keep what
+    // it read.
+    private bool EndAnswer((int Depth, int Enclosing, bool Unbounded) mark, ConstraintProof verdict)
     {
-        var read = this.dependence < mark.Depth;
+        var (read, soFar) = (this.dependence < mark.Depth, this.readsUnboundedRegion);
         this.dependence = Math.Min(mark.Enclosing, this.dependence);
-        return read && verdict == ConstraintProof.Unknown;
+        this.readsUnboundedRegion |= mark.Unbounded;
+        return verdict == ConstraintProof.Unknown ? read : soFar;
     }
 
     // SPEC 8.6.3: the start of an evidence, an answer holding pending every obligation open when it began (heldObligations): a requirement's
@@ -318,22 +322,22 @@ public sealed partial class Binding
     // CompatibleRequirement, VerifyPropertyRequirement). Inside a formation read it raises that read's 0 to the open count; its end restores it.
     // It begins its query of contractParts (evidenceQuery, design R3.1.1), which every ContractType call inside it continues and its
     // end ends (EndEvidence, in its caller's finally).
-    private (int Depth, int Enclosing, int Held, uint Evidence) BeginEvidence()
+    private (int Depth, int Enclosing, bool Unbounded, int Held, uint Evidence) BeginEvidence()
     {
         var mark = this.BeginAnswer();
         var (held, evidence) = (this.heldObligations, this.evidenceQuery);
         this.heldObligations = mark.Depth;
         this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
-        return (mark.Depth, mark.Enclosing, held, evidence);
+        return (mark.Depth, mark.Enclosing, mark.Unbounded, held, evidence);
     }
 
     // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer; `held`), since it then supplies none.
-    private ConstraintProof EndEvidence((int Depth, int Enclosing, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
+    private ConstraintProof EndEvidence((int Depth, int Enclosing, bool Unbounded, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
     {
         this.contractParts.End(this.evidenceQuery);
         (this.heldObligations, this.evidenceQuery) = (mark.Held, mark.Evidence);
-        held = this.EndAnswer((mark.Depth, mark.Enclosing), verdict);
-        return held ? ConstraintProof.Unknown : verdict;
+        held = this.EndAnswer((mark.Depth, mark.Enclosing, mark.Unbounded), verdict) && verdict == ConstraintProof.Unknown;
+        return verdict;
     }
 
     // Whether the evidence in progress holds pending the obligation at `depth` (int.MaxValue: none).
@@ -446,7 +450,7 @@ public sealed partial class Binding
     // ResolveConformance does (openObligations); a request reaching it open reads no evidence and rules out nothing.
     private bool PathNotRuledOut(BoundType type, BindingSymbol symbol, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
-        if (contract.Type is not { } required || ReferenceEquals(required.Symbol, contract) || this.ConformancesOf(symbol) is not { } bindings)
+        if (!HasArguments(contract) || contract.Type is not { } required || this.ConformancesOf(symbol) is not { } bindings)
         {
             return false;
         }
@@ -493,6 +497,18 @@ public sealed partial class Binding
     // SPEC 8.8.2: the declared path's conditions at the declared Self at this Type (DeclaredPathAt); Unknown where it does not form.
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
         => this.DeclaredPathAt(path, type) is { } declared ? this.ProveConditionalPremises(declared.Path.Premises, declared.Type, scope, site) : ConstraintProof.Unknown;
+
+    // SPEC 8.9.2, 8.8.2 (PLAN G2242, G2923): whether no use has the path at this Type, so that it is none of the available ones, over which
+    // what a conformance's evidence gives is read: the one question of a well-formed Type's (AddEvidenceRows, Given) and of a record's
+    // (PathWays). Its conditions are Refuted there; where they are Unknown a use may have proven them, so it counts. A premise judges
+    // nothing: the question names no site and leaves what the judgment in progress, and the last one, read as it is.
+    private bool Unavailable(BoundConformancePath path, BoundType type, BindingScope scope)
+    {
+        var (reads, unknown, clause, cause) = (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
+        var proof = this.ProveConformanceConditions(path, type, scope, QuerySite.Nested);
+        (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
+        return proof == ConstraintProof.Refuted;
+    }
 
     private ConstraintProof ProveConditionalPremises(SyntaxFormKoto? premises, BoundType type, BindingScope scope, QuerySite site)
     {

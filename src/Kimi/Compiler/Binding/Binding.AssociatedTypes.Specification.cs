@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // through OuterSelection.
 // - Responsibility: the rows of one selection by the projection's Contract declaration: a built-in row of the member, a head with no
 //   path and no rival (ImplTable.Builtin; its reference at the member, BuiltinReference; its binding, BuiltinBinding), else every path of
-//   every identity of the member's Type to that declaration (SelectionMembers by declaration: no judgment; O-639 (e) A3), each path's
+//   every identity of the member's Type to that declaration (ConformancesTo: no judgment; O-639 (e) A3), each path's
 //   associated identity (AssociatedInPath with the path's own reference, the one pattern test) and binding (ResolveAssociated(path,
 //   identity), its Type as formed, FormedBinding), instanced at the member's arguments and the projection's Origin arguments, of every path
 //   its head selects (HeadMatch: MatchHead, the head at the member's instance with the reference pair and the own-selection reads, then
@@ -163,9 +163,9 @@ public sealed partial class Binding
     // Subject: as a view, ContractTypeCore, or as a kept part, CompleteProjections); no Type is pending while the pass's evidence is
     // incomplete, the projection has an abstract part (a use scope may carry a premise the declaration's lacks: `T is PrimitiveInteger`
     // for `T.(Addable<T>).Output`), or its subject or Contract reference names an input, an Origin included (NamesInputs; SPEC 6.1.4: the
-    // input is assumed in the definition and the projection is selected once its substitution closes it), else none, final, whatever the
-    // reason: the projection names no Type, and the records are the declarations' and the use's (SPEC 23.1.2). No subject-kind test
-    // decides pending or none.
+    // input is assumed in the definition and the projection is selected once its substitution closes it), or it is an open atom
+    // (IsOpenAtom; SPEC 10.8: a slot still unbound in a call is no mismatch), else none, final, whatever the reason: the projection
+    // names no Type, and the records are the declarations' and the use's (SPEC 23.1.2). No subject-kind test decides pending or none.
     // W5 (ContractSolver's Completion): Complete only where no route applies (each route's static gate, no chain path naming the
     // receiver, no registered conformance for it), Provisional past any gate.
     private ProjectionOutcome ProjectionSpecification(BoundType projection, BindingScope scope, QuerySite site)
@@ -189,10 +189,11 @@ public sealed partial class Binding
             // Not yet inferred: an image formed over it holds for its call only (unkeyedReads; design R3.1.4, CC-50 N1).
             this.unkeyedReads += resolved.Pending ? 1 : 0;
 
-            // A projection is itself abstract, and one naming an input (an Origin included) waits for its substitution (SPEC 6.1.4).
+            // A projection is itself abstract, and one naming an input (an Origin included) waits for its substitution (SPEC 6.1.4), as an open
+            // atom waits for its call's (Binding.OpenSlots).
             var subject = projection.Components[0];
             var qualifier = projection.Components.Count == 2 ? projection.Components[1] : null;
-            return resolved with { Pending = resolved.Pending || subject.HasAbstractPart || qualifier is { HasAbstractPart: true } || this.NamesInputs(subject) || this.NamesInputs(qualifier), Completion = completion };
+            return resolved with { Pending = resolved.Pending || IsOpenAtom(projection) || subject.HasAbstractPart || qualifier is { HasAbstractPart: true } || this.NamesInputs(subject) || this.NamesInputs(qualifier), Completion = completion };
         }
 
         return resolved with { Type = this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments) };
@@ -217,7 +218,7 @@ public sealed partial class Binding
     // the declaration with the argument the row fixes (ImplTable.FixedArgument; ArithmeticReference's interned `C<Self>`), else `contract`'s
     // own reference. Read by SelectedBindings' builtin row, which matches it with the projection's reference in the view's classes.
     private BoundType BuiltinReference(in ImplTable.BuiltinRow row, BoundType self, BindingSymbol contract)
-        => ImplTable.FixedArgument(row.Contract, self) is { } argument ? this.ArithmeticReference(row.Contract, argument).Type! : this.ContractReferenceType(contract);
+        => ImplTable.FixedArgument(row.Contract, self) is { } argument ? this.ArithmeticReference(row.Contract, argument).Type! : contract.Type!;
 
     // A projection a storage walk meets at a by-value position, read in the walking node's scope (SPEC 6.2, 8.2.3, 8.6.1; DECISIONS
     // R7-M233): the one identity judge first, so a projection the scope identifies with another Type by a premise is that Type
@@ -241,7 +242,7 @@ public sealed partial class Binding
     // own-selection reads the call made outlive it: OuterSelection removes them, and a read's recursion copies them (ReadProjections).
     // The candidates (O-639 (e) A3): a built-in row of the member (ImplTable.Builtin; disjoint from the declared conformances by its keying
     // invariant, so it has no rival), else every path of every identity of the member's Type to the projection's Contract declaration
-    // (SelectionMembers by declaration: no judgment), in selectionPaths' range [first, end); pathReads[kinds + i] is paths[i]'s.
+    // (ConformancesTo: no judgment), in selectionPaths' range [first, end); pathReads[kinds + i] is paths[i]'s.
     private OwnRead SelectedBindings(in OwnRead read)
     {
         var member = read.Member;
@@ -281,7 +282,7 @@ public sealed partial class Binding
 
         var paths = this.selectionPaths;
         var first = paths.Count;
-        foreach (var identity in new SelectionMembers(this, member, contract, null, member.Symbol.Scope, QuerySite.Nested))
+        foreach (var identity in new ConformancesTo(this, member, contract.Declaration))
         {
             paths.AddRange(this.impls.PathsOf(identity)); // every candidate's paths are rivals
         }
@@ -307,15 +308,13 @@ public sealed partial class Binding
         var rests = restingPaths > 0 && open == 0;
         for (var i = first; i < end; i++)
         {
-            // The path's identity of `associated` named by the path's own reference (ReferenceEquals decides; the head already matched the
-            // projection's reference, so no judgment: NamesReference is never reached from here).
             var path = paths[i];
-            if ((this.pathReads[kinds + i].Kind & HeadMatchKind.Selected) == 0 ||
-                this.AssociatedInPath(path, member, associated, this.ProjectionContract(associated, path.Contract), path.Scope, QuerySite.Nested) is not { } selected)
+            if ((this.pathReads[kinds + i].Kind & HeadMatchKind.Selected) == 0)
             {
                 continue; // not selected (its head does not match the node)
             }
 
+            BoundRequirement selected = new(associated, path.Contract); // `associated`'s own Contract is the path's (ConformancesTo)
             var answer = this.ResolveAssociated(path, selected); // the binding's state: pending, held, failed (unchanged)
             var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
             var instance = formed is not null ? this.StoredType(this.SubstituteStoredOrigins(formed, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member) : null;
@@ -584,7 +583,7 @@ public sealed partial class Binding
         var member = read.Member;
         Span<BoundOrigin> single = [BoundOrigin.Static];
         var self = this.SubstituteStoredOrigins(this.SelfType(path.Type), member.Symbol!.Declaration, OccurrenceOrigins(member, single));
-        var kind = this.MatchHead(self, head, this.ConformanceInstance(this.ContractReferenceType(path.Contract), member), in read, ref pending);
+        var kind = this.MatchHead(self, head, this.ConformanceInstance(path.Contract.Type!, member), in read, ref pending);
         kind = this.HeadConditions(head, member, read.Classes, kind, ref pending);
         kind = eligibility is ConstraintProof.Proven or ConstraintProof.Unknown ? kind : kind & ~HeadMatchKind.Selected; // Refuted (found ineligible, 8.6.2) and Error (a failed input, 8.3.2) never select; an undecided eligibility selects by its head ((4))
         rest = head.Constraints!.HeadError ?? (eligibility == ConstraintProof.Error ? FailedPath(path)?.Use : null); // the head's failed input's record
@@ -1524,7 +1523,7 @@ public sealed partial class Binding
     // before the projection's Origin arguments; Instance: that binding instanced at the member (SubstituteStoredOrigins, then StoredType:
     // interned), the Type the grounds and ContractTypeCore's Member arm read. Both are present exactly when the path passed the gate; a row
     // without them is a selected path whose binding answer has no Type (ResolveAssociated(path)), with that answer's Failed (DECISIONS
-    // R7-M233) and Undecided (R7-C2e2 e2-5b CC-63). Rows are in declaration order (SelectionMembers' identities as registered, each
+    // R7-M233) and Undecided (R7-C2e2 e2-5b CC-63). Rows are in declaration order (ConformancesTo's identities as registered, each
     // identity's paths as registered), one per selected path: equal instances of two paths are two rows (each reader reads the first
     // with one; ReadMember and BindingGrounds keep a repeated instance once).
     private readonly record struct SelectedBinding(BoundConformancePath? Path, BoundRequirement Identity, BoundType? Binding, BoundType? Instance)

@@ -192,13 +192,13 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 9.4.4: the first Contract or Type a requirement names whose accessibility does not cover the domain, or null, an And, Or or
-    // Not judged left side first; an Access record relates it (RecordAccess).
+    // SPEC 9.4.4: the first Contract or Type a requirement names whose accessibility does not cover the domain, or null, a combination
+    // (and the guess an Error stands for) judged left side first; an Access record relates it (RecordAccess).
     private BindingSymbol? InaccessibleConstraint(BoundConstraint constraint, BindingSymbol contract, BindingSymbol? intersection = null)
     {
-        if (constraint.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not)
+        if (constraint.Left is { } left)
         {
-            return this.InaccessibleConstraint(constraint.Left!, contract, intersection) ??
+            return this.InaccessibleConstraint(left, contract, intersection) ??
                 (constraint.Right is null ? null : this.InaccessibleConstraint(constraint.Right, contract, intersection));
         }
 

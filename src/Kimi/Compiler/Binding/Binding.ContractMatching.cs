@@ -413,7 +413,7 @@ public sealed partial class Binding
 
                 var associated = this.AssociatedIdentity(HirTables.TypeOf(shape.ClauseStorage[i].Left), shape.Symbol);
                 var clauseScope = this.AssociatedFormationScope(conformance, associated, scope);
-                proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, conformance.Use));
+                proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, this.ReferenceAt(conformance), conformance.Use));
             }
 
             var container = (DeclarationContainerKoto)conformance.Type.Declaration;
@@ -693,14 +693,15 @@ public sealed partial class Binding
     // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4): a requirement's evidence, that the specified Types meet a Contract clause (or a
     // specification's obligation): one answer holding pending the obligations open when it began (BeginEvidence), so a part of the
     // specified Types whose route depends on one stays the projection there (HeldPending) and only a judgment reading that part reads it
-    // pending; Unknown when the answer depends on one (it supplies none). The clause is instantiated for the conforming Type inside it.
-    private ConstraintProof ProveRequirement(BoundConstraint written, BindingScope scope, BoundType self, QuerySite site)
+    // pending; Unknown when the answer depends on one (it supplies none). The clause is instantiated for the conforming Type inside it, a
+    // Contract's at the conformance's `reference` (RequirementPart's rule; null for a specification's own conjunct).
+    private ConstraintProof ProveRequirement(BoundConstraint written, BindingScope scope, BoundType self, BindingSymbol? reference, QuerySite site)
     {
         var mark = this.BeginEvidence();
         var verdict = ConstraintProof.Unknown;
         try
         {
-            verdict = this.ProveConstraint(this.ContractConstraint(written, scope, self), scope, site);
+            verdict = this.ProveConstraint(this.ContractConstraint(written, scope, self, reference: reference), scope, site);
         }
         finally
         {
@@ -724,7 +725,7 @@ public sealed partial class Binding
             {
                 ConstraintKind.And => CombineProof(Conjunct(conjunct.Left!), Conjunct(conjunct.Right!), true),
                 ConstraintKind.TypeIdentity when ReferenceEquals(conjunct.RequiredType, binding) => this.ProveConstraint(this.ContractConstraint(conjunct, scope, self), scope, QuerySite.Nested),
-                _ => this.ProveRequirement(conjunct, scope, self, site),
+                _ => this.ProveRequirement(conjunct, scope, self, null, site),
             };
     }
 
@@ -777,7 +778,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                required = this.ContractType(required, scope, self);
+                required = this.RequirementPart(required, path, scope, self);
                 if (i == demanded.ReceiverIndex && selection.Path is not null)
                 {
                     required = this.ProjectRequirementReceiver(required, self, selection.DeclaringType)!;
@@ -824,6 +825,7 @@ public sealed partial class Binding
         var premises = WitnessScope(conformance, identity, requirement);
         premises.Reset();
         premises.Parent = scope;
+        premises.Requirement = this.scopes[requirement];
         var environment = premises.Constraints ??= new();
         var arguments = this.typeScratch.Rent(requirement.GenericArguments.Count);
         var origins = this.originScratch.Rent(implementation.Origins.Count);
@@ -844,7 +846,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var instance = this.ContractConstraint(constraint, premises, self);
+                var instance = this.ContractConstraint(constraint, premises, self, reference: this.ReferenceAt(conformance));
                 this.AddConstraintFact(environment, instance);
                 if (!ReferenceEquals(instance, constraint))
                 {
@@ -867,7 +869,7 @@ public sealed partial class Binding
             // SPEC 23.1.2 (R7-N6, t-k10): a result naming an identity of the conformance that no Type fills is compared with nothing; the
             // comparison rests on that identity, whose verdict is the conformance's own (TypeHole, as CandidateHole's reads a candidate).
             var demanded = new FnSig(requirement);
-            var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.ContractType(result, premises, self)) is not null
+            var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.RequirementPart(result, conformance, premises, self)) is not null
                 ? OwedContract.Rests
                 : this.CompareCallableContracts(demanded, new(implementation), premises, conformance, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
             proof = CombineProof(proof, compared.Proof, true);
@@ -908,7 +910,7 @@ public sealed partial class Binding
             var witness = this.FunctionWitness(conformance, identity);
             witness.DeclaringType = selection.DeclaringType!;
             witness.BasePath = selection.Path;
-            witness.RequirementReceiver = HirTables.Symbol(requirement)!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.ContractType(HirTables.TypeOf(requirement.Parameters[receiverIndex].Type)!, premises, self) : null;
+            witness.RequirementReceiver = HirTables.Symbol(requirement)!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.RequirementPart(HirTables.TypeOf(requirement.Parameters[receiverIndex].Type)!, conformance, premises, self) : null;
             witness.ImplementationReceiver = HirTables.Symbol(implementation)!.ReceiverIndex is var implementationIndex && implementationIndex >= 0 ? this.CallType(HirTables.TypeOf(implementation.Parameters[implementationIndex].Type)!, implementation, arguments, premises, null, origins, inputs, selection.DeclaringType) : null;
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
             witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? this.ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;
@@ -960,7 +962,7 @@ public sealed partial class Binding
         // The spans are parameters: a local function cannot capture a span.
         void Match(BoundOrigin parameter, BoundOrigin value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
         {
-            if (ReferenceEquals(parameter.Binder, binder) && parameter.Kind is OriginKind.Parameter or OriginKind.Input && !this.matchedPairs.Quantifies(value))
+            if (IsOwnVariable(parameter, binder) && !this.matchedPairs.Quantifies(value))
             {
                 var target = parameter.Kind == OriginKind.Parameter ? origins : inputs;
                 if ((uint)parameter.Slot < (uint)target.Length && target[parameter.Slot] is null)
@@ -1033,7 +1035,7 @@ public sealed partial class Binding
                 this.MatchInputOrigin(pattern.Operands[i], actual, binder, origins, inputs, known);
             }
         }
-        else if (ReferenceEquals(pattern.Binder, binder) && pattern.Kind is OriginKind.Parameter or OriginKind.Input)
+        else if (IsOwnVariable(pattern, binder))
         {
             // Anonymous aggregate input slots are recorded while parameter Types bind, so a
             // pattern can outrun the width the caller reserved. Skip what cannot be carried.

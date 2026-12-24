@@ -132,114 +132,25 @@ public class BindingTest
         Assert.Equal(count, compilation.Binding.Issues.Count);
     }
 
-    // SPEC 11.6, 23.1.2 (DECISIONS BU-105): a cycle of inferred Properties is recorded once, at the declaration whose header started
-    // first; each other declaration on it, and a dependent beside it, rests on that record (the Signature query's Error, R7-D2 d2), so
-    // their derived records (DerivedIssues) are not shown beside it. The query state of a header lives one pass, so binding again gives
-    // the same records.
+    // SPEC 11.6, 9.6 (G812 ruling 173): a stored Property's Type is written, so its initializer may read through the Name that the Property
+    // shares with a group: the value path fails over i32 and the Type path is the sole success, in every pass.
     [Theory]
-    [InlineData("group Values\n    var a = b\n    var b = a", "CyclicBinding_Kd var a = b", "var b = a")]
-    [InlineData("group Values\n    var a = Values.b\n    var b = a", "CyclicBinding_Kd var a = Values.b", "var b = a")]
-    [InlineData("group Values\n    var a = b\n    var b = c\n    var c = a", "CyclicBinding_Kd var a = b", "var b = c|var c = a")]
-    [InlineData("group Values\n    var a = b\n    var b = a\n    var c = a + 1", "CyclicBinding_Kd var a = b", "var b = a|var c = a + 1")]
-    [InlineData("group Values\n    var a = b\n    var b = a\n    var c: i32 = 1", "CyclicBinding_Kd var a = b", "var b = a")]
-    [InlineData("group Values\n    let c = b + 1\n    let a = b\n    let b = a", "CyclicBinding_Kd let b = a", "let c = b + 1|let a = b")]
-    [InlineData("func useB() -> i32\n    let x = Values.b\n    return x\ngroup Values\n    public let a = b\n    public let b = a", "CyclicBinding_Kd let a = b", "let x = Values.b|public let b = a")]
-    [InlineData("group Values\n    var a: i32 = b\n    var b = a", "", "")]
-    [InlineData("group Values\n    var a: i32 = b\n    var b = c\n    var c = a", "", "")]
-
-    // G812 ruling 173 (SPEC 11.6 with 9.6): a Name left of both readings whose value path needs the Property's own Type is a cycle, though
-    // the Type path forms that Type; an annotation breaks it (the value path then fails over i32 and the Type path is the sole success).
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let T = T.b", "CyclicBinding_Kd let T = T.b", "")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    var T = T.b", "CyclicBinding_Kd var T = T.b", "")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let T = U\n    let U = T.b", "CyclicBinding_Kd let T = U", "")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    var T = U\n    var U = T.b", "CyclicBinding_Kd var T = U", "")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let T: i32 = T.b", "", "")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    var T: i32 = T.b", "", "")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let T = U\n    let U: i32 = T.b", "", "")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let c = 2\n    let T = c\n    let d = T.b", "", "")]
-    public void APropertyCycleIsRecordedOnceAtItsFirstHeaderInEveryPass(string source, string records, string derived)
+    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let T: i32 = T.b")]
+    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    var T: i32 = T.b")]
+    public void APropertysInitializerReadsThroughTheNameItShares(string source)
     {
         var compilation = CompilationTestHelper.ParseSuccess(source);
         for (var pass = 0; pass < 2; pass++)
         {
-            Assert.Equal(records.Length == 0, compilation.Bind().IsComplete);
-            Assert.Equal(records, string.Join('|', CompilationTestHelper.BindingErrors(compilation).OrderBy(static x => x.Span.Start).Select(static x => $"{x.Code} {x.Text}")));
-            Assert.Equal(derived, string.Join('|', compilation.Binding.DerivedIssues.OrderBy(static x => x.Node.Span.Start).Select(static x => x.Node.ToString())));
+            Assert.True(compilation.Bind().IsComplete, Describe(compilation));
         }
     }
 
-    // G812 ruling 174 (SPEC 7.7.1, 10.5.4, 11.6): typing an initializer needs an anonymous function's Type, which its header gives (a
-    // written result, or the expected signature's), not its body, which the variable binding checks with the Property's parts; so a use
-    // of the Property in that body is no cycle in either pass. A Closure in static storage and its call stay located limits. Its
-    // environment is empty: a written `[]`, or no runtime binding visible at the literal (SPEC 9.3: a local only after its declaration,
-    // so neither the local whose initializer holds the literal nor a later one; G812 ruling 182).
+    // SPEC 7.7.3, 7.7.4 (G812 ruling 179): the checks that a Property's initializer runs read a capturing literal's receiver as its body gives
+    // it: an Exclusive Closure (`var y`) is not erased to `() -> ()`, and a Consuming call of a Copy Closure is accepted.
     [Theory]
-    [InlineData("group V\n    let f = func () -> i32 => V.a\n    let a = f()")]
-    [InlineData("group V\n    let a = f()\n    let f = func () -> i32 => V.a")]
-    [InlineData("group G\n    public let f = func () -> i32 => G.f()")]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let T = func () -> i32 => T.b")]
-    [InlineData("group V\n    let f = func () -> i32 => V.g()\n    let g = f")]
-    [InlineData("group V\n    let a = run(func () => V.b)\n    let b = a\n    func run(f: () -> i32) -> i32 => f()")]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => (func [] () -> i32 => V.b)()\n        .None => 0\n    let b = a")]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let r = (func () -> i32 => V.b)()\n            yield r\n    let b = a")]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            _ = (func () -> i32 => V.b)()\n            let z = 1\n            yield z\n    let b = a")]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            yield (func () -> i32 => V.b)()\n    let b = a")]
-    public void AnAnonymousHeaderTypesItsPropertyWithoutItsBody(string source)
-    {
-        var compilation = CompilationTestHelper.ParseSuccess(source);
-        for (var pass = 0; pass < 2; pass++)
-        {
-            compilation.Bind();
-            Assert.All(CompilationTestHelper.BindingErrors(compilation), static x => Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), x.Code));
-        }
-    }
-
-    // G812 rulings 174, 176 (SPEC 23.1.2): the body the header left keeps its own records, bound once with the Property's parts, in a cycle
-    // too (the drain on the Error path), the literal before the re-entry or after it in the same computation.
-    [Theory]
-    [InlineData("group V\n    let f = func () -> i32 => V.g\n    let g: bool = true", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData("group V\n    let a = (b, func () -> i32 => nosuch)\n    let b = a", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("group V\n    let a = (func () -> i32 => nosuch, b)\n    let b = a", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("group V\n    let a = (func () -> i32 => V.g, b)\n    let b = a\n    let g: bool = true", DiagnosticCode.TypeMismatch_Kd)]
-    public void ABodyTheHeaderLeftKeepsItsRecords(string source, DiagnosticCode code)
-    {
-        var compilation = CompilationTestHelper.ParseSuccess(source);
-        for (var pass = 0; pass < 2; pass++)
-        {
-            compilation.Bind();
-            Assert.Single(CompilationTestHelper.BindingErrors(compilation), x => x.Code == code.ToString());
-        }
-    }
-
-    // G812 rulings 178, 181 (the owner's O-472 (a), widened by O-475 (a); a Q13 rule 2 exception): a capturing closure literal of an
-    // inferred Property's initializer (a written capture list, or none and a runtime binding visible at it) keeps its body in the header
-    // frame, since its receiver is its body's (ruling 179), so a re-entry through that body is the interim CyclicBinding_Kd at the first
-    // header, on programs valid by SPEC 11.6 that dev rejects too. These rows go with the exception: when D-1007 (PLAN G1217) publishes
-    // the literal's captures and receiver mode without binding its body, they expect acceptance.
-    [Theory]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => (func () -> i32 => x + V.b)()\n        .None => 0\n    let b = a", "let a")]
-    [InlineData("group V\n    let b = a\n    let a = match Option.Some(1)\n        Option.Some(let x) => (func () -> i32 => x + V.b)()\n        .None => 0", "let b")]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => (func [x] () -> i32 => x + V.b)()\n        .None => 0\n    let b = a", "let a")]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => (func [var x] () -> i32 => x + V.b)()\n        .None => 0\n    let b = a", "let a")]
-    [InlineData("group V\n    let a = (func (y: i32) => (func () -> i32 => V.b)())(1)\n    let b = a", "let a")]
-    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let z = 1\n            let r = (func () -> i32 => V.b)()\n            yield r + z\n    let b = a", "let a")]
-    public void ACapturingLiteralKeepsTheInterimCycleUntilItsCapturesArePublished(string source, string declaration)
-    {
-        var compilation = CompilationTestHelper.ParseSuccess(source);
-        for (var pass = 0; pass < 2; pass++)
-        {
-            compilation.Bind();
-            var cycle = Assert.Single(CompilationTestHelper.BindingErrors(compilation), static x => x.Code == nameof(DiagnosticCode.CyclicBinding_Kd));
-            Assert.StartsWith(declaration, cycle.Text, StringComparison.Ordinal);
-        }
-    }
-
-    // G812 ruling 179 (SPEC 7.7.3, 7.7.4): a literal with a written non-empty capture list keeps its body in the header frame, as every
-    // capturing literal does (a body moving a capture makes the call Consuming), so the checks the header runs read the classified
-    // receiver: an Exclusive Closure (`var y`) is not erased to `() -> ()`, and a Consuming call of a Copy Closure is accepted.
-    [Theory]
-    [InlineData("group V\n    let a = (func (y: i32) => run(func [var y] () -> () => y += 1))(1)\n    func run(f: () -> ()) => f()", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData("group V\n    let a = (func (y: i32) => (func [y] () -> i32 => y@move)())(1)", null)]
+    [InlineData("group V\n    let a: () = (func (y: i32) => run(func [var y] () -> () => y += 1))(1)\n    func run(f: () -> ()) => f()", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("group V\n    let a: i32 = (func (y: i32) => (func [y] () -> i32 => y@move)())(1)", null)]
     public void AWrittenCaptureListKeepsTheReceiverItsBodyGives(string source, DiagnosticCode? code)
     {
         var compilation = CompilationTestHelper.ParseSuccess(source);
@@ -258,33 +169,33 @@ public class BindingTest
         }
     }
 
-    // DECISIONS BU-105: an edit between passes binds every header again, so a declaration added beside a chain sees the chain's Types.
+    // DECISIONS BU-105: an edit between passes binds every header again, so a declaration added beside others sees their Types.
     [Fact]
     public void AnEditBindsTheHeadersAgain()
     {
-        var compilation = CompilationTestHelper.ParseSuccess("group Values\n    var a = 1\n    var b = a");
+        var compilation = CompilationTestHelper.ParseSuccess("group Values\n    var a: i32 = 1\n    var b: i32 = a");
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
-        compilation.Kotonoha.CreateCodeContext().Parse(Assert.Single(compilation.Kotonoha.RootKoto.NestedContainers), "var c = b\nvar d = d");
+        compilation.Kotonoha.CreateCodeContext().Parse(Assert.Single(compilation.Kotonoha.RootKoto.NestedContainers), "var c: i32 = b\nvar d: [Values.d of i32] = [0]");
         Assert.False(compilation.Bind().IsComplete);
-        Assert.Equal([DiagnosticCode.CyclicBinding_Kd], compilation.Binding.Issues.Select(static x => x.Code));
+        Assert.Equal([DiagnosticCode.CyclicBinding_Kd, DiagnosticCode.InvalidTypeFormation_Kd], compilation.Binding.Issues.Select(static x => x.Code));
         var c = KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(static x => x.NameKoto.IdentifierName == "c");
         Assert.Equal("i32", c.TypeOf()!.Name);
     }
 
-    // DECISIONS BU-105, SPEC 11.6: no query state crosses a pass, so annotating the declaration that carries a cycle's record binds the
+    // SPEC 11.6, 23.1.2: a stored Property without a Type is a failed declaration that its uses rest on; the edit that writes the Type binds the
     // corrected program in the next pass.
     [Fact]
-    public void AnEditThatAnnotatesACycleBindsTheCorrectedProgram()
+    public void AnEditThatWritesTheTypeBindsTheCorrectedProgram()
     {
-        const string Cycle = "group Values\n    var a = b\n    var b = a";
-        var compilation = CompilationTestHelper.ParseSuccess(Cycle);
+        const string Omitted = "group Values\n    var a = 1\n    var b: i32 = a";
+        var compilation = CompilationTestHelper.Parse(Omitted);
         Assert.False(compilation.Bind().IsComplete);
-        Assert.Contains(compilation.Binding.Issues, static x => x.Code == DiagnosticCode.CyclicBinding_Kd);
-        var donor = Named(CompilationTestHelper.ParseSuccess(Cycle.Replace("var a = b", "var a: i32 = b", StringComparison.Ordinal)), "a");
+        Assert.Equal(["ExpectedSyntax_Kd"], TestDiagnostics.Of(compilation).Select(static x => x.Code));
+        var donor = Named(CompilationTestHelper.ParseSuccess(Omitted.Replace("var a =", "var a: i32 =", StringComparison.Ordinal)), "a");
         ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext));
         Assert.True(KotoHelper.Replace(Assert.Single(compilation.Kotonoha.RootKoto.NestedContainers), Named(compilation, "a"), donor));
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
-        Assert.Equal("i32", Named(compilation, "b").TypeOf()!.Name);
+        Assert.Equal("i32", Named(compilation, "a").TypeOf()!.Name);
 
         static PropertyKoto Named(Compilation c, string name)
             => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(x => x.NameKoto.IdentifierName == name);
@@ -296,7 +207,7 @@ public class BindingTest
     [Fact]
     public void WarmBindOfHeadersAllocatesNothing()
     {
-        var compilation = CompilationTestHelper.ParseSuccess("group Values\n    var a = 1\n    var b = a\n    var c = b\n    func f(x: i32) -> i32 => x + c");
+        var compilation = CompilationTestHelper.ParseSuccess("group Values\n    var a: i32 = 1\n    var b: i32 = a\n    var c: i32 = b\n    func f(x: i32) -> i32 => x + c");
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
         Assert.Equal(0, AllocationMeasurement.Measure(() => compilation.Bind()));
     }

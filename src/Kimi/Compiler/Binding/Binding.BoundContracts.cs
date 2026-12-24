@@ -16,12 +16,11 @@ namespace Kimi.Compiler;
 // - BoundContractReference interns the symbol of a reference Type already formed, and reads no syntax; a reference the library layer's
 //   part holds is complete (State 2) from the library's seal and never rebuilt (PLAN G949 Stage 2 U4: the internal-invariant form). Its callers: that path, internal
 //   Type substitution, a compiler-made reference of a library Contract (arithmetic operators), and readers of a formed reference
-//   (ContractReferenceOf). ContractReferenceType is its inverse: a symbol's reference Type, a declaration's own reference its SelfType.
+//   (ContractReferenceOf). A Contract symbol's Type is its inverse, for the declaration's own symbol too.
 //   IdentityContractUnder is the one form of a Requirement Identity's declaring Contract under a reference (SPEC 8.9.2), read by its
 //   rebuild and the effect bound reads.
 // - Prohibitions: no other member forms a Contract's Constructed Type from Type-argument syntax. The path reads no subject, substitutes
-//   nothing and answers no declaration query; queries by declaration (SatisfiesDeclaration, SelectConformance, IsRefinement over a
-//   library Contract) take symbols the compiler holds, never a written Contract.
+//   nothing and answers no question by declaration.
 public sealed partial class Binding
 {
     private readonly Dictionary<CollisionTerm, CollisionTerm> collisionSubstitutions = new();
@@ -99,6 +98,17 @@ public sealed partial class Binding
         }
 
         return syntax is ParenthesizedTypeKoto ? null : syntax;
+    }
+
+    // Whether the Contract reference `syntax` is the `(C)` of a projection `X.(C).A`, whose Type does not hold it (SPEC 8.2.3).
+    private static bool QualifiesProjection(Koto syntax)
+    {
+        while (syntax.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } wrapper)
+        {
+            syntax = wrapper;
+        }
+
+        return syntax.Parent is ParenthesizedTypeKoto { Parent: MemberAccessKoto path } reference && ReferenceEquals(path.Right, reference);
     }
 
     // UnifyTypes' variable term: a parameter, or (with MayUnify's identity) a residual term of no class, one variable keyed by its
@@ -185,7 +195,7 @@ public sealed partial class Binding
             return declaration;
         }
 
-        var context = this.TypeContext(syntax, scope) with { SuppressOuter = true };
+        var context = this.TypeContext(syntax, scope) with { SuppressOuter = true, Projected = QualifiesProjection(syntax) };
         BoundType? own = null;
         if (generic is not null)
         {
@@ -242,18 +252,14 @@ public sealed partial class Binding
         return this.BoundContractReference(reference);
     }
 
-    // SPEC 8.4.1, 8.6.1: BoundContractReference's inverse, the reference Type a Contract symbol stands for: a bound reference's Type, or a
-    // declaration symbol's SelfType, the declaration applied to its own parameters (`R<A>` written in R, which BoundContractReference
-    // collapses to the symbol). Every reader that instantiates or substitutes a symbol's reference reads it, so the own reference is bound
-    // like any other (InstantiatedContract, SubstituteConstraint, ProjectionContract). Precondition: `contract` is a bound reference (its
-    // Type set) or a declaration symbol with a schema, which SelfType reads; a caller that may hold another symbol tests it first
-    // (SubstituteConstraint and InstantiatedContract test its Type, the expansion walk its nodes).
-    private BoundType ContractReferenceType(BindingSymbol contract)
-        => IsBoundContractReference(contract) ? contract.Type! : this.SelfType(contract);
-
+    // SPEC 8.4.1, 8.6.1, 9.7.1 (PLAN G837, G2646): a Contract symbol stands for one bound reference, its Type, and each reference Type has
+    // one symbol, interned here. The declaration's symbol stands for its own reference, the declaration applied to its and its enclosing
+    // declarations' parameters (`R<A>` written in R, `G<T>.K` for the K written in `struct G<T>`; BindSchemas). So a symbol is never a
+    // question about the declaration, which asks for any arguments: that is one of the members that take the declaration node
+    // (ConformancesTo, OnlyConformanceTo, RefinesDeclaration, PremiseRefinesDeclaration), and no written Contract asks it.
     private BindingSymbol BoundContractReference(BoundType reference)
     {
-        if (ReferenceEquals(reference.Symbol!.Type, reference) || ReferenceEquals(this.SelfType(reference.Symbol), reference))
+        if (ReferenceEquals(reference.Symbol!.Type, reference))
         {
             return reference.Symbol;
         }
@@ -351,51 +357,27 @@ public sealed partial class Binding
     private BindingSymbol IdentityContractUnder(BindingSymbol contract, BindingSymbol declaration, BindingSymbol reference)
         => ReferenceEquals(contract, declaration) ? reference : this.SubstituteRequirementContract(contract, reference.Type!);
 
+    // A Contract of a declaration's terms at `reference`, an occurrence of the declaring Type (a bound Contract reference, a base, a
+    // subject): an ancestor, a declaring Contract, a conformance's. The declaration's own reference is bound like any other
+    // (its Type): in `struct G<T>`, the K of `contract K2: K` is `G<T>.K`, so under `G<B>.K2` it is `G<B>.K` (SPEC 9.7.1, 8.9).
+    // Its image is a table's key, in its Contract's terms: the Contract's Self stays, so no question asks with it (ReferenceAt, PLAN G2646).
     private BindingSymbol SubstituteRequirementContract(BindingSymbol contract, BoundType reference)
-        => IsBoundContractReference(contract) && this.StoredType(contract.Type!, reference) is { } substituted && !ReferenceEquals(substituted, contract.Type)
-            ? this.BoundContractReference(substituted) : contract;
-
-    // A scope's Contract environment: the bound reference of the innermost conformance path in its chain that binds one, null for none;
-    // ContractType's outer entry reads it once per query (ContractQuery).
-    private BindingSymbol? ContractEnvironment(BindingScope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current.ConformancePath?.Contract is { Type: { } reference } contract && !ReferenceEquals(reference.Symbol, contract))
-            {
-                return contract;
-            }
-        }
-
-        return null;
-    }
+        => contract.Type is { } written && this.StoredType(written, reference) is { } substituted &&
+            !ReferenceEquals(substituted, written) ? this.BoundContractReference(substituted) : contract;
 
     // The caller supplies the requirement's exact declaring reference. Substituting every ancestor would give an
-    // arbitrary binding to a parameter shared by P<i32> and P<i64> in the same refinement. W4: Provisional where StoredType's null
-    // (a height refusal, or no image) is absorbed. A substitution query of its own.
-    private BoundType SubstituteContractReference(BoundType type, BindingSymbol contract, out Completion completion)
-    {
-        var query = this.substitutedParts.Begin(this.storageVersion);
-        try
-        {
-            return this.SubstituteContractReference(type, contract, query, out completion);
-        }
-        finally
-        {
-            this.substitutedParts.End(query);
-        }
-    }
-
-    // SubstituteContractReference continuing the substitution query `query` (ContractType's Environment or Requirement frame).
-    private BoundType SubstituteContractReference(BoundType type, BindingSymbol contract, uint query, out Completion completion)
+    // arbitrary binding to a parameter shared by P<i32> and P<i64> in the same refinement. `self`, where given, is the conforming Type
+    // that the declaration writes as Self, in the same pass. W4: Provisional where the pass's null (a height refusal, or no image) is
+    // absorbed.
+    private BoundType SubstituteContractReference(BoundType type, BindingSymbol contract, out Completion completion, BoundType? self = null)
     {
         completion = Completion.Complete;
-        if (contract.Type is not { } reference || ReferenceEquals(reference.Symbol, contract))
+        if (self is null && !IsBoundContractReference(contract))
         {
             return type;
         }
 
-        if (this.StoredType(type, reference, query) is { } stored)
+        if (this.StoredType(type, contract.Type!, self) is { } stored)
         {
             return stored;
         }

@@ -26,7 +26,8 @@
 //   exclusive cause), which ClassifyReceiver classifies right after the body is bound (a relation naming a pending atom is a row, DECISIONS
 //   R7-M66); PublishClosure publishes the definition on both paths, with no Signature where a parameter's or the
 //   result's slot failed (BoundClosure's Access paragraph), and, in a Property header's frame, for a literal its header types before
-//   any body (TypedByHeader), whose body the Property's variable binding binds with its parts (BindLeftBodies); a header probe binds no
+//   any body (TypedByHeader), whose body the Property's variable binding binds with its parts (BindLeftBodies), as it binds a named
+//   function there (BindNamedFunction): the two say all that such a header leaves; a header probe binds no
 //   parameter, visits no body and restores the enclosing probe on exit (its header scope records the literal's written entries'
 //   regions, as the binding's does, and forms no capture). A literal's body binds once per pass: a literal whose body the pass bound
 //   is never bound again (BodyBound), and a later binding reads that binding's Type, or none.
@@ -61,10 +62,10 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 10.5.4, 7.7.1, 14.9.2: whether the literal's body was bound in this pass. A body is never retried: its transfers added their
+    // SPEC 10.5.4, 7.7.1, 14.9.2: whether the function's body was bound in this pass. A body is never retried: its transfers added their
     // result sources to that binding's result context only, and a later walk of its bound nodes adds none.
-    private static bool BodyBound(FunctionKoto literal)
-        => (literal.Body ?? literal.ExpressionBody) is { } body && HirTables.State(body) != BindingState.Unvisited;
+    private static bool BodyBound(FunctionKoto function)
+        => (function.Body ?? function.ExpressionBody) is { } body && HirTables.State(body) != BindingState.Unvisited;
 
     private BoundType? ClosureResultType(FunctionKoto function, BoundType inputs, BindingScope scope)
     {
@@ -448,6 +449,7 @@ public sealed partial class Binding
 
         // Formed once the header's inputs and Origin declaration are complete: its proof reads the signature's own inputs.
         symbol.Type = this.FormNestedResult(symbol.Type, function.ReturnType);
+        this.StateEvidence(function);
     }
 
     // DeclQueryKind.Environment (SPEC 7.7.1, 7.7.2, 15.3.4; PLAN G230-H (i), F's G230H-6): what a literal's body reads of its literal,
@@ -696,15 +698,31 @@ public sealed partial class Binding
         return property.Property;
     }
 
-    // SPEC 11.6: the Property whose initializer holds the literal while that Property's header is computed or failed
-    // (HeaderRunningOrFailed), else null.
+    // SPEC 10.5, 11.6: a named function's result is written or Unit, so nothing but its header can type a Property, and a use demands that
+    // header itself: in an initializer whose Property's header is computed or failed (InitializerHeader) the declaration is left whole
+    // (BoundProperty.LeftBodies), its Constraints among it (they bind after the formations, DECISIONS R7-M432). It is Unit until then, so
+    // that a second binding of the initializer does not meet it again.
+    private BoundType? BindNamedFunction(FunctionKoto function, BindingScope scope)
+    {
+        if (this.InitializerHeader(function)?.Property is not { } property)
+        {
+            return this.BindFunction(function, scope);
+        }
+
+        (property.LeftBodies ??= []).Add((function, null));
+        return Complete(function, BoundType.Unit);
+    }
+
+    // SPEC 11.6: the Property whose initializer holds the function, in no other named function's body, while that Property's header is
+    // computed or failed (HeaderRunningOrFailed), else null.
     private BindingSymbol? InitializerHeader(FunctionKoto function)
         => Definition(function) is PropertyKoto { InitializerKoto: { } initializer } definition && IsWithin(function, initializer) &&
             this.symbols[definition] is { Property: not null } property && this.HeaderRunningOrFailed(property) ? property : null;
 
-    // SPEC 10.5.4, 23.1.2 (G812 ruling 174): the bodies of the literals a Property's header left (TypedByHeader), bound by its variable
-    // binding with its parts, outside its frame (DECISIONS G52-1): its header is complete, so each body is checked against its written
-    // signature and reads formed headers; its records are its own, as when the header bound it.
+    // SPEC 10.5.4, 23.1.2 (G812 ruling 174): what a Property's header left (a literal's body, TypedByHeader; a named function,
+    // BindNamedFunction), bound by its variable binding with its parts, outside its frame (DECISIONS G52-1): its header is complete, so
+    // each body is checked against its written signature and reads formed headers; its records are its own, as when the header bound it.
+    // A named function has its own node frame, as its dispatch gives it (BindNode).
     private void BindLeftBodies(BoundProperty property)
     {
         if (property.LeftBodies is not { Count: > 0 } left)
@@ -714,8 +732,21 @@ public sealed partial class Binding
 
         for (var i = 0; i < left.Count; i++)
         {
-            var (literal, expected) = left[i];
-            this.BindClosureChecks(literal, this.scopes[literal], HirTables.ClosureStorage(literal)!, expected, default);
+            var (function, expected) = left[i];
+            if (BodyBound(function))
+            {
+                continue; // Met again while unresolved or failed, and bound: a body binds once per pass.
+            }
+
+            if (function.IsAnonymous)
+            {
+                this.BindClosureChecks(function, this.scopes[function], HirTables.ClosureStorage(function)!, expected, default);
+                continue;
+            }
+
+            var frame = this.BeginConsultation(function);
+            this.BindFunction(function, this.scopes[function]);
+            this.EndConsultation(function, frame);
         }
 
         left.Clear();
@@ -827,6 +858,7 @@ public sealed partial class Binding
             if (open.Input(i) && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
             {
                 this.ParameterSymbol(function, i).Type = HirTables.TypeOf(inferred);
+                this.StateEvidence(function); // As its header states those of its other inputs.
             }
         }
 

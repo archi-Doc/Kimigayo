@@ -378,8 +378,8 @@ public sealed partial class MirBorrowsTest
         new Stratum(c.Types).Run(program);
         Assert.Equal(
             [
-                "e: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0)",
-                "eEnded: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0)",
+                "e: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0), Cause v",
+                "eEnded: State.writeOlog(): Anchor State.olog, Store p@follow = .Some(v), EffectWrite public var olog: Option<i32> = .Some(0), Cause v",
                 "eHeld: State.writeOlog(): Anchor State.olog, Use v@follow, EffectWrite public var olog: Option<i32> = .Some(0)",
             ],
             program.Problems.All.ToArray().Select((x, i) => (x, i)).Where(static x => !x.x.IsRecord && x.x.Subject.Module == 0 && LoanCodes.Contains(x.x.Code))
@@ -712,12 +712,12 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6, 15.1.3, 15.6.3 (G136, DECISIONS R4-M92, OQ-F5-1 (a); AStaticsLoanNamesEAndAWholeWriteEndsItRooted): a whole write of a
     // static ends its Field's Loans, and a direct Loan on a static names E. R4-M90 PQ-1: the Loans on counter here are receivers', Binding's
-    // Unsupported_Kd until P42, so no write meets one; refs' reserved receiver is one too, but append's call still receives a value derived
-    // from refs, storage the body does not own (R4-M109), so y's Loan stored through it is met by y's write (stored).
+    // Unsupported_Kd until P42, so no write meets one. y's borrow cannot outlive the `static` of refs' elements: that relation fails at append's
+    // argument and passes no Loan on (SPEC 15.6.5, DECISIONS Q34), so y's write meets none (stored).
     [Fact]
     public void AStaticsLoanNamesEAndAWholeWriteEndsIt()
         => Assert.Equal(
-            ["stored: y = 2"],
+            ["stored: y@ref UnsatisfiedOriginRelation_Kd"],
             Effects(
                 """
                     public func e16a()
@@ -739,7 +739,8 @@ public sealed partial class MirBorrowsTest
                         y = 2
 
                 """,
-                ["counter", "counter", "counter", "refs"]));
+                ["counter", "counter", "counter", "refs"],
+                codes: DiagnosticCode.UnsatisfiedOriginRelation_Kd));
 
     // SPEC 15.6.4's widened effects (tests/diagnostics/spec-cases.json 15.6.4-widened-effects, its Borrow implicit; R4-M87;
     // AWidenedEffectMeetsTheLiveStaticLoansRooted): a summary that would keep an effect on a projection with a recursive base has unknown
@@ -881,15 +882,10 @@ public sealed partial class MirBorrowsTest
                 public var fns: Array<() -> i32> = [func [] () => 3]
                 public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)
                 public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)
-                public var exs = [(func [] (k: i32) => func [var k] () -> i32 => take(k@uniq) + 1)(0)]
                 public func inspect<T>(value: ref/T) => ()
                 public func touch(value: uniq/i32) => ()
                 public func takes(value: ref/i32) => ()
                 public func keep(value: ref/i32 during a) -> ref/i32 during a => value
-                public func take(n: uniq/i32) -> i32
-                    let old = n@follow
-                    n@follow += 1
-                    return old
                 public func parenthesized()
                     let c = (counter).view()
                     inspect(c)
@@ -904,7 +900,7 @@ public sealed partial class MirBorrowsTest
                     inspect(p)
                 public func called() -> i32 => fn()
                 public func calls() -> i32 => (fn)() + fixedFn() + rec.fn() + h.fn() + fns[0]() + f1(count)
-                public func handles() -> i32 => oc(1) + oc@follow(2) + rcf(3) + exs[0]()
+                public func handles() -> i32 => oc(1) + oc@follow(2) + rcf(3)
                 public func retained()
                     let c = counter.view()
                     inspect(c)
@@ -924,21 +920,21 @@ public sealed partial class MirBorrowsTest
                     let r = counter@ref
                     inspect(r)
             func qualified() -> i32 => Held.fn() + (Held.fn)() + Held.fixedFn() + Held.rec.fn() + Held.h.fn() + Held.fns[0]() + Held.f1(1)
-            func handled() -> i32 => Held.oc(1) + Held.rcf(2) + Held.exs[0]()
+            func handled() -> i32 => Held.oc(1) + Held.rcf(2)
             public func main() => ()
 
             """);
-        string[] borrows = ["(Held.fn)", "(counter)", "(fn)", "Held.exs[0]", "Held.f1", "Held.fixedFn", "Held.fn", "Held.fns[0]", "Held.h.fn", "Held.oc",
-            "Held.rcf", "Held.rec.fn", "count", "count", .. Enumerable.Repeat("counter", 5), "counter@ref", "exs[0]", "f1", "fixedFn", "fn", "fns[0]",
+        string[] borrows = ["(Held.fn)", "(counter)", "(fn)", "Held.f1", "Held.fixedFn", "Held.fn", "Held.fns[0]", "Held.h.fn", "Held.oc",
+            "Held.rcf", "Held.rec.fn", "count", "count", .. Enumerable.Repeat("counter", 5), "counter@ref", "f1", "fixedFn", "fn", "fns[0]",
             "h.fn", "handle", "leaf", "oc", "oc", "rcf", "rec.fn"];
         Assert.Empty(Problems(c, AnalyzeUnsupported(c, borrows), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
     // The Loan problems and limit records (a located Unsupported_Kd, the depth limit) of a program: the prelude, the effect Types and group
     // State with the given members, then the given declarations, whose static Borrows are Binding's Unsupported_Kd (AnalyzeUnsupported).
-    private static string[] Effects(string members, string[] borrows, string declarations = "")
+    private static string[] Effects(string members, string[] borrows, string declarations = "", params DiagnosticCode[] codes)
     {
         var c = MirBuildTest.Compile(Prelude + EffectTypes + members + declarations);
-        return Problems(c, AnalyzeUnsupported(c, borrows), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]);
+        return Problems(c, AnalyzeUnsupported(c, borrows), [.. LoanCodes, .. codes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]);
     }
 }

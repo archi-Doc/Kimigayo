@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -9,6 +11,11 @@ namespace XunitTest;
 // slots' variance: each I is its control's record, each V accepted (each labelled from SPEC before its run).
 public sealed partial class MirOriginsTest
 {
+    // A function whose body declares the local `w` and a function that names it; the call of `g` in `w`'s initializer owes `a outlives b`.
+    private const string Around = "func k(a: ref/i32, b: ref/i32) -> ref/i32 during b\n";
+    private const string Proven = "    origin a outlives b\n";
+    private const string NamesW = "    func g(x: ref/i32 during q, y: ref/i32 during r, z: Option<ref/i32 during w>) -> ref/i32 during r\n        origin q outlives r\n        return x\n";
+
     [Theory]
     [InlineData("e1-i", "// e1-i\nstruct Zs<T> {s}\n    public let d: ref/T during static\n    public let v: ref/i32 during s\nfunc f(o: ref/i32) -> i32\n    var w: Option<Zs<ref/i32 during o>{k}> = .None\n    func inner(y: Option<ref/i32 during k.s>) -> i32 => 0\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 6:12")]
     [InlineData("e1n-i", "// e1n-i\nstruct Zs<T> {s}\n    public let d: ref/T during static\n    public let v: ref/i32 during s\nfunc f(p: ref/i32) -> i32\n    func mid(o: ref/i32) -> i32\n        var w: Option<Zs<ref/i32 during o>{k}> = .None\n        func inner(y: Option<ref/i32 during k.s>) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 7:16")]
@@ -27,12 +34,10 @@ public sealed partial class MirOriginsTest
     [InlineData("base-v", "open struct P {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct Q {t}: P during t\n    public init(v: ref/i32 during t) : base(v) => ()\nfunc f(h: Q, h2: Q) -> i32\n    var g: Q{k} = h@move\n    func inner(w: Option<ref/i32 during k.t>) -> i32 => 0\n    g = h2@move\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("rec-v", "struct N {a}\n    public let v: ref/i32 during a\n    public let next: Option<rc/N{n}>\n        origin n.a == a\n    public init(v: ref/i32 during a)\n        self.v = v\n        self.next = .None\nfunc f(h: N, h2: N) -> i32\n    var g: N{k} = h@move\n    func inner(w: Option<ref/i32 during k.a>) -> i32 => 0\n    g = h2@move\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("pair2-v", "struct S<s/T> {a}\n    s is owner or ref\n    public let item: s/T during a\n    public init(item: s/T during a) => self.item = item@move\nfunc f(x: ref/i32 during p, h: S<ref/i32 during p>, h2: S<ref/i32 during p>) -> i32\n    var g: S<ref/i32 during p>{k} = h@move\n    func inner(w: Option<ref/i32 during k.a>) -> i32 => 0\n    g = h2@move\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("hook-v", "struct K {input}\n    public let call = func [] (y: ref/i32 during input) -> i32 => 0\n    public init() => ()\nfunc f(h: K, h2: K) -> i32\n    var g: K{k} = h@move\n    func inner(w: Option<ref/i32 during k.input>) -> i32 => 0\n    g = h2@move\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("hooklate-v", "func f(h: K, h2: K) -> i32\n    var g: K{k} = h@move\n    func inner(w: Option<ref/i32 during k.input>) -> i32 => 0\n    g = h2@move\n    return 0\nstruct K {input}\n    public let call = func [] (y: ref/i32 during input) -> i32 => 0\n    public init() => ()\npublic func main() => ()\n", "")]
     [InlineData("genfn-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<T>(h: D, h2: D) -> i32\n    var g: D{k} = h@move\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    g = h2@move\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("nestfn-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f() -> i32\n    func mid(h: D, h2: D) -> i32\n        var g: D{k} = h@move\n        func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n        g = h2@move\n        return 0\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("late-v", "func f(h: D, h2: D) -> i32\n    var g: D{k} = h@move\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    g = h2@move\n    return 0\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\npublic func main() => ()\n", "")]
-    [InlineData("laten-v", "func f(h: D, h2: D) -> i32\n    var g: D{k} = h@move\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    g = h2@move\n    return 0\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public var n = 0\npublic func main() => ()\n", "")]
+    [InlineData("laten-v", "func f(h: D, h2: D) -> i32\n    var g: D{k} = h@move\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    g = h2@move\n    return 0\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public var n: i32 = 0\npublic func main() => ()\n", "")]
     [InlineData("dflt-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(n: i32, cb: () -> i32 = func [] () -> i32\n        func mid(h: D, h2: D) -> i32\n            var g: D{k} = h@move\n            func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n            g = h2@move\n            return 0\n        return 0\n    ) -> i32 => n\npublic func main() => ()\n", "")]
     [InlineData("call-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pick(a: D during r, b: D during r) -> D during r => a@move\nfunc f(h: D, h2: D, c: bool) -> i32\n    var g: D{k} = pick(h@move, h2@move)\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("join-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(h: D, h2: D, c: bool) -> i32\n    var g: D{k} = if c => h@move else => h2@move\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    return 0\npublic func main() => ()\n", "")]
@@ -129,6 +134,63 @@ public sealed partial class MirOriginsTest
     public void ALocalABodysFunctionDemandsOwesThePublishedFormations(string id, string source, string records)
         => Assert.Equal((id, records), (id, LocatedCodes(source)));
 
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): a local's written Type that states every Origin answers a name of the local without its initializer, so a
+    // signature may name a local whose initializer calls it: in an input, in a Constraint, and in turn with another; the call still owes the
+    // clauses. An omitted Origin is the initializer's to give, which closes the cycle again, and is read from it where there is none. A failed
+    // initializer keeps its one record. Fail-before on 155c7149c: the first four, each the cycle's record at the call.
+    [Theory]
+    [InlineData(Proven + "    let w: ref/i32 during b = g(a, b, .None)\n" + NamesW + "    return w\n", "")]
+    [InlineData("    let w: ref/i32 during b = g(a, b, .None)\n" + NamesW + "    return w\n", "UnprovenOriginRelation_Kd g(a, b, .None)")]
+    [InlineData("    let w: ref/i32 during b = c(b, b)\n    func c<U>(x: ref/i32, u: U) -> ref/i32 during x\n        U is (ref/i32 during w)\n        return x\n    return w\n", "")]
+    [InlineData("    let v: ref/i32 during b = e(b, .None)\n    let w: ref/i32 during b = d(b, .None)\n    func d(y: ref/i32, m: Option<ref/i32 during v>) -> ref/i32 during y => y\n    func e(y: ref/i32, m: Option<ref/i32 during w>) -> ref/i32 during y => y\n    return w\n", "")]
+    [InlineData(Proven + "    let w: ref/i32 = g(a, b, .None)\n" + NamesW + "    return w\n", "PrerequisiteUnavailable_Kd g(a, b, .None)")]
+    [InlineData("    let w: ref/(ref/i32 during b) = b@ref\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return w@follow\n", "")]
+    [InlineData("    let w: ref/i32 during b = a\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return b\n", "UnprovenOriginRelation_Kd a")]
+    [InlineData("    let w: ref/i32 during b = missing\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return b\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("    let w: ref/Missing during b = b\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return b\n", "UnresolvedBinding_Kd Missing; InvalidOriginBinding_Kd w")]
+    public void AWrittenLocalAnswersANameOfItWithoutItsInitializer(string body, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records($"{Around}{body}public func main() => ()\n"));
+
+    // Whether a local's annotation states every Origin is read in each pass: a row that an earlier one made for an Origin the annotation omitted then
+    // decides nothing after an edit, back and forth. Fail-before on the first form of PLAN G2869: the edited source stayed refused.
+    [Fact]
+    public void AWrittenLocalIsReadAsItStandsInThePass()
+    {
+        const string Omitted = Around + Proven + "    let w: ref/i32 = g(a, b, .None)\n" + NamesW + "    return w\npublic func main() => ()\n";
+        var c = MinimalEmissionTest.Analyze(Omitted);
+        var local = Local(c);
+        var original = local.TypeKoto!;
+        var donor = Local(MinimalEmissionTest.Analyze(Omitted.Replace("w: ref/i32 =", "w: ref/i32 during b =", StringComparison.Ordinal))).TypeKoto!;
+        var written = ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext));
+        Assert.False(c.Bind().IsComplete);
+        Assert.True(KotoHelper.Replace(local, original, written));
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Bind().IsComplete);
+        Assert.True(KotoHelper.Replace(local, written, original));
+        Assert.False(c.Bind().IsComplete);
+
+        static VariableKoto Local(Compilation c) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "w");
+    }
+
+    // SPEC 15.3.3, 15.6.1 (PLAN G2869): `g`'s first clause names the local whose initializer calls `g`. A written local's Type answers it, so the
+    // call owes the clause after it too; the header is still open where the local's Origin is the initializer's to give, and the call is the
+    // located limit, valid or not (the last pair is valid both ways: the call gives the local nothing). Fail-before on 155c7149c: the call owed the
+    // first clause alone, and each was accepted.
+    [Theory]
+    [InlineData("    let w: ref/i32 during b = g(a, b, .None)\n", "UnprovenOriginRelation_Kd g(a, b, .None)", "")]
+    [InlineData("    let w: ref/i32 = g(a, b, .None)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
+    [InlineData("    let w = g(a, b, .None)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
+    [InlineData("    let f = g\n    let w = f(a, b, .None)\n", "Unsupported_Kd f(a, b, .None)", "Unsupported_Kd f(a, b, .None)")]
+    [InlineData("    func ap(x: ref/i32, y: ref/i32, f: (ref/i32 during x, ref/i32 during y, Option<ref/i32 during y>) -> ref/i32 during y) -> ref/i32 during y => f(x, y, .None)\n    let w = ap(a, b, g)\n", "Unsupported_Kd g", "Unsupported_Kd g")]
+    [InlineData("    func ap(n: i32, y: ref/i32) -> ref/i32 during y => y\n    let w = ap(g(a, b, .None)@follow, b)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
+    [InlineData("    let f: (ref/i32 during a, ref/i32 during b, Option<ref/i32 during b>) -> ref/i32 during b = g\n    let w = f(a, b, .None)\n", "Unsupported_Kd g", "Unsupported_Kd g")]
+    public void AUseOwesTheClauseAfterTheOneThatNamesItsLocal(string local, string without, string with)
+    {
+        var body = local + "    func g(x: ref/i32 during q, y: ref/i32 during r, z: Option<ref/i32 during s>) -> ref/i32 during r\n        origin w outlives s\n        origin q outlives r\n        return x\n    return w\npublic func main() => ()\n";
+        Assert.Equal(without, MirBorrowsTest.Records(Around + body));
+        Assert.Equal(with, MirBorrowsTest.Records(Around + Proven + body));
+    }
+
     // PLAN G2588, G2628 (SPEC 8.3.3 Finality, 10.1, 7.4.4): a body a document-local declaration demands binds after every step of the
     // Container declarations, so it reads the gates its statement reads (the capabilities, the proofs, the groups' shape contracts): each I
     // is its record without the demander, each V accepted. Dev bound it before them: a waiting re-trial went pending on the closed gate's
@@ -168,17 +230,16 @@ public sealed partial class MirOriginsTest
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
-    // PLAN G2588, G381, G552 (SPEC 8.3.3, 11.6): an inferred stored Property's initializer binds before the proof gate, where a reader that
-    // would defer or record on the gate's Unknown records one located Unsupported_Kd (dev: a false UnprovenConstraint_Kd, or a call left
-    // Resolved with a stale failure that dev's check accepted: rw-fld-none-v, u-fld-cpy-v); an Unknown applicability left to Check records
-    // nothing (rw-fld-lit-v). Removal: R7-D2 d3.
+    // SPEC 8.3.3, 11.6 (PLAN G2588, G381, G552): a stored Property's initializer binds with the bodies, after the proof gate, so a Constraint
+    // of its call is judged there: `Lo is KP` holds, `No is KP` does not, and `(i32, i32)` is Copy. Known limit (PLAN G2975 (b)): the initializer of a
+    // static that a header's length names binds before the gate, so u-len-cpy-i has a located Unsupported_Kd beside the length's own error.
     [Theory]
-    [InlineData("rw-fld-lit-v", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: i32) -> i32\n        T is KP\n        return m\nstruct S\n    public var x = G.g(Lo.init(), 1)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "")]
-    [InlineData("rw-fld-none-v", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: Option<i32>) -> i32\n        T is KP\n        return 1\nstruct S\n    public var x = G.g(Lo.init(), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "Unsupported_Kd 10:20")]
-    [InlineData("rw-fld-none-i", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\nstruct No\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: Option<i32>) -> i32\n        T is KP\n        return 1\nstruct S\n    public var x = G.g(No.init(), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "Unsupported_Kd 12:20")]
-    [InlineData("u-fld-cpy-v", "group G\n    public func take<T>(v: T, m: Option<i32>) -> i32\n        T is Copy\n        return 5\nstruct S\n    public var x = G.take((1, 2), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "Unsupported_Kd 6:20")]
-    [InlineData("r-prop-typ-v", "contract Mark\nstruct Yes\n    Self is Mark\n    public init() => ()\nstruct No\n    public init() => ()\nstruct Box<T>\n    T is Mark\n    public init() => ()\ngroup G\n    public var bx = Box<Yes>.init()\nG.bx = Box<Yes>.init()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 11:21")]
-    public void AnInferredInitializerReadsTheClosedGateAsALimit(string id, string source, string records)
+    [InlineData("rw-fld-lit-v", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: i32) -> i32\n        T is KP\n        return m\nstruct S\n    public var x: i32 = G.g(Lo.init(), 1)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "")]
+    [InlineData("rw-fld-none-v", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: Option<i32>) -> i32\n        T is KP\n        return 1\nstruct S\n    public var x: i32 = G.g(Lo.init(), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "")]
+    [InlineData("rw-fld-none-i", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\nstruct No\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: Option<i32>) -> i32\n        T is KP\n        return 1\nstruct S\n    public var x: i32 = G.g(No.init(), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "NoApplicableOverload_Kd 12:25")]
+    [InlineData("u-fld-cpy-v", "group G\n    public func take<T>(v: T, m: Option<i32>) -> i32\n        T is Copy\n        return 5\nstruct S\n    public var x: i32 = G.take((1, 2), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "")]
+    [InlineData("u-len-cpy-i", "group Q\n    public func take<T>(v: T, m: Option<i32>) -> i32\n        T is Copy\n        return 5\ngroup G\n    public let n: i32 = Q.take((1, 2), .None)\nstruct S\n    public var a: [G.n of i32]\npublic func main() => ()\n", "InvalidTypeFormation_Kd 8:20 | Unsupported_Kd 6:25")]
+    public void AFieldsInitializerIsJudgedAfterTheProofGate(string id, string source, string records)
         => Assert.Equal((id, records), (id, LocatedCodes(source)));
 
     // A program's records as "code line:column", in ordinal order.

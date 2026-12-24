@@ -117,7 +117,7 @@ public class ObjectPayloadTest
     [InlineData("struct A\n    Self is ObjectPayload")]
     [InlineData("struct A\n    Self is not Sealed")]
     [InlineData("struct A\n    Self is not Copy")]
-    [InlineData("struct A\n    Self is not ObjectPayload and Copy")]
+    [InlineData("struct A\n    Self is not (ObjectPayload and Copy)")]
     [InlineData("struct A\n    Self is Copy and not ObjectPayload")]
     [InlineData("struct A\n    Self is not ObjectPayload\n    Self is not ObjectPayload")]
     [InlineData("struct A<T>\n    Self is ObjectPayload when T is Copy")]

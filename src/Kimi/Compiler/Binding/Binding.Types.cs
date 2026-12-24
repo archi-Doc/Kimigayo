@@ -76,11 +76,11 @@ public sealed partial class Binding
     // SPEC 8.2.1, 8.2.3 (PLAN G202, G327): a subject, a Constraint's or a projection's receiver, names its Type. A pair target's bare name
     // there is the abstract Type itself, no standalone value-Type use (SPEC 8.1.1), so it adds no role obligation; any other subject, a
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
-    private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope)
+    private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope, TypeBindingContext context)
     {
         if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null)
         {
-            return this.BindType(syntax, scope);
+            return this.BindType(syntax, scope, context);
         }
 
         HirTables.WriteSymbol(syntax, symbol);
@@ -422,7 +422,7 @@ public sealed partial class Binding
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
             case OriginApplicationKoto application:
-                return this.BindAssociatedApplication(application, scope);
+                return this.OweResolved(this.BindAssociatedApplication(application, scope), application, context);
         }
 
         return this.BindNamedType(syntax, scope, context, applyingOrigins);
@@ -457,7 +457,7 @@ public sealed partial class Binding
         var symbol = head.Symbol;
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)
         {
-            return this.BindAssociatedProjection(projection, scope, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
+            return this.BindAssociatedProjection(projection, scope, context, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
         }
 
         AssociatedSearch search = default;
@@ -500,7 +500,7 @@ public sealed partial class Binding
 
             HirTables.WriteSymbol(syntax, symbol);
 
-            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference, null), scope, applyingOrigins);
+            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference!), scope, applyingOrigins);
         }
 
         if (symbol.Kind == BindingSymbolKind.SemanticsTarget && !IsDirectObjectTarget(syntax))
@@ -653,6 +653,9 @@ public sealed partial class Binding
         internal static FormationFrame Frame(Koto node) => node.SyntaxOwner is { } table ? HirTables.In(table).Families.FormedTypes.Get(node.SyntaxId) : FormationFrame.None;
 
         internal static bool Contains(Koto node) => Frame(node) != FormationFrame.None;
+
+        // Whether a row's Type states its node's whole syntax: every row but a Dictionary literal's, whose entries are values.
+        internal static bool CoversSyntax(Koto node) => node is not DictionaryLiteralKoto && Contains(node);
 
         // The pass reset's step (ResetPass), over the running pass's modules.
         internal static void Empty(BindingPass pass)

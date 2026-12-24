@@ -198,8 +198,8 @@ public sealed partial class Binding
     // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
     // signature's own well-formedness (the owner's (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a
     // region conjunct is not proven).
-    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows)
-        => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows };
+    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows, BoundType? actual = null)
+        => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, actual) };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its complete environment is Owned and its result contract does not
@@ -673,7 +673,7 @@ public sealed partial class Binding
     {
         if (result is not null && written is not null && FormedTypeRows.Frame(written) == FormationFrame.Body)
         {
-            this.AddTypeClauseObligations(result, written);
+            this.FormAtSite(result, written, static (binding, type, site) => binding.AddTypeClauseObligations(type, site));
         }
 
         return result;

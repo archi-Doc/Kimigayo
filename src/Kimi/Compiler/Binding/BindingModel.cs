@@ -5,6 +5,7 @@
 // A symbol or pair binder has one meaning shared by all readers; vocabularies remain closed.
 // Must not embed MIR state or make downstream phases repeat Binding decisions.
 
+using System.Diagnostics;
 using System.Numerics;
 using Kimi.Compiler.Parsing;
 using Kimi.Compiler.Target;
@@ -118,74 +119,213 @@ internal enum CaptureAcquisition : byte
     ExclusiveSlotBorrow,
 }
 
-/// <summary>The pair binders in scope that are borrows in a Semantics case (SPEC 8.15.2, 8.1.2), by <see cref="PairBinder"/>'s one
-/// numbering (<see cref="PairBinder.Bit"/>: a binder's rank among those that mix in their declaring scopes). Read as a case: the Semantics cases with exactly these
-/// borrows, which have one region graph. Read as a Condition (SPEC 15.6.5; a bound's, a row's, a premise edge's): every case whose pattern
+/// <summary>The pair binders in scope that are borrows in a Semantics case (SPEC 8.15.2, 8.1.2), and those that are neither a borrow nor <c>owner</c>, by
+/// <see cref="PairBinder"/>'s one numbering (<see cref="PairBinder.Bit"/>, <see cref="PairBinder.Other"/>: a binder's rank among those that mix in their declaring
+/// scopes, one for both). Read as a case (<see cref="IsCase"/>): the Semantics cases with exactly these numbers, which have one region graph. Read as a Condition (SPEC 15.6.5; a bound's, a row's, a premise edge's): every case whose pattern
 /// contains it (<see cref="PresentIn"/>), so <see cref="None"/> is every case. A third reading has the same bits and another test: a set of
 /// binders each of which is its own weakest case (<c>Binding.PositionCases.Binders</c>), never passed to <see cref="PresentIn"/>; its test is
 /// "some binder a borrow", <c>!(set &amp; borrows).IsNone</c>, its walk by <see cref="Lowest"/>.</summary>
-/// <remarks>The one representation of a borrow pattern in Binding and MIR; it is public only because the public
-/// <see cref="BindingObligation"/> holds a Condition. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
+/// <remarks>The one representation of a borrow pattern in Binding and MIR. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
 /// key (<c>All.Less(cycleConditions)</c>), kept by RS-4b c2 (the owner's O-781 (A); M's rs-4b ruling 18) until u and the key count
 /// VarEqual's Parent's Condition (PLAN G2198 removes it). It does not decide the whole-case numbering (<see cref="PairBinder.Case"/>), the
 /// case bound, which patterns a judgment analyzes (<c>Binding.VaryingBinders</c>), whether a region exists in a case
 /// (<c>Binding.RegionRow</c>, <c>PositionCases</c>) or which cases a closure stands for (its case set, the binders it fixes beside its
 /// borrows, RS-6b; F less B, a set of non-borrows, is stated only inside such a set).</remarks>
-public readonly record struct BorrowPattern
+internal readonly record struct BorrowPattern
 {
-    private readonly ulong binders;
+    private readonly ulong borrows; // Bit n: the n-th binder is a borrow.
+    private readonly ulong others; // Bit n: it is neither a borrow nor `owner`, so no case has both.
 
-    private BorrowPattern(ulong binders) => this.binders = binders;
+    private BorrowPattern(ulong borrows, ulong others) => (this.borrows, this.others) = (borrows, others);
 
     /// <summary>Gets the pattern with no borrow; as a Condition, every case.</summary>
     internal static BorrowPattern None => default;
 
     /// <summary>Gets the pattern with every pair binder a borrow; as a Condition, a slot whose binder has no number
     /// (<see cref="PairBinder.Bit"/>), present only in <see cref="All"/>.</summary>
-    internal static BorrowPattern All => new(ulong.MaxValue);
+    internal static BorrowPattern All => new(ulong.MaxValue, ulong.MaxValue);
 
     /// <summary>Gets a value indicating whether the pattern has no borrow.</summary>
-    internal bool IsNone => this.binders == 0;
+    internal bool IsNone => (this.borrows | this.others) == 0;
 
-    /// <summary>Gets a value indicating whether the patterns within it (<see cref="Next"/>'s) are at most <see cref="PairBinder.CaseBound"/>.</summary>
-    internal bool WithinCaseBound => BitOperations.PopCount(this.binders) <= BitOperations.Log2(PairBinder.CaseBound);
+    /// <summary>Gets a value indicating whether some Semantics case has it: none has both numbers of one binder.</summary>
+    internal bool IsCase => (this.borrows & this.others) == 0;
 
-    /// <summary>Gets the pattern of its lowest binder alone; <see cref="None"/> for <see cref="None"/>.</summary>
-    internal BorrowPattern Lowest => new(this.binders & (~this.binders + 1));
+    /// <summary>Gets a value indicating whether the cases within it (<see cref="Next"/>'s) are at most <see cref="PairBinder.CaseBound"/>: a binder with both
+    /// numbers in it has three, any other two.</summary>
+    internal bool WithinCaseBound
+        => Math.ScaleB(Math.Pow(3, BitOperations.PopCount(this.borrows & this.others)), BitOperations.PopCount(this.borrows ^ this.others)) <= PairBinder.CaseBound;
+
+    /// <summary>Gets the pattern of its lowest number alone; <see cref="None"/> for <see cref="None"/>.</summary>
+    internal BorrowPattern Lowest => this.borrows != 0 ? new(this.borrows & (~this.borrows + 1), 0) : new(0, this.others & (~this.others + 1));
 
     /// <summary>Joins two patterns: a Condition under another, or a case with a Condition.</summary>
     /// <param name="a">A pattern.</param>
     /// <param name="b">Another.</param>
     /// <returns>The binders of either.</returns>
-    public static BorrowPattern operator |(BorrowPattern a, BorrowPattern b) => new(a.binders | b.binders);
+    public static BorrowPattern operator |(BorrowPattern a, BorrowPattern b) => new(a.borrows | b.borrows, a.others | b.others);
 
     /// <summary>Gets the borrows two patterns share.</summary>
     /// <param name="a">A pattern.</param>
     /// <param name="b">Another.</param>
     /// <returns>The binders of both.</returns>
-    public static BorrowPattern operator &(BorrowPattern a, BorrowPattern b) => new(a.binders & b.binders);
+    public static BorrowPattern operator &(BorrowPattern a, BorrowPattern b) => new(a.borrows & b.borrows, a.others & b.others);
 
     /// <summary>Gets the pattern of one binder, the one way a binder's bit is formed; called only by <c>Binding.PairBinders</c>' count,
     /// which writes <see cref="PairBinder.Bit"/>.</summary>
     /// <param name="binder">The binder's number, 0 to 63 (a larger one wraps: the count gives no number from 64 on).</param>
     /// <returns>The pattern.</returns>
-    internal static BorrowPattern Of(int binder) => new(1UL << binder);
+    internal static BorrowPattern Of(int binder) => new(1UL << binder, 0);
+
+    /// <summary>Gets the pattern of one binder that is neither a borrow nor <c>owner</c>, the other number that <c>Binding.PairBinders</c>' count forms
+    /// (<see cref="PairBinder.Other"/>).</summary>
+    /// <param name="binder">The binder's number, 0 to 63.</param>
+    /// <returns>The pattern.</returns>
+    internal static BorrowPattern OtherOf(int binder) => new(0, 1UL << binder);
 
     /// <summary>Tests the Condition in a case, the one presence test: every binder it names is a borrow there.</summary>
     /// <param name="case">The case's borrows, or another Condition (whose up-set this one's then contains).</param>
     /// <returns>Whether it is present.</returns>
-    internal bool PresentIn(BorrowPattern @case) => (this.binders & ~@case.binders) == 0;
+    internal bool PresentIn(BorrowPattern @case) => this.Less(@case).IsNone;
 
     /// <summary>Gets its binders outside another pattern.</summary>
     /// <param name="other">The other pattern.</param>
     /// <returns>The binders of this one only.</returns>
-    internal BorrowPattern Less(BorrowPattern other) => new(this.binders & ~other.binders);
+    internal BorrowPattern Less(BorrowPattern other) => new(this.borrows & ~other.borrows, this.others & ~other.others);
 
-    /// <summary>Gets the next pattern within <paramref name="within"/> in the one ascending order, from <see cref="None"/> to
-    /// <paramref name="within"/> itself, whose successor is <see cref="None"/> again; this pattern is one of them.</summary>
-    /// <param name="within">The binders that vary.</param>
+    /// <summary>Gets its binders' numbers, both of each: which cases stand above a case turns on the one that it has as on the other.</summary>
+    internal BorrowPattern Whole => new(this.borrows | this.others, this.borrows | this.others);
+
+    /// <summary>Gets the numbers of its binders that have both in it, one or the other in each case.</summary>
+    internal BorrowPattern Pairs => new(this.borrows & this.others, this.borrows & this.others);
+
+    /// <summary>Gets what of <paramref name="numbers"/> a case with this pattern may have beside it: neither its own numbers nor the other number of a binder
+    /// that it fixes.</summary>
+    /// <param name="numbers">The numbers that vary.</param>
+    /// <returns>The numbers left, which a walk (<see cref="Next"/>) joins with this pattern to cases alone.</returns>
+    internal BorrowPattern Beside(BorrowPattern numbers) => numbers.Less(this.Whole);
+
+    /// <summary>Gets the next Semantics case (<see cref="IsCase"/>) within <paramref name="within"/> in the one ascending order, from <see cref="None"/> to the
+    /// last one, whose successor is <see cref="None"/> again; this pattern is one of them. The one place where cases are formed: every walk over them is by it
+    /// or by <see cref="Before"/>, and none meets both numbers of a binder.</summary>
+    /// <param name="within">The numbers that vary.</param>
     /// <returns>The successor.</returns>
-    internal BorrowPattern Next(BorrowPattern within) => new((this.binders - within.binders) & within.binders);
+    internal BorrowPattern Next(BorrowPattern within)
+    {
+        Debug.Assert(this.IsCase && this.Less(within).IsNone, "A walk over cases starts at one of them (InternalInvariant; SPEC 8.15.2).");
+        var free = within.others & ~this.borrows;
+        return this.others != free ? new(this.borrows, (this.others - free) & free) : new((this.borrows - within.borrows) & within.borrows, 0);
+    }
+
+    /// <summary>Gets the case before this one in <see cref="Next"/>'s order; for <see cref="None"/> the last one within <paramref name="within"/>, where each
+    /// binder is a borrow, or the other where it has that number alone.</summary>
+    /// <param name="within">The numbers that vary.</param>
+    /// <returns>The predecessor.</returns>
+    internal BorrowPattern Before(BorrowPattern within)
+    {
+        Debug.Assert(this.IsCase && this.Less(within).IsNone, "A walk over cases starts at one of them (InternalInvariant; SPEC 8.15.2).");
+        var before = this.others != 0 ? this.borrows : (this.borrows - 1) & within.borrows;
+        return new(before, (this.others - 1) & within.others & ~before);
+    }
+}
+
+/// <summary>A set of Semantics cases (SPEC 8.1.2, 8.15.2, 15.3.6), numbered as its owner's body numbers its pair binders: those that have every number of
+/// <see cref="Fixed"/> and none of <see cref="Absent"/>. The default is every case.</summary>
+/// <remarks>The one representation of the cases that a bound, an entry, a relation or a premise holds in, that an obligation or a row is owed in, and that a request asks.
+/// Input: numbers of one body (<c>Binding.InBody</c>), each half as its writer states it. It does not know which numbers the body has: an Absent formed from
+/// every number and one formed from the body's are two spellings of one set, and so is an Absent with or without the other number of a binder that Fixed
+/// names, which no case has beside it; so <c>==</c> and a key are equality of sets only between sets spelled alike, else finer. A Fixed with both numbers of a
+/// binder is <see cref="In"/> no case, which <see cref="IsEmpty"/> does not say (PLAN G3216); <c>new(BorrowPattern.All)</c>, the relation of a binder without a
+/// number, is one (<see cref="PairBinder.Bit"/>).
+/// Must not: be taken apart to decide a presence (<see cref="In"/>, <see cref="StandsFrom"/>).</remarks>
+internal readonly record struct RegionCases(BorrowPattern Fixed, BorrowPattern Absent = default)
+{
+    /// <summary>Gets the numbers that every case of the set has, its Condition.</summary>
+    internal BorrowPattern Fixed { get; } = Fixed;
+
+    /// <summary>Gets the numbers that no case of the set has.</summary>
+    internal BorrowPattern Absent { get; } = Absent;
+
+    /// <summary>Gets the set of every case.</summary>
+    internal static RegionCases Every => default;
+
+    /// <summary>Gets a value indicating whether the set is every case.</summary>
+    internal bool IsEvery => this.Numbers.IsNone;
+
+    /// <summary>Gets a value indicating whether no case is in the set, as one number would be both there and absent.</summary>
+    internal bool IsEmpty => !(this.Fixed & this.Absent).IsNone;
+
+    /// <summary>Gets the numbers that the set depends on.</summary>
+    internal BorrowPattern Numbers => this.Fixed | this.Absent;
+
+    /// <summary>Gets the cases that have, of <paramref name="numbers"/>, exactly those of a case, and all of the case.</summary>
+    /// <param name="case">The case.</param>
+    /// <param name="numbers">The numbers told apart.</param>
+    /// <returns>The set; with every number, the case alone.</returns>
+    internal static RegionCases Exact(BorrowPattern @case, BorrowPattern numbers) => new(@case, numbers.Less(@case));
+
+    /// <summary>Removes the cases of <paramref name="other"/> from each set of <paramref name="sets"/> (SPEC 8.15.2), asked from the case <paramref name="from"/> on
+    /// alone (the cases that have every number of it). A set becomes one for each part that is left there: without one of the numbers that the other needs,
+    /// or with one that it excludes; one that shares no case with it stays whole. What a part says of a case without every number of <paramref name="from"/> means
+    /// nothing: a needed number that <paramref name="from"/> has is not split off. From there on the parts share no case; their order is that of the recorded bounds.</summary>
+    /// <param name="sets">The sets; those from <paramref name="first"/> on are replaced by their parts.</param>
+    /// <param name="first">The first set.</param>
+    /// <param name="other">The cases that go.</param>
+    /// <param name="from">The least case asked, or every number at once (<c>Binding.EveryCase</c>), where the sets of every case stand together.</param>
+    internal static void Except(List<RegionCases> sets, int first, RegionCases other, BorrowPattern from)
+    {
+        var count = sets.Count;
+        for (var i = first; i < count; i++)
+        {
+            var part = sets[i];
+            var both = part.And(other).And(new(from));
+            if (both.IsEmpty || (from.IsCase && !both.Fixed.IsCase))
+            {
+                sets.Add(part);
+                continue;
+            }
+
+            for (var needed = other.Fixed.Less(part.Fixed | from); !needed.IsNone; needed = needed.Less(needed.Lowest))
+            {
+                sets.Add(part.And(new(BorrowPattern.None, needed.Lowest)));
+                part = part.And(new(needed.Lowest));
+            }
+
+            for (var excluded = (part.Fixed | from).Beside(other.Absent.Less(part.Absent)); !excluded.IsNone; excluded = excluded.Less(excluded.Lowest))
+            {
+                sets.Add(part.And(new(excluded.Lowest)));
+                part = part.And(new(BorrowPattern.None, excluded.Lowest));
+            }
+        }
+
+        sets.RemoveRange(first, count - first);
+    }
+
+    /// <summary>Tests a case, the one test of a presence.</summary>
+    /// <param name="case">The case's numbers.</param>
+    /// <returns>Whether the case is in the set.</returns>
+    internal bool In(BorrowPattern @case) => this.Fixed.PresentIn(@case) && (@case & this.Absent).IsNone;
+
+    /// <summary>Tests whether some case that has every number of <paramref name="case"/> is in the set.</summary>
+    /// <param name="case">The case asked from.</param>
+    /// <returns>Whether one is.</returns>
+    internal bool StandsFrom(BorrowPattern @case) => !this.And(new(@case)).IsEmpty;
+
+    /// <summary>Tests whether each case of the set, which is not empty, is one of another.</summary>
+    /// <param name="other">The other set.</param>
+    /// <returns>Whether each is.</returns>
+    internal bool Within(RegionCases other) => this.And(other) == this;
+
+    /// <summary>Gets the cases that are in both sets.</summary>
+    /// <param name="other">The other set.</param>
+    /// <returns>The set, which may be empty (<see cref="IsEmpty"/>).</returns>
+    internal RegionCases And(RegionCases other) => new(this.Fixed | other.Fixed, this.Absent | other.Absent);
+
+    /// <summary>Gets the numbers of <paramref name="numbers"/> that a case of the set may have beside <see cref="Fixed"/>, so neither one that it names nor the
+    /// other number of a binder that Fixed names; a walk joins what it forms within them (<see cref="BorrowPattern.Next"/>) with <see cref="Fixed"/>.</summary>
+    /// <param name="numbers">The numbers that vary.</param>
+    /// <returns>The numbers left.</returns>
+    internal BorrowPattern Beside(BorrowPattern numbers) => this.Fixed.Beside(numbers).Less(this.Absent);
 }
 
 /// <summary>A pair binder in scope of a body with its admitted set (SPEC 8.3); it is resolved into Semantics cases (SPEC 8.15) when
@@ -194,12 +334,29 @@ public readonly record struct BorrowPattern
 /// <param name="Admitted">The admitted Semantics of the binder.</param>
 /// <param name="Bit">The binder's number in every Condition and case (SPEC 8.1.2, 15.6.5, 8.15.2; DECISIONS R7-M&lt;m&gt;):
 /// <c>Of(n)</c> for the n-th binder of its chain, outer first in slot order, whose admitted set in its own declaring scope mixes a borrow
-/// with another Semantics (<see cref="MixesBorrow"/>), n below 64; <see cref="BorrowPattern.All"/> for such a binder from the 65th on (no
+/// with another Semantics (<see cref="MixesBorrow"/>); <see cref="BorrowPattern.All"/> for such a binder past the 64 numbers of a chain, Others included (no
 /// number, the located limit of a definition with parts, <c>Binding.CheckCaseBound</c>); <see cref="BorrowPattern.None"/> for one that does
 /// not mix there. Written by <c>Binding.PairBinders</c> alone; one scope for every reader, so an enclosing scope's numbers are a prefix of an
-/// inner one's.</param>
-internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask Admitted, BorrowPattern Bit)
+/// inner one's, and a requirement's premises scope lists its own binders after the conforming declaration's.</param>
+/// <param name="Other">Its number in the cases where it is neither a borrow nor <c>owner</c> (<c>raw</c>, an object's), by the same rules, where its declared
+/// set admits <c>owner</c> and such a one: <c>OtherOf(n)</c>, with the Bit's n, so that a pattern alone tells the two numbers of one binder.</param>
+internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask Admitted, BorrowPattern Bit, BorrowPattern Other)
 {
+    /// <summary>Gets the numbers that it has.</summary>
+    internal BorrowPattern Numbers => (this.Bit == BorrowPattern.All ? BorrowPattern.None : this.Bit) | (this.Other == BorrowPattern.All ? BorrowPattern.None : this.Other);
+
+    /// <summary>Whether an admitted set has a Semantics that is neither a borrow nor <c>owner</c>.</summary>
+    /// <param name="admitted">A binder's admitted set.</param>
+    /// <returns>True when it admits one.</returns>
+    internal static bool AdmitsOther(SemanticsMask admitted) => (admitted & ~(SemanticsMask.Borrow | SemanticsMask.Owner)) != 0;
+
+    /// <summary>Gets the numbers that are absent in its <c>owner</c> case alone (SPEC 8.15.2), the one answer to "is it <c>owner</c>" that a row, a
+    /// premise and a view read (<see cref="RegionCases.Absent"/>).</summary>
+    /// <param name="admitted">Its admitted set where the relation is judged, which mixes <c>owner</c>.</param>
+    /// <returns>The numbers; All where one of them is none.</returns>
+    internal BorrowPattern NotOwner(SemanticsMask admitted)
+        => ((admitted & SemanticsMask.Borrow) != 0 ? this.Bit : BorrowPattern.None) | (AdmitsOther(admitted) ? this.Other : BorrowPattern.None);
+
     /// <summary>The finite Semantics cases verified by the shared ownership engine, including object creation and acquisition
     /// (SPEC 8.14, 8.15, 13.6.2). Case substitution does not make an otherwise illegal pair-layer operation legal.</summary>
     internal const SemanticsMask Resolvable = SemanticsMask.All;
@@ -279,22 +436,25 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
 
     /// <summary>Gets the borrows of one Semantics case (SPEC 8.15.2), the one decoder of a whole case into its borrow pattern, which
     /// Binding's case enumeration and MIR's views read: an entry of Condition c is present in the case where <c>c.PresentIn</c> of it holds
-    /// (G944). A binder with no number (<see cref="Bit"/> All) adds none: no number is never another binder's bit.</summary>
+    /// (G944). A binder with no number (<see cref="Bit"/> All) adds none: no number is never another binder's bit. Others: the binders that are neither
+    /// a borrow nor <c>owner</c> there (<see cref="Other"/>), which MIR's views alone read.</summary>
     /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
     /// <param name="assignment">The case of each resolved binder, in order (<see cref="Case"/>); empty for no case.</param>
-    /// <returns>The binders that are borrows in the case.</returns>
-    internal static BorrowPattern Borrows(List<PairBinder> binders, ReadOnlySpan<PairCase> assignment)
+    /// <returns>The binders that are borrows in the case, and those that are neither one nor <c>owner</c>.</returns>
+    internal static (BorrowPattern Borrows, BorrowPattern Others) Borrows(List<PairBinder> binders, ReadOnlySpan<PairCase> assignment)
     {
-        var borrows = BorrowPattern.None;
+        var (borrows, others) = (BorrowPattern.None, BorrowPattern.None);
         for (int b = 0, j = 0; b < binders.Count && j < assignment.Length; b++)
         {
             if (binders[b].Resolved)
             {
-                borrows |= Binding.IsBorrow(assignment[j++].Semantics) && binders[b].Bit != BorrowPattern.All ? binders[b].Bit : BorrowPattern.None;
+                var semantics = assignment[j++].Semantics;
+                borrows |= Binding.IsBorrow(semantics) && binders[b].Bit != BorrowPattern.All ? binders[b].Bit : BorrowPattern.None;
+                others |= !Binding.IsBorrow(semantics) && semantics != SemanticsKind.Owner && binders[b].Other != BorrowPattern.All ? binders[b].Other : BorrowPattern.None;
             }
         }
 
-        return borrows;
+        return (borrows, others);
     }
 }
 
@@ -699,6 +859,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
     private readonly BindingSymbol[] pairLayerBinders = [];
+    private readonly bool containsFamily;
     private readonly bool containsNested;
     private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
@@ -750,6 +911,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var root = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ? this : null;
         var instance = lengthExpression is { IsConstant: false };
+        var family = kind == BoundTypeKind.SemanticsAdaptation;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
@@ -765,6 +927,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
             pair = MergeBinders(pair, components[i].pairLayerBinders);
+            family |= components[i].containsFamily;
             nested |= components[i].containsNested;
             open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
@@ -788,6 +951,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             slot |= held.carriesOriginOrSlot;
             parameter |= held.containsParameter;
             pair = MergeBinders(pair, held.pairLayerBinders);
+            family |= held.containsFamily;
             abstractPart |= held.hasAbstractPart;
             instance |= held.variesByInstance;
         }
@@ -835,6 +999,7 @@ public sealed class BoundType : IEquatable<BoundType?>
 
         this.containsParameter = parameter;
         this.pairLayerBinders = this.IsPairLayer && !Mentions(pair, symbol!) ? [symbol!, .. pair] : pair;
+        this.containsFamily = family;
         this.containsNested = nested;
         this.containsOpen = open;
         this.containsOpenSlot = openSlot;
@@ -981,7 +1146,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// component that stores one (<see cref="StoresOrigin"/>, an abstract Type's owned atom included; SPEC 15.2.3). The formation of a Type
     /// without Origin arguments (<c>Z&lt;T&gt;</c>; O-757 (A)) alone gives none: the forming expression proves it.</summary>
     /// <remarks>Gates the walk of the Types a body infers: a binding's, one that a Closure carries, and the solution of a call's own Type slot
-    /// (Binding.OwesSolution). <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
+    /// (Binding.RequireSlotSolutions). <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
     internal bool FormsRelation => this.formsRelation;
 
     /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores a written one or a pair's
@@ -1011,6 +1176,10 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// substitutes only such Types (SPEC 8.15).</summary>
     internal bool ContainsPairLayer => this.pairLayerBinders.Length != 0;
 
+    /// <summary>Gets a value indicating whether the Type is an adaptation family (<c>p@s</c>, SemanticsAdaptation) or has one as a part, at
+    /// any depth: a Type of which only a case has positions (<c>Binding.HeldCase</c>).</summary>
+    internal bool ContainsFamily => this.containsFamily;
+
     /// <summary>Gets the pair binders this Type mentions (SPEC 8.15.2), each once by the symbol <see cref="PairCase.Target"/> names (a
     /// pair layer's binder: a SemanticsTarget Parameter's symbol, a SemanticsAdaptation's or SemanticsApplication's target, as
     /// <see cref="IsPairLayer"/> reads), over its components and a Closure's held context (DECISIONS BU-60), in first-occurrence order.
@@ -1029,6 +1198,13 @@ public sealed class BoundType : IEquatable<BoundType?>
     // PLAN G846): a Closure Type, or the Item of a function that is no Container's member. A gate, a superset of the Items
     // TyCtxt.EnclosingDeclaration gives an enclosing declaration: a root function's Item passes it and the closing step leaves it as it is.
     internal bool ContainsNested => this.containsNested;
+
+    // SPEC 15.2.3: whether this subtree may name an Origin of the body it stands in: one it carries, or one that a nested definition in it
+    // names in its signature alone. A Closure's Type states only the atoms of enclosing Closures (ClosureType), so in a named function it
+    // carries none of that function's. The gate of the readers that enter such a definition or judge what it names again: CarryPart,
+    // JudgeCopiedCaptures and FixedAtoms. The three erasure gates (DecideErasure, CompleteFunctionItem, RequireObjectErasure) judge what it
+    // names too and do not ask this yet, but CarriesAnyOrigin (PLAN G2931).
+    internal bool MayNameOrigin => this.CarriesAnyOrigin || this.containsNested;
 
     // DECISIONS BU-240 (temporary with BoundTypeKind.Open): whether this subtree holds a position a split binding decides.
     internal bool ContainsOpen => this.containsOpen;
@@ -1309,6 +1485,11 @@ internal sealed class BindingScope(Koto owner)
     // stage walk at their declaring position and never a member a path or an opening alias reaches; null until the scope declares one
     // (AddParameters), so a scope that declares none allocates no table.
     internal ScopeParameters? Parameters { get; private set; }
+
+    // SPEC 8.8.2: the declared scope of the function requirement whose premises this scope holds (Binding.WitnessScope), whose own formal
+    // parameters no conformance binds, so they are in scope here: a comparison made here reads and numbers its pair binders
+    // (Binding.AdmittedScope, PairBinders); null for any other scope.
+    internal BindingScope? Requirement { get; set; }
 
     // The scope's Value-namespace members: never a formal parameter (Parameters).
     internal Dictionary<string, BindingSymbol> Values { get; } = new(StringComparer.Ordinal);

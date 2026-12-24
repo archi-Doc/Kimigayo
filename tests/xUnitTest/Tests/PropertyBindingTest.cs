@@ -404,6 +404,18 @@ public partial class PropertyBindingTest
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
+    // SPEC 8.6.4, 8.15.1, 11.9 (PLAN G2602; the rule at Binding.DeclaredImage): a requirement's accessor takes its Contract reference
+    // `G<B>.K<T.Item>` once, in its declared Type: U is the caller's `T.Item`, whose T the reference's `G<B>` does not make B again, with
+    // and without a premise `T is B` in K (a get, a set), and where the reference is a parent's, the image K2's own gives it (at-ref).
+    [Theory]
+    [InlineData("nx-rpn", "K", "", "get", "let w: @@ = k.p", "T.Item", "i32")]
+    [InlineData("nx-rpo", "K", "        T is B\n", "get", "let w: @@ = k.p", "T.Item", "i32")]
+    [InlineData("nx-rsp", "K", "        T is B\n", "get, set", "k.p = @@", "x@move", "o")]
+    [InlineData("at-ref", "K2", "        T is B\n", "get", "let w: Option<@@> = k.p", "T.Item", "i32")]
+    public void ARequirementsAccessorTakesItsContractReferenceOnce(string id, string reference, string premise, string accessors, string use, string valid, string invalid)
+        => FunctionItemTest.AssertTwins(
+            id, $"struct G<T>\n    T is I\n    public contract K<U>\n{premise}        property p: U has {accessors}\n    public contract K2<U>: G<B>.K<Option<U>>\n        func q(self: ref/Self) -> i32\n    public func go<X>(k: uniq/X, x: T.Item, o: i32)\n        X is G<B>.{reference}<T.Item>\n        {use}\n", valid, invalid, "TypeMismatch");
+
     // SPEC 8.6.1, 11.9.1, 11.9.2 (PLAN G278): a projection-typed Field, own or a base's, is a by-value witness only where its Type is
     // proven Copy, as a parameter-typed one: `W<S>`'s unconditional `Self is Holds` storing `S.Element` holds for every S, so its Copy
     // bridge is unproven (UnprovenConstraint_Kd), while the conformance conditional on `S.Element is Copy` and a borrowing getter are valid.

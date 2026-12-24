@@ -518,7 +518,7 @@ public sealed partial class Binding
             }
 
             solution.Fixed = this.FixCallSlots(solution);
-            origins.Slice(0, function.Origins.Count).Clear();
+            origins.Slice(0, solution.OriginCount).Clear();
             solution.InputSpan().Clear();
 
             for (var i = 0; i < CallOwnSlots(function).Count; i++)
@@ -557,7 +557,7 @@ public sealed partial class Binding
             }
 
             var receiverSlot = receiver is null ? -1 : HirTables.Symbol(function)!.ReceiverIndex;
-            var receiverPath = receiver is not null && name is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
+            var receiverPath = solution.ReceiverPath;
             if (receiver is not null && (receiverSlot < 0 || HirTables.TypeOf(receiver) is not { } receiverType ||
                 (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
                 !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))))
@@ -879,11 +879,10 @@ public sealed partial class Binding
 
             // Fitted literals can add Origin evidence after the first contextual pass.
             // Publish only the final substituted parameter Types, never preliminary binders.
-            if (solution.OriginInference is not null &&
-                !this.SolveCallOriginInference(
-                    solution.OriginInference, origins, inputs, [], declaringType, solution.Pairs, CarriesResultPremises(function) ? solution.FrameType(HirTables.Symbol(function)!.Type!) : null, select: true))
+            if (solution.OriginInference is { } late)
             {
-                return CandidateApplicability.Inapplicable;
+                this.CollectPositions(late, solution);
+                this.SolveCall(late, origins, inputs, []);
             }
 
             // SPEC 15.3.6: an Origin without a candidate is a local region of the call.
@@ -945,8 +944,11 @@ public sealed partial class Binding
             {
                 return CandidateApplicability.Inapplicable;
             }
-            else if (expected is not null && result is null && openResult && !expectedStructure)
+            else if (expected is not null && result is null && openResult && !expectedStructure &&
+                !(solution.AloneType() is { } alone && this.AdmitsAt(alone, this.ContractType(expected, scope), call)))
             {
+                // SPEC 10.3, 10.2.2 item 2: an unknown result is never inferred backward from the Type it is adapted to, so it is
+                // judged there as the Type the literals of the call give it (a `ref/T` value-read at `i32`).
                 return CandidateApplicability.Inapplicable;
             }
 
@@ -984,7 +986,7 @@ public sealed partial class Binding
             row.ConstraintFailure = proof == ConstraintProof.Unknown && failure is { } clause ? clause with { Proof = proof } : null;
 
             if (waitingCallables && proof == ConstraintProof.Unknown &&
-                this.ResolvedClauseUnknown(function.TypeConstraints, solution.Substitution(frame.Types[..CallSlotCount(function)]), scope, call))
+                this.ResolvedClauseUnknown(function.TypeConstraints, solution.Substitution(frame.Types[..CallSlotCount(function)]), scope, solution.Site))
             {
                 // SPEC 10.5, 8.3: a Constraint that no waiting argument leaves open, such as a Callable clause on an F that an independent
                 // argument binds, waits on nothing; Unknown proves neither applicability nor negation, so another candidate is never
@@ -1111,25 +1113,19 @@ public sealed partial class Binding
         solution.Contribute();
         solution.FirstSolve = !solution.FixedConstruction && !solution.ChildSlice.IsEmpty && solution.ChildSlice[1] < 0; // Before the rows are composed.
         this.CollectPositionPremises(ref solution);
-        try
+        solution.BeginDeclaredInference();
+        for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
         {
-            solution.BeginDeclaredInference();
-            for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
+            if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
+                solution.FrameType(pattern) is { } instantiated)
             {
-                if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
-                    solution.FrameType(pattern) is { } instantiated)
-                {
-                    this.DiscoverPremiseOrigins(solution, inference, instantiated);
-                    this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
-                }
+                DiscoverPremiseOrigins(inference, instantiated);
+                this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
             }
+        }
 
-            return this.SolveCallOrigins(ref solution);
-        }
-        finally
-        {
-            this.ReturnSlotSet(solution.EvidenceNamed);
-        }
+        this.SolveCallOrigins(ref solution);
+        return true;
     }
 
     // SPEC 10.5.1 bullet 1 (ArgFlow ruling 160 C3; design v3-A 11.8.7; R7-M221): at a classified position (AtClassifiedPosition; no

@@ -699,6 +699,18 @@ public sealed partial class MirBorrowsTest
                 keep2(hop@raw, w@raw@raw/u8)
                 y@follow = 5
             """,
+        ["twoLayersUsedOk"] = """
+            func inspect<T>(value: ref/T) => ()
+            func keep3(slot: raw/(raw/(raw/u8)), value: raw/u8) => ()
+            func twoLayersUsed(y: uniq/i32)
+                let w = y@follow@ref
+                var cell: raw/u8 = null
+                var hop: raw/(raw/u8) = cell@raw
+                keep3(hop@raw, w@raw@raw/u8)
+                y@follow = 5
+                inspect(hop)
+                inspect(cell)
+            """,
         ["zUniqPastEnumHOk"] = """
             func usep<T>(p: raw/T) => ()
             func viaU(slot: raw/(uniq/((raw/u8, Option<raw/(raw/u8)>)) during o), value: raw/u8) => ()
@@ -1272,6 +1284,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("gHidOwnPtrOk", "")] // V, as keepHalfOk
     [InlineData("gShownOwnPtrBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
     [InlineData("keepTHopUsedOk", "")] // V by the owner's O-353 (a); accepted from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A, which gave hop keepT<raw/(raw/u8)>'s instantiated Own record at the first step)
+    [InlineData("twoLayersUsedOk", "")] // V by SPEC 15.6, 15.6.4: neither argument names an Origin, so nothing is passed (15.6.4's example until rule R)
     [InlineData("twoLayersBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
     [InlineData("zUniqPastEnumHOk", "")] // V: through a borrow layer a non-punnable referent designates nothing at h
     [InlineData("zUniqPastRefHOk", "")] // V, the same

@@ -59,6 +59,7 @@ public sealed partial class Binding
         this.directionRecorded.Clear();
         this.ResetPrerequisites();
         this.ResetMatches();
+        this.ResetSplits();
         this.kindRecords.Clear();
         this.dependentChecks.Clear();
         this.argumentProbe = null;
@@ -73,13 +74,15 @@ public sealed partial class Binding
         }
 
         FormedTypeRows.Empty(this.pass);
-        this.localLayerSites.Clear();
+        this.localSites.Clear();
         this.deferredLayers.Clear();
         this.nodes.Clear();
         this.aliases.Clear();
         this.ResetAliases();
         this.obligations.Clear();
+        this.itemRegions.Clear();
         this.ownAtomRows.Clear();
+        this.undecidedUses.Clear();
         this.completedDefaults = 0;
         this.ResetLocalRegions();
         this.obligationSet.Clear();

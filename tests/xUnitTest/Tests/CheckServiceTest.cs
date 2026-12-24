@@ -230,12 +230,11 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal([SourceIdentity.FromPath(input)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
     }
 
-    // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its cycle) still binds its accessor
+    // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its Type names it) still binds its accessor
     // bodies outside its frame, so a getter's own record is reported beside the cycle's and no later phase meets an unbound body.
     [Theory]
-    [InlineData("group G\n    let a = b\n        get() -> i32\n            return storage\n    let b = a\n", false)]
-    [InlineData("group G\n    let a = b\n        get() -> i32\n            return nosuch\n    let b = a\n", true)]
-    [InlineData("group T\n    public let b: i32 = 1\ngroup G\n    let T = T.b\n        get() -> i32\n            return nosuch\n", true)]
+    [InlineData("group G\n    let n: [G.n of u8] = [0]\n        get() -> [1 of u8]\n            return storage\n", false)]
+    [InlineData("group G\n    let n: [G.n of u8] = [0]\n        get() -> [1 of u8]\n            return nosuch\n", true)]
     public void APropertyInACycleKeepsItsAccessorBodiesBound(string source, bool getterRecord)
     {
         var output = this.Run(this.WriteProject("Cycle", ("main.kimi", source)));

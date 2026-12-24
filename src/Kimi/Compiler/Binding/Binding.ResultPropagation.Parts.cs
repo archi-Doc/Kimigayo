@@ -116,7 +116,7 @@ public sealed partial class Binding
         var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref failure, ref cause);
         this.ClosePosition(start);
         var waits = (failure != ComparisonFailureKind.None || (conflict & PartsConflict.Standing) != 0) && this.ConflictWaits(join);
-        rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.AtClassifiedPosition(join));
+        rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.UnderArgumentProbe(join) && !this.DecidedLater(join, context));
         if (failure != ComparisonFailureKind.None && !waits)
         {
             context.Conflict(failure);

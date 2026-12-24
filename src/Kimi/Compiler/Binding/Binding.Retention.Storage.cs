@@ -378,7 +378,7 @@ public sealed partial class Binding
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
         // not written. A part that the use's premises make Copy hides none (CopyPart).
-        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type);
+        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type, this.retentionWriter!);
         if (hides)
         {
             this.AbstractPositions(environment, type);
@@ -416,10 +416,10 @@ public sealed partial class Binding
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
     // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
     // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
-    // (retentionWriter), so a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(BoundType part)
+    // (an instance's: retentionWriter), so a callable gives one answer where it is called and where it is handed.
+    private bool CopyPart(BoundType part, BindingScope scope)
     {
-        var classes = this.FirstRows(part, this.retentionWriter!, this.retentionCopyRows);
+        var classes = this.FirstRows(part, scope, this.retentionCopyRows);
         var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
         this.retentionCopyRows.Clear();
         return copy;
@@ -675,7 +675,7 @@ public sealed partial class Binding
         {
             // A top Origin (IsTop) is tied; an Unbound one states nothing, in both of its cases: a failed part's (R4-M118), which states no
             // Origin, so it has no untie (DECISIONS BU-36), and a deferred result-default slot's that Final proved (R7-M92), which SPEC
-            // 15.4.3 rule 3 completes to `static`, so it unties nothing either.
+            // 15.4.3 rule 4 completes to `static`, so it unties nothing either.
             var position = states && !(environment.Closure.Origin(node) is { } stated && (stated.Kind == OriginKind.Unbound || IsTop(stated))) ? untie : RetentionUntie.None;
             this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads, at.NoAccess));
             named = true;
@@ -1074,6 +1074,15 @@ public sealed partial class Binding
         return derived && referent is { } first ? first with { Holds = HoldContent.Owned } : referent;
     }
 
+    // Referent of a Type's own layer, read in `view`: null for a Type with no borrow layer and for a referent Binding did not bind.
+    private Hold? BorrowLayer(BoundType type, RetentionView view, out bool exclusive)
+    {
+        var run = this.BodyRun(type, null, null, view, out _);
+        var layer = this.Referent(run, out exclusive);
+        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+        return layer;
+    }
+
     // Whether a run's layer is of one step in every admitted case (SPEC 8.1.1, 15.5), the step EntryStep reads: Exclusive an exclusive
     // borrow; Shared a shared borrow or an rc or arc handle, past which only reads and shared borrows are possible (SPEC 15.6.2, 15.6.4).
     // A raw case is neither: a raw layer is no borrow here (SPEC 15.6.4) and no shared layer (15.6.2).
@@ -1195,9 +1204,9 @@ public sealed partial class Binding
     // CalleeForm's rewrite of each part; an Origin stays as it is.
     private readonly struct CalleeRewrite(Binding binding, RetentionView view) : IPartRewrite
     {
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance) => origin;
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
-        public BoundType Part(BoundType part, OriginVariance variance) => binding.CalleeForm(part, view);
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.CalleeForm(part, view);
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type

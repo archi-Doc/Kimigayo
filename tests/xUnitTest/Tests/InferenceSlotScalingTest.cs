@@ -206,23 +206,6 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
     }
 
-    // G216 (a) U3a (C-38 B3; DECISIONS BU-104): premise discovery reads the evidence names once per solve, so its reads grow linearly
-    // in a literal's elements beside the evidence that names the callee's Origins (`mk([.None x N], q, r)`), not with every leaf.
-    [Fact]
-    public void PremiseDiscoveryReadsGrowLinearlyInALiteralsElements()
-    {
-        var work = new[] { 200, 400, 800 }.Select(Work).ToArray();
-        Assert.True(MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
-
-        static long Work(int count)
-        {
-            var c = MinimalEmissionTest.Analyze(
-                "func mk(p: Array<Option<ref/(ref/i32 during a) during b>>, x: ref/i32 during a, y: ref/i32 during b) -> i32 => 0\n" +
-                "func k(q: ref/i32, r: ref/i32) -> i32\n    return mk([" + string.Join(", ", Enumerable.Repeat(".None", count)) + "], q, r)\n");
-            return c.Binding.EvidenceNameWork;
-        }
-    }
-
     // O-639 (e) A1b (SPEC 8.6.1 (11), 8.9.1): the row below's Type, whose relation reads find each pair's Type head by a scan of its heads
     // (TypeHeadScope, one head per ordered pair read): at most n(n - 1) heads, scanned by each of the pass's O(n(n - 1)) relation reads (the
     // n(n - 1)/2 pairs of its Qv identities, the clause's and its entries'), so O(n^4) steps: n(n - 1) heads scanned by O(n(n - 1)) reads,
@@ -489,11 +472,15 @@ public class InferenceSlotScalingTest
 
     // SPEC 10.5.1 (PLAN G924 AF-3b, design-af3 R1.6): a part checked against its expected Type is queried once per distinct Type it
     // receives. Under k outer candidates (sc-k-d) an `idf` chain of depth d, one candidate per level, starts k * d queries, the selected
-    // candidate's completion reading the memo. Two wrapping overloads per level (sg2v: `g(x: Box<T>)`, `g(x: Opt<T>)` over `mkb` levels)
-    // give their part 2^(j-1) distinct Types at depth j, so the queries grow as 2^d: 3 * 2^d - 3 (the g levels 2^d - 1, the mkb levels,
-    // checked only below a Box, 2^(d+1) - 2), plus d(d-1)/2 checks at open positions (one per level for each outer level: the check SPEC
-    // 10.5.1 asks at each remaining candidate's expected Type; the owner's O-510 (a)); past 4,096, at d = 11, the resolution is refused
-    // (ResolutionWorkLimit_Kd, the owner's O-351 (a)). The relation's walks (RelationVisitWork) grow linearly in d.
+    // candidate's completion reading the memo, and d - 1 more: each `idf` call that is another's argument is asked once at the Type it has
+    // alone, which no candidate gives it, since a call takes a Type alone, and so before one that takes none, only where it checks there
+    // (SPEC 10.5.1, 14.9.2 step 3; the owner's O-1112 question 4 (A); LiteralDefaultsBindBeforeANestedCallTakesItsOwnType). Two wrapping
+    // overloads per level (sg2v: `g(x: Box<T>)`, `g(x: Opt<T>)` over `mkb` levels) give their part 2^(j-1) distinct Types at depth j, so
+    // the queries grow as 2^d: 3 * 2^d - 3 (the g levels 2^d - 1, the mkb levels, checked only below a Box, 2^(d+1) - 2), plus d(d-1)/2
+    // checks at open positions (one per level for each outer level: the check SPEC 10.5.1 asks at each remaining candidate's expected
+    // Type; the owner's O-510 (a)), plus d - 1 at the Type each `mkb` call that is another's argument has alone; past 4,096, at d = 11,
+    // the resolution is refused (ResolutionWorkLimit_Kd, the owner's O-351 (a)). The relation's walks (RelationVisitWork) grow linearly
+    // in d.
     [Theory]
     [InlineData(2)]
     [InlineData(4)]
@@ -504,16 +491,27 @@ public class InferenceSlotScalingTest
         var overloads = "func fok(x: ref/[2 of i64]) -> i32 => 0\n" + string.Concat(others.Take(k - 1).Select(t => $"func fok(x: {t}) -> i32 => 1\n"));
         var bindings = new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\n" + overloads +
             $"func k() -> i32\n    return fok({string.Concat(Enumerable.Repeat("idf(", d))}[2 of 1]{new string(')', d)})\n()").Binding).ToArray();
-        Assert.Equal(new long[] { k * 10L, k * 20L, k * 40L }, bindings.Select(static x => x.InferenceMetrics.Queries));
+        Assert.Equal(new[] { 10L, 20L, 40L }.Select(d => (k * d) + d - 1), bindings.Select(static x => x.InferenceMetrics.Queries));
         long[] relation = [.. bindings.Select(static x => x.RelationVisitWork)];
         Assert.True(relation[0] < relation[1] && relation[2] - relation[1] == 2 * (relation[1] - relation[0]), string.Join(' ', relation));
+    }
+
+    // SPEC 10.5.1, 14.9.2 step 3: the same of places with two parts of one Type: each of the 2d + 1 nested calls is asked at the Type its
+    // outer call gives it, and each but the outermost `pick2` and the `idf(1)` at its place once at the Type it has alone: 4d. In Debug the
+    // row also holds that no part is asked while its call's snapshot is open (InferCtxt; SlotSolution.AloneType).
+    [Fact]
+    public void PartsOfOneTypeAreQueriedOnceMoreAtTheTypeTheyHaveAlone()
+    {
+        var queries = new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\nfunc pick2<T>(x: [2 of T]) -> T => $abort(\"no\")\n" +
+            $"func take(x: i64) -> () => ()\nfunc k() -> i32\n    take({string.Concat(Enumerable.Repeat("pick2([", d))}idf(1){string.Concat(Enumerable.Repeat(", idf(1)])", d))})\n    return 0\n()").Binding.InferenceMetrics.Queries);
+        Assert.Equal(new[] { 10L, 20L, 40L }.Select(static d => 4 * d), queries);
     }
 
     [Fact]
     public void WrappingOverloadsGiveTheirPartsDistinctTypesUpToTheLimit()
     {
         long[] queries = [.. Enumerable.Range(1, 10).Select(d => Bound(WrappedChain(d)).Binding.InferenceMetrics.Queries)];
-        Assert.Equal(Enumerable.Range(1, 10).Select(d => (3L << d) - 3 + (d * (d - 1) / 2)), queries);
+        Assert.Equal(Enumerable.Range(1, 10).Select(d => (3L << d) - 3 + (d * (d - 1) / 2) + d - 1), queries);
         var refused = MinimalEmissionTest.Analyze(WrappedChain(11));
         Assert.Contains(refused.Binding.Issues, x => x.Failure == BindingFailure.ResolutionWorkLimit);
     }

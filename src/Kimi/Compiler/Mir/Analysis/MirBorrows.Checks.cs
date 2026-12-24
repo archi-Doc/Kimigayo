@@ -74,18 +74,18 @@ internal sealed partial class MirBorrows
     private static bool Deep(AccessKind kind) => kind is >= AccessKind.SharedBorrow and <= AccessKind.Activate;
 
     // The first Loan on an access's root in its check set (Takes) it conflicts with (Conflicts), None for none: one whose failure its template
-    // owns, by the operation's scope and reservation (-1: none), is skipped and the scan goes on (D11), so it hides no later one. In a run
+    // owns, by the location's scope and the reservation (-1: none), is skipped and the scan goes on (D11), so it hides no later one. In a run
     // with rule W's elements the scan goes on past the first: the access is derived exactly when every conflicting candidate is
     // (MirBorrows.Causes' Derived, R4-M96), its causes then left for its record, else none. The conflicting candidates' outcomes
     // (Candidate.Outcome) are joined: the first decided one is the answer, where the scan stops at the top, else the first Deep one, which
     // only the drop tier takes and so hides no real one (Report records it as the depth limit, R4-M153).
-    private int Conflict(int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking, int scope, int reservation)
+    private int Conflict(int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking, int reservation, int carried)
     {
         var (first, dropped, met) = (None, None, MirOutcome.None);
         this.causes.Clear();
         for (var c = this.First(root); c != None; c = this.candidates[c].Next)
         {
-            if (this.Conflicts(c, root, steps, kind, taking) && !this.Covered(scope, this.candidates[c].Loan, reservation))
+            if (this.Conflicts(c, root, steps, kind, taking) && !this.CarrierRead(carried, this.candidates[c]) && !this.Covered(this.Source(this.planLocation).Scope, this.candidates[c].Loan, reservation))
             {
                 var outcome = this.candidates[c].Outcome(taking);
                 met = met.Join(outcome);
@@ -106,6 +106,64 @@ internal sealed partial class MirBorrows
 
         return met.IsDecided ? first : dropped;
     }
+
+    // What the shared reference that a read goes through carries (SPEC 15.6.2, a holder that lends to itself), 0 where it goes through none: the first
+    // value on the Place's way that counts as one, or the Place's own, whichever value stores it, a local or one that exclusive layers lead to; none for
+    // a reservation, whose activation leaves the exclusive Loans to it (Conflicts). Who else has the Loan and may write is asked of each candidate (CarrierRead).
+    private int Carrier(ulong[] state, in Access access, int count)
+    {
+        var place = access.Place;
+        if (access is not { Kind: AccessKind.Read or AccessKind.SharedBorrow, Reborrow: false, Reserves: false } || place.Root < 0 || this.holders[place.Root] < 0)
+        {
+            return 0;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var way = place with { Projection = this.accessSteps[i].Prefix };
+            if (this.CountsShared(cases.KnownTypeOf(way)))
+            {
+                place = way;
+                break;
+            }
+        }
+
+        var type = cases.KnownTypeOf(place);
+        var positions = this.CountsShared(type) ? types.Positions(type).Length : 0;
+        var carried = 0;
+        for (var p = 0; p < positions; p++)
+        {
+            foreach (var root in this.Roots(this.Map(place), p))
+            {
+                foreach (var slot in this.SlotsOf(this.SpotOf(this.current[place.Root], root)))
+                {
+                    carried = this.sets.Union(carried, Placed(state[slot]));
+                }
+            }
+        }
+
+        return carried;
+    }
+
+    // Whether a local has a part holder and none of the parts that it asks for is used after the location.
+    private bool LivesAlone(int local) => this.partHolders[local] is >= 0 and var part && !this.IsLive(part);
+
+    // Whether a value counts as a shared reference (SPEC 15.6.2): a `ref`, an `objref`, a Slice, or another Copy value that shows no exclusive reference.
+    // One without a position, a raw pointer too, has nothing that a Loan stands at.
+    private bool CountsShared(BoundType? type)
+    {
+        var counts = type is not null && types.Copies(this.body.Key.Decl).Copy(type);
+        foreach (ref readonly var at in counts && !Binding.HasOwnPosition(type!) ? types.Positions(type) : [])
+        {
+            counts &= at.Shared || (at.Hidden is not null && !this.IsExclusive(at));
+        }
+
+        return counts;
+    }
+
+    // Whether the access reads through the shared reference that carries the Loan (SPEC 15.6.2): the Loan is on the reference's own root, and it was
+    // found behind shared layers alone. One that a value used later has where it may write, or a fixed Origin has, is another candidate.
+    private bool CarrierRead(int carried, in Candidate candidate) => carried != 0 && candidate.Shared && this.sets.Contains(carried, this.loanBase + candidate.Loan);
 
     // Whether a candidate of an access's check set conflicts with it (A3 5's conflicts and hits): a write, Move, exclusive borrow,
     // destruction or write key with any mode (err(destroy) too), a read, shared borrow or read key with a unique one, an activation with

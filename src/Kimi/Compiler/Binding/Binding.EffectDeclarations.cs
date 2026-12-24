@@ -173,9 +173,10 @@ public sealed partial class Binding
                 for (var p = 0; p < this.impls.PathsOf(conformance).Count; p++)
                 {
                     var path = this.impls.PathsOf(conformance)[p];
-                    if (path.IsVerified && this.ProveConformanceConditions(path, conforming, scope, QuerySite.AfterPass) == ConstraintProof.Proven)
+                    if (path.IsVerified && this.ProveConformanceConditions(path, conforming, scope, QuerySite.AfterPass) == ConstraintProof.Proven &&
+                        this.ReferenceAt(conformance.Contract, conforming, conforming) is { } reached)
                     {
-                        Add(this.SubstituteRequirementContract(conformance.Contract, conforming).Contract!, type.Declaration, null, path.Declaration);
+                        Add(reached.Contract!, type.Declaration, null, path.Declaration);
                     }
                 }
             }
@@ -493,19 +494,7 @@ public sealed partial class Binding
         }
 
         var declaration = named.Declaration;
-        BindingSymbol? ancestor = null;
-        var matches = 0;
-        for (var i = 0; i < shape.Ancestors.Count; i++)
-        {
-            var candidate = shape.Ancestors[i];
-            if (ReferenceEquals(candidate, reference) || (IsBoundContractReference(candidate) && IsBoundContractReference(reference) && this.SameConformanceType(candidate.Type, reference.Type, scope, effect)))
-            {
-                ancestor = candidate;
-                matches++;
-            }
-        }
-
-        if (ancestor is null || matches > 1)
+        if (this.NamedAncestor(shape, reference, scope, effect, out var matches) is not { } ancestor)
         {
             var kind = matches > 1 ? EffectRejection.AmbiguousAncestor : ReferenceEquals(declaration, shape.Symbol.Declaration) ? EffectRejection.OwnContract : EffectRejection.NotAncestor;
             // The Contract the cause names (none for OwnContract, whose cause is the selector itself).

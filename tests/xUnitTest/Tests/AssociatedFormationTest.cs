@@ -82,6 +82,34 @@ public class AssociatedFormationTest
     public void ABorrowOfAProjectionFormsNothingOfItsSubject(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
+    // SPEC 8.5.4, 15.2.3, 15.6.1 (PLAN G2215; DECISIONS R7-M561): a header's associated formation asks what its Type stores, by the one stored
+    // walk: a held Function Type's fixed Origins alone, a pair input's slot in its own case, and an unresolved projection's atom alone.
+    [Theory]
+    [InlineData("R-dir-v", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32) -> i32>.View(z)>) -> i32\n    return 0\n", "")]
+    [InlineData("R-dir-i", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32 during b) -> i32>.View(z)>) -> i32\n    return 0\n", "InvalidOriginBinding_Kd: func u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32 during b) -> i32>.View(z)>) -> i32")]
+    [InlineData("R-mix-v", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32, ref/i32 during z) -> i32>.View(z)>) -> i32\n    return 0\n", "")]
+    [InlineData("R-mix-i", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32, ref/i32 during b) -> i32>.View(z)>) -> i32\n    return 0\n", "InvalidOriginBinding_Kd: func u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32, ref/i32 during b) -> i32>.View(z)>) -> i32")]
+    [InlineData("R-mix-o-v", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32, ref/i32 during b) -> i32>.View(z)>) -> i32\n    origin b outlives z\n    return 0\n", "")]
+    [InlineData("R-psl-v", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u<s/T>(t: s/T, x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(s/i32) -> i32>.View(z)>) -> i32\n    s is owner or ref\n    return 0\n", "")]
+    [InlineData("R-psl-i", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u<s/T>(t: s/T, x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(s/i32 during b) -> i32>.View(z)>) -> i32\n    s is owner or ref\n    return 0\n", "InvalidOriginBinding_Kd: func u<s/T>(t: s/T, x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(s/i32 during b) -> i32>.View(z)>) -> i32")]
+    [InlineData("R-fld-v", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nstruct Box<U>\n    public let v: U\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<Box<(ref/i32) -> i32>>.View(z)>) -> i32\n    return 0\n", "")]
+    [InlineData("R-fld-i", "contract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nstruct Box<U>\n    public let v: U\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<Box<(ref/i32 during b) -> i32>>.View(z)>) -> i32\n    return 0\n", "InvalidOriginBinding_Kd: func u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<Box<(ref/i32 during b) -> i32>>.View(z)>) -> i32")]
+    [InlineData("X-dir-v", "contract Fx<E>\n    associate View(a) is ref/E during a\nstruct FS<T>\n    Self is Fx<T>\n    var t: T\nfunc u(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<(ref/i32) -> i32>.View(z)>) -> i32\n    return 0\n", "")]
+    [InlineData("R-prj-v", "contract K\n    associate X(a)\ncontract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u<T>(p: ref/T.(K).X(b) during z, y: ref/i32 during b, v: Option<FS<T.(K).X(b)>.View(z)>) -> i32\n    T is K\n    return 0\n", "")]
+    [InlineData("R-prj-i", "contract K\n    associate X(a)\ncontract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u<T>(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<T.(K).X(b)>.View(z)>) -> i32\n    T is K\n    return 0\n", "InvalidOriginBinding_Kd: func u<T>(x: ref/i32 during z, y: ref/i32 during b, v: Option<FS<T.(K).X(b)>.View(z)>) -> i32")]
+    [InlineData("R-prjs-v", "contract K\n    associate X(a)\ncontract Fm<E>\n    associate View(a) for ref/E during a\nstruct FS<T>\n    Self is Fm<T>\n    associate View(x) is i32\n    var t: T\nfunc u<T>(p: ref/T during z, y: ref/i32 during b, v: Option<FS<T.(K).X(b)>.View(z)>) -> i32\n    T is K\n    origin b outlives z\n    return 0\n", "")]
+    public void AHeadersFormationAsksWhatItsTypeStores(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+
+    // SPEC 15.2.3, 9.7.1 (PLAN G2646): the arguments that a Contract's reference inherits are arguments of its premise, in its own reference
+    // (`G<T>.L` by its name in G<T>) as in another's: OwnedOrigins(X) outlives o, so OwnedOrigins(T) does; a reference at another Type says nothing of it.
+    [Theory]
+    [InlineData("X is L", "")]
+    [InlineData("X is G<T>.L", "")]
+    [InlineData("X is G<i32>.L", "UnprovenOriginRelation_Kd: let v: Option<ref/T during o> = .None")]
+    public void AnOwnReferencesInheritedArgumentsAreItsPremises(string premise, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(premise, "struct G<T>\n    public contract L\n        associate View(a) is ref/T during a\n    public func lent<X>(t: ref/X during o) -> i32\n        " + premise + "\n        let v: Option<ref/T during o> = .None\n        return 0\npublic func main() => ()\n", records);
+
     [Theory]
     [InlineData("origin a outlives b", true)]
     [InlineData("", false)]

@@ -26,6 +26,8 @@ public sealed partial class RetentionTest
         "    override func pick(self: objref/Self, e: ref/Option<ref/i32 during b> during q, o: ref/Option<ref/i32 during static> during q) -> ref/Option<ref/i32 during static> during q\n" +
         "        origin b outlives static\n        return e\nfunc mid<W>(h: objref/Base<W>, e: ref/Option<ref/i32 during b> during q, o: ref/W during q) -> ref/W during q\n    origin b outlives static\n    return h.pick(e, o)\n";
 
+    private const string ReadEntries = CallOriginRelationTest.WaitsCaseUse + CallOriginRelationTest.WaitsCapture;
+
     // Where the borrow stands: the result, as itself or a part; a storage the call writes.
     [Theory]
     [InlineData(PickT + ForK + "    let r = pick" + OfValues)]
@@ -84,22 +86,23 @@ public sealed partial class RetentionTest
     // Which bindings a premise admits, beside a borrow of X: every Type under an open Contract; under a closed one its conforming Types alone (SPEC
     // 8.7.5), at any depth, also where the callable's implementation is unseen (the owner's O-913 (a)); a pair layer's admitted cases (8.1.1; a Function Type cannot
     // state that the pair's Origin outlives its result's, so by name alone).
+    // Rule R (SPEC 15.6.4; DECISIONS Q34) asks no binding: pick gives x and its result one Origin, so every row keeps the borrow.
     [Theory]
-    [InlineData("K is Copy", "i32", "K", true)]
-    [InlineData("K is Equatable", "i32", "K", true)]
-    [InlineData("K is PrimitiveInteger", "i32", "K", true)]
-    [InlineData("K is PositionRange", "i32", "K", false)]
-    [InlineData("K is PositionRange", "Option<i32>", "Option<K>", false)]
-    [InlineData("K is PositionRange", "Range<i32, i32>", "K", true)]
-    [InlineData("K is PositionRange", "string", "K", false)]
-    [InlineData("K is PositionRange or Copy", "i32", "K", true)]
-    [InlineData("J is PrimitiveInteger\n    K is Position", "J", "K", true)]
-    [InlineData("s is ref or owner", "i32", "s/K during b", true)]
-    [InlineData("s is ref", "i32", "s/K during b", false)]
-    [InlineData("s is ref or owner", "i32", "s/Array<i32> during b", false)]
-    [InlineData("s is ref or owner", "Array<i32>", "s/Array<i32> during b", true)]
-    [InlineData("s is ref or owner", "Option<i32>", "Option<s/Array<i32> during b>", false)]
-    public void APremiseAdmitsItsBindings(string premise, string kept, string held, bool keeps)
+    [InlineData("K is Copy", "i32", "K")]
+    [InlineData("K is Equatable", "i32", "K")]
+    [InlineData("K is PrimitiveInteger", "i32", "K")]
+    [InlineData("K is PositionRange", "i32", "K")]
+    [InlineData("K is PositionRange", "Option<i32>", "Option<K>")]
+    [InlineData("K is PositionRange", "Range<i32, i32>", "K")]
+    [InlineData("K is PositionRange", "string", "K")]
+    [InlineData("K is PositionRange or Copy", "i32", "K")]
+    [InlineData("J is PrimitiveInteger\n    K is Position", "J", "K")]
+    [InlineData("s is ref or owner", "i32", "s/K during b")]
+    [InlineData("s is ref", "i32", "s/K during b")]
+    [InlineData("s is ref or owner", "i32", "s/Array<i32> during b")]
+    [InlineData("s is ref or owner", "Array<i32>", "s/Array<i32> during b")]
+    [InlineData("s is ref or owner", "Option<i32>", "Option<s/Array<i32> during b>")]
+    public void APremiseAdmitsItsBindings(string premise, string kept, string held)
     {
         var named = (string.Empty, "pick(values@follow[0]@ref, k)");
         var unseen = ($"locate: (ref/{kept}) -> ref/({held}), ", "locate(values@follow[0]@ref)");
@@ -107,40 +110,34 @@ public sealed partial class RetentionTest
         {
             var program = $"func pick<T, X>(x: ref/X during q, y: ref/T during q) -> ref/T during q => y\nfunc g<J, K, s/S>({callee}values: uniq/Array<{kept}>, k: ref/({held}) during v)\n" +
                 $"    J is Owned\n    K is Owned\n    S is Owned\n    {premise}\n    let r = {call}\n";
-            if (keeps)
-            {
-                InBothOrders(program, "values@follow = []");
-            }
-            else
-            {
-                Assert.Equal(string.Empty, Ordered(program, "values@follow = []", "see(r)", "    "));
-            }
+            InBothOrders(program, "values@follow = []");
         }
     }
 
     // A closed Contract that the calling member or its conformance block states of its Type's parameter excludes the binding there too (SPEC 8.3, 8.7.5).
+    // Rule R (SPEC 15.6.4; DECISIONS Q34): pick's x and its result stand at one Origin, whatever K is, so the borrow is kept.
     [Theory]
     [InlineData("    public func g(self: ref/Self, values: uniq/Array<i32>)\n        K is PositionRange\n", "        ")]
     [InlineData("    Self is Gs when K is PositionRange\n        public func g(self: ref/Self, values: uniq/Array<i32>)\n", "            ")]
     public void APremiseOfTheCallingMemberIsRead(string member, string indent)
-        => Assert.Equal(string.Empty, MirBorrowsTest.Records("group P\n    public func pick<T>(x: ref/i32 during q, y: ref/T during q) -> ref/T during q => y\n    public func see<T>(t: ref/T) => ()\n" +
+        => Assert.Equal("ComparisonLoanConflict_Kd values@follow = [1]", MirBorrowsTest.Records("group P\n    public func pick<T>(x: ref/i32 during q, y: ref/T during q) -> ref/T during q => y\n    public func see<T>(t: ref/T) => ()\n" +
             "contract Gs\n    func g(self: ref/Self, values: uniq/Array<i32>)\nstruct W<K>\n    public var k: K\n    public init(k: K) => self.k = k@move\n" +
             $"{member}{indent}let r = P.pick(values@follow[0]@ref, self.k@ref)\n{indent}values@follow = [1]\n{indent}P.see(r)\npublic func main() => ()\n"));
 
     // SPEC 5.2.2, 15.6.4 (the owner's O-972 (A1)): a `ref/u8` may view the bytes of any storage, and a `u8` conforms to Position and PrimitiveInteger,
-    // so what an unseen implementation gives as a `ref/K` or a `Slice<K>` may be one formed in a bool (0 for 1 at run time, without it); no
-    // PositionRange is a byte.
+    // so what an unseen implementation gives as a `ref/K` or a `Slice<K>` may be one formed in a bool (0 for 1 at run time, without it). No
+    // PositionRange is a byte, but rule R (SPEC 15.6.4; DECISIONS Q34) does not ask: a stands at first's Origin.
     [Theory]
-    [InlineData("PrimitiveInteger", "ref/K", "bool", "false", true)]
-    [InlineData("Position", "ref/K", "bool", "false", true)]
-    [InlineData("PrimitiveInteger", "Option<ref/K>", "Option<bool>", ".None", true)]
-    [InlineData("PrimitiveInteger", "Slice<K>", "bool", "false", true)]
-    [InlineData("PositionRange", "ref/K", "bool", "false", false)]
-    public void AnUnseenImplementationMayGiveAViewOfBytes(string contract, string result, string storage, string value, bool keeps)
+    [InlineData("PrimitiveInteger", "ref/K", "bool", "false")]
+    [InlineData("Position", "ref/K", "bool", "false")]
+    [InlineData("PrimitiveInteger", "Option<ref/K>", "Option<bool>", ".None")]
+    [InlineData("PrimitiveInteger", "Slice<K>", "bool", "false")]
+    [InlineData("PositionRange", "ref/K", "bool", "false")]
+    public void AnUnseenImplementationMayGiveAViewOfBytes(string contract, string result, string storage, string value)
     {
         string Of(string order) => MirBorrowsTest.Records("func see<T>(t: ref/T) => ()\n" +
             $"func keep<K>(row: ref/i64, at: (ref/i64, ref/{storage}) -> {result})\n    K is {contract}\n    var first: {storage} = {value}\n    let a = at(row, first@ref)\n{order}public func main() => ()\n");
-        Assert.Equal((keeps ? $"ComparisonLoanConflict_Kd first = {value}" : string.Empty, string.Empty), (Of($"    first = {value}\n    see(a@ref)\n"), Of($"    see(a@ref)\n    first = {value}\n")));
+        Assert.Equal(($"ComparisonLoanConflict_Kd first = {value}", string.Empty), (Of($"    first = {value}\n    see(a@ref)\n"), Of($"    see(a@ref)\n    first = {value}\n")));
     }
 
     // The ways out: an argument of its own Origin, written or elided, is not kept.
@@ -218,7 +215,7 @@ public sealed partial class RetentionTest
         string Of(string x, string value) => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\nfunc use(f: ((uniq/({Slot}) during u, {x})) -> (), s: uniq/({Slot}) during u, y: uniq/i32 during a)\n" +
             $"    f((s@follow@uniq, {value}))\n    y@follow = 2\n    see(s@follow@ref)\npublic func main() => ()\n");
         Assert.Contains("ComparisonLoanConflict_Kd y@follow = 2", Of("ref/i32 during a", "y@follow@ref"));
-        Assert.Equal(string.Empty, Of("isize", "0"));
+        Assert.Equal("ComparisonLoanConflict_Kd s@follow@ref", Of("isize", "0")); // Rule R (SPEC 15.6.4; DECISIONS Q34): f's own u leads to a, which s, a parameter, holds.
     }
 
     // Two slots of one Type in one value (PLAN G2641, class 1, native): the first may keep a borrow of the second's Place.
@@ -302,6 +299,36 @@ public sealed partial class RetentionTest
         Assert.Equal("ComparisonLoanConflict_Kd m = 2", Ordered(program, "m = 2", "see(q)", indent));
         Assert.Equal(string.Empty, Ordered(program, "see(q)", "m = 2", indent));
     }
+
+    // SPEC 8.15.2 ("Cases are never merged"), 15.6.4 step 3: a call's result at a region that names, in the case where `s` is owner alone, only what the body
+    // borrowed, and in the other a fixed Origin too: it is no Origin that the body bound alone, so what the call may keep is kept, in the case that keeps it. A
+    // comparison's result (ow), the same through a generic callee (oh), a row whose other case has the body's borrow (bo).
+    [Theory]
+    [InlineData("    let xr: ref/i32 during c = x@follow@ref\n    let t: (Option<C{r}>, s/i32 during r.s) = (mc(y@ref), mkO<s/i32>(v@move, xr))\n    let f: (s/i32 during r.s) -> s/i32 during c = g@move\n    let d = eatC(t.0@move)\n    let w = f(t.1@move)\n", "x@follow = 2")]
+    [InlineData("    let xr: ref/i32 during c = x@follow@ref\n    let t: (Option<C{r}>, s/i32 during r.s) = (mc(y@ref), mkO<s/i32>(v@move, xr))\n    let f: (s/i32 during r.s) -> s/i32 during c = g@move\n    let d = eatC(t.0@move)\n    let w = app(f@move, t.1@move)\n", "x@follow = 2")]
+    [InlineData("    let t: (S{r}, s/i32 during r.s) = (S.init(.Some(p)), mkO<s/i32>(v@move, y@ref))\n    let f: (s/i32 during r.s) -> s/i32 during r.s = e1@move\n    let w = f(t.1@move)\n", "y = 2")]
+    public void AnOriginBoundByTheBodyInOneCaseAloneIsNotBoundInTheOthers(string body, string write)
+    {
+        var program = "struct S {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\n" +
+            "struct C {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+            "func eatC(c: Option<C during a>) -> i32 => 0\nfunc mc(y: ref/i32 during a) -> Option<C during a> => .None\n" +
+            "func mkO<s2/U>(v: s2/U during a, x: ref/i32 during a) -> s2/U during a\n    s2 is owner or ref\n    return v@move\n" +
+            "func eat<s2/U>(v: s2/U during a) -> i32\n    s2 is owner or ref\n    return 0\nfunc app<K, L>(f: (K) -> L, v: K) -> L => f(v@move)\n" +
+            "func k<s/T>(v: s/i32 during c, p: ref/i32 during c, x: uniq/i32 during c, g: (s/i32 during c) -> s/i32 during c, e1: (s/i32) -> s/i32)\n" +
+            "    s is owner or ref\n    var y: i32 = 5\n" + body;
+        Assert.Equal($"ComparisonLoanConflict_Kd {write}", Ordered(program, write, "let e = eat<s/i32>(w@move)", "    "));
+        Assert.Equal(string.Empty, Ordered(program, "let e = eat<s/i32>(w@move)", write, "    "));
+    }
+
+    // SPEC 15.6.4 ("a region that call fixed is read as the value the call fixed"), 15.3.6 ("a region without a candidate gives the candidate nothing"), 8.15.2: q.s is a, o or their meet in the cases where s or t is a
+    // borrow, and has no candidate where neither is (two), or e0's region, without one, where s is an owner (form); there wy leaves at z by h.s and needs `y outlives z`. Labels, blind: .86 / .92 (1225-m-ru).
+    [Theory]
+    [InlineData("two-v", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s/T during a0, vo: t/U during a0) -> Option<D during q0>\n    s is owner or ref\n    t is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s/i32 during a, wo: t/i32 during o, wy: ref/i32 during y, wz: ref/i32 during z, wk: Option<ref/(s/i32 during a) during z>, wl: Option<ref/(t/i32 during o) during z>) -> Option<ref/i32 during z>\n    s is owner or ref\n    t is owner or ref\n    origin y outlives a\n    origin y outlives o\n#    let b: Option<D{q}> = mk(wv@move, wo@move)\n" + ReadEntries, "    origin y outlives z\n", "")]
+    [InlineData("two-i", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s/T during a0, vo: t/U during a0) -> Option<D during q0>\n    s is owner or ref\n    t is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s/i32 during a, wo: t/i32 during o, wy: ref/i32 during y, wz: ref/i32 during z, wk: Option<ref/(s/i32 during a) during z>, wl: Option<ref/(t/i32 during o) during z>) -> Option<ref/i32 during z>\n    s is owner or ref\n    t is owner or ref\n    origin y outlives a\n    origin y outlives o\n#    let b: Option<D{q}> = mk(wv@move, wo@move)\n" + ReadEntries, "", "UnprovenOriginRelation_Kd: return d()")]
+    [InlineData("form-v", CallOriginRelationTest.WaitsPick + "func mk<s/T>(v: s/T during a0, vo: Option<ref/i32 during a0>) -> Option<D during q0>\n    s is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T>(wv: s/i32 during a, wy: ref/i32 during y, wz: ref/i32 during z, wk: Option<ref/(s/i32 during a) during z>) -> Option<ref/i32 during z>\n    s is owner or ref\n    origin y outlives a\n#    let e0: Option<ref/i32> = .None\n    let b: Option<D{q}> = mk(wv@move, e0)\n" + ReadEntries, "    origin y outlives z\n", "")]
+    [InlineData("form-i", CallOriginRelationTest.WaitsPick + "func mk<s/T>(v: s/T during a0, vo: Option<ref/i32 during a0>) -> Option<D during q0>\n    s is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T>(wv: s/i32 during a, wy: ref/i32 during y, wz: ref/i32 during z, wk: Option<ref/(s/i32 during a) during z>) -> Option<ref/i32 during z>\n    s is owner or ref\n    origin y outlives a\n#    let e0: Option<ref/i32> = .None\n    let b: Option<D{q}> = mk(wv@move, e0)\n" + ReadEntries, "", "UnprovenOriginRelation_Kd: return d()")]
+    public void ACallReadsTheEntriesOfAnEarlierOne(string form, string program, string given, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + "public func main() => ()\n", records);
 
     private static string Ordered(string program, string first, string last, string indent)
         => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\n{program}{indent}{first}\n{indent}{last}\npublic func main() => ()\n");

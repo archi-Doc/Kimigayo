@@ -44,6 +44,12 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     /// <summary>Gets the last id this compilation gave a Type (Binding's freeze reads it as the library's L).</summary>
     internal int TypeCount => this.typeCount;
 
+    /// <summary>Gets a value indicating whether an application <c>s/V</c> was ever interned here (Binding.LimitSplits' gate).</summary>
+    internal bool HoldsApplication { get; private set; }
+
+    /// <summary>Gets how often an edit has discarded the views' memos (<see cref="ResetViews"/>), for a memo of MIR's that holds as long as they do.</summary>
+    internal int Edits { get; private set; }
+
     /// <summary>Gets the Types Unrested rebuilt past its memo (TypeDagScalingTest).</summary>
     internal int UnrestedWork { get; private set; }
 
@@ -274,6 +280,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             binder = null;
         }
 
+        this.HoldsApplication |= kind == BoundTypeKind.SemanticsApplication;
         if (kind == BoundTypeKind.SemanticsAdaptation && components.Length > 0)
         {
             var same = true;
@@ -524,6 +531,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // discarded together at an edit (Binding.Invalidate; DECISIONS R5-M61, BU-88).
     internal void ResetViews()
     {
+        this.Edits++;
         this.ResetRetentions();
         this.ResetInstances();
         this.ResetDispatch();

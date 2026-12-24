@@ -94,7 +94,9 @@ public sealed partial class Binding
         {
             if (this.CommonOriginType(left, right, binary, out _) is not { } common)
             {
-                return this.FailMismatch(binary, binary.Right, right, left, failure);
+                // The operand the other gave its Type is the one that does not fit.
+                return ReferenceEquals(decision.ExpectedOperand, binary.Left) ? this.FailMismatch(binary, binary.Left, left, right, failure)
+                    : this.FailMismatch(binary, binary.Right, right, left, failure);
             }
 
             left = common;

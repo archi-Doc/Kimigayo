@@ -258,6 +258,28 @@ internal static class VerificationWorkloads
 
             source.AppendLine($") == {count * (count - 1) / 2} else => $abort(\"roots\")");
         }
+        else if (axis == "fixed-inputs")
+        {
+            source.Append("func pick(first: ref/i32 during s");
+            for (var i = 1; i < count; i++)
+            {
+                source.Append($", a{i}: ref/i32 during s");
+            }
+
+            source.AppendLine(") -> ref/i32 during s => first");
+            for (var i = 0; i < count; i++)
+            {
+                source.AppendLine($"let v{i}: i32 = {i}");
+            }
+
+            source.Append("require pick(v0@ref");
+            for (var i = 1; i < count; i++)
+            {
+                source.Append($", v{i}@ref");
+            }
+
+            source.AppendLine(")@follow == 0 else => $abort(\"inputs\")");
+        }
         else if (axis is "fixed-calls" or "fixed-joins")
         {
             source.AppendLine("func check(z: uniq/i32, x: ref/i32, flag: bool) -> i32\n    origin z outlives x\n    let pass = func (value: uniq/i32 during x) -> uniq/i32 during x => value");

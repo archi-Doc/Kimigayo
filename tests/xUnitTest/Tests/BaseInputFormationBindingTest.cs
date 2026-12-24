@@ -173,9 +173,9 @@ public class BaseInputFormationBindingTest
 
         static ulong Counter(Compilation c) => (ulong)typeof(Binding).GetField("storageVersion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
 
-        static (int, int, int, int, int, int, long) Work(Compilation c)
+        static (int, int, int, int, int, int) Work(Compilation c)
             => (c.Binding.BaseLayerWork, c.Binding.SignatureWalkWork, c.Binding.MemberWalkWork, c.Binding.InheritedConformanceWork,
-                c.Binding.InheritedPremiseWork, c.Binding.SourceCheckWork, c.Binding.EvidenceNameWork);
+                c.Binding.InheritedPremiseWork, c.Binding.SourceCheckWork);
     }
 
     // R7-N2d: the invalid twins keep their own records; nt46's second run differs, so its use is outside the implemented subset.

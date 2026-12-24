@@ -316,6 +316,19 @@ public class CaptureDiagnosticTest
         Assert.Equal((form, string.Empty), (form, Records(Head + closure + "    b = p\n    return 0" + Main)));
     }
 
+    // SPEC 15.2.3, 8.3.3 (PLAN G834-a3-2): the same where the Type argument is a Closure that names t's region in its signature alone, so no
+    // Type there states an Origin (MayNameOrigin); without the later judgment the Copy failed in the lowering (InternalInvariant_Kd).
+    [Theory]
+    [InlineData("no environment", "[]")]
+    [InlineData("an environment", "[n]")]
+    public void ACapturesCopyRestsOnTheRegionAHeldClosuresSignatureNames(string form, string captures)
+    {
+        const string Head = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\n" +
+            "func id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let g = func ";
+        const string Capture = " (x: ref/i32 during t) -> i32 => 0\n    let c = C.init(g)\n    let f = func [c] () -> i32 => 0\n    b = ";
+        Assert.Equal((form, "TransferRequired_Kd c"), (form, Records(Head + captures + Capture + "n@ref\n    return 0" + Main)));
+    }
+
     // SPEC 7.7.2, 23.1.2 (PLAN G1602): an enclosing omitted list that captures a non-Copy source forms its environment binding, and
     // only its creation fails (TransferRequired_Kd at the literal), so the inner `[n@uniq]` of that `let`-like binding is its own
     // InvalidAssignment_Kd, as under an explicit `[n]`; where no environment can hold the name (a contextual `self`, never captured

@@ -243,7 +243,7 @@ public sealed partial class Binding
             return this.PlaceVariable(right) ? left : right;
         }
 
-        return polarity == OriginVariance.Covariant && site.Node is { } node ? this.CandidateMeet(left, right, node) : this.Meet(left, right);
+        return polarity == OriginVariance.Covariant && site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
     }
 
     // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave
