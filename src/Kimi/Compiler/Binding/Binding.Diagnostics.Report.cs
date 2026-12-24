@@ -160,18 +160,13 @@ public sealed partial class Binding
         }
     }
 
-    // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived), and the pass's siteless height
-    // refusal: ReportDiagnostics over the composed views, and the library's freeze over the library pass's own lists while its
-    // explanation tables stand (PLAN G949 Stage 2 U2a, C1). Generic, so a composed view is read without boxing.
+    // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived): ReportDiagnostics over the
+    // composed views, and the library's freeze over the library pass's own lists while its explanation tables stand (PLAN G949 Stage 2
+    // U2a, C1). Generic, so a composed view is read without boxing.
     private void ReportFailures<TIssues, TDerived>(TIssues issues, TDerived derivedIssues)
         where TIssues : IReadOnlyList<BindingIssue>
         where TDerived : IReadOnlyList<BindingIssue>
     {
-        if (this.sitelessHeightRefusal)
-        {
-            this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.Input); // Binding.TypeHeight.cs
-        }
-
         for (var i = 0; i < issues.Count; i++)
         {
             this.ReportIssue(issues[i]);

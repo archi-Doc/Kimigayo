@@ -774,7 +774,7 @@ public class BindingTest
         join.Invoke(rows, [library, false]); // A declaration already in a group keeps its row and its one listing.
         Assert.Equal(2, order.Count);
         Assert.Same(library, typeof(Binding).GetMethod("FirstDuplicateDeclaration", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [declaration]));
-        typeof(Binding).GetMethod("CompleteDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 3]); // Every rank, DeclarationRank to BodyRank.
+        typeof(Binding).GetMethod("CompleteDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 2]); // Every rank, DeclarationRank to BodyRank.
         c.Binding.CheckBound();
         var issues = c.Binding.Issues.Concat(c.Binding.DerivedIssues).ToArray();
         Assert.Contains(issues, x => ReferenceEquals(x.Node, library) && x.Failure == BindingFailure.Duplicate);
@@ -925,8 +925,9 @@ public class BindingTest
         var unresolved = CompilationTestHelper.BindingErrors(c).Count(static x => x.Code == nameof(DiagnosticCode.UnresolvedBinding_Kd));
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
-        record(node, BindingFailure.MissingType, []);
-        record(node, BindingFailure.MissingName, []);
+        ProblemFact qualifier = new(ProblemFactKind.Cause, SourceRef.Of(node.Left), -1); // A Stated row's one input (SPEC 23.1.2).
+        record(node, BindingFailure.MissingType, [qualifier]);
+        record(node, BindingFailure.MissingName, [qualifier]);
         record(node, BindingFailure.InvalidInlineLayout, []);
         c.Binding.CheckBound();
         Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.MissingType && x.Problem >= 0);

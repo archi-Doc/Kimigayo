@@ -151,6 +151,7 @@ public class ArrayBindingTest
     [InlineData("func k(c: bool) -> i32\n    let r = if c => [[]] else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
     [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [[]]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
     [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [[]] else => [missing]) else => [[]]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = [(if c => [] else => [[]]), missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
     [InlineData("func k(c: bool) -> i32\n    let r = [2 of (if c => [[]] else => [missing])]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
     [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [other]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
     // F's review C1, C2 (SPEC 23.1.2): under a failed root (Dependent or Conflict) a source holding a part that awaits its call (an

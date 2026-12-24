@@ -13,8 +13,8 @@ namespace Kimi.Compiler;
 // - Outputs: a problem and its facts in the report; the node's state and failure, through Fail, as its first failure; a node's further
 //   issues, each by its own code and condition. Record is a check's way in, and an Origin record's is RecordOrigin
 //   (Binding.CallRelations.Records.cs); a problem that sets no slot is an Origin record beside its node's slot, a problem beside its node
-//   (RecordBeside: a selected input's located limit, PLAN G254c, an exclusive borrow of an owning raw layer's Place, SPEC 5.7 J4, or a
-//   try's failure path, SPEC 17.3) or a report's Defect.
+//   (RecordBeside: a selected input's located limit, PLAN G254c, an exclusive borrow of an owning raw layer's Place, SPEC 5.7 J4, a
+//   try's failure path, SPEC 17.3, or a Type's height that no site takes, IMPL A.4) or a report's Defect.
 // - Invariants: one way in data: a problem writes the slot, and no slot value becomes a problem's key, code or facts. Not one way in
 //   control: until a family migrates, its sites read the slot to decide whether to record. A node without a failure has no linked problem
 //   but one that sets no slot: a pass's reset empties the report, and inside a pass a failure leaves through ClearFailure or a snapshot
@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 //   implicit exclusive borrow at a selected input (JudgeSelectedInput: judged once per pass, never adapted again at another Type; a
 //   candidate trial records nothing), an explicit exclusive borrow at its conversion's arm head or, for a case adaptation, at its case row,
 //   a `uniq` match binding at its position (RecordOwningLayerBorrow), a try's failure path at the try (Binding.Try: it reads the target's
-//   fixed result or the Target set before the body binds, never the expectation). So it leaves only with the pass's reset or a trial's
+//   fixed result or the Target set before the body binds, never the expectation), a Type's height at its substitution's binder, where
+//   no site of the pass runs (RefuseHeight). So it leaves only with the pass's reset or a trial's
 //   snapshot, never through ClearFailure. The Final summary publishes a node's problems that set no slot, those outside Binding.Issues
 //   aside (OutsideIssues: ReportOutsideIssues', an owning-layer borrow's included), and counts the node as limited (Binding.Check).
 // - Prohibitions: no failure is decided and no message rendered here.
@@ -127,16 +128,17 @@ public sealed partial class Binding
         var premise = this.IdentityPremiseErrorRead(this.ConstraintScope(node), failure.Actual ?? actual.Type, failure.Expected ?? expected.Type)?.Use;
         if (premise is not null)
         {
-            this.AddPrerequisite(node, premise); // SPEC 8.2.3: a premise error is never reported again at uses (IsDerived).
+            this.AddPrerequisite(node, premise); // For the walks from the node, until R7-E5's log goes.
         }
 
-        var requirement = ValueMismatch(node);
         var site = this.FactSite(at);
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
         var wanted = this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected);
-        // A Stated row names the input it rests on; a Node row's is the node's part, judged at publication (RestsOnNodeInputs).
-        var rests = DiagnosticRequirements.Inputs(requirement) == RequirementInputs.Stated && premise is not null && this.RestsMismatch(node, premise, DiagnosticRequirements.Code(requirement));
-        return this.RecordNumbered(node, requirement, rests && this.FailedInput(premise) is { } input ? [read, wanted, input] : [read, wanted]);
+        // SPEC 8.2.3: a premise error is never reported again at uses. Where the parser recovered in an `if`'s condition, what its branches
+        // are is its guess.
+        premise ??= (node as IfKoto)?.Branches.FirstOrDefault(branch => this.RestsMismatch(branch.Condition))?.Condition;
+        var input = premise is not null && this.RestsMismatch(premise) ? this.FailedInput(premise) : null;
+        return this.RecordNumbered(node, ValueMismatch(node), input is { } named ? [read, wanted, named] : [read, wanted]);
     }
 
     // A side's fact: a Type's kept index, or a form's row with, above its byte, its count plus one (ProblemFact.cs).
@@ -150,13 +152,20 @@ public sealed partial class Binding
     // SPEC 23.1.1, 23.1.2 (PLAN G254c; SPEC 5.7 J4): a problem beside its node, which keeps its state, Type and rows: a problem that sets
     // no slot, so no consumer reads the node as a failed input, published by its subject (CollectIssue; ReportOutsideIssues for an
     // OutsideIssues row). Its rows: a selected input's located limit (Unsupported, its Span fact), an owning-layer borrow
-    // (OwningLayerBorrow), a try's failure-path checks (Binding.Try, SPEC 17.3) and an erasure's value-side record at a try's failure value
-    // (RecordErasure). At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; under the same requirement
+    // (OwningLayerBorrow), a try's failure-path checks (Binding.Try, SPEC 17.3), an erasure's value-side record at a try's failure value
+    // (RecordErasure) and a Type's height no site takes (RefuseHeight), whose binder can be another module's: the pass lists such a node
+    // (ForeignEntry), so CountStates collects it.
+    // At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; under the same requirement
     // the node's own failure keeps the condition its record took (BindingReport.Condition numbers it past this one), and SlotProblem reads
     // it there. An equal record keeps its first's (DIAGNOSTICS 4.3), so a borrow judged again at one node (another case row of one
     // adaptation) is one record.
     private void RecordBeside(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
     {
+        if (!this.pass.Binds(node.SyntaxOwner))
+        {
+            this.ForeignEntry(node);
+        }
+
         BindingProblem problem = new(DiagnosticRequirements.Code(failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 1);
         this.report.Add(problem with { Condition = this.report.Condition(problem, facts) }, facts);
     }
@@ -170,7 +179,12 @@ public sealed partial class Binding
     // SPEC 23.1.2 (PLAN G1141): a part a check read as its problem's input, a Cause fact, where the part failed (not resolved, or a
     // recovery); none where it holds, so a Stated problem names only its failed inputs (InputsOf).
     private ProblemFact? FailedInput(Koto? part)
-        => part is not null && this.IsUnresolvedPrerequisite(part) ? new(ProblemFactKind.Cause, this.FactSite(part), -1) : null;
+        => part is not null && this.IsUnresolvedPrerequisite(part) ? this.Cause(part) : null;
+
+    // SPEC 23.1.2: a part a check read as its problem's input whatever the part's state is now, since a later check of the pass judges it: a
+    // projection use, whose conformance is checked after the bodies (DECISIONS BU-61), a specification's clause, an erasure's held
+    // cause. The problem is derived only where the part's record is reported at publication (IsDerived).
+    private ProblemFact Cause(Koto part) => new(ProblemFactKind.Cause, this.FactSite(part), -1);
 
     // SPEC 23.1.2 (PLAN G1141): a node that takes another node's failure code (ConstraintValidation's implementing Type over its invalid
     // conformance clause, Properties' signature-less setter over its re-bound Type syntax) records it with that node as its one input, at
@@ -289,7 +303,7 @@ public sealed partial class Binding
             case BindingFailure.BaseCall when this.FactOf(index, ProblemFactKind.Reason) is { } cause:
                 ReportBaseCallFailure(node, store, problem, (BaseCallCause)cause.Value);
                 break;
-            case BindingFailure.InvalidConstraint when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause }]: // An Error outcome's direct record (RecordConstraint)
+            case BindingFailure.InvalidConstraint when this.report.Facts(index).IsEmpty: // An Error outcome's direct record (RecordConstraint)
                 this.ReportConstraint(node, store, problem.Requirement, problem.Code, problem.Condition);
                 break;
             case BindingFailure.InvalidTypeFormation when this.FactOf(index, ProblemFactKind.Count) is not null:
@@ -323,7 +337,7 @@ public sealed partial class Binding
             case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { } first:
                 ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site));
                 break;
-            case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Cause) is { } later:
+            case BindingFailure.Duplicate when this.report.Causes(index) is [var later]:
                 node.ReportDerivedIn(store, problem.Requirement, [this.compilation.SyntaxOf(later.Site).KeyIn(this.compilation.StoreOf(this.compilation.SyntaxOf(later.Site)), problem.Requirement)], problem.Condition);
                 break;
             case BindingFailure.ParameterShapeMismatch when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }: // Role 0: the conflicting parameter, then its parties.
@@ -360,9 +374,9 @@ public sealed partial class Binding
                 node.ReportIn(store, problem.Requirement, problem.Code, related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null)], condition: problem.Condition);
                 break;
             case BindingFailure.InvalidAssociatedType
-                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification, { Kind: ProblemFactKind.Cause }]:
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification]:
                 // Role 1, "requirement", and role 0, "specification": a specified Type its binding does not form (RestOnSpecification's own
-                // record, VerifyConformance, R7-N6); the Cause is never shown.
+                // record, VerifyConformance, R7-N6).
                 node.ReportIn(
                     store,
                     problem.Requirement,
@@ -491,7 +505,7 @@ public sealed partial class Binding
                 var mismatch = this.Mismatch(index);
                 node.ReportIn(store, problem.Requirement, problem.Code, at: mismatch.At, evidence: [DiagnosticTypeName(mismatch.Actual), DiagnosticTypeName(mismatch.Expected)], condition: problem.Condition);
                 break;
-            case var _ when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause, Value: -1 }]: // A never-shown cause is no shown fact (a rest's record).
+            case var _ when this.report.Facts(index).IsEmpty:
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);
                 break;
             default:

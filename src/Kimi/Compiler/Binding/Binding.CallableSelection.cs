@@ -156,7 +156,7 @@ public sealed partial class Binding
 
                 if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), []))
                 {
-                    return this.CompleteUntyped(call, this.FirstFailedPart(call)); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
+                    return this.CompleteUntyped(call); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
                 }
 
                 var selected = this.SelectBest(evaluated.AsSpan(0, count), operations, stride);
@@ -269,7 +269,8 @@ public sealed partial class Binding
             }
 
             return own || (!rests && !found) ? this.Record(call, BindingFailure.NoApplicableCandidate, [])
-                : failed is not null ? this.CompleteDependent(call, failed) : this.RecordPending(call, BindingFailure.Unsupported, []);
+                : failed is not null ? this.CompleteDependent(call, failed)
+                : this.RecordPending(call, BindingFailure.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
         }
         finally
         {

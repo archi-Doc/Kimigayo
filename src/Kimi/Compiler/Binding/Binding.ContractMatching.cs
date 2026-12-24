@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -252,11 +253,10 @@ public sealed partial class Binding
                     if (premises.Operands[p] is IsKoto clause && HirTables.Constraint(clause) is { } constraint &&
                         this.InaccessibleConstraint(constraint, conformance.Type, conformance.Contract) is { } inaccessible)
                     {
-                        // The premise's own record; the conditional and the conformance use keep their failures beside it, fact-less
-                        // owners over the failed premise, until R7-E5 (ValidateConstraintProjectionAccess' y2).
+                        // The premise's own record; the conditional's and the conformance use's derive from it (RecordAccessOwner).
                         this.RecordAccess(clause, inaccessible, null);
-                        this.Fail(premises.Parent!, BindingFailure.Access);
-                        proof = CombineProof(proof, Invalid(BindingFailure.Access, []), true);
+                        this.RecordAccessOwner(premises.Parent!, clause);
+                        proof = CombineProof(proof, Invalid(BindingFailure.Access, [this.Cause(clause)]), true);
                     }
                 }
             }
@@ -544,7 +544,9 @@ public sealed partial class Binding
                 else
                 {
                     this.AddPendingPrerequisite(conformance.Use, limit.Use); // a pending part: its state is read at publication
-                    proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, [.. this.InferenceFacts(limit.Identity, limit.Binding), Cause(limit.Use)]), true);
+                    this.InferenceFacts(limit.Identity, limit.Binding);
+                    this.inferenceFacts.Add(this.Cause(limit.Use));
+                    proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, CollectionsMarshal.AsSpan(this.inferenceFacts)), true);
                 }
             }
             else if (specification is { } specified)
@@ -554,7 +556,7 @@ public sealed partial class Binding
             else if (failedRequirement is not null)
             {
                 this.Rest(conformance.Use, RestRole.Part, failedRequirement);
-                proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [Cause(failedRequirement)]), true);
+                proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [this.Cause(failedRequirement)]), true);
             }
 
             proof = UnsupportedProof(conformance, proof);
@@ -608,10 +610,10 @@ public sealed partial class Binding
         // SPEC 8.6.1, 23.1.2 (O-639 (e) S1 C1): a check that recorded a part of its clause records, beside it, the parts that answered Refuted (an
         // intrinsic ancestor such as Copy, SPEC 8.7.1; a Contract clause or a specification, 8.5.1), each an independent failed requirement: the
         // clause's verdict record they would have had (RequireConstraint's Refuted arm: the one mapping and the constraint record's inputs), since the
-        // final run's guard reads the failed clause. Fact-less, so they are one record at the use, as that verdict record grouped them. A check
-        // that recorded nothing leaves them to its verdict, as before. The gate is a local patch (AGENTS), kept until R7-E5 rw-id's later step
-        // (rule W improvement (1)): the check records every failed part with its proposition, ungated, and the clause's verdict record is
-        // retired for conformance clauses.
+        // guard of ValidateConformances' run reads the failed clause. Fact-less, so they are one record at the use, as that verdict record
+        // grouped them. A check that recorded nothing leaves them to its verdict, as before. The gate is a local patch (AGENTS), kept until
+        // R7-E5 rw-id's later step (rule W improvement (1)): the check records every failed part with its proposition, ungated, and the
+        // clause's verdict record is retired for conformance clauses.
         void RecordRefuted()
         {
             if (refuted)
@@ -622,21 +624,24 @@ public sealed partial class Binding
         }
 
         // SPEC 23.1.2: the conformance rests on a specification that did not bind or failed. It may fail only later, as its formation
-        // at the Definition deadline, so the link is kept whatever its state is now and settled at publication; the failure is derived
-        // only when the specification has failed (IsDerived). Where nothing it reads failed (SPEC 8.5.1: the specified Type does not
+        // at the Definition deadline, or fail in its specified Type alone (PLAN G1405), so both are causes whatever their states are now, read
+        // at publication; the failure is derived only when one of them has failed (IsDerived). Where nothing it reads failed (SPEC 8.5.1: the specified Type does not
         // satisfy the requirement), the record is the conformance's own: the requirement (Related, role 1) and the clause (role 0).
         ConstraintProof RestOnSpecification(IsKoto clause, Koto? requirement)
         {
             this.Rest(conformance.Use, RestRole.Part, clause);
             (this.specificationLinks ??= new()).Add(conformance.Use);
-            return Invalid(BindingFailure.InvalidAssociatedType, requirement is null ? [Cause(clause)] : [Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0), Cause(clause)]);
+            Span<ProblemFact> facts = [default, default, this.Cause(clause), clause.Right is { } type ? this.Cause(type) : default];
+            if (requirement is not null)
+            {
+                (facts[0], facts[1]) = (Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0));
+            }
+
+            return Invalid(BindingFailure.InvalidAssociatedType, facts[(requirement is null ? 2 : 0)..(clause.Right is null ? 3 : 4)]);
         }
 
         // The requirement an own check failed (Related, role 1), so each failed requirement is its own record (RecordNumbered).
         ProblemFact Rel(Koto requirement) => new(ProblemFactKind.Related, this.FactSite(requirement), 1);
-
-        // The part a rest names as its cause, never shown (Diagnostics.cs's ConstraintCause row).
-        ProblemFact Cause(Koto part) => new(ProblemFactKind.Cause, this.FactSite(part), -1);
     }
 
     // Whether the conformance's use holds its component's one inference-limit record (DecideAtLimit: a Resource binding's ProblemDetail;
@@ -673,8 +678,8 @@ public sealed partial class Binding
     // rounds, a capability work or a candidate trial, where the limit joins the combined answer as every limit does) and that answer is
     // the limit (`answer` Unknown: an L read inside the scope), it fails on the limit its own verification rested on (`own`,
     // TakeOwnLimit), whatever the refinement's answer (FailOnLimit). Each program path its own records did not fail is verified again at
-    // its own judgment in the final run (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
-    // where it was first verified (the pass's first run, or a nested read in the final run) is not, so its ancestors' limits get no
+    // its own judgment in ValidateConformances (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
+    // where it was first verified (VerifyConformances, or a nested read in ValidateConformances) is not, so its ancestors' limits get no
     // judgment there (PLAN G207 (b)). A Refuted or Error answer rests on no limit (a limit its reads met beside it is no judgment's),
     // and Proven on none. An intrinsic parent is no such judgment: `contract C: Owned` means `Self is Owned` in C's body (SPEC 8.7.1,
     // SelfRequirement), a part of the refinement's judgment alone.

@@ -102,8 +102,7 @@ public sealed partial class Binding
 
         var header = signature is PropertyAccessorKoto accessor ? Accessor(accessor).Property.Symbol : symbol;
         this.BindHeader(header);
-        if (this.QueryNotStarted(header, DeclQueryKind.Signature) ||
-            (this.HeaderRunningOrFailed(header) && this.QueryRecord(header, DeclQueryKind.Signature) is null))
+        if (this.QueryOpen(header, DeclQueryKind.Signature))
         {
             return false;
         }
@@ -140,7 +139,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (IsNamedSignature(this.nodes[i]) && InRanks(HirTables.Symbol(this.nodes[i]), DeclarationRank, InferredRank))
+            if (IsNamedSignature(this.nodes[i]) && InRanks(HirTables.Symbol(this.nodes[i]), DeclarationRank, DeclarationRank))
             {
                 _ = this.StateClauses(this.nodes[i]);
             }

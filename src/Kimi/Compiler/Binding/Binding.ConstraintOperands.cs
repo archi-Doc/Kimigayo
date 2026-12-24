@@ -74,6 +74,10 @@ public sealed partial class Binding
         if (cause is not null)
         {
             this.Consulted(cause);
+            if (this.Combined)
+            {
+                this.ErrorFrom(cause);
+            }
         }
 
         return cause;

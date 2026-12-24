@@ -137,9 +137,10 @@ public sealed partial class Binding
                 }
             }
 
-            if (mode == BindingMode.Final && node.BindingFailure is BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch && this.UnformedFieldRead(node) is { } unformed)
+            if (mode == BindingMode.Final && this.UnformedInput(node) is { } unformed)
             {
-                this.Rest(node, RestRole.Part, unformed); // Derived from the Field's formation failure (IsDerived).
+                // It failed after the check that read it: one more cause of that check's problem, which each failure UnformedInput reads recorded.
+                this.report.AddCause(this.SlotProblem(node), this.FactSite(unformed));
             }
 
             if (HirTables.State(node) == BindingState.Unvisited)
@@ -234,7 +235,7 @@ public sealed partial class Binding
             var consumer = this.synthesizedCalls.GetValueOrDefault(call)!;
             if (call.BindingFailure != BindingFailure.None && consumer.BindingFailure == BindingFailure.None)
             {
-                this.CompleteDependent(consumer, call);
+                this.CompleteUntyped(consumer, call);
             }
         }
     }

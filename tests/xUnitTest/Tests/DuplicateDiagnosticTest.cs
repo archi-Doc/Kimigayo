@@ -283,11 +283,16 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [Trait("Purpose", "Allocation")]
     public sealed class AllocationTests
     {
-        [Fact]
-        public void WarmDuplicateChecksReuseTheirGroups()
+        // A warm rebind reuses a group's rows, its problems and their facts, a struct's that rests on its member's inherited Name included
+        // (R7-E5 a1), and a program without a duplicate, which joins none, allocates nothing for them.
+        [Theory]
+        [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z", false)]
+        [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func g(self: ref/Self) -> i32 => 1\n    public init(): base() => ()\n", false)]
+        [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i64) -> i64 => y\nfunc f(z: bool) -> bool => z", true)]
+        public void WarmDuplicateChecksReuseTheirGroups(string source, bool complete)
         {
-            var c = CompilationTestHelper.ParseSuccess("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z");
-            Assert.False(c.Bind().IsComplete);
+            var c = CompilationTestHelper.ParseSuccess(source);
+            Assert.Equal(complete, c.Bind().IsComplete);
             Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         }
     }

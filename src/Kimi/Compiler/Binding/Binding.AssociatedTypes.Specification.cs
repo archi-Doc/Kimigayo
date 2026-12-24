@@ -1373,7 +1373,7 @@ public sealed partial class Binding
 
         if (selection.Error is { } rest)
         {
-            _ = this.JoinOrSettle(ConstraintProof.Error, this.ConstraintScope(rest).FailedCause(rest), null); // the record the selection rests on, as a failed input's join
+            this.ErrorFrom(rest); // the record the selection rests on, as a failed input's join
             return new(null, null, pending, null, default, Completion.Provisional) { Failed = true, Rest = rest, Undecided = undecided };
         }
 

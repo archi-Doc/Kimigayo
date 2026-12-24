@@ -631,7 +631,7 @@ public sealed partial class Binding
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
                     if (failure.Kind == ComparisonFailureKind.Shape && !erasure && this.RestedFit(at, parameter, failure) is null)
                     {
-                        this.Record(call, BindingFailure.NoApplicableCandidate, []);
+                        this.Record(call, BindingFailure.NoApplicableCandidate, []); // One record, however many parts misfit.
                     }
                     else
                     {
@@ -679,7 +679,7 @@ public sealed partial class Binding
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
             if (!formed)
             {
-                return failedFit is null ? this.CompleteUntyped(call, this.FirstFailedPart(call)) : this.CompleteDependent(call, failedFit);
+                return failedFit is null ? this.CompleteUntyped(call) : this.CompleteDependent(call, failedFit);
             }
 
             var result = this.ValueCallResult(
@@ -805,7 +805,7 @@ public sealed partial class Binding
         if (!this.AdaptInput(source, FixedPattern.Open(parameter), actual, scope, null, null, out var adapted, out var quality, out var kind, deferAcquisition: true) ||
             (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source)))
         {
-            this.Record(call, BindingFailure.NoApplicableCandidate, []);
+            this.Record(call, BindingFailure.NoApplicableCandidate, []); // One record, however many parts misfit.
             formed = false;
             return;
         }

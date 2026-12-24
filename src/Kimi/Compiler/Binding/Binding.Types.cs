@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -7,6 +8,8 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly ResolvingTypeRows resolvingTypes;
+
+    private readonly List<ProblemFact> projectionCauses = []; // A withheld Type's causes, a kept scratch (ProjectionCauses).
 
     // The count of Type-expression nodes withheld so far (PublishType, BindType); never reset, read only as a difference (Withholds).
     private int withheldTypes;
@@ -212,6 +215,7 @@ public sealed partial class Binding
         var frame = this.BeginConsultation(syntax);
         var parts = this.formingParts;
         this.formingParts = this.withheldTypes;
+        var (uses, applied) = (this.projectionUses.Count, this.associatedApplications.Count);
         var owner = OriginOwner(syntax);
         var saved = this.EnterBody(this.FormingBodyOf(owner));
         try
@@ -240,7 +244,7 @@ public sealed partial class Binding
                 if (FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
-                    return this.Record(syntax, BindingFailure.Unsupported, []);
+                    return this.Record(syntax, BindingFailure.Unsupported, this.ProjectionCauses(syntax, uses, applied));
                 }
 
                 this.withheldTypes++;
@@ -443,6 +447,32 @@ public sealed partial class Binding
             : syntax is GenericsKoto generic ? generic.Identifier : syntax;
     }
 
+    // SPEC 23.1.2: a withheld Type's inputs, each judged after the bodies: the associated projections it holds (their conformance) and their
+    // applications to Origins (their formation). `uses`, `applied`: where the two lists stood when its binding began.
+    private ReadOnlySpan<ProblemFact> ProjectionCauses(Koto syntax, int uses, int applied)
+    {
+        this.projectionCauses.Clear();
+        for (; uses < this.projectionUses.Count; uses++)
+        {
+            Name(this.projectionUses[uses].Use);
+        }
+
+        for (; applied < this.associatedApplications.Count; applied++)
+        {
+            Name(this.associatedApplications[applied].Use);
+        }
+
+        return CollectionsMarshal.AsSpan(this.projectionCauses);
+
+        void Name(Koto use)
+        {
+            if (IsWithin(use, syntax))
+            {
+                this.projectionCauses.Add(this.Cause(use));
+            }
+        }
+    }
+
     // SPEC 23.1.2: the part a written Type that formed no Type rests on: the site its lookup failed at (UnselectedTypeSite), else its first
     // failed written component (Koto.TypeComponent), else its first failed written Origin, else the declaration its Name selected, whose
     // own Type is missing.
@@ -455,7 +485,13 @@ public sealed partial class Binding
 
         for (var i = 0; i < syntax.TypeComponentCount; i++)
         {
-            if (syntax.TypeComponent(i) is var part && this.ReadFailed(part))
+            var part = syntax.TypeComponent(i);
+            if (HirTables.State(part) == BindingState.Unvisited)
+            {
+                part = this.UntypedPart(part) ?? part; // A parameter list or a rooted Name, of which its parts alone are bound.
+            }
+
+            if (this.ReadFailed(part))
             {
                 return part;
             }

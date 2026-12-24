@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 // - Outputs: ResultSurvey, which decides nothing; a written array shape's Type (InferArrayResult), the join's Target Result Type.
 // - Prohibitions: no fact of a bound join here: what its sources give it is Join formation's (AddSource). The walk binds nothing and forms
 //   no Type of an unbound source: step 2 of SPEC 14.9.2 is decided once, over the bound sources (DecideResult). The one exception is a
-//   written array shape's elements (ArrayElementEvidence), until R7-I2 e2.
+//   written array shape's elements (ArrayElementEvidence), until PLAN G1947.
 public sealed partial class Binding
 {
     private readonly List<Koto> resultChildren = new();

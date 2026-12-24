@@ -4,14 +4,14 @@
 // (ProblemFact), one problem per check key (Subject, Requirement, Condition).
 // Input: Add calls of Binding's recorder (Binding.Problems.cs), each a problem and its facts; Keep calls, each a Type-, length- or Origin-valued fact's value
 // (KeepChecked a Checked fact's packed one); KeepSlot calls, each the condition of the record that set a subject's slot;
+// Complete calls, each the facts of a problem whose check knew them only later (a duplicate declaration's, once its group is whole);
 // Unlink and Restore calls of a retried or abandoned attempt.
 // Output: a subject's problems in recording order, a problem by its key, a subject's slot problem (FindSlot), its facts, a fact's kept value.
 // Invariants: a linked subject's rows, its slot's condition and the key index agree, Unlink and Restore keeping them in step; a report
-// of a linked key equals the first, or it is a broken contract (DIAGNOSTICS 4.3): an InternalInvariant_Kd problem at its subject, as
-// MirReport's; an unlinked problem stays in its rows, unreachable, so that a saved chain can come back, and Count still counts it; a
-// fact's Value is the kind's
-// (ProblemFact.cs), an index in the kept values for a value-holding kind; the storage stays between passes, so a warm pass allocates nothing
-// once its sizes are reached.
+// of a linked key equals the first but in its causes, which merge (ProblemFact.MergeCauses), or it is a broken contract (DIAGNOSTICS 4.3):
+// an InternalInvariant_Kd problem at its subject, as MirReport's; an unlinked problem stays in its rows, unreachable, so that a saved chain
+// can come back, and Count still counts it; a fact's Value is the kind's (ProblemFact.cs), an index in the kept values for a value-holding
+// kind; the storage stays between passes, so a warm pass allocates nothing once its sizes are reached.
 // Must not decide a failure, derive a requirement from a code, or keep or render text.
 
 #pragma warning disable SA1402 // The problem and its report belong together.
@@ -56,7 +56,7 @@ internal sealed class BindingReport
     private readonly Dictionary<(SourceRef Subject, DiagnosticRequirement Requirement, ushort Condition), int> index = new(); // The linked problem of each key.
     private readonly Dictionary<SourceRef, (int First, int Last, ushort Slot)> chains = new(); // Each subject's linked problems and its slot's condition.
     private readonly List<BindingProblem> problems = [];
-    private readonly List<(int Start, int Count, int Next)> rows = []; // Each problem's facts and the next problem of its subject.
+    private readonly List<(int Start, int Count, int Next)> rows = []; // Each problem's facts, its causes last, and the next problem of its subject.
     private readonly List<ProblemFact> facts = [];
     private readonly List<object> sides = []; // Each kept Type, length or Origin (a mismatch side, an operator's Type, an Owned record's inherited Origin: the kind's value).
     private readonly List<BoundConstraint> constraints = [];
@@ -70,10 +70,20 @@ internal sealed class BindingReport
     /// <returns>The problem.</returns>
     internal BindingProblem Problem(int problem) => this.problems[problem];
 
-    /// <summary>Gets the facts of a problem.</summary>
+    /// <summary>Gets the facts of a problem but its causes: what its record shows, and what tells it from another of its key.</summary>
     /// <param name="problem">The problem's index.</param>
     /// <returns>Its facts.</returns>
-    internal ReadOnlySpan<ProblemFact> Facts(int problem) => CollectionsMarshal.AsSpan(this.facts).Slice(this.rows[problem].Start, this.rows[problem].Count);
+    internal ReadOnlySpan<ProblemFact> Facts(int problem) => this.Row(problem)[..^this.Causes(problem).Length];
+
+    /// <summary>Gets the causes of a problem: the failed inputs its check named (SPEC 23.1.2; ProblemFact.cs), none for one that stands by
+    /// itself.</summary>
+    /// <param name="problem">The problem's index.</param>
+    /// <returns>Its Cause facts.</returns>
+    internal ReadOnlySpan<ProblemFact> Causes(int problem)
+    {
+        var facts = this.Row(problem);
+        return facts[^ProblemFact.Causes(facts)..];
+    }
 
     /// <summary>Gets the first linked problem of a subject.</summary>
     /// <param name="subject">The subject.</param>
@@ -221,7 +231,8 @@ internal sealed class BindingReport
         return (ushort)next;
     }
 
-    /// <summary>Adds a problem with its facts. A second report of a linked key must equal the first (DIAGNOSTICS 4.3).</summary>
+    /// <summary>Adds a problem with its facts. A second report of a linked key must equal the first but in its causes (DIAGNOSTICS 4.3).
+    /// One without a cause takes the first's away, else they are the union (ProblemFact.MergeCauses).</summary>
     /// <param name="problem">The problem.</param>
     /// <param name="facts">Its facts.</param>
     /// <returns>The problem's index, the first one's when the key is linked; -1 for a defect.</returns>
@@ -230,7 +241,15 @@ internal sealed class BindingReport
         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(this.index, (problem.Subject, problem.Requirement, problem.Condition), out var exists);
         if (exists)
         {
-            return this.Equal(slot, problem.Code, facts) ? slot : this.Defect(problem);
+            if (!this.Equal(slot, problem.Code, facts))
+            {
+                return this.Defect(problem);
+            }
+
+            var row = this.rows[slot];
+            (row.Start, row.Count) = ProblemFact.MergeCauses(this.facts, (row.Start, row.Count), facts);
+            this.rows[slot] = row;
+            return slot;
         }
 
         var added = slot = this.problems.Count;
@@ -263,6 +282,21 @@ internal sealed class BindingReport
     {
         this.rows[problem] = this.rows[problem] with { Start = this.facts.Count, Count = facts.Length };
         this.facts.AddRange(facts);
+    }
+
+    /// <summary>Names one more cause of a problem: an input that failed after the check that read it (SPEC 23.1.2).</summary>
+    /// <param name="problem">The problem's index.</param>
+    /// <param name="input">The failed input.</param>
+    internal void AddCause(int problem, SourceRef input)
+    {
+        var row = this.rows[problem];
+        this.rows[problem] = row with { Start = this.facts.Count, Count = row.Count + 1 }; // The problem's facts move to the end with the new one.
+        for (var i = 0; i < row.Count; i++)
+        {
+            this.facts.Add(this.facts[row.Start + i]);
+        }
+
+        this.facts.Add(new(ProblemFactKind.Cause, input));
     }
 
     /// <summary>Unlinks a subject's problems: the attempt that found them is retried.</summary>
@@ -314,9 +348,12 @@ internal sealed class BindingReport
         this.origins.Clear();
     }
 
+    private ReadOnlySpan<ProblemFact> Row(int problem) => CollectionsMarshal.AsSpan(this.facts).Slice(this.rows[problem].Start, this.rows[problem].Count);
+
     private bool Equal(int first, DiagnosticCode code, ReadOnlySpan<ProblemFact> reported)
     {
         var kept = this.Facts(first);
+        reported = reported[..^ProblemFact.Causes(reported)];
         if (this.problems[first].Code != code || kept.Length != reported.Length)
         {
             return false;

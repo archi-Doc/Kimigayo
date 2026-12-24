@@ -964,10 +964,6 @@ public sealed partial class Binding
     // SPEC 15.3.6: whether `region` is on the `var` path and reads its lower bounds in the case whose borrows are `borrows` (CaseLowers).
     private bool ReadsLowers(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).Lowers;
 
-    // Whether `region` is on the `var` path and its variable covariant in the case whose borrows are `borrows`: no lower bound forms its candidate
-    // there, also where its upper ones reach nothing.
-    private bool CovariantIn(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).At == OriginVariance.Covariant;
-
     // The position of `region`'s variable in the case whose borrows are `borrows` (CasePosition) and its direction there (CaseLowers), over the
     // rows alone; Unused and false off the `var` path (ReadsVarPath).
     private (OriginVariance At, bool Lowers) RowIn(BoundOrigin region, BorrowPattern borrows)
