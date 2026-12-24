@@ -79,12 +79,12 @@ public sealed partial class Binding
         if (!this.placePaths.TryGetValue((root, site.At, part), out var at))
         {
             ref var row = ref CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, root, out _);
-            if (row.Paths == MaxPartRegions - 1)
+            if (row.Count == MaxPartRegions - 1)
             {
                 return site.Site;
             }
 
-            at = ++row.Paths;
+            at = ++row.Count;
             this.placePaths.Add((root, site.At, part), at);
         }
 
@@ -544,8 +544,8 @@ public sealed partial class Binding
     }
 
     /// <summary>A root's places in the pass (placeRoots).</summary>
-    /// <param name="Paths">The count of its paths (ChildOf).</param>
+    /// <param name="Count">The count of its paths (ChildOf).</param>
     /// <param name="Minted">Whether a position has a region (PlaceRegion).</param>
     /// <param name="Ended">Whether its end has fixed them (EndPlace).</param>
-    private record struct PlaceRoot(int Paths, bool Minted, bool Ended);
+    private record struct PlaceRoot(int Count, bool Minted, bool Ended);
 }
