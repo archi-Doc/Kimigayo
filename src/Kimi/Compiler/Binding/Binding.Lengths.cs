@@ -782,11 +782,12 @@ public sealed partial class Binding
         var path = this.ProbePath(left, scope, LookupRole.Qualifier, OmittedBeforeMember);
         return path.End switch
         {
-            // Another declaration's member is no constant: a Type's is a Case or needs a receiver, a module's root binding is no Constant-readable one.
+            // Another declaration's member is no constant: a Type's is a Case, a function (SPEC 6.1) or needs a receiver, a module's root binding is no
+            // Constant-readable one.
             PathEnd.Selected => path.Symbol is { Declaration: GroupKoto { IsRoot: false } } group &&
                 this.NamesInteger(this.LookupMember(this.OwnType(group)!, name, scope, LookupRole.Value).Member),
-            PathEnd.Projection => true, // A group in an associated Type, which only the binding forms (SPEC 8.5.2).
-            PathEnd.Unresolved => false, // The left names no Type or group: at most a value, whose member is no constant.
+            PathEnd.Projection => true, // In an associated Type, which only the binding forms (SPEC 8.5.2): it may name a group; EvaluateLength refuses the rest.
+            PathEnd.Unresolved => false, // No Type or group: at most a value, whose member is no constant; or a name not readable yet, which the next length asks again.
             PathEnd.Ambiguous or PathEnd.QualificationStop or PathEnd.Refused => false, // The Type path fails, so again at most a value's member.
             _ => throw new UnreachableException(), // None: a use without a lookup, never an evaluation's end.
         };

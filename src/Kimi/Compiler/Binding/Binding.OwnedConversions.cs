@@ -287,8 +287,9 @@ public sealed partial class Binding
 
     // An Owned failure no work judged rests on its subject's failed operand context, Invalid by construction (InvalidOperandContext),
     // listed with no held cause. An unjudged subject without one is in an unresolved context: a broken contract (InternalInvariant_Kd) at
-    // once, which fails `use` with no recovery, since every erasure binds after the capabilities answer (a header binds no body but a length's
-    // constant arithmetic, MayBeConstant). The other is recorded through RecordErasure (beside a try, with no record and not listed).
+    // once, which fails `use` with no recovery, since every erasure binds after the capabilities answer (a header binds no body but the
+    // initializer of a length's static, where it may be a constant: names and arithmetic at an integer Type, MayBeConstant). The other is
+    // recorded through RecordErasure (beside a try, with no record and not listed).
     private void FailDerived(Koto use, Koto? part)
     {
         if (part is null)
