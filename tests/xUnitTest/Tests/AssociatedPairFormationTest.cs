@@ -10,6 +10,8 @@ public class AssociatedPairFormationTest
 {
     private const string HasOut = "contract Has\n    associate Out\n";
 
+    private const string HasX = "contract P\n    associate X\n";
+
     private const string PairSource = "contract Src\n    associate Item\nstruct S\n    Self is Src\n    associate Src.Item is i32\nstruct W<s/T>\n    T is Src\n    let b: T.Item\n";
 
     private const string Holder =
@@ -122,4 +124,16 @@ public class AssociatedPairFormationTest
     [InlineData("C6", "g327-bad", PairSource + "struct N\n    let x: i32\nstruct D\n    let w: W<rc/N>\n", "UnsatisfiedConstraint_Kd: let w: W<rc/N>")]
     public void APremiseOnAPairTargetProvesItsProjection(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 8.1.1, 8.5.1 (R7-C2 c3-3 b1b): an associated Type denotes a complete Type, so a pair applied to it has the value role with no
+    // premise on it, where every admitted case of `s` is owner, raw, ref or uniq (the valid rows without ObjectPayload were
+    // UnprovenConstraint_Kd at the application). An object case still needs its Object Target (8.7.3).
+    [Theory]
+    [InlineData("a5-noid-v", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or raw\n    T is P\n    return 0\n", "")]
+    [InlineData("a5-noid-ref-v", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or ref\n    T is P\n    return 0\n", "")]
+    [InlineData("a5-noid-obj-i", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or obj\n    T is P\n    return 0\n", "UnprovenConstraint_Kd: func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32")]
+    [InlineData("a5-noid-objp-v", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or obj\n    T is P\n    T.(P).X is ObjectPayload\n    return 0\n", "")]
+    [InlineData("a5-tr-v", HasX + "func f<s/A, T, V>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or raw\n    T is P\n    T.(P).X is V\n    V is raw/i32\n    return 0\n", "")]
+    public void AnAssociatedTypeHasTheValueRoleOfItsKind(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1b]", program + "()", records);
 }
