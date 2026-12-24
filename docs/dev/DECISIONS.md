@@ -6610,8 +6610,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `!clausesBindable` is noted (`earlyObjectForms`), and `VerifyEarlyObjectForms` judges it once more by the same read after that
     publication. On dev such a form was accepted (`nt3`, `nt39`, `nt39n`), unsound; now p1, p2, p3, p5, p6 and p13 are rejected.
   - A temporary early read of the opt-out, a different contract from BaseLayers' early reads (it re-judges a validity rule; it does
-    not re-probe a path). It is removed at R7-D2 d3, with them and the second `PublishInheritedOptOuts`, when a declaration's opt-out
-    is read by demand (COMPILER_ARCHITECTURE's temporary structures).
+    not re-probe a path). The two calls stay (R7-M656): the opt-out that a projected base brings is known only after the conformances.
   - Rejected: a check at conformance clauses alone (it misses function and struct Constraints); the opt-out as a declaration query
     now (it needs R7-D2 d3's demand binding of the opt-out clause).
 - **BU-140 A requirement waits for the conformances by what its Types contain (PLAN G621)** (2026-11-08/09; Front, Binding and
@@ -6630,8 +6629,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     length arguments, a RootName its path, a PathSuffix its qualifier; no Origin argument). The superset test
     (`RequirementTypeParsingTest.TypeComponentsPublishEveryBoundTypePosition`) holds the bound positions as a table.
   - **Decided once per Bind run,** before any Constraint binds, and kept for every pass (dev recomputed it each pass, so a clause whose
-    answer flipped could bind in no pass). A lookup through a base clause not yet ready is an early read that `VerifyEarlyReads`
-    evaluates again, until R7-D2 d3.
+    answer flipped could bind in no pass). A lookup through a base clause not yet ready reads the known base (R7-M656).
   - **A requirement rests on its failed component:** `BindRequirement` records its failure on the node a transparent wrapper wraps
     (`UnwrapTransparentType`, the one unwrap); a component that already failed keeps its own record.
   - **The limit (temporary until R7-D2 d3).** An unqualified projection over a declared Type in a conformance declaration
@@ -6796,9 +6794,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Reason that no longer holds (BU-122's rejection): it rejected a Koto-keyed side table and a cache beside the evaluation; the
     published lookup is a SyntaxId column of the base HIR row, written by the publication alone, and the evaluation stays pure.
   - Whitelist: `ArchitectureRulesTest.LookupEntriesStayAtTheirSites` (Roslyn, any receiver): the evaluation entries only in
-    ResolvePath.cs and named exceptions, each publishing nothing: BaseLayers' DirectBase read of a clause not yet bound (R7-M9: a
-    read that saw a clause not ready stores nothing; removed at R7-D2 d3) and its second run's `knownBases` (R7-M9, d3); BaseLayers'
-    early-read check (it evaluates again by design); Qualification's repair probe of a Container's own name and Constraints'
+    ResolvePath.cs and named exceptions, each publishing nothing: BaseLayers' DirectBase read of a clause not yet bound and `LearnBases` (R7-M656); Qualification's repair probe of a Container's own name and Constraints'
     Container question (questions, not the use's lookup); Types' semantics parameter name (a first lookup); Calls' length-or-Type
     argument question (U6, below). The use entries (`NamePath`, `TypeName`, `LookupAdaptationTarget`) only at the census's sites.
   - Removes `BindPathType`, the `head` parameter of `BindType`/`BindTypeStructure`/`BindNamedType`, `IsQualifierPosition`, the
@@ -9785,11 +9781,11 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     base clause. Rejected: converting it to a column (the test switch would move into the canonical table, its `NotStamps` reason
     and the shared d10 theory). Ratchet ("Node-keyed table members in Binding") 52 -> 46, the count.
   - **R7-N5 B5a with B2b-2's `resolvedSlices`** (the Back's batch, Q-614, D-1000; design `b5a-design.md`, B's rulings 1-8; the
-    Front's review `review-b5a.md`, C1-C5 and N1-N3): `earlyReads` becomes the pass family `EarlyReads` (its ResetPass Clear and
+    Front's review `review-b5a.md`, C1-C5 and N1-N3): `earlyReads` becomes the pass family `EarlyReads` (gone with R7-M656) (its ResetPass Clear and
     VerifyEarlyReads' take-and-restore go; the step walks the running pass's rows in d8's order and writes none: ReadAgain
     publishes nothing, and PagedColumn's contract now states that an enumeration is read to its end before a Ref that carves a
     page; the library writes none, so its Freeze row leaves stamp 0, with a "never written" NotStamps row whose premise
-    `TheLibraryDeclaresNoStructWithABase` checks); `knownBases` the kept family `KnownBases`, emptied over the latest pass's
+    `TheLibraryDeclaresNoStructWithABase` checks); `knownBases` the kept family `KnownBases` (its row holds the base's state, and an alias's target, since R7-M656), emptied over the latest pass's
     modules where the dictionary was cleared (StartRuns, before the fill, Invalidate): neither counter is its lifetime (the pass
     counter advances between the first run's fill and the second run that reads it; a Bind of the other mode within one edit
     empties it); `specializationStorage` the kept family `SpecializationStorage` (the library's 7 specialization entries stay in
@@ -14450,7 +14446,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Rejected: keeping the accumulation (a false error by SPEC; base disagreed with itself between `match` and `for`); claims per consumer (keeps the record and the false claim); the overwriting row carrying the claim (Y3's bit states the operation's target; `HirColumnsTest.Problems` pins it); dropping the bare take where an entry exists (the same move in more code; the counted loop still needs the take).
   - Amended by R7-M11: in the `Claimed` text, `Take` replaces `Claims`.
 
-- **R7-M9 A struct's base clause is read once, `DirectBase`; a read of a clause not ready ends the chain and is counted** (2026-11-08; R7-N2d; Major; design review) SPEC 6.2.2, 8.7.3, 9.4.2, 9.5, 9.6. Extends BU-105 with a row. BU-57, BU-59 unchanged.
+- **R7-M9 A struct's base clause is read once, `DirectBase`; a read of a clause not ready ends the chain and is counted** (2026-11-08; R7-N2d; Major; design review) SPEC 6.2.2, 8.7.3, 9.4.2, 9.5, 9.6. Extends BU-105 with a row. BU-57, BU-59 unchanged. Superseded in part by R7-M656: the counter, the notes of early reads and the second run as a verification; `DirectBase`, `BaseLayers`, `BaseWalk`, the known bases and the seed of a later Bind stand.
   - Rule: `DirectBase(structure)` (`DeclQueryKind.DirectBase`) is the one reading of a base clause as a declaration: its Type's Symbol, else its name under `NoContainer`. `AdtDef.DirectBase` holds a clean read's name or a failed clause's. `BaseLayers` is the one walk, `BaseWalk` its cycle test. "Direct base" is a declaration; "layer" is SPEC's, a Type at a place in the chain.
   - Ready: a clause with a Type, a clause naming a struct, from `clausesBindable` a failed clause. A clause in progress, in the query or in its `BindType`, reads as ended for its own struct. A read of one in progress or not ready ends the chain and counts in `notReadyReads`, and a read that moved the count stores nothing.
   - A name read that saw the count move is noted in `earlyReads` and evaluated again when every clause is final, as it was read. Equal stands. On a difference the declarations run once more (`secondRun`) with `knownBases`, the final Types of the clauses that name no struct. A difference in that run is `Unsupported_Kd` at the use, never a Language error.
@@ -20171,8 +20167,7 @@ Closure row of `MirCases.Branch`).
     rests of `role` with `inputs`, in their order, and keeps its other rests, as the range and part columns were written: a range write
     (RecordRead's one read, EndConsultation's frame reads, the frames' named exception until c4-node) replaces the reads; a part write
     replaces the part, and a writer that keeps the first part (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses) writes only
-    to a row without one. The caller writes the node's state as before. `ClearRests(node)` is the one removal (VerifyEarlyReads,
-    VerifyEarlyProjections: BaseLayers, Contracts.Registration); it takes the reads off, as the range's removal did.
+    to a row without one. The caller writes the node's state as before. `ClearRests(node)` is the one removal (VerifyEarlyProjections: Contracts.Registration); it takes the reads off, as the range's removal did.
   - **The input is stored as its `Koto`, not as a `FactSite` (F's E5-10 Q1).** Reason: a rest is read on valid programs too (Work
     passes with pending nodes), and a site is numbered only where a record is written, at ProblemFact's own conversion. So a valid
     program's Work pass numbers no node (`IdlessFactSites` stays 0, MinimalEmissionTest), MIR's SourceRef ids stay as before, and the
@@ -23448,7 +23443,7 @@ Closure row of `MirCases.Branch`).
     recorded an ambiguity there, which an access over the projection reads; BaseMember gives null for a member that is no identifier
     (N1D-11 1, 6; N1D-12).
   - A writer that replaces a node's failure inside a pass clears it through ClearFailure, so its problems go with it
-    (VerifyEarlyProjections, VerifyEarlyReads).
+    (VerifyEarlyProjections).
   - Moves (mark B): one named Q13 class 4 repair move, r09i's `::C.` (SPEC 9.6's inherited lookup over a later Container: the member
     lookup reaches the member C inherits, which the raw table missed); no record, state or semantic move. N1D-5's S-a has no reaching
     form (sa1i, sa1t are CLI probe rows only).
@@ -42006,3 +42001,40 @@ current plan's prefix (R7-M* during R7).
   - **Rejected.** The sink as a column of the session's key, and the request's own rows (R7-M380 measured that this loses result-v). A larger number of environments: it only moves the size at which the fault showed. The shared rows without the mark: the
     `TypeHeightLimit_Kd` of every silent scope but the first was lost. Sharing in the class domain as well: classes and readings are formed at the scope that asks. A stored stating scope: a scope that gets its first fact becomes its
     own, so it is computed at each request.
+- **R7-M656 A struct's direct base is learned by the runs of the declarations (R7-D2 d3, C3)** (2026-12-24; Middle; Q-1565, 2b4506c402;
+  Q38, the owner's O-1166 (A); O-1171 (A)) SPEC 8.5.1, 8.5.2, 8.6.1, 8.6.2, 9.4.2, 9.5, 9.6, 18.2.1, 23.1.2. Supersedes R7-M9 in part: the
+  bullets "Ready" (its counter), "A name read that saw the count move" and "Temporary". Closes PLAN G3268.
+  - **Rule.** A direct base is the Type its clause binds to, and every reader reads it by one known Type. `LearnBases`, the one step after
+    the declarations, compares each clause's Type with its `KnownBases` row; a difference is written there and starts the next run. The run
+    that finds none stands: it read every base as it is, so its verdicts and tables (`writtenParts`, `programParts`) need no second reading.
+    A base spelled as a projection is thereby judged as its plain twin is.
+  - **End.** A base is learned once and corrected once at most (its row's state), so there are at most (learned) + (corrected) + 1 runs. A
+    program without such a base has one run; a warm Bind starts from the known bases (R7-M9's `knownMode`, `StartRuns`) and has one.
+  - **On demand.** Once the clauses are bindable, `DirectBase` and `BaseType` bind a known clause at its first read.
+  - **Aliases (O-1171 (A)).** A run's inputs are the bases and, through them, the targets of the aliases. An alias's answer to a lookup of the
+    declarations counts if its target is not the one that every earlier run gave (a missed one counts as another): the target may then rest on
+    a base that the answer changes. Once one has counted, no base moves any more, however its clause is spelled. If none counts, the runs are
+    those of the program whose aliases keep their first targets. An alias that only bodies use stops nothing. A row of `KnownBases` therefore
+    holds a Type and its state: Named (the last run's, of a clause that names its struct plainly or of an alias's target, only to be compared),
+    Known, Corrected.
+  - **Limit.** A base that would move a second time, or move in such a run, is the located `Unsupported_Kd` at its clause, recorded pending
+    (`RecordPending`): the clause keeps its base in the layout, so an inherited member's use has its layer (as a definite failure it had none,
+    and MIR met `InternalInvariant_Kd`, `rule-chain-use-v`). VALID programs at it: refused by dev as well, `twice6-v`, `rule-chain-v`,
+    `shadow-v`; and, accepted by dev, those in which such an alias answers in the declarations beside a base that moves (`late-*-v`, `f2-v`; PLAN G3312).
+  - **Gone:** `earlyReads` with its family `EarlyReads` (R7-N5 B5a) and `EarlyRead`, `VerifyEarlyReads`, `ReadAgain`, `verifiedClause`,
+    `notReadyReads`, `secondRun`, `DirectBase`'s read of `clausesBindable`. **They stay as the rule:** `knownBases`, `knownMode`,
+    `StartRuns`, the loop in `Bind`; and the object forms' two calls (BU-137, the second `PublishInheritedOptOuts`): a projected base brings an
+    opt-out too, which no clause of the struct shows.
+  - **Not covered (PLAN G3309; `r7-d2d3/fr/report.md`).** O-1171 asks that no alias rests on itself and that one choice of targets alone fits. The
+    runs see a base that moves, no other sign of a breach: an alias passes that needs no base (`con-i`), whose base never moves (`lk-i`, `e2-i`)
+    or moved before an answer counted (`still-i`), and two choices of which each fits (`v2-dev-i`). All as before this unit; newly accepted, where
+    the earlier rule stopped at the third run whatever stood there: `e2-deep-i`, `g1-i`, `fb-i`, `v2-i`, `v2-swap-i` (K by name, 12-24 22:43 and 12-25 00:27). No
+    native route: access, layout and code read the one last run, with one base for each struct.
+  - **Moves,** 2,419 programs against 6d5e5c2c4, 126 differ, each by name in the commit: INVALID ones refused now (`leak-i`, `inh-use-i`,
+    `inh-use-r-i`, `inh-spec-i`; `rule-fix-proj-i`), VALID ones accepted now (`leak-v`, `inh-use-v`, `chain3-v`, `chain3-r-v`, `moved2-v`, chains of any
+    length, the alias programs of O-1171, and 14 of the wide lists: `lt-bap1-v`, `lt-bap2-v`, `ta1*` to `tf1*`; `ta61-v`, `ta62-v`, refused before too, get one record more), a wrong Language error that becomes the limit (`bp-inf-*`, `base-proj*`), one record in place of two equal
+    ones (PLAN G1279's duplicate, not repaired here).
+  - **Rejected.** One bit for "an alias opened late" anywhere in the program: `mv-conf-v` beside an unrelated `alias Late.G` was refused, which dev
+    accepts. The mark for base clauses, conformance lines and associated specifications alone, or for an alias whose lookup had another answer
+    without it: a base rests on access (`acc-trans-i`) and on a constant's initializer (`const-trans-i`) too. A comparison of the reads instead of the bases (R7-M9's notes): it judged a declaration by the first run and could only refuse. The reads of
+    every clause kept and closed over, so that "a base on which the alias rests" is asked exactly: too much for programs at a limit.
