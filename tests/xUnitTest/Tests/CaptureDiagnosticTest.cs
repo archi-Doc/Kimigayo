@@ -25,6 +25,9 @@ public class CaptureDiagnosticTest
 
     private const string Refuted = "run requires F is Callable<() -> i32>; this condition is refuted for closure () -> string";
 
+    // An Exclusive Closure of result Never, which leaves the slot T of the Callable Constraint's signature unbound (SPEC 10.8).
+    private const string Halt = "func stop() -> Never => $abort(\"s\")\nvar t = 0\nlet c = func [var t] (n: i32) -> Never\n    t = t + n\n    stop()\n";
+
     private const string Text = "let start = 0\nvar text = func [var start] () -> string\n    start += 1\n    return \"a\"\n";
 
     private const string Main = "\npublic func main() => ()";
@@ -409,6 +412,7 @@ public class CaptureDiagnosticTest
     [Theory]
     [InlineData(Apply + "let text = \"abc\"\nvar take = func [text@move] () => text@move\nConsole.writeLine(apply(take@uniq))", "apply(take@uniq)", "apply: closure requires owner; Callable requires uniq", "The closure argument of f needs a Consuming call, and the Callable Constraint of F permits Shared and Exclusive calls only (SPEC 7.7.3, 8.10)")]
     [InlineData(Run + Count + "Console.writeLine(\"\\(run(count@ref))\")", "run(count@ref)", "run: closure requires uniq; Callable requires ref", "The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
+    [InlineData("func run<T, F>(f: F) -> i32\n    F is Callable<(i32) -> T>\n    return 1\n" + Halt + "Console.writeLine(\"\\(run(c@move))\")", "run(c@move)", "run: closure requires uniq; Callable requires ref", "The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
     public void AClosureReceiverMismatchNamesBothReceivers(string source, string text, string label, string note)
     {
         var output = DiagnosticCorpus.Check(source);
@@ -423,11 +427,13 @@ public class CaptureDiagnosticTest
     // refutes, whose Note stays the Constraint's (the receiver Note displaced it). S `() -> i32` holds no slot, so the signature is no
     // evidence (SPEC 10.8; PLAN G2824: the step-3 misfit's "callable signature is () -> string" labels and Note before), and the
     // candidate missing `n` is refused before its Constraints. A common Function parameter has no Callable Constraint (its conversion
-    // condition is SPEC 7.7.4), so no Callable receiver is claimed for it (it named one).
+    // condition is SPEC 7.7.4), so no Callable receiver is claimed for it (it named one). A receiver refused while S keeps T unbound does
+    // not name G's clause, which is only Unknown for Q, as refuted (it did).
     [Theory]
     [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref))\")", "run(count@ref)", new[] { "run: closure requires uniq; Callable requires ref", "run" }, "run: closure requires uniq; Callable requires ref. The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
     [InlineData("func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref, true))\")", "run(count@ref, true)", new[] { "run" }, null)]
     [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Text + "Console.writeLine(\"\\(run(text@ref))\")", "run(text@ref)", new[] { Refuted, "run", Refuted }, Refuted)]
+    [InlineData("func stop() -> Never => $abort(\"s\")\nfunc run<T, F, G>(g: F, h: G) -> i32\n    F is Callable<(i32) -> T>\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q) -> i32\n    Q is Callable<(i64) -> i32>\n    var u = 0\n    let e = func [var u] (n: i32) -> Never\n        u = u + n\n        stop()\n    return run(e@move, q@move)" + Main, "run(e@move, q@move)", new[] { "run" }, null)]
     public void AClosureReceiverIsNamedOnlyWhereItIsTheFailure(string source, string text, string[] labels, string? note)
     {
         var output = DiagnosticCorpus.Check(source);

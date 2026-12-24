@@ -1014,8 +1014,8 @@ public sealed partial class Binding
                 row.ClosureReceiver = this.PermittedClosureReceiver(solution, waitingCallables, unsolvedSlots);
             }
 
-            // Retain only a condition actually reached after the argument/result checks.
-            if (proof == ConstraintProof.Refuted && row.ClosureReceiver is null)
+            // Retain only a condition actually reached after the argument/result checks and refuted itself, never one left Unknown.
+            if (proof == ConstraintProof.Refuted && row.ClosureReceiver is null && failure is { Proof: ConstraintProof.Refuted })
             {
                 row.ConstraintFailure = failure;
             }
