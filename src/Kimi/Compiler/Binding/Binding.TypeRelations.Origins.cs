@@ -193,8 +193,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: OwnPlaceType's Origin at a place of variance `at`, by the table's row. Upper bounds: the meet. Lower bounds: the one proven to outlive every
-    // other, a region of the body giving none (Lower bounds in an executable body); without one there is no candidate, and the meet, equal to no bound, stands
-    // there. Equalities: `own`, with which `other` is one (Unite). `Differs`: the strongest place, in OriginVariance's order, that they leave open.
+    // other, a region of the body giving none (Lower bounds in an executable body), else no candidate. Equalities: the first that has a value, all proven
+    // equal, else no candidate (the owner's O-1183 (B)). A place without one keeps the meet, or the equality that outlives the others, else the first, for the contract, which asks all.
+    // `Differs`: the strongest place, in OriginVariance's order, that they leave open.
     private BoundOrigin OwnPlaceOrigin(BoundOrigin own, BoundOrigin other, OriginVariance at, ref ReferenceSlots slots)
     {
         if (ReferenceEquals(own, other) || (at == OriginVariance.Contravariant && slots.Outlives(own, other)))
@@ -202,52 +203,53 @@ public sealed partial class Binding
             return own;
         }
 
-        var (ownRegion, region, open) = (this.PlaceVariable(own), this.PlaceVariable(other), at != OriginVariance.Invariant || slots.Unite(own, other));
-        slots.Differs = open && at > slots.Differs ? at : slots.Differs;
-        return at == OriginVariance.Invariant ? own : at == OriginVariance.Covariant || (slots.Found && ownRegion == region) ? this.CandidateMeet(own, other)
-            : ownRegion || (!region && slots.Outlives(other, own)) ? other : own;
-    }
-
-    // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots). `Found`: the lower bounds' candidates are
-    // found, and only asked of every binding. `Equal`: the Origins of all its slots that equalities make one, each with the one read in its place.
-    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance comparison) : IPartRewrite, IOriginImage
-    {
-        internal OriginVariance Differs;
-        internal bool Found;
-
-        internal readonly List<(BoundOrigin Member, BoundOrigin Root)> Equal => binding.equalOrigins;
-
-        public readonly BoundOrigin Of(BoundOrigin origin)
+        var (ownRegion, region) = (this.PlaceVariable(own, slots.Body), this.PlaceVariable(other, slots.Body));
+        if (at == OriginVariance.Invariant)
         {
-            for (var i = 0; i < this.Equal.Count; i++)
-            {
-                var (member, root) = this.Equal[i];
-                origin = ReferenceEquals(root, origin) || this.Same(member, origin) || ((i == 0 || !ReferenceEquals(root, this.Equal[i - 1].Root)) && this.Same(root, origin)) ? root : origin;
-            }
-
-            return origin;
+            var (first, second) = (slots.Value(own), slots.Value(other));
+            var one = first is null || second is null || ReferenceEquals(first, second) || (slots.Outlives(first, second) && slots.Outlives(second, first));
+            (slots.Equates, slots.Differs) = (true, one || ownRegion || region ? slots.Differs : at);
+            return first is null || (!one && slots.Round < 2 && slots.Outlives(second!, first)) ? other : one || slots.Round < 2 ? own : slots.None();
         }
 
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
-            => this.Of(origin) is var read && !ReferenceEquals(read, origin) ? read : binding.MeetImage(origin, ref this, out _);
+        slots.Differs = at > slots.Differs ? at : slots.Differs;
+        return at == OriginVariance.Covariant || (slots.Round == 1 && ownRegion == region) ? this.CandidateMeet(own, other)
+            : slots.Round == 2 && ownRegion == region ? slots.None() : ownRegion || (!region && slots.Outlives(other, own)) ? other : own;
+    }
 
-        public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default) => part.CarriesOrigin ? binding.RebuildEachPart(part, row, ref this) : part;
+    // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots), in rounds over the bindings: the lower
+    // bounds' candidates are found, then only asked of every binding, and last (2) the places are the Constraints'. `Body`: whose regions are variables, the one
+    // bound or at Final (JudgeRefutation) the use's. `Equates`: an equality binds two Origins. `Owes`: a region was read by its bounds so far.
+    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance comparison)
+    {
+        internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.JudgedBody(binding.ConstraintScope(use));
+        internal OriginVariance Differs;
+        internal int Round;
+        internal bool Equates;
+        internal bool Owes;
+        private int nones;
 
-        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter) => binding.ProvesOriginOutlives(longer, shorter, use, binding.formingBody, comparison);
+        // No candidate: a rigid Origin of the reference for the place alone (InputSlot), which no premise names, so a Constraint that needs its value is Unknown.
+        internal BoundOrigin None() => binding.OriginAtom(use, OriginKind.Input, BoundOrigin.InputSlot(1, this.nones++));
 
-        internal readonly bool Same(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (this.Outlives(a, b) && this.Outlives(b, a));
+        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter) => binding.ProvesOriginOutlives(longer, shorter, use, this.Body, comparison);
 
-        // Two classes become one, read at the member proven to outlive the others, else at one that is no region of the body, the equality proven or not
-        // (PLAN Q-1569). Whether it is open: neither proven nor one that a variable of the body takes.
-        internal bool Unite(BoundOrigin own, BoundOrigin other)
+        // SPEC 15.2.3, 15.3.6: what an equality gives its place: a region of the body its candidate, by the bounds so far while the body is bound, null where
+        // it has none; any other Origin itself.
+        internal BoundOrigin? Value(BoundOrigin origin)
         {
-            var (a, b) = this.Found ? (own, own) : (this.Of(own), this.Of(other)); // The second round joins none.
-            if (!ReferenceEquals(a, b))
+            var held = binding.readsUnboundedRegion;
+            var value = binding.ValueIn(origin, BodyOwner(use), BorrowPattern.None).Read;
+            binding.readsUnboundedRegion = held;
+            var met = RegionIn(value, this.Body) ? null : value;
+            var open = met is null && binding.NoAnswerYet(value);
+            this.Owes |= open;
+            foreach (var source in open ? binding.LocalRegionSources(value) : [])
             {
-                this.Equal.Add(this.Outlives(a, b) || (!this.Outlives(b, a) && (!binding.PlaceVariable(a) || binding.PlaceVariable(b))) ? (b, a) : (a, b));
+                met = met is null ? source.Origin : binding.CandidateMeet(met, source.Origin);
             }
 
-            return !binding.PlaceVariable(own) && !binding.PlaceVariable(other) && !this.Same(own, other);
+            return met;
         }
     }
 
@@ -336,23 +338,23 @@ public sealed partial class Binding
 
         // At an invariant position each part's fit states an equality with the place's variable (SPEC 14.9.2 step 2), so a part's own variable
         // is that one: the place takes the other part's Origin, never the meet, which is no variable.
-        if (polarity == OriginVariance.Invariant && (this.PlaceVariable(left) || this.PlaceVariable(right)))
+        if (polarity == OriginVariance.Invariant && (this.PlaceVariable(left, this.formingBody) || this.PlaceVariable(right, this.formingBody)))
         {
-            return this.PlaceVariable(right) ? left : right;
+            return this.PlaceVariable(right, this.formingBody) ? left : right;
         }
 
         return polarity == OriginVariance.Covariant && site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
     }
 
-    // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave
+    // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body, `body`: a region of that body that no declaration gave
     // a value (a `let` region without a candidate too, as its uses bound it), or whose value is one. An enclosing body's is fixed here (15.6.5).
-    private bool PlaceVariable(BoundOrigin origin)
+    private bool PlaceVariable(BoundOrigin origin, ExecutableBody body)
     {
         if (this.Region(origin) is { Published.IsEmpty: false } row)
         {
             foreach (var entry in row.Published)
             {
-                if (RegionIn(entry.Origin, this.formingBody))
+                if (RegionIn(entry.Origin, body))
                 {
                     return true;
                 }
@@ -361,6 +363,6 @@ public sealed partial class Binding
             return false;
         }
 
-        return RegionIn(origin, this.formingBody);
+        return RegionIn(origin, body);
     }
 }

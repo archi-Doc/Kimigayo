@@ -77,7 +77,7 @@ public sealed partial class Binding
             }
             else if (obligation is { Refuted: { } refuted, Discharge: OriginDischarge.Refutation })
             {
-                this.JudgeRefutation(obligation.Use, refuted);
+                this.JudgeRefutation(obligation, refuted);
             }
             else if (obligation.Kind == BindingObligationKind.Owned)
             {
@@ -94,9 +94,16 @@ public sealed partial class Binding
     // is unproven, and one is never dropped so that another wins (SPEC 10.1), so the clause's record names it. Proven: the candidate applies,
     // and a selection is not made again here, so it is the located limit. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof
     // answers Unknown for it still (PLAN G1032), so such a program, valid by its first candidate, has the clause's record here.
-    private void JudgeRefutation(Koto use, ReferenceConstraintFailure clause)
+    // A reference's candidate (`Type`: S) is asked whole, since the bounds decide which value its slots have too (ReferenceSlots.Value).
+    private void JudgeRefutation(in BindingObligation owed, ReferenceConstraintFailure clause)
     {
-        var proof = this.ProveConstraint(clause.Constraint, this.ConstraintScope(use), use);
+        var (use, scope) = (owed.Use, this.ConstraintScope(owed.Use));
+        var proof = owed is not { Type: { } required, Dropped: { } dropped } ? this.ProveConstraint(clause.Constraint, scope, use) : this.ReferenceState(use, dropped, required, scope) switch
+        {
+            (CandidateApplicability.Applicable, var unknown) => unknown ? ConstraintProof.Unknown : ConstraintProof.Proven,
+            (CandidateApplicability.Error, _) => ConstraintProof.Error,
+            _ => ConstraintProof.Refuted,
+        };
         if (proof == ConstraintProof.Proven)
         {
             this.Record(use, BindingFailure.Unsupported, []);
