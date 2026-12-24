@@ -95,7 +95,7 @@ public class UnresolvedRefinementBindingTest
     [InlineData("public contract Child: Future", "public struct Future", "InvalidConstraint_Kd contract Child|UnresolvedBinding_Kd Future")]
     [InlineData("public group G\n    group Future\n        func z() -> i32 => 0\n    public contract Child: Future", "public contract Future", "")]
     // A requirement's Type argument (Core): a Contract of its name (v11).
-    [InlineData("public contract C\n    func m(self: ref/Self) -> i32\npublic struct Box<T>\ngroup G\n    func f<T>(x: T)\n        T is Box<C>\n        ()", null, "InvalidConstraint_Kd Box<C>|InvalidConstraint_Kd func f<T>(x: T)\n    T is Box<C>\n    ()|UnresolvedBinding_Kd C")]
+    [InlineData("public contract C\n    func m(self: ref/Self) -> i32\npublic struct Box<T>\ngroup G\n    func f<T>(x: T)\n        T is Box<C>\n        ()", null, "InvalidConstraint_Kd func f<T>(x: T)\n    T is Box<C>\n    ()|UnresolvedBinding_Kd C")]
     public void ADeclarationTheRoleExcludesLeavesTheNameMissing(string source, string? supplied, string records)
     {
         var c = Parse(source);

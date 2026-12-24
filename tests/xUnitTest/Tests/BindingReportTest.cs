@@ -234,13 +234,14 @@ public sealed class BindingReportTest
     // `A` (p4), a projection on its failed qualifier, and a callee bound as a value that only rests, on which its call rests: a
     // parenthesized miss (p6) and an inferred Case on its failed expected Type (icr, SPEC 9.5).
     [Theory]
-    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "A.B")]
-    [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "T.(Nope).X")]
-    [InlineData("func f() -> i32\n    return (missing)(1)\n", "(missing)")]
-    [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", ".Some")]
-    public void ASiteRestingOnAnotherNodesRecordHoldsNoIssue(string source, string site)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "A.B", "AmbiguousBinding_Kd A")]
+    [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "T.(Nope).X", "UnresolvedBinding_Kd T.(Nope)")]
+    [InlineData("func f() -> i32\n    return (missing)(1)\n", "(missing)", "UnresolvedBinding_Kd missing")]
+    [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", ".Some", "UnresolvedBinding_Kd Missing")]
+    public void ASiteRestingOnAnotherNodesRecordHoldsNoIssue(string source, string site, string record)
     {
         var c = MinimalEmissionTest.Analyze(source);
+        Assert.Equal([record], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => x.Node.ToString() == site);
     }
 
