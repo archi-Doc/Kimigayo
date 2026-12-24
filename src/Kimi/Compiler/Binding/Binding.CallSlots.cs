@@ -139,7 +139,14 @@ public sealed partial class Binding
 
     // SPEC 8.1.2, 10.8: what forms the applications of pair slot `slot`'s binder: the slot's binding, else its selector evidence.
     private static BoundType? Selector(SlotFrame frame, int slot)
-        => slot < frame.Types.Length ? frame.Types[slot] ?? frame.Selectors[slot] : null;
+        => slot < frame.Types.Length ? PairBinding(frame, slot) ?? frame.Selectors[slot] : null;
+
+    // A pair binder's binding: an outer Type's open slot is none, since it is neither an owner nor a borrow (Binding.OpenSlots), so a layer
+    // of the binder is unformed there, which holds and binds nothing.
+    private static BoundType? PairBinding(SlotFrame frame, int slot) => frame.Types[slot] is { } binding && !IsOpenAtom(binding) ? binding : null;
+
+    // Whether a Type shows its outer Semantics by its form: no open slot, abstract Type or application of a pair.
+    private static bool Tells(BoundType type) => !IsOpenAtom(type) && !type.IsAbstractType && !HasOwnSelector(type);
 
     // The slots a source has fixed: bound, or a pair binder known by its selector evidence. A pass that changes it has made progress
     // (SettleWaiting, InferExpectedResult, InferReferenceSlots).
@@ -463,7 +470,7 @@ public sealed partial class Binding
 
         if (frame.Selectors[slot] is not { } evidence)
         {
-            if (frame.Types[slot] is null)
+            if (PairBinding(frame, slot) is null)
             {
                 frame.SetSelector(slot, actual);
             }
@@ -502,7 +509,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (frame.Types[slot] is { } binding)
+        if (PairBinding(frame, slot) is { } binding)
         {
             formed = this.ApplySemantics(binding, target, origin);
             return true;
@@ -620,6 +627,14 @@ public sealed partial class Binding
             if (!this.SourcedLayer(pattern, actual, binder.SlotOwner, frame, out var formed))
             {
                 return false;
+            }
+
+            // SPEC 10.5.3 (PLAN G1747): S's part tells a reference the Semantics of a binder that no exact source has told, the part's
+            // own layer or owner; a layer over a layer (`s/(ref/i32)` at `ref/(ref/i32)`) and an abstract Type tell none.
+            if (formed is null && reference && Tells(actual) && Tells(target) && (actual.Kind != BoundTypeKind.Semantics || target.Kind != BoundTypeKind.Semantics))
+            {
+                frame.SetSelector(FrameSlot(binder.SlotOwner, pattern.Symbol!), actual);
+                _ = this.FormedUnder(frame, FrameSlot(binder.SlotOwner, pattern.Symbol!), target, pattern.Origin, out formed);
             }
 
             if (formed is null)

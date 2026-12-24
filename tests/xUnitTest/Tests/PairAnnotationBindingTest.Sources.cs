@@ -211,6 +211,8 @@ public partial class PairAnnotationBindingTest
     // split: the leaf is an exact source (the owner's O-338 (a)), and its owner evidence and U's undetermined outer Semantics do not
     // agree (IsSource, BU-240 revision 2: p3's Language verdict, SPEC 10.8), so fr1w (which 2f4bec489 accepted) has p3's record at the
     // reference and rf1 (a reference in a candidate's argument, which 2f4bec489 accepted) at the call; rf1o is its `t is owner` twin.
+    // While a literal's default leaves T open, only the layer's Semantics is unknown: its closed target still refuses the literal, and the
+    // candidate drops out (oc-case, oc-arr; SPEC 10.2.1). Both fit in oc-case-i and oc-arr-i.
     [Theory]
     [InlineData("func put<s/W>(m: s/W, y: s/(ref/i32 during b) during a) -> i32\n    s is owner or ref\n    return 0\nfunc call(r: ref/i32) -> i32\n    let a: i64 = 1\n    return put(a@move, r)\n", "clean")] // n1
     [InlineData("func put<s/W>(y: s/(ref/i32 during b) during a, m: s/W) -> i32\n    s is owner or ref\n    return 0\nfunc call(r: ref/i32) -> i32\n    let a: i64 = 1\n    return put(r, a@move)\n", "clean")] // n2
@@ -389,6 +391,10 @@ public partial class PairAnnotationBindingTest
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc w<s/T, X>(x: s/(ref/X during b) during a, y: s/T) -> X\n    s is owner or ref\n    return stop()\nfunc use(p: ref/i32, rr: ref/(ref/i32 during p), n: i64, m: i32) -> i32\n    let q: i32 = w(rr, (n, m))\n    return q\n", "clean")] // N1e
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc w<s/T, X>(x: s/(ref/X during b) during a, y: s/T) -> X\n    s is owner or ref\n    return stop()\nfunc use(p: ref/i32, rr: ref/(ref/i32 during p), n: i64, m: i32) -> i32\n    let q = w(rr, (1, 2))\n    return 0\n", "clean")] // N1L
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc w<s/T, X>(x: s/(ref/X during b) during a, y: s/T) -> X\n    s is owner or ref\n    return stop()\nfunc use(p: ref/i32, rr: ref/(ref/i32 during p), n: i64, m: i32) -> i32\n    let q = w(rr, (1, 2))\n    return q\n", "clean")] // N1Lq
+    [InlineData("func run<s/T>(p: s/Option<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Option<string>, x: s/T) -> () => ()\nfunc use() -> () => run(.Some(\"a\"), 1)\n", "clean")] // oc-case
+    [InlineData("func run<s/T>(p: s/Option<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Option<string>, x: s/T) -> () => ()\nfunc use() -> () => run(.None, 1)\n", "1*AmbiguousBinding_Kd")] // oc-case-i
+    [InlineData("func run<s/T>(p: s/Array<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Array<string>, x: s/T) -> () => ()\nfunc use() -> () => run([\"a\"], 1)\n", "clean")] // oc-arr
+    [InlineData("func run<s/T>(p: s/Array<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Array<i64>, x: s/T) -> () => ()\nfunc use() -> () => run([1], 1)\n", "1*AmbiguousBinding_Kd")] // oc-arr-i
     public void AStructuredApplicationIsFormedAfterTheExactSources(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 

@@ -732,7 +732,7 @@ public sealed partial class Binding
                         {
                             BoundType? openType = null;
                             if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
-                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case or PartKind.Function)) ||
+                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case or PartKind.Function or PartKind.Reference)) ||
                                 this.ClassifiedResultOpen(expected, call, function, unboundSlots))) || (openType = solution.OpenType(pattern)) is not null))
                             {
                                 // SPEC 10.8: an argument that supplies no evidence, such as an omitted header at `(T) -> i32` or `.None` at
@@ -742,9 +742,9 @@ public sealed partial class Binding
                                 // SPEC 10.5.1, 10.4 step 1 (PLAN G924 AF-3b v3-A commit 3a, PLAN G814; ArgFlow rulings 156, 159, 160): a
                                 // checked part, a nested call, construction or Case that awaits its call, an awaited anonymous function (at a
                                 // common Function Type its erasure's header fit, ClosureSignatureFits: SPEC 10.8, a check of step 5 made while
-                                // candidates are compared) or a Tuple or array literal or a join, and a Literal that has no default (`null`: no
-                                // own Type ever reaches its slot, 10.2.1), is checked at the position's
-                                // open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
+                                // candidates are compared), a function reference (its group's selection there, SelectReferenceAt) or a Tuple or
+                                // array literal or a join, and a Literal that has no default (`null`: no own Type ever reaches its slot, 10.2.1),
+                                // is checked at the position's open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
                                 // a closed position: a part that does not fit there makes the candidate inapplicable (a Pending or Error fit is
                                 // its state, as the closed row below returns it), and its operation's class and positions are the fit's
                                 // (CheckedClass, the place rule at a bare atom, FitComposite), so its closed positions are ranked while a part
