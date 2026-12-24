@@ -69,8 +69,9 @@ public sealed partial class Binding
     // value per case), so a region reached at a step reads as it does when named directly, and one Origin is one node. Else `origin`, whose
     // per-case pairs AddRegionPairs writes. In its own body every reader reads the value in the region's place, as a judging reader reads it:
     // ResolveReceiver over CompletedOrigin (DECISIONS R4-M133), so a Borrow of an environment binding is ρ there (15.8.2). A value names only
-    // regions declared (or formed by its call) before it, in its body or an enclosing one, and those of its own body are read through at
-    // publication (ValueEntries), so each step leaves a body outward and none returns to a region it left; a chain longer than the values
+    // regions declared (or formed by its call) before it, in its body or an enclosing one, those of its own body read through at
+    // publication (ValueEntries), and a call's the region of the local whose initializer it stands in (HandOmittedBounds), whose own value
+    // names the call's in other cases alone. So no step in every case returns to a region it left; a chain longer than the values
     // published (regionValues) is a cycle, a broken contract.
     internal BoundOrigin EqualRaw(BoundOrigin origin, ExecutableBody body)
     {

@@ -280,7 +280,9 @@ public sealed partial class Binding
             for (var k = 0; !ReferenceEquals(given, read) && k < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); k++)
             {
                 var (operand, cases, first) = (read.Kind == OriginKind.Intersection ? read.Operands[k] : read, this.leastCases, this.leastCases.Count);
-                if (!this.Gives(operand, body, at))
+
+                // A pattern with both numbers of a binder, a reader's of every case, is no case, and none is later than it.
+                if (at.IsCase && !this.Gives(operand, body, at))
                 {
                     this.LeastCases(operand, at, new GivesIn(operand, body), cases);
                     gives |= cases.Count > first;
@@ -408,7 +410,24 @@ public sealed partial class Binding
             return sources;
         }
 
-        return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
+        return this.GivenEntries(region, null) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
+    }
+
+    // SPEC 8.15.2 ("Cases are never merged"): the same for a reader of the case `least` alone that reads what the entries name in turn (RegionValueIn): of the numbers
+    // that they stand by, those that stand there. Two regions may name each other, each in cases where the other's value does not name it back, so a list of every
+    // case would read itself. A pattern with both numbers of a binder is no case, and every entry is read.
+    private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region, BorrowPattern least)
+    {
+        var sources = this.RecordedValue(region);
+        var numbers = BorrowPattern.None;
+        foreach (var entry in sources)
+        {
+            numbers |= entry.Cases.Numbers;
+        }
+
+        var stands = least & numbers;
+        return sources.Length <= 1 || numbers.IsNone || !stands.IsCase ? this.ValueSources(region)
+            : this.GivenEntries(region, stands) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
     }
 
     // The entries of the value of `region` as its row records them, before what each gives it is read (ValueSources): a published value's, else a call's region's sources,
@@ -441,10 +460,11 @@ public sealed partial class Binding
         return meet;
     }
 
-    // ValueSources' row of the table (givenRows): what `sources`, the entries that the value of `region` is the meet of, give it (KeepGiving), null where each
-    // gives itself, so that they stand for it. So do those of a local's region that an equality fixes: it is the Origin that it is fixed to, whatever that gives a
-    // candidate (15.3.6, "Equalities of a local declaration or call"). Read and written as each row is (TableHolds; reachVisits, as it asks the existence walk).
-    private List<RegionEntry>? GivenEntries(BoundOrigin region, ReadOnlySpan<RegionEntry> sources)
+    // ValueSources' row of the table (givenRows): what the entries that the value of `region` is the meet of (RecordedValue), those of the case `least` alone where one is asked,
+    // give it (KeepGiving), null where each gives itself, so that they stand for it. So do those of a local's region that an equality fixes: it is the Origin that it is fixed
+    // to, whatever that gives a candidate (15.3.6, "Equalities of a local declaration or call"). Read and written as each row is (TableHolds; reachVisits, as it asks the
+    // existence walk).
+    private List<RegionEntry>? GivenEntries(BoundOrigin region, BorrowPattern? least)
     {
         if (this.Region(region) is { FixedBy: RegionFixing.Declaration, FixedByEquality: true })
         {
@@ -453,29 +473,32 @@ public sealed partial class Binding
 
         this.KeepTable();
         var (began, visits) = (this.tableAt, this.reachVisits);
-        if (this.TableHolds() && this.givenRows.TryGetValue(region, out var known))
+        if (this.TableHolds() && this.givenRows.TryGetValue((region, least), out var known))
         {
-            Debug.Assert(this.Recomputes(true, (region, known), static (b, s) => Same(b, s.region, s.known)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(true, (region, least, known), static (b, s) => Same(b.GivenEntries(s.region, s.least), s.known)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return known;
         }
 
         var (work, start) = (this.givenWork, this.givenWork.Count);
-        work.AddRange(sources);
-        var given = this.KeepGiving(work, start, region.Body, BorrowPattern.None).Less ? work.GetRange(start, work.Count - start) : null;
+        foreach (var entry in this.RecordedValue(region))
+        {
+            if (least is not { } borrows || entry.Cases.In(borrows))
+            {
+                work.Add(entry);
+            }
+        }
+
+        var given = this.KeepGiving(work, start, region.Body, least ?? BorrowPattern.None).Less ? work.GetRange(start, work.Count - start) : null;
         work.RemoveRange(start, work.Count - start);
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
-            this.givenRows[region] = given;
+            this.givenRows[(region, least)] = given;
         }
 
         return given;
 
-        static bool Same(Binding binding, BoundOrigin region, List<RegionEntry>? known)
-        {
-            var row = binding.Region(region)!;
-            var now = binding.GivenEntries(region, row.Published.IsEmpty ? binding.LocalRegionSources(region) : row.Published);
-            return known is null ? now is null : now is not null && CollectionsMarshal.AsSpan(now).SequenceEqual(CollectionsMarshal.AsSpan(known));
-        }
+        static bool Same(List<RegionEntry>? now, List<RegionEntry>? known)
+            => known is null ? now is null : now is not null && CollectionsMarshal.AsSpan(now).SequenceEqual(CollectionsMarshal.AsSpan(known));
     }
 
     // The existence walk's question to be asked, its walk kept while it is open (KeepTable), and its answer. A walk ended here leaves its binders: the answers
