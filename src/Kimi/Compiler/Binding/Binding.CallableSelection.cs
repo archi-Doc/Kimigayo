@@ -57,7 +57,7 @@ public sealed partial class Binding
             return this.SameProofPremise(a.Left!, b.Left!);
         }
 
-        return a.Kind == ConstraintKind.Callable && b.Kind == ConstraintKind.Callable && a.Mask == b.Mask && ReferenceEquals(a.Subject, b.Subject) && this.SameCallableSignature(a.RequiredType!, b.RequiredType!);
+        return a is { Kind: ConstraintKind.Callable, RequiredType: { } x } && b is { Kind: ConstraintKind.Callable, RequiredType: { } y } && a.Mask == b.Mask && ReferenceEquals(a.Subject, b.Subject) && this.SameCallableSignature(x, y);
     }
 
     private BoundType? SelectValueCall(InvocationKoto call, BindingScope scope, BoundType type, BoundType? expected)

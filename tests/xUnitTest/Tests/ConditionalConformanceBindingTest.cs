@@ -180,6 +180,18 @@ public class ConditionalConformanceBindingTest
         CompilationTestHelper.AssertRecordsAtLines("meets first", TwoPairs(left, meets, apart), $"IncompatibleContractImplementation_Kd: Self is B1<V> when {meets}");
     }
 
+    // SPEC 8.9.1: the same of two premises of one function: `Option<X> is Copy` where U is Option<X> and the specifications of K2's E meet, X string or i32.
+    [Theory]
+    [InlineData("string", "i32")]
+    [InlineData("i32", "string")]
+    public void APairOfPremisesAnswersInItsOwnView(string first, string second)
+    {
+        var source = "contract K2<X, Y>\n    associate E\nfunc f<T, U, X>(t: T)\n    U is Copy\n    T is K2<U, X>\n" +
+            $"    T is K2<Option<X>, {first}>\n    T is K2<Option<X>, {second}>\n    T.(K2<U, X>).E is i32\n" +
+            $"    T.(K2<Option<X>, {first}>).E is string\n    T.(K2<Option<X>, {second}>).E is string\n    ()\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(first, source, "InvalidAssociatedType_Kd: func f<T, U, X>(t: T)");
+    }
+
     // A pass lends the same scopes in the same order, the kept ones included, so a warm rebind allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]

@@ -30,6 +30,19 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     private const string Shared = "struct Item\n    public var value: i32 = 7\n    public init() => ()\ngroup Shared\n    public let limit: i32 = 10\n" +
         "    public let node: rc/Item = Kimi.Intrinsics.makeRc(Item.init())\n";
 
+    // Immutable statics by their Type's Transferable verdict, each read by a copy of an i32 part (a Borrow of a static is P42's): an arc handle
+    // to a Sealed payload, a view of an open one, a struct that holds a Function value, a Type that grows through an arc handle, and a
+    // generic Container's, whose Type its premises do not prove.
+    private const string Handles = "struct Item\n    public var value: i32 = 7\n    public init() => ()\n" +
+        "open struct Base\n    public var value: i32 = 7\n    public init() => ()\n" +
+        "struct Hook\n    public var value: i32 = 7\n    var act: () -> ()\n    public init(act: () -> ()) => self.act = act@move\n" +
+        "struct Nest<T>\n    public var value: T\n    var next: Option<arc/Nest<(T, T)>>\n    public init(value: T)\n        self.value = value@move\n" +
+        "        self.next = .None\nstruct Slot<T>\n    public var value: i32 = 7\n    var item: Option<T> = .None\n    public init() => ()\n" +
+        "struct Cache<T>\n    T is Owned\n    public group Store\n        public let slot: Slot<T> = Slot<T>.init()\n" +
+        "        public func peek() -> i32 => slot.value\ngroup Handles\n    public let item: arc/Item = Kimi.Intrinsics.makeArc(Item.init())\n" +
+        "    public let view: arc/Base = Kimi.Intrinsics.makeArc(Base.init())\n    public let hook: Hook = Hook.init(func [] () => ())\n" +
+        "    public let nest: Nest<i32> = Nest<i32>.init(1)\n";
+
     // A chain that grows through a destructor's composed atom, Deep past Binding's storage bound (AChainGrowingThroughADestructorEndsAtTheBound).
     private const string GrowingChain = "struct D<T>\n    var value: T\n    drop => ()\nstruct G<U>\n    var next: Option<rc/D<G<(U, U)>>>\n    public init()\n" +
         "        self.next = .None\n";
@@ -114,12 +127,16 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     private const string OpenOperator = "group H\n    public func peek<A>() -> bool\n        return (Box<A>.init(), 1) == (Box<A>.init(), 1)\n" + Witness +
         "        _ = H.peek<i32>()\n";
 
-    // SPEC 8.11.2: an access to a mutable static, a raw pointer read from an immutable static, an integer made a pointer and a foreign
-    // call obtain authority from the environment; reading an immutable static (its initializer enters the summary), writing through a raw
-    // input and a foreign call where nothing owes confined do not. A part a rejected form reads is read at its own node (DECISIONS Z17,
-    // SPEC 13.7.1 step 1), so a derived write's right side reading an rc payload of an immutable static obtains that authority as its
-    // decided twin does, and one reading a Transferable static does not (fail-before: the first, no problem, the site's undecided use of
-    // the static a dependent of the error).
+    // SPEC 8.11.2: an access to a mutable static, any access to an immutable static whose Type is not Transferable (SPEC 15.2.4), a write
+    // or an exclusive borrow through its value included, an integer made a pointer and a foreign call obtain authority from the
+    // environment; reading a Transferable immutable static (its initializer enters the summary), writing through a raw input and a foreign
+    // call where nothing owes confined do not. A part a rejected form reads is read at its own node (DECISIONS Z17, SPEC 13.7.1 step 1),
+    // so a derived write's right side reading an rc payload of an immutable static obtains that authority as its decided twin does, and
+    // one reading a Transferable static does not (fail-before: the first, no problem, the site's undecided use of the static a dependent
+    // of the error). A generic Container's static of an unproven Type is Derived until P42 (DECISIONS R7-M642): A3b refuses its
+    // declaration. Its direct read at `Cache<i32>` is valid; the read in `peek` is INVALID, since a summary is one for each declaration,
+    // under its own premises (SPEC 15.6.4), and is held by the static's own record until P42. Fail-before: view, hook, the write and the
+    // exclusive borrow, no problem; nest, the conflict (a growing Type passed the old walk's bound).
     [Theory]
     [InlineData("group G\n    public var count: i32 = 0\n", "        _ = G.count\n", Failed)]
     [InlineData("group G\n    public let count: i32 = 2 + 3\n", "        _ = G.count\n", "")]
@@ -135,6 +152,14 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData(Shared, "        missing = Shared.node.value\n", Failed)]
     [InlineData(Shared, "        var m = 0\n        m = Shared.node.value\n", Failed)]
     [InlineData(Shared, "        missing = Shared.limit\n", "")]
+    [InlineData(Handles, "        _ = Handles.item.value\n", "")]
+    [InlineData(Handles, "        _ = Handles.view.value\n", Failed)]
+    [InlineData(Handles, "        _ = Handles.hook.value\n", Failed)]
+    [InlineData(Handles, "        _ = Handles.nest.value\n", "")]
+    [InlineData(Handles, "        _ = Cache<i32>.Store.slot.value\n", "")]
+    [InlineData(Handles, "        _ = Cache<i32>.Store.peek()\n", "")]
+    [InlineData("group G\n    public let pointer: raw/i32 = null\n", "        unsafe => *G.pointer = 1\n", Failed)]
+    [InlineData("group H\n    public func set(t: uniq/i32) => t@follow = 1\ngroup G\n    public let pointer: raw/i32 = null\n", "        unsafe => H.set((*G.pointer)@uniq)\n", Failed)]
     public void ConfinedExcludesEnvironmentAuthority(string declarations, string body, string expected)
         => Assert.Equal(Expected(expected), Problems(Sink + Loud + declarations + Witness + body + "        return .Ok(())\n"));
 

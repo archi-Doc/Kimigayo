@@ -306,6 +306,11 @@ public sealed partial class Binding
                 return ConstraintProof.Refuted;
             }
 
+            if (proposition.RequiredType is null)
+            {
+                return ConstraintProof.Unknown; // SPEC 10.8: S holds an unbound slot; its closed parts are the candidate's (ClosedPartsRefuted).
+            }
+
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
             // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
             // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
@@ -719,9 +724,8 @@ public sealed partial class Binding
     // a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
     // else it names a non-intrinsic Contract when a requirement leaf does (NamesContract), never a conformance declaration, which is no
     // premise. Neither is asked of an associate item (a Contract's, whose scope W refuses) or a recovery clause, whose subject
-    // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does, and a
-    // lookup through a base clause not ready yet is an early read (TypeName's note) that VerifyEarlyReads evaluates again, running the
-    // declarations once more on a different answer, so the decision cannot disagree with the final names (Binding.BaseLayers).
+    // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does; the
+    // run that stands read every base as it is (LearnBases), so the decision cannot disagree with the final names.
     private ClauseOrder DeferredConstraint(IsKoto clause, BindingScope scope)
     {
         if (!this.deferredConstraints.TryGetValue(clause, out var order))
