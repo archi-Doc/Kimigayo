@@ -6,9 +6,7 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Binding's recorder (R7-E1; DIAGNOSTICS 4.1): a check records its failure as a problem with typed facts in BindingReport.
-// - Responsibility: Record, a check's problem; ClearFailure, how a failure leaves a node inside a pass; the code of a node's failure
-//   (SlotCode; a requirement's own is its row's); the summary's walk of a failed node's problems, each direct or derived by its own requirement (CollectProblem,
-//   CollectProblems); the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, UnsupportedSpan, FactOf).
+// - Responsibility: Record, a check's problem; ClearFailure, how a failure leaves a node inside a pass; the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, UnsupportedSpan, FactOf).
 // - Inputs: a node, its failure and the facts its check read.
 // - Outputs: a problem and its facts in the report; the node's state and, as its first failure, that problem; a node's further
 //   issues, each by its own code and condition. Record is a check's way in, and an Origin record's is RecordOrigin
@@ -23,8 +21,7 @@ namespace Kimi.Compiler;
 //   a `uniq` match binding at its position (RecordOwningLayerBorrow), a try's failure path at the try (Binding.Try: it reads the target's
 //   fixed result or the Target set before the body binds, never the expectation), a Type's height at its substitution's binder, where
 //   no site of the pass runs (RefuseHeight). So it leaves only with the pass's reset or a trial's
-//   snapshot, never through ClearFailure. The Final summary publishes a node's problems that set no slot, those outside Binding.Issues
-//   aside (OutsideIssues: ReportOutsideIssues', an owning-layer borrow's included), and counts the node as limited (Binding.Check).
+//   snapshot, never through ClearFailure. The Final summary publishes every problem of a node (Binding.Check, CollectIssues).
 // - Prohibitions: no failure is decided and no message rendered here.
 public sealed partial class Binding
 {
@@ -49,10 +46,6 @@ public sealed partial class Binding
 
     // SPEC 17.3: the requirement a value breaks that does not fit its use: a try's own, for its payload, else the value's Type.
     private static BindingFailure ValueMismatch(Koto value) => value is TryKoto ? BindingFailure.TryPayload : BindingFailure.TypeMismatch;
-
-    // The code a node's failure publishes: its slot record's (an Origin relation's is its own, RecordOrigin), else its requirement's row (a
-    // slot set without a record).
-    private DiagnosticCode SlotCode(BindingFailure failure, int slot) => slot >= 0 ? this.report.Problem(slot).Code : DiagnosticRequirements.Code(failure);
 
     // SPEC 23.1.2, DIAGNOSTICS 4.1/4.3 (R7-E5 b1): the one adder. A check's problem at its key's condition; the first fails its node, which the report keeps
     // (KeepSlot), and leaves it Invalid (a definite verdict) or Unresolved (a later pass may resolve it; MarkUnresolved's rule keeps an Invalid node Invalid).
@@ -159,8 +152,7 @@ public sealed partial class Binding
     private BoundType? RecordLocated(Koto node, SourceSpan part) => this.Record(node, BindingFailure.Unsupported, [LocatedFact(node, part)]);
 
     // SPEC 23.1.1, 23.1.2 (PLAN G254c; SPEC 5.7 J4): a problem beside its node, which keeps its state, Type and rows: a problem that sets
-    // no slot, so no consumer reads the node as a failed input, published by its subject (CollectIssue; ReportOutsideIssues for an
-    // OutsideIssues row). Its rows: a selected input's located limit (Unsupported, its Span fact), an owning-layer borrow
+    // no slot, so no consumer reads the node as a failed input, published as every other (CollectIssues). Its rows: a selected input's located limit (Unsupported, its Span fact), an owning-layer borrow
     // (OwningLayerBorrow), a try's failure-path checks (Binding.Try, SPEC 17.3), an erasure's value-side record at a try's failure value
     // (RecordErasure) and a Type's height no site takes (RefuseHeight), whose binder can be another module's: the pass lists such a node
     // (ForeignEntry), so CountStates collects it.
@@ -220,35 +212,6 @@ public sealed partial class Binding
     private void RecordCopy(Koto node, Koto source)
         => this.RecordNumbered(node, this.RecordedFailure(source), this.FailedInput(source) is { } input ? [input] : []);
 
-    // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by the inputs
-    // that it names, else direct (SPEC 23.1.2).
-    private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
-    {
-        BindingIssue issue = new(node, code) { Failure = failure, Problem = problem };
-        (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
-    }
-
-    // The summary's walk (DIAGNOSTICS 4.3, several problems of one node): each problem of a failed node but its slot's own issue is an issue of
-    // its own, direct or derived by its own requirement (CollectProblem), except an Origin record outside Binding.Issues (OutsideIssues).
-    private void CollectProblems(Koto node)
-    {
-        var first = this.FirstProblem(node);
-        if (first < 0)
-        {
-            return;
-        }
-
-        var slot = this.SlotProblem(node);
-        for (var i = first; i >= 0; i = this.report.Next(i))
-        {
-            if (i != slot && !this.OutsideIssues(node, i))
-            {
-                var problem = this.report.Problem(i);
-                this.CollectProblem(node, (BindingFailure)problem.Requirement.Kind, problem.Code, i);
-            }
-        }
-    }
-
     // A valid program has no problem, so it pays this test and no dictionary operation.
     private (int First, int Last, int Slot) UnlinkProblems(Koto node)
         => this.report.IsEmpty ? BindingReport.NoChain : this.report.Unlink(SourceRef.Written(node));
@@ -267,17 +230,6 @@ public sealed partial class Binding
 
     // A node's first linked problem, or -1, as cheaply.
     private int FirstProblem(Koto node) => this.report.IsEmpty ? -1 : this.report.First(SourceRef.Written(node));
-
-    // DECISIONS BU-126: an Origin record that is not its node's slot problem stays out of Binding.Issues and is published by its own key
-    // (ReportOutsideIssues); so does an owning-layer borrow (RecordBeside), which sets no slot and, as the Origin record it replaces (SPEC
-    // 5.7 J4), leaves its node Resolved and the Bind complete (not limited).
-    [Transitional("R7", Reason = "Binding.Issues has one row per relation node, which the test MIR side compares, until it is the problem list (R7-E5).")]
-    private bool OutsideIssues(Koto node, int problem)
-        => (BindingFailure)this.report.Problem(problem).Requirement.Kind is BindingFailure.OriginRelation or BindingFailure.OriginContract or BindingFailure.OwningLayerBorrow &&
-            problem != this.SlotProblem(node);
-
-    // A problem's condition, the last part of the key its record is published at; 0 for no problem (a slot without one).
-    private ushort ConditionOf(int problem) => problem >= 0 ? this.report.Problem(problem).Condition : (ushort)0;
 
     // The part of a located problem (its Span fact), or null for no problem.
     private SourceSpan? LocatedPart(int problem)
@@ -302,10 +254,9 @@ public sealed partial class Binding
         return null;
     }
 
-    // The adapter's rows of a problem whose facts are its whole record, so no table of its node's first failure answers for it: a requirement's
-    // row that renders its facts and its subject's syntax, the operator row, the Unsupported row, a decided mismatch's, then the fact-less
-    // row; false for a problem that no row takes.
-    private bool ReportProblem(Koto node, DiagnosticCollection? store, int index)
+    // The adapter's rows of a problem, whose facts are its whole record: a requirement's row that renders its facts and its subject's syntax,
+    // the operator row, the Unsupported row, a decided mismatch's, then the fact-less row. A problem's facts have a row.
+    private void ReportProblem(Koto node, DiagnosticCollection? store, int index)
     {
         var problem = this.report.Problem(index);
         switch ((BindingFailure)problem.Requirement.Kind)
@@ -411,7 +362,7 @@ public sealed partial class Binding
                 break;
             case BindingFailure.TypeHeightLimit or BindingFailure.AnalysisLimit or BindingFailure.ResolutionWorkLimit:
                 var (limitValue, limitText) = this.FactOf(index, ProblemFactKind.Reason) is { } bound
-                    ? AnalysisLimitOf((AnalysisBound)bound.Value) : ImplementationLimit((BindingFailure)problem.Requirement.Kind)!.Value;
+                    ? AnalysisLimitOf((AnalysisBound)bound.Value) : ImplementationLimit((BindingFailure)problem.Requirement.Kind);
                 node.ReportIn(store, problem.Requirement, problem.Code, limitValue, limitText, condition: problem.Condition);
                 break;
             case BindingFailure.CaseLimit: // CheckCaseBound's record, fact-less: its count is the adapter's (Binding.CaseLimits' contract).
@@ -525,10 +476,8 @@ public sealed partial class Binding
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);
                 break;
             default:
-                return false;
+                throw new InvalidOperationException($"{problem.Requirement.Name}'s facts have no adapter row (InternalInvariant).");
         }
-
-        return true;
     }
 
     // A TypeMismatch problem's facts: the syntax that shows it and what it compared, a form as its text.

@@ -13,8 +13,7 @@ namespace Kimi.Compiler;
 //   failure only; an erasure's condition record through RecordErasure, which fails its use by RecordNumbered); the relations the
 //   declaration judge collects (callRelationScratch: JudgeDeclarationPosition's, over JudgeDeclarationRows' rows and chains), each
 //   recorded at its node
-//   (PublishCallRelations); each record's publication by its own key (ReportOriginRecord, ReportProblem's Origin row), the records outside
-//   Binding.Issues included (ReportOutsideIssues).
+//   (PublishCallRelations); each record's publication by its own key (ReportOriginRecord, ReportProblem's Origin row).
 // - Inputs: OriginRelationFact and OriginContractFact values with their nodes.
 // - Outputs: the OriginRelation or OriginContract failure of a recorded node, as its first failure only, and the problems.
 // - Invariants: callRelationScratch is empty after PublishCallRelations; a record's code is its own (a relation's Refuted or Unknown, a
@@ -62,45 +61,5 @@ public sealed partial class Binding
         {
             ReportOriginContract(node, store, problem, record.Contract!.Value);
         }
-    }
-
-    // SPEC 23.1.2 (R7-O1 B4; DECISIONS BU-126): each Origin record outside Binding.Issues (OutsideIssues), a Resolved node's included, by
-    // its own key: derived where its node's slot is an Origin record and its own requirement rests on the node's recorded inputs
-    // (IsDerived, rule W), else direct. A problem a retried attempt unlinked is not its subject's.
-    private void ReportOutsideIssues()
-    {
-        for (var i = 0; i < this.report.Count; i++)
-        {
-            var problem = this.report.Problem(i);
-            if (this.compilation.SyntaxOf(problem.Subject) is not { } node || !this.OutsideIssues(node, i) || !this.Linked(problem.Subject, i))
-            {
-                continue;
-            }
-
-            var failure = (BindingFailure)problem.Requirement.Kind;
-            BindingIssue issue = new(node, problem.Code) { Failure = failure, Problem = i };
-            if (this.RecordedFailure(node) is BindingFailure.OriginRelation or BindingFailure.OriginContract && this.IsDerived(node, issue))
-            {
-                this.ReportDerived(issue);
-            }
-            else
-            {
-                this.ReportIssue(issue);
-            }
-        }
-    }
-
-    // Whether a problem is in its subject's chain.
-    private bool Linked(SourceRef subject, int problem)
-    {
-        for (var i = this.report.First(subject); i >= 0; i = this.report.Next(i))
-        {
-            if (i == problem)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

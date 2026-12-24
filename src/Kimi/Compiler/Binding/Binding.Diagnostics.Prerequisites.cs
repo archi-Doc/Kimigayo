@@ -799,7 +799,7 @@ public sealed partial class Binding
     private Koto? ReportedRecord(Koto node)
         => this.RestHolding(node, static (binding, cause) => IsRecovery(cause, out _) || binding.RecordedFailure(cause) != BindingFailure.None);
 
-    // SPEC 23.1.2 (DECISIONS R7-M243): whether the problem judged (CollectProblem: the slot's or a further one's) is derived, the one place of
+    // SPEC 23.1.2 (DECISIONS R7-M243): whether the problem judged (CollectIssues) is derived, the one place of
     // the rule (AGENTS Diagnostics over the problem's own inputs, whatever its failure): derived when its subject rests on the parser's record its requirement reads (RestsOnSyntaxRecord), or when
     // one of its inputs (InputsOf) has its own record, or the record it rests on, reported (FailureReported: a recovery's, a limit's or
     // any other).
@@ -1066,8 +1066,8 @@ public sealed partial class Binding
     // number's advance (NextQuery), never a walk over the rows; released at the freeze. Stored by the recorder's decision, as
     // RestRows. Premise: a walk meets a node of a module the pass does not bind only where the pass made its entry (a cause it
     // failed or rested), so a mark is that entry's row; the whole suite counts no mark that made an entry (R7-N5 E's probe, C2). A mark
-    // at such a node without an entry would make its entry with the node's own state and failure, which CountStates counts with
-    // Before equal to State and CollectIssue skips (no failure): count-neutral, and every read through it the node's own.
+    // at such a node without an entry would make its entry with the node's own state, which CountStates counts with
+    // Before equal to State and CollectIssues skips (no problem): count-neutral, and every read through it the node's own.
     private readonly struct PrerequisiteVisitRows(Binding binding)
     {
         internal static ref StampedColumn<uint, PassCounter> Family(ref NodeColumns columns) => ref columns.PrerequisiteVisits;

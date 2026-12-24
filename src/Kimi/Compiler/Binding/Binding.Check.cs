@@ -14,8 +14,8 @@ namespace Kimi.Compiler;
 //   collection of the issues, which ends the pass's failure production (producing: a refusal after it fails no node, Binding.RefuseProof).
 // - Inputs: the bound nodes, the obligations, the needed sites and paths, the facts the pass recorded.
 // - Outputs: every failure the pass decides; the published HIR columns of a Final pass; the pass summary, issues and derived issues: in a
-//   Final pass a node without a failure publishes its problems that set no slot but Origin records and owning-layer borrows (a located
-//   limit, a Defect), and is counted limited (BindingResult.LimitedCount), so the Bind is not complete.
+//   Final pass every problem of a node (CollectIssues); a node without a failure of which one rejects a part (a located limit, a Defect) is
+//   counted limited (BindingResult.LimitedCount), so the Bind is not complete.
 // - Invariants: every step that decides a failure runs before the publication, so the published columns describe the pass's final
 //   facts; PublishHir() after a Final pass returns its version without work. CheckBound runs the same three steps again.
 // - Prohibitions: the counting decides no failure and writes no fact the publisher reads.
@@ -239,8 +239,8 @@ public sealed partial class Binding
         }
     }
 
-    // The pass's part of the summary (PassPart.Counts): each node's state, counted once the failures are decided, and each failed node's
-    // issue, or its derived issue: the pass's own nodes, then the nodes of other modules it failed (PassPart.ForeignFailures), in the
+    // The pass's part of the summary (PassPart.Counts): each node's state, counted once the failures are decided, and each node's
+    // issues and derived issues (CollectIssues): the pass's own nodes, then the nodes of other modules it failed (PassPart.ForeignFailures), in the
     // order it failed them. Such a node was counted by its own pass in its earlier state, so the pass adds the state it recorded and
     // takes the earlier one off: the Bind's Result counts every node once, by its final state. A CheckBound rerun keeps the list (its
     // failing verdicts keep the recorded failures), so the record is published once again, not twice.
@@ -250,7 +250,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             counts[Tally(HirTables.State(this.nodes[i]))]++;
-            counts[3] += this.CollectIssue(this.nodes[i], mode) ? 1 : 0;
+            counts[3] += this.CollectIssues(this.nodes[i], mode) ? 1 : 0;
         }
 
         for (var i = 0; i < this.foreignFailures.Count; i++)
@@ -258,7 +258,7 @@ public sealed partial class Binding
             var (node, before, state) = this.foreignFailures[i];
             counts[Tally(state)]++;
             counts[Tally(before)]--;
-            counts[3] += this.CollectIssue(node, mode) ? 1 : 0;
+            counts[3] += this.CollectIssues(node, mode) ? 1 : 0;
         }
 
         this.pass.Part.Counts = new(mode, counts[0], counts[1], counts[2], counts[3]);
@@ -271,28 +271,30 @@ public sealed partial class Binding
         };
     }
 
-    // A failed node's issue of a Final pass, or its derived issue, with its problems; a node without a failure publishes its problems that
-    // set no slot (a located limit, RecordBeside, or a report's Defect; its Origin records and owning-layer borrows are
-    // ReportOutsideIssues'). True when such a node published one: a rejected part, so the Bind is not complete (BindingResult.LimitedCount).
-    private bool CollectIssue(Koto node, BindingMode mode)
+    // DIAGNOSTICS 4.3 (SPEC 23.1.2): a node's issues of a Final pass, one for each problem linked to it, in recording order, each derived by
+    // what its own check named (IsDerived) or direct. A Resolved node that a problem failed was resolved after it (a pending cycle's
+    // binding): it publishes none. True when a node that no problem failed published one that rejects a part of it (a located limit,
+    // RecordBeside, or a report's Defect), so the Bind is not complete (BindingResult.LimitedCount); an Origin record or an owning-layer
+    // borrow beside its node rejects none (DECISIONS BU-126; SPEC 5.7 J4).
+    private bool CollectIssues(Koto node, BindingMode mode)
     {
-        var failure = mode == BindingMode.Final && this.RecordedState(node) != BindingState.Resolved ? this.RecordedFailure(node) : BindingFailure.None;
-        if (failure == BindingFailure.None)
+        var first = mode == BindingMode.Final ? this.FirstProblem(node) : -1;
+        var failed = first >= 0 && this.SlotProblem(node) >= 0;
+        if (failed && this.RecordedState(node) == BindingState.Resolved)
         {
-            if (mode != BindingMode.Final || this.RecordedFailure(node) != BindingFailure.None)
-            {
-                return false;
-            }
-
-            var published = this.issues.Count + this.derivedIssues.Count;
-            this.CollectProblems(node);
-            return this.issues.Count + this.derivedIssues.Count != published;
+            return false;
         }
 
-        var slot = this.SlotProblem(node);
-        this.CollectProblem(node, failure, this.SlotCode(failure, slot), slot);
-        this.CollectProblems(node);
-        return false;
+        var limited = false;
+        for (var i = first; i >= 0; i = this.report.Next(i))
+        {
+            var problem = this.report.Problem(i);
+            BindingIssue issue = new(node, problem.Code) { Failure = (BindingFailure)problem.Requirement.Kind, Problem = i };
+            (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
+            limited |= !failed && issue.Failure is not (BindingFailure.OriginRelation or BindingFailure.OriginContract or BindingFailure.OwningLayerBorrow);
+        }
+
+        return limited;
     }
 
     /// <summary>The `synthesizedCalls` family's one accessor (DECISIONS BU-220): a pass family, each call Binding synthesized in the pass with

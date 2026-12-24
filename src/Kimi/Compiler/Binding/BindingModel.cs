@@ -1633,14 +1633,13 @@ public enum AcquisitionJudgment : byte
     Refuted,
 }
 
-/// <summary>A final unresolved or invalid node, retaining its original source context.</summary>
+/// <summary>A published problem of a node, or a startup failure, retaining the node's original source context.</summary>
 public readonly record struct BindingIssue(Koto Node, DiagnosticCode Code)
 {
     /// <summary>Gets the failure that the code reports; its requirement identifies the problem.</summary>
     internal BindingFailure Failure { get; init; }
 
-    /// <summary>Gets the index of the issue's problem in the pass's report, or -1.</summary>
-    [Transitional("R7", Reason = "The bridge from the test surface to Binding's records until Binding.Issues is their list (R7-E5).")]
+    /// <summary>Gets the problem's index in the pass's report, or -1 for a startup issue.</summary>
     internal int Problem { get; init; } = -1;
 }
 
