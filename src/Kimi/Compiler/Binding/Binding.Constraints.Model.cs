@@ -78,7 +78,7 @@ public sealed class BoundConstraint
         this.Right = key.Right;
         var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
         this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
-        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || left?.HasUnresolved == true || right?.HasUnresolved == true;
+        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key is { Kind: ConstraintKind.Callable, RequiredType: null } || left?.HasUnresolved == true || right?.HasUnresolved == true;
         this.HasError = key.Kind == ConstraintKind.Error || left?.HasError == true || right?.HasError == true;
         this.Dependence = dependence | (left?.Dependence ?? ConstraintDependence.None) | (right?.Dependence ?? ConstraintDependence.None);
     }
@@ -103,6 +103,9 @@ public sealed class BoundConstraint
 
     internal bool HasAssociatedProjection { get; }
 
+    // SPEC 10.8: whether a part needs a slot that the use leaves unbound: an Unresolved one, or a Callable atom without its required Type, since
+    // S holds such a slot. SubstituteConstraint alone forms that atom, for a clause judged at a trial: its receiver mode is judged, S is not
+    // (JudgeConstraintAtom). It is no premise (AddConstraintFact) and states none (SameProofPremise).
     internal bool HasUnresolved { get; }
 
     // SPEC 23.1.2: whether it is or combines an Error, which its clause's binding failed: a proof's Error over it rests on that clause.

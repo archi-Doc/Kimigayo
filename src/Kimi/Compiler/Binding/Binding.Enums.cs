@@ -828,6 +828,11 @@ public sealed partial class Binding
             inferred = solution.InferGathered(p, out _);
         }
 
+        for (var i = 0; inferred && i < payload.Length; i++)
+        {
+            inferred = settled.Contains(i) || this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, new WrittenHeaders(solution));
+        }
+
         this.ownTypes.RemoveRange(ownTypes, this.ownTypes.Count - ownTypes);
         if (!inferred)
         {

@@ -307,6 +307,11 @@ public sealed partial class Binding
                 return ConstraintProof.Refuted;
             }
 
+            if (proposition.RequiredType is null)
+            {
+                return ConstraintProof.Unknown; // SPEC 10.8: S holds an unbound slot; its closed parts are the candidate's (ClosedPartsRefuted).
+            }
+
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
             // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
             // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
