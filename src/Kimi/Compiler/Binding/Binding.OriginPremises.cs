@@ -1678,11 +1678,15 @@ public sealed partial class Binding
     // signature and its binder, enclosing comparisons' required signatures, requirement and literal (identity keys, the enclosing
     // ones level by level) and whether it is the requirement's alone (CallableInstance.RequirementOnly: at one use it shares every other
     // column with its full comparison; PLAN G2819), taken from Pool in order, and emptied where it gives way or at Close, which ends
-    // the session. No Binding table holds them, in a program's module or the library's.
+    // the session. An environment is a function of its key, whichever request forms it (a comparison's requests carry its one row sink), so one
+    // formed again answers as the first did; it takes the region graph as it stands, so a graph that moved without a change of Origin state is
+    // found only at an environment still held. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
-        // The most environments a session holds: an anchor's requests come together, so few come back to one that gave way, and those form it
-        // again as the first did. None in use gives way: only a request inside no other takes one (BeginRequest).
+        // The most environments a session holds. None in use gives way: only a request inside no other takes one (BeginRequest). The number
+        // decides work and storage, never an answer: what a judge comes back to after sixteen others is formed again, for a comparison that its
+        // nested ones interrupt at most once in sixteen formations, each of which reads its premises too, and for the declaration judge once
+        // for each anchor (its layers' rows, then its clauses').
         private const int Kept = 16;
 
         // The key of each environment the session holds, in Pool's order.

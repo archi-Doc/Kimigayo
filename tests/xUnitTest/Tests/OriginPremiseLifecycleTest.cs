@@ -94,7 +94,8 @@ public class OriginPremiseLifecycleTest
     }
 
     // SPEC 15.3.6: each declaration's Origins are judged from its own premises, and an environment gives way to later ones, so the
-    // environments that a Compilation retains do not grow with the declarations that state an Origin.
+    // environments that a Compilation retains do not grow with the declarations that state an Origin. Both programs state more than a session
+    // holds (Binding's OriginPremiseSession.Kept, sixteen), so each has filled it.
     [Fact]
     public void RetainedEnvironmentsDoNotGrowWithTheDeclarations()
     {
