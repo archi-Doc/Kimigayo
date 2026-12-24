@@ -57,7 +57,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // C-380 F3 (a) and the frozen bound references (U4): a constraint a program pass interns with a frozen one's content is that object;
-    // every frozen bound Contract reference is complete (State 2) after the program pass's ResetContracts and a second Bind. F3 (b) (no
+    // every frozen bound Contract reference is current (Version Frozen) after the program pass's reset and a second Bind. F3 (b) (no
     // frozen non-`Not` constraint lacks its negation) is U2b's row e1 over the same constraints (B's ruling 13).
     [Fact]
     public void AProgramsConstraintEqualToAFrozenOneIsThatObject()
@@ -72,7 +72,7 @@ public partial class KimiLibraryShapeTest
         }
 
         c.Bind();
-        Assert.Empty(layer.Part.BoundContracts.Values.Where(static x => x.Contract!.State != 2).Select(static x => x.Type!.ToString()));
+        Assert.Empty(layer.Part.BoundContracts.Values.Where(static x => x.Contract!.Version != Binding.Frozen).Select(static x => x.Type!.ToString()));
     }
 
     // C-380 22:00 C1 (B's ruling 19): a program that proves a frozen constraint the library pass never proved (`Duration is Copy`, the
@@ -109,7 +109,7 @@ public partial class KimiLibraryShapeTest
         Assert.Null(constraint.Negation);
 
         var (reference, bound) = layer.Part.BoundContracts.First();
-        bound.Contract!.State = 0;
+        bound.Contract!.Version = 0;
         var form = typeof(Binding).GetMethod("BoundContractReference", BindingFlags.Instance | BindingFlags.NonPublic)!;
         thrown = Assert.Throws<TargetInvocationException>(() => form.Invoke(c.Binding, [reference]));
         Assert.Contains("InternalInvariant", thrown.InnerException!.Message);
