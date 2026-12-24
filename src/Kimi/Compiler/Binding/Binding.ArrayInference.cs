@@ -96,7 +96,7 @@ public sealed partial class Binding
             // the formation failure.
             var failed = element is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
                 : length is null && HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
-            return failed is not null ? this.CompleteDependent(fill, failed) : this.Fail(fill, BindingFailure.InvalidTypeFormation);
+            return failed is not null ? this.CompleteDependent(fill, failed) : this.Record(fill, BindingFailure.InvalidTypeFormation, []);
         }
 
         if (this.ProveCopy(element, this.ConstraintScope(fill), this.CopySite(fill, fill.Elements[0])) is not ConstraintProof.Proven and var copyProof)

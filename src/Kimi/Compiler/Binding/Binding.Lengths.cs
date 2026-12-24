@@ -548,7 +548,7 @@ public sealed partial class Binding
             // obligation reaches Final unproven (DECISIONS BU-85).
             if ((scope.Function is not { } function || !IsSignatureLength(syntax, function)) && !this.ProveLength(symbolic, scope.Function))
             {
-                this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+                this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
                 return null;
             }
 
@@ -558,7 +558,7 @@ public sealed partial class Binding
 
         if (!TryLiteral(BoundType.ISize, value, false, out _))
         {
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
             return null;
         }
 

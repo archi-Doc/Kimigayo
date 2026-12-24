@@ -111,7 +111,7 @@ public sealed partial class Binding
             if (!valid)
             {
                 this.ReadForFailure(structure, syntax); // The struct's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
-                this.Record(structure, BindingFailure.InvalidTypeFormation, this.FailedInput(syntax) is { } input ? [input] : []);
+                this.RecordNumbered(structure, BindingFailure.InvalidTypeFormation, this.FailedInput(syntax) is { } input ? [input] : []);
             }
             else if (HirTables.State(structure) != BindingState.Invalid && !this.ValidateInheritedNames(structure, type!, scope))
             {

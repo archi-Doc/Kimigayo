@@ -52,7 +52,7 @@ public sealed partial class Binding
                 if (container.Parent is not (GroupKoto or StructKoto) &&
                     container.Parent is not CodeBlockKoto { DeclarationContext: Lexing.TokenKind.Group or Lexing.TokenKind.Struct })
                 {
-                    this.Fail(node, BindingFailure.InvalidTypeFormation);
+                    this.RecordNumbered(node, BindingFailure.InvalidTypeFormation, []);
                 }
 
                 if (container.HasIncompatibleBindingHeader)
@@ -66,7 +66,7 @@ public sealed partial class Binding
                     // The invalid header is kept for recovery; a slot the parser reported is the failure's input, and the node's part its
                     // readers' Node-row walks follow.
                     this.AddPrerequisite(node, slot);
-                    this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
+                    this.RecordNumbered(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
                 origins = container.OriginNames;
