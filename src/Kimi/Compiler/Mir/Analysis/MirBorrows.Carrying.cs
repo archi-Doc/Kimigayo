@@ -18,7 +18,7 @@ namespace Kimi.Compiler.Mir;
 // - In the naming run no slot takes a Loan whose own Origin outlives none of the slot's (MirBorrows.Outliving).
 // - What a node, an exit or a result takes of a graph is united in one step (Unite), so no set of a part of it is made.
 // Invariants: Enter alone adds to a slot, EndSlot alone empties one; an operand is read before anything is written, but a second `drop` of a location
-// reads what the one before it left. A warm view allocates nothing.
+// reads what the one before it left, and so does a part of a store (Assigned). A warm view allocates nothing.
 // Must not: judge a relation, or end a Loan by its Place (MirBorrows.Solve's End, E8).
 internal sealed partial class MirBorrows
 {
@@ -93,8 +93,10 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // An Assign: its values are read, its operands moved whole and its target stored whole end, then each value enters where it goes. A group that
-    // keeps its Origins (IsPart) is equal to what a value brings it: it takes the values' Loans, then each of these its own.
+    // An Assign: its values are read, its operands moved whole and its target stored whole end, then each value enters where it goes. A storage whose
+    // Origins stay (Stays) takes the value's Loans, and so does all that it leads to by now, also where the value stood in that slot before the
+    // storage led there. One that was not of the value's group is equal to it from then on (IsPart): what the value leads to takes the storage's own.
+    // Each flow is read with what those before it brought and related, so the order of a value's parts decides nothing.
     private void Assigned(ulong[] state, in MirStatement statement, int location)
     {
         var (first, count) = this.spotFlowsAt[location];
@@ -102,9 +104,8 @@ internal sealed partial class MirBorrows
         for (var f = 0; f < count; f++)
         {
             ref readonly var flow = ref this.spotFlows[first + f];
-            var part = this.classCount > 0 && this.IsPart(flow);
-            this.values[f] = part || (flow.Kind == SpotFlowKind.Value && flow.From != IssuedHere) ? this.Held(state, flow.From) : 0;
-            if (part)
+            this.values[f] = flow.Kind == SpotFlowKind.Value && flow.From != IssuedHere ? this.Held(state, flow.From) : 0;
+            if (this.classCount > 0 && this.IsPart(flow))
             {
                 var own = this.sets.Add(0, this.OwnSlot(flow.To));
                 this.GrowPlaces(2 * count);
@@ -130,20 +131,25 @@ internal sealed partial class MirBorrows
             }
         }
 
-        foreach (var f in this.keeping)
+        for (var f = 0; f < count; f++)
         {
-            this.Enter(state, ~this.spotFlows[first + f].To, this.values[f], 0);
-        }
-
-        foreach (var f in this.keeping)
-        {
-            var own = Placed(this.Word(state, this.OwnSlot(this.spotFlows[first + f].To)));
-            foreach (var slot in this.sets.Elements(this.SideAt(state, f).To))
+            ref readonly var flow = ref this.spotFlows[first + f];
+            if (!this.Stays(flow, statement.Place))
             {
-                this.EnterSlot(state, slot, own, 0);
+                continue;
             }
 
-            this.Relate(state, f, count + f, both: true);
+            var own = Placed(this.Word(state, this.OwnSlot(flow.To)));
+            this.Enter(state, ~flow.To, this.Held(state, flow.From), 0);
+            if (this.IsPart(flow))
+            {
+                foreach (var slot in this.sets.Elements(this.SideAt(state, f).To))
+                {
+                    this.EnterSlot(state, slot, own, 0);
+                }
+
+                this.Relate(state, f, count + f, both: true);
+            }
         }
 
         this.Work += count;

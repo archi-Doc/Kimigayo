@@ -272,6 +272,94 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6: a relation holds from its operation on. k was made before the call that gave the reference; what the store puts in a stands in a from then on.
+    [Theory]
+    [InlineData("", "let u = id(a@uniq)\n    u@follow = k@move", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("", "let t = (id(a@uniq), 1)\n    t.0@follow = k@move", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("V is Copy\n    ", "let u = id(a@uniq)\n    u@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("V is Copy\n    ", "let t = (id(a@uniq), 1)\n    t.0@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("V is Copy\n    ", "let u = id(b@uniq)\n    u@follow = k", "")]
+    [InlineData("V is Copy\n    ", "let u = id(a@uniq)\n    if c\n        u@follow = k\n        return", "")]
+    public void AStoreGoesToAllThatItsStorageLeadsToByThen(string premise, string store, string records)
+        => Assert.Equal(records, Records($$"""
+            func id<T>(x: uniq/T during s) -> uniq/T during s => x
+            func g<V>(h: (uniq/i32 during w) -> V, y: uniq/i32 during w, o: V, q: V, see: (ref/V) -> (), c: bool) -> ()
+                {{premise}}var a = o@move
+                var b = q@move
+                let k = h(y@follow@uniq)
+                {{store}}
+                y@follow = 5
+                see(a@ref)
+            public func main() => ()
+
+            """));
+
+    // The same of `uniq/` layers that are written out, which end without a use: also where the storage that k leads to began after the call.
+    [Theory]
+    [InlineData("id(a@uniq)@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("let t = (id(a@uniq), 1)\n    t.0@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("let u = id(a@uniq)\n    var s = y@follow@ref\n    var r = s@uniq\n    let l = r@uniq\n    u@follow = l", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("id(b@uniq)@follow = k", "")]
+    [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var r4 = s4@uniq\n    var u = id(r4@uniq)\n    if c\n        u = id(r2@uniq)\n    else\n        u@follow = r3@move\n    u@follow = s5@uniq\n    y@follow = 5\n    let d = r2@follow@follow", "")]
+    [InlineData("let u = id(a@uniq)\n    if c\n        u@follow = k\n        return 0", "")]
+    public void AStoreGoesToAllThatItsStorageLeadsToThroughWrittenLayers(string store, string records)
+        => Assert.Equal(records, Records($$"""
+            func id<T>(x: uniq/T during s) -> uniq/T during s => x
+            func g(y: uniq/i32 during w, c: bool) -> i32
+                let one = 1
+                var s1 = one@ref
+                var s2 = one@ref
+                var s3 = one@ref
+                var r1 = s1@uniq
+                var r2 = s2@uniq
+                var r3 = s3@uniq
+                var a = r1@uniq
+                var b = r2@uniq
+                let k = r3@uniq
+                k@follow@follow = y@follow@ref
+                {{store}}
+                y@follow = 5
+                return a@follow@follow@follow
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6: each part of a value is equal to the part of the storage that it is put in, whichever comes first: the Loan at s1 comes to r.1, or to q.1, by both parts.
+    [Theory]
+    [InlineData("(s1@uniq, q.0@move)", "(p.0@move, p.1@move)", "q.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(q.0@move, s1@uniq)", "(p.1@move, p.0@move)", "q.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(s1@uniq, q.0@move)", "(p.0@move, p.1@move)", "r.1", "")]
+    [InlineData("(p.0@move, p.1@move, r.0@move)", "(s1@uniq, q.0@move, q.1@move)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(r.0@move, p.1@move, p.0@move)", "(q.1@move, q.0@move, s1@uniq)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(p.1@move, r.0@move, p.0@move)", "(q.0@move, q.1@move, s1@uniq)", "r.1", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("(p.0@move, p.1@move, r.0@move)", "(s1@uniq, q.0@move, s2@uniq)", "r.1", "")]
+    [InlineData("s3@uniq", "if c => p.0@move else => s1@uniq", "p.1", "")]
+    public void ThePartsOfAStorePassOnInAnyOrder(string storage, string value, string end, string records)
+        => Assert.Equal(records, Records($$"""
+            func id<T>(x: uniq/T during s) -> uniq/T during s => x
+            func halves<T>(x: uniq/(T, T) during s) -> (uniq/T during s, uniq/T during s) => (x@follow.0@uniq, x@follow.1@uniq)
+            func g(y: uniq/i32 during w, c: bool) -> i32
+                let one = 1
+                var s1 = one@ref
+                var s2 = one@ref
+                var s3 = one@ref
+                var ps = (one@ref, one@ref)
+                var qs = (one@ref, one@ref)
+                var rs = (one@ref, one@ref)
+                let p = halves(ps@uniq)
+                let q = halves(qs@uniq)
+                let r = halves(rs@uniq)
+                s1 = y@follow@ref
+                var a = {{storage}}
+                let u = id(a@uniq)
+                let v = {{value}}
+                u@follow = v@move
+                y@follow = 5
+                return {{end}}@follow@follow
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6.4: a body that calls a Closure passes on what an unseen callable that the Closure holds may leave: what comes to it by the Closure's own relations.
     [Theory]
     [InlineData("b@follow[0]@ref", "ComparisonLoanConflict_Kd b@follow = []")]
