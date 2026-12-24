@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
@@ -35,6 +36,9 @@ public class GenericFunctionReferenceTest
 
     private const string GenericOwner = "struct Holder<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
         "    public func m(self: ref/Self, y: ref/i32 during k, z: ref/i32 during j) -> ref/i32 during k => y\n";
+
+    private const string Wrappers = "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nstruct Con<T>\n    public let g: Option<(T) -> i32>\n" +
+        "    public init() => self.g = .None\nstruct Cov<T>\n    public let g: Option<T>\n    public init() => self.g = .None\n";
 
     private const string Unbound = "func unbound<T>(y: ref/i32 during k, z: ref/i32 during j) -> ref/i32 during k => y\n";
     private const string Caller = "func g(a: ref/i32 during p, b: ref/i32 during q) -> i32\n    let e: ";
@@ -553,6 +557,60 @@ public class GenericFunctionReferenceTest
     public void EachBindingOfASlotGivesItsValue(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
+    // SPEC 10.1, 15.3.6 (PLAN G379 (b)): a Constraint of a candidate is judged by the slots that it names, so one on a slot that S binds one Type to, or on the second of
+    // two slots bound apart, answers beside a `T` over two Origins as beside a `T` over one: `types` as given and with every `q` or `w` of `T` the other Origin
+    // (`alone`). The first function takes every S, so the program is valid where the clause refutes the second one; `v` and `w` keep `static`, `x` leads on.
+    [Theory]
+    [InlineData("T T U", "U is not Owned", "Con<p>;Con<q>;Inv<v>", "Con<p>;Con<p>;Inv<v>", "")]
+    [InlineData("T T U", "U is not Owned", "Con<v>;Con<q>;Inv<v>", "Con<v>;Con<v>;Inv<v>", "")]
+    [InlineData("U T T", "U is not Owned", "Inv<v>;Con<v>;Con<q>", "Inv<v>;Con<v>;Con<v>", "")]
+    [InlineData("T T U", "U is not Owned", "Inv<v>;Inv<w>;Inv<v>", "Inv<v>;Inv<v>;Inv<v>", "")]
+    [InlineData("T T U", "U is not Owned", "Inv<Inv<v>>;Inv<Inv<w>>;Inv<Inv<v>>", "Inv<Inv<v>>;Inv<Inv<v>>;Inv<Inv<v>>", "")]
+    [InlineData("T T U", "U is not Owned", "Con<p>;Con<q>;Inv<x>", "Con<p>;Con<p>;Inv<x>", "UnprovenConstraint_Kd")]
+    [InlineData("T T U", "U is not Owned", "Con<p>;Con<q>;Inv<q>", "Con<p>;Con<p>;Inv<q>", "AmbiguousBinding_Kd")]
+    [InlineData("T T U", "U is Owned", "Con<p>;Con<q>;Inv<v>", "Con<p>;Con<p>;Inv<v>", "AmbiguousBinding_Kd")]
+    [InlineData("T T U", "U is Owned", "Con<v>;Con<q>;Inv<q>", "Con<v>;Con<v>;Inv<q>", "AmbiguousBinding_Kd")]
+    [InlineData("T T U U", "U is not Owned", "Con<p>;Con<q>;Cov<v>;Cov<w>", "Con<p>;Con<p>;Cov<v>;Cov<w>", "")]
+    [InlineData("T T U U", "U is not Owned", "Con<p>;Con<q>;Cov<v>;Cov<q>", "Con<p>;Con<p>;Cov<v>;Cov<q>", "UnprovenConstraint_Kd")]
+    public void ASlotBoundApartDecidesNoConstraintOfAnother(string slots, string clause, string types, string alone, string records)
+    {
+        foreach (var parts in (string[])[types, alone])
+        {
+            Assert.Equal((parts, "f", records), (parts, "f", Codes(OverloadedReference(slots, clause, parts, false))));
+            Assert.Equal((parts, "run(f)", records), (parts, "run(f)", Codes(OverloadedReference(slots, clause, parts, true))));
+        }
+    }
+
+    // The same rule for a Constraint that names two slots, one bound apart, in any layer of its Type: both are read one way, so it answers alike however it is written, wherever the
+    // slots stand, and is no answer where the values may be one (`q`; two inputs without a candidate).
+    [Theory]
+    [InlineData("Inv<v>", "Inv<w>", "Inv<v>", "")]
+    [InlineData("Inv<v>", "Inv<w>", "Inv<static>", "")]
+    [InlineData("Inv<Inv<v>>", "Inv<Inv<w>>", "Inv<Inv<v>>", "")]
+    [InlineData("Inv<v>", "Inv<w>", "Inv<q>", "UnprovenConstraint_Kd")]
+    [InlineData("Inv<Inv<v>>", "Inv<Inv<w>>", "Inv<Inv<q>>", "UnprovenConstraint_Kd")]
+    [InlineData("Inv<p>", "Inv<q>", "Inv<q>", "AmbiguousBinding_Kd")]
+    public void AConstraintReadsAllItsSlotsOneWay(string first, string second, string other, string records)
+    {
+        foreach (var clause in (string[])["T is not U", "U is not T"])
+        {
+            foreach (var outer in (bool[])[false, true])
+            {
+                Assert.Equal((clause, outer, records), (clause, outer, Codes(OverloadedReference("T T U", clause, $"{first};{second};{other}", outer))));
+                Assert.Equal((clause, outer, records), (clause, outer, Codes(OverloadedReference("U T T", clause, $"{other};{first};{second}", outer))));
+            }
+        }
+    }
+
+    // The container of a member is one more slot: a region in it that waits for its answer decides no Constraint that names the function's own slot alone.
+    [Theory]
+    [InlineData("i32")]
+    [InlineData("ref/i32 during v")]
+    public void AContainerDecidesNoConstraintOfAnotherSlot(string container)
+        => Assert.Equal("AmbiguousBinding_Kd", Codes(Wrappers + "struct Box<X>\n    public init() => ()\n    public func f<A, B>(a: Con<ref/A during oa>, b: Con<ref/B during ob>) -> i32 => 1\n" +
+            "    public func f<T>(a: Con<T>, b: Con<T>) -> i32\n        T is Owned\n        return 0\nfunc host(s: ref/i32 during static, p: ref/i32, q: ref/i32) -> i32\n    var v = s\n" +
+            $"    let r: (Con<ref/i32 during p>, Con<ref/i32 during q>) -> i32 = Box<{container}>.f\n    return 0\npublic func main() => ()\n"));
+
     // SPEC 15.3.4, 15.6.1, 7.7.4 (PLAN G379 (b)): the conditions that S's own inputs state are premises of the comparison with S alone. No Constraint over a slot whose
     // bindings only they make one reads them (w3-own-ord1-i, w2-cross-nU-er1-i, w10-wp1-own-ord1-i), no name of another slot (w8-upx-ord1-i, w6-beside-not-i), not the environment
     // of the erased Item (w6-erase-ord1-i), and not while a region has no answer yet (w6-reg-ord1-i, w16-gen-own-ord1-i). The controls: the host proves the condition
@@ -899,4 +957,23 @@ public class GenericFunctionReferenceTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
         Assert.True(complete);
     }
+
+    // Two functions `f` at one S, whose parts `types` gives by `;` (`Inv<v>`: `Inv<ref/i32 during v>`): the first takes every S, the second has `slots` in the parts' places and `clause`.
+    // `outer`: S comes from the outer candidate `run`'s other arguments.
+    private static string OverloadedReference(string slots, string clause, string types, bool outer)
+    {
+        var parts = types.Split(';');
+        var names = Enumerable.Range(0, parts.Length).Select(static x => ((char)('A' + x)).ToString()).ToArray();
+        var written = parts.Select(static x => Regex.Replace(x, @"<(\w+)>", "<ref/i32 during $1>")).ToArray();
+        string Each(Func<string, string, string, string> part) => string.Join(", ", parts.Zip(names, slots.Split(' ')).Select(x => part(x.First, x.Second, x.Third)));
+        return Wrappers + $"func f<{string.Join(", ", names)}>({Each((part, name, _) => $"{name.ToLowerInvariant()}: {Regex.Replace(part, @"<(\w+)>", $"<ref/{name} during o{name.ToLowerInvariant()}>")}")}) -> i32 => 1\n" +
+            $"func f<{string.Join(", ", slots.Split(' ').Distinct())}>({Each((part, name, slot) => $"{name.ToLowerInvariant()}: {part[..part.IndexOf('<')]}<{slot}>")}) -> i32\n    {clause}\n    return 0\n" +
+            $"func run<{string.Join(", ", names)}>(h: ({string.Join(", ", names)}) -> i32, {Each((_, name, _) => $"{name.ToLowerInvariant()}: {name}")}) -> i32 => 0\n" +
+            "func host(s: ref/i32 during static, p: ref/i32, q: ref/i32) -> i32\n    var v = s\n    var w = s\n    var x = s\n" +
+            (outer ? string.Concat(written.Select(static (x, i) => $"    let l{i} = {x}.init()\n")) + $"    let r = run(f, {string.Join(", ", written.Select(static (_, i) => $"l{i}@move"))})\n"
+                : $"    let r: ({string.Join(", ", written)}) -> i32 = f\n") +
+            "    x = q\n    return 0\npublic func main() => ()\n";
+    }
+
+    private static string Codes(string program) => string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => x.Split(' ')[0]));
 }
