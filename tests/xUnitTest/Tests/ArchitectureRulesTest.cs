@@ -512,7 +512,7 @@ public class ArchitectureRulesTest
         "Binding.Storage.cs:CompletedParts=1 unchanged",
         "Binding.Storage.cs:StoredOriginParts=1 unchanged",
         "Binding.Structs.cs:PrepareTypeStorage=1 key",
-        "Binding.Try.cs:TryFailure=1 record",
+        "Binding.Try.cs:ReportTry=1 record",
         "Binding.TypeArities.cs:AddTypeCandidates=1 declared",
         "Binding.TypeHeight.cs:Mark=1 key",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",

@@ -53,7 +53,7 @@ public sealed partial class Binding
     {
         if (this.ErasureOf(implementation, required) is not { } erasure)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingFailure.Internal, []);
             return true;
         }
 
@@ -290,7 +290,7 @@ public sealed partial class Binding
     {
         if (part is null)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingFailure.Internal, []);
         }
         else if (this.RecordErasure(use, BindingFailure.InvalidConstraint, []))
         {
@@ -316,7 +316,7 @@ public sealed partial class Binding
             if (this.FirstRest(use) is not { } rest || HirTables.State(rest) != BindingState.Invalid)
             {
                 this.ClearFailure(use);
-                this.Fail(use, BindingFailure.Internal);
+                this.Record(use, BindingFailure.Internal, []);
             }
         }
     }

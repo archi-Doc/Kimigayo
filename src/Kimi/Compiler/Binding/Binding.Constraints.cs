@@ -815,7 +815,7 @@ public sealed partial class Binding
                     syntax = path.Left;
                     break;
                 default:
-                    this.Fail(clause, BindingFailure.Internal);
+                    this.Record(clause, BindingFailure.Internal, []);
                     return true;
             }
         }

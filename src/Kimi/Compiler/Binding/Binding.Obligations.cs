@@ -85,7 +85,7 @@ public sealed partial class Binding
             }
             else if (this.IsUnjudged(obligation))
             {
-                this.Fail(obligation.Use, BindingFailure.Internal);
+                this.Record(obligation.Use, BindingFailure.Internal, []);
             }
         }
     }

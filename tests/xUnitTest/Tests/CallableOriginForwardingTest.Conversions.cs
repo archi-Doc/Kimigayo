@@ -125,6 +125,9 @@ public partial class CallableOriginForwardingTest
 
     private const string ContraWhole = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc tri<T>(x: T, y: T, z: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: (ref/i32 during a) -> i32, g: (ref/i32 during b) -> i32, t: ((ref/i32 during a) -> i32, i32), tc: ((ref/i32 during c) -> i32, i32), u: ((ref/i32 during b) -> i32, i32)) -> i32\n";
 
+    // n5* to n7*: a join of a typed part `t` and a literal, whole at one slot.
+    private const string BesideTyped = "func copied<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc same<T>(x: T) -> T\n    T is Copy\n    return x\nfunc run<T>(f: (T) -> i32, s: T) -> i32 => 0\nfunc one<T>(x: T) -> T => x@move\nfunc k(q: bool, a: ref/i32, b: ref/i32, c: ref/i32, g: ((ref/i32 during a, i32)) -> i32, t: (ref/i32 during b, i32), r: ref/i32 during c) -> i32\n";
+
     private const string LocalPair = "func id2<T>(a: T, b: T) -> T => a@move\nfunc k(b: ref/i32, t: (ref/i32 during b, i32)) -> i32\n    var m: i32 = 1\n";
 
     private const string SolveDeclarations = "func ord<T>(a: T, b: (T, i32)) -> i32 => 0\nfunc dro<T>(b: (T, i32), a: T) -> i32 => 0\nfunc identity<T>(v: T) -> T => v@move\nfunc k(x: i64, f: bool) -> i32\n";
@@ -1086,7 +1089,10 @@ public partial class CallableOriginForwardingTest
     // outlives a` proves, and w-n without it keeps the record. A place whose parts differ only in a contravariant Origin gives no binding (b2*, C1's
     // interim until G443), and a single typed part differing from the standing binding at a contravariant position binds as the typed twin c-1t's
     // argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local
-    // Loan in both orders. n4: a literal beside a typed part at one place forms no binding yet.
+    // Loan in both orders. n4, n4r, n4n: the Type a literal forms beside a typed part at one place is a binding too, in a construction as well
+    // (n4c), and at every bare slot: one a Constraint reads (n5*; n5t: a source's own temporary ends with it, SPEC 3.6, and its Loan alone
+    // refuses it), one a contravariant binding bounds (n6*; n8: that binding's Origin never becomes the empty place's, whichever argument stands
+    // first), and a plain one (n7*), where such a join is no waiting position. n4, n4r and n4c are valid as w-a is (PLAN G3124).
     [InlineData("guard", "w-a", PairWhole + CBA + "    return pair(t@move, (f@move, 2))\n", "")]
     [InlineData("guard", "w-b", PairWhole + CBA + "    return pair((f@move, 2), t@move)\n", "")]
     [InlineData("guard", "w-g", PairWhole + CBA + "    return pair(tb@move, (g@move, 2))\n", "")]
@@ -1094,7 +1100,19 @@ public partial class CallableOriginForwardingTest
     [InlineData("guard", "w-o", "func h2<T>(a: T, b: T) -> i32 => 0\nfunc k(b: ref/i32, c: ref/i32, t: (ref/i32 during b, i32), r: ref/i32 during c) -> i32\n" + CB + "    return h2(t, (r, 2))\n", "")]
     [InlineData("guard", "e-a", PairWhole + CBA + "    let e = E.P(t@move, (f@move, 2))\n    return 0\n", "")]
     [InlineData("guard", "e-g", PairWhole + CBA + "    let e = E.P(tb@move, (g@move, 2))\n    return 0\n", "")]
-    [InlineData("G378", "n4", PairWhole + CBA + "    return pair(t@move, if q => t2@move else => (f@move, 2))\n", "", Explicit = true)]
+    [InlineData("guard", "n4", PairWhole + CBA + "    return pair(t@move, if q => t2@move else => (f@move, 2))\n", "")]
+    [InlineData("guard", "n4r", PairWhole + CBA + "    return pair(if q => (f@move, 2) else => t2@move, t@move)\n", "")]
+    [InlineData("guard", "n4n", PairWhole + CB + "    return pair(t@move, if q => t2@move else => (f@move, 2))\n", "UnprovenOriginContract_Kd: return pair(t@move, if q => t2@move else => (f@move, 2))")]
+    [InlineData("guard", "n4c", PairWhole + CBA + "    let e = E.P(t@move, if q => t2@move else => (f@move, 2))\n    return 0\n", "")]
+    [InlineData("guard", "n5", BesideTyped + "    return copied(if q => t else => (r, 2))\n", "")]
+    [InlineData("guard", "n5n", BesideTyped + "    let s: ref/i32 during b = same(if q => t else => (r, 2)).0\n    return 0\n", "UnprovenOriginRelation_Kd: let s: ref/i32 during b = same(if q => t else => (r, 2)).0")]
+    [InlineData("guard", "n5l", BesideTyped + "    var m: i32 = 1\n    let x = same(if q => t else => (m@ref, 2))\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
+    [InlineData("guard", "n5t", BesideTyped + "    return copied(if q => t else => (make()@ref, 2))\nfunc make() -> i32 => 4\n", "ComparisonLoanConflict_Kd: return copied(if q => t else => (make()@ref, 2))")]
+    [InlineData("guard", "n6", BesideTyped + "    origin b outlives a\n    origin c outlives a\n    return run(g@move, if q => t else => (r, 2))\n", "")]
+    [InlineData("guard", "n6n", BesideTyped + "    origin b outlives a\n    return run(g@move, if q => t else => (r, 2))\n", "UnprovenOriginContract_Kd: return run(g@move, if q => t else => (r, 2))")]
+    [InlineData("guard", "n7", BesideTyped + "    let x = one(if q => t else => (r, 2))\n    return 0\n", "")]
+    [InlineData("guard", "n7l", BesideTyped + "    var m: i32 = 1\n    let x = one(if q => t else => (m@ref, 2))\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
+    [InlineData("guard", "n8", "func run<T>(f: (T) -> i32, s: T) -> T => s@move\nfunc k(q: bool, a: ref/i32, b: ref/i32, g: ((Option<ref/i32 during a>, i32)) -> i32, t: (Option<ref/i32 during b>, i32)) -> Option<ref/i32 during b>\n    origin b outlives a\n    return run(g@move, if q => t@move else => (.None, 2)).0\n", "")]
     [InlineData("guard", "b2-a", ContraWhole + "    return tri(t@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(t@move, (f@move, 1), (g@move, 2))")]
     [InlineData("guard", "b2-b", ContraWhole + "    return tri(t@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(t@move, (g@move, 2), (f@move, 1))")]
     [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(tc@move, (f@move, 1), (g@move, 2))")]

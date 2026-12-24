@@ -518,7 +518,7 @@ public sealed partial class Binding
                 name = null;
                 break;
             default:
-                this.Fail(effect, BindingFailure.Internal);
+                this.Record(effect, BindingFailure.Internal, []);
                 return null;
         }
 

@@ -338,9 +338,7 @@ public sealed partial class Binding
 
         if (HirTables.ClosureStorage(function) is { } previous)
         {
-            previous.Signature = null;
-            previous.Published = false; // BoundClosure.Of is this binding's definition, set once it is published.
-            previous.Classified = false; // And its receiver facts this binding's, once it has classified them.
+            previous.Withdraw();
             this.resultContexts.Remove(function); // And its result context this binding's: one its body opens, or none (InfersUnit).
         }
 
@@ -404,7 +402,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.ClassifyMove();
         foreach (var use in effects.Unlisted)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingFailure.Internal, []);
         }
     }
 

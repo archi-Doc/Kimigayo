@@ -82,6 +82,10 @@ public sealed partial class Binding
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
 
+    // How often a Type's given conditions were asked: what they are is of that moment (readsGiven, the publication, the regions so far), so a position
+    // formed over them is not kept (SlotOf).
+    private int givenReads;
+
     // The rows of each atom of the use being read, as its proof reads it, with what they rest on: an atom that two of them rest on is walked once. An
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet).
     private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met)> evidenceRows = new();
@@ -1003,7 +1007,13 @@ public sealed partial class Binding
     // nothing and rests on no given evidence (readsGiven), so a premise environment under construction may read it.
     private List<OriginRelation>? GivenEvidence(BoundType type, Koto use, in CallableInstance comparison)
     {
-        if (this.publishesConditions != true || this.readsGiven || !this.UsesEvidence(type))
+        if (this.publishesConditions == false || !this.UsesEvidence(type))
+        {
+            return null;
+        }
+
+        this.givenReads++;
+        if (this.publishesConditions is null || this.readsGiven)
         {
             return null;
         }

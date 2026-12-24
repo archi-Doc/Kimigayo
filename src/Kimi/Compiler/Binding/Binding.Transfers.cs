@@ -95,7 +95,7 @@ public sealed partial class Binding
             {
                 if (nodes[id] is { } node && this.TransferSubject(node))
                 {
-                    this.Fail(node, BindingFailure.Internal);
+                    this.Record(node, BindingFailure.Internal, []);
                 }
             }
         }

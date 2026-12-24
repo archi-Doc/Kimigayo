@@ -274,7 +274,7 @@ public sealed partial class Binding
             var origin = current.Origin is { } own ? rewrite.Origin(own, variance) : null;
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = rewrite.Origin(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)), i);
+                arguments[i] = rewrite.Origin(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i)), i);
             }
 
             for (var i = 0; i < parts.Types.Count; i++)

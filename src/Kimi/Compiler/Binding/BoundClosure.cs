@@ -5,10 +5,12 @@
 //   enclosing regions its environment carries (Carried), the environment Type, the signature, whether the body
 //   infers the result (InfersResult), and the call receiver facts (SPEC 7.7.3): the strongest requirement over every admitted case
 //   (Receiver), the requirement every case has (CaseFreeReceiver), each capture whose acquisition by value Reborrows by case
-//   (BoundCapture.BareReborrows), the first Exclusive cause, and whether this binding has classified them (Classified).
+//   (BoundCapture.BareReborrows), the first Exclusive cause, the positions of its Type's slots in the signature
+//   (Slots), and whether this binding has classified them (Classified).
 // - Inputs: Binding.Closures (the literal's binding: Signature, EnvironmentType, InfersResult and the resets), Binding.Captures
-//   (Storage and Carried), Binding.ClosureReceivers (the receiver facts), Binding.Indexing (the pass's reset, ResetPass). The evaluating
-//   body is the literal's symbol's (BindingSymbol.DeclaringBody, written by the index walk, DECISIONS BU-258's rule).
+//   (Storage and Carried), Binding.ClosureReceivers (the receiver facts), Binding.ClosureInstances (Slots, SlotOf),
+//   Binding.Indexing (the pass's reset, ResetPass). The evaluating body is the literal's symbol's (BindingSymbol.DeclaringBody,
+//   written by the index walk, DECISIONS BU-258's rule).
 // - Outputs: InfersResult for Binding's static readers, the discard rule (Binding.DiscardsFunctionBody); Receiver for acquisition and every receiver reader (value calls,
 //   candidate selection and Callable proofs, effects and the MIR builder); the cause for the write record; for a view of one admitted
 //   case, that case's
@@ -71,6 +73,12 @@ public sealed class BoundClosure
     // bindings' Origins are no longer pending (DECISIONS R4-M126).
     internal bool Classified { get; set; }
 
+    // SPEC 15.3.5 (R7-D3 A): the position in the call signature of each slot of the definition's Type, its input premises joined: the Type's
+    // Origin arguments, then the slots of the Type that holds the definition, in its own frame (Binding.SelfType), the Origins first.
+    // Binding.SlotOf alone writes and reads it: an entry is formed at its first read and again once the slots' facts have moved (Version,
+    // Binding.positionsVersion; 0: not formed); a position over a conformance's given conditions is not kept.
+    internal (Binding.RegionPosition Position, ulong Version)[] Slots { get; set; } = [];
+
     // The first capture use that made the call Exclusive, and whether it Reborrows a captured exclusive reference (SPEC 7.7.3).
     internal Koto? ExclusiveUse { get; set; }
 
@@ -123,8 +131,15 @@ public sealed class BoundClosure
         this.Carried.Clear();
         this.Walk.Clear();
         this.WalkVersion = -1;
+        this.Withdraw();
+    }
+
+    // The definition stops being one (the pass's start; the literal bound again): its signature and all that is formed from it go together.
+    internal void Withdraw()
+    {
         this.Signature = null;
-        this.Published = false;
-        this.Classified = false;
+        this.Published = false; // Of is the latest binding's definition, set once it is published.
+        this.Classified = false; // And its receiver facts are that binding's, once it has classified them.
+        Array.Clear(this.Slots);
     }
 }
