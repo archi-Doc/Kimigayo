@@ -9429,6 +9429,12 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     10 scenarios at 512 0.139-0.840/0.140-0.800. Warm Bind 0 B on every program; cold Bind bytes 0.007-0.948 and retained after
     Bind 0.010-0.972 of the start (17 programs). Generate's rise since R7's start (warm Interpolation 4.02x) is R8 gate 4's, not
     gate 3's. Evidence: `artifacts/benchmarks/g949g3-4f820362c-*`.
+  - Superseded in part by R7-M640: the admission of `ImplTable`'s rows, of the paths' associated bindings and of the ObjectPayload
+    opt-out, `ImplTable.Reached(SelfClauses)` (`conformancesRegistered` again), and the rejection of "the library base visible from the
+    program pass's start". These stay: a program pass never writes the base; a SignatureVerdict is kept and read only from
+    `contractHeadersReady` on; `KimiLibraryShapeTest`'s two premises; no reader is reordered or tests which pass runs or whether a
+    subject is `Frozen`; the rejection of a gate read first in each reader; and, for the gates `contractHeadersReady` and
+    `clausesBindable`, the rejection of a library subject ready at once.
 - **BU-220 Binding's per-pass tables are paged dense columns over dense ids, with a `Frozen` base store and a program overlay; the
   dense Type id (PLAN G949, R7-N5, R7-D2 b)** (2026-11-16; Front, Binding; Major, behavior-preserving on every program whose
   SourceDocuments each lie in one module; the owner's O-376 (a) 「O-376 a」, its approval 3: N5's SyntaxId columns and D2 b's tables
@@ -9505,6 +9511,10 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       Bind), and a Type's ObjectPayload opt-out only through `ObjectPayloadOptOut(type)`, admitted at the Self-clause step.
     - The reason: the library pass registers the library's rows before any program pass, and today's program pass reads them only
       from its own registration steps (BU-219's readiness bullet).
+    - Superseded by R7-M640: the steps, the points, the snapshots, the prefixes, the Premise bullet, the opt-out's accessor and the
+      reason. A base row is current when its store's stamp is the counter's or `Frozen`, from the pass's start. These stay: no base
+      field refers to an overlay; a program pass neither begins nor resets the base; no reader filters; Binding reads an identity's
+      paths inside a pass only through `ImplTable.PathsOf`.
   - **Owner.** `PagedColumn<T>` owns the column operations; `HirTables` owns `NodeColumns`; `TyCtxt` owns the Type id and
     `TypeColumns`; `KimiLibrary` owns `LibraryLayer`; the pass driver owns `LayerList<T>`'s order; each family's component owns its
     accessor. One family per commit, behavior-preserving on every program whose SourceDocuments each lie in one module, each
@@ -14528,7 +14538,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   supersedes it for `EffectBoundTable`. Demand-built paths come with R7-D2 d3. Rejected: keeping the fields in Registration (the readers would
   change again in V2b, V2c and D2b); renaming the record in V2a (it is renamed in V2b, the part that changes its meaning).
   Amended by R7-V2a2 (Q-643, 2026-11-22): `Find` and `TryPath` hand out only what the running pass registered, as it reads it (an
-  identity with a path, `PathsOf`, rule (a) included; an `Active` path), as `OfType`'s lists already did, so their readers test for
+  identity with a path, `PathsOf`, rule (a) included, which went with R7-M640; an `Active` path), as `OfType`'s lists already did, so their readers test for
   no registration; `Path` and `Identities` still hand out what a registration names, which may not be registered yet
   (`ValidateConformances`' test over `Identities` stays). Before, a key's object came back whether or not the pass had registered it:
   after an edit that removed or replaced a Self clause, the next Bind read the removed clause's identity, emptied by its reset, as the
@@ -19285,6 +19295,7 @@ Closure row of `MirCases.Branch`).
     path, a second structure; PLAN G563); the record at the forming clause, as SPEC's example marks it (C7: the text puts it "at each
     Contract on it"; the clause is a related location).
   - Extended by R7-M228 (G563): the associated node kind, identity passes with weights, the decided bit and the supplier's record.
+  - The call's place stays; its reason is now that a program path's binding exists only after `PrepareAssociatedBindings` (R7-M640).
 - **R7-M113 A place's common Type meets its parts' Origins; each element's adapted Type fits the place once (PLAN G1379)** (Back,
   2026-11-25; Q-796, D-1299; Major: design `back\notes\g1379\design.md` Revisions 1, 3 and 4, B's rulings 1, 7 and 10; the Front's
   design review C-567, ACCEPT WITH CONDITIONS C1-C7, its consent to Revision 3 and, as BU-223's owner, to Revision 4 (C1-C4); the
@@ -41641,3 +41652,21 @@ current plan's prefix (R7-M* during R7).
   - **An open slot of `S` holds against any part of a reference's row,** whatever else binds the row's slot, a length and a pair's layer included, and it is no evidence for a pair binder (`Infer`'s slot arm and its length twin, `IsSource`; the contract is in Binding.OpenSlots). Two distinct open slots hold at one place, unlike in the expected result's match (D-1132): no reader keeps a reference's fills, and the reference is matched again at the closed `S` after selection.
   - **Rejected:** a reference as a row of `CheckedAt` (it changes the argument's class and the ranking of waiting callables); `BindFunctionReference` in a query mode (a flag on a member that records); a tie test only where one outer candidate remains (an arm for one form); no match at all at an open parameter Type (it refuses Tuple programs that dev accepts and O-1161 (A) keeps).
   - **Amends R7-M226:** where it says `FunctionGroupFits` (two places, near line 22885), read `SelectReferenceAt`; the rows, frames and failure facts stay.
+- **R7-M640 A program pass reads the library's conformances whole, from its start (R7-D2 d3, C0)** (Middle, 2026-12-24; Q-1541) SPEC
+  8.3.3 Finality, 8.5.2, 8.6.1. A library Type's conformances are final when the library pass ends, so the frozen base store of
+  `ImplTable` is read as that pass left it. The admission points of BU-219's readiness bullet and of BU-220's amendment go
+  (`AdmissionPoint`, `Advance`, `Reached`, `Admits`, `PointOnePaths`, `pointOneLists`, `LayerList`'s limit): they kept the order of an
+  older registration and with it a located `Unsupported_Kd` at an unqualified projection over a library Type in a conformance
+  declaration or a Contract's header.
+  - Moves: `Self is K<Kimi.Array<i32>.Element>`, the same over `Dictionary`, `contract Sub: K<Kimi.Array<i32>.Element>` and their
+    variants with a satisfied Constraint or a second reference are accepted (blind words V .87, .88, .88); `Kimi.Range<i32,
+    i32>.IteratorType` (three Contracts declare the Name) has `AmbiguousBinding_Kd` in place of `UnresolvedBinding_Kd` (I .88); the
+    invalid twins have their qualified twins' records. BU-219's sentence "a moved acceptance goes to the owner" is not touched: a limit
+    becomes SPEC's own answer, as the bullet's last rejection foresaw for D2 d.
+  - What d3 keeps, each with its reason (the owner's O-1160 (A), Q36, and O-1169 (A), Q39): `clausesBindable` with `ClausesOpen` and
+    `deferredLayers` (a row formed while clauses bind would lack a premise written later in the scope, SPEC 8.3.2; a demand would bind
+    every premise of the scope at the first Type formed in it); the sweep of the Semantics premises over the pair inputs (PLAN G2207);
+    the Selected half of `earlyProjections` (a judgment owed at the use, paid when its evidence exists); its Projection half with
+    `conformancesRegistered` (G621's located limit, O-1163 (A)); the verification of the conformances before the bodies (the
+    publication reads its witnesses, PLAN G3021; without it `c5-impl-i` and `c5-req-i`, both invalid, are accepted). Rejected: C2, a
+    demand of a declaration's own clauses (a false `UnresolvedBinding_Kd`, an answer that follows the clauses' order).
