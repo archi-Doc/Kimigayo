@@ -138,6 +138,88 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4, 15.3.6, 15.3.7: what a callable that no one sees leaves at an Origin that each call chooses comes from all that outlives the meet of what its
+    // signature has above that Origin, and goes on to what all of these outlive: not into a list of the Type, nor by one that leaves nothing. What it leaves at a meet
+    // that a Type stores a part at comes from all that outlives that meet.
+    [Theory]
+    [InlineData("func at<T, U>(t: ref/T during q, u: U, f: (ref/T, U) -> ref/i32) -> ref/i32 during q => f(t, u@move)\n", "let r = at(tp@ref, x[0]@ref, key)", "r@follow", "ComparisonLoanConflict_Kd x = []")]
+    [InlineData("func at<T, U>(t: ref/T during q, u: U, f: (ref/T, U) -> ref/i32) -> ref/i32 during q => f(t, u@move)\n", "let r = at(tp@ref, x[0]@ref, key)", "tp.0@follow", "")]
+    [InlineData("func at<T, U>(t: ref/T during q, u: U, f: (ref/T, U) -> ref/i32) -> ref/i32 during q => f(t, u@move)\n", "let u = if y > 5 => tp.0 else => x[0]@ref\n    let r = at(tp@ref, u, key)", "r@follow", "ComparisonLoanConflict_Kd x = []")]
+    [InlineData("func see<T, U>(t: ref/T during q, u: U, f: (ref/T, U) -> ()) -> ref/T during q\n    f(t, u@move)\n    return t\nfunc seen(p: ref/(ref/i32 during s, ref/i32 during t), k: ref/i32 during (s and t)) => ()\n", "let r = see(tp@ref, x[0]@ref, seen)", "r@follow.0@follow", "")]
+    [InlineData("func has<T, U>(ts: uniq/T, p: ref/U, eq: (ref/T, ref/U) -> bool) -> bool => eq(ts@follow@ref, p)\nfunc eqv(a: ref/(ref/i32 during s, ref/i32 during t), b: ref/(ref/i32 during u)) -> bool => a@follow.0@follow == b@follow@follow\n", "let k = x[0]@ref\n    let r = has(tp@uniq, k@ref, eqv)", "tp.0@follow", "")]
+    [InlineData("struct Two {a, b}\n    public var p: ref/i32 during a\n    public var q: ref/i32 during b\n    public var r: ref/i32 during (a and b)\n    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n        self.r = p\nfunc put(t: uniq/Two{q}, v: ref/i32 during (q.a and q.b)) => t@follow.r = v\nfunc both<T, E>(t: uniq/T, v: E, set: (uniq/T, E) -> ()) => set(t, v@move)\n", "var w = Two.init(y@ref, z@ref)\n    both(w@uniq, x[0]@ref, put)", "w.r@follow", "ComparisonLoanConflict_Kd x = []")]
+    [InlineData("func at<T, U>(t: ref/T during q, u: U, f: (ref/T, U) -> ref/i32) -> ref/i32 during q => f(t, u@move)\n", "let r = at(tp@ref, x[0]@ref, key)", "y", "")]
+    [InlineData("func at<T, U>(t: ref/T during q, u: U, f: (ref/T, U) -> ref/i32) -> ref/i32 during q => f(t, u@move)\nfunc keyT(p: ref/(ref/i32 during s, ref/i32 during t) during d, k: (ref/i32 during (s and t), i32)) -> ref/i32 during d => k.0\n", "let r = at(tp@ref, (x[0]@ref, 7), keyT)", "r@follow", "ComparisonLoanConflict_Kd x = []")]
+    [InlineData("func at<T, U>(t: ref/T during q, u: U, f: (ref/T, U) -> ref/i32) -> ref/i32 during q => f(t, u@move)\nfunc keyT(p: ref/(ref/i32 during s, ref/i32 during t) during d, k: (ref/i32 during (s and t), i32)) -> ref/i32 during d => k.0\n", "let r = at(tp@ref, (x[0]@ref, 7), keyT)", "y", "")]
+    [InlineData("struct Two {a, b}\n    public var p: ref/i32 during a\n    public var q: ref/i32 during b\n    public var r: ref/i32 during (a and b)\n    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n        self.r = p\nfunc put(t: uniq/Array<Two{q}>, v: ref/i32 during (q.a and q.b)) => t@follow[0].r = v\nfunc both<T, E>(t: uniq/T, v: E, set: (uniq/T, E) -> ()) => set(t, v@move)\n", "var o = [Two.init(y@ref, z@ref)]\n    both(o@uniq, x[0]@ref, put)", "o[0].r@follow", "ComparisonLoanConflict_Kd x = []")]
+    [InlineData("struct Two {a, b}\n    public var p: ref/i32 during a\n    public var q: ref/i32 during b\n    public var r: ref/i32 during (a and b)\n    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n        self.r = p\nfunc put(t: uniq/Array<Two{q}>, v: ref/i32 during (q.a and q.b)) => t@follow[0].r = v\nfunc both<T, E>(t: uniq/T, v: E, set: (uniq/T, E) -> ()) => set(t, v@move)\n", "var o = [Two.init(y@ref, z@ref)]\n    both(o@uniq, x[0]@ref, put)", "y", "")]
+    public void AnUnseenCallableLeavesWhatLeadsToTheMeetAboveIt(string callee, string call, string use, string records)
+        => Assert.Equal(records, Records($$"""
+            {{callee}}func key(p: ref/(ref/i32 during s, ref/i32 during t) during d, k: ref/i32 during (s and t)) -> ref/i32 during d => k
+            public func main()
+                var x: Array<i32> = [41]
+                let y = 2
+                let z = 3
+                var tp = (y@ref, z@ref)
+                {{call}}
+                x = []
+                Console.writeLine("\({{use}})")
+
+            """));
+
+    // SPEC 15.6.4: a body that calls a Closure passes on what an unseen callable that the Closure holds may leave: what comes to it by the Closure's own relations.
+    [Theory]
+    [InlineData("b@follow[0]@ref", "ComparisonLoanConflict_Kd b@follow = []")]
+    [InlineData("e", "")]
+    public void AnUnseenCallableOfAHeldClosureLeavesByItsRelations(string value, string records)
+        => Assert.Equal(records, Records($$"""
+            func see<Q>(x: ref/Q) => ()
+            func each<X, F>(x: X, f: uniq/F)
+                F is Callable<uniq, (X) -> ()>
+                f(x@move)
+            func use<T>(b: uniq/Array<i32> during w, h: uniq/T during y, lend: (uniq/T during y) -> uniq/(ref/i32 during w) during y, e: ref/i32 during w)
+                origin w outlives y
+                var o: Option<uniq/(ref/i32 during w) during y> = .None
+                let s = o@uniq
+                var c = func [s@move, lend@move] (x: uniq/T during y) => s@follow = .Some(lend(x))
+                each(h, c@uniq)
+                see(1@ref)
+                match o@move
+                    .Some(let p) => p@follow = {{value}}
+                    .None => ()
+                b@follow = []
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4: the signature that a requirement is asked at has the requirement's own clauses, so what they set above such an Origin leads there. What a
+    // conformance's evidence owes is not among them (AHandedRequirementsOwnRecordHoldsWhatItsEvidenceOwes, the last row).
+    [Theory]
+    [InlineData("let n = 0", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let n = r@follow", "n", "")]
+    public void ARequirementsClausesStandAboveWhatItChooses(string before, string after, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Pm<T, U, K>
+                func pm(self: ref/Self, p: ref/i32 during d, t: ref/T during f, u: ref/U during e, k: K) -> ref/i32 during d
+                    origin e outlives d
+                    origin f outlives d
+            func at<T, U, K, C>(c: ref/C, p: ref/i32 during q, t: ref/T during f, u: ref/U during e, k: K) -> ref/i32 during q
+                C is Pm<T, U, K>
+                origin e outlives q
+                origin f outlives q
+                return c.pm(p, t, u, k@move)
+            func g<C>(c: ref/C, p: ref/i32 during v, a: ref/(ref/i32 during s) during v, b: ref/(ref/i32 during t) during v, y: uniq/Array<i32> during w) -> i32
+                C is Pm<ref/i32 during s, ref/i32 during t, ref/i32 during (s and t)>
+                origin w outlives (s and t)
+                let k: ref/i32 during (s and t) = y@follow[0]@ref
+                let r = at(c, p, a, b, k)
+                {{before}}
+                y@follow = []
+                return {{after}}
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6, 15.6.4: a requirement of an abstract Type may keep what it is given, but nothing past a shared layer, unless a part that stands there is in its result too.
     [Theory]
     [InlineData("uniq", "()", "ComparisonLoanConflict_Kd v@follow = 5")]

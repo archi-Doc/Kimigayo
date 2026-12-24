@@ -53,6 +53,12 @@ internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] 
 /// <param name="Slots">The slots' nodes, two or more of a meet.</param>
 internal readonly record struct StoredMeet(short Node, short[] Slots);
 
+/// <summary>What a contract shows of a callable (SPEC 15.6.4).</summary>
+/// <param name="Nodes">The contract's nodes that its signature names.</param>
+/// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
+/// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
+internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
+
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
 // declarations state it (null: a Function value, whose signature is all of it), the Type instance that holds the callee, and the callables
@@ -112,19 +118,21 @@ public sealed partial class Binding
         }
 
         var known = new List<HandedCallable>();
+        var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
-            if (callables[i].Nodes.Count >= 2 && handed[i].Row == HandedRow.Erased)
+            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
             {
-                callables[i].Takers.ForEach(taker => flow.AddUnseen(CollectionsMarshal.AsSpan(callables[i].Nodes), [taker], [taker]));
+                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i].Nodes, taker.Above, taker.Into));
+                unseen.Add((handed[i], callables[i]));
             }
-            else if (callables[i].Nodes.Count >= 2)
+            else if (callables[i].Nodes.Length >= 2)
             {
                 known.Add(handed[i]);
             }
         }
 
-        flow.Unread = known.Count == 0 ? null : ([.. known], view);
+        flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
         var use = callee is null ? view.Premises!.Owner : OriginBinder(callee);
         OriginPremiseEnvironment? environment = null;
         try
@@ -164,7 +172,7 @@ public sealed partial class Binding
 
             // SPEC 15.3.4, 15.6.1: a nested signature's result is judged where it occurs and is no premise: it holds by the inputs', or passes nothing.
             this.OwnPremises(environment, callee, inputs, callee is null ? null : result, types?.Declaring);
-            this.AddClausePremises(environment, callee is null ? null : use, types);
+            this.AddClausePremises(environment, callee is null ? types?.Target.Declaration : use, types); // A signature's too, asked as a requirement's (TyCtxt.ChosenAt).
             this.AddInstancePremises(environment, callee, types);
             if (callee is { IsRequirement: true } && types is { Self.HasAbstractPart: false, Declaring: not null })
             {
@@ -439,13 +447,13 @@ public sealed partial class Binding
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters
     // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
-    // it. What the body gives the callable may have a part at a meet too. Takers: those of the nodes that take a Loan. SPEC 15.6: the
+    // it. What the body gives the callable may have a part at a meet too. Takers: where a Loan may be left. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
-    // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
-    // past a shared layer. Each node is a taker if the callable gives a value at an Origin that each call chooses.
-    private (List<short> Nodes, List<short> Takers) CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
+    // may write, a meet that a Type stores a part at included; what a callable inside the signature gives goes to the function called and is neither. Any other
+    // callable may keep what it is given, but nothing past a shared layer. A signature past the position limit shows no place, so each node takes what any has.
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
-        var (nodes, takers) = (new List<short>(), new List<short>());
+        var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
         var functions = this.types.HandedCallables(callable.Signature, out _);
         for (var f = 0; f < functions.Length; f++)
@@ -460,6 +468,8 @@ public sealed partial class Binding
             for (var i = 0; i <= inputs.Length; i++)
             {
                 var type = i < inputs.Length ? inputs[i] : function.Components[1];
+                var (first, takes) = (meets.Count, false);
+                past |= !inner && this.PastPositionLimit(type);
                 foreach (ref readonly var place in this.Positions(type))
                 {
                     if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable.Member, origin))
@@ -469,18 +479,26 @@ public sealed partial class Binding
 
                     var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
+                    var taken = leaves || (keeps && (inner || !place.PastShared));
+                    takes |= taken;
+                    if (leaves && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
+                    {
+                        chosen.Add(origin);
+                    }
+
                     if (at >= 0 && !nodes.Contains(at))
                     {
                         nodes.Add(at);
                     }
 
-                    if (at >= 0 && (leaves || (keeps && (inner || !place.PastShared))) && !takers.Contains(at))
+                    if (at >= 0 && taken && !takers.Exists(x => x.Into[0] == at))
                     {
-                        takers.Add(at);
+                        takers.Add(([at], [at]));
                     }
                 }
 
                 this.AddStoredMeets(type, Stated, meets);
+                takers.AddRange(takes ? meets[first..].Select(static x => (x.Slots, new[] { x.Node })) : []);
             }
 
             short Stated(BoundOrigin origin)
@@ -498,7 +516,8 @@ public sealed partial class Binding
             }
         }
 
-        return (nodes, this.Gives(callable.Signature, callable.Binder, callable.Member) ? nodes : takers);
+        takers.AddRange(past ? [([], [.. nodes])] : []);
+        return new([.. nodes], takers, chosen);
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
@@ -716,9 +735,9 @@ internal sealed class ContractFlow
     /// <summary>Gets the function, or the Closure's definition, whose contract it is; null for a Function value's.</summary>
     internal BindingSymbol? Callee { get; init; }
 
-    /// <summary>Gets or sets the callables that the contract hands its body whose own contract is known, as its Types name them, with the
+    /// <summary>Gets or sets the callables that the contract hands its body, as its Types name them, those whose own contract is known apart, with the
     /// reading they are in, until they are asked for (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
-    internal (Binding.HandedCallable[] Callables, Binding.RetentionView View)? Unread { get; set; }
+    internal (Binding.HandedCallable[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
 
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];

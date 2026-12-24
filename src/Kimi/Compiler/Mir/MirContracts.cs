@@ -420,6 +420,7 @@ internal sealed class MirContracts(TyCtxt types)
         {
             row.Read = true;
             row.Calls.AddRange(types.Handed(row.Premises));
+            row.TakeStated();
             this.AddNested(row);
         }
 
@@ -432,12 +433,11 @@ internal sealed class MirContracts(TyCtxt types)
             {
                 foreach (var taken in places)
                 {
-                    var passes = given.Given && taken.Taken && !failed.Contains((given.Own, taken.Own));
-                    changed |= passes && own.Edge(given.Own, taken.Own) && row.Add(given.Node, taken.Node);
+                    changed |= given.Given && taken.Taken && own.Passes(given.Own, taken.Own, failed) && row.Add(given.Node, taken.Node);
                 }
             }
 
-            changed |= row.AddUnseen(own, places);
+            changed |= row.AddUnseen(own, places, failed);
         }
 
         if (changed)
@@ -511,6 +511,13 @@ internal sealed class ContractRow
     /// <returns>Whether it may.</returns>
     internal bool Edge(int from, int to) => this.Premises.Has(this.Rows, from, to);
 
+    /// <summary>Gets the same at one call of the contract.</summary>
+    /// <param name="from">The node with the Loan.</param>
+    /// <param name="to">The other node.</param>
+    /// <param name="failed">The relations that fail there (<see cref="HandedCall.Failed"/>).</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Passes(int from, int to, (short From, short To)[] failed) => !failed.Contains(((short)from, (short)to)) && this.Edge(from, to);
+
     /// <summary>Adds an edge, but none back from a stored meet to a slot of it: that one is entered
     /// after the closing (<see cref="MirContracts.Enter(ReadOnlySpan{ulong}, ContractFlow, Span{ulong})"/>), and none is closed over it.</summary>
     /// <param name="from">The node with the Loan.</param>
@@ -527,31 +534,53 @@ internal sealed class ContractRow
         return true;
     }
 
+    /// <summary>Takes what the declarations leave to the calls, which has all of it once the handed callables are read (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
+    internal void TakeStated()
+    {
+        this.unseen.Clear();
+        this.unseen.AddRange(this.Premises.StatedUnseen);
+    }
+
     /// <summary>Adds what a handed callable's row leaves to the calls (<see cref="ContractFlow.StatedUnseen"/>), at the nodes that it meets this contract
-    /// at.</summary>
+    /// at: its group is what is given to it that comes to the group, by its own row; the nodes above are those that stand at its own, none where one
+    /// stands at no node here; what a Loan comes to is what is taken from it that its own leads to.</summary>
     /// <param name="own">The callable's row.</param>
     /// <param name="places">Where the two meet.</param>
+    /// <param name="failed">The callable's relations that fail there (<see cref="HandedCall.Failed"/>).</param>
     /// <returns>Whether the row changed.</returns>
-    internal bool AddUnseen(ContractRow own, HandedPlace[] places)
+    internal bool AddUnseen(ContractRow own, HandedPlace[] places, (short From, short To)[] failed)
     {
-        var (changed, words) = (false, own.Premises.Words);
+        var (changed, words, its) = (false, this.Premises.Words, own.Premises.Words);
         for (var start = 0; start < own.unseen.Count; start += own.Premises.GroupWords)
         {
             MirDataflow.Grow(ref this.group, this.Premises.GroupWords);
             var group = this.group.AsSpan(0, this.Premises.GroupWords);
             group.Clear();
-            foreach (var place in places)
+            var shown = true;
+            for (var node = 0; node < own.Premises.Origins.Length; node++)
             {
-                for (var part = 0; part < 3; part++)
+                var gives = Has(0, node);
+                var above = Has(1, node);
+                var into = Has(2, node);
+                foreach (var place in gives || above || into ? places : [])
                 {
-                    if ((own.unseen[start + (part * words) + (place.Own >> 6)] & (1UL << place.Own)) != 0)
-                    {
-                        group[(part * this.Premises.Words) + (place.Node >> 6)] |= 1UL << place.Node;
-                    }
+                    var bit = 1UL << place.Node;
+                    group[place.Node >> 6] |= gives && place.Given && own.Passes(place.Own, node, failed) ? bit : 0;
+                    group[words + (place.Node >> 6)] |= above && place.Own == node ? bit : 0;
+                    group[(2 * words) + (place.Node >> 6)] |= into && place.Taken && own.Passes(node, place.Own, failed) ? bit : 0;
                 }
+
+                shown &= !above || Array.Exists(places, x => x.Own == node);
+            }
+
+            if (!shown)
+            {
+                group.Slice(words, words).Clear();
             }
 
             changed |= ContractFlow.AddGroup(this.unseen, group);
+
+            bool Has(int part, int node) => (own.unseen[start + (part * its) + (node >> 6)] & (1UL << node)) != 0;
         }
 
         return changed;
