@@ -111,7 +111,7 @@ public sealed partial class Binding
         }
         else if (failure.Kind != ComparisonFailureKind.Shape)
         {
-            this.Fail(node, BindingFailure.Internal);
+            this.Record(node, BindingFailure.Internal, []);
         }
     }
 

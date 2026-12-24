@@ -321,12 +321,22 @@ public sealed partial class DiagnosticOwnerTest
               + Name="Input"
                 Description="e"
                 Inputs="Node"
+
+              + Name="Binding.Cycle"
+                Description="f"
+                Inputs="Node"
+
+              + Name="Startup"
+                Description="g"
+                Code="TypeMismatch_Kd"
             """;
         var (_, anomalies) = DiagnosticRequirements.Load(System.Text.Encoding.UTF8.GetBytes(text));
         Assert.Contains("Syntax: the entry is duplicated.", anomalies);
         Assert.Contains("Nope: no requirement has this name.", anomalies);
         Assert.Contains("Input: only a Binding requirement has Inputs.", anomalies);
         Assert.Contains("Binding.Duplicate: the Binding requirement has no Inputs.", anomalies);
+        Assert.Contains("Binding.Cycle: the Binding requirement has no Code.", anomalies);
+        Assert.Contains("Startup: only a Binding requirement but Binding.OriginRelation states a Code.", anomalies);
         Assert.Contains("Input: the requirement has no entry.", anomalies);
     }
 
