@@ -5,7 +5,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Parsing;
 
-/// <summary>Source try syntax: its operand only; Binding's try plan holds the rest (SPEC 17.3; DECISIONS R7-M&lt;p11e&gt;).</summary>
+/// <summary>Source try syntax: its operand only; Binding's try plan holds the rest (SPEC 17.3; DECISIONS R7-M227).</summary>
 public sealed class TryKoto : ExpressionKoto
 {
     internal TryKoto(ref TokenReader reader, SourceSpan span, Koto operand)

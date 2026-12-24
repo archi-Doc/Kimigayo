@@ -627,7 +627,7 @@ public sealed partial class Binding
             }
 
             this.RecordPending(conversion.Right, BindingFailure.Unsupported, []);
-            return this.RecordPending(conversion, BindingFailure.Unsupported, []);
+            return this.CompleteDependent(conversion, conversion.Right); // SPEC 23.1.2: one limit, the target's.
         }
 
         if (syntax is TypeSemanticsKoto { ConversionOperation: { } operation, Type: GenericsKoto written })

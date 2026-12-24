@@ -461,13 +461,12 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(expected, CallRecords(source.Replace("MISSING", repaired, StringComparison.Ordinal), complete: true));
     }
 
-    // SPEC 6.5.2, 14.8.1 (G242; DECISIONS BU-37): a form over the Case whose payload Binding did not bind stays Binding's record, a
-    // construction's TypeMismatch_Kd and, for a pattern, the payload Type's own record (the pattern rests on it, SPEC 23.1.2 rule W; G52,
-    // Q13 counted), and the MIR never projects that Case: no validator finding, and A5 reports the twin's conflict only where it does not
+    // SPEC 6.5.2, 14.8.1 (G242; DECISIONS BU-37): a form over the Case whose payload Binding did not bind, a construction or a pattern, rests on
+    // the payload Type's own record (SPEC 23.1.2 rule W; G52, Q13 counted; R7-E5 c2-rw), and the MIR never projects that Case: no validator finding, and A5 reports the twin's conflict only where it does not
     // rest on the failed construction (`.A(v@ref)`'s Loan is held only through it).
     [Theory]
-    [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .A(1)\n" + Written, "Missing", "i32", "TypeMismatch_Kd .A(1)", "g: v = 2", "g: v = 2")]
-    [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B\nfunc g()\n    var v = 1\n    let e: E = .A(v@ref)\n    v = 2\n    inspect(e@ref)\n", "missing", "s", "TypeMismatch_Kd .A(v@ref)", "", "g: v = 2")]
+    [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .A(1)\n" + Written, "Missing", "i32", "UnresolvedBinding_Kd Missing", "g: v = 2", "g: v = 2")]
+    [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B\nfunc g()\n    var v = 1\n    let e: E = .A(v@ref)\n    v = 2\n    inspect(e@ref)\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let x) => 1\n    .B(let y) => y\n", "Missing", "i32", "UnresolvedBinding_Kd Missing", "", "")]
     [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "")]
     public void AFormOverAFailedCaseStaysBindingsRecord(string source, string failed, string repaired, string record, string expected, string twin)

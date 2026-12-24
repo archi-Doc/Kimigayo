@@ -371,9 +371,9 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        if (this.InvalidDeclarationContext(declaration))
+        if (this.InvalidDeclarationContextCause(declaration) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         this.BeginProof(site);
@@ -455,31 +455,24 @@ public sealed partial class Binding
 
         // The conditional conformance's own failure, as its owner decides it: a premise error keeps the context (SPEC 8.2.3), so the
         // conditions are judged and the error is the scope's one record, not the target's again: the reading check rests on it.
-        if (premises.Parent is { } conditional && this.ReadFailedDeclaration(conditional) is not null)
+        if (premises.Parent is { } conditional && this.ReadFailedDeclaration(conditional) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
-        this.BeginProof(site);
+        this.BeginProof(site); // The conditions are a clause list, judged clause by clause as any other (JudgeClause; G351a).
         var result = ConstraintProof.Proven;
         ClauseFact? conditions = null;
         for (var i = 0; i < premises.Operands.Length; i++)
         {
             var condition = (IsKoto)premises.Operands[i];
-            var bound = this.SubstitutedPremise(condition, type, scope);
-            var limit = this.ScopeReads.Limit;
-            var proof = bound is null ? ConstraintProof.Unknown : this.ProveConstraint(bound, scope, QuerySite.Nested);
-            if (proof != ConstraintProof.Proven)
-            {
-                var onLimit = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                conditions = FirstAtVerdict(conditions, new(condition, bound, proof, onLimit));
-            }
-
-            result = CombineProof(result, proof, true);
+            var judged = this.JudgeClause(condition, HirTables.Constraint(condition), this.SubstitutedPremise(condition, type, scope), scope);
+            conditions = FirstAtVerdict(conditions, judged with { Order = i });
+            result = CombineProof(result, judged.Outcome, true);
         }
 
         var verdict = this.EndProof(result);
-        this.LeaveClause(conditions, result); // The conditions are a clause list (G351a).
+        this.LeaveClause(conditions, result);
         return verdict;
     }
 

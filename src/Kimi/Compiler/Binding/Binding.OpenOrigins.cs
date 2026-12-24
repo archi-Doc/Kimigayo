@@ -97,11 +97,6 @@ public sealed partial class Binding
     // Whether an Origin is a call's own region (OpenUnsolvedOrigins), keyed from UnsolvedKey, far from every argument evidence key.
     private static bool IsCallRegion(BoundOrigin origin) => origin is { Kind: OriginKind.Inference, Open: true } && origin.Slot < UnsolvedKey / 2;
 
-    // J2: whether an Origin is a call's region for a Type slot's Origin (SlotRegion's key range, the 2^28 keys down from
-    // SlotRegionKey): the region of a solved variable. A call's unsolved region (CallRegion), keyed from UnsolvedKey below that range, is
-    // not one (DECISIONS BU-104).
-    private static bool IsSlotRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotRegionKey and > SlotRegionKey - (1 << 28);
-
     // G1128: whether an Origin is a call's slot variable, the `index`-th distinct (bindings' sub-Types, polarity) query.
     private static bool IsSlotVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotVariableKey and > SlotVariableKey - MaxSlotVariables;
 
@@ -264,7 +259,7 @@ public sealed partial class Binding
     // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of `call` for its declaring Type's own slot `index` that no argument and
     // no expected Type fixes (a construction's, ConstructorType), keyed by the call, so that the call is its binder as for every other
     // region of the call (CallRegionComplete, FixCallRegions); apart from the callee's own Origin parameters'
-    // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
+    // keys (CallRegion). IsCallRegion holds; IsSlotVariable does not.
     private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - index);
 
     // The region of `call` for `origin`, an Origin that a parameter of the callee `function` names as declared: its declaring Type's slot

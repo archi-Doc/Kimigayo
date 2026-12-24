@@ -11905,6 +11905,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `TypeMismatch_Kd`); reverting 8eabb18e9 (Formatting.kimi's HIR difference); S1 alone (kd_bad accepted, ruling 178). For B1: the
     review's one line alone (ja3n's dependent `TypeMismatch_Kd`); site 3 alone (`LateAdaptation` a second judge of the contract:
     jd1n `NoApplicableOverload_Kd`); keeping a2 (jd1v rejected); a phase flag on `LateType`; dropping the late Type's nested fits.
+  - Amended by R7-M653: a function reference that needs `S` and a requirement's member follow this rule too.
   - Open: PLAN G379 (b)'s rest (R7-P4 T2), G514's u2 and u2g, G886 (8) (the Item arm and `ItemSignatureFits` each run BU-240's split
     protocol), G1343 (ja6v), G1344 (a Case payload's structural misfit still forms its Origin relation).
 - **BU-254 A borrowed owner temporary's operation carries its borrow Type, `TemporaryBorrow`; a step-1 join judges each source once,
@@ -12608,7 +12609,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Acceptance movers: `e1` and `e2` (BU-136's `Entry` and `entry-i-two`) are invalid by SPEC 11.6, a corrected label (Q13), now `CyclicBinding_Kd` at `var tag`; `c3` (valid by SPEC 3.5.2 and 10.1: the refuted candidate is inapplicable) is accepted; the class 1 programs `c5`, `a5`, `k1`, `p1r`, `x1`-`x7`, `t1`, `t2`, `c1` and `p1` are rejected; `v4` and `q1` (an argument no premise names) stay accepted. Records, Q13: `c2` is `NoApplicableOverload_Kd` at the call (its typed and local twins' record, PLAN G381); `e3` adds the cycle beside its call's record; a Copy opt-in's proof and a Property reading the failed one record their own `UnprovenConstraint_Kd` (`c1`, `c5`, `x6`, `p1r`; PLAN G1181's remainder: those readers read the Type only).
   - Supersedes in part BU-136: its acceptance movers' "`Entry` (valid by 10.1 and 8.3.3, ruling 2, a corrected label, with `entry-i-two` valid ...)". The reason that no longer holds: 10.1 and 8.3.3 leave the obligation pending only once the initializer is typed, and SPEC 11.6 rejects that typing first, since it needs Owned of `Entry`, a fact about a Type that contains `tag`.
   - Temporary: the walk, its gate and `headerParts` are removed when the proof's stored-Type reads demand the Signature query during the headers (R7-D2 d2 / C2 b, PLAN G381's removal; G1220-1 B3).
-  - Rejected: a per-kind clause for the ref, raw and uniq layers (Copy's leaf decides them, O4); changing `TypeMemo` (C6); a change of `ReenterHeader` for an annotated header's re-entry (`r2` shows it recorded on dev: R4 dropped); walking every header's requests (an annotated Property's or a function's own requests would demand headers they do not depend on, `f6`, `f7`: the gate, C4); reading a stored associated projection through the component summary during the headers (it maps projections only once capabilities are ready; open issue PLAN G1220b, G1220-1 B2).
+  - Rejected: a per-kind clause for the ref, raw and uniq layers (Copy's leaf decides them, O4); changing `TypeMemo` (C6); a change of `ReenterHeader` for an annotated header's re-entry (`r2` shows it recorded on dev: R4 dropped); walking every header's requests (an annotated Property's or a function's own requests would demand headers they do not depend on, `f6`, `f7`: the gate, C4); reading a stored associated projection through the component summary during the headers (it maps projections only once capabilities are ready; PLAN G1220b, closed by R7-M580; G1220-1 B2).
   - Superseded by R7-M641 in its part of a header that infers a Type.
 - **BU-268 Literal defaults bind a pair binder at a fixed-target exact source before the call step's own Types (PLAN G1266)**
   (Front, 2026-11-26; G1266; Major; independent design review ACCEPT WITH CONDITIONS, F's rulings G1266-1 and G1266-2; the owner's
@@ -18839,7 +18840,7 @@ Closure row of `MirCases.Branch`).
     artifacts\benchmarks\rp8w-W-362c-*): this entry's per-binding inference makes cold Bind on Hello 1.028 times A's alone (A'/A
     1.001) with cold bytes +1,104 (warm +0); with Q-773 and Q-774 the window read 1.047-1.051 (about +3 us of 60 us). Every other
     Bind row is within; O2 PASS, code differs in 0.
-  - **Discovery reads the premises** (O-639 (e) AD-D, PLAN G1795, Q-<id>, W-<n>, 8fdef4428; design `artifacts/units/o639-e/design-ad.md` §10,
+  - **Discovery reads the premises** (O-639 (e) AD-D, PLAN G1795, Q-1146, W-517, 8fdef4428; design `artifacts/units/o639-e/design-ad.md` §10,
     F's OE-25, OE-27, OE-29, OE-56, OE-58): the written Types of every Constraint clause of a definition's declaration and its enclosing
     declarations, of each path's conditional block (its conformance clause and conditions) and of each Contract their Contract atoms name
     that holds an identity clause, with its ancestors'; each named definition is a Head, each projection on an inferring definition a read
@@ -22947,6 +22948,8 @@ Closure row of `MirCases.Branch`).
     side fields (`perCallReferenceSlot`, `referenceSlotFailure`) beside the shared rows (a third row representation); a default
     comparison fact supplied by the record's reader for a row whose trial wrote none (the fact is written where the trial fails).
   - Amended by R7-M643: where this entry says `FunctionGroupFits`, read `SelectReferenceAt`; the rows, frames and failure facts stay.
+  - Amended by R7-M653: 10.7's compatibility of a row is its signature's structure; `ReferenceFailure.Contract` is the structure's
+    misfit, no longer the whole contract's failure, and the selected row's contract is judged after the selection.
 - **R7-M227 A `try` binds through a try plan, and MIR lowers `HirOp.Try` from it (R7-P11e)** (2026-12-03; Back; Major, a
   record mover under Q13 and a code-generation change; B's rulings 1-4 of 12-02 on `artifacts/units/r7p11/design-p11e.md`, Revisions 1,
   2, 2b, 2c and 2d; F's read of Revision 2c (A1-A4); census `census-p11e.md`; M's consent on the Try builder, the Transfer split and the four goldens; commits 637dcebfdf (P11e-0),
@@ -30569,6 +30572,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     number); the indexer skipping the word and list (a row for one form, the target split between indexer and binder); a Type on the
     GenericsKoto (a formed-looking `wrap<U>` to Type readers); no survey Type for an operation target (valid joins change Type against
     dev); a dedicated operation-target Koto kind (a walker row everywhere for the same two facts).
+- **R9-M40 The moved folders keep the code rules, and R9's deletions have their zero rows (R9-X1a, R9-X1b)** (Middle, 2026-12-24;
+  plan §10.3; behavior-preserving) `MirKeepsTheCodeRules` (R7-M130) is `FolderKeepsTheCodeRules`, one row each for Mir, Build and
+  Documentation; Build's seven places are rewritten, the manifest's input as a fifth section writer (R9-M6). `DeletedByR9` holds the
+  names F1, F2, F4 and B1 deleted at 0 in `src` and `tests`; `[CodeRuleException]` has a zero row in `src`; `IItemList` and `ParseType`
+  stay at their sites (one item loop, one Type grammar entry). `R9-Bx` in code and tests is R9-M14. The unread
+  `DocumentationMarkdownLimitException.MaximumDepth` is deleted. Rejected: rows for Parsing or the Backend (members over a limit: PLAN G594).
 - **R7-M267 R7-I2 e1: a collecting literal is the root of its whole, formed at its places by Places' one formation; a whole literal
   at a classified position waits for its places; a join's common Type meets Origins as a place's variables (PLAN G1737, G1858, G1859,
   G858's `let` forms, G394/G443's whole-literal forms and Origins half)** (2026-12-08; Back seat for Front (R7-I2 e; F reviews and
@@ -41689,6 +41698,31 @@ current plan's prefix (R7-M* during R7).
     rule tested.
   - Moves: 116 VALID programs open (`ord-2`, `ord-7`, `x-w0-x`, `x-wT-x`, 112 of the grid), none is lost, no INVALID one is accepted.
   - Rejected: comparing the associated Types only where the conditions are free of errors (hides an independent difference, 23.1.2).
+- **R7-M652 One step judges a clause of a clause list** (2026-12-24; Middle; R7-C9 unit 3, Q-1564, acea6dba15, 6405f15660; Major) SPEC 8.3.2,
+  8.8.2, 23.1.2. Beside R7-M644 and R7-M456.
+  - **Rule.** `JudgeClause` serves a declaration's Constraints (`CheckConstraints`) and a conditional declaration's conditions
+    (`ProveConditionalPremises`), which had a copy each: its limit or cause, its U fact, its R fact and whether it read a region's
+    bounds so far are the clause's own. It stamps its own copy of the U fact it read, since every clause that asks a capability reads
+    the one fact kept for it.
+  - **An unbound clause.** A condition is Unknown, since its declaration's failure is read before its list. A clause of any other
+    declaration is Error (R7-M456 stands), with the located limit where its function's pass has not begun.
+  - **Rejected.** Unknown for every clause that is not bound yet: its state cannot tell it from a clause in a cycle, which R7-M456
+    keeps at Error. `ResolvedClauseUnknown` over the same step: its judgments settle one by one.
+  - **Moves (no program moves between accepted and rejected).** A failed condition of a conditional member names the member and the
+    relation, and is `Unsupported_Kd` where the comparison is at its limit; a clause Unknown on its own is named before one at a
+    limit; a retained implementation is named. Of two own clauses on one capability each keeps its own fact.
+- **R7-M651 A function whose Constraint is Unknown is ranked in a reference's own selection** (Back, 2026-12-24; Q-1545, first part; PLAN G1745; class 3, valid programs refused; an acceptance mover) SPEC 10.1, 10.4, 10.5.3.
+  - **Rule.** At a closed `S` a reference's row with an Unknown Constraint is compared with `S` and is Applicable with `PremiseUnknown`, as a call's trial gives it, unless its structure misfits: then it is Inapplicable, without a clause fact. `BindFunctionReference` records the clause of the selected function alone, its own or its container's, before it owes anything; a tie names no clause. Before, one Unknown row refused the whole reference. Pending is a row that rests on the split alone (BU-240).
+  - **The query of an outer candidate does not rank it.** `SelectReferenceAt` owes nothing, so its Unknown may be 10.1's or one that a region of the body decides later, and it cannot tell the two apart; a group in which such a row fits counts as Selected. In the reference's own selection the difference is harmless against the Unknown row itself: the selected function is proven and strictly better than it, whatever it becomes. It hides nothing for the other rows: one that an Origin alone parts from `S` was dropped before too, and the Unknown row's record stood over it, so this lands only with the comparison by structure (PLAN G379 (b), Q-1545's third commit).
+  - **Until PLAN G886** a combination of split cases whose Constraint is Unknown fails nothing by itself, as before.
+  - **Rejected:** ranking the Unknown row in the query too (it accepts the INVALID `not-let-two-i`); a guard in this commit for a row that an Origin drops (a second rule for the same drop, in two members).
+- **R7-M653 An Origin never decides whether a function reference or a requirement member applies** (Back, 2026-12-24; Q-1545; PLAN G379 (b); class 1, INVALID programs accepted; an acceptance mover) SPEC 10.4, 10.5.3, 10.7, 10.8, 15.3.6, 15.6.1.
+  - **Rule.** A candidate of a reference that needs `S` applies by the structure of its signature: each input is `S`'s Type (10.7; `Never` is a Type like any other), the result fits `S`'s, every Origin taken as equal (`ReferenceSignatureFits`); a requirement's member likewise (`ErasureSignatureFits`). Its origin clauses, its Origin parameters and the Origins that its slots take from `S` drop it for no other function, for none beside it and for no outer candidate.
+  - **The selected function is judged after it, in one place for each question,** in this order, the first two before it owes anything: its Unknown Constraint (R7-M651); a slot that holds an input Origin which `S` binds at each call (`FailReferenceSlots`; 10.8, 15.3.6: `MissingOriginBinding_Kd`, the contract's own failed condition or the located limit); then its contract, by the erasure of its Item at the reference (`ErasesToFunction`) or, at an `F`, where nothing is erased, by the call's Callable proof (`CheckCallObligation`), whose record stands at the argument.
+  - **Each independent failure is its record** (23.1.2). An Unknown Constraint of the selected function is recorded and its slots and contract are judged beside it (the contract by `ReferenceContract`, without the relations that a region of the body decides); beside it a slot that holds a per-call Origin has no record yet (`rv3c/slot-two-i`; PLAN G3304), and the reference owes, solves and forms nothing after its records. At an `F` the call rests on the failed argument, so its Callable proof records nothing beside the Constraint (`own3a/pc-F-i`; rule W). An erasure whose Item or Closure is not Owned records its contract's failed condition too (`DecideErasure`): Owned reads the environment, the condition the signature, neither the other's verdict. A named Item and a Closure gain that record as a reference does.
+  - **A written Type argument that omits no Origin is its slot** (10.8), as a container's argument is: it is fixed before `S` is matched, and `S`'s part agrees with it in structure alone. One that omits an Origin is bound from `S`, compared after, and takes `S`'s Origin there (15.4.4). An Origin of either that `S` does not allow is no longer `TypeMismatch_Kd`: `UnprovenOriginContract_Kd` at a Function Type (beside `UnprovenConstraint_Kd` where the Item is not Owned), `UnprovenConstraint_Kd` at the argument at an `F`.
+  - **Until PLAN G379 (b) closes** an inferred slot that two parts of `S` bind to different Origins answers as before; a fixed one agrees with both (`inf-res2-v`).
+  - **Rejected:** the whole contract's comparison with the Origin failures filtered out by kind (a condition that stands before a misfit hides it, and the solve runs for each candidate); a judge of its own at `F` (a second copy of the Callable proof).
 - **R7-M643 A function reference is ranked at the closed `S` of each outer candidate, by its group's own selection** (Back, 2026-12-24; Q-1527, first part; PLAN G1747; class 3, valid programs refused; Major, an acceptance mover) SPEC 10.4, 10.5.1, 10.5.3, 10.8 (Unbound slots).
   - **Rule.** `SelectReferenceAt` (it replaces `FunctionGroupFits`, which asked only whether one function fits) runs the selection of 10.4 (`SelectBest`) over the group's rows at `S` and answers Selected, NoneApplicable or Ambiguous. An ambiguous reference does not check there (10.5.1), so that outer candidate is inapplicable and keeps the tie as its reason (`LeaveChecked`). `FitArgument` and `CallableAt` (`FitPerCall`) read it for a direct argument, a part of a literal, a join's arm, a Case's payload and an initializer's argument alike. A tie at an instantiated `S` ends there: no Origin is what it misses. `TryReferenceRow` is the one step for a row, for this query and for `BindFunctionReference`.
   - **A group that the binding refuses with a record of its own counts as Selected** (`UnsupportedGroup`, `SlotVariables`, an Error or a Pending row; PLAN G1745, G886), so that record stands after the outer selection.
@@ -41816,3 +41850,21 @@ current plan's prefix (R7-M* during R7).
     - A Closure of an argument that no candidate selects gains its own independent records in a declaration whose header is a
       cycle (`l-unselected-i`, `c1-unselected-closure-i`, `a13`).
   - `earlyEvidence` stays: a constant's qualifier may form a Type before the publication (`S<ref/i32 during static>.D.m`).
+- **R7-M650 Every Binding record but a failed proof's names the failed inputs that its check read (R7-E5 c2-rw 1 to 4)** (Front,
+  2026-12-24; Q-1560) SPEC 8.5.5, 23.1.2 (rule W). Amends R7-M243: the requirement table holds one Node row, `InvalidConstraint`;
+  `Duplicate` stays Declared and every other row is Stated.
+  - **Rule.** A check that fails because it read a failed input names it: `FailedInput(part)` where the part has failed by then,
+    `Cause(part)` where a later check judges it (a projection use, a specification, a base clause that an omitted base selection
+    rests on). A check that read no failed input names none, and its record is direct, whatever its node read besides.
+  - **Identity.** A cause is no part of a problem's identity. Two reports of one key that differ in their causes alone are one
+    problem with the causes joined; one without a cause makes it direct (R4-M132's rule of the MIR, `ProblemFact.MergeCauses`).
+  - **Cycles.** Of records that name each other the first stands and the others rest on it (`InputsReported`).
+  - **A proof over a failed declaration** answers Error with that declaration as its cause (`ErrorFrom`), so its use rests on it.
+  - **No silent failure.** A Case construction and a value call record their misfit at the check, so each failure that can name an
+    input has its problem (4b).
+  - **Rejected.** To keep deriving a Stated record from its node's reads: an independent record is lost where its check read
+    neither (PLAN G1141). To compare causes as facts: the order in which two checks of one key ran would decide a broken contract.
+  - **Moves (Q13; no program moves between accepted and rejected).** Independent records come back: a limit beside a failed part
+    that its check does not read (a dispatch limit, an omitted capture list), the first `InvalidAssociatedType_Kd` of a cycle of
+    associated Types. Dependent ones go: an `InvalidConstraint_Kd` at a use over a failed declaration, a `TypeMismatch_Kd` of a
+    Case construction over an invalid enum and of an interpolated write over its failed writer.
