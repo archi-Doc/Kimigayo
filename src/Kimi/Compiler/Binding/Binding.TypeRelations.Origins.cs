@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -341,15 +342,20 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (PLAN G379 (b); the owner's O-1183 (B)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots), and the one
-    // reading of every Type that the Constraints read where two parts of S bind one slot apart (Part). `Body`: whose regions are variables, the one bound or at
-    // Final the use's. `Equates`: an equality binds two Origins. `Open`: a region without an answer yet was met, so nothing read here is an answer.
-    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance contract) : IPartRewrite
+    // reading of every Type that a condition reads that names a slot bound apart by two parts of S (Part). `Body`: whose regions are variables, the one bound or at
+    // Final the use's. For the slot being read, `Differs`: its bindings are apart at such a place; `Equates`: an equality binds two Origins; `Open`: a region without
+    // an answer yet was met, so nothing read for it is an answer. By slot, `Apart`: S binds it more than one Type; `Upper`: they are apart at a contravariant place;
+    // `Waiting`: it was Open, the container by the number after the function's own slots (ApartArgumentProof).
+    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance contract, int count) : IPartRewrite
     {
         internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.JudgedBody(binding.ConstraintScope(use));
         internal readonly CallableInstance Contract = contract; // S's input conditions are premises of the comparison with S alone, and of no Constraint (SPEC 15.3.4, 15.6.1).
         internal OriginVariance Differs;
         internal bool Equates;
         internal bool Open;
+        internal SlotSet Apart = NewSlotSet(count);
+        internal SlotSet Upper = NewSlotSet(count);
+        internal SlotSet Waiting = NewSlotSet(count + 1);
         internal uint Query; // The live query of partForms that Part reads.
         private readonly int names = binding.columnNames.Count;
         private bool? supposes;
@@ -426,6 +432,18 @@ public sealed partial class Binding
             this.Open |= met;
             column.RemoveRange(end, column.Count - end);
             return one ? this.Named(best!) : this.None();
+        }
+
+        // Ends the reading of `slot`: whether it waits for a region's answer, whose forms no other slot takes then.
+        internal void Settle(int slot)
+        {
+            if (this.Open)
+            {
+                Debug.Assert(binding.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeRefutation).");
+                this.Waiting.Add(slot);
+                binding.partForms.End(this.Query);
+                (this.Open, this.Query) = (false, binding.partForms.Begin(binding.storageVersion));
+            }
         }
 
         // Ends what Part and Named keep for the candidate.
