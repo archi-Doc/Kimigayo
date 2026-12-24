@@ -1648,25 +1648,18 @@ public sealed partial class Binding
         return region is null ? meet ?? exact : exact ?? region;
     }
 
-    // SPEC 15.3.6 (the owner's O-1183 (B)): whether several Origins, not all proven equal, fix `variable` (Partners), each read as a bound is: a region of the
-    // body as its candidate so far, and nothing where it has none. It equals none of them while a Constraint is judged: it stands by its region, whose one
-    // value (Fixed) is recorded once the candidate is selected (RecordOpenings), so a Constraint that needs the value is Unknown before.
+    // SPEC 15.3.6 (the owner's O-1183 (B)): whether several Origins, not all proven equal, fix `variable` (Partners), each as what a bound at it gives (BoundValue).
+    // It equals none of them while a Constraint is judged: it stands by its region, whose one value (Fixed) is recorded once the candidate is selected
+    // (RecordOpenings), so a Constraint that needs the value is Unknown before.
     private bool FixedBySeveral(OriginInference inference, BoundOrigin variable)
     {
-        var (first, several, held) = ((BoundOrigin?)null, false, this.readsUnboundedRegion);
+        var (first, several) = ((BoundOrigin?)null, false);
         foreach (var (member, partner) in inference.Partners)
         {
-            var read = ReferenceEquals(member, variable) ? this.ValueIn(partner, BodyOwner(inference.Use), BorrowPattern.None).Read : null;
-            var value = read is not null && RegionIn(read, this.formingBody) ? null : read;
-            foreach (var source in read is not null && value is null && this.NoAnswerYet(read) ? this.LocalRegionSources(read) : [])
-            {
-                value = value is null ? source.Origin : this.CandidateMeet(value, source.Origin);
-            }
-
+            var value = ReferenceEquals(member, variable) ? this.BoundValue(partner).Value : null;
             several |= value is not null && !this.EqualAtUse(inference, first ??= value, value, RegionCases.Every);
         }
 
-        this.readsUnboundedRegion = held;
         return several && !inference.Statics.ContainsKey(variable);
     }
 
