@@ -35,7 +35,8 @@ public partial class KimiLibraryShapeTest
         ["LocalRegion.Taken"] = "the cases of a region's row that a proof took as its value (SPEC 15.6.5), a set by their patterns, selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
-        ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
+        ["BindingSymbol.queries"] = "the packed query states, selected by their width; their stamp is BindingSymbol.queryPass",
+        ["BoundContract.Version"] = "n5: 0 on a declaration's own shape, whose state is the Refinement query; each bound reference's is asserted Frozen (e3)",
         ["ComponentSummary.Epoch"] = "n6: a per-epoch memo of Binding's, the program's, not a library object",
         ["Binding.hirVersion"] = "n8: a per-compilation counter of Binding's, on no library object",
         ["Binding.originRowsVersion"] = "n8",
@@ -143,7 +144,7 @@ public partial class KimiLibraryShapeTest
         var function = DeclaredSymbols(c).First(x => x.Kind == BindingSymbolKind.Function && ReferenceEquals(x.Declaration.CodeContext?.Kotonoha, c.Library.Kotonoha));
         var stamp = typeof(BindingSymbol).GetField("queryPass", BindingFlags.Instance | BindingFlags.NonPublic)!;
         stamp.SetValue(function, Binding.Frozen32);
-        typeof(BindingSymbol).GetField("queries", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(function, (ushort)((int)DeclState.Done << ((int)DeclQueryKind.Signature * 2)));
+        typeof(BindingSymbol).GetField("queries", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(function, (uint)DeclState.Done << ((int)DeclQueryKind.Signature * 2));
         var pass = (ulong)typeof(Binding).GetField("storageVersion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)! + 1;
         function.SetQueryState(DeclQueryKind.SignatureVerdict, pass, DeclState.Running);
         function.SetQueryState(DeclQueryKind.Signature, pass, DeclState.NotStarted);
@@ -403,7 +404,7 @@ public partial class KimiLibraryShapeTest
             Assert.All(functions, static x => Assert.True(x.QueriesFrozen));
             foreach (var function in clear ? functions : [])
             {
-                queries.SetValue(function, (ushort)((ushort)queries.GetValue(function)! & ~(3 << ((int)DeclQueryKind.SignatureVerdict * 2))));
+                queries.SetValue(function, (uint)queries.GetValue(function)! & ~(3u << ((int)DeclQueryKind.SignatureVerdict * 2)));
             }
 
             var result = c.Bind();
@@ -418,7 +419,7 @@ public partial class KimiLibraryShapeTest
     // refuses a library with records of any kind (issues, derived issues, non-failing records: lints and warnings), so on each target
     // class the library rows cover (probe 1: pointer widths 64 with the default x86_64-pc-windows-msvc, 32 and 16; eight triples gave
     // no record and identical library MIR) the empty program's Final Bind completes with no record of any kind, warnings included, and
-    // every library header DeclQuery binds, every library struct's inherited conformances and every library Contract's effect bounds are
+    // every library header DeclQuery binds, every library struct's inherited conformances and every library Contract's shape and effect bounds are
     // Done and Frozen.
     [Theory]
     [InlineData("x86_64-pc-windows-msvc")]
@@ -441,6 +442,7 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(library.Where(x => x.Declaration is StructKoto && x.QueryState(DeclQueryKind.InheritedConformances, pass) != DeclState.Done).Select(static x => x.Name));
         Assert.Contains(library, static x => x.Contract is not null);
         Assert.Empty(library.Where(x => x.Contract is not null && x.QueryState(DeclQueryKind.EffectBounds, pass) != DeclState.Done).Select(static x => x.Name));
+        Assert.Empty(library.Where(x => x.Contract is not null && x.QueryState(DeclQueryKind.Refinement, pass) != DeclState.Done).Select(static x => x.Name));
         // SPEC 22.1 (T's ruling 197): a `Kimi.X86` catalog entry (EntryFlags.X86) is present exactly where `arch == "x86_64"` holds; every
         // other entry is present on each target.
         var x86 = target.StartsWith("x86_64-", StringComparison.Ordinal);
@@ -652,7 +654,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // e3 (O15; s11-design E3 and 6.3): the library's bound Contract references are the layer part's, complete when the freeze stamps the
-    // library: every entry's State 2 (a reference keeps no effect table: R7-M164), and every reference an entry's Contract holds (its
+    // library: every entry's Version Frozen (a reference keeps no effect table: R7-M164), and every reference an entry's Contract holds (its
     // ancestors, its requirements' and associated Types' declaring Contracts) a declaration's own symbol or an entry of the part. After
     // a second Bind, Analyze and an edit then a Bind of Hello they are the same objects with the same storage, never rewritten (each
     // list's mutation counter unchanged). Before S1-1 each run's library pass reset its entries (ResetContracts) and built them again.
@@ -663,7 +665,7 @@ public partial class KimiLibraryShapeTest
         var declared = new HashSet<BindingSymbol>(DeclaredSymbols(c), ReferenceEqualityComparer.Instance);
         var layer = c.Library.Layer.Part.BoundContracts;
         Assert.NotEmpty(layer);
-        Assert.Empty(layer.Values.Where(static x => x.Contract is not { State: 2 }).Select(static x => x.Type!.ToString()));
+        Assert.Empty(layer.Values.Where(static x => x.Contract is not { Version: Binding.Frozen }).Select(static x => x.Type!.ToString()));
         var entries = new HashSet<BindingSymbol>(layer.Values, ReferenceEqualityComparer.Instance);
         Assert.Empty(layer.Values.SelectMany(static x => x.Contract!.Ancestors.Concat(x.Contract.Requirements.Concat(x.Contract.AssociatedTypes).Select(static r => r.Contract)))
             .Where(x => !declared.Contains(x) && !entries.Contains(x)).Select(static x => x.Type?.ToString() ?? x.Name));
@@ -684,7 +686,7 @@ public partial class KimiLibraryShapeTest
             yield return key;
             yield return reference;
             yield return contract;
-            yield return (contract.State, contract.HasEffectBounds, contract.HasUnresolvedParents);
+            yield return (contract.Version, contract.HasEffectBounds, contract.HasUnresolvedParents);
             // Each view is its storage List.
             foreach (var list in new[] { (IList)contract.Ancestors, (IList)contract.Requirements, (IList)contract.AssociatedTypes, contract.ClauseStorage, (IList)contract.EffectBounds })
             {

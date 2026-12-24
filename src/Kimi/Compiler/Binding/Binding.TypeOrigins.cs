@@ -768,6 +768,12 @@ public sealed partial class Binding
 
     private void SlotPropertyPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
     {
+        // SPEC 11.6, 3.2.1: a declaration's stored Types are written, and no written Type names a Closure or a Function Item.
+        if (type.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
+        {
+            throw new InvalidOperationException($"`{type}` stands in a declaration's storage (InternalInvariant).");
+        }
+
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
         {
@@ -778,7 +784,7 @@ public sealed partial class Binding
         // still completing; only the slots the declaration actually owns carry requirements.
         var declared = type.Symbol?.Schema;
 
-        // A part reached through a signature (a nested slot's stored signature, a held part no signature names, a Closure's signature)
+        // A part reached through a signature (a nested slot's stored signature, a projection's Origin argument)
         // is met at the weaker of Signature and the walk's own position (SPEC 15.3.5, DECISIONS BU-272).
         var inSignature = position < StoragePosition.Signature ? position : StoragePosition.Signature;
         for (var i = 0; i < type.OriginArguments.Count && i < (declared?.Origins.Count ?? 0); i++)
@@ -799,82 +805,49 @@ public sealed partial class Binding
             this.AccumulateOrigin(type.OriginArguments[i], schema, sign, default, this.NestedUse(source.Occurrence, type, schema), at, ref changed);
         }
 
-        // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
-        // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
-        // pair layer's slot); one it names is read through that signature (below). So is an Origin argument of a projection that the
-        // declaration's scope leaves one (StoredForm): no declaration states its variance (SPEC 15.3.5, 8.5.4; PLAN G2270).
-        var parts = this.PartsOf(type);
-        var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
-        for (var i = type.Kind == BoundTypeKind.AssociatedProjection ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        // An Origin argument of a projection that the declaration's scope leaves one (StoredForm) is an invariant position and no use, an
+        // occurrence in every case (DECISIONS R7-M265): no declaration states its variance (SPEC 15.3.5, 8.5.4; PLAN G2270).
+        for (var i = 0; type.Kind == BoundTypeKind.AssociatedProjection && i < type.OriginArguments.Count; i++)
         {
-            if (i < type.OriginArguments.Count || this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
-            {
-                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotCases(true, default), inSignature, ref changed);
-            }
+            this.AccumulateOrigin(type.OriginArguments[i], schema, 0, default, new SlotCases(true, default), inSignature, ref changed);
         }
 
-        for (var i = 0; i < parts.Types.Count; i++)
+        for (var i = 0; i < type.Components.Count; i++)
         {
-            StoragePosition component;
-            int sign;
-            GenericSlot? argument = null;
-            if (i >= type.Components.Count)
+            // SPEC 15.3.5: a component's variance is PartVariance's at the declaring scope, the declaration's own context (B's
+            // ruling (z15) 2); a slot no position uses (Unused) contributes nothing.
+            var variance = this.PartVariance(type, i, this, null, default);
+            if (variance == OriginVariance.Unused)
             {
-                if (this.HeldSlotOccurrence(type, heldOrigins + i - type.Components.Count) != OriginVariance.Unused)
-                {
-                    continue;
-                }
-
-                (component, sign) = (StoragePosition.Signature, 0);
+                continue;
             }
-            else
+
+            // SPEC 15.3.5 (DECISIONS BU-272): a component is reached where its holder stores it, a Function Type's parameters and
+            // result in a signature and a Type argument where its declaration stores the parameter, and the walk passes at the weaker
+            // position.
+            var sign = ComposePolarity(polarity, variance);
+
+            // An argument beyond its declaration's slots, while a pass still completes (:459-460), is walked as written, as its
+            // variance is.
+            var argument = type.Kind == BoundTypeKind.Constructed && declared is { } stored && i < stored.GenericSlots.Count ? stored.GenericSlots[i] : null;
+            var component = type.Kind switch
             {
-                // SPEC 15.3.5: an own component's variance is PartVariance's at the declaring scope, the declaration's own context (B's
-                // ruling (z15) 2); a slot no position uses (Unused) contributes nothing.
-                var variance = this.PartVariance(type, i, this, null, default);
-                if (variance == OriginVariance.Unused)
-                {
-                    continue;
-                }
-
-                // SPEC 15.3.5 (DECISIONS BU-272): a component is reached where its holder stores it, a Function Type's parameters and
-                // result in a signature and a Type argument where its declaration stores the parameter, and the walk passes at the weaker
-                // position.
-                sign = ComposePolarity(polarity, variance);
-
-                // An argument beyond its declaration's slots, while a pass still completes (:459-460), is walked as written, as its
-                // variance is.
-                argument = type.Kind == BoundTypeKind.Constructed && declared is { } stored && i < stored.GenericSlots.Count ? stored.GenericSlots[i] : null;
-                component = type.Kind switch
-                {
-                    BoundTypeKind.Function => StoragePosition.Signature,
-                    BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
-                    BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
-                        or BoundTypeKind.RestedProjection or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
-                    _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
-                };
-            }
+                BoundTypeKind.Function => StoragePosition.Signature,
+                BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
+                BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
+                    or BoundTypeKind.RestedProjection or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary => StoragePosition.Stored,
+                _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
+            };
 
             var at = component < position ? component : position;
 
             // SPEC 8.1.1, 8.1.2 (G1466b): a Constructed argument's outer Origin is reached where its declaration stores the pair
             // (OuterPosition, never above Position); every other part's layer at `at`.
             var outer = argument is { } slot && slot.OuterPosition < at ? slot.OuterPosition : at;
-            this.SlotLayer(parts.Types[i], schema, sign, at, outer, ref changed);
-            if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
+            this.SlotLayer(type.Components[i], schema, sign, at, outer, ref changed);
+            if (this.FirstVisit(type.Components[i], query, VisitState(sign, at)))
             {
-                this.SlotPropertyPart(parts.Types[i], schema, sign, at, ref changed, query);
-            }
-        }
-
-        // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
-        // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
-        if (this.StoredClosureSignature(type) is { } signature)
-        {
-            this.SlotLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
-            if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
-            {
-                this.SlotPropertyPart(signature, schema, polarity, inSignature, ref changed, query);
+                this.SlotPropertyPart(type.Components[i], schema, sign, at, ref changed, query);
             }
         }
 

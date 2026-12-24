@@ -877,7 +877,7 @@ public sealed partial class Binding
     {
         if (!this.regionPositions.TryGetValue((root, origin), out var position))
         {
-            position = this.OccurrenceOf(root, origin, null, this);
+            position = this.OccurrenceOf(root, origin, null);
             this.regionPositions[(root, origin)] = position;
         }
 
@@ -1712,7 +1712,7 @@ public sealed partial class Binding
                 Add(type.Origin, polarity);
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    Add(parts.Origins[i], ComposeVariance(polarity, this.OriginArgumentOccurrence(type, i, this).Every.At));
+                    Add(parts.Origins[i], ComposeVariance(polarity, this.OriginArgumentOccurrence(type, i).Every.At));
                 }
 
                 for (var i = 0; i < parts.Types.Count; i++)

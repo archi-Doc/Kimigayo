@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -163,11 +164,6 @@ public sealed partial class Binding
 
     private void ResetContracts()
     {
-        foreach (var bound in this.boundContracts.Values)
-        {
-            bound.Contract!.State = 0; // The running pass's own entries (PassPart.BoundContracts): a pass never resets another's.
-        }
-
         this.ResetAssociatedInference();
         this.failedCause = null;
         this.dependence = int.MaxValue;
@@ -197,7 +193,6 @@ public sealed partial class Binding
             }
 
             var shape = HirTables.Symbol(contract)!.Contract ??= new(HirTables.Symbol(contract)!);
-            shape.State = 0;
             shape.HasUnresolvedParents = false;
             shape.AncestorStorage.Clear();
             shape.RequirementStorage.Clear();
@@ -349,18 +344,17 @@ public sealed partial class Binding
     private bool BuildContract(BoundContract shape)
     {
         var contract = (ContractKoto)shape.Symbol.Declaration;
-        if (shape.State != 0)
+        Debug.Assert(!IsBoundContractReference(shape.Symbol), "A bound reference's shape is BoundContractReference's.");
+        if (this.BeginQuery(shape.Symbol, DeclQueryKind.Refinement) is var state and not DeclState.NotStarted)
         {
-            if (shape.State == 1)
+            if (state == DeclState.Running)
             {
-                this.Record(contract, BindingFailure.Cycle, []);
-                return false;
+                this.Record(contract, BindingFailure.Cycle, []); // SPEC 8.4.3: a refinement cycle (Binding.DeclQuery, the Refinement row's re-entry).
             }
 
-            return shape.State == 2;
+            return state == DeclState.Done;
         }
 
-        shape.State = 1;
         var valid = HirTables.State(contract) != BindingState.Invalid;
         for (var i = 0; i < contract.Bases.Count; i++)
         {
@@ -399,15 +393,8 @@ public sealed partial class Binding
                 {
                     var site = this.UnselectedTypeSite(name, out var recorded);
                     this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType, null, recorded);
-                    if (!ReferenceEquals(name, site))
-                    {
-                        this.CompleteDependent(name, site);
-                    }
-
-                    if (!ReferenceEquals(syntax, name))
-                    {
-                        this.CompleteDependent(syntax, name); // A transparent wrapper rests on its Name.
-                    }
+                    RestOnInner(name, site);
+                    RestOnInner(syntax, name);
                 }
                 else
                 {
@@ -441,9 +428,9 @@ public sealed partial class Binding
 
             if (parent is null)
             {
-                // SPEC 23.1.2: BindContractReference failed the reference first (its arity or an Origin argument, SPEC 9.7.1) and formed
-                // nothing, which this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe a1).
-                this.Fail(syntax, BindingFailure.InvalidConstraint);
+                // SPEC 23.1.2: the reference holds its failure, its own record or a part's (BindContractReference); the parent, which only
+                // reads it, adds none.
+                RestOnInner(syntax, name);
                 valid = false;
                 continue;
             }
@@ -510,7 +497,6 @@ public sealed partial class Binding
         // Every ancestor has fewer ancestors than any of its descendants. This gives
         // conformance verification one order in which inherited proofs are available.
         shape.AncestorStorage.Sort(static (left, right) => left.Contract!.Ancestors.Count.CompareTo(right.Contract!.Ancestors.Count));
-        shape.State = valid ? (byte)2 : (byte)3;
         for (var i = 0; i < shape.Requirements.Count; i++)
         {
             var member = shape.Requirements[i];
@@ -527,9 +513,21 @@ public sealed partial class Binding
             // SPEC 23.1.2: invalid over a failed refinement or its own cycle, which it reads: the slot's first failure keeps it derived (no
             // record of its own beside them) until R7-E5's per-problem inputs (D-924; probe c1).
             this.Fail(contract, BindingFailure.InvalidConstraint);
+            this.FailQuery(shape.Symbol, DeclQueryKind.Refinement);
+            return false;
         }
 
-        return valid;
+        this.CompleteQuery(shape.Symbol, DeclQueryKind.Refinement);
+        return true;
+
+        // SPEC 23.1.2: a written layer rests on the one below it that failed: a transparent wrapper on its Name, a Name on its path's step.
+        void RestOnInner(Koto outer, Koto inner)
+        {
+            if (!ReferenceEquals(outer, inner))
+            {
+                this.CompleteDependent(outer, inner);
+            }
+        }
 
         void AddRequirement(BoundRequirement requirement)
         {
@@ -620,7 +618,7 @@ public sealed partial class Binding
         return this.ContractConstraint(constraint, scope, self, normalize, reference, ref completion);
     }
 
-    // W4: `completion` meets each part's (InstantiatedContract; the reference's substitution and ContractTypeAnswer for each Type).
+    // W4: `completion` meets each part's (InstantiatedContract, InstantiatedType).
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
     {
         if (constraint.Kind == ConstraintKind.Not)
@@ -640,18 +638,9 @@ public sealed partial class Binding
             return constraint;
         }
 
-        var subject = Instantiate(constraint.Subject, ref completion);
-        var required = constraint.RequiredType is { } stated ? Instantiate(stated, ref completion) : null;
+        var subject = this.InstantiatedType(constraint.Subject, scope, self, normalize, reference, ref completion);
+        var required = constraint.RequiredType is { } stated ? this.InstantiatedType(stated, scope, self, normalize, reference, ref completion) : null;
         return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
-
-        BoundType Instantiate(BoundType type, ref Completion met)
-        {
-            var substituted = met;
-            var bound = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted);
-            var (image, formed) = this.ContractTypeAnswer(bound, scope, self, normalize);
-            met = Meet(met, Meet(substituted, formed));
-            return image;
-        }
     }
 
     private void ValidateConformances(BindingMode mode, bool final)

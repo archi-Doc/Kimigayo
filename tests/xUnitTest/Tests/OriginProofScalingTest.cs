@@ -1845,6 +1845,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.5 (R7-D3 A; PLAN G144): a chain of Closures, each taking the one before it, the first naming y's Origin, so each has that Origin as
+    // its argument through all those before it. A definition's slots are formed once, each from the slots of the one before: the walks and the
+    // scanned premises grow linearly in the links. Read again at each ask, 400 links took 86 s to check (dev 87519cc6e2).
+    [Fact]
+    public void AClosureChainsSlotsAreFormedOnceEach()
+    {
+        var rows = new[] { 40, 80, 160 }.Select(static n =>
+        {
+            var source = new StringBuilder("func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\npublic func main()\n");
+            source.Append("    let outer = func [] (y: ref/i32) -> i32\n        let c0 = func [] (z: ref/(ref/i32 during y)) -> i32 => 0\n");
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"        let c{i} = pass(c{i - 1}@ref, func [] (x) -> i32 => 1)\n");
+            }
+
+            var (c, _) = WellFormedParts(source.Append("        return 0\n    let v = 1\n    let n = outer(v@ref)\n").ToString());
+            return (Links: n, Walks: (long)c.Binding.OccurrenceWork, Premises: c.Binding.OriginProofMetrics!.ScannedPremises);
+        }).ToArray();
+        output.WriteLine($"closure chain: {string.Join(' ', rows)}");
+        Assert.True(rows[1].Walks > rows[0].Walks && MirBorrowsTest.Grows(rows.Select(static x => x.Walks).ToArray(), 2), string.Join(' ', rows));
+        Assert.True(MirBorrowsTest.Grows(rows.Select(static x => x.Premises).ToArray(), 2), string.Join(' ', rows));
+    }
+
     // SPEC 15.6.1 (PLAN G1995; DECISIONS R7-M310): what each of n unannotated locals adds to a body, the parts of its Type that are walked
     // and the relations that it states as rows: nothing for a Type that relates nothing (BoundType.FormsRelation), one row per relation of a
     // `var`'s own regions, and for a `let` one per relation between two regions of its value and none over fixed Origins or a local's Borrow.

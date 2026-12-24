@@ -49,9 +49,8 @@ public sealed partial class Binding
         => receiver switch { SemanticsKind.Ref => "Shared calls only", SemanticsKind.Uniq => "Shared and Exclusive calls only", _ => "every call" };
 
     // The limit a Resource record of Binding names (SPEC 8.3.3 Limits, 23.1.1): each implementation limit Binding records at a node is a row;
-    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument. A
-    // failure without facts is the premise closure's (RefuseProof's, the identity table's Limit class); a problem names its bound by its
-    // Reason fact (ReportProblem).
+    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument: a
+    // problem's Reason fact names it, and one without facts is the premise closure's (RefuseProof's, the identity table's Limit class).
     private static (long Limit, string? Bound)? ImplementationLimit(BindingFailure failure)
         => failure switch
         {

@@ -1172,17 +1172,9 @@ public sealed partial class Binding
             var owned = scope.Owner.BindingFailure == BindingFailure.None;
             var clauses = this.identityClauses.Count;
             this.identityRecorded.Add(scope, (owned, limited, null, (clauses, 0)));
-            if (ImplementationLimit(failure) is not null)
+            if (failure is BindingFailure.AnalysisLimit or BindingFailure.Unsupported)
             {
-                // A Resource record (SPEC 8.3.3 Limits, 23.1.1) is written as every limit writer writes it (RefuseProof's, TypeHeight's): the
-                // owner's failure, whose issue names its limit (ReportIssue); a problem carries no limit fact.
-                this.Fail(scope.Owner, failure);
-                return true;
-            }
-
-            if (failure == BindingFailure.Unsupported)
-            {
-                this.Record(scope.Owner, failure, []); // a problem of its own where the owner's first failure is another check's (SPEC 23.1.2)
+                this.RecordNumbered(scope.Owner, failure, []); // a problem of its own where the owner's first failure is another check's (SPEC 23.1.2)
                 return true;
             }
 
