@@ -21,10 +21,10 @@ public sealed class ContractKoto : DeclarationContainerKoto
     public override bool IsInstantiable => false;
 
     /// <summary>Gets a value indicating whether Type parameters are declared: a Contract declares them (SPEC §8.4) but no Origin parameters.</summary>
-    public override bool SupportsGenerics => true;
+    public override bool TakesGenericParameters => true;
 
     /// <inheritdoc/>
-    public override bool SupportsTypeConstraints => true;
+    public override bool TakesConstraints => true;
 
     /// <summary>Initializes a new instance of the <see cref="ContractKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
@@ -41,5 +41,5 @@ public sealed class ContractKoto : DeclarationContainerKoto
 
     /// <inheritdoc/>
     public override void Parse(ref TokenReader reader)
-        => this.ParseMembers(ref reader, true, false);
+        => this.ParseMembers(ref reader, parseDeclarationContainers: false);
 }

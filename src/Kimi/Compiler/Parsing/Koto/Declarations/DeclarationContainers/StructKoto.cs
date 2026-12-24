@@ -93,13 +93,13 @@ public sealed class StructKoto : DeclarationContainerKoto
     public override bool IsInstantiable => true;
 
     /// <inheritdoc/>
-    public override bool SupportsGenerics => true;
+    public override bool TakesGenericParameters => true;
 
     /// <inheritdoc/>
-    public override bool SupportsOrigins => true;
+    public override bool TakesOriginHeader => true;
 
     /// <inheritdoc/>
-    public override bool SupportsTypeConstraints => true;
+    public override bool TakesConstraints => true;
 
     /// <summary>Initializes a new instance of the <see cref="StructKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
@@ -116,5 +116,5 @@ public sealed class StructKoto : DeclarationContainerKoto
 
     /// <inheritdoc/>
     public override void Parse(ref TokenReader reader)
-        => this.ParseMembers(ref reader, parseTypeConstraints: true, parseDeclarationContainers: true);
+        => this.ParseMembers(ref reader, parseDeclarationContainers: true);
 }

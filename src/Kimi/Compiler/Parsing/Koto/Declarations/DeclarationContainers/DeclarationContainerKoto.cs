@@ -62,14 +62,14 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     /// <summary>Gets a value indicating whether every member is static.</summary>
     public virtual bool HasStaticMembersOnly => false;
 
-    /// <summary>Gets a value indicating whether generic parameters are supported.</summary>
-    public virtual bool SupportsGenerics => false;
+    /// <summary>Gets a value indicating whether the declaration takes <c>GenericParameters</c> after its Name (SPEC F.6.1, F.6.2).</summary>
+    public virtual bool TakesGenericParameters => false;
 
-    /// <summary>Gets a value indicating whether origins are supported.</summary>
-    public virtual bool SupportsOrigins => false;
+    /// <summary>Gets a value indicating whether the declaration takes an <c>OriginHeader</c> (SPEC F.6.1).</summary>
+    public virtual bool TakesOriginHeader => false;
 
-    /// <summary>Gets a value indicating whether type constraints are supported.</summary>
-    public virtual bool SupportsTypeConstraints => false;
+    /// <summary>Gets a value indicating whether the body takes a <c>ConstraintClause</c> as an item (SPEC F.6.1, F.6.2).</summary>
+    public virtual bool TakesConstraints => false;
 
     private List<Koto>? kotoList;
 
@@ -201,7 +201,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     /// <param name="constraint">The constraint to add.</param>
     public void AddTypeConstraint(IsKoto constraint)
     {
-        if (!this.SupportsTypeConstraints)
+        if (!this.TakesConstraints)
         {
             return;
         }
@@ -262,7 +262,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         this.hasBindingHeader = true;
         // Synthesized path groups have no header and acquire their first explicit modifiers.
         this.Modifier = modifier;
-        if (this.SupportsGenerics && genericArguments is not null && this.genericArguments is not { Count: > 0 })
+        if (this.TakesGenericParameters && genericArguments is not null && this.genericArguments is not { Count: > 0 })
         {
             if (this.genericArguments is null)
             {
@@ -276,7 +276,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             this.Adopt(genericArguments);
         }
 
-        if (this.SupportsOrigins && origins is not null && this.OriginList is not { Count: > 0 })
+        if (this.TakesOriginHeader && origins is not null && this.OriginList is not { Count: > 0 })
         {
             if (this.OriginList is null)
             {
@@ -659,17 +659,16 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
 
     /// <summary>Parses the member declarations of a block body.</summary>
     /// <param name="reader">The token reader.</param>
-    /// <param name="parseTypeConstraints">Whether ordinary type constraints are accepted.</param>
     /// <param name="parseDeclarationContainers">Whether nested Declaration Containers are accepted.</param>
-    protected void ParseMembers(ref TokenReader reader, bool parseTypeConstraints, bool parseDeclarationContainers)
+    protected void ParseMembers(ref TokenReader reader, bool parseDeclarationContainers)
     {
         ConsumeBlockStart(ref reader);
         var list = new MemberItems(
             this,
             new MemberParseState(
-                parseTypeConstraints,
+                this.TakesConstraints,
                 parseDeclarationContainers,
-                parseTypeConstraints && this.typeConstraints is not { Count: > 0 } && OriginClauses.Get(this).Count == 0));
+                this.TakesConstraints && this.typeConstraints is not { Count: > 0 } && OriginClauses.Get(this).Count == 0));
         reader.Depth++; // The members lie one level below their container (DECISIONS BU-112).
         Parser.ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;

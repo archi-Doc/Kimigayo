@@ -99,7 +99,7 @@ public sealed partial class Binding
             foreach (var witness in path.Invalid ? [] : path.WitnessStorage.FindAll(x => path.Contract.Contract!.Declares(x.Identity)))
             {
                 var (self, implementation, mapped, requirement) = (this.SelfType(path.Type), witness.Implementation, witness.Function, witness.Requirement.Declaration as FunctionKoto);
-                BoundType[] slots = [.. (requirement?.BoundSymbol!.Schema!.GenericSlots ?? []).Select(static x => x.Symbol.WholeType!)];
+                BoundType[] slots = [.. (requirement is null ? [] : HirTables.Symbol(requirement)!.Schema!.GenericSlots).Select(static x => x.Symbol.WholeType!)];
                 var pairs = SubstitutionOf(implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
                 foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))

@@ -245,7 +245,7 @@ public sealed partial class Binding
     // computed at its first demand in the pass); a bound Contract reference keeps none and reads its declaration's. Every shape's
     // declaration is the ContractKoto bound to the declaration's own symbol, which holds the shape (PrepareContracts, KimiLibrary's judged
     // Contracts, BoundContractReference's copy of the Declaration), so this reads it, through the declaration's Symbols column
-    // (Koto.BoundSymbol), with `!`, never a fallback.
+    // (HirTables.Symbol), with `!`, never a fallback.
     private BoundContract EffectTable(BoundContract shape)
     {
         var declared = HirTables.Symbol(shape.Symbol.Declaration)!.Contract!;
