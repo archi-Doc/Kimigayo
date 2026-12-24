@@ -41720,3 +41720,31 @@ current plan's prefix (R7-M* during R7).
   - Rejected: (B2), a frame at every element of about 55 driver steps (a hand-read list that went stale in 19 days and missed two
     programs); the arm as `AnswerSite`'s throw (valid programs would fault the compiler); `Fail` or `RefuseProof` at the binder
     (raw readers take it as a failed input).
+- **R7-M647 The owner of an inaccessible clause records the clause as its cause (R7-E5 b2-rest 3)** (Front, 2026-12-24; Q-1556;
+  02278d7935) SPEC 9.4.1-9.4.4, 23.1.2.
+  A clause, base clause or enum case whose access fails records its own problem; its owner (a struct, an enum, a Contract, a
+  conditional member block, a conformance use, a function) fails only because of it. `RecordAccessOwner` records the owner's `Access`
+  with that part as its `Cause`, at all nine places; the conformance use's record in ContractMatching gains the same fact. `Access` is
+  Stated, so the owner's record is derived and the clause's alone is published. The owner keeps `Access` at its slot, so what reads
+  the owner answers as before.
+  - Amends R7-M62's E2-3b lines "Access parts" and "Temporary": the access owners' mark goes; `JudgedByDeclaredNames`' line stays as
+    it is.
+  - **Rejected.** `RestOnPart(owner, clause)`: the part would be an input of every other failure of the owner (a struct's
+    contradicting clauses, a function's limit), and a conformance use without a failure of its own would record an
+    `InvalidConstraint` beside it.
+  - **Moves (Q13, dependent records on rejected programs):** `InaccessibleBinding_Kd` at the owner -1 per failed clause, where the
+    clause's own record stands. `InvalidConstraint_Kd` +1 at a conditional whose condition is inaccessible, a record SPEC does not
+    give (PLAN G3280). No verdict moves and no program loses its last record. A function's own record at its clause
+    (`ValidateApiAccess`) stays.
+- **R7-M648 The origin of a failed premise stays a fact of its environment; its cause is the environment's one (R7-E5, f9)** (Front,
+  2026-12-24; Q-1556; 02278d7935) SPEC 8.2.3, 8.8.2, 23.1.2. `PremiseFailure.Origin`, `originCauses` and
+  `ConstraintEnvironment.CauseOf` go; the three
+  callers read `FailedPremise`. Nobody read `Origin` but the lookup inside `CauseOf`, and every cause of one environment has the same
+  `Use`. A use's check reads the declaration's premise, so the declaration is the input that it read; to name the clause behind it
+  would be an analysis of dependence beyond the inputs.
+  - `origins` stays without its mark: `ClauseOf` reads it for a written premise as it reads `DerivedFacts`' Origin for a derived one
+    (`JudgeFacts`, SPEC 23.1.2; `AddHeadPremises`, SPEC 8.8.2). An interned Error constraint cannot carry its clause. Of two failed
+    clauses that share one Error the first is kept, and each clause has its own record.
+  - Amends R7-M87 (its "Temporary" bullet: the condition "if that design does not use it, it is removed then" is met) and R7-M240
+    (c2-con-1: "D4's origin and R7-M87's three marks are c2-d4's"): c2-d4 is not built.
+  - **Moves (Q13).** None.
