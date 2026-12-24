@@ -489,8 +489,8 @@ public sealed partial class Binding
         {
             if (k < rows)
             {
-                var (region, root) = (equal[k].Member, slots.Of(equal[k].Member));
-                if (!this.PlaceVariable(region) || slots.Outlives(root, region))
+                var (region, root) = (equal[k].Member, this.PlaceVariable(equal[k].Member) ? slots.Of(equal[k].Member) : null);
+                if (root is null || slots.Outlives(root, region))
                 {
                     continue;
                 }

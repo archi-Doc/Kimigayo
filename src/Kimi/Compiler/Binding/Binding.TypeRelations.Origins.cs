@@ -219,9 +219,10 @@ public sealed partial class Binding
 
         public readonly BoundOrigin Of(BoundOrigin origin)
         {
-            foreach (var (member, root) in this.Equal)
+            for (var i = 0; i < this.Equal.Count; i++)
             {
-                origin = this.Same(member, origin) || this.Same(root, origin) ? root : origin;
+                var (member, root) = this.Equal[i];
+                origin = ReferenceEquals(root, origin) || this.Same(member, origin) || ((i == 0 || !ReferenceEquals(root, this.Equal[i - 1].Root)) && this.Same(root, origin)) ? root : origin;
             }
 
             return origin;
@@ -240,7 +241,7 @@ public sealed partial class Binding
         // (PLAN Q-1569). Whether it is open: neither proven nor one that a variable of the body takes.
         internal bool Unite(BoundOrigin own, BoundOrigin other)
         {
-            var (a, b) = (this.Of(own), this.Of(other));
+            var (a, b) = this.Found ? (own, own) : (this.Of(own), this.Of(other)); // The second round joins none.
             if (!ReferenceEquals(a, b))
             {
                 this.Equal.Add(this.Outlives(a, b) || (!this.Outlives(b, a) && (!binding.PlaceVariable(a) || binding.PlaceVariable(b))) ? (b, a) : (a, b));
