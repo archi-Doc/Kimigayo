@@ -507,9 +507,9 @@ public sealed partial class Binding
         // typed parts have no common Type below a slot the candidate does not fix (InferParts), is one control-flow argument whose
         // sources are its parts. Each typed part (those PositionType takes; a part awaiting its call has no supplied Type, so none is
         // deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type (SelectCommonType,
-        // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan. Where the adapted
-        // parts differ only in Origins (Position or Limit), the first is the evidence and the trial is OriginsAlone; where they have no
-        // common Type, none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a slot the candidate does not fix (NamesOpenSlot),
+        // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan, and an Origin in which
+        // the parts differ at a contravariant position is a variable of the call's solve (PlaceEvidence). Where they have no
+        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a slot the candidate does not fix (NamesOpenSlot),
         // which takes the position's Type whole, a literal beside them makes it the read Type their references reach (BesideLiterals, as
         // PositionType forms it; SPEC 4.3.1, 10.5.1: `consume([n, 1])` binds `T = i32`; PLAN G858's call form, G2551); a fixed slot, an
         // explicit Type argument or the receiver's, keeps its Type and each part is fitted to it (10.8, 10.5.1 ¶2).
@@ -536,14 +536,8 @@ public sealed partial class Binding
             }
 
             var (scope, place) = (binding.ConstraintScope(binding.positionParts[start].Location), this.EvidencePlace(binding.positionParts[start].Node!));
-            var common = binding.SelectCommonType(adapted, scope, place, out var failure);
+            var common = binding.SelectCommonType(adapted, scope, place, out _);
             this.KeepPlace(place);
-            if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
-            {
-                common = FirstSource(adapted); // SPEC 15.6.1 (C1): the first adapted part is the evidence by structure; Origins unknown.
-                this.OriginsAlone = true;
-            }
-
             adapted.Clear();
             common = literal && pattern.Kind == BoundTypeKind.Parameter && binding.NamesOpenSlot(pattern, this.Fixed, default)
                 ? binding.BesideLiterals(common, scope, place.Site) : common;
@@ -613,8 +607,8 @@ public sealed partial class Binding
         // SPEC 10.5.1 (the owner, 2026-10-26; O-408 (a)), 14.9.2: a join's position of several parts is evidence once, by its kind: a
         // Typed one by its typed parts each adapted at the pattern (InferAdaptedParts), in the early pass, and so a Call one whose typed
         // parts have no common Type (U1.6g (a): `typed`) where the pattern names a slot the candidate does not fix (NamesOpenSlot):
-        // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable and parts
-        // that meet by structure alone give OriginsAlone (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
+        // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable
+        // (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
         // the fit fits each part, so each bounds the pattern's Origins (SPEC 15.3.6) and none decides the candidate here. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
         // value's expected Type as an Aggregate position's (4.3.1 Places): a whole at a bare slot (WholeEvidence), else evidence at each
         // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.

@@ -19,7 +19,7 @@ namespace Kimi.Compiler;
 //   skeleton of the Type known there (SPEC 4.3.1), met as a slot's bindings are; the one of the two where only one stands;
 //   else the standing Type; else, at a place with no aggregate part in the late pass, the common Type of its parts' own Types
 //   (PlaceOwnType, SPEC 10.2.1); null for a hole; with its ComparisonFailureKind (Shape where its Types or skeletons disagree in
-//   structure; Position or Limit where they differ only in Origins, R7-P7b-2 C1). A position's typed parts' common Type, literals
+//   structure; Limit where they differ only in Origins at nobody's place, PlaceSite). A position's typed parts' common Type, literals
 //   beside it included (PositionType).
 // - Invariants: the typed parts and literals of a place meet as step 2 finds a common Type; a Type standing above agrees in structure
 //   and Semantics, never adapted (SameBinding); a failed part leaves the place no evidence; the walk binds nothing and closes each child
@@ -119,9 +119,8 @@ public sealed partial class Binding
     // at here. It and the typed parts' common Type meet the place's Types without adaptation (SPEC 4.3.1, 10.8): no literal here is
     // materialized. Its Type is its typed parts' common Type and the Type its literals form in the skeleton of the Type known there, met;
     // where only one of the two stands, that one; else `standing`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape,
-    // with null, when the place's Types or skeletons disagree in structure (an aggregate literal at a `ref/U` Type included); Position or
-    // Limit when its Types differ only in Origins (SPEC 15.6.1), the place then taking its first source's structure (R7-P7b-2 C1), whose
-    // difference from `standing` still refuses.
+    // with null, when the place's Types or skeletons disagree in structure (an aggregate literal at a `ref/U` Type included); Limit,
+    // with null, when its Types differ only in Origins and nobody owns the place (PlaceCandidate), which is no disagreement (SPEC 15.6.1).
     private BoundType? PlaceType(int start, int end, BoundType? standing, bool late, PlaceSite site, ref ComparisonFailureKind conflict)
     {
         if (start == end)
@@ -143,16 +142,11 @@ public sealed partial class Binding
         }
 
         var scope = this.ConstraintScope(this.positionParts[start].Location);
-        var common = this.PositionType(start, end, scope, site, out var typed, out var failure, out var structure);
-        if (structure is not null)
-        {
-            common = structure; // SPEC 15.6.1 (P7-F14 2, C1): only the Origins are unknown; the structure stays evidence.
-            conflict = JoinFailure(conflict, failure);
-        }
-
+        var common = this.PositionType(start, end, scope, site, out var typed, out var failure);
         if ((typed && common is null) || (common is not null && standing is not null && !this.SameBinding(common, standing)))
         {
-            conflict = ComparisonFailureKind.Shape; // SPEC 10.8: two bindings of one place disagree in structure: refused.
+            // SPEC 10.8: two bindings of one place disagree in structure: refused.
+            conflict = JoinFailure(conflict, failure == ComparisonFailureKind.Limit ? failure : ComparisonFailureKind.Shape);
             return null;
         }
 
@@ -161,7 +155,7 @@ public sealed partial class Binding
         var known = common ?? standing;
         if (this.PartsShape(start, end) is not { } shape)
         {
-            return common ?? standing ?? (late ? this.PlaceOwnType(start, end, site, ref conflict) : null); // SPEC 4.3.1: a typed part's Type is the place's
+            return common ?? standing ?? (late ? this.PlaceOwnType(start, end, site) : null); // SPEC 4.3.1: a typed part's Type is the place's
         }
 
         if (!this.SkeletonsAgree(start, end, shape, known, out var fill))
@@ -204,14 +198,13 @@ public sealed partial class Binding
             }
 
             // SPEC 4.3.1 Places, 10.8: the Type the literals form meets the typed parts' as two bindings of a slot do; each child place has
-            // judged that they agree in structure. Where they differ at a contravariant Origin that is not the same or `static`, no meet is
-            // formed yet (PlaceCandidate's Limit; the fold reads no premises): the typed parts' Type stands and the literal's fit judges it
-            // (contra-strong-v, contra-v of the unit's programs), until PLAN G1421.
+            // judged that they agree in structure.
             var types = this.partTypes;
             types.Clear();
             types.Add(common);
             types.Add(formed);
-            common = this.SelectCommonType(types, scope, site, out _) ?? common;
+            common = this.SelectCommonType(types, scope, site, out failure);
+            conflict = JoinFailure(conflict, failure);
             types.Clear();
             return common;
         }
@@ -226,9 +219,8 @@ public sealed partial class Binding
     private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b) && this.SameStructuralPart(b, a));
 
     // SPEC 10.2.1 (O-341 (a)): a hole's own Type in the late pass: the common Type of its parts' own Types (DefaultOf), none when a part
-    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before);
-    // where they differ only in Origins (Position or Limit), the first source's, `conflict` joining that kind (R7-P7b-2 C1).
-    private BoundType? PlaceOwnType(int start, int end, PlaceSite site, ref ComparisonFailureKind conflict)
+    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before).
+    private BoundType? PlaceOwnType(int start, int end, PlaceSite site)
     {
         var types = this.partTypes;
         types.Clear();
@@ -243,23 +235,15 @@ public sealed partial class Binding
             types.Add(own);
         }
 
-        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), site, out var failure);
-        if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
-        {
-            common = FirstSource(types);
-            conflict = JoinFailure(conflict, failure);
-        }
-
+        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), site, out _);
         types.Clear();
         return common;
     }
 
     // SPEC 14.9.2 step 2: the common Type of the typed parts of [start, end), literals of it (BesideLiterals) and safe reference layers
     // over it included; `typed` tells whether there is one; null when there is none or they conflict, `failure` then SelectCommonType's
-    // (None otherwise). `structure` is the position's Type by structure where only Origins differ (Position or Limit, SPEC 15.6.1): the
-    // fold's first source (FirstSource), literals beside it as the common Type takes them; null otherwise (R7-P7b-2 C1).
-    private BoundType? PositionType(
-        int start, int end, BindingScope scope, PlaceSite site, out bool typed, out ComparisonFailureKind failure, out BoundType? structure)
+    // (None otherwise).
+    private BoundType? PositionType(int start, int end, BindingScope scope, PlaceSite site, out bool typed, out ComparisonFailureKind failure)
     {
         var types = this.partTypes;
         types.Clear();
@@ -277,9 +261,7 @@ public sealed partial class Binding
         typed = types.Count > 0;
         failure = ComparisonFailureKind.None;
         var common = typed ? this.SelectCommonType(types, scope, site, out failure) : null;
-        structure = failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? FirstSource(types) : null;
         types.Clear();
-        structure = structure is null || !literal ? structure : this.BesideLiterals(structure, scope, site.Site);
         return literal ? this.BesideLiterals(common, scope, site.Site) : common;
     }
 
@@ -313,7 +295,7 @@ public sealed partial class Binding
             }
         }
 
-        var common = this.PositionType(start, end, scope, site, out var typed, out var kind, out _);
+        var common = this.PositionType(start, end, scope, site, out var typed, out var kind);
         if (typed)
         {
             // SPEC 4.3.1 Places (P1): the typed parts' Type stands at the places of an aggregate part beside them, met there without

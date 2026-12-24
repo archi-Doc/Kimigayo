@@ -91,7 +91,7 @@ public sealed partial class Binding
         // SPEC 14.9.2 step 2, 4.3.1 Places (PLAN G758, G443's Origins half for sources that differ in Origins alone): their common Type
         // meets the Origins as a place's variables (PlaceCommonType, PLAN G1379), a pair layer's slot included, and joins differing raw
         // Origins unstated: each source's fit to it forms its relations with that source's premises; a contravariant difference is Limit,
-        // the located Unsupported_Kd. This does not search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape
+        // the located Unsupported_Kd, at nobody's place alone (PlaceCandidate). This does not search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape
         // exactly where a source's structural part differs from the first source's (SPEC 15.6.1, SameStructuralPart, symmetric, so
         // independent of order), judged from the first failing pair on; otherwise the first failing pair's kind, a PlaceCommonType Shape on
         // a pair SameStructuralPart holds being Position.
@@ -150,10 +150,6 @@ public sealed partial class Binding
         ComparisonFailureKind.Shape => 4,
         _ => 3,
     };
-
-    // SPEC 14.9.2 step 2, 3.8: the fold's first source (SelectCommonType's `first`; Never fits every Type), whose structure every source
-    // shares where the fold's failure is Position or Limit (R7-P7b-2 C1).
-    private static BoundType? FirstSource(List<BoundType> types) => types.Find(static t => !ReferenceEquals(t, BoundType.Never));
 
     // SPEC 14.5.2, 14.9.1 (DECISIONS BU-101): the construct a transfer goes to (TransferTarget), which the jump binding writes
     // to the jump's target row. A null row is a jump the HIR lints record as invalid (rows 9-10): it supplies no result source and its
