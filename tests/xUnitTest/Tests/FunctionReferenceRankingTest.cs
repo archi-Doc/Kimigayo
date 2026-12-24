@@ -33,6 +33,18 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
 
     private const string SplitLayer = "func f<s/W>(m: s/W, n: s/i32) -> i32 => 0\n";
     private const string SplitOwner = "func f<W>(m: W, n: string) -> i32 => 1\n";
+    // A generic `f` whose Constraint is Unknown where S's first input holds `p`, and where the group is referenced.
+    private const string Unknown = "func f<T>(a: T, b: i32) -> i32\n    T is Owned\n    return 0\n";
+    private const string UnknownWide = "func f<T>(a: T, b: i32) -> i64\n    T is Owned\n    return 0\n";
+    private const string OfOption = "func f<T, U>(a: Option<ref/T during x>, b: U) -> ";
+    private const string AtOption = "let z = 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref/i32 during p>, i32) -> i32 = f\n    return 0\n";
+    private const string AtRuns = "let z = 1\nfunc run(g: (Option<ref/i32 during k>, i32) -> i32, n: i32, w: ref/i32 during k) -> i32 => 0\nfunc run(g: (i32, i32) -> i32, n: i64, w: ref/i32) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\n";
+    private const string Inv = "let z = 1\nstruct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n";
+    private const string UnknownTwice = Inv + "func f<T>(a: T, b: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Inv<ref/i32 during x>, b: Inv<ref/i32 during y>) -> i32 => 1\n";
+    private const string View = "let z = 1\nstruct View {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc keep<T>(value: T) -> i32\n    T is Owned\n    return 0\n";
+    private const string AtView = "func outer(x: ref/i32) -> i32\n    let h: (View during x) -> i32 = keep\n    return 0\n";
+    private const string Box = "let z = 1\nstruct Box<T>\n    public init() => ()\n    public func g(a: i32) -> i32\n        T is Owned\n        return a\nfunc apply<F>(f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc host(p: ref/i32) -> i32\n    ";
+
     private const string Take = "let z = 1\nfunc take<Z, T>(z: Z, t: T, p: {0}) -> i32 => 0\nfunc call<t/U>(m: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return ";
     private const string Layer = Lend + "func f<s/W, U>(m: s/W, n: s/Option<U> during static) -> () => ()\n";
     private const string Lend = "func lend<V>(v: V) -> ref/V during static => $abort(\"unused\")\n";
@@ -225,6 +237,33 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
             CompilationTestHelper.AssertRecordsAtLines(form, program, code.Length == 0 ? string.Empty : $"{code}: {program.Split('\n')[^2].Trim()}");
         }
     }
+
+    // SPEC 10.1, 10.4 (PLAN G1745): a function whose Constraint is Unknown at S is compared and ranked like any other, so a better function
+    // is selected beside it (view, option), one that ties with it is ambiguous (tie-i, origin-*-i, whose Unknown function an Origin alone
+    // parts from S), and a misfit of its shape drops it (misfit). Only the selected function's Unknown Constraint is a record, its own or
+    // its container's (view-i, container-*). Before, every row but the guards was UnprovenConstraint_Kd. Guards: view-i, misfit, misfit-i,
+    // outer-*, twice-*, container-*. outer-not-i: an outer candidate is not dropped by a tie with a function whose Constraint a region of
+    // the body refutes (x is static, so `T is not Owned` fails and one `f` fits at both `run`).
+    [Theory]
+    [InlineData("view", View + "func keep(value: View) -> i32 => 0\n" + AtView, "")]
+    [InlineData("view-i", View + AtView, "UnprovenConstraint_Kd: let h: (View during x) -> i32 = keep")]
+    [InlineData("option", "let z = 1\nfunc f<T>(a: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Option<ref/i32 during x>) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref/i32 during p>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("misfit", UnknownWide + OfOption + "i32 => 1\n" + AtOption, "")]
+    [InlineData("misfit-i", UnknownWide + OfOption + "i64 => 1\n" + AtOption, "NoApplicableOverload_Kd: let g: (Option<ref/i32 during p>, i32) -> i32 = f")]
+    [InlineData("tie-i", Unknown + OfOption + "i32 => 1\n" + AtOption, "AmbiguousBinding_Kd: let g: (Option<ref/i32 during p>, i32) -> i32 = f")]
+    [InlineData("outer-i", Unknown + AtRuns, "AmbiguousBinding_Kd: return run(f, 1, p)")]
+    [InlineData("outer-not-i", "let z = 1\nfunc f<T>(a: (T, i32)) -> ()\n    T is not Owned\nfunc f<T, U>(a: (T, U)) -> () => ()\nfunc run<T>(x: T, g: ((T, i32)) -> ()) -> () => ()\nfunc run<T>(x: T, g: ((i64, T)) -> ()) -> () => ()\nfunc make() -> ref/i32 during static => $abort(\"unused\")\nfunc host() -> ()\n    let x = make()\n    run(x, f)\n", "AmbiguousBinding_Kd: run(x, f)")]
+    [InlineData("origin-i", Inv + "func f<T>(a: ref/i32 during static, b: T) -> i32\n    T is Owned\n    return 0\nfunc f<U, V>(a: ref/U, b: Inv<ref/V during y>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f")]
+    [InlineData("origin-generic-i", Inv + "func f<T, W>(a: ref/W during static, b: T) -> i32\n    T is Owned\n    return 0\nfunc f<U>(a: ref/i32, b: Inv<ref/U during y>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f")]
+    [InlineData("twice", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    let g: (Inv<ref/i32 during p>, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("twice-static", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives static\n    let g: (Inv<ref/i32 during p>, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("twice-static-last", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives static\n    let g: (Inv<ref/i32 during q>, Inv<ref/i32 during p>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("container", Box + "let f: (i32) -> i32 = Box<i32>.g\n    return 0\n", "")]
+    [InlineData("container-i", Box + "let f: (i32) -> i32 = Box<ref/i32 during p>.g\n    return 0\n", "UnprovenConstraint_Kd: let f: (i32) -> i32 = Box<ref/i32 during p>.g")]
+    [InlineData("container-callable", Box + "return apply(Box<i32>.g)\n", "")]
+    [InlineData("container-callable-i", Box + "return apply(Box<ref/i32 during p>.g)\n", "UnprovenConstraint_Kd: return apply(Box<ref/i32 during p>.g)")]
+    public void AnUnknownConstraintIsTheObligationOfTheSelectedReference(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     [Trait("Purpose", "Allocation")]
     [Theory]
