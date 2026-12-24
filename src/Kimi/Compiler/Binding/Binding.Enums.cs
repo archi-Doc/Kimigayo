@@ -241,21 +241,35 @@ public sealed partial class Binding
 
     // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: its arity, its and its
     // enum's declarations not invalid, a qualified reference's member on the Type side, no labelled argument and every payload Type
-    // bound. E-free; the publisher's TypeMismatch otherwise.
-    private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call)
+    // bound. E-free; the publisher's TypeMismatch otherwise, whose input `failed` is where the test that refused read one (SPEC 23.1.2): an
+    // argument at which the parser recovered (the arity is then its guess), an invalid declaration, a payload Type that did not form.
+    private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call, out Koto? failed)
     {
         var enumeration = symbol.EnumCase!;
         var payload = enumeration.Payload;
-        if (!EnumArityMatches(payload.Length, call) || HirTables.State(symbol.Declaration) == BindingState.Invalid ||
-            HirTables.State(enumeration.Owner.Declaration) == BindingState.Invalid || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
+        if (!EnumArityMatches(payload.Length, call))
+        {
+            failed = call is null ? null : GuessedPart(call);
+            return false;
+        }
+
+        failed = HirTables.State(symbol.Declaration) == BindingState.Invalid ? symbol.Declaration
+            : HirTables.State(enumeration.Owner.Declaration) == BindingState.Invalid ? enumeration.Owner.Declaration : null;
+        if (failed is not null || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
         {
             return false;
         }
 
         for (var i = 0; i < payload.Length; i++)
         {
-            if (call!.GetArgumentLabel(i) is not null || HirTables.TypeOf(payload[i]) is null)
+            if (call!.GetArgumentLabel(i) is not null)
             {
+                return false;
+            }
+
+            if (HirTables.TypeOf(payload[i]) is null)
+            {
+                failed = payload[i];
                 return false;
             }
         }
@@ -358,7 +372,7 @@ public sealed partial class Binding
         try
         {
             var misfit = ComponentPath.AtShape; // SPEC 6.5.2: the Case does not resolve in the Type's enum or take its arguments.
-            if (target is not { } found || !this.CaseTakes(reference, found.Case, call) || !this.FitsConstructionAt(found, call, result, scope, node, out misfit))
+            if (target is not { } found || !this.CaseTakes(reference, found.Case, call, out _) || !this.FitsConstructionAt(found, call, result, scope, node, out misfit))
             {
                 return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: misfit);
             }
@@ -442,9 +456,9 @@ public sealed partial class Binding
         var declaration = (EnumKoto)enumeration.Owner.Declaration;
         var payload = enumeration.Payload;
         var count = call is null ? 0 : PartCount(call);
-        if (!this.CaseTakes(reference, symbol, call))
+        if (!this.CaseTakes(reference, symbol, call, out var failed))
         {
-            return this.Record(use, BindingFailure.TypeMismatch, []);
+            return this.Record(use, BindingFailure.TypeMismatch, this.FailedInput(failed) is { } input ? [input] : []);
         }
 
         var owner = target.Owner;

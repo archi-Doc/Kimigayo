@@ -196,7 +196,7 @@ public sealed partial class Binding
     // DECISIONS BU-156 as amended (R7-P7b-2 commit 2): the record of a join or waited source that forms no Type, by its failure's kind
     // (JoinFailure): Origins alone (Position, Limit) are the located Unsupported until G443, any other kind a Type mismatch.
     private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
-        => kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? this.Record(at, BindingFailure.Unsupported, []) : this.Fail(at, BindingFailure.TypeMismatch);
+        => this.Record(at, kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, []);
 
     // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; F's ruling 46): whether a join that is no conflict
     // waits for the Type a later decider fixes: a typed one holding a failed source, under its call's argument probe; or one whose

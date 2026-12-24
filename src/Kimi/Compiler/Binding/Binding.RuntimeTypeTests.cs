@@ -108,7 +108,7 @@ public sealed partial class Binding
                 operand.Semantics is not (SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq) ||
                 !IsRuntimeStructCore(operand.Components[0]))
             {
-                return this.Fail(test, BindingFailure.TypeMismatch);
+                return this.Record(test, BindingFailure.TypeMismatch, []);
             }
         }
 

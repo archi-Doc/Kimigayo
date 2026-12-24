@@ -91,7 +91,8 @@ public sealed partial class Binding
             return this.Record(syntax, BindingFailure.Internal, []); // The parser reports any other operand as a recovery.
         }
 
-        var actual = this.BindNode(source.ArgumentNodes[0], scope);
+        var destination = source.ArgumentNodes[0];
+        var actual = this.BindNode(destination, scope);
         var writerType = actual is { Semantics: not SemanticsKind.Owner, Components.Count: 1 } ? actual.Components[0] : actual;
         if (ReferenceEquals(actual, BoundType.Never))
         {
@@ -113,7 +114,7 @@ public sealed partial class Binding
 
         if (writerType?.Symbol?.LibraryDeclaration != KimiDeclarationId.Utf8Writer)
         {
-            return this.Fail(syntax, BindingFailure.TypeMismatch);
+            return this.Record(syntax, BindingFailure.TypeMismatch, this.FailedInput(destination) is { } input ? [input] : []);
         }
 
         var plan = BoundFormatting.Begin(syntax);

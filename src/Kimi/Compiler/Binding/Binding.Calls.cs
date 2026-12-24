@@ -245,7 +245,6 @@ public sealed partial class Binding
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
     // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, a pinned one at a null pin Symbol, above).
-    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? SelectFromGroup(InvocationKoto call, Koto? callee, GenericsKoto? generic, in CallTarget target, in FunctionGroup candidates, bool unknownArgument, BindingScope scope, BoundType? expected)
     {
         var group = target.Symbol!;
@@ -253,12 +252,12 @@ public sealed partial class Binding
         var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
 
         // SPEC 6.3.4, 7.3.2-7.3.3: a group with a receiver shape acquires the call's Receiver Expression whole, a use that a special
-        // receiver's row without Whole never permits (BindReference rejects its other uses). The record is at the receiver, and the
-        // call's own judgments continue: its adaptations and verdict read the failed receiver (RefusedReceiver). Fail, not Record: the
-        // method's Transitional (R7-E5).
+        // receiver's row without Whole never permits (BindReference rejects its other uses). The record is at the receiver, beside its
+        // own failure (the use reads the receiver's row, not its verdict), and the call's own judgments continue: its adaptations and
+        // verdict read the failed receiver (RefusedReceiver).
         if (shape.Receiver && target.Receiver is { } callReceiver && Receiver(callReceiver) is { Whole: false })
         {
-            this.Fail(callReceiver, BindingFailure.InvalidAssignment);
+            this.Record(callReceiver, BindingFailure.InvalidAssignment, []);
         }
 
         // A written callee's publication; a pinned call has none (DECISIONS R7-M210).

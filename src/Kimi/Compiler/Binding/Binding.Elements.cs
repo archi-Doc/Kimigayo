@@ -118,7 +118,7 @@ public sealed partial class Binding
             if (receiver?.SafeReferent is { Kind: BoundTypeKind.Tuple })
             {
                 return this.TryBorrowedTupleElement(source, out var borrowedElement, out _)
-                    ? Complete(source, borrowedElement) : this.Fail(source, BindingFailure.TypeMismatch);
+                    ? Complete(source, borrowedElement) : this.Record(source, BindingFailure.TypeMismatch, []);
             }
         }
 
