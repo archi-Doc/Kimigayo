@@ -45,6 +45,12 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string PairsExchanged = NeverSources + "func lift<W>(p: W) -> i32 => 0\nfunc swap<s/U, t/V>(m: s/U, k: t/V, g: (s/i64) -> i32) -> i32\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n";
 
+    private const string NeverLate = NeverTake + "contract Has\n    associate Item\nstruct B\n    Self is Has\n    associate Has.Item is bool\nfunc hb(p: i32) -> B => $abort(\"b\")\n";
+
+    private const string LateByArgument = NeverLate + "func run<I, T, F, H>(g: ref/F, h: ref/H) -> i32\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    H is Callable<(i32) -> I>\n    return 1\nfunc run<F, H>(g: ref/F, h: ref/H) -> i32\n    F is Callable<(i64) -> bool>\n    H is Callable<(i32) -> B>\n    return 2\n";
+
+    private const string LateByResult = NeverLate + "func run<I, T, F>(g: ref/F) -> Option<I>\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    return .None\nfunc run<F>(g: ref/F) -> Option<B>\n    F is Callable<(i64) -> bool>\n    return .None\n";
+
     private const string NeverLayer = NeverSources + "func layer<s/U, T>(m: s/U, g: s/(() -> T), x: T) -> i32\n    s is owner or ref\n    return 0\nfunc late<s/U, T>(g: s/(() -> T), x: T, m: s/U) -> i32\n    s is owner or ref\n    return 0\nfunc inner<s/U, T>(m: s/U, g: s/(() -> Option<T>), x: T) -> i32\n    s is owner or ref\n    return 0\n";
 
     private const string ItemDeclarations = "func twice(v: i64) -> i64 => v\nfunc g<T>(x: T) -> i32 => 0\nfunc k(c1: bool, c2: bool) -> i32\n";
@@ -253,7 +259,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // parameters of an erasure (item, clo, head, layer) and of S at `ref/F` (f-*), the arity, a Closure's receiver and environment, with one
     // record where no candidate is left; an erasure at an open position is ranked as one (class: `y` decides, T = i32 by the default). An
     // application of a binder that only a waiting nested call binds is no closed part (binder, binder-never). An
-    // abstract Type's premise is no known difference (8.3.2): its candidate stays beside a proven one (10.1; f-premise, f-premise-recv).
+    // abstract Type's premise is no known difference (8.3.2): its candidate stays beside a proven one (10.1; f-premise, f-premise-recv). A part
+    // of S that a later source closes, a projection or a pair layer, is judged as one closed before, a header's in a literal and in a Case
+    // too (late-*; no argument order decides).
     [Theory]
     [InlineData("item", NeverParts + "func k() -> i32 => run(take)\n", "")]
     [InlineData("clo", NeverParts + "func k() -> i32\n    let c = func (p: i64) -> Never => stop()\n    return run(c)\n", "")]
@@ -273,6 +281,13 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("f-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i32) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "")]
     [InlineData("f-premise", NeverSources + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> Never>\n    return 2\nfunc k<G>(g: ref/G) -> i32\n    G is Callable<(i64) -> Never>\n    return run(g)\n", "AmbiguousBinding_Kd: return run(g)")]
     [InlineData("f-premise-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i64) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i64) -> Never>\n    return 2\nfunc k<G>(g: G) -> i32\n    G is Callable<uniq, (i64) -> Never>\n    return run(g@move)\n", "AmbiguousBinding_Kd: return run(g@move)")]
+    [InlineData("late-arg", LateByArgument + "func k() -> i32 => run(take, hb)\n", "")]
+    [InlineData("late-arg-first", LateByArgument + "func k() -> i32 => run(h: hb, g: take)\n", "")]
+    [InlineData("late-pair", NeverSources + "func take(p: Option<i64>) -> Never => stop()\nfunc hr(p: i32) -> rc/i64 => $abort(\"r\")\nfunc run<s/U, T, F, H>(g: ref/F, h: ref/H) -> i32\n    s is owner or rc\n    U is ObjectPayload\n    F is Callable<(s/Option<i64>) -> T>\n    H is Callable<(i32) -> s/U>\n    return 1\nfunc run<F, H>(g: ref/F, h: ref/H) -> i32\n    F is Callable<(Option<i64>) -> bool>\n    H is Callable<(i32) -> rc/i64>\n    return 2\nfunc k() -> i32 => run(take, hr)\n", "")]
+    [InlineData("late-result", LateByResult + "func k() -> Option<B> => run(take)\n", "")]
+    [InlineData("late-result-head", LateByResult + "func k() -> Option<B> => run(func (p: i64) -> Never => stop())\n", "")]
+    [InlineData("late-tuple-head", NeverLate + "func run<I, T, F>(g: (F, i32), x: I) -> i32\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    return 1\nfunc run<F>(g: (F, i32), x: B) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\nfunc k(b: B) -> i32 => run((func (p: i64) -> Never => stop(), 1), b@move)\n", "")]
+    [InlineData("late-case-head", NeverLate + "enum E<I, T, F>\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    P(F, I)\n    N\nfunc k(b: B)\n    let e = E.P(func (p: i64) -> Never => stop(), b@move)\n", "TypeMismatch_Kd: let e = E.P(func (p: i64) -> Never => stop(), b@move)")]
     public void ASignatureThatLeavesItsSlotUnboundIsJudgedAtItsOtherParts(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 

@@ -676,6 +676,7 @@ public sealed partial class Binding
                 operations[^1] = new(receiver, HirTables.TypeOf(receiver!), requiredReceiver, kind, quality, receiverPath, receiverSlot, AdaptedType: adaptedReceiver);
             }
 
+            var receivers = ConstraintProof.Proven; // Those of the callables whose S keeps a slot unbound (OpenSignatureRefuted).
             var ordinaryPasses = contextualInputs ? 2 : 1;
             for (var pass = 0; pass < ordinaryPasses + (contextualCallables ? 1 : 0); pass++)
             {
@@ -691,6 +692,12 @@ public sealed partial class Binding
                         continue;
                     }
 
+                    if (((contextualInputs || contextualCallables) && !this.TakeWaiting(argument, pattern, solution.SlotOwner, new WrittenHeaders(solution))) ||
+                        solution.OpenSignatureRefuted(pattern, argument, ref operations[i], ref receivers))
+                    {
+                        return CandidateApplicability.Inapplicable;
+                    }
+
                     var mark = this.unformedWrites;
                     var type = solution.Type(pattern);
                     var formsNone = this.FormsNone(pattern, mark); // BU-240: its own Type forms none or keeps an unrepresented slot.
@@ -703,8 +710,6 @@ public sealed partial class Binding
                             if (this.TryCallable(slotType, this.ConstraintScope(function), out var required, out _))
                             {
                                 signature = solution.Type(required);
-                                // SPEC 10.5.4, 10.8: a written header was matched and its Refuted parts refused by InferClosureHeader, S open
-                                // or complete; any other difference is the Callable Constraint's, proven on the bound Closure after selection.
                                 if (signature is null)
                                 {
                                     // SPEC 10.8: every other piece of evidence is in, so a slot of S that is still unbound stays unsolved; the
@@ -968,6 +973,8 @@ public sealed partial class Binding
                 proof = ConstraintProof.Proven;
             }
 
+            proof = CombineProof(proof, receivers, true);
+
             // SPEC 10.1 step 5, 7.7.4: one ordering for the step: a candidate its own Constraints or premises refute is inapplicable whatever
             // an erased argument's limit says, so the erasures' environment (which orders its own arguments so) is read only when nothing
             // has refuted the candidate; the located limit only where nothing does.
@@ -1004,7 +1011,7 @@ public sealed partial class Binding
 
             if (proof == ConstraintProof.Refuted)
             {
-                row.ClosureReceiver = this.PermittedClosureReceiver(solution, waitingCallables);
+                row.ClosureReceiver = this.PermittedClosureReceiver(solution, waitingCallables, unsolvedSlots);
             }
 
             // Retain only a condition actually reached after the argument/result checks.
