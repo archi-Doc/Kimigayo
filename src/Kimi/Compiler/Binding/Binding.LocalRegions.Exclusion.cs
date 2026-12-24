@@ -280,7 +280,7 @@ public sealed partial class Binding
             for (var k = 0; !ReferenceEquals(given, read) && k < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); k++)
             {
                 var (operand, cases, first) = (read.Kind == OriginKind.Intersection ? read.Operands[k] : read, this.leastCases, this.leastCases.Count);
-                if (!this.Gives(operand, body, at))
+                if (at != BorrowPattern.All && !this.Gives(operand, body, at)) // No case is later than that of a reader of every case.
                 {
                     this.LeastCases(operand, at, new GivesIn(operand, body), cases);
                     gives |= cases.Count > first;
