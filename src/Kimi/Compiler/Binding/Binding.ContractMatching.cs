@@ -252,11 +252,10 @@ public sealed partial class Binding
                     if (premises.Operands[p] is IsKoto clause && HirTables.Constraint(clause) is { } constraint &&
                         this.InaccessibleConstraint(constraint, conformance.Type, conformance.Contract) is { } inaccessible)
                     {
-                        // The premise's own record; the conditional and the conformance use keep their failures beside it, fact-less
-                        // owners over the failed premise, until R7-E5 (ValidateConstraintProjectionAccess' y2).
+                        // The premise's own record; the conditional's and the conformance use's derive from it (RecordAccessOwner).
                         this.RecordAccess(clause, inaccessible, null);
-                        this.Fail(premises.Parent!, BindingFailure.Access);
-                        proof = CombineProof(proof, Invalid(BindingFailure.Access, []), true);
+                        this.RecordAccessOwner(premises.Parent!, clause);
+                        proof = CombineProof(proof, Invalid(BindingFailure.Access, [Cause(clause)]), true);
                     }
                 }
             }

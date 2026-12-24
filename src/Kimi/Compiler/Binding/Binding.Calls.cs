@@ -317,7 +317,7 @@ public sealed partial class Binding
                 // SPEC 10.1 makes before inference, which read no argument's Type: the shape contracts and the explicit Type arguments'
                 // own records above, and NoApplicable below when no candidate passes step 1's count and kinds and step 2's matching;
                 // every other outcome rests on the part.
-                return this.CompleteUntyped(call, this.FirstFailedPart(call));
+                return this.CompleteUntyped(call);
             }
 
             if (selection == CallSelection.FailedSignature)
@@ -478,7 +478,7 @@ public sealed partial class Binding
             // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed part's
             // Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
             this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults);
-            this.CompleteUntyped(call, this.FirstFailedPart(call));
+            this.CompleteUntyped(call);
             return false;
         }
 
@@ -618,7 +618,7 @@ public sealed partial class Binding
         var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults);
         if (!completed)
         {
-            return this.CompleteUntyped(call, this.FirstFailedPart(call));
+            return this.CompleteUntyped(call);
         }
 
         if (!formed)

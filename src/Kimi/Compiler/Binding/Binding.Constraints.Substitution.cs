@@ -59,7 +59,7 @@ public sealed partial class Binding
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
         => this.premiseFailures != 0 && clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
             scope.Constraints is { } environment && environment.IsFailed(fact) && !this.AvailableConstraintFact(environment, fact, out _)
-            ? environment.CauseOf(fact) : null;
+            ? environment.FailedPremise : null;
 
     // R7-C3 (SPEC 8.2.3 "never again at uses", 23.1.2; DECISIONS R7-M63 "its uses rest", R7-M286; G2200f, F rulings 6, 8 and 15): a use
     // whose clause list failed only on failed inputs rests on the failed node the channel's PremiseFailure names, whatever node that is,

@@ -161,14 +161,9 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
 // R7-C3 (B1'): what a proof that reads a failed premise rests on: the declaration whose record the premise's failure is; also a failed
 // Copy opt-in's clause, read by the engine's NominalCopy (R7-C6 a, F's C8 ruling 25: CopyDeclaration.Failed); and the failed definition
 // an Owned judgment with no analyzed case rests on (Binding.NoCaseCause; PLAN G1667 (2)).
-// R7-E5 c1 (design-inputs-read Rev 2 R2.2 (2), F's ruling 343): and the failed fact's origin, the clause whose own check failed it
-// (ConstraintEnvironment.CauseOf), none for a premise FailPremise failed.
-internal sealed class PremiseFailure(Koto owner, IsKoto? origin) : ICheckCause
+internal sealed class PremiseFailure(Koto owner) : ICheckCause
 {
     public Koto Use { get; } = owner;
-
-    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4.")]
-    public IsKoto? Origin { get; } = origin;
 
     public void Rest()
     {
@@ -179,15 +174,13 @@ internal sealed class ConstraintEnvironment
 {
     private PremiseFailure? premiseFailure; // R7-C3 B1': FailedPremise's cause, made once
 
-    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4.")]
-    private List<PremiseFailure>? originCauses; // R7-E5 c1: one cause per origin (CauseOf), made once and kept across passes
-
-    // R7-E5 c1 (Rev 2 R2.2 (1), F's ruling 343; review C6): a failed direct fact's origin, the clause whose own check failed it, written
-    // only by that writer: an Error fact at its clause's binding (Add); never by FailPremise (a premise's owner judgment, or a part's
-    // failure whose clause stays Resolved, so it names no record; F's ruling 351 C1). Keyed by the fact in this environment (Facts is
-    // a reference set, so an interned Error shared by two failed clauses is one entry: the first origin is kept, and every failed clause
-    // has its own record). Allocated at the first entry (rejected programs only); Reset clears it and keeps its capacity.
-    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4. ClauseOf's bound arm reads it too (G1418 r7).")]
+    // SPEC 8.2.3, 23.1.2: a failed direct fact's origin, the clause whose own check failed it, as DerivedFacts' Origin is a derived
+    // fact's clause; ClauseOf, which reads both, says what the declaration's own record rests on (JudgeFacts, AddHeadPremises). Beside
+    // the fact, since an Error constraint is interned: one BoundConstraint stands for every failed clause and cannot carry its clause.
+    // Written only at an Error fact's binding (Add); never by FailPremise (a premise's owner judgment, or a part's failure whose clause
+    // stays Resolved, so it names no record). Keyed by the fact in this environment: of two failed clauses that share one Error the first
+    // is kept, and each clause has its own record. Allocated at the first entry (rejected programs only); Reset clears it and keeps its
+    // capacity.
     private List<(BoundConstraint Fact, IsKoto Origin)>? origins;
 
     // SPEC 6.4.2 step 3, 8.11.4: the Statements recorded for direct facts, a set: the declaration stating a premise this environment
@@ -408,32 +401,7 @@ internal sealed class ConstraintEnvironment
     /// passes (warm Bind allocates nothing, BU-64); not state: no view-keyed table reads it.</summary>
     /// <param name="owner">The declaration whose record it is.</param>
     /// <returns>The environment's one cause.</returns>
-    internal PremiseFailure Cause(Koto owner) => this.premiseFailure ??= new(owner, null);
-
-    /// <summary>The cause a proof that reads the failed premise `fact` rests on (R7-E5 c1, Rev 2 R2.2 (2)): the environment's cause
-    /// (FailedPremise), or, where the fact has an origin (origins), that origin's cause, with the same Use. Each origin's cause is made
-    /// at its first read and kept across passes (warm Bind allocates nothing, BU-64); not state: no view-keyed table reads it.</summary>
-    /// <param name="fact">A premise of this environment whose state is Failed.</param>
-    /// <returns>The cause, or null while nothing of this pass failed here (FailedPremise).</returns>
-    internal PremiseFailure? CauseOf(BoundConstraint fact)
-    {
-        if (this.FailedPremise is not { } failure || this.OriginOf(fact) is not { } origin)
-        {
-            return this.FailedPremise;
-        }
-
-        foreach (var cause in this.originCauses ??= new())
-        {
-            if (ReferenceEquals(cause.Origin, origin))
-            {
-                return cause;
-            }
-        }
-
-        var made = new PremiseFailure(failure.Use, origin);
-        this.originCauses.Add(made);
-        return made;
-    }
+    internal PremiseFailure Cause(Koto owner) => this.premiseFailure ??= new(owner);
 
     /// <summary>The clause `fact` is the condition of (SPEC 23.1.2, G1418 r7): the clause whose binding failed it (origins), else the
     /// clause its first derived entry instantiates (DerivedFacts' Origin: a Contract's supply of its clause); null for neither.</summary>
