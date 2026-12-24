@@ -22,9 +22,10 @@ namespace Kimi.Compiler;
 //   start. Each run learns a base or corrects a known one, each base once, so the runs end, at most (bases learned) + (bases corrected) + 1
 //   of them: two for a program whose lines name no base through another, n + 1 for a chain of n in which each line's Name is found in the
 //   base before it. A known base that moves after its correction is a located limit, Unsupported_Kd at its clause: one that depends on
-//   itself, or whose line names bases that different runs corrected. So is any that moves once an alias has opened late (aliasOpenedLate):
-//   the alias's target may rest on that base, and opening it must leave the answer (SPEC 9.5; the owner's O-1171 (A)). A later Bind of
-//   the source and mode unchanged (knownMode, set as a Bind completes) starts from the last run's bases, runs once and reports what it
+//   itself, or whose line names bases that different runs corrected. So is any that moves once an alias that opened late (lateAliases) has
+//   answered a lookup of the declarations (NoteAnswer): the alias's target may rest on that base, and opening it must leave the answer
+//   (SPEC 9.5; the owner's O-1171 (A)). If none has, the runs are those of the program without these aliases. A later Bind
+//   of the source and mode unchanged (knownMode, set as a Bind completes) starts from the last run's bases, runs once and reports what it
 //   reported. An edit empties them (Invalidate).
 // - Ends: a chain follows values final in the run, each a function of the declaration, so it is periodic and BaseWalk ends it; a parameter
 //   or a projection through one is no struct and ends it. A recursion among a name's evaluation, Accessible and LookupMember passes
@@ -37,6 +38,7 @@ public sealed partial class Binding
 {
     private readonly KnownBaseRows knownBases;
     private readonly List<(BoundType Type, BindingSymbol Evidence, BindingScope Scope, Koto Use)> heldSupplies = new(); // SupplyUse, SupplyHeld.
+    private readonly List<AliasKoto> lateAliases = new(); // Those whose target an earlier run missed (LearnBases); kept with knownBases.
     private bool clausesBindable;
 
     private bool bindingLaterClauses; // BindBodyFunctionConstraints runs, outside a local that its clauses demand (BindVariable).
@@ -47,7 +49,7 @@ public sealed partial class Binding
     private bool ClausesOpen => !this.clausesBindable || (this.bindingLaterClauses && !this.formingBody.IsBody);
 
     private BindingMode? knownMode;
-    private bool aliasOpenedLate; // An alias target missed in an earlier run (LearnBases); kept with knownBases.
+    private bool lateAnswer; // One of lateAliases answered a lookup of the declarations (NoteAnswer); kept with knownBases.
     private int baseSteps;
 
     /// <summary>Gets the steps the walks over BaseLayers took in the latest pass, read by the scaling tests.</summary>
@@ -59,7 +61,8 @@ public sealed partial class Binding
         if (this.knownMode != mode || !this.knownBases.Any)
         {
             this.knownBases.Empty();
-            this.aliasOpenedLate = false;
+            this.lateAliases.Clear();
+            this.lateAnswer = false;
         }
 
         this.knownMode = null;
@@ -152,7 +155,8 @@ public sealed partial class Binding
     private BaseChain BaseLayers(StructKoto structure) => new(this, HirTables.Symbol(structure)!);
 
     // True when the declarations run again: this run read a base before its clause's Type could answer (DirectBase's Error), or by a known
-    // Type that its clause's binding now corrects, once for a base and only where no alias has opened late (aliasOpenedLate).
+    // Type that its clause's binding now corrects, once for a base and none once an alias that opened late has answered a lookup of the
+    // declarations (lateAnswer).
     private bool LearnBases()
     {
         var again = false;
@@ -170,9 +174,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (known is not null && (corrected || this.aliasOpenedLate))
+            if (known is not null && (corrected || this.lateAnswer))
             {
-                this.RecordPending(clause, BindingFailure.Unsupported, []); // No Type settled: what reads the clause rests on it.
+                this.RecordPending(clause, BindingFailure.Unsupported, []); // Pending: of an Invalid clause storage holds no base (Substitute), and names still read its Type.
                 continue;
             }
 
@@ -184,11 +188,20 @@ public sealed partial class Binding
         {
             this.writtenParts.Clear(); // A part read in this run may hold a base that moves (Binding.AsWritten).
             this.programParts.Clear();
-            this.aliasOpenedLate |= this.aliases.Exists(alias => this.aliasTargets.TryGetValue(alias, out var target) && target is null);
+            foreach (var alias in this.aliases)
+            {
+                if (this.aliasTargets.TryGetValue(alias, out var target) && target is null && !this.lateAliases.Contains(alias))
+                {
+                    this.lateAliases.Add(alias);
+                }
+            }
         }
 
         return again;
     }
+
+    // An alias answers a lookup, one of several choices too.
+    private void NoteAnswer(in AliasImport import) => this.lateAnswer |= import.Declaration is { } alias && this.lateAliases.Contains(alias);
 
     // Brent's test over a walk of declarations: no memory beyond a mark, a cycle found within about three times the walk's distinct steps.
     private struct BaseWalk

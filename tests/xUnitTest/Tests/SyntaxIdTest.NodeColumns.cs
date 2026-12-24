@@ -183,7 +183,9 @@ public partial class SyntaxIdTest
         }
 
         Assert.Same(before, Read<Array>(Column(), "arena"));
-        Assert.Same(Kept(row), Kept(Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId])));
+        var kept = Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]);
+        Assert.Equal(row, kept);
+        Assert.Same(Kept(row), Kept(kept));
 
         static object? Kept(object? row) => row is ITuple known ? known[0] : row; // KnownBases' row holds its Type beside the correction's bit.
         object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
