@@ -442,7 +442,7 @@ public sealed partial class Binding
         if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) } ||
             (type.Kind == BoundTypeKind.Parameter && HasTypeIdentity(this.ConstraintScope(node))))
         {
-            return this.Fail(node, BindingFailure.Unsupported);
+            return this.Record(node, BindingFailure.Unsupported, []);
         }
 
         var absence = structure is { ConstructorAvailability: ConstructorAvailability.MissingInitializer, UninitializedField: not null } ? ConstructorAbsence.MissingInitializer

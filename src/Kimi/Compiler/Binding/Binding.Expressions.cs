@@ -147,15 +147,19 @@ public sealed partial class Binding
         return literal.TryGetIntegerMagnitude(out var magnitude) && TryLiteral(type, magnitude, negative, out _);
     }
 
-    private static BoundType? Complete(Koto node, BoundType? type)
+    private static BoundType Complete(Koto node, BoundType type)
+    {
+        WriteCompletion(node, type);
+        return type;
+    }
+
+    private static void WriteCompletion(Koto node, BoundType? type)
     {
         HirTables.WriteMeaning(node, type);
         if (HirTables.State(node) != BindingState.Invalid)
         {
             HirTables.WriteState(node, CompletedState(HirTables.State(node), type));
         }
-
-        return type;
     }
 
     // The state Complete gives: an invalid node stays invalid, any other is resolved with a Type and unresolved without one; the
@@ -274,7 +278,8 @@ public sealed partial class Binding
         // reference awaiting its call is completed outside BindNode, PrepareArgument). A decision is a use, bound in an executable body
         // (formingBody); a declaration's own syntax, bound with no body (a clause, a declared Property Type), asks nothing here: its
         // occurrences are judged after the declaration checks they read (ValidateConstraintUses), a Property's at its certificate.
-        if (this.formingBody.IsBody && node.BindingFailure == BindingFailure.None && this.FailedWrittenType(node) is { } failedType)
+        // One without a Type that rests on a failure already keeps that rest.
+        if (this.formingBody.IsBody && node.BindingFailure == BindingFailure.None && this.FailedWrittenType(node) is { } failedType && (type is not null || !this.FailureReported(node)))
         {
             type = this.CompleteDependent(node, failedType);
         }
@@ -308,8 +313,8 @@ public sealed partial class Binding
         // SPEC 14.9.2: a result target that waited for its position takes the Type that position supplies, or the outcome its root gave it.
         // SPEC 10.2 row 2, 14.9.2 step 3 (PLAN G924 rule B): a value at ref/U (Materialization: a literal, or a value join waited or not)
         // is bound as its owner temporary at U, which the common adaptation below borrows once. Its Type is U also where it rests on a
-        // failed part (a join, SPEC 23.1.2: no record of its own), so the value its kept sources build still takes the borrow its
-        // position needs.
+        // failed part (a join or a literal, SPEC 23.1.2: no record of its own), so the value its kept parts build still takes the borrow
+        // its position needs.
         BoundType? actual;
         var temporary = this.Materialization(node, expected, scope);
         if (this.WaitedResult(node) is { } waited)
@@ -416,7 +421,7 @@ public sealed partial class Binding
     // value at its outermost group, which keeps the value's Type, its operand's own. The consumer gets what the operand delivered.
     private BoundType? CompleteGroup(Koto group, Koto operand, BoundType? delivered)
     {
-        Complete(group, delivered is not null && this.adaptations.ContainsKey(operand) && !this.IsBarePlace(group) ? HirTables.TypeOf(operand) : delivered);
+        _ = delivered is null ? this.CompleteUntyped(group, operand) : Complete(group, this.adaptations.ContainsKey(operand) && !this.IsBarePlace(group) ? HirTables.TypeOf(operand)! : delivered);
         return delivered;
     }
 
@@ -489,7 +494,7 @@ public sealed partial class Binding
                     this.BindUnknownChildren(recovered, scope);
                 }
 
-                return Complete(node, null);
+                return this.CompleteUntyped(node);
             case EffectBoundKoto effect:
                 return this.BindEffectBound(effect);
             case SyntaxFormKoto { Akind: KotoKind.EnumCase } enumeration when TryEnumPayload(enumeration, out var payload):
@@ -557,7 +562,7 @@ public sealed partial class Binding
                     }
                 }
 
-                return Complete(node, blockType);
+                return blockType is { } formed ? Complete(node, formed) : this.CompleteUntyped(node, block.Items[^1]);
             case BoolLiteralKoto:
                 return Complete(node, BoundType.Boolean);
             case UnitLiteralKoto:
@@ -573,7 +578,7 @@ public sealed partial class Binding
                 {
                     // SPEC 12.3.1, 8.7.4: a generic literal position takes integer literals only (a floating-point literal adopts only an
                     // expected f32 or f64); the mismatch names both sides and compares no Type (RecordDecidedMismatch, G1406-61).
-                    return !number.IsInteger ? this.RecordDecidedMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!, ComparisonFailure.Shape) : FitsGenericInteger(number, false) ? Complete(node, expected) : this.Record(node, BindingFailure.InvalidLiteral, []);
+                    return !number.IsInteger ? this.RecordDecidedMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!, ComparisonFailure.Shape) : FitsGenericInteger(number, false) ? Complete(node, expected!) : this.Record(node, BindingFailure.InvalidLiteral, []);
                 }
 
                 var numberType = DefaultLiteralType(number, expected);
@@ -719,7 +724,7 @@ public sealed partial class Binding
 
         // Unsupported semantics stay explicit and cannot pass final Bound checking.
         this.BindUnknownChildren(node, scope);
-        return this.Fail(node, BindingFailure.Unsupported, true);
+        return this.RecordPending(node, BindingFailure.Unsupported, []);
     }
 
     // The node bound at `expected` and fitted to it. SPEC 23.1.2: a node whose fit failed supplies no Type: its record is its own, and

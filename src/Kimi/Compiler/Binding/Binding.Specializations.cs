@@ -199,7 +199,7 @@ public sealed partial class Binding
             // restated parameter matched at the original's position (SPEC 8.13.1).
             if (function.GenericArguments.Count == 0 || HasParameterAttributes(function))
             {
-                this.Fail(function, BindingFailure.Unsupported, true);
+                this.RecordPending(function, BindingFailure.Unsupported, []);
                 continue;
             }
 
@@ -208,7 +208,7 @@ public sealed partial class Binding
             // and its `!` boundary (ParseParameterList).
             if (function.TypeConstraints.Count != 0 || HasParameterDefaults(function))
             {
-                this.Fail(function, BindingFailure.IncompatibleImplementation);
+                this.Record(function, BindingFailure.IncompatibleImplementation, []);
                 continue;
             }
 
@@ -259,10 +259,11 @@ public sealed partial class Binding
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
             }
 
-            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed.
+            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed. Numbered: the
+            // receiver's record (a second `self`, or one of another form) may stand at the function.
             if (!closed || failedLength is not null)
             {
-                this.Record(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
+                this.RecordNumbered(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
                 continue;
             }
 
@@ -334,7 +335,7 @@ public sealed partial class Binding
             // function to its original first (TyCtxt.Original), so a specialization has it. Any other Attribute is not inherited yet.
             if (HasUninheritedAttributes(definition) || HasParameterAttributes(definition))
             {
-                this.Fail(function, BindingFailure.Unsupported, true);
+                this.RecordPending(function, BindingFailure.Unsupported, []);
                 continue;
             }
 
@@ -348,7 +349,7 @@ public sealed partial class Binding
                 // comparison's CallableUnknown), so an Unknown of another cause at such an argument is the limit too (still rejected,
                 // without its Proof evidence) until the proof names its cause or the Constraint becomes a premise (G863's remainder).
                 _ = this.TakeUnknownFact();
-                this.Fail(function, BindingFailure.Unsupported);
+                this.Record(function, BindingFailure.Unsupported, []);
                 continue;
             }
 
@@ -386,7 +387,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.Fail(function, BindingFailure.IncompatibleImplementation);
+                    this.Record(function, BindingFailure.IncompatibleImplementation, []);
                 }
 
                 continue;

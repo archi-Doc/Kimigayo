@@ -163,7 +163,7 @@ public sealed partial class Binding
             }
 
             // The judgment is shallow: outer owner Semantics, a Core other than Never, and no inherited opt-out.
-            result = type.Semantics != SemanticsKind.Owner || ReferenceEquals(type, BoundType.Never) || this.ObjectPayloadOptOut(type.Symbol) is not null
+            result = type.Semantics != SemanticsKind.Owner || ReferenceEquals(type, BoundType.Never) || type.Symbol?.ObjectPayloadOptOut is not null
                 ? ConstraintProof.Refuted : ConstraintProof.Proven;
             return true;
         }
@@ -798,10 +798,10 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        // Temporary (DECISIONS R7-M233's G2204 line), removed by G1181's fix and A1's trace: a stored node with no Type of its own that
-        // FailedStoredType does not take is Unknown with no cause before the opt-in is read, as before: an inferred Property its cycle
-        // left Unresolved with a published Type (PLAN G1181), a Provisional unresolved node, or an Unvisited stored syntax (A1: an
-        // arity-failed generic Field Type, untraced). Every other stored read is the derivation's (StoredCapability).
+        // Temporary (DECISIONS R7-M233's G2204 line), removed by G1181's fix: a stored node with no Type of its own that FailedStoredType
+        // does not take is Unknown with no cause before the opt-in is read, as before: an inferred Property its cycle left Unresolved
+        // with a published Type (PLAN G1181), or a Provisional unresolved node. Every other stored read is the derivation's
+        // (StoredCapability).
         for (var i = 0; i < shape.Types.Count; i++)
         {
             if (HirTables.TypeOf(shape.Types[i]) is null && this.FailedStoredType(shape.Types[i], null) is null)

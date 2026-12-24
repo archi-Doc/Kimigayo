@@ -1085,8 +1085,8 @@ public sealed partial class Binding
     // A part of a declaration's row (Names by declaration), walked into one range of each arena, in `scope` (the part's own: a
     // function's, a declaration's, a conditional conformance's): a function member's header, its result and parameters (SPEC 8.5.5: the
     // declared results; the identification keys are a source's reads); a member conditional conformance's clause and conditions, as
-    // BindConditionalDeclarations binds them (the clause in the container's scope, the conditions in the conformance's); a declaration's or
-    // a Contract's Constraint clauses.
+    // RegisterConditionalConformances and BindConditionalPremises bind them (the clause in the container's scope, the conditions in the
+    // conformance's); a declaration's or a Contract's Constraint clauses.
     private DeclarationPart DiscoverPart(Koto part, BindingScope scope)
     {
         var (heads, reads, contracts) = (this.declarationHeads.Count, this.declarationReads.Count, this.declarationContracts.Count);

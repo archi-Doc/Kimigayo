@@ -80,8 +80,8 @@ public sealed partial class Binding
     // operation that adapts it (unset when it does not fit, but for a literal's range shape). A part that awaits its call as a Call or
     // Case is checked against the Type by its own resolution there, once per distinct Type (FitChecked; PLAN G924 AF-3b), and stays
     // Waiting for the selected candidate's completion, the fit publishing it (waitingParts); an anonymous function (Function) fits by
-    // its signature and a function group (Reference) by conversion (SPEC 7.7.4). An Aggregate or Join fits by its shape and parts; a
-    // Literal by its Type (SPEC 12.3), shared-borrowed at ref/T as an owner temporary; a typed part by erasure or the common
+    // its signature and a function group (Reference) by its own selection there (SelectReferenceAt). An Aggregate or Join fits by its
+    // shape and parts; a Literal by its Type (SPEC 12.3), shared-borrowed at ref/T as an owner temporary; a typed part by erasure or the common
     // adaptation, structurally (SPEC 15.6.1). Fitting publishes nothing else. Every site that decides whether an awaiting part fits a
     // closed Type calls this one (FitsPosition, ProbeRangeBoundary, LateType).
     private CandidateApplicability FitArgument(in ArgumentPart part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
@@ -125,8 +125,14 @@ public sealed partial class Binding
                 operation = new(part.Node, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             case PartKind.Reference:
-                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(core.Node!, HirTables.Symbol(core.Node!)!, type, scope))
+                var selection = type.Kind == BoundTypeKind.Function ? this.SelectReferenceAt(core.Node!, HirTables.Symbol(core.Node!)!, type, scope) : CallSelection.NoneApplicable;
+                if (selection != CallSelection.Selected)
                 {
+                    if (selection == CallSelection.Ambiguous)
+                    {
+                        this.LeaveChecked(new(core.Node!, type, selection)); // SPEC 10.5.1: the candidate's reason.
+                    }
+
                     return CandidateApplicability.Inapplicable;
                 }
 

@@ -23,7 +23,7 @@ public sealed partial class Binding
             this.BindUnknownChildren(reference, scope);
             return HirTables.State(name) == BindingState.Resolved
                 ? this.Record(reference, BindingFailure.NoApplicableCandidate, [])
-                : this.Fail(reference, BindingFailure.Unsupported, true);
+                : this.RecordPending(reference, BindingFailure.Unsupported, []);
         }
 
         // SPEC 23.1.2, 10.5 (R7-N6, G535): every explicit Type argument binds; the reference rests on the first failed one.
@@ -93,6 +93,16 @@ public sealed partial class Binding
         return symbol.Type;
     }
 
+    // SPEC 23.1.2: what left a symbol without its Type, which a use of it rests on: a Property's failed header (Error, its re-entry's
+    // cycle: the declaration's record in every binding of the pass, DECISIONS BU-105), else the part that gives the header its Type; any
+    // other local's declaration; another symbol's TypeSource.
+    private Koto? UntypedSource(BindingSymbol symbol) => symbol.Declaration switch
+    {
+        PropertyKoto property => this.QueryRecord(HirTables.Symbol(property)!, DeclQueryKind.Signature) ?? property.TypeKoto ?? property.InitializerKoto ?? property,
+        VariableKoto variable => variable,
+        _ => TypeSource(symbol),
+    };
+
     private BoundType? BindReference(Koto node, BindingSymbol symbol, BindingScope scope)
     {
         HirTables.WriteSymbol(node, symbol);
@@ -161,7 +171,7 @@ public sealed partial class Binding
             this.QueryValueType(symbol);
             if (symbol.Type is null && variable is PropertyKoto)
             {
-                this.Consulted(this.QueryRecord(HirTables.Symbol(variable)!, DeclQueryKind.Signature) ?? variable.TypeKoto ?? variable.InitializerKoto ?? variable);
+                this.Consulted(this.UntypedSource(symbol)!);
             }
         }
 
@@ -183,7 +193,7 @@ public sealed partial class Binding
                     return this.Record(node, BindingFailure.InvalidAssignment, []);
                 }
 
-                return Complete(node, this.MemberRead(node, symbol, scope));
+                return this.MemberRead(node, symbol, scope) is { } field ? Complete(node, field) : this.CompleteUntyped(node, this.UntypedSource(symbol));
             }
 
             var operation = write ? property.Setter : property.Getter;
@@ -238,7 +248,7 @@ public sealed partial class Binding
                     return null;
                 }
 
-                return update ? this.BindPropertyUpdate(node, scope) : Complete(node, this.AccessorUseType(node, operation));
+                return update ? this.BindPropertyUpdate(node, scope) : this.AccessorUseType(node, operation) is { } used ? Complete(node, used) : this.CompleteUntyped(node, this.propertyCalls.GetValueOrDefault((node, operation.Kind)), this.UntypedSource(symbol));
             }
 
             if (node is MemberAccessKoto stored && sourceReceiver is not null && HirTables.TypeOf(sourceReceiver) is { } storedSource && this.memberSelections.TryGetValue(stored, out var storageSelection) && storageSelection.Path is not null)
@@ -252,6 +262,6 @@ public sealed partial class Binding
             this.ConsultTypeSource(symbol);
         }
 
-        return Complete(node, node is MemberAccessKoto ? this.MemberRead(node, symbol, scope) : symbol.Type);
+        return (node is MemberAccessKoto ? this.MemberRead(node, symbol, scope) : symbol.Type) is { } read ? Complete(node, read) : this.CompleteUntyped(node, this.UntypedSource(symbol));
     }
 }

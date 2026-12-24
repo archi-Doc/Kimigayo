@@ -680,7 +680,7 @@ public sealed partial class Binding
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
             if (!formed)
             {
-                return failedFit is null ? Complete(call, null) : this.CompleteDependent(call, failedFit);
+                return failedFit is null ? this.CompleteUntyped(call) : this.CompleteDependent(call, failedFit);
             }
 
             var result = this.ValueCallResult(
@@ -861,7 +861,7 @@ public sealed partial class Binding
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
         var images = new PerCallImages(inputs, image, resultImage);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
-            ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
+            ? this.Record(call, BindingFailure.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
             this.FormResultPremises(closure!, result, imaged, call, default);

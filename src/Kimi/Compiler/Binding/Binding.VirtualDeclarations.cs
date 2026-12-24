@@ -33,7 +33,7 @@ public sealed partial class Binding
             {
                 // A rejected header (Syntax.SecondModifier, Syntax.OverrideHeader) or admission (SPEC 6.4.1), the parser's record
                 // (RestsOnSyntaxRecord), rests the declaration's slot eligibility and the slot matching that reads it.
-                this.Fail(function, BindingFailure.VirtualDeclaration);
+                this.Record(function, BindingFailure.VirtualDeclaration, []);
             }
         }
     }

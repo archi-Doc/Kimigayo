@@ -102,7 +102,12 @@ public sealed partial class Binding
     // BindAssociatedName; AsWritten's input, SPEC 8.6.1).
     private BoundType? PublishType(Koto syntax, BoundType? type)
     {
-        if (type is null || !this.Withholds(type))
+        if (type is null)
+        {
+            return this.CompleteUntyped(syntax, this.UntypedPart(syntax));
+        }
+
+        if (!this.Withholds(type))
         {
             return Complete(syntax, type);
         }
@@ -217,18 +222,13 @@ public sealed partial class Binding
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
                 RestPendingOn(originDeclaration, syntax);
-                return this.PublishType(syntax, null);
+                return this.CompleteUntyped(syntax);
             }
 
             if (type is null)
             {
                 RestPendingOn(originDeclaration, syntax);
-                if (HirTables.State(syntax) == BindingState.Resolved)
-                {
-                    HirTables.WriteState(syntax, BindingState.Unresolved); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
-                }
-
-                return null;
+                return this.CompleteUntyped(syntax, this.UntypedPart(syntax)); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
             }
 
             var withheld = this.Withholds(type);
@@ -240,7 +240,7 @@ public sealed partial class Binding
                 if (FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
-                    return this.Fail(syntax, BindingFailure.Unsupported);
+                    return this.Record(syntax, BindingFailure.Unsupported, []);
                 }
 
                 this.withheldTypes++;
@@ -256,7 +256,7 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            _ = withheld ? Complete(syntax, type) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
+            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
             this.CompleteOriginDeclaration(originDeclaration);
             return HirTables.TypeOf(syntax);
         }
@@ -340,7 +340,7 @@ public sealed partial class Binding
                         var parameter = this.PublishPath(this.ResolveName(semantics.SemanticsParameter, scope, syntax, LookupRole.TypeSemantics, 0), mark);
                         if (parameter?.Kind != BindingSymbolKind.SemanticsParameter)
                         {
-                            return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+                            return this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the name's ambiguity where it stands at this node (PublishPath).
                         }
 
                         HirTables.WriteSymbol(syntax, parameter);
@@ -380,7 +380,7 @@ public sealed partial class Binding
                         }
                         else if (inner.Semantics != SemanticsKind.Owner || ReferenceEquals(inner, BoundType.Never))
                         {
-                            return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+                            return this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
                         }
                         else if (this.ClausesOpen)
                         {
@@ -417,7 +417,7 @@ public sealed partial class Binding
                 if (length is null)
                 {
                     return HirTables.State(array.Length) != BindingState.Resolved
-                        ? this.CompleteDependent(array, array.Length) : this.Fail(array, BindingFailure.InvalidTypeFormation);
+                        ? this.CompleteDependent(array, array.Length) : this.Record(array, BindingFailure.InvalidTypeFormation, []);
                 }
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
@@ -441,6 +441,49 @@ public sealed partial class Binding
         recorded = path.Recorded;
         return path.End is PathEnd.Unresolved or PathEnd.Refused && StoppedAtQualifier(path.Use, syntax) ? path.Use
             : syntax is GenericsKoto generic ? generic.Identifier : syntax;
+    }
+
+    // SPEC 23.1.2: the part a written Type that formed no Type rests on: the site its lookup failed at (UnselectedTypeSite), else its first
+    // failed written component (Koto.TypeComponent), else its first failed written Origin, else the declaration its Name selected, whose
+    // own Type is missing.
+    private Koto? UntypedPart(Koto syntax)
+    {
+        if (this.UnselectedTypeSite(syntax, out _) is var site && !ReferenceEquals(site, syntax) && this.ReadFailed(site))
+        {
+            return site;
+        }
+
+        for (var i = 0; i < syntax.TypeComponentCount; i++)
+        {
+            var part = syntax.TypeComponent(i);
+            if (HirTables.State(part) == BindingState.Unvisited)
+            {
+                part = this.UntypedPart(part) ?? part; // A parameter list or a rooted Name, of which its parts alone are bound.
+            }
+
+            if (this.ReadFailed(part))
+            {
+                return part;
+            }
+        }
+
+        if (syntax is TypeSemanticsKoto { HasOrigin: true } annotation)
+        {
+            if (annotation.OriginExpression is { } origin && this.ReadFailed(origin))
+            {
+                return origin;
+            }
+
+            foreach (var argument in annotation.OriginArguments ?? [])
+            {
+                if (this.ReadFailed(argument.Value))
+                {
+                    return argument.Value;
+                }
+            }
+        }
+
+        return HirTables.Symbol(syntax)?.Declaration;
     }
 
     // The named Type a use's one lookup selected: the lookup published on the use (a requirement's, a qualifier's, a Contract parent's,
@@ -475,20 +518,20 @@ public sealed partial class Binding
         HirTables.WriteSymbol(syntax, symbol);
         if (symbol.Kind is BindingSymbolKind.Container or BindingSymbolKind.SemanticsParameter || symbol.IsContract)
         {
-            return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
+            return this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
         }
 
         if (symbol.Kind == BindingSymbolKind.AssociatedType)
         {
             if (this.UnappliedFamily(symbol.Declaration, applyingOrigins))
             {
-                return this.Fail(syntax, BindingFailure.InvalidAssociatedType);
+                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
             }
 
             var self = this.EnclosingContractSelf(scope);
             if (self is null)
             {
-                return this.Fail(syntax, BindingFailure.InvalidAssociatedType);
+                return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
             }
 
             symbol = this.FindAssociated(self, scope, symbol.Name, null, syntax, out search);
@@ -531,7 +574,7 @@ public sealed partial class Binding
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
             return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic, out var recorded), scope, BindingFailure.MissingType, null, recorded)
-                : container is null or ContractKoto ? this.Fail(generic, BindingFailure.InvalidTypeFormation)
+                : container is null or ContractKoto ? this.Record(generic, BindingFailure.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 

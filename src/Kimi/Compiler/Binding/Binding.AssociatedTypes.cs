@@ -363,7 +363,7 @@ public sealed partial class Binding
     // register (VerifyEarlyProjections).
     private void NoteEarlyProjection(MemberAccessKoto use, BoundType type, BindingScope scope, string name, BindingSymbol? qualifier)
     {
-        if (!this.impls.Reached(ImplTable.AdmissionPoint.SelfClauses) && type.Symbol?.Declaration is StructKoto or EnumKoto)
+        if (!this.conformancesRegistered && type.Symbol?.Declaration is StructKoto or EnumKoto)
         {
             this.earlyProjections.Add((use, PathEnd.Projection, type, scope, name, qualifier));
         }
@@ -669,7 +669,7 @@ public sealed partial class Binding
 
         if (parameters.Length != 0 && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.Fail(clause, BindingFailure.Unsupported, true);
+            this.RecordPending(clause, BindingFailure.Unsupported, []);
             return null;
         }
 
@@ -842,7 +842,7 @@ public sealed partial class Binding
 
         if (first < 0)
         {
-            this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.5.1: the qualifier names no conformance the search found
+            this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
             return null;
         }
 
@@ -857,7 +857,7 @@ public sealed partial class Binding
             // SPEC 8.8.1 (AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's test reads the
             // identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue (A1b's D row): held
             // block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
-            this.Fail(clause, BindingFailure.Unsupported);
+            this.Record(clause, BindingFailure.Unsupported, []);
             return null;
         }
 
@@ -932,7 +932,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Fail(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported);
+        this.Record(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported, []);
         return null;
     }
 
@@ -1205,7 +1205,7 @@ public sealed partial class Binding
 
                     if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && !this.IsPathAssociated(path, identity))
                     {
-                        this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.8.1: a block specifies its conformance's associated Types.
+                        this.Record(clause, BindingFailure.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
                     }
 
                     Collect(constraint, path);
@@ -1823,7 +1823,7 @@ public sealed partial class Binding
     // The binding keyed by an associated identity on a root path, as it was made for that identity.
     private AssociatedBinding? KeyedBinding(BoundConformancePath path, BoundRequirement associated)
     {
-        if (path.AssociatedBindings is { } bindings && this.impls.Admits(path.Type, ImplTable.AdmissionPoint.AssociatedBindings))
+        if (path.AssociatedBindings is { } bindings)
         {
             for (var i = 0; i < bindings.Count; i++)
             {

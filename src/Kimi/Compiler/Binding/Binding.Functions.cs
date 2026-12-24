@@ -153,7 +153,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return Complete(function, function.IsGenerated ? BoundType.Unit : symbol?.Type);
+        return (function.IsGenerated ? BoundType.Unit : symbol?.Type) is { } result ? Complete(function, result) : this.CompleteUntyped(function, function.ReturnType);
     }
 
     // Whether a function's inputs and its result all have their Types; each that has none is bound again first.

@@ -52,7 +52,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left);
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -146,7 +146,7 @@ public sealed partial class Binding
                 ref creationTarget);
             if (verdict != true)
             {
-                return verdict is null ? this.Fail(conversion, BindingFailure.Unsupported) : null;
+                return verdict is null ? this.Record(conversion, BindingFailure.Unsupported, []) : null;
             }
         }
         finally
@@ -156,7 +156,7 @@ public sealed partial class Binding
 
         if (creationSource is not null && this.BindObjectCreationCall(conversion, scope, creationSource, creationTarget!, selectedCase: true) is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, HirTables.CreationStorage(conversion));
         }
 
         var plan = HirTables.AdaptationStorage(conversion);
@@ -278,13 +278,13 @@ public sealed partial class Binding
     {
         if (operation == ConversionBinding.Identity && !this.CanSelectIdentity(source, scope, conversion, cases))
         {
-            this.Fail(conversion, BindingFailure.UnprovenConstraint);
+            this.Fail(conversion, BindingFailure.UnprovenConstraint); // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
             return false;
         }
 
         if (operation == ConversionBinding.ObjectCreation)
         {
-            if (this.ObjectPayloadOptOut(source.Symbol) is { } renounced)
+            if (source.Symbol?.ObjectPayloadOptOut is { } renounced)
             {
                 this.FailObjectPayload(conversion, renounced);
                 return false;

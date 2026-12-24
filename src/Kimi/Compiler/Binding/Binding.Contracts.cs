@@ -173,7 +173,7 @@ public sealed partial class Binding
         this.conformancesDecided = false;
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         this.heldSupplies.Clear();
-        this.impls.Begin(this.storageVersion, this.pass); // Every identity and path is stale (DECISIONS BU-220); the pass view and step are the pass's.
+        this.impls.Begin(this.storageVersion, this.pass); // Every identity and path is stale (DECISIONS BU-220); the pass view is the pass's.
 
         this.projectionUses.Clear();
         this.userIterations.Clear();
@@ -723,7 +723,7 @@ public sealed partial class Binding
         this.DropConsultation(frame);
         if (final && conformance.InheritedFrom is null)
         {
-            this.Fail(conformance.Use, BindingFailure.Unsupported); // SPEC 12.7, 23.1.1: the limit's one location
+            this.RecordConstraint(conformance.Use, BindingFailure.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }
