@@ -252,7 +252,8 @@ public sealed partial class Binding
     // before Owned; a held signature (its walk held a rested side and failed nowhere else) waits for Owned's own outcome and is then the
     // Shape part, held. `published` is the join's failure, which a consumer's record passes on (FailMismatch, RestedFit; OE-417): the
     // signature walk's where the erasure failed at its signature (the Condition part, or the Shape part at its failing pair), none where
-    // the signature is held, a Shape at every other part.
+    // the signature is held, a Shape at every other part. A failed condition is recorded beside a failed Owned part, whose outcome it
+    // leaves (SPEC 23.1.2: Owned reads the environment, the condition the signature, neither the other's verdict).
     private bool DecideErasure(Koto node, BoundType actual, BoundType expected, in OwedContract contract, out ComparisonFailure published)
     {
         published = default;
@@ -300,13 +301,14 @@ public sealed partial class Binding
             : part != ErasurePart.Shape ? ComparisonFailure.Shape
             : proof == ConstraintProof.Unknown ? default
             : failure.Kind == ComparisonFailureKind.Shape ? failure : ComparisonFailure.Shape;
-        if (part == ErasurePart.Condition)
-        {
-            this.RecordCondition(node, failure);
-        }
-        else if (part == ErasurePart.Owned)
+        if (part == ErasurePart.Owned)
         {
             this.FailOwnedConversion(actual, expected, node, node);
+        }
+
+        if (part == ErasurePart.Condition || (part == ErasurePart.Owned && failure.IsCondition))
+        {
+            this.RecordCondition(node, failure);
         }
 
         return false;

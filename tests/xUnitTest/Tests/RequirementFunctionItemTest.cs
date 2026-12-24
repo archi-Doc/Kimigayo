@@ -196,7 +196,7 @@ public class RequirementFunctionItemTest
     // members that fit S in structure neither is selected (req-two-i; req-two-arg-i, at an argument; req-two-F-i, at an `F`: each accepted
     // before, by the member whose Origins fit), one of another structure leaves the other (their valid twins), and the one that applies is
     // judged after its selection, by its erasure (req-one-i; req-region-i, req-region2-i over a region of the body, which its analysis judges:
-    // NoApplicableOverload_Kd before) or, at an `F`, by its Callable proof (req-late-F-i, tr-req-i, the second with a per-call Origin inside T).
+    // NoApplicableOverload_Kd before) or, at an `F`, by its Callable proof (req-late-F-i, tr-req-i, the second with a region of the body inside T).
     [Theory]
     [InlineData("req-two-i", "contract A\n    func pick(x: ref/i32) -> ref/i32\ncontract B\n    func pick(x: ref/i32) -> ref/i32 during static\nfunc g<T>(v: ref/T) -> i32\n    T is A and B and Owned\n    let f: (ref/i32) -> ref/i32 during static = T.pick\n    return 0\npublic func main() => ()\n", "AmbiguousBinding_Kd 7:49")]
     [InlineData("req-two-v", "contract A\n    func pick(x: ref/i64) -> ref/i32 during static\ncontract B\n    func pick(x: ref/i32) -> ref/i32 during static\nfunc g<T>(v: ref/T) -> i32\n    T is A and B and Owned\n    let f: (ref/i32) -> ref/i32 during static = T.pick\n    return 0\npublic func main() => ()\n", "")]

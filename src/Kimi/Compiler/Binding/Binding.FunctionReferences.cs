@@ -246,10 +246,11 @@ public sealed partial class Binding
             }
 
             // SPEC 10.1 (PLAN G1745): an Unknown Constraint of the selected candidate, its own or its container's, is judged here: no later
-            // check of a reference proves it.
-            if (evaluated[winner].PremiseUnknown)
+            // check of a reference proves it. The slots and the contract, which do not read its verdict, are judged beside it (SPEC 23.1.2).
+            var unproven = evaluated[winner].PremiseUnknown;
+            if (unproven)
             {
-                return evaluated[winner].ConstraintFailure is { } unproven ? this.FailClauseRecord(use, unproven, BindingState.Invalid)
+                _ = evaluated[winner].ConstraintFailure is { } clause ? this.FailClauseRecord(use, clause, BindingState.Invalid)
                     : this.RecordConstraint(use, ConstraintProof.Unknown, [], BindingState.Invalid);
             }
 
@@ -276,12 +277,12 @@ public sealed partial class Binding
                 }
 
                 var item = this.CompleteFunctionItem(use, selected, frame.Types[..target.GenericArguments.Count], this.ReferenceContainer(use, selected), frame.Lengths[..target.GenericArguments.Count]);
-                return item is null || !erase ? item : this.ErasePart(use, item, required) ? required : null;
+                return item is null || (erase && !this.ErasePart(use, item, required)) || unproven ? null : erase ? required : item;
             }
 
             // The reference is its Function Item; at a common Function Type that Item is erased (SPEC 7.7.4), whatever syntax names it.
             var concrete = this.CompleteFunctionItem(use, selected, default, this.ReferenceContainer(use, selected));
-            return concrete is null || !erase ? concrete : this.ErasePart(use, concrete, required) ? required : null;
+            return concrete is null || (erase && !this.ErasePart(use, concrete, required)) || unproven ? null : erase ? required : concrete;
         }
         finally
         {
@@ -294,7 +295,8 @@ public sealed partial class Binding
     // SPEC 10.6, 15.3.6, 15.6.1 (PLAN G379 (b)): the slots of the selected function, whose Origins decided no candidate's applicability: an
     // input Origin that S binds at each call never becomes part of a bound argument. Whether a slot holds one, its failure recorded: the
     // slot that only per-call Origins of S would satisfy (PerCallReferenceSlot); any other by the condition that the contract fails with it,
-    // else as a missing Origin. A written argument's slot holds the written Type (ExplicitReferenceAgrees): where it holds none of S's, the
+    // else as a missing Origin, or by the Unknown Constraint already recorded, which no Origin of the slot would prove (SPEC 10.6 asks the
+    // Constraints Proven). A written argument's slot holds the written Type (ExplicitReferenceAgrees): where it holds none of S's, the
     // erasure judges it against S, or at an `F` the call's Callable proof.
     private bool FailReferenceSlots(Koto use, BindingSymbol selected, FunctionKoto function, BoundType required, BindingScope scope, SlotFrame frame)
     {
@@ -321,8 +323,15 @@ public sealed partial class Binding
             }
 
             var failure = this.ReferenceContract(use, selected, required, container, frame).Failure;
-            _ = failure.IsCondition ? this.RecordOrigin(use, new(null, this.ContractFact(use, failure, use)))
-                : this.Record(use, failure.Kind == ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.MissingOrigin, []);
+            if (failure.IsCondition)
+            {
+                this.RecordOrigin(use, new(null, this.ContractFact(use, failure, use)));
+            }
+            else if (this.RecordedFailure(use) == BindingFailure.None)
+            {
+                this.Record(use, failure.Kind == ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.MissingOrigin, []);
+            }
+
             return true;
         }
 
@@ -436,9 +445,9 @@ public sealed partial class Binding
     // SPEC 10.5: a generic candidate's own slots are bound by matching its parameter Types against those of S and its result
     // against the result of S, without adaptations; true when every slot is bound and its Constraints are Proven, while `proof` is Unknown
     // where one is Unknown, with which the trial goes on (FunctionReferenceApplicability).
-    // Origins are left to the per-call solver, and a per-call Origin of S never becomes part of a bound argument. Explicit Type
-    // arguments bind first (InferReferenceSlots) and are then compared with the binding as normalized Types, so equivalent Function
-    // Types with distinct binders agree.
+    // No Origin is judged here: the frame may hold a per-call Origin of S, which FailReferenceSlots refuses of the selected function. A
+    // container's argument and an explicit one that omits no Origin fix their slots before S is matched, and S agrees with them in
+    // structure alone (InferReferenceSlots); one that omits an Origin is compared after, and S states that Origin (ExplicitReferenceAgrees).
     private bool BindReferenceArguments(Koto use, ref EvaluatedCandidate row, FunctionKoto function, BoundType required, SlotFrame frame, BindingScope scope, QuerySite site, GenericsKoto? explicitReference, BoundType? container, out ConstraintProof proof)
     {
         proof = ConstraintProof.Proven;

@@ -274,8 +274,9 @@ public class GenericFunctionReferenceTest
 
     // SPEC 10.8, 15.4.4, 15.6.1 (PLAN G379 (b)): a written Type argument is kept and agrees with S in structure alone; at each place where it
     // omits an Origin it takes S's. Its Origins are judged after the selection, as a function without slots is (ctl-*): by the contract at the
-    // reference (explicit-i) once the Item is Owned (expl-part2-i, expl-res-i: SPEC 7.7.4). Before, explicit-i, expl-part*, expl-res-*,
-    // expl-nest-v and inf-res2-v were TypeMismatch_Kd at the reference. Guards: expl-omit-*, ctl-*, fn-two-*, never-*, mixed-i.
+    // reference (explicit-i), beside the Item's Owned part (expl-part2-i, expl-res-i: SPEC 7.7.4, 23.1.2). The argument of a container beside
+    // the function's own slots is kept alike (contfix-*). Before, explicit-i, expl-part*, expl-res-*, expl-nest-v, contfix-* and inf-res2-v
+    // were TypeMismatch_Kd at the reference. Guards: expl-omit-*, ctl-*, fn-two-*, never-*, mixed-i.
     [Theory]
     [InlineData("explicit-i", "func identity<T>(v: T) -> T => v@move\nfunc host() -> i32\n    let f: (ref/i32) -> ref/i32 = identity<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 3:35")]
     [InlineData("explicit-v", "func identity<T>(v: T) -> T => v@move\nfunc host() -> i32\n    let f: (ref/i32 during static) -> ref/i32 during static = identity<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
@@ -283,10 +284,12 @@ public class GenericFunctionReferenceTest
     [InlineData("expl-omit-v", "func idt<T>(v: T) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    origin p outlives static\n    let f: (ref/i32 during p) -> i32 = idt<ref/i32>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("expl-part-v", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref/(ref/i32 during p) during q) -> i32\n    origin p outlives static\n    origin q outlives static\n    let f: (ref/(ref/i32 during p) during q) -> i32 = idt<ref/(ref/i32 during static)>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("expl-part-i", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref/(ref/i32 during p) during q) -> i32\n    origin q outlives static\n    let f: (ref/(ref/i32 during p) during q) -> i32 = idt<ref/(ref/i32 during static)>\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("expl-part2-i", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref/(ref/i32 during p) during q) -> i32\n    let f: (ref/(ref/i32 during p) during q) -> i32 = idt<ref/(ref/i32 during static)>\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 3:55")]
+    [InlineData("expl-part2-i", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref/(ref/i32 during p) during q) -> i32\n    let f: (ref/(ref/i32 during p) during q) -> i32 = idt<ref/(ref/i32 during static)>\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 3:55 | UnprovenOriginContract_Kd 3:55")]
     [InlineData("expl-res-v", "func con<T>(a: ref/i32) -> Option<T> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref/i32> = con<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("expl-res-i", "func con<T>(a: ref/i32) -> Option<T> => .None\nfunc host(p: ref/i32) -> i32\n    let f: (ref/i32) -> Option<ref/i32 during static> = con<ref/i32 during p>\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 3:57")]
+    [InlineData("expl-res-i", "func con<T>(a: ref/i32) -> Option<T> => .None\nfunc host(p: ref/i32) -> i32\n    let f: (ref/i32) -> Option<ref/i32 during static> = con<ref/i32 during p>\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 3:57 | UnprovenOriginContract_Kd 3:57")]
     [InlineData("expl-nest-v", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc sk<T>(a: Sink<T>) -> i32 => 0\nfunc host() -> i32\n    let f: (Sink<ref/i32>) -> i32 = sk<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("contfix-v", "struct Box<T>\n    public init() => ()\n    public func g<U>(a: T, b: U) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    origin p outlives static\n    let h: (ref/i32 during p, i32) -> i32 = Box<ref/i32 during static>.g\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("contfix-i", "struct Box<T>\n    public init() => ()\n    public func g<U>(a: T, b: U) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    let h: (ref/i32 during p, i32) -> i32 = Box<ref/i32 during static>.g\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 5:45")]
     [InlineData("inf-res2-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (ref/i32, ref/i32 during static) -> ref/i32 = fst<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("ctl-res-v", "func con(a: ref/i32) -> Option<ref/i32 during static> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref/i32> = con\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("ctl-res-i", "func con(a: ref/i32) -> Option<ref/i32> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref/i32 during static> = con\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 3:57")]
