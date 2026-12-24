@@ -1196,12 +1196,13 @@ public sealed partial class Binding
     // (OriginPremiseRule.Domain) among them, and the equal Origins of one Type read by its identity (Associated; PLAN G2515). They say what a
     // position may keep (the other closures follow them), never that its value is an argument's, which alone ties it. Nor does an abstract part's owned
     // atom (StatesOrigins): no premise makes a value one of such a part's, so Reaches counts no occurrence of one.
-    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain);
+    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain).With(OriginPremiseRule.Evidence);
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the
     // callables the contract hands its body, the Whole closure (the empty set: none left out) follows them; where the graph holds no edge
-    // of `excluded` both are one closure.
+    // of `excluded` both are one closure. A result may keep what a relation of any Semantics case lets it: the case of every borrow follows each edge that
+    // needs borrows, and an edge that needs a number absent (OwnerCases) is followed in the cases where it is, each with its own edges alone.
     private ReadOnlySpan<int> Closure(OriginPremiseEnvironment environment, int target, OriginPremiseRules excluded)
     {
         excluded = environment.Closure.HasEdges(excluded) ? excluded : default; // Nothing to leave out: one closure (F8).
@@ -1209,13 +1210,24 @@ public sealed partial class Binding
         {
             var closure = environment.Closure;
             var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-            closure.Close(target, -1, CaseSet(BorrowPattern.All, BorrowPattern.None), excluded);
-            this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
-            run = (this.retentionClosureNodes.Count, closure.LastWork.Insertions);
-            for (var k = 0; k < run.Count; k++)
+            var (present, first, one) = (BorrowPattern.None, this.retentionClosureNodes.Count, true);
+            do
             {
-                this.retentionClosureNodes.Add(closure.ReachedNode(k));
+                present = present.Before(closure.OwnerCases);
+                closure.Close(target, -1, RegionCases.Exact(BorrowPattern.All.Less(closure.OwnerCases.Less(present)), BorrowPattern.All), excluded);
+                this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
+                for (var k = 0; k < closure.LastWork.Insertions; k++)
+                {
+                    if (one || this.retentionClosureNodes.IndexOf(closure.ReachedNode(k), first) < 0)
+                    {
+                        this.retentionClosureNodes.Add(closure.ReachedNode(k));
+                    }
+                }
+
+                one = false;
             }
+            while (!present.IsNone);
+            run = (first, this.retentionClosureNodes.Count - first);
 
             this.retentionClosures.Add((target, excluded), run);
         }

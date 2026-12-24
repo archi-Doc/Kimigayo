@@ -11,7 +11,8 @@
 //   its definition's under its closure context, each definition argument replaced by the Type's; ClosureDefinitionSignature, the
 //   definition's under the context, which a call declares (CallPlan.DeclaredSignature) and retention reads; ClosureArgumentOccurrence,
 //   an argument's variance by its occurrences in the definition's signature, and their pair layers by the Origin naming it there
-//   (RegionPosition; a meet in the Type's arguments, ArgumentImage);
+//   (RegionPosition; a meet in the Type's arguments, ArgumentImage, which a call's Debug check reads too); StatedImage, what an Origin that the definition states is in the
+//   environment of a Closure Type whose arguments a local opens (LocalOpening.Stated);
 //   CloseNestedTypes, the nested definitions' Types an instance makes closed, each holding that instance as its context
 //   (BoundType.InstanceContext: a function's instance, or TyCtxt.HeldContext of the enclosing Container's instance).
 // - Inputs: the definition (BoundClosure.Of), its published signature and its Type (EnvironmentType); for the closing step, the
@@ -71,6 +72,20 @@ public sealed partial class Binding
                 "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (BoundClosure.Of).")
             : type.InstanceContext is { } context ? this.types.ReadableInstance(signature, context) : signature;
 
+    // A Closure Type with another context (DECISIONS BU-60: the Type instance a held context holds, which substitution rewrites), every
+    // other part kept.
+    internal BoundType WithContext(BoundType type, Subst? context)
+        => ReferenceEquals(context, type.InstanceContext) ? type : this.WithContext(type, (BoundType[])type.Components, context);
+
+    // An Origin of a Closure definition's signature, or a meet, in its Type's Origin arguments (ClosureArgumentOccurrence, TyCtxt.SignatureOrigin):
+    // ClosureSignature's one substitution (SubstituteStoredOrigin, each definition argument imaged to the Type's, PerCallImages; R4-M159) applied to it.
+    // Cost: O(k*A + k^2) per (argument, walk) for k operands and A arguments, paid by every reader of OriginArgumentOccurrence, the variance
+    // readers that read only Every.At too, which also allocate a MeetPosition wherever a meet names the target (RP8 measures time and
+    // allocations).
+    internal BoundOrigin ArgumentImage(BoundOrigin origin, BoundType definition, BoundType type)
+        => this.SubstituteStoredOrigin(
+            origin, definition.Symbol!.Declaration!, [], new PerCallImages([], null, null, (BoundOrigin[])definition.OriginArguments, (BoundOrigin[])type.OriginArguments));
+
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: the composition of its atom's occurrences in its definition's
     // signature (OccurrenceOf); an argument the signature does not name is invariant. With it, the pair layers whose outer slot those
     // occurrences are, grouped by the Origin that names the atom (RegionPosition, DECISIONS R7-M249, R7-M251, R7-M254): the one walk gives
@@ -108,15 +123,6 @@ public sealed partial class Binding
 
         return position with { Meets = meets };
     }
-
-    // A meet of a Closure definition's signature in its Type's Origin arguments (ClosureArgumentOccurrence): ClosureSignature's one
-    // substitution (SubstituteStoredOrigin, each definition argument imaged to the Type's, PerCallImages; R4-M159) applied to the meet.
-    // Cost: O(k*A + k^2) per (argument, walk) for k operands and A arguments, paid by every reader of OriginArgumentOccurrence, the variance
-    // readers that read only Every.At too, which also allocate a MeetPosition wherever a meet names the target (RP8 measures time and
-    // allocations).
-    private BoundOrigin ArgumentImage(BoundOrigin meet, BoundType definition, BoundType type)
-        => this.SubstituteStoredOrigin(
-            meet, definition.Symbol!.Declaration!, [], new PerCallImages([], null, null, (BoundOrigin[])definition.OriginArguments, (BoundOrigin[])type.OriginArguments));
 
     // SPEC 3.2.1, 15.3.4, 15.6.4 (DECISIONS R4-M159): the Type of the Closure `function` with its environment and call signature: its Origin
     // arguments are each atom or local region of an enclosing Closure the signature names (FixedAtoms: directly or as a nested Closure's
@@ -163,7 +169,7 @@ public sealed partial class Binding
 
     private void FixedAtoms(BoundType type, Koto subject, BoundOrigin[]? scratch, ref int count, uint query)
     {
-        if (!type.CarriesAnyOrigin && !type.ContainsNested)
+        if (!type.MayNameOrigin)
         {
             return;
         }
@@ -178,7 +184,7 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             var part = type.Components[i];
-            if ((part.CarriesAnyOrigin || part.ContainsNested) && this.FirstVisit(part, query))
+            if (part.MayNameOrigin && this.FirstVisit(part, query))
             {
                 this.FixedAtoms(part, subject, scratch, ref count, query);
             }
@@ -338,12 +344,28 @@ public sealed partial class Binding
     private BoundType? EnvironmentInstance(BindingSymbol declaration, BoundType? environment)
         => environment is { Symbol: not null } ? this.StoredType(this.SelfType(declaration), environment) : null;
 
-    // A Closure Type with another context (DECISIONS BU-60: the Type instance a held context holds, which substitution rewrites), every
-    // other part kept.
-    private BoundType WithContext(BoundType type, Subst? context)
-        => ReferenceEquals(context, type.InstanceContext) ? type : this.WithContext(type, (BoundType[])type.Components, context);
-
     // The Type with these components and this closure context, every other part kept.
     private BoundType WithContext(BoundType type, ReadOnlySpan<BoundType> components, Subst? context)
         => this.types.Intern(type.Kind, type.Symbol, type.Semantics, components, type.Length, type.Origin ?? type.RawOrigin, (BoundOrigin[])type.OriginArguments, type.LengthExpression, context, type.LengthArguments, type.Binder);
+
+    // What an Origin of a Closure's definition is in the environment of the Closure at `closure`, at a place of row `row` (LocalOpening.Stated):
+    // an argument's atom is what the argument was opened to, where that is of the place's row or invariant; another one its signature names is itself.
+    private readonly struct StatedImage(Binding binding, PartSite closure, OriginVariance row) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom)
+        {
+            var definition = BoundClosure.Of(closure.Whole)!;
+            var atoms = binding.PartsOf(definition.EnvironmentType!).Origins;
+            for (var i = 0; i < atoms.Count; i++)
+            {
+                if (ReferenceEquals(atoms[i], atom))
+                {
+                    var argument = ComposeVariance(closure.Row, binding.OriginArgumentVariance(closure.Whole!, i, binding));
+                    return argument == row || argument == OriginVariance.Invariant ? closure.Arguments[i] : null;
+                }
+            }
+
+            return binding.MentionsOrigin(definition.Signature!, atom) ? atom : null;
+        }
+    }
 }

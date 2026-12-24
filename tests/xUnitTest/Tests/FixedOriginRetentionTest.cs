@@ -36,10 +36,14 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
         }
     }
 
+    // A store through the Closure's capture `holder@uniq` ("value", "consuming"): the capture's Loan stands in `store`'s own Origins and lives as
+    // long as `store`, which is not used after its call (SPEC 15.6, 15.6.5; DECISIONS Q34; PLAN G148 (2)).
     [Theory]
     [InlineData("named", false)]
     [InlineData("named", true)]
+    [InlineData("value", false)]
     [InlineData("value", true)]
+    [InlineData("consuming", false)]
     [InlineData("consuming", true)]
     public void FixedCallStoresRetainTheActualArgument(string form, bool conflict)
     {
@@ -54,26 +58,6 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
         {
             ScalarEmissionTest.EmitFixture("FixedOriginRetentionStore" + form, FixedCallStoreRun(form), string.Empty);
         }
-    }
-
-    // SPEC 15.6.4 (H3b T30, F9): a store through the Closure's capture `holder@uniq` keeps the direct Loan naming its own target past
-    // layer 1, so the MIR rejects these valid programs by the SPEC's letter at `return holder@follow`'s operand, and generation refuses
-    // them; the old analysis accepted and ran them. H5's (e) list (the owner, 2026-11-03, 「推奨どおり」, board O-1): PLAN G148 (2), GXS
-    // adopted with its extension, restores the acceptance and moves the rows back to FixedCallStoresRetainTheActualArgument. Since the
-    // A5 landing the storage end of holder also conflicts, a record added on a program rejected anyway (DECISIONS Q13).
-    [Theory]
-    [InlineData("value")]
-    [InlineData("consuming")]
-    public void ClosureStoresOfTheActualArgumentAreRefusedPendingGxs(string form)
-    {
-        var c = MinimalEmissionTest.Analyze(FixedCallStoreRun(form));
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.False(c.Accepts);
-        MirTargetSide.Check(
-            c,
-            (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("return holder@follow", "holder@follow")),
-            (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("var holder: ref/i32 during x = x")));
-        Assert.False(c.Generate(TextWriter.Null));
     }
 
     [Theory]
@@ -146,8 +130,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.6.4's retention per argument (A5 P4, with P1's holders): `r` carries every Loan of the pair, so writing `z` or `w`
-    // conflicts.
+    // SPEC 15.6 ("A part of a value carries by the part's own Type, and an argument by its own"), 15.6.4: `r`, a result at x, has z's Loan and not w's,
+    // which is in the pair's y.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -158,7 +142,7 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
             "    let r = first((z@follow@ref, w@follow@ref))\n    " + (conflict ? "z" : "w") + "@follow = 42\n    return r@follow\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, new((conflict ? "z" : "w") + "@follow = 42")));
+        MirTargetSide.Check(c, conflict ? [(DiagnosticCode.ComparisonLoanConflict_Kd, new("z@follow = 42"))] : []);
     }
 
     [Theory]

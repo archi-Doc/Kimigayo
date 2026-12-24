@@ -89,6 +89,13 @@ public sealed partial class Binding
     private static ConstraintProof PremiseJoin(bool premise, ConstraintProof proof)
         => !premise || proof == ConstraintProof.Error ? proof : proof == ConstraintProof.Refuted ? ConstraintProof.Error : CombineProof(ConstraintProof.Proven, proof, false);
 
+    // SPEC 8.3.3 (an instance repeats no judgment), 8.8.2: the one reading of a condition in an instance, a Type with no abstract part read
+    // after the judgment that proved its use: only a structure that refutes it selects nothing; it holds otherwise. What is left Unknown
+    // there is a relation of Origins that the use proved and the instance does not hold (a body's region, a premise of the calling function,
+    // an Origin of the function around a Closure, DECISIONS R4-M159). It never chooses: a conformance's condition is positive (8.8.1) and
+    // tells no two conformances or paths of a Type apart (8.9.1, 8.9.2). Reader: the path of a requirement's witness (WitnessPath).
+    private static ConstraintProof InstanceProof(ConstraintProof proof) => proof == ConstraintProof.Unknown ? ConstraintProof.Proven : proof;
+
     // SPEC 8.3.2's connectives (the owner's O-711 (A); DECISIONS R7-M286, Q13 rule W): an Error operand rests on a failure reported
     // elsewhere and is a wildcard, so in a conjunction a Refuted or Unknown operand fails under every repair of it and decides (its own
     // record stays, SPEC 23.1.2); beside a Proven operand, and in a disjunction (a repair could prove it), Error absorbs. The cost (O-711):
@@ -186,12 +193,10 @@ public sealed partial class Binding
     private bool NamesInputs(BoundType? type) => type is { NamedInputs: not ConstraintDependence.None };
 
     // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
-    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference (ContractReferenceType, after its Type is
-    // tested as SubstituteConstraint does, so an own reference collapsed to its symbol counts its arguments); the constructor joins its
-    // operands'.
+    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference; the constructor joins its operands'.
     private ConstraintDependence TypeInputs(in ConstraintKey key)
         => (key.Subject?.NamedInputs ?? ConstraintDependence.None) | (key.RequiredType?.NamedInputs ?? ConstraintDependence.None) |
-            (key.Contract is { Type: not null } contract ? this.ContractReferenceType(contract).NamedInputs : ConstraintDependence.None);
+            (key.Contract?.Type?.NamedInputs ?? ConstraintDependence.None);
 
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
@@ -254,6 +259,13 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
+                // Two Types whose only inputs are Origins differ where they do without them, whatever these are (as CallableSignatureRefuted).
+                var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
+                if (!this.DependentType(left) && !this.DependentType(right) && this.IdentityRefuted(left, right, scope, out _))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
                 // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
                 // and its answer reads no table (IdentityRead, G1406-60).
                 this.ReadIdentityLimit(null, scope, read);
@@ -295,8 +307,8 @@ public sealed partial class Binding
             }
 
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
-            // never Refuted (CallableOriginFailure explains it). A required signature over an open region is decided by the per-call
-            // stand-in instead (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
+            // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
+            // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
             // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, JudgedBody), as an Owned proof is.
@@ -324,13 +336,11 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
+            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
-                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
-                // stand-in decides an open region's (PerCallCallables).
-                if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
+                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes.
+                if (this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -846,8 +856,8 @@ public sealed partial class Binding
         var subjectProjections = this.projectionUses.Count; // The projection uses the subject's binding registers: from here to subjectEnd.
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
-        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope);
-        clause.Left.BoundSymbol = symbol ?? clause.Left.BoundSymbol;
+        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope, this.TypeContext(clause.Left, bindingScope));
+        HirTables.WriteSymbol(clause.Left, symbol ?? HirTables.Symbol(clause.Left));
         this.PublishType(clause.Left, subject);
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
         // SPEC 23.1.2: a subject that formed no Type because of a failure in it, its own or a part's (the published HasFailureCauses),
@@ -860,7 +870,7 @@ public sealed partial class Binding
         // as a formed one is below: its root (RootedInput) is the base its projection chain published (SPEC 7.5, 8.8.1: `T.(D).Item`,
         // D missing), and whether it is closed is not known yet, so any subject is pending where closed subjects are valid. A root no
         // source can make an input (`U is Copy` in a function) is decided now.
-        var pendingRoot = subject is null ? SubjectBase(clause.Left).BoundSymbol : null;
+        var pendingRoot = subject is null ? HirTables.Symbol(SubjectBase(clause.Left)) : null;
         var unresolvedSubject = subject is null && this.HasUnresolvedConstraintSyntax(clause.Left) &&
             (RootedInput(pendingRoot is { IsGenericInput: true }, pendingRoot) || closedScope);
         // A failed selector supplies no subject. Check the independent requirement syntax, then discard the provisional
@@ -964,7 +974,7 @@ public sealed partial class Binding
         // closed subjects are valid (closedScope: never a function).
         bool RootedInput(bool input, BindingSymbol? rootSymbol)
             => input && (scope.Owner is not FunctionKoto member || ReferenceEquals(rootSymbol?.Scope, scope) ||
-                (rootSymbol?.Scope is { Owner: DeclarationContainerKoto } declaring && ReferenceEquals(declaring, member.BoundSymbol?.Scope)));
+                (rootSymbol?.Scope is { Owner: DeclarationContainerKoto } declaring && ReferenceEquals(declaring, HirTables.Symbol(member)?.Scope)));
 
         // Self clauses remain implementation obligations, never assumptions.
     }
@@ -1030,7 +1040,7 @@ public sealed partial class Binding
         // through its input, never as its own premise error: KeepsPremiseErrorContext). The proposition stays as written for every other
         // reader (its capability key, the assumptions that meet it).
         if (normalized.Subject is not null && (this.ContractRestRead(scope, normalized.Subject, normalized.RequiredType) ??
-            (normalized.Contract is { } contract && IsBoundContractReference(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
+            (normalized.Contract is { } contract && HasArguments(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
         {
             this.ScopeReads.Limit ??= rest;
         }
@@ -1112,7 +1122,7 @@ public sealed partial class Binding
         }
 
         var contract = constraint.Contract;
-        if (contract is not null && IsBoundContractReference(contract))
+        if (contract is not null && HasArguments(contract))
         {
             contract = this.NormalizedContract(contract, scope, out var part);
             completion = Meet(completion, part);
@@ -1165,8 +1175,8 @@ public sealed partial class Binding
         public override void Visit(Koto node)
         {
             // A missing name is pending whatever the role excluded (SPEC 9.2, 9.5): a declaration that is no candidate decides nothing.
-            this.Missing |= node.BindingState == BindingState.Unresolved && node.BindingFailure is BindingFailure.MissingType or BindingFailure.MissingName;
-            this.Invalid |= node.BindingState == BindingState.Invalid;
+            this.Missing |= HirTables.State(node) == BindingState.Unresolved && node.BindingFailure is BindingFailure.MissingType or BindingFailure.MissingName;
+            this.Invalid |= HirTables.State(node) == BindingState.Invalid;
             node.VisitChildren(this);
         }
     }

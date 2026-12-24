@@ -105,7 +105,7 @@ public sealed partial class Binding
         if (symbol.ConditionalDeclaration is not null && symbol.Kind != BindingSymbolKind.Function)
         {
             var conditionalType = node is MemberAccessKoto conditionalMember && this.memberSelections.TryGetValue(conditionalMember, out var memberSelection) ? memberSelection.DeclaringType : null;
-            var proof = this.ProveMemberConditions(symbol, conditionalType, scope, node);
+            var proof = this.ProveMemberConditions(symbol, conditionalType, scope, QuerySite.Owing(node, node)); // The access's call asks it again (ConditionalDeclaration of its accessor's Symbol).
             if (proof != ConstraintProof.Proven)
             {
                 this.RequireConstraint(node, proof, this.capabilityMode);

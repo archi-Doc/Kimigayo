@@ -454,30 +454,6 @@ public abstract partial class Koto
     {
     }
 
-    /// <summary>Gets the current semantic binding state; this does not certify descendants.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BindingState BindingState
-    {
-        get => HirTables.State(this);
-        internal set => HirTables.WriteState(this, value);
-    }
-
-    /// <summary>Gets the resolved complete type, or null while unavailable.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BoundType? BoundType
-    {
-        get => HirTables.TypeOf(this);
-        internal set => HirTables.WriteMeaning(this, value);
-    }
-
-    /// <summary>Gets the selected symbol, or null before selection.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BindingSymbol? BoundSymbol
-    {
-        get => HirTables.Symbol(this);
-        internal set => HirTables.WriteSymbol(this, value);
-    }
-
     [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BindingFailure BindingFailure
     {

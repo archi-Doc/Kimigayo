@@ -435,7 +435,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("closureResultBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("closureRawCapBad", "")] // a Closure capturing an owned raw/u8 carries what its captures hold (Q2 (b)), a raw pointer, which carries no Loan and no address: V by S1-h18 and S2-h5, FIRST raw C A3a (P-i)
     [InlineData("closureTupleCapOk", "")] // V, a Closure capturing an owned (i32, i32) carries nothing (Q2 (b); 3.2.1, 15.8.2); a move
-    [InlineData("closureValueResultBad", "closureValueResult: y@follow = 5")] // I, the Value row stays: a T by value read from pair carries its Loans, and Option<C> holds a C (15.6.4 argument sentence; O-360 (a)'s first half)
+    [InlineData("closureValueResultBad", "")] // V by rule R (15.6: pair.1, a Closure whose one capture is an i32, carries by its own Type, which names no Origin); by O-364 (a) `y@follow = 5` until then
     [InlineData("fillShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("fillShownRawBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("fillRefShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.

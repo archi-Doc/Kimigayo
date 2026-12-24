@@ -54,7 +54,7 @@ public class DynamicArrayBorrowTest
 
     // SPEC 4.8.4, 15.6.3, 22.2 (R8-A1d): a view keeps the Loan its function's `during a` states, also over an empty Array or `[0 of E]`, where no
     // element backs it, reborrowed, in a generic body and through an owning iterator; each program labelled from SPEC. A function returning
-    // a view with no direct borrowed input omits its slot, which defaults to `static` (SPEC 15.4.3 rule 3, shared and exclusive views
+    // a view with no direct borrowed input omits its slot, which defaults to `static` (SPEC 15.4.3 rule 4, shared and exclusive views
     // alike), so a local's view fails at the `return`.
     [Theory]
     [InlineData("public func main()\n    var a: Array<i32> = []\n    var v = a.sliceUniq()\n    a.append(1)\n    Console.writeLine(\"\\(v.length)\")\n", "ComparisonLoanConflict_Kd")]
@@ -69,7 +69,7 @@ public class DynamicArrayBorrowTest
     [InlineData("public func main()\n    var a: Array<i32> = []\n    let p = a.tryGetPairUniq(first: 0, second: 1)\n    a.append(1)\n    match p\n        .Some(let q) => q.0@follow = 2\n        .None => ()\n", "ComparisonLoanConflict_Kd SharedPathAccess_Kd")]
     [InlineData("public func main()\n    var a: Array<i32> = []\n    let p = a.tryGetPairUniq(first: 0, second: 1)\n    let r = a.tryGetPairUniq(first: 0, second: 1)\n    match p\n        .Some(let q) => q.0@follow = 2\n        .None => ()\n    match r\n        .Some(let q) => q.0@follow = 2\n        .None => ()\n", "ComparisonLoanConflict_Kd SharedPathAccess_Kd SharedPathAccess_Kd")]
     [InlineData("func f<T>(a: uniq/Array<T>) -> isize\n    var it = a.iterate()\n    a.clear()\n    _ = it.next()\n    return 0\npublic func main()\n    var a: Array<i32> = []\n    Console.writeLine(\"\\(f(a@uniq))\")\n", "CallActivationConflict_Kd")]
-    [InlineData("func f<T>() -> UniqSlice<T>\n    var a: Array<T> = []\n    return a.sliceUniq()\npublic func main()\n    _ = f<i32>()\n", "ComparisonLoanConflict_Kd UnsatisfiedOriginRelation_Kd")]
+    [InlineData("func f<T>() -> UniqSlice<T>\n    var a: Array<T> = []\n    return a.sliceUniq()\npublic func main()\n    _ = f<i32>()\n", "UnsatisfiedOriginRelation_Kd")]
     [InlineData("func f<T>(a: uniq/Array<T>) -> isize\n    var v = a.sliceUniq()\n    var w = a.sliceUniq()\n    return v.length + w.length\npublic func main()\n    var a: Array<i32> = []\n    Console.writeLine(\"\\(f(a@uniq))\")\n", "ComparisonLoanConflict_Kd")]
     [InlineData("func f<T>(a: uniq/Array<T>, item: T) -> isize\n    var v = a.sliceUniq()\n    a.append(item@move)\n    return v.length\npublic func main()\n    var a: Array<i32> = []\n    Console.writeLine(\"\\(f(a@uniq, 1))\")\n", "ComparisonLoanConflict_Kd")]
     [InlineData("public func main()\n    var x: i32 = 1\n    var a: Array<ref/i32> = []\n    if x > 0\n        a.append(x@ref)\n    var it = a@move.intoIterator()\n    x = 2\n    _ = it.next()\n", "ComparisonLoanConflict_Kd")]

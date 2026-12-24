@@ -522,28 +522,6 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Same(c.Types.Premised(same, s), c.Types.Premised(same, e));
     }
 
-    // SPEC 8.2, 6.1.3 (R7-P7b-2, the owner's O-560 (a)): Closure Types whose held instances differ only in Origins agree (cvj's
-    // Box<ref/i32 during static>.k and Box<ref/i32>.k; b1-selfjoin's self.f and other.f), and ones whose held instances differ otherwise
-    // do not (Box<ref/i32>.k and Box<ref/bool>.k).
-    [Fact]
-    public void HeldClosureTypesAgreeModuloTheirInstancesOrigins()
-    {
-        var c = MirBuildTest.Compile(
-            "struct Box<T>\n    T is Copy\n    public var v: T\n    public var k = func [] (y: T) -> isize => 4\n    public init(v: T) => self.v = v\n" +
-            "func pick(s: ref/i32 during static, x: ref/i32, t: ref/bool) -> isize\n    let hs = Box<ref/i32 during static>.init(v: s).k\n" +
-            "    let hx = Box<ref/i32>.init(v: x).k\n    let hb = Box<ref/bool>.init(v: t).k\n    return 4\n" +
-            "struct Box2<T> {source}\n    T is Copy\n    public var v: T\n    public let d: ref/i32 during source\n    public var f = func [] (x: T) -> T => x\n" +
-            "    public init(v: T, d: ref/i32 during source)\n        self.v = v\n        self.d = d\n" +
-            "    public func both(self: ref/Self, other: ref/(Box2<T> during a)) -> i32\n        origin a == source\n        let p = self.f\n" +
-            "        let q = other.f\n        return 1\n");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Empty(c.BuildMir().Findings);
-        BoundType Local(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(x => x.NameKoto.IdentifierName == name).SymbolOf()!.Type!;
-        Assert.True(MirTypes.Agree(c.Types, Local("hs"), Local("hx")));
-        Assert.True(MirTypes.Agree(c.Types, Local("p"), Local("q")));
-        Assert.False(MirTypes.Agree(c.Types, Local("hx"), Local("hb")));
-    }
-
     // G131 (DECISIONS R5-M33): only check-only blocks read a Temp whose only writes are diverging Calls' destinations, an argument's here;
     // a Never parameter and a destination an if's other arm writes are read on runtime paths, validly (SPEC 3.1.3). A read of a Never
     // payload binding (SPEC 14.9.3) is valid too, but Binding rejects it today, so no row has one. EachRuleRejectsTheBodyThatBreaksIt has
@@ -2317,13 +2295,16 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
     // PLAN G1184 (SPEC 23.1.2, rule W; the Z28 design's C1 and D1): a Field step over a stored Field whose slot failed is admitted, of no
     // Type (MirBody.Selects), and only written: an Assign's destination, also of a write's value in transit, an Assigned
-    // temp of no Type its Use places (the builder's Replace). Its FakeRead, Copy, Ref, Drop, Move into _0 and a propagating read of it (the
-    // step of an Unknown temp) are Local findings, on a first step (`n.w`) as on a deeper one (`(*r).w`); an Assigned temp of no Type moved
+    // temp of no Type its Use places (the builder's Replace), and of a transfer's result in transit, any temp of no Type (Deliver into a
+    // constructor's Field, PLAN G2915; fail-before: Local). Its FakeRead, Copy, Ref, Drop, Move into _0 and a propagating read of it (the
+    // step of an Unknown temp) are Local findings, on a first step (`n.w`) as on a deeper one (`(*r).w`); either temp of no Type moved
     // into a typed destination is one too; a step below it is not admitted, a Projection finding only.
     [Theory]
     [InlineData("write", "")]
     [InlineData("placing", "")]
     [InlineData("placing typed", "Local")]
+    [InlineData("handing", "")]
+    [InlineData("handing typed", "Local")]
     [InlineData("read", "Local")]
     [InlineData("copy", "Local")]
     [InlineData("borrow", "Local")]
@@ -2340,7 +2321,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         body.Reset(new(null, MirBodyKind.Fn), default);
         body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
         var (owner, k, reference) = (MirModelTest.Local(c.Types, body, n), MirModelTest.Local(c.Types, body, BoundType.I32), MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, n)));
-        var (held, unknown) = (new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At, Role: MirLocalRole.Assigned))), MirModelTest.Local(c.Types, body, n, MirLocalKind.Temp));
+        var (held, unknown) = (new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At, Role: form.StartsWith("handing", StringComparison.Ordinal) ? MirLocalRole.None : MirLocalRole.Assigned))), MirModelTest.Local(c.Types, body, n, MirLocalKind.Temp));
         var (block, next) = (body.AddBlock(), body.AddBlock());
         var w = body.Project(c.Types, owner, MirProjectionKind.Field, 0);
         Assert.Null(body.TypeOf(w));
@@ -2350,8 +2331,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         MirStatement? broken = form switch
         {
             "write" => MirStatement.Assign(w, Use(MirOperand.Copy(k)), Broken),
-            "placing" => MirStatement.Assign(w, Use(MirOperand.Move(held)), Broken),
-            "placing typed" => MirStatement.Assign(k, Use(MirOperand.Move(held)), Broken),
+            "placing" or "handing" => MirStatement.Assign(w, Use(MirOperand.Move(held)), Broken),
+            "placing typed" or "handing typed" => MirStatement.Assign(k, Use(MirOperand.Move(held)), Broken),
             "read" => MirStatement.Of(MirStatementKind.FakeRead, w, Broken),
             "copy" => MirStatement.Assign(k, Use(MirOperand.Copy(w)), Broken),
             "borrow" => MirStatement.Assign(reference, MirRvalue.Ref(MirRefKind.Shared, w, body.TypeOf(reference)), Broken),

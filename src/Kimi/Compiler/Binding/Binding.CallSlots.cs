@@ -93,7 +93,8 @@ public sealed partial class Binding
     private static DeclarationContainerKoto? DeclaringContainer(Koto binder)
         => binder is FunctionKoto { IsConstructor: false } function && HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto container } ? container : null;
 
-    // The Origin slots a binder binds: a function's, or a declaration's.
+    // The Origins a binder binds, a function's or a declaration's: the width of its solve's Origin span, which every measure and clear of a
+    // candidate's span and every index over it reads (MeasureCandidates, RequireOriginWidths, OriginNameIndex).
     private static int CallOriginCount(Koto binder) => binder is FunctionKoto function ? function.Origins.Count : HirTables.Symbol(binder)!.Schema!.Origins.Count;
 
     // SPEC 10.8.1, 9.7.1: the slots a declaring Type fixes: its components, an open own slot as its own parameter. The one producer of a

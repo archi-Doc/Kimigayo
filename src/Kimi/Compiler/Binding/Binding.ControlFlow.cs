@@ -206,7 +206,7 @@ public sealed partial class Binding
     // typed parts. A collecting literal's root is such a decider: it reads its parts (FormPlaces, SPEC 4.3.1).
     private bool WaitsForItsCall(Koto node, ResultContext context, bool awaiting)
         => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, context) || (this.UnderArgumentProbe(node) && this.DecidedLater(node)))
-            : awaiting && this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, context) || this.DecidedLater(node));
+            : awaiting && this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, context) || this.DecidedLater(node, context));
 
     // SPEC 14.9.2: result sources whose reference layers over one read Type differ in number or kind unify to that Type;
     // sources with the same layers keep the ordinary common-borrow rule.
@@ -422,12 +422,16 @@ public sealed partial class Binding
         }
 
         // SPEC 14.9.2 steps 3 and 4: each source that awaits its position takes the Target Result Type, by its late Type (no Never
-        // fitting); at step 2's Type, which the join forms after its sources were bound at none, every bound source takes it as well, by
-        // its late adaptation (a reference source value-read, 3.5.3; R7-M212).
-        if ((awaiting || context.Target is null) && common is not null && this.BindWaitedSources(node, context, common) is { } misfit)
+        // fitting); step 2's Type, which the join forms after its sources were bound at none, is formed over the waited ones too (BindWaited),
+        // and every bound source takes it as well, by its late adaptation (a reference source value-read, 3.5.3; R7-M212).
+        if ((awaiting || context.Target is null) && common is not null)
         {
-            context.Conflict(ComparisonFailureKind.Shape);
-            failed ??= misfit;
+            common = this.BindWaited(node, context, common);
+            if (this.FitSources(node, context, common) is { } misfit)
+            {
+                context.Conflict(ComparisonFailureKind.Shape);
+                failed ??= misfit;
+            }
         }
 
         types.Clear();

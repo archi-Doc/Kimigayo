@@ -136,7 +136,7 @@ public sealed partial class Binding
     private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit);
 
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
-    private static bool HasTypeIdentity(BindingScope scope)
+    internal static bool HasTypeIdentity(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
@@ -605,7 +605,7 @@ public sealed partial class Binding
 
     // The identity limit (SPEC 8.3.3, 23.1.1; DECISIONS R7-M38, BU-22; G1406-64). Owner: Binding.TypeIdentity, over Proofs' RefuseProof.
     // Input: the reading a judgment's own answer read (the IdentityClasses of IdentityRead, FirstRows, PremiseRows or
-    // SearchAssociated.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
+    // SearchAssociatedUse.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
     // PremiseClosureLimit (CloseAsked; its refusal the same one). Output: false, and nothing, unless the reading is Limited; then true,
     // and the declaration's one refusal reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
     // Callers: a judgment's record writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record,
@@ -1494,7 +1494,7 @@ public sealed partial class Binding
             return this.DeclaredAtUse(end, owner);
         }
 
-        var read = this.OriginAtUse(end, body, BorrowPattern.None);
+        var read = this.OriginAtUse(end, body, RegionCases.Every);
         valued |= this.regionValues != 0 && !ReferenceEquals(read, this.SlotAtUse(end, body));
         return read;
     }
@@ -1510,9 +1510,10 @@ public sealed partial class Binding
     // 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading (EntailsOrigin) or on what a body states of the
     // anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example; the owner's O-851 (B)): two distinct raw
     // Borrows never agree, nor one with `static` (PLAN G2377, G2477). Nor on any identity's own Origin image (OriginPremiseRule.Identity: SPEC
-    // 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is final once the declarations around `owner`
-    // are complete, the premise environment can be rented and no read end names a region with no answer yet (NoAnswerYet); a "yes" only
-    // grows with the premises.
+    // 8.2.3 "never through that identity or what depends on it"; IdentityPremises), nor on what conformance evidence needs
+    // (OriginPremiseRule.Evidence: SPEC 8.6.1, these conditions take no part in identity or path selection). A "no" is final once the
+    // declarations around `owner` are complete, the premise environment can be rented and no read end names a region with no answer yet
+    // (NoAnswerYet); a "yes" only grows with the premises.
     private bool OriginOutlivesRead(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
         if (ReferenceEquals(longer, shorter))
@@ -1531,7 +1532,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Identity)) == OriginEntailment.Proven;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, RegionCases.Every, OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
         provisional |= !holds && (this.Incomplete(owner) || this.NoAnswerIn(longer) || this.NoAnswerIn(shorter));
         return holds;
     }

@@ -110,7 +110,7 @@ public partial class LocalRegionInferenceTest
 
         // Slots without a candidate, where the annotated twin has the false record of PLAN G2002; a `let` of such a value states nothing
         // again: one failure, one record, at the call.
-        { "open", OpenSlots + GivesX + "    var t = D.init(p: .None, q: .None)\n    let u: ref/i32 during t.b = x\n" + ReturnsTaken, OwnOrY, OwnReturned },
+        { "open", OpenSlots + GivesX + "    var t = D.init(p: .None, q: .None)\n    let u: ref/i32 during t.b = x\n" + ReturnsTaken, OwnOrY, "UnsatisfiedOriginRelation_Kd: var t = D.init(p: .None, q: .None) | UnsatisfiedOriginRelation_Kd: let take = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z | " + OwnReturned },
         { "let-of-let", HalfSlots + GivesX + "    let s = D.init(p: .None, q: x)\n    let t = s\n" + ReturnsTaken, OwnOrY, "UnsatisfiedOriginRelation_Kd: let s = D.init(p: .None, q: x)" },
 
         // The shorter end is a `var` region over a finite Borrow's Origin.
@@ -135,13 +135,11 @@ public partial class LocalRegionInferenceTest
         { "let-of-var-layer", LetOfVarLayer, string.Empty, string.Empty },
         { "let-of-var-clause", LetOfVarClause, string.Empty, string.Empty },
 
-        // SPEC 15.3.6, 15.6.5: an open slot beside a fixed one. A `var`'s slot t.b has the candidate (y and t.a), and in the Closure t.a is a
-        // fixed Origin with no premise, so `t.b outlives y` is Unknown: the record, also where t.a is bounded by the initializer call's region alone
-        // (open-named-call: no candidate, the limit before PLAN G2483), or the nested-body limit once y bounds it too. A `let`, an omitted result
-        // and the body itself need no such relation.
-        { "open-named", OpenSlots + NamesY + "    let s = D.init(p: .None, q: .Some(y))\n    var t = s\n" + QDuringY + "    return k()\n", string.Empty, "UnprovenOriginRelation_Kd: " + QNamesY },
-        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, "UnprovenOriginRelation_Kd: " + QNamesY },
-        { "open-set", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    t.p = .Some(y)\n    return k()\n", string.Empty, "Unsupported_Kd: " + QNamesY },
+        // SPEC 15.3.6 ("What a bound gives"), 15.6.5 (PLAN G2973): an open slot beside a fixed one. t.a has no candidate and gives t.b nothing, so t.b is y,
+        // which the Closure reads, whatever forms t.a's bound (open-named, open-named-call; blind V .90) and once y bounds it too (open-set, blind V .93).
+        { "open-named", OpenSlots + NamesY + "    let s = D.init(p: .None, q: .Some(y))\n    var t = s\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
+        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
+        { "open-set", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    t.p = .Some(y)\n    return k()\n", string.Empty, string.Empty },
         { "open-let", OpenSlots + NamesY + "    let t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
         { "open-omitted", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    let k = func [t] () => t.q\n    return k()\n", string.Empty, string.Empty },
         { "open-body", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    return t.q\n", string.Empty, string.Empty },
@@ -314,13 +312,13 @@ public partial class LocalRegionInferenceTest
         { "pair-meet", ViewD + NeedOwned + "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },
         { "meet", ViewD + NeedOwned + "func f<s/T>(q: ref/i32, r: ref/i32) -> i32\n    s is owner or ref\n    origin r outlives static\n    var h: Option<D{x}> = .None\n    let k2: Option<ref/(ref/i32 during r) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },
         { "meet-i", ViewD + NeedOwned + "func f(q: ref/i32) -> i32\n    var h: Option<D{x}> = .None\n    let k: Option<ref/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", "UnprovenConstraint_Kd: need(h@move)" },
-        { "leak-i", "func f(g: ref/i32 during static, q: ref/i32) -> Option<ref/(ref/i32 during static) during q>\n    let own = g\n    var h: Option<ref/(ref/i32 during static)> = .None\n    h = .Some(own@ref)\n    return h\n", "ComparisonLoanConflict_Kd: let own = g | UnsatisfiedOriginRelation_Kd: return h" },
+        { "leak-i", "func f(g: ref/i32 during static, q: ref/i32) -> Option<ref/(ref/i32 during static) during q>\n    let own = g\n    var h: Option<ref/(ref/i32 during static)> = .None\n    h = .Some(own@ref)\n    return h\n", "UnsatisfiedOriginRelation_Kd: return h" },
         { "invariant", InvariantE + "    let k: Option<ref/(ref/i32 during static) during x.s> = .None\n" + InvariantUse + "        let e: Option<ref/(ref/i32 during x.s) during static> = .None\n        return 0\n    return 0\n", string.Empty },
         { "invariant-pair", InvariantE + "    let k: Option<s/(ref/i32 during static) during x.s> = .None\n" + InvariantUse + "        let e: Option<s/(ref/i32 during x.s) during static> = .None\n        return 0\n    return 0\n", string.Empty },
         { "invariant-i", InvariantE + "    let k: Option<s/(ref/i32 during static) during x.s> = .None\n" + InvariantUse + "        let e: Option<ref/(ref/i32 during x.s) during static> = .None\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd: let e: Option<ref/(ref/i32 during x.s) during static> = .None" },
         { "anchor", NeedOwned + "func f(p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        var o: Option<ref/i32> = .Some(u)\n        need(o)\n    return 0\n", "UnprovenConstraint_Kd: need(o)" },
-        { "anchor-if", NeedOwned + AnchorIf + "        var o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n        need(o)\n    return 0\n", "UnprovenConstraint_Kd: need(o)" },
-        { "anchor-let", NeedOwned + AnchorIf + "        let o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n        need(o)\n    return 0\n", "UnprovenConstraint_Kd: need(o)" },
+        { "anchor-if", NeedOwned + AnchorIf + "        var o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n        need(o)\n    return 0\n", string.Empty },
+        { "anchor-let", NeedOwned + AnchorIf + "        let o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n        need(o)\n    return 0\n", string.Empty },
         { "anchor-closure-i", NeedOwned + AnchorIf + "        let k = func [u, g, c] () -> i32\n            var o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n            need(o)\n            return 0\n        return k()\n", "UnprovenConstraint_Kd: need(o)" },
     };
 

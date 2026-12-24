@@ -180,7 +180,7 @@ public partial class OriginRelationDiagnosticTest
     // gives constant()'s `s` the contravariant candidate static (SPEC 15.3.6), so those calls are valid. Each record: its code, primary,
     // Origin values and the text that names them (its label, else its Note).
     [Theory]
-    [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted v; Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of v, which is not static")]
+    [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted constant(); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of constant(), which is not static")] // SPEC 15.3.6: v's region has no candidate and is read as what constant() gives (blind .94, 1225ef)
     [InlineData(Apply + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n            return func [r] () -> i32 => r@follow\n    let r = apply(outer(p))\n" + Main, "UnprovenConstraint_Kd outer(p): omitted outer(p); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture r depends on the omitted Origin of outer(p), which is not static")]
     [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven")]
     [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf2<T>(f: (ref/i32) -> T, k: i32) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(bounded, 1)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven")]
@@ -559,10 +559,12 @@ public partial class OriginRelationDiagnosticTest
     // A Field's, a payload's, a base's and an associated specification's Type are published instead (O-757 (A), O-819 (B); the next theory).
     // A function's Constraint clause Type is a premise of its definition instead (owner O-789 (P)): G1485's rows record nothing.
     [Theory]
-    // H13: a conformance argument, at its root.
-    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "UnprovenOriginRelation_Kd Keep<Hold during a> / relation origin s outlives static")]
-    // X1: a nested result in a conformance argument.
-    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<() -> Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
+    // H13: a conformance argument's own row is its conformance's column (O-833 (A), O-820 (B'); SPEC 8.6.1), owed at each use and judged at
+    // no root: nothing here uses the conformance (ConformanceConditionTest.ABoundReferencesConditionsAreOwedAtEachUse; formerly one record
+    // at the root).
+    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "")]
+    // X1: a nested result in a conformance argument is its conformance's column as H13's row is (the owner's O-1128 (A); formerly one record at the root).
+    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<() -> Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "")]
     // X5b: a signature's nested result.
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nfunc take(r: ref/i32 during a, make: () -> Hold during a) -> () => ()\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
     // H22: one Type formed as a Field and as a local: the Field's clause is Host's published formation (O-757 (A)), the local's is its own;
@@ -630,6 +632,25 @@ public partial class OriginRelationDiagnosticTest
             (x.Related is null ? string.Empty : " / " + string.Join(", ", x.Related.Select(y => $"{y.Role} {Text(source, y.Span)}"))))));
     }
 
+    // SPEC 15.6.1, 15.3.6, 23.1 (PLAN G834): a call's fit relates a clause `outlives static` where that clause made the fit's own Origin
+    // `static` (self). The callee's Origin parameter and its declaring Type's slot of one index are two Origins of the call: a clause over
+    // the one is no cause of a fit at the other, a method's (meth), a constructor's (own) and an enclosing Type's slot (enc).
+    [Theory]
+    [InlineData("self", "struct S {r}\n    origin r outlives static\n    public let v: ref/i32 during r\n    public init(v: ref/i32 during r) => self.v = v\nfunc f(k: ref/i32) -> i32\n    let s = S.init(k)\n    return 0\n", "k: relation origin r outlives static")]
+    [InlineData("meth", "struct CC {s}\n    Self is Copy\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func pick(self: Self, o: ref/i32 during s, w: ref/i32 during t) -> i32\n        origin t outlives static\n        return 0\nfunc f(d: CC during b, x: ref/i32 during a, w: ref/i32 during static) -> i32\n    return d.pick(x, w)\n", "x: ")]
+    [InlineData("own", "struct Echo {c}\n    public let f: (ref/i32 during c) -> ref/i32 during c\nstruct S {r}\n    origin r outlives static\n    public let v: ref/i32 during r\n    public init(v: ref/i32 during r, x: Echo during t, y: Echo during t) => self.v = v\nfunc f(k: ref/i32 during static, x: Echo during a, y: Echo during b) -> i32\n    let s = S.init(k, x@move, y@move)\n    return 0\n", "y@move: relation x@move")]
+    [InlineData("enc", "struct Echo {c}\n    public let f: (ref/i32 during c) -> ref/i32 during c\nstruct Ct {a}\n    public struct In {b}\n        origin b outlives static\n        public let v: ref/i32 during b\n        public init(v: ref/i32 during b, p: Echo during a, q: Echo during a) => self.v = v\nfunc f(k: ref/i32 during static, x: Echo during d, y: Echo during e) -> i32\n    let s = Ct.In.init(k, x@move, y@move)\n    return 0\n", "x@move:  | y@move: ")]
+    // nest, nestn: an enclosing function's Origin that a nested function's parameter names is a fixed Origin of it (SPEC 15.3.4), no
+    // Origin of the call: the clause over the nested function's own Origin of its index is no cause; without that clause, the same record.
+    [InlineData("nest", "func f(x: ref/i32 during a, one: ref/i32 during b, w: ref/i32 during static) -> i32\n    func g(p: ref/i32 during a, q: ref/i32 during t) -> i32\n        origin t outlives static\n        return 0\n    return g(one, w)\n", "one: ")]
+    [InlineData("nestn", "func f(x: ref/i32 during a, one: ref/i32 during b, w: ref/i32 during static) -> i32\n    func g(p: ref/i32 during a, q: ref/i32 during t) -> i32\n        return 0\n    return g(one, w)\n", "one: ")]
+    public void AFitRelatesOnlyTheClauseOfItsOwnOrigin(string form, string body, string records)
+    {
+        var source = body + Main;
+        var found = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{Text(source, x.Span)}: {string.Join(", ", (x.Related ?? []).Select(y => $"{y.Role} {Text(source, y.Span)}"))}");
+        Assert.Equal($"{form} {records}", form + " " + string.Join(" | ", found));
+    }
+
     /// <summary>Gets each declaration whose condition O-757 (A) publishes, an I twin that uses it, and the twin's records.</summary>
     public static TheoryData<string, string, string> PublishedConditions => new()
     {
@@ -639,8 +660,9 @@ public partial class OriginRelationDiagnosticTest
         { "struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nenum Carry {a}\n    One(Hold during a)\n", UseAtQ("Carry"), Unproven + "Option<Carry during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // X2: a second payload.
         { "struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nenum Carry {a}\n    One(Hold during static, Hold during a)\n", UseAtQ("Carry"), Unproven + "Option<Carry during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
-        // H10: an associated specification.
-        { "contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\n", UseAtQ("Host"), Unproven + "Option<Host during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        // H10: an associated specification's condition is its conformance's, never Host's (O-820 (B'); SPEC 8.6.1), so forming Host owes
+        // nothing; a use of the conformance owes it (ConformanceConditionTest, "a written specification").
+        { "contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\n", UseAtQ("Host"), string.Empty },
         // H12: a base (formerly one record at its clause and one at `base(r)`).
         { "open struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a} : Hold during a\n    public init(r: ref/i32 during a) : base(r) => ()\n", UseAtQ("Host"), Unproven + "Option<Host during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // H06: a generic argument.
@@ -829,19 +851,22 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 15.6.1, 23.1.2 (R7-M95 E4d, ruling 45's C1 and P7): a failure copied onto another node is that node's own, never the Origin
     // relation's, which stays one record at its occurrence: a signature-less setter's input (Binding.Properties) and an invalid
     // conformance's Type (Binding.ConstraintValidation). A base's clause is judged once, at the clause, for every derived Type (SPEC 15.3.3).
-    // A Field's relation is its Type's published formation (O-757 (A); o757 ruling 9.1), so the first two rows' record is at Host's use.
+    // A Field's relation is its Type's published formation (O-757 (A); o757 ruling 9.1), so the first two rows' record is at Host's use. A
+    // conformance argument's is its conformance's column (O-833 (A), O-820 (B'); SPEC 8.6.1), owed only at a use, which no failed path
+    // has: the last row has none (formerly at `Keep<Hold during a>`, a record SPEC does not give), so it no longer covers this rule for an
+    // invalid conformance's Type and stays only as the witness of that counted loss (DECISIONS Q13).
     [Theory]
     [InlineData("struct Host {a, b}\n    public var item: (Missing, ref/(ref/i32 during a) during b)\n        get\n        set => storage = value\n    public init() => ()\n" + UseHostAB, "MissingSyntax_Kd UninitializedPlace_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd", "Option<Host{z}>")]
     [InlineData("contract Keep : Missing\n    func size(self: ref/Self) -> i32\nstruct Host {a, b}\n    Self is Keep\n    public let item: ref/(ref/i32 during a) during b\n    public init(item: ref/(ref/i32 during a) during b) => self.item = item\n" + UseHostAB, "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{z}>")]
     [InlineData("open struct B {a, b}\n    public let x: ref/i32 during a\n        origin a outlives b\n    public init(x: ref/i32 during a) => self.x = x\nstruct D {c, d} : B{v}\n    origin v.a == c\n    origin v.b == d\n    public init(x: ref/i32 during c) : base(x) => ()\n", "UnprovenOriginRelation_Kd", "origin a outlives b")]
-    [InlineData("contract Keep<T>\n    func get(self: ref/Self) -> Missing\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n", "MissingContractImplementation_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Keep<Hold during a>")]
+    [InlineData("contract Keep<T>\n    func get(self: ref/Self) -> Missing\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n", "MissingContractImplementation_Kd UnresolvedBinding_Kd", "")]
     public void ADeclarationsRelationIsOneRecordBesideACopiedFailure(string body, string codes, string occurrence)
     {
         var source = body + Main;
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(codes, string.Join(" ", errors.Select(static x => x.Code).Order(StringComparer.Ordinal)));
-        var relation = Assert.Single(errors, static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd));
-        Assert.Equal(occurrence, Text(source, relation.Span));
+        var relations = errors.Where(static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd)).Select(x => Text(source, x.Span));
+        Assert.Equal(occurrence.Length == 0 ? [] : [occurrence], relations);
     }
 
     // Finite region bounds keep the actual Loan through annotations, scope exits and shared views of exclusive inputs.

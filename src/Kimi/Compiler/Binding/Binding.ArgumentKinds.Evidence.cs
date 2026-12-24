@@ -41,12 +41,13 @@ public sealed partial class Binding
     // (its form, IsLiteralForm, or its record: control flow whose sources are literals) takes its position's Type, also where it
     // materializes a temporary (SPEC 10.2 row 2: the temporary stores its position's Type U, below its own Place Origin), an aggregate
     // (ClassifyPart) contributes by its child positions (G216 (a) U2.2 U2, ComposePositionRows; `[]` has none), and a part recorded as
-    // waiting (Case, Call, Function, Reference) has its callee's Type: each proves nothing (Signature). A receiver is Evidence; a default is
-    // a Signature position.
+    // waiting (Case, Call, Function, Reference) has its callee's Type: each proves nothing (Signature). A part of Type Never fits its
+    // position (NeverFits) without being an instance of its Type, so it proves nothing either (DECISIONS R7-M599). A receiver is Evidence;
+    // a default is a Signature position.
     private Contribution OwnContribution(Koto part)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) ? Contribution.Signature : this.RecordedPart(core).Kind switch
+        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) || (BoundTypeOf(core) is { } own && NeverFits(own)) ? Contribution.Signature : this.RecordedPart(core).Kind switch
         {
             PartKind.Typed or PartKind.Aggregate or PartKind.Join => Contribution.Evidence,
             _ => Contribution.Signature,
@@ -179,13 +180,13 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _, out _))
+                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
                 {
                     row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 
-                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _, out _))
+                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _))
                 {
                     row.CallableRead ??= miss is { Limited: true } ? miss : null;
                     continue;
@@ -291,12 +292,12 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.2.1, 10.5.1 (the owner's O-341 (a), O-408 (a)): after selection, one step of OwnTypeSteps: each part of `kind` at a
+        // SPEC 10.2.1, 10.5.1 (the owner's O-341 (a), O-408 (a)): after selection, one step of OwnTypeSteps: each part of `row` at a
         // position that holds a slot still unsolved takes its own Type (OwnType: a Literal its default, SPEC 12.3, and 4.6.2 rule 3 for a
         // literal-only range boundary; a waiting nested call its resolution), recorded for the candidate's checks to run once more. Each
         // part that its default does not fit is bound at it for its own record (SPEC 23.1.2), and one of them is returned; `applied`
         // tells whether any own Type applied.
-        internal readonly Koto? DefaultArguments(PartKind kind, out bool applied)
+        internal readonly Koto? DefaultArguments(OwnTypeRow row, out bool applied)
         {
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
@@ -307,7 +308,7 @@ public sealed partial class Binding
                 for (var i = 0; i < this.Mapping.Length; i++)
                 {
                     var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i])!;
-                    misfit = this.DefaultPart(PartAt(this.Call, i), pattern, unsolved, kind, ref applied) ?? misfit;
+                    misfit = this.DefaultPart(PartAt(this.Call, i), pattern, unsolved, row, ref applied) ?? misfit;
                 }
 
                 return misfit;
@@ -607,7 +608,7 @@ public sealed partial class Binding
         // parts have no common Type (U1.6g (a): `typed`) where the pattern names a slot the candidate does not fix (NamesOpenSlot):
         // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable and parts
         // that meet by structure alone give OriginsAlone (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
-        // the fit fits each part. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
+        // the fit fits each part, so each bounds the pattern's Origins (SPEC 15.3.6) and none decides the candidate here. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
         // value's expected Type as an Aggregate position's (4.3.1 Places): a whole at a bare slot (WholeEvidence), else evidence at each
         // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.
         // In the late pass each literal beside a Typed one's typed parts is fitted to the complete Type they bound, which its own Type
@@ -632,6 +633,16 @@ public sealed partial class Binding
                 case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
                     return this.InferAdaptedParts(pattern, start, end) &&
                         (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
+                case PartKind.Call when typed && !late:
+                    for (var i = start; i < end; i++)
+                    {
+                        if (binding.TypedPositionPart(binding.positionParts[i].Node!) is { } actual && this.AdaptPart(pattern, actual, binding.positionParts[i]) is { } adapted)
+                        {
+                            _ = this.InferFrom(pattern, adapted, new(null, Relations: false));
+                        }
+                    }
+
+                    return binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
                 case PartKind.Typed when type is not null && this.FrameType(pattern) is not null:
                     for (var i = start; i < end; i++)
                     {
@@ -892,17 +903,17 @@ public sealed partial class Binding
         // The own Types of a part's leaves of `kind` at the positions that hold an unsolved slot: the part itself, the elements of a
         // Tuple or array literal (a whole a slot takes included: its place is a hole until every part has one, BindWholes) and the
         // literal-only boundary of a mixed range.
-        private readonly Koto? DefaultPart(in ArgumentPart part, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultPart(in ArgumentPart part, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var start = this.Binding.OpenPosition(part);
-            var misfit = this.DefaultPosition(start, pattern, unsolved, kind, ref applied);
+            var misfit = this.DefaultPosition(start, pattern, unsolved, row, ref applied);
             this.Binding.ClosePosition(start);
             return misfit;
         }
 
-        // `kind` is OwnTypeSteps' row, a filter of the parts that take their own Types now; the rows are a closed order of two (a
+        // `row` is OwnTypeSteps' row, a filter of the parts that take their own Types now (TakesOwnType); the rows are of two kinds (a
         // literal's default, then a waiting nested call's own Type; O-408 (a)), so the single-part case below names both.
-        private readonly Koto? DefaultPosition(int start, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultPosition(int start, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             var end = binding.positionParts.Count;
@@ -913,20 +924,20 @@ public sealed partial class Binding
 
             if (end - start != 1)
             {
-                return this.DefaultParts(start, end, pattern, unsolved, kind, ref applied);
+                return this.DefaultParts(start, end, pattern, unsolved, row, ref applied);
             }
 
             var source = Core(binding.positionParts[start]);
             var own = binding.KindOf(source);
             if (own is PartKind.Literal or PartKind.Call)
             {
-                return own == kind ? this.Default(source.Node!, binding.OwnType(source.Node!, this.Scope), ref applied) : null;
+                return binding.TakesOwnType(source.Node!, row) ? this.Default(source.Node!, binding.OwnType(source.Node!, this.Scope), ref applied) : null;
             }
 
             if (own == PartKind.Aggregate && source.Node! is RangeKoto range && IsMixedRange(range))
             {
                 // SPEC 4.6.2: a literal-only boundary is a Literal part; a waiting boundary takes no own Type.
-                if (kind != PartKind.Literal)
+                if (row.Kind != PartKind.Literal)
                 {
                     return null;
                 }
@@ -937,7 +948,7 @@ public sealed partial class Binding
                     range.End, range.Start, ranged ? pattern.Components[1] : pattern, binding.StartType, unsolved, ref applied) ?? misfit;
             }
 
-            return this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied);
+            return this.DefaultChildren(start, end, pattern, unsolved, row, ref applied);
         }
 
         // SPEC 10.5.1, 10.2.1 (the owner, 2026-10-26; O-341 (a), O-408 (a)): one join rule for literals: in the literal step a position's
@@ -945,7 +956,7 @@ public sealed partial class Binding
         // parts with them, SPEC 14.9.2 step 3) and at one that waits for its call beside its literals alike; in the call step each
         // waiting nested call at a waiting position takes its own Type (OwnType); an Aggregate position goes by its child positions, and
         // so, in both steps, a waiting one with no typed part where no part failed (InferParts; PLAN G2551); the others take none.
-        private readonly Koto? DefaultParts(int start, int end, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultParts(int start, int end, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             Koto? misfit = null;
@@ -954,10 +965,10 @@ public sealed partial class Binding
             var places = position == PartKind.Call && !typed && !failed && binding.PartsShape(start, end) is not null;
             switch (position)
             {
-                case PartKind.Literal or PartKind.Call when kind == PartKind.Literal:
+                case PartKind.Literal or PartKind.Call when row.Kind == PartKind.Literal:
                     if (binding.FirstLiteral(start, end) is not { } first)
                     {
-                        return places ? this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied) :
+                        return places ? this.DefaultChildren(start, end, pattern, unsolved, row, ref applied) :
                             position == PartKind.Call ? null : throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant).");
                     }
 
@@ -972,23 +983,23 @@ public sealed partial class Binding
 
                     return misfit;
                 case PartKind.Aggregate:
-                    return this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied);
+                    return this.DefaultChildren(start, end, pattern, unsolved, row, ref applied);
                 case PartKind.Call:
                     for (var i = start; i < end; i++)
                     {
-                        if (binding.KindOf(binding.positionParts[i]) == PartKind.Call)
+                        if (binding.TakesOwnType(binding.positionParts[i].Node!, row))
                         {
                             misfit = this.Default(binding.positionParts[i].Node!, binding.OwnType(binding.positionParts[i].Node!, this.Scope), ref applied) ?? misfit;
                         }
                     }
 
-                    return places ? this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied) ?? misfit : misfit;
+                    return places ? this.DefaultChildren(start, end, pattern, unsolved, row, ref applied) ?? misfit : misfit;
                 default:
                     return null;
             }
         }
 
-        private readonly Koto? DefaultChildren(int start, int end, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultChildren(int start, int end, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             Koto? misfit = null;
@@ -996,7 +1007,7 @@ public sealed partial class Binding
             {
                 var child = binding.positionParts.Count;
                 var element = binding.AddChildPosition(start, end, i, pattern) ?? pattern;
-                misfit = this.DefaultPosition(child, element, unsolved, kind, ref applied) ?? misfit;
+                misfit = this.DefaultPosition(child, element, unsolved, row, ref applied) ?? misfit;
                 binding.ClosePosition(child);
             }
 

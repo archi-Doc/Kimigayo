@@ -244,33 +244,15 @@ public sealed partial class Binding
     // A callee's declared signature, formed in its own scope by the declaration walk, at a call's candidate evaluation and a function
     // reference. Its Proven is a declaration query (DeclQueryKind.SignatureVerdict; PLAN G375), which leaves nothing to its reader. Any
     // other answer depends on who asks (a cause written to the channel), so each use computes it in its own scope (PLAN G375, until R7-C2).
-    // A requirement candidate's trial (Prove, the one caller passing `requirement`, the Contract reference it is tried under, SPEC 8.6.4)
-    // forms the declared signature under that reference, outside the query; the `requirement` parameter is removed by R7-C2 (b) (PLAN
-    // G375), when the declared signature is a declaration query read under the call's substitution. A demand before the gate
-    // (contractHeadersReady; DECISIONS BU-120's line, PLAN G949 S1-r2) also forms the signature without entering the row, so no Running
-    // state is set and no Done is read before the gate, for every subject, and it counts as a walk.
-    private ConstraintProof CheckSignatureTypeConstraints(FunctionKoto function, QuerySite site, BindingSymbol? requirement)
+    // A requirement's is its declaration's too, whatever reference a candidate is tried under (SPEC 8.6.4; DeclaredImage's rule). A demand
+    // before the gate (contractHeadersReady; DECISIONS BU-120's line, PLAN G949 S1-r2) forms the signature without entering the row, so no
+    // Running state is set and no Done is read before the gate, for every subject, and it counts as a walk.
+    private ConstraintProof CheckSignatureTypeConstraints(FunctionKoto function, QuerySite site)
     {
-        if (requirement is not null || !this.contractHeadersReady)
+        if (!this.contractHeadersReady)
         {
-            var enclosing = this.activeRequirementContract;
-            if (requirement is null)
-            {
-                this.signatureWalks++; // A pre-gate demand counts its walk, as the query's did (the S1-r2 note's C4).
-            }
-            else
-            {
-                this.activeRequirementContract = requirement;
-            }
-
-            try
-            {
-                return this.FormSignature(function, site);
-            }
-            finally
-            {
-                this.activeRequirementContract = enclosing;
-            }
+            this.signatureWalks++; // A pre-gate demand counts its walk, as the query's did (the S1-r2 note's C4).
+            return this.FormSignature(function, site);
         }
 
         var symbol = HirTables.Symbol(function)!;
@@ -318,7 +300,7 @@ public sealed partial class Binding
                 HirTables.Symbol(function) is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, function))
             {
                 this.BeginProof(function);
-                this.EndProof(this.CheckSignatureTypeConstraints(function, QuerySite.Nested, null));
+                this.EndProof(this.CheckSignatureTypeConstraints(function, QuerySite.Nested));
             }
         }
     }
@@ -355,7 +337,7 @@ public sealed partial class Binding
     {
         var parts = 0UL;
         this.BeginProof(QuerySite.Nested);
-        if (this.CheckSignatureTypeConstraints(function, QuerySite.Nested, null) == ConstraintProof.Refuted)
+        if (this.CheckSignatureTypeConstraints(function, QuerySite.Nested) == ConstraintProof.Refuted)
         {
             var scope = this.scopes[function];
             for (var i = 0; i <= function.Parameters.Count && i < 64; i++)

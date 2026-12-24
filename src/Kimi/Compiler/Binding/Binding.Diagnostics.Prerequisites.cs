@@ -1177,10 +1177,22 @@ public sealed partial class Binding
         /// <summary>Gets the judgment's node; null for Nested and AfterPass.</summary>
         internal Koto? Node { get; }
 
+        /// <summary>Gets the node whose second question, once every body is bound, this judgment owes; null for a judgment asked once.</summary>
+        internal Koto? Owed { get; private init; }
+
         /// <summary>The judgment at a node.</summary>
         /// <param name="node">The node whose judgment needs the answer.</param>
         /// <returns>The site at the node.</returns>
         public static implicit operator QuerySite(Koto node) => new(node);
+
+        /// <summary>SPEC 8.3.3, 15.3.6 (PLAN G2331): the judgment at a node that hands over what it owes, and so alone may take an answer by the
+        /// bounds a `var` region has so far (SolvedStatic). `owed` is judged again once every body is bound: a selection's use, by its winner's
+        /// obligation (CheckCallObligation, JudgeErasedOwned) and each clause that dropped a candidate (OweRefutations); an erased
+        /// callable (JudgeErasedOwned); an operator, by its requirement's call; a conditional Property, by its accessor's; a Place or a capture that is Copied, by its acquisition (CheckTransfers, JudgeCopiedCaptures).</summary>
+        /// <param name="node">The node whose judgment needs the answer.</param>
+        /// <param name="owed">The node judged again.</param>
+        /// <returns>The site at the node.</returns>
+        internal static QuerySite Owing(Koto node, Koto owed) => new(node) { Owed = owed };
     }
 
     // R7-E5 rest-0 (F's E5-10 Q1, Q2): a rest, one Cause fact of a node's rest row: the input the node rests on, as its Koto (dev's range

@@ -597,6 +597,21 @@ public class InheritedConformanceTest
         Assert.All(c.Binding.Issues, static x => Assert.Equal(DiagnosticCode.UnsatisfiedConstraint_Kd, x.Code));
     }
 
+    // SPEC 8.6.2, 9.7.1 (PLAN G2607): H<V> inherits what G declares at its base `G<Option<V>>`: the own K, and K2's parent K, are
+    // `G<Option<V>>.K`, not `G<T>.K`; and `G<B>.K`, whose part takes a B, stays the same for every base.
+    [Theory]
+    [InlineData("Self is K", "x: T", "G<Option<A>>.K", "G<A>.K")]
+    [InlineData("Self is K2", "x: T", "G<Option<A>>.K", "G<A>.K")]
+    [InlineData("Self is G<B>.K", "x: B", "G<B>.K", "G<Option<A>>.K")]
+    public void AnInheritedConformanceBindsItsContractsOwnReferenceAtTheBase(string clause, string input, string valid, string invalid)
+    {
+        var program = "struct A\nstruct B\nopen struct G<T>\n    " + clause + "\n    public contract K\n        func r(self: ref/Self, x: T) -> i32\n    public contract K2: K\n        func q(self: ref/Self) -> i32\n" +
+            "    public func r(self: ref/Self, " + input + ") -> i32 => 1\n    public func q(self: ref/Self) -> i32 => 1\n    public init() => ()\nstruct H<V>: G<Option<V>>\n    public init() : base() => ()\n" +
+            "struct U\n    public func call<X>(k: ref/X) -> i32\n        X is @@\n        return 1\n    public func go(h: ref/H<A>) -> i32 => U.call(h)\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(program.Replace("@@", valid, StringComparison.Ordinal)));
+        Assert.Equal("1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile(program.Replace("@@", invalid, StringComparison.Ordinal)));
+    }
+
     // SPEC 8.6.2, DIAGNOSTICS I2: the derived Type lists its base's conformances in the base's order, whatever order registration
     // meets their paths in (KB's root path is met first, through HasItem), so DB.Z's ambiguity is BB.Z's record.
     [Fact]

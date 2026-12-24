@@ -32,7 +32,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         Assert.Equal("Unsupported_Kd", record.Code);
     }
 
-    // SPEC 15.4.2, 15.4.3 rule 3: a slot defaults to `static`, and a Type that stores no borrow behind it needs no support for one, a slot
+    // SPEC 15.4.2, 15.4.3 rule 4: a slot defaults to `static`, and a Type that stores no borrow behind it needs no support for one, a slot
     // only a stored Function Type's `uniq` layer states included (SPEC 15.2.4: a signature stores nothing; PLAN G1456).
     [Theory]
     [InlineData("struct Empty {source}\n", "Empty")]
@@ -63,7 +63,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
 
     // SPEC 15.2.3 (the owner's O-724): no value of an exclusive layer at `static` exists, and its Type is an error only where the layer
     // itself spells `during static`, parentheses aside, at whatever place the Type is written; not where a name, a substitution or SPEC
-    // 15.4.3 rule 1 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
+    // 15.4.3 rule 2 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
     [Theory]
     [InlineData("func f(x: uniq/i32 during (static)) => ()", "InvalidOriginBinding_Kd: uniq/i32 during (static)")]
     [InlineData("func f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    ()", "InvalidConstraint_Kd: f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    () | InvalidConstraint_Kd: Callable<(uniq/i32 during static) -> i32> | InvalidOriginBinding_Kd: uniq/i32 during static")]
@@ -79,6 +79,31 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData("contract Len\n    associate Item(step) for uniq/Self during step\nfunc f<J>(x: J, y: J.(Len).Item(static))\n    J is Len\n    J is Owned\n    ()", "")]
     public void AnExclusiveLayerAtStaticIsRejectedByItsSpellingAlone(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
+
+    private const string Table = "struct Table\n    public let item: i32\n    public init() => self.item = 5\n";
+
+    private const string View = "struct View {source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n";
+
+    private const string Finder = "contract Finder\n    func find(self: ref/Self, key: ref/i32) -> ref/i32\n";
+
+    // SPEC 15.4.3 rule 1 (O-1113, question 2 (A)): a borrowed receiver, an object's too (object-v), at any position (last-v) gives every
+    // omitted layer and slot (slots-v) of a method's result its outer Origin alone, so the caller may change the other argument while it
+    // uses the result (find-v), the body may not give that argument back unless the result writes it (give), and a requirement's omission
+    // means the same (req). `self: Self` and `rc/Self` are no borrow: rule 2's meet, whose Loan the result carries. SPEC's place, an
+    // exclusive receiver, is in MirBorrowsTest (spec-heldplace), an accessor's result in AccessorReceiverBindingTest (acc_ok).
+    [Theory]
+    [InlineData("find-v", Table + "    public func find(self: ref/Self, name: ref/string) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()\n    var name = \"a\"\n    let r = t.find(name@ref)\n    name = \"b\"\n    return r@follow\n", "")]
+    [InlineData("give-i", Table + "    public func give(self: ref/Self, other: ref/i32) -> ref/i32\n        return other\n", "UnprovenOriginRelation_Kd: return other")]
+    [InlineData("give-written-v", Table + "    public func give(self: ref/Self, other: ref/i32) -> ref/i32 during (self and other)\n        return other\n", "")]
+    [InlineData("last-v", Table + "    public func find(key: ref/i32, self) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
+    [InlineData("object-v", Table + "    public func find(self: objref/Self, key: ref/i32) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()@obj\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
+    [InlineData("slots-v", View + Table + "    public func view(self: ref/Self, key: ref/i32) -> (View, Option<ref/i32>) => (View.init(self.item@ref), .Some(self.item@ref))\nfunc use() -> i32\n    let t = Table.init()\n    var key = 1\n    let r = t.view(key@ref)\n    key = 2\n    return r.0.value@follow\n", "")]
+    [InlineData("req-v", Finder + "struct Table\n    Self is Finder\n    public let item: i32\n    public init() => self.item = 5\n    public func find(self: ref/Self, key: ref/i32) -> ref/i32 => self.item@ref\nfunc use<T>(t: ref/T) -> i32\n    T is Finder\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
+    [InlineData("req-wide-i", Finder + "struct Table\n    Self is Finder\n    public init() => ()\n    public func find(self: ref/Self, key: ref/i32) -> ref/i32 during (self and key) => key\n", "IncompatibleContractImplementation_Kd: Self is Finder")]
+    [InlineData("own-i", Table + "    public func give(self: Self, other: ref/i32) -> ref/i32 => other\nfunc use() -> i32\n    let t = Table.init()\n    var n = 1\n    let r = t@move.give(n@ref)\n    n = 2\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("rc-i", Table + "    public func give(self: rc/Self, other: ref/i32) -> ref/i32 => other\nfunc use() -> i32\n    let t = Table.init()@rc\n    var n = 1\n    let r = t@move.give(n@ref)\n    n = 2\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
+    public void ABorrowedReceiverAloneGivesAnOmittedResultOrigin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
     [Trait("Purpose", "Allocation")]
     [Theory]

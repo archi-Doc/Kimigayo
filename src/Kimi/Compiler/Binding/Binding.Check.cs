@@ -84,9 +84,11 @@ public sealed partial class Binding
                 if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
                 {
                     this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
+                    this.OweCaptures((FunctionKoto)this.nodes[i], plan);
                 }
             }
 
+            this.OweCopies(); // Before the Owned obligations, whose reads take every region bound of the pass.
             this.JudgeObligations();
             this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;
@@ -140,11 +142,20 @@ public sealed partial class Binding
                 this.Rest(node, RestRole.Part, unformed); // Derived from the Field's formation failure (IsDerived).
             }
 
-            if (node.BindingState == BindingState.Unvisited)
+            if (HirTables.State(node) == BindingState.Unvisited)
             {
                 // Skipped dependent syntax has no Type evidence, not a proof of an unsupported feature.
                 // Actual subset gates diagnose themselves; the final fallback still rejects unresolved work.
-                node.BindingState = BindingState.Unresolved;
+                HirTables.WriteState(node, BindingState.Unresolved);
+            }
+        }
+
+        foreach (var undecided in this.undecidedUses)
+        {
+            // Whose conditions a use owes that has several paths by now is not worked out: a limit, unless the loop refused the use (PLAN G2794).
+            if (this.VerdictUse(undecided) is var use && !this.Refused(use))
+            {
+                this.Fail(use, BindingFailure.Unsupported, true);
             }
         }
 
@@ -152,6 +163,7 @@ public sealed partial class Binding
         if (mode == BindingMode.Final)
         {
             this.LimitSplits(); // It reads what the pass publishes and fails no node (PLAN G2158).
+            this.MarkTaken();
         }
 
         this.FailNeededSites(); // The sites the loop's checks needed (BU-76).
@@ -202,6 +214,10 @@ public sealed partial class Binding
         => node.BindingFailure == BindingFailure.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
             ? consumer : node;
 
+    // Whether the Final check refused `use`, or a part of the written Type that it is.
+    private bool Refused(Koto use)
+        => this.RecordedState(use) is BindingState.Unresolved or BindingState.Invalid || (IsWrittenType(use) && this.FailedPart(use) is not null);
+
     // A synthesized call joins `nodes` with its consumer; an accessor call is bound by BindPropertyCall to the accessor's execution view
     // (SPEC 11.3: a read or write is a call of that function), the others by BindCall.
     private void AddSynthesizedCall(Koto consumer, InvocationKoto call)
@@ -233,7 +249,7 @@ public sealed partial class Binding
         Span<int> counts = stackalloc int[4]; // Resolved, Unresolved, Invalid; and Resolved with a published problem (limited).
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            counts[Tally(this.nodes[i].BindingState)]++;
+            counts[Tally(HirTables.State(this.nodes[i]))]++;
             counts[3] += this.CollectIssue(this.nodes[i], mode) ? 1 : 0;
         }
 

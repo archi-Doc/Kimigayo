@@ -26,7 +26,6 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     private readonly List<int> wCauses = []; // The W elements' causes (indices in MirReport.All): element w's from wStart[w] to wStart[w + 1].
-    private readonly List<int> marks = []; // Indirect's scratch: each W element's marker.
     private readonly List<int> causes = []; // The causes of the conflict being recorded, consumed by its record.
     private int[] wStart = [];
     private int[] wOfLoan = []; // By Loan: its W index, or -1.
@@ -34,22 +33,18 @@ internal sealed partial class MirBorrows
     private int[] guards = []; // By guard candidate: whether every Ref binding it has causes covering the run's views (1), not (2), none (0).
     private int[] guardStart = []; // By local: the end of its binding Refs' run in guardRefs (a counting sort), the next local's start.
     private int[] guardRefs = [];
-    private bool[] escape = []; // By slot: E, _0's or a Result temp's.
-    private int[] memo = []; // By set: its Indirect at memoRun.
-    private int[] memoRun = [];
+    private bool[] escape = []; // By slot: E, or one of _0's or of a Result temp's (Escapes).
     private int[] markKept = []; // By marker: the check that found it kept (Based and Stored passes).
     private int wCount;
-    private int run; // The runs made, which memoRun stamps.
-    private int planLocation; // The location being planned, whose subject MirOrigins.Fixed resolves Origins at.
 
     // The run's W elements, guard markers first so that their indirect markers ascend with the elements (Indirect), then Loans; loanBase
     // after their markers. None where MirOrigins.Refutes is false.
     private void Caused()
     {
         var locals = this.body.Locals.Length;
-        (this.wCount, this.run) = (0, this.run + 1);
+        this.wCount = 0;
         this.wCauses.Clear();
-        if (!origins.Refutes(this.body))
+        if (!this.origins.Refutes(this.body))
         {
             return;
         }
@@ -69,7 +64,7 @@ internal sealed partial class MirBorrows
         {
             if (this.Binds(statements[s]) is var h and >= 0)
             {
-                this.guards[h] = this.guards[h] == 2 || !this.Covers(origins.Causes(s)) ? 2 : 1;
+                this.guards[h] = this.guards[h] == 2 || !this.Covers(this.origins.Causes(s)) ? 2 : 1;
                 this.guardStart[h + 1]++;
             }
         }
@@ -95,7 +90,7 @@ internal sealed partial class MirBorrows
                 var start = h == 0 ? 0 : this.guardStart[h - 1];
                 foreach (var s in this.guardRefs.AsSpan(start, this.guardStart[h] - start))
                 {
-                    this.Gather(origins.Causes(s));
+                    this.Gather(this.origins.Causes(s));
                 }
 
                 this.wOfLocal[h] = this.wCount;
@@ -106,7 +101,7 @@ internal sealed partial class MirBorrows
         for (var l = 0; l < this.loanCount; l++)
         {
             var location = this.loans[l].Location;
-            if (location < statements.Length && origins.Causes(location) is var found && this.Covers(found))
+            if (location < statements.Length && this.origins.Causes(location) is var found && this.Covers(found))
             {
                 this.Gather(found);
                 this.wOfLoan[l] = this.wCount;
@@ -114,7 +109,6 @@ internal sealed partial class MirBorrows
             }
         }
 
-        this.loanBase += this.wCount;
         this.Work += statements.Length + this.loanCount;
     }
 
@@ -149,7 +143,8 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The escape holders (after Holders): E, _0's slot and the Result temps' (MirLocalRole.Result, the body's result in transit).
+    // The escape slots: E, and each slot of _0 and of the Result temps (MirLocalRole.Result, the body's result in transit) all of whose positions
+    // have a Fixed Origin (SPEC 15.6.5): what arrives there is judged there, so no carrier keeps it.
     private void Escapes()
     {
         if (this.wCount == 0)
@@ -157,14 +152,28 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        MirDataflow.Grow(ref this.escape, this.holderCount);
-        Array.Clear(this.escape, 0, this.holderCount);
+        MirDataflow.Grow(ref this.escape, this.slotCount);
+        Array.Clear(this.escape, 0, this.slotCount);
         this.escape[Escaped] = true;
-        for (var i = 0; i < this.body.Locals.Length; i++)
+        for (var asked = 0; asked < 2; asked++)
         {
-            if (this.slots[i] >= 0 && (i == 0 || this.body.Locals[i].Role == MirLocalRole.Result))
+            for (var web = 0; web < this.webCount; web++)
             {
-                this.escape[this.slots[i]] = true;
+                var local = this.webLocal[web];
+                if (local != 0 && this.body.Locals[local].Role != MirLocalRole.Result)
+                {
+                    continue;
+                }
+
+                var positions = types.Positions(cases.KnownType(this.body.Locals[local].Type));
+                for (var p = 0; p < positions.Length; p++)
+                {
+                    if (this.spots[this.Root(this.SpotOf(web, p))].Slot is > Escaped and var slot)
+                    {
+                        this.escape[slot] = asked == 0 || (this.escape[slot] && types.PlaceOrigin(positions[p]) is { } origin &&
+                            this.origins.IsFixed(origin, this.body.Subject(this.body.Locals[local].Source), this.views));
+                    }
+                }
             }
         }
     }
@@ -178,88 +187,8 @@ internal sealed partial class MirBorrows
             _ => -1,
         };
 
-    // A W element's indirect marker, after the per-local markers and the θ block.
-    private int Mark(int w) => Markers + this.body.Locals.Length + this.carried + w;
-
-    // The first element an ending may remove, the first indirect marker: the markers, then the Loans (MirBorrows.Solve's held slots).
-    private int Endable => this.Mark(0);
-
-    // A set with the indirect marker of each of its W elements; the gate is inlined where the run has none (a measured cost, U3).
-    private int Indirect(int set) => this.wCount == 0 || set == 0 ? set : this.Marked(set);
-
-    // Indirect for a nonempty set of a W run: memoized per set, its markers one ascending run added in one pass (MirLoanSets.Add).
-    private int Marked(int set)
-    {
-        MirDataflow.Grow(ref this.memo, set + 1);
-        MirDataflow.Grow(ref this.memoRun, set + 1);
-        if (this.memoRun[set] == this.run)
-        {
-            return this.memo[set];
-        }
-
-        this.marks.Clear();
-        this.Work += this.sets.Count(set);
-        foreach (var element in this.sets.Elements(set))
-        {
-            if (this.W(element) is var w and >= 0)
-            {
-                this.marks.Add(this.Mark(w));
-            }
-        }
-
-        var result = this.sets.Add(set, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(this.marks));
-        MirDataflow.Grow(ref this.memo, result + 1);
-        MirDataflow.Grow(ref this.memoRun, result + 1);
-        (this.memo[set], this.memoRun[set], this.memo[result], this.memoRun[result]) = (result, this.run, result, this.run);
-        return result;
-    }
-
-    // A value's arrival in a holder: into an escape holder it stays as it is where the receiving Type's Origins are all Fixed; into a local
-    // where it replaces the local whole, or is written through a reference (through, 0 for none) whose direct Loans naming the local borrow
-    // its whole root; else its W elements are marked. A value without an unmarked W element is not queried; the gate is inlined as Indirect's.
-    private int Arrive(int slot, BoundType? receiving, bool whole, int through, int value)
-        => this.wCount == 0 || value == 0 ? value : this.Arrival(slot, receiving, whole, through, value);
-
-    // Arrive for a nonempty value of a W run.
-    private int Arrival(int slot, BoundType? receiving, bool whole, int through, int value)
-    {
-        if (this.Marked(value) is var marked && marked == value)
-        {
-            return value;
-        }
-
-        this.Work++;
-        var keep = this.escape[slot] ? origins.Fixed(receiving, this.body.Subject(this.Source(this.planLocation)), this.views)
-            : whole || (through != 0 && this.WholeTarget(through, slot));
-        return keep ? value : marked;
-    }
-
-    // Whether a reference set has a direct Loan naming a holder and every one borrows the holder's whole root: a write through it writes the
-    // holder's whole value, a Copy into it.
-    private bool WholeTarget(int set, int slot)
-    {
-        var any = false;
-        foreach (var element in this.sets.Elements(set))
-        {
-            if (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true } loan && loan.Named == slot)
-            {
-                if (loan.Count != 0)
-                {
-                    return false;
-                }
-
-                any = true;
-            }
-        }
-
-        return any;
-    }
-
-    // Whether a carrier keeps an element found in it (a holder, -1 for a transit value): a W element, found in a transit value, in a holder
-    // other than an escape holder, or in an escape holder as no Copy of the borrow (its marker).
-    private bool Kept(ulong found, int element, int via)
-        => this.wCount > 0 && this.W(element) is var w and >= 0 && (via < 0 || !this.escape[via] ||
-            this.sets.Contains(Placed(found), this.Mark(w)) || this.sets.Contains(Shared(found), this.Mark(w)));
+    // Whether a carrier keeps an element found in it (a slot, -1 for a transit value): a W element, found in no escape slot.
+    private bool Kept(int element, int slot) => this.wCount > 0 && this.W(element) >= 0 && (slot < 0 || !this.escape[slot]);
 
     // Whether a conflicting candidate is a W element no carrier keeps; its causes then join the conflict's.
     private bool Derived(int candidate)
@@ -294,12 +223,6 @@ internal sealed partial class MirBorrows
             this.Join(w);
         }
     }
-
-    // Whether a location's E stores (eStores: the union of its entries, which Arrive formed) hold a Loan's indirect
-    // marker: the Loan arrived there as no Copy of the borrow (Arrive decided it for E's receiving Type before the store's entry). Marked
-    // adds a marker only to a set holding its element, and Contains matches by element, so eStores holds it exactly when some entry at
-    // the location does.
-    private bool MarkedIn(int set, int loan) => this.wCount > 0 && this.wOfLoan[loan] is var w and >= 0 && this.sets.Contains(set, this.Mark(w));
 
     // A W element's causes joined to the conflict's, each once.
     private void Join(int w)

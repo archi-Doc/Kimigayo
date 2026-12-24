@@ -285,6 +285,7 @@ public sealed partial class Binding
         // Source guards are all indexed now; a removed guard may have become an arm body.
         // Try arms are indexed later, so retain their Pattern scopes until binding finishes.
         this.PruneCandidateScopes();
+        this.HoldConformanceConditions(); // SPEC 8.6.1: an owe before the publication is held for it (PublishConformanceConditions).
         this.PrepareOriginDeclarations();
         this.BindSchemas();
         this.PrepareAssociatedOrigins();
@@ -324,7 +325,7 @@ public sealed partial class Binding
         this.ComputeSlotProperties();
         // SPEC 8.3.3, 23.1.2 (PLAN G2588, G2628): the steps over the Container declarations' ranks, the gates a body reads among them (the
         // capabilities, the proofs from ValidateConformances, the groups' shape contracts), all before any body a document-local
-        // declaration demands. The one body bound before them is an inferred stored Property's initializer (EarlyInferredBody).
+        // declaration demands. The one body bound before them is the initializer of a static that a header's length names (EarlyInferredBody).
         this.StateContainerClauses(); // SPEC 8.5.4 (PLAN G2498): before any comparison or inheritance reads a signature's relations.
         this.ValidateInlineLayouts();
         this.ValidateSignatures(DeclarationRank, InferredRank);
@@ -336,13 +337,15 @@ public sealed partial class Binding
         this.VerifyEarlyProjections(); // The proofs answer from here on (contractHeadersReady).
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
         this.SettlePremiseFailures(mode, DeclarationRank, InferredRank);
-        this.PrepareSpecializations(DeclarationRank, InferredRank);
-        this.RecordDuplicateGroups(DeclarationRank, InferredRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.CompleteImplicitConstructors();
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
+        this.SettlePublishedConformances(mode);
+        this.PrepareSpecializations(DeclarationRank, InferredRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
+        this.RecordDuplicateGroups(DeclarationRank, InferredRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).
         this.FormLibrarySignatures();
         this.BindDocumentLocalDeclarations(mode);
+        this.EndConformanceConditions();
         return true;
     }
 

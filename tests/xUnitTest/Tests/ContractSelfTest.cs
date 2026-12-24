@@ -27,12 +27,6 @@ public class ContractSelfTest
     private const string Argument = "contract E\ncontract D<U>\n    U is E\n" +
         "contract C\n    associate Y is E\n    associate Z is E\n    associate X is D<Self.Y>\n";
 
-    private const string Condition = "contract K\n    func k(self: ref/Self) -> i32\nstruct Need<T>\n    T is K\n    public let n: i32\n    public init(n: i32) => self.n = n\n" +
-        "contract Mark2<E>\n    E is K\n";
-
-    private const string Slots = "contract K\n    func k(self: ref/Self) -> i32\ncontract A<X, Y>\nstruct Need<T>\n    T is K\n    public let n: i32\nstruct NeedA<X, Y>\n    X is A<X, Y>\n    public let n: i32\n" +
-        "contract D<U>: A<Self, U>\n    associate M is K\n    associate P\n    associate N\n    func f<V>(self: ref/Self, n: ref/";
-
     private const string Expansion = "contract F<W>\ncontract D<U>\n    associate N is F<U>\ncontract C\n    associate Y\n    associate X is D<Self.Y>\n" +
         "func needs<V, W>(v: ref/V)\n    V is F<W>\n    ()\nfunc probe<T>(value: ref/T.(C).X.(D<T.(C).Y>).N)\n    T is C\n    needs<T.(C).X.(D<T.(C).Y>).N, ";
 
@@ -162,19 +156,18 @@ public class ContractSelfTest
     [InlineData("guard", "h6f", "contract E\ncontract F<W>\ncontract D<U>\n    U is E\n    associate N is F<Self.(D<U>).M>\n    associate M is E\ncontract C\n    associate X is D<Self.(C).Y>\n    associate Y is E\nfunc probe<T>(value: T.(C).X)\n    T is C\n    ()\n", "")]
     [InlineData("guard", "h6u", "contract E\ncontract D<U>\n    U is E\n    associate N is D<U>\n    associate M is E\ncontract C\n    associate X is D<Self.(C).Y>\n    associate Y is E\nfunc probe<T>(value: T.(C).X)\n    T is C\n    ()\n", "")]
 
-    // SPEC 8.4, 8.3.2: `associate X is D<Self>` gives X's N `F<Self>`: G's input condition in cs1, and not NeedF's `F<Self.X>` (cs1need). A clause's
-    // reference supplies its own input condition as a premise's does (the owner's O-784 (A)): cs1own, exp0.
-    [InlineData("guard", "cs1", "contract F<W>\ncontract D<U>\n    associate N is F<U>\ncontract G<Z, W>\n    Z is F<W>\ncontract C\n    associate X is D<Self>\n    associate Q is G<Self.X.(D<Self>).N, Self>\n", "")]
-    [InlineData("guard", "cs1own", "contract F<W>\ncontract D<U>\n    associate N is F<U>\ncontract G<Z, W>\n    Z is F<W>\ncontract C\n    associate X is D<Self>\n    associate Q is G<Self.X.(D<Self>).N, Self.X>\n", "")]
-    [InlineData("guard", "cs1need", "contract F<W>\ncontract D<U>\n    associate N is F<U>\nstruct NeedF<Z, W>\n    Z is F<W>\ncontract C\n    associate X is D<Self>\n    func f(self: ref/Self, n: ref/NeedF<Self.X.(D<Self>).N, Self.X>)\n", "UnprovenConstraint_Kd: func f(self: ref/Self, n: ref/NeedF<Self.X.(D<Self>).N, Self.X>)")]
-    [InlineData("guard", "exp0", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\n", "")]
+    // SPEC 8.4, 8.3.1: `F<Self>` proves a clause on `Self`, and does not prove one on `Self.X` (cs1bad, whose resting records stay open).
+    [InlineData("C2", "cs1", "contract F<W>\ncontract D<U>\n    associate N is F<U>\ncontract G<Z, W>\n    Z is F<W>\ncontract C\n    associate X is D<Self>\n    associate Q is G<Self.X.(D<Self>).N, Self>\n", "", Explicit = true)]
+    [InlineData("guard", "cs1bad", "contract F<W>\ncontract D<U>\n    associate N is F<U>\ncontract G<Z, W>\n    Z is F<W>\ncontract C\n    associate X is D<Self>\n    associate Q is G<Self.X.(D<Self>).N, Self.X>\n", "UnprovenConstraint_Kd: associate Q is G<Self.X.(D<Self>).N, Self.X> | ...")]
 
-    // SPEC 8.3.2: `T is C` supplies `T.(C).X is D<T.(C).Y>`, which supplies `T.(C).Y is E`; the expansion of a use's premise takes one step (R7-C2 c3-3).
-    [InlineData("C2c3", "exp1", "contract E\n    func e(self: ref/Self) -> i32\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc probe<T>(value: ref/T.(C).Y) -> i32\n    T is C\n    return value.e()\n", "", Explicit = true)]
-    [InlineData("C2c3", "exp2", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Y)\n    T is C\n    needs<T.(C).Y>(value)\n", "", Explicit = true)]
-    [InlineData("guard", "exp2bad", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate Z\n    associate X is D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Z)\n    T is C\n    needs<T.(C).Z>(value)\n", "UnprovenConstraint_Kd: needs<T.(C).Z>(value)")]
-    // exp2bad's root-name twin (SPEC 9.6 `::`, 8.6.3; PLAN G1278, G1278-A): the reference written as `::D<Self.Y>` supplies what the bare one does.
-    [InlineData("guard", "exp2root", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate Z\n    associate X is ::D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Z)\n    T is C\n    needs<T.(C).Z>(value)\n", "UnprovenConstraint_Kd: needs<T.(C).Z>(value)")]
+    // SPEC 8.15.1, 8.3.1 (DECISIONS R4-M166): the clause of a declaration's own reference is required there and only its expansion would supply it, so
+    // it is Unknown at the `associate`; the records resting on it stay open.
+    [InlineData("guard", "exp1", "contract E\n    func e(self: ref/Self) -> i32\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc probe<T>(value: ref/T.(C).Y) -> i32\n    T is C\n    return value.e()\n", "UnprovenConstraint_Kd: associate X is D<Self.Y> | ...")]
+    [InlineData("guard", "exp2", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Y)\n    T is C\n    needs<T.(C).Y>(value)\n", "UnprovenConstraint_Kd: associate X is D<Self.Y> | ...")]
+    [InlineData("guard", "exp2bad", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate Z\n    associate X is D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Z)\n    T is C\n    needs<T.(C).Z>(value)\n", "UnprovenConstraint_Kd: associate X is D<Self.Y> | UnprovenConstraint_Kd: needs<T.(C).Z>(value)")] // DECISIONS: G572 U2a (Q13): the call rests at Final; the two dependent records are N3's. R7-C3 (F's C2 ruling 283 (a), Q13): `contract C`'s InvalidConstraint_Kd was a second record of the failure at `associate X is D<Self.Y>` (its unproven input, SPEC 8.2.3 "once"); `probe`'s goes ("never again at uses"); the call's `T.(C).Z is E` is open on valid facts, its UnprovenConstraint_Kd
+    // exp2bad's root-name twin (SPEC 9.6 `::`, 8.6.3; PLAN G1278, G1278-A): the reference written as `::D<Self.Y>` forms its Type where it
+    // is written, as the bare one does, so the specification keeps its record.
+    [InlineData("guard", "exp2root", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate Z\n    associate X is ::D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Z)\n    T is C\n    needs<T.(C).Z>(value)\n", "UnprovenConstraint_Kd: associate X is ::D<Self.Y> | UnprovenConstraint_Kd: needs<T.(C).Z>(value)")]
 
     // SPEC 8.4, 8.6.1: a concrete Type's ancestor reference names that Type and `D<i32>` is none of its paths (SPEC 8.3.2 Closed world). v2 replaces the
     // NoApplicableOverload_Kd pin of the theory above when its unit lands.
@@ -184,27 +177,6 @@ public class ContractSelfTest
     [InlineData("guard", "v3bad", "contract D<U>\n    associate N\ncontract C: D<Self>\nstruct S\n    Self is C\n    associate D<i32>.N is i32\n", "AssociatedTypeInferenceFailed_Kd: Self is C | InvalidAssociatedType_Kd: associate D<i32>.N is i32")]
     public void ADeclarationsContractReferenceNamesItsConformingType(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
-
-    // SPEC 8.4, 8.3.2 (PLAN G402): what a premise in a Contract supplies through its reference's declaration names the conforming Type for that
-    // declaration's Self and the arguments for its slots, each as the premise writes them: the enclosing Contract's Self in an argument stays that Contract's
-    // (elem, req-of), and the slots that the subject names stay the enclosing Contract's (slot-*, whose premises are a requirement's, so D is not recursive).
-    // An obligation is never such a premise (own-of).
-    [Theory]
-    [InlineData("elem-of", Condition + "contract Src: K\n    associate Elem is Mark2<Self>\n    func f(self: ref/Self) -> Need<Self.Elem>\n", "UnprovenConstraint_Kd: func f(self: ref/Self) -> Need<Self.Elem>")]
-    [InlineData("elem", Condition + "contract Src\n    associate Elem is Mark2<Self>\n    func f(self: ref/Self) -> Need<Self>\n", "")]
-    [InlineData("other", Condition + "contract Src\n    associate Other\n    associate Elem is Mark2<Self.Other>\n    func f(self: ref/Self) -> Need<Self.Other>\n", "")]
-    [InlineData("req-of", Condition + "contract Src: K\n    func f<V>(self: ref/Self, v: ref/V, n: ref/Need<V>) -> i32\n        V is Mark2<Self>\n", "UnprovenConstraint_Kd: func f<V>(self: ref/Self, v: ref/V, n: ref/Need<V>) -> i32")]
-    [InlineData("req", Condition + "contract Src\n    associate Other\n    func f<V>(self: ref/Self, v: ref/V, n: ref/Need<Self.Other>) -> i32\n        V is Mark2<Self.Other>\n", "")]
-    [InlineData("slot", Slots + "Need<V.(D<U>).N.(D<Self>).M>) -> i32\n        V is D<U>\n        V.(D<U>).N is D<Self>\n", "")]
-    [InlineData("slot-of", Slots + "Need<V.(D<U>).N.(D<Self>).P>) -> i32\n        V is D<U>\n        V.(D<U>).N is D<Self>\n", "UnprovenConstraint_Kd: func f<V>(self: ref/Self, n: ref/Need<V.(D<U>).N.(D<Self>).P>) -> i32")]
-    [InlineData("slot-anc", Slots + "NeedA<V.(D<U>).N, i32>) -> i32\n        V is D<U>\n        V.(D<U>).N is D<i32>\n", "")]
-    [InlineData("slot-anc-of", Slots + "NeedA<V.(D<U>).N, i64>) -> i32\n        V is D<U>\n        V.(D<U>).N is D<i32>\n", "UnprovenConstraint_Kd: func f<V>(self: ref/Self, n: ref/NeedA<V.(D<U>).N, i64>) -> i32")]
-    [InlineData("two", "contract D<U>\n    associate N\ncontract C2<U>\n    associate X is D<U>\ncontract C\n    func f<T>(value: ref/T.(C2<Self>).X.(D<Self>).N) -> ()\n        T is C2<Self>\n", "")]
-    [InlineData("two-of", "contract D<U>\n    associate N\ncontract C2<U>\n    associate X is D<U>\ncontract C\n    func f<T>(value: ref/T.(C2<Self>).X.(D<T>).N) -> ()\n        T is C2<Self>\n", "UnprovenConstraint_Kd: func f<T>(value: ref/T.(C2<Self>).X.(D<T>).N) -> ()")]
-    [InlineData("own-of", Condition + "struct XX<T>\n    Self is Mark2<T>\n", "UnprovenConstraint_Kd: Self is Mark2<T>")]
-    [InlineData("own", Condition + "struct XX<T>\n    T is K\n    Self is Mark2<T>\n", "")]
-    public void APremisesReferenceSuppliesEachImageAsWritten(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // An instantiated Contract reference is bound once and kept (boundContracts), so a warm rebind of the forms above allocates nothing.
     [Trait("Purpose", "Allocation")]

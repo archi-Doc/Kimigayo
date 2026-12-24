@@ -305,20 +305,20 @@ public sealed partial class Binding
     }
 
     // A Type's own Origin under its slot's Condition (StoredSlot: None but for a pair layer's outer slot; none where the slot never exists), and
-    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
-    // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
-    // signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
+    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). The Type of a Closure or
+    // of a named nested function's value names its signature's fixed Origins (15.2.3, 15.3.4), so its signature (ClosureSignature,
+    // FunctionItemSignature) is one more part; a Closure's own Origin arguments are atoms the signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
     // definition is a located limit (CheckCaseBound).
     private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
     {
-        if (!type.CarriesAnyOrigin)
+        if (!type.MayNameOrigin)
         {
             return;
         }
 
         this.CarryOrigin(plan, this.StoredSlot(type, ref use, out var slot, default), slot);
-        var (parts, signature) = (this.PartsOf(type), type.Kind == BoundTypeKind.Closure ? this.ClosureSignature(type) : null);
-        for (var i = signature is null ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        var (parts, signature) = (this.PartsOf(type), this.ClosureSignature(type) ?? this.FunctionItemSignature(type));
+        for (var i = type.Kind == BoundTypeKind.Closure ? type.OriginArguments.Count : 0; i < parts.Origins.Count; i++)
         {
             this.CarryOrigin(plan, parts.Origins[i], BorrowPattern.None);
         }
@@ -349,7 +349,7 @@ public sealed partial class Binding
 
         if (RegionVariable(origin))
         {
-            MergeEntry(null, plan.Carried, new RegionEntry(origin, condition));
+            MergeEntry(null, plan.Carried, new RegionEntry(origin, new(condition)));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -380,7 +380,7 @@ public sealed partial class Binding
     }
 
     // SPEC 7.7.2, 3.5.2, 8.3.3, 15.3.6 (PLAN G2297): each capture that the creation of `function`, judged once (`plan` is published), Copies is
-    // judged again once every body is bound (ProduceFailures), where its Type names an Origin: a conditional Copy may rest on Owned over a
+    // judged again once every body is bound (ProduceFailures), where its Type may name an Origin: a conditional Copy may rest on Owned over a
     // region that a later line bounds. Its record is the creation's own: the literal's, or the entry's, of which the
     // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
     private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
@@ -388,7 +388,7 @@ public sealed partial class Binding
         for (var i = 0; function.BindingFailure == BindingFailure.None && i < plan.Storage.Count; i++)
         {
             var (source, environment) = plan.Storage[i];
-            if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { CarriesAnyOrigin: true })
+            if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { MayNameOrigin: true })
             {
                 continue;
             }

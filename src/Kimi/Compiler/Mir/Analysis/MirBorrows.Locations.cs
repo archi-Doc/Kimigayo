@@ -7,12 +7,11 @@ namespace Kimi.Compiler.Mir;
 // A5's location driver (A3 5, Check sets and err(conflict), with E5 and E13 (1)): at each location of the checks replay, its accesses of
 // borrowed roots (MirBorrows.Accesses) with the check sets they take, a Call's or Drop's effect access after them, and the reservations it
 // activates; one gather of their check sets (MirBorrows.CheckSets); each access compared with the Loans on its root by the conflicts
-// relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)) and a call's
-// retention input past the mask (R4-M154, MirBorrows.Calls) and a call's or drop's Unsupported retention (CallRetention.Unsupported), each a located Unsupported_Kd, a borrowed root's destruction past the destruction walk's
-// bound, a call's retention Limit or Deep part (R4-M51; CallRetention.IsDeep, beside its rows) and a store undecided past a walk's bound
-// (MirBorrows.Calls), each OwnershipDepthLimit_Kd (R4-M153), a Value call whose contract is broken (G136, MirBorrows.CallRows' Broken)
-// InternalInvariant_Kd, the location's activations (MirBorrows.Activations), its effects (MirBorrows.Effects, whose keys select other
-// case views), a default template's stores in E and at its Return R26-borrow.
+// relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)); what the graphs of the
+// location's call or `drop`s leave undecided (Carrying's `limit` and `deep`), a located Unsupported_Kd or OwnershipDepthLimit_Kd, the latter
+// also for a borrowed root's destruction past the destruction walk's bound (R4-M153); a Value call whose contract is broken (G136,
+// MirBorrows.Deliveries' Broken), InternalInvariant_Kd; the location's activations (MirBorrows.Activations), its effects (MirBorrows.Effects,
+// whose keys select other case views), a default template's stores in E and at its Return R26-borrow.
 // Must not decide whether an access meets a Loan (MirBorrows.Checks) or which problem a conflict becomes (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {
@@ -25,17 +24,19 @@ internal sealed partial class MirBorrows
     {
         this.accessCount = 0;
         var at = new MirLocation(block, index);
+        var terminates = index == this.body.Blocks[block].Count;
         var statement = index < this.body.Blocks[block].Count ? this.body.Statements[location] : default;
         var visitor = new Accessing(this, at, this.Reborrowing(statement));
         MirUses.ForEach(cases, at, ref visitor);
-        var accessed = this.accessCount;
-        var scope = this.Source(location).Scope; // The location's own accesses; its effect access follows them.
+        var accessed = this.accessCount; // The location's own accesses; its effect access follows them.
         this.Effecting(block, index);
         this.Reserving(state, at);
         var ended = statement is { Kind: MirStatementKind.EndBorrow, Place.Root: var guard } && this.MarkerOf(guard) == Marker.Guard;
         if (this.accessCount + this.reserving.Count > 0 || ended)
         {
-            this.Gather(state, at, this.entryCount);
+            var into = !terminates && statement.Kind == MirStatementKind.Assign ? statement.Place : default(MirPlace?);
+            into = terminates && this.body.Blocks[block].Terminator is { Kind: MirTerminatorKind.Call, Target: >= 0, Place: var result } ? result : into;
+            this.Gather(state, at, into is { Projection: 0, Root: >= 0 and var whole } ? whole : -1);
         }
 
         for (var a = 0; a < accessed; a++)
@@ -48,7 +49,17 @@ internal sealed partial class MirBorrows
             }
 
             var count = this.placeSteps.Walk(access.Place, access.Reborrow, ref this.accessSteps);
-            if (this.Conflict(this.Key(access.Place.Root), this.accessSteps.AsSpan(0, count), access.Kind, access.Taking, scope, -1) is var c and not None)
+            var key = this.Key(access.Place.Root);
+            var steps = this.accessSteps.AsSpan(0, count);
+
+            // What a shared reference carries only takes candidates out of the scan (CarrierRead), so it is asked where the scan without it names one.
+            var c = this.Conflict(key, steps, access.Kind, access.Taking, -1, 0);
+            if (c != None && this.Carrier(state, access, count) is not 0 and var carried)
+            {
+                c = this.Conflict(key, steps, access.Kind, access.Taking, -1, carried);
+            }
+
+            if (c != None)
             {
                 this.Report(this.Code(this.candidates[c], access.Kind, DiagnosticCode.ComparisonLoanConflict_Kd), c, access.Taking, at, -1, null);
             }
@@ -59,19 +70,10 @@ internal sealed partial class MirBorrows
             this.Ended(at, statement.Place.Root);
         }
 
-        var terminator = index == this.body.Blocks[block].Count;
-        if (terminator || this.limit)
-        {
-            // The location's stores, one verdict: a retention input past the mask (R4-M154), a store undecided past a walk's bound and a
-            // retention Limit or Deep part (R4-M51, R4-M153), joined.
-            var retention = terminator ? this.Retaining(this.body.Blocks[block].Terminator) : null;
-            var deep = terminator && (this.deep || retention is { IsLimit: true, IsUnsupported: false } or { IsDeep: true });
-            var limit = this.limit || retention is { IsUnsupported: true }; // A Limited premise table's retention (F's ruling 10).
-            this.Limit(this.Subject(at), (limit ? MirOutcome.Limit : MirOutcome.None).Join(deep ? MirOutcome.Deep : MirOutcome.None));
-        }
-
+        // What the location's graphs leave undecided, one verdict: a form that is not classified (R4-M154), one past a walk's bound (R4-M153).
+        this.Limit(this.Subject(at), (this.limit ? MirOutcome.Limit : MirOutcome.None).Join(this.deep ? MirOutcome.Deep : MirOutcome.None));
         (this.limit, this.deep) = (false, false);
-        if (terminator && this.Broken(this.body.Blocks[block].Terminator))
+        if (terminates && this.Broken(this.body.Blocks[block].Terminator))
         {
             this.Internal(at); // G136 (R4-M148).
         }
@@ -83,7 +85,7 @@ internal sealed partial class MirBorrows
         }
 
         this.DefaultStores(location);
-        if (index == this.body.Blocks[block].Count && this.body.Blocks[block].Terminator.Kind == MirTerminatorKind.Return)
+        if (terminates && this.body.Blocks[block].Terminator.Kind == MirTerminatorKind.Return)
         {
             this.DefaultBorrows(state);
         }

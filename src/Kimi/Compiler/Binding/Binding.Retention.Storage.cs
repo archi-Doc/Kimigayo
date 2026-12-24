@@ -675,7 +675,7 @@ public sealed partial class Binding
         {
             // A top Origin (IsTop) is tied; an Unbound one states nothing, in both of its cases: a failed part's (R4-M118), which states no
             // Origin, so it has no untie (DECISIONS BU-36), and a deferred result-default slot's that Final proved (R7-M92), which SPEC
-            // 15.4.3 rule 3 completes to `static`, so it unties nothing either.
+            // 15.4.3 rule 4 completes to `static`, so it unties nothing either.
             var position = states && !(environment.Closure.Origin(node) is { } stated && (stated.Kind == OriginKind.Unbound || IsTop(stated))) ? untie : RetentionUntie.None;
             this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads, at.NoAccess));
             named = true;
@@ -1204,9 +1204,9 @@ public sealed partial class Binding
     // CalleeForm's rewrite of each part; an Origin stays as it is.
     private readonly struct CalleeRewrite(Binding binding, RetentionView view) : IPartRewrite
     {
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance) => origin;
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
-        public BoundType Part(BoundType part, OriginVariance variance) => binding.CalleeForm(part, view);
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.CalleeForm(part, view);
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type

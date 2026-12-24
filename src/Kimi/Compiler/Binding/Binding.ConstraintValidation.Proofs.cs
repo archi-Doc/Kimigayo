@@ -83,6 +83,9 @@ public sealed partial class Binding
     // null: none opened.
     private (int Start, QuerySite Site, bool Held, Koto? Judged)? proofSite;
 
+    // What the running judgment owes (QuerySite.Owed of its outermost scope); null for one that is asked once.
+    private Koto? proofOwed;
+
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
 
@@ -118,6 +121,7 @@ public sealed partial class Binding
 
             this.judgmentEnclosing = this.OpenFrame();
             this.proofSite = this.OpenQuerySite(site);
+            this.proofOwed = site.Owed;
         }
 
         if (++this.proofNesting == this.proofScopes.Length)
@@ -140,6 +144,7 @@ public sealed partial class Binding
             this.CloseFrame(this.judgmentEnclosing);
             this.CloseQuerySite(this.proofSite);
             this.proofSite = null;
+            this.proofOwed = null;
         }
 
         if (this.Combined)
@@ -646,15 +651,20 @@ public sealed partial class Binding
         // clause at the highest rank among its cases' facts (CheckCaseConstraints; G944).
         internal int Order { get; init; }
 
-        // Whether its comparison is the located limit (CallableUnknown.OnLimit), which explains a list only where no other clause is Unknown
-        // on its own (SPEC 8.3.3 Limits; for the cause channel's limits that order is PLAN G1930).
+        // Whether it is Unknown on a located limit alone: its comparison's (CallableUnknown.OnLimit), or that of a Semantics case with premises of
+        // its own (CheckCaseConstraints). It explains a list, and the cases of a call, only where no other fact is Unknown on its own (SPEC 8.3.3
+        // Limits; for the cause channel's limits that order is PLAN G1930).
         internal bool Compared { get; init; }
+
+        // Whether its proof read a region with no answer yet (StaticOrigin): a Refuted by it holds by the bounds recorded so far, so it is
+        // owed where it dropped a candidate (OweRefutations; SPEC 10.1, 8.3.3), and a clause refuted for good explains the list before it.
+        internal bool SoFar { get; init; }
 
         // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286), a comparison's limit the last of the U: an Error
         // clause decides a list only beside Proven ones; a Proven clause has none.
         internal int Rank => this.Outcome switch
         {
-            ConstraintProof.Refuted => 5,
+            ConstraintProof.Refuted => this.SoFar ? 5 : 6,
             ConstraintProof.Unknown => this.Limit ? 4 : this.Compared ? 2 : 3,
             ConstraintProof.Error => 1,
             _ => 0,

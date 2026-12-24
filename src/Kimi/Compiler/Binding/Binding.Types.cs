@@ -76,11 +76,11 @@ public sealed partial class Binding
     // SPEC 8.2.1, 8.2.3 (PLAN G202, G327): a subject, a Constraint's or a projection's receiver, names its Type. A pair target's bare name
     // there is the abstract Type itself, no standalone value-Type use (SPEC 8.1.1), so it adds no role obligation; any other subject, a
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
-    private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope)
+    private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope, TypeBindingContext context)
     {
         if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null)
         {
-            return this.BindType(syntax, scope);
+            return this.BindType(syntax, scope, context);
         }
 
         HirTables.WriteSymbol(syntax, symbol);
@@ -175,7 +175,7 @@ public sealed partial class Binding
         // the first binding of one, an occurrence or a use's pull, demands the header (Binding.DeclQuery's Signature): NotStarted binds it;
         // Running (inside it, the common case) and Done return at once. The header is its declaration's, never the consulting Type's
         // prerequisite (SPEC 23.1.2), so the demand runs with the consultation frame suspended. After a Running or Done demand
-        // syntax.BoundType is null: the first test above returned a known Type, and its closure-header exception's syntax has an
+        // `syntax` holds no Type: the first test above returned a known Type, and its closure-header exception's syntax has an
         // anonymous Origin owner, which this test excludes.
         if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
             OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)
@@ -422,7 +422,7 @@ public sealed partial class Binding
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
             case OriginApplicationKoto application:
-                return this.BindAssociatedApplication(application, scope);
+                return this.OweResolved(this.BindAssociatedApplication(application, scope), application, context);
         }
 
         return this.BindNamedType(syntax, scope, context, applyingOrigins);
@@ -457,7 +457,7 @@ public sealed partial class Binding
         var symbol = head.Symbol;
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)
         {
-            return this.BindAssociatedProjection(projection, scope, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
+            return this.BindAssociatedProjection(projection, scope, context, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
         }
 
         AssociatedSearch search = default;
@@ -500,7 +500,7 @@ public sealed partial class Binding
 
             HirTables.WriteSymbol(syntax, symbol);
 
-            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference, null), scope, applyingOrigins);
+            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference!), scope, applyingOrigins);
         }
 
         if (symbol.Kind == BindingSymbolKind.SemanticsTarget && !IsDirectObjectTarget(syntax))

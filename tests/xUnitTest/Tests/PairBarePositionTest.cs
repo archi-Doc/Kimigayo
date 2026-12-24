@@ -136,18 +136,32 @@ public sealed class PairBarePositionTest
     // SPEC 15.6.7, 8.14 (A3 E13 (4); PLAN G755): a pair layer `p@s` passed as a call's input is exclusive only by case and reserves where
     // it is acquired, so the call's later operand may read `p` (f5); a pair layer a call result keeps is that result's Loan (f6, f7).
     // Labels from SPEC: the first two are valid; the third moves `p` while `r`, which keeps the objuniq case's Reborrow, lives. The last
-    // row keeps an adaptation family (`s is uniq or objuniq`, PLAN G759), invalid as the third.
+    // two rows keep an adaptation family (`s is uniq or objuniq`, PLAN G759), invalid as the third and valid as the second.
     [Theory]
     [InlineData("    return h2(p@s, p.n)\n", "")]
     [InlineData("    let r = id(p@s)\n    _ = r\n    let q = p@move\n    return 0\n", "")]
     [InlineData("    let r = id(p@s)\n    let q = p@move\n    _ = r\n    return 0\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData("    let r = id(p@s)\n    let q = p@move\n    _ = r\n    return 0\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "s is uniq or objuniq")]
+    [InlineData("    let r = id(p@s)\n    _ = r\n    let q = p@move\n    return 0\n", "", "s is uniq or objuniq")]
     public void AFamilyCallInputReservesWhereItIsAcquired(string body, string code, string premise = "s is objref or objuniq")
         => AssertCheck(
             "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc h2<U>(u: U, k: i32) -> i32 => 0\n" +
             $"func id<V>(x: V) -> V => x@move\nfunc f<s/T>(m: s/T, o: obj/Node) -> i32\n    {premise}\n    var p = o@move\n" + body +
             "public func main()\n    Console.writeLine(\"p\")\n",
             code);
+
+    // SPEC 8.15.2, 15.6 (PLAN G3008): a family in a struct's own pair slot is read in its case, as one that a call is handed: `r` keeps the
+    // Reborrow that the objuniq case put there, so moving `p` before its last use is refused, once, beside the slot's missing evidence for
+    // its Object Target (SPEC 8.7.3), at the Field and at the parameter.
+    [Fact]
+    public void AFamilyInAStructsPairSlotIsReadInItsCase()
+        => Assert.Equal(
+            [nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.ComparisonLoanConflict_Kd)],
+            DiagnosticCorpus.Check(
+                "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Box<q/V> {a}\n    q is uniq or objuniq\n" +
+                "    public let item: q/V during a\n    public init(item: q/V during a) => self.item = item@move\n" +
+                "func f<s/T>(m: s/T, o: obj/Node) -> i32\n    s is uniq or objuniq\n    var p = o@move\n    let r = Box.init(p@s)\n" +
+                "    let q = p@move\n    _ = r@move\n    return 0\npublic func main()\n    Console.writeLine(\"p\")\n").Diagnostics.Select(static x => x.Code));
 
     // SPEC 13.5.6, 3.4.2 (PLAN G756): `y@ref` and `y@uniq` borrow the written slot `y` whatever it stores, an adaptation family `p@s`
     // too, as for the concrete `p@objref` and `p@objuniq`. Labels from SPEC: the first three are valid (a shared borrow of a `let` slot,

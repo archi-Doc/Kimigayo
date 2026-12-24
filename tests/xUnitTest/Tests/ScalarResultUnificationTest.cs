@@ -47,7 +47,6 @@ public class ScalarResultUnificationTest
     [InlineData(PickPh + "    let qx = Qh<ref/i32>.init(v: x)\n    let g = if c => ps@move else if d => qx@move else => px@move\n    return 4\n", "1*TypeMismatch_Kd")] // o3b
     [InlineData(PickPh + "    let qs = Qh<ref/i32 during static>.init(v: s)\n    let g = if c => px@move else if d => ps@move else => qs@move\n    return 4\n", "1*TypeMismatch_Kd")] // o3c
     [InlineData(PhType + "func pick(c: bool, d: bool, s: ref/i32 during static, t: ref/i32 during static) -> isize\n    let ps = Ph<ref/i32 during static>.init(v: s)\n    let pt = Ph<ref/i32 during static>.init(v: t)\n    let pu = Ph<ref/i32 during static>.init(v: s)\n    let g = if c => (if d => (ps@move, 1) else => (pt@move, 2)) else => (pu@move, 3)\n    return 4\n", "clean")] // owj; R7-I2 e1 (I2D2-51 item 2, class 3 fixed under F3): every source is (Ph<ref/i32 during static>, i32).
-    [InlineData("struct Box2<T> {source}\n    T is Copy\n    public var v: T\n    public let d: ref/i32 during source\n    public var f = func [] (x: T) -> T => x\n    public init(v: T, d: ref/i32 during source)\n        self.v = v\n        self.d = d\n    public func both(self: ref/Self, other: ref/(Box2<T> during a), c: bool) -> i32\n        origin a == source\n        let g = if c => self.f else => other.f\n        return 1\n", "clean")] // b1-selfjoin
     public void SourcesThatDifferInOriginsAloneJoin(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 

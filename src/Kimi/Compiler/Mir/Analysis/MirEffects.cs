@@ -207,11 +207,11 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         this.writing.Close(node, body.Ordinal, this.found);
     }
 
-    // SPEC 4.9.6: the Type below a callee's parameter under the call's substitution in the view, what a published row runs on or
-    // destroys (A4's, and A5's MirBorrows.Destructions'): the declared Type's instance as every reader reads one (TyCtxt.ReadableInstance,
-    // DECISIONS R4-M139), Rejected storage included; null where it is past Binding's storage bound (a storage Limit verdict, or a formation that
-    // does not complete), which A4 reads as Deep (Item, Process; R4-M153). `layer` is the layer that selects it (TyCtxt.Layer): Value at a
-    // by-value parameter, whose destroyed part is the argument itself (A5's receiver, MirBorrows.Destructions' DestroyedInput).
+    // SPEC 4.9.6: the Type below a callee's parameter under the call's substitution in the view, what a published row runs on or destroys (A4's;
+    // A5 asks it only whether a call's contract is broken, MirBorrows.Deliveries' Broken): the declared Type's instance as every reader reads one
+    // (TyCtxt.ReadableInstance, DECISIONS R4-M139), Rejected storage included; null where it is past Binding's storage bound (a storage Limit
+    // verdict, or a formation that does not complete), which A4 reads as Deep (Item, Process; R4-M153). `layer` is the layer that selects it
+    // (TyCtxt.Layer): Value at a by-value parameter, whose destroyed part is the argument itself.
     internal BoundType? Below(BindingSymbol callee, Subst? subst, int slot, out HirPlaceKind layer)
     {
         var declared = types.Signature(callee, null, slot, out _);

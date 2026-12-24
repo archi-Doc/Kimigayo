@@ -7,9 +7,8 @@ namespace Kimi.Compiler.Mir;
 // A5's accesses at a location (A3 5's access, E13 (1)): the accesses of borrowed roots that the location's uses make, each classified by
 // what it does (KindOf, MirBorrows.Checks' AccessKind) and with the check set it takes, and a Call's or Drop's effect access after them
 // (MirBorrows.Effects); every write also goes to R26-access before the borrowed-root filter (MirBorrows.Defaults). Dropping is read by
-// MirBorrows.Holders (drop slots), Dropping and Destruction by MirBorrows.Liveness and MirBorrows.Activations, Dropping and its Types
-// (Droppings, one walk per Drop and view) by MirBorrows.Destructions' receivers and stores, and Destruction by its DestroyedInput (a
-// Call's receiver gate, Receivers).
+// MirBorrows.Holders (drop holders), Dropping and Destruction by MirBorrows.Liveness and MirBorrows.Activations. Droppings, one walk per Drop
+// and view, finds it by the Types that the Drop destroys whole.
 // Must not compare an access with a Loan (MirBorrows.Checks) or record a problem (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {
@@ -60,10 +59,10 @@ internal sealed partial class MirBorrows
     // How a block's Drop under the view destroys its Place (A3 5's access, R4-M6), as Droppings found it.
     private AccessKind Dropping(int block) => this.droppings[block].Kind;
 
-    // How each of the view's Drops destroys its Place (pre-pass, before the receiver entries): by what A2's
+    // How each of the view's Drops destroys its Place (pre-pass): by what A2's
     // group destroys (MirDropTable.Destroyed, as A4's Dropped reads it; SPEC 16.3.2: only the remaining parts), shallowly where no part
     // is destroyed whole (an Elide group), else as the strongest destruction among the Types destroyed whole: unclassified, then
-    // observing (Destruction). Each Drop lists those Types once (droppedTypes, for its stores: Destroyed); a Drop without a row (a body
+    // observing (Destruction). Each Drop lists those Types once (droppedTypes); a Drop without a row (a body
     // over the analyses' arena limit, R4-M15a) destroys its Place's case Type. Each Drop is read under its own site, as its readers' sites
     // were, so a refusal the walk forms keeps the Drop's statement.
     private void Droppings()
@@ -200,8 +199,9 @@ internal sealed partial class MirBorrows
     }
 
     /// <summary>An access of a borrowed root: its Place, a Reborrow's of its Place's referent, its kind and its check set (A3 E13 (1)):
-    /// its operand's index from 0, TakesParents for a borrow, TakesValue for an observing destruction, else TakesStores.</summary>
-    private readonly record struct Access(MirPlace Place, AccessKind Kind, bool Reborrow, int Taking);
+    /// its operand's index from 0, TakesParents for a borrow, TakesValue for an observing destruction, else TakesStores. Reserves: a call
+    /// reservation, checked as a shared access here and no shared Borrow (SPEC 15.6.7).</summary>
+    private readonly record struct Access(MirPlace Place, AccessKind Kind, bool Reborrow, int Taking, bool Reserves = false);
 
     // The accesses of one location (A3 5's access, E13 (1)), each as KindOf classifies its use: a Reborrowing PairAcquire's operand Place
     // borrows as its Use's marker says (reborrow; TwoPhaseUniq reserves, a shared access); every write is also R26-access's, whether its root
@@ -243,7 +243,7 @@ internal sealed partial class MirBorrows
                     taking = TakesParents;
                 }
 
-                owner.Accessed(new(place, known, reborrows, taking));
+                owner.Accessed(new(place, known, reborrows, taking, (reborrows ? reborrow : kind) == MirRefKind.TwoPhaseUniq));
             }
         }
     }

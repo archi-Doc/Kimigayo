@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 //   AwaitsFor reads; the outcome and its cause and conflict kind, which every enclosing join and call reads; and whether
 //   the target acquires its sources by value (AcquiresByValue: one value by its sources' forms, SPEC 14.9.2 step 3, or a given owner
 //   Target, step 1), which CheckTransfers' S4 reads in the pass.
-// - Invariants: the decided J is the node's BoundType, never Target; a context is rented once per target in a pass and lives until the
+// - Invariants: the decided J is the node's Type row, never Target; a context is rented once per target in a pass and lives until the
 //   next pass's reset (Pass), a Closure's being its latest binding's. The conflict kind (ConflictKind, R7-M182) is folded by Conflict
 //   (JoinFailure) and reset by Clear, Wait and DecideWaiting. No Type of a source exists before the source is bound. An outcome is its decider's, reached over the join's
 //   bound sources, and no join rests on one that is withdrawn since: so a Cause leads through verdicts made before it to a failed part or
@@ -153,7 +153,7 @@ public sealed partial class Binding
 
         internal Koto? ArrayFailure { get; set; }
 
-        // J known before the sources bind (SPEC 14.9.2 step 1); the decided J is the node's BoundType.
+        // J known before the sources bind (SPEC 14.9.2 step 1); the decided J is the node's Type row.
         internal BoundType? Target { get; private set; }
 
         // Whether no declaration, construct rule or caller's expected Type fixed the result, so Binding infers it.

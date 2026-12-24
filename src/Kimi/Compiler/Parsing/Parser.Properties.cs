@@ -31,15 +31,16 @@ public static partial class Parser
         }
 
         var computed = token.Kind is TokenKind.Computed or TokenKind.Property;
-        Koto? typeKoto = default;
+        Koto typeKoto;
         if (reader.TryConsume(TokenKind.Colon, out _, false))
         {
             reader.ReportMisplacedAttributes();
             typeKoto = ParseType(ref reader, TypeContext.Type);
         }
-        else if (computed)
+        else
         {
-            // A computed Property or requirement states its Type; the recovery Type stands for the missing annotation (SPEC 23.1.2).
+            // SPEC 11.6: every Property and requirement states its Type; the recovery Type stands for the missing annotation (SPEC 23.1.2), so
+            // the Property's uses rest on this Error and its initializer is bound with no expected Type.
             typeKoto = new ErrorKoto(ref reader, new SourceSpan(nameKoto.Span.End, 0)) { Cause = reader.Expect(SyntaxForm.TypeAnnotation) };
         }
 
@@ -58,15 +59,9 @@ public static partial class Parser
         {
             // SPEC 11.1, 11.8: a group's or rootgroup's stored Property needs an initializer. The rule expects no token, so the initializer
             // is missing at the insertion point after the header and a token that follows keeps its own check (SPEC 23.1.2). The recovery
-            // initializer stands for it, so the static's value, and without a written Type its Type, rest on this Error.
+            // initializer stands for it, so the static's value rests on this Error.
             var at = reader.PreviousSyntaxEnd;
             initializerKoto = new ErrorKoto(ref reader, new SourceSpan(at, 0)) { Cause = reader.Missing(SyntaxForm.Initializer, at) };
-        }
-
-        if (!computed && typeKoto is null && initializerKoto is null)
-        {
-            // A stored Property states its Type or has an initializer; the recovery Type stands for the missing one (SPEC 23.1.2).
-            typeKoto = new ErrorKoto(ref reader, new SourceSpan(nameKoto.Span.End, 0)) { Cause = reader.Expect(SyntaxForm.TypeOrInitializer) };
         }
 
         var hasInlineAccessors = reader.TryConsume(TokenKind.Has, out var hasSpan, false);

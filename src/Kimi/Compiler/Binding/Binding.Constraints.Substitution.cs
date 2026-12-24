@@ -39,11 +39,11 @@ public sealed partial class Binding
         var subject = this.Substitute(constraint.Subject, substitution) ?? (constraint.Kind == ConstraintKind.Semantics ? substitution.Selector(constraint.Subject) : null);
         var required = constraint.RequiredType is null ? null : this.Substitute(constraint.RequiredType, substitution);
         var contract = constraint.Contract;
-        if (contract?.Type is not null)
+        if (contract?.Type is { } written)
         {
             // SPEC 10.8: a Contract argument that holds a slot no evidence binds leaves the clause unresolved, never the callee's own. The
-            // declaration's own reference (`R<A>` written in R) is substituted as any reference is (ContractReferenceType, SPEC 8.4.1).
-            var substituted = this.Substitute(this.ContractReferenceType(contract), substitution);
+            // declaration's own reference (`R<A>` written in R) is substituted as any reference is (SPEC 8.4.1).
+            var substituted = this.Substitute(written, substitution);
             subject = substituted is null && incomplete ? null : subject;
             contract = substituted is null ? contract : this.BoundContractReference(substituted);
         }
@@ -101,7 +101,7 @@ public sealed partial class Binding
             // keeps the formed subject on those paths (an open PLAN item).
             if (binder is DeclarationContainerKoto && (bound is null or { Kind: ConstraintKind.Error, Subject: null }
                 ? (constraint.IsAssociatedConstraint && constraint.Parent is ContractKoto) ||
-                    (constraint.Left.BoundSymbol is not { IsGenericInput: true } && constraint.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection)
+                    (HirTables.Symbol(constraint.Left) is not { IsGenericInput: true } && HirTables.TypeOf(constraint.Left)?.Kind != BoundTypeKind.AssociatedProjection)
                 : (bound = this.RolePart(constraint, bound!, RoleColumn.Formed)) is null))
             {
                 continue;
@@ -132,7 +132,11 @@ public sealed partial class Binding
             var limit = this.ScopeReads.Limit;
             this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
             var compared = false; // Whether the clause is Unknown on its comparison's limit (CallableUnknown.OnLimit).
+            var unbounded = this.readsUnboundedRegion;
+            this.readsUnboundedRegion = false; // The clause's own, taken below (ClauseFact.SoFar).
             var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
+            var soFar = this.readsUnboundedRegion;
+            this.readsUnboundedRegion |= unbounded;
             var conformance = this.ScopeReads.Conformance;
             this.ScopeReads.Conformance = null;
             if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !bound.HasUnresolved)
@@ -156,7 +160,7 @@ public sealed partial class Binding
             if (outcome != ConstraintProof.Proven)
             {
                 var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Compared = compared, Conformance = conformance, Order = i });
+                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Compared = compared, Conformance = conformance, Order = i, SoFar = soFar });
             }
 
             result = CombineProof(result, outcome, true);

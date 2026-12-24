@@ -13,8 +13,8 @@ public sealed partial class Binding
     // (FnSig.GenericCount) the caller found equal.
     private static bool SameGenericShape(FunctionKoto requirement, FunctionKoto implementation)
     {
-        var a = requirement.BoundSymbol!.Schema!;
-        var b = implementation.BoundSymbol!.Schema!;
+        var a = HirTables.Symbol(requirement)!.Schema!;
+        var b = HirTables.Symbol(implementation)!.Schema!;
         for (var i = 0; i < a.GenericSlots.Count; i++)
         {
             if (a.GenericSlots[i].Kind != b.GenericSlots[i].Kind)
@@ -411,9 +411,9 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var associated = this.AssociatedIdentity(shape.ClauseStorage[i].Left.BoundType, shape.Symbol);
+                var associated = this.AssociatedIdentity(HirTables.TypeOf(shape.ClauseStorage[i].Left), shape.Symbol);
                 var clauseScope = this.AssociatedFormationScope(conformance, associated, scope);
-                proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, conformance.Use));
+                proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, this.ReferenceAt(conformance), conformance.Use));
             }
 
             var container = (DeclarationContainerKoto)conformance.Type.Declaration;
@@ -423,13 +423,13 @@ public sealed partial class Binding
                 {
                     if (block.Items[i] is IsKoto { IsAssociatedConstraint: true } clause)
                     {
-                        if (clause.BindingState == BindingState.Invalid)
+                        if (HirTables.State(clause) == BindingState.Invalid)
                         {
                             specification ??= (clause, null);
                             continue;
                         }
 
-                        if (HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
+                        if (HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && this.IsPathAssociated(conformance, identity))
                         {
                             var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
                             proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
@@ -444,10 +444,10 @@ public sealed partial class Binding
                 // grouping names (HeldNames; ResolveAssociated's held arm), never of its bind-time projection's identity alone; while its
                 // grouping waits the check is Unknown, verified again at its next read.
                 var waiting = false;
-                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity &&
+                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
                     (this.HeldClauseOf(conformance.Type, clause) is { } heldClause ? this.HeldNames(heldClause, conformance, out waiting) : this.IsPathAssociated(conformance, identity)))
                 {
-                    if (clause.BindingState == BindingState.Invalid)
+                    if (HirTables.State(clause) == BindingState.Invalid)
                     {
                         specification ??= (clause, identity.Symbol.Declaration);
                         continue;
@@ -693,14 +693,15 @@ public sealed partial class Binding
     // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4): a requirement's evidence, that the specified Types meet a Contract clause (or a
     // specification's obligation): one answer holding pending the obligations open when it began (BeginEvidence), so a part of the
     // specified Types whose route depends on one stays the projection there (HeldPending) and only a judgment reading that part reads it
-    // pending; Unknown when the answer depends on one (it supplies none). The clause is instantiated for the conforming Type inside it.
-    private ConstraintProof ProveRequirement(BoundConstraint written, BindingScope scope, BoundType self, QuerySite site)
+    // pending; Unknown when the answer depends on one (it supplies none). The clause is instantiated for the conforming Type inside it, a
+    // Contract's at the conformance's `reference` (RequirementPart's rule; null for a specification's own conjunct).
+    private ConstraintProof ProveRequirement(BoundConstraint written, BindingScope scope, BoundType self, BindingSymbol? reference, QuerySite site)
     {
         var mark = this.BeginEvidence();
         var verdict = ConstraintProof.Unknown;
         try
         {
-            verdict = this.ProveConstraint(this.ContractConstraint(written, scope, self), scope, site);
+            verdict = this.ProveConstraint(this.ContractConstraint(written, scope, self, reference: reference), scope, site);
         }
         finally
         {
@@ -724,7 +725,7 @@ public sealed partial class Binding
             {
                 ConstraintKind.And => CombineProof(Conjunct(conjunct.Left!), Conjunct(conjunct.Right!), true),
                 ConstraintKind.TypeIdentity when ReferenceEquals(conjunct.RequiredType, binding) => this.ProveConstraint(this.ContractConstraint(conjunct, scope, self), scope, QuerySite.Nested),
-                _ => this.ProveRequirement(conjunct, scope, self, site),
+                _ => this.ProveRequirement(conjunct, scope, self, null, site),
             };
     }
 
@@ -777,7 +778,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                required = this.ContractType(required, scope, self);
+                required = this.RequirementPart(required, path, scope, self);
                 if (i == demanded.ReceiverIndex && selection.Path is not null)
                 {
                     required = this.ProjectRequirementReceiver(required, self, selection.DeclaringType)!;
@@ -820,10 +821,11 @@ public sealed partial class Binding
             return (ConstraintProof.Error, null);
         }
 
-        var identity = new BoundRequirement(requirement.BoundSymbol!, conformance.Contract);
+        var identity = new BoundRequirement(HirTables.Symbol(requirement)!, conformance.Contract);
         var premises = WitnessScope(conformance, identity, requirement);
         premises.Reset();
         premises.Parent = scope;
+        premises.Requirement = this.scopes[requirement];
         var environment = premises.Constraints ??= new();
         var arguments = this.typeScratch.Rent(requirement.GenericArguments.Count);
         var origins = this.originScratch.Rent(implementation.Origins.Count);
@@ -844,7 +846,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var instance = this.ContractConstraint(constraint, premises, self);
+                var instance = this.ContractConstraint(constraint, premises, self, reference: this.ReferenceAt(conformance));
                 this.AddConstraintFact(environment, instance);
                 if (!ReferenceEquals(instance, constraint))
                 {
@@ -856,18 +858,18 @@ public sealed partial class Binding
 
             for (var i = 0; i < requirement.GenericArguments.Count; i++)
             {
-                arguments[i] = requirement.BoundSymbol!.Schema!.GenericSlots[i].Symbol.WholeType;
+                arguments[i] = HirTables.Symbol(requirement)!.Schema!.GenericSlots[i].Symbol.WholeType;
             }
 
             // SPEC 15.3.7: the implementation's Origins are solved first (CompareCallableContracts), and its clauses are read under the
             // one substitution its signature is (PLAN G700, G707); when the result names an identity no Type fills (below), none is
             // solved and the clauses read the implementation's own.
-            proof = CombineProof(proof, this.ProveMemberConditions(implementation.BoundSymbol!, selection.DeclaringType, premises, conformance.Use), true);
+            proof = CombineProof(proof, this.ProveMemberConditions(HirTables.Symbol(implementation)!, selection.DeclaringType, premises, conformance.Use), true);
 
             // SPEC 23.1.2 (R7-N6, t-k10): a result naming an identity of the conformance that no Type fills is compared with nothing; the
             // comparison rests on that identity, whose verdict is the conformance's own (TypeHole, as CandidateHole's reads a candidate).
             var demanded = new FnSig(requirement);
-            var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.ContractType(result, premises, self)) is not null
+            var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.RequirementPart(result, conformance, premises, self)) is not null
                 ? OwedContract.Rests
                 : this.CompareCallableContracts(demanded, new(implementation), premises, conformance, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
             proof = CombineProof(proof, compared.Proof, true);
@@ -908,10 +910,10 @@ public sealed partial class Binding
             var witness = this.FunctionWitness(conformance, identity);
             witness.DeclaringType = selection.DeclaringType!;
             witness.BasePath = selection.Path;
-            witness.RequirementReceiver = requirement.BoundSymbol!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.ContractType(requirement.Parameters[receiverIndex].Type.BoundType!, premises, self) : null;
-            witness.ImplementationReceiver = implementation.BoundSymbol!.ReceiverIndex is var implementationIndex && implementationIndex >= 0 ? this.CallType(implementation.Parameters[implementationIndex].Type.BoundType!, implementation, arguments, premises, null, origins, inputs, selection.DeclaringType) : null;
+            witness.RequirementReceiver = HirTables.Symbol(requirement)!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.RequirementPart(HirTables.TypeOf(requirement.Parameters[receiverIndex].Type)!, conformance, premises, self) : null;
+            witness.ImplementationReceiver = HirTables.Symbol(implementation)!.ReceiverIndex is var implementationIndex && implementationIndex >= 0 ? this.CallType(HirTables.TypeOf(implementation.Parameters[implementationIndex].Type)!, implementation, arguments, premises, null, origins, inputs, selection.DeclaringType) : null;
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
-            witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? this.ProjectedReceiverProof(implementation.BoundSymbol!) : ConstraintProof.Proven;
+            witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? this.ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;
             if (witness.ObjectCompatibility == ConstraintProof.Unknown)
             {
                 conformance.Unsupported = true; // SPEC 12.7: OCC-X (UnsupportedProof).
@@ -960,7 +962,7 @@ public sealed partial class Binding
         // The spans are parameters: a local function cannot capture a span.
         void Match(BoundOrigin parameter, BoundOrigin value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
         {
-            if (ReferenceEquals(parameter.Binder, binder) && parameter.Kind is OriginKind.Parameter or OriginKind.Input && !this.matchedPairs.Quantifies(value))
+            if (IsOwnVariable(parameter, binder) && !this.matchedPairs.Quantifies(value))
             {
                 var target = parameter.Kind == OriginKind.Parameter ? origins : inputs;
                 if ((uint)parameter.Slot < (uint)target.Length && target[parameter.Slot] is null)
@@ -1033,7 +1035,7 @@ public sealed partial class Binding
                 this.MatchInputOrigin(pattern.Operands[i], actual, binder, origins, inputs, known);
             }
         }
-        else if (ReferenceEquals(pattern.Binder, binder) && pattern.Kind is OriginKind.Parameter or OriginKind.Input)
+        else if (IsOwnVariable(pattern, binder))
         {
             // Anonymous aggregate input slots are recorded while parameter Types bind, so a
             // pattern can outrun the width the caller reserved. Skip what cannot be carried.
@@ -1043,7 +1045,7 @@ public sealed partial class Binding
                 target[pattern.Slot] = target[pattern.Slot] is { } previous ? this.Meet(previous, actual) : actual;
             }
         }
-        else if (pattern.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && binder.BoundSymbol?.Schema is { } schema)
+        else if (pattern.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
         {
             for (var i = 0; i < schema.Origins.Count && i < origins.Length; i++)
             {
@@ -1057,5 +1059,5 @@ public sealed partial class Binding
     }
 
     private bool ConformanceAccessible(BoundConformancePath conformance, FunctionKoto implementation)
-        => this.AccessCovers(implementation.BoundSymbol!, conformance.Type, conformance.Contract);
+        => this.AccessCovers(HirTables.Symbol(implementation)!, conformance.Type, conformance.Contract);
 }
