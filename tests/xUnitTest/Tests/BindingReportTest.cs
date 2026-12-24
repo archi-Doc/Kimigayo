@@ -259,13 +259,15 @@ public sealed class BindingReportTest
         Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => x.Node.ToString() == site);
     }
 
-    // SPEC 10.2 row 2, 23.1.2 (R7-E5 c4-node): a literal at `ref/U` with a failed part has its Type U, as a join has, so the borrow of its
-    // temporary is judged as its valid twin's is, beside the part's record.
+    // SPEC 10.2 row 2, 14.9.2, 23.1.2 (R7-E5 c4-node): a literal, or a join of literals, at `ref/U` with a failed part has its Type U, so the
+    // borrow of its temporary is judged as its valid twin's is, beside the part's record. The join was an internal error before.
     [Theory]
-    [InlineData("2", "1*ComparisonLoanConflict_Kd")]
-    [InlineData("missing", "1*ComparisonLoanConflict_Kd 1*UnresolvedBinding_Kd")]
-    public void ALiteralAtAReferenceIsJudgedBesideItsFailedPart(string part, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile($"func f() -> i32\n    let r: ref/(i32, i32) = (1, {part})\n    return r.0\n"));
+    [InlineData("(1, 2)", "1*ComparisonLoanConflict_Kd")]
+    [InlineData("(1, missing)", "1*ComparisonLoanConflict_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("if b => (1, 2) else => (3, 4)", "1*ComparisonLoanConflict_Kd")]
+    [InlineData("if b => (1, 2) else => (3, missing)", "1*ComparisonLoanConflict_Kd 1*UnresolvedBinding_Kd")]
+    public void ALiteralAtAReferenceIsJudgedBesideItsFailedPart(string value, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile($"func f(b: bool) -> i32\n    let r: ref/(i32, i32) = {value}\n    return r.0\n"));
 
     // A side that is no Type is a row with, packed above it, a count: the record says what the check found, by the adapter's text alone.
     [Theory]
