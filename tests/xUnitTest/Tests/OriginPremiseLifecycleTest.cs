@@ -93,6 +93,24 @@ public class OriginPremiseLifecycleTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Analyze()));
     }
 
+    // SPEC 15.3.6: each declaration's Origins are judged from its own premises, and an environment gives way to later ones, so the
+    // environments that a Compilation retains do not grow with the declarations that state an Origin.
+    [Fact]
+    public void RetainedEnvironmentsDoNotGrowWithTheDeclarations()
+    {
+        Assert.Equal(Environments(32), Environments(128));
+
+        static int Environments(int count)
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "struct View<T> {a, b}\n    let first: ref/T during a\n    let second: ref/T during b\n" +
+                string.Concat(Enumerable.Range(0, count).Select(static i =>
+                    $"func f{i}(x: View<i32>{{v}}, y: ref/(ref/i32 during a) during b)\n    origin v.a == a\n    origin v.b == b\n    origin a outlives b\n    ()\n")));
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.OriginPremiseStorage.Environments;
+        }
+    }
+
     private static void Reanalyze(Compilation c)
     {
         c.Bind();
