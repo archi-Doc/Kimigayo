@@ -1332,7 +1332,7 @@ resumed by R4-M86 (2026-10-20).
   Unknown, is deleted), so a Type storing Never is decided by its structure (`(i32, Never)`, `[2 of Never]` and `Option<Never>` Copy
   and Owned, `Array<Never>` Owned and Non-Copy by SPEC 4.5); it stays not Sealed, ObjectPayload, PrimitiveInteger or Callable, and
   every declared Contract is refuted for it (`ResolveConformance` drops Never's exemption from a primitive's fixed environment).
-  Transferable has no implementation (STATUS Async row). The old analysis's `CopyProof` loses its Never parameter (its primitive
+  Transferable has no implementation (until R7-M642, by which Never is Transferable). The old analysis's `CopyProof` loses its Never parameter (its primitive
   classification now agrees with Binding); `Place` keeps `neverResult` in its Unsupported guard, so every Place of a Type holding Never
   stays the old path's `Unsupported_Kd` until R6-check. Why: Unknown for a closed Type was the old analysis's `InternalInvariant_Kd`
   (`var t = (1, stop())`, an `Option<Never>` local or parameter) and Binding's Move for SPEC 3.1.3's own `let b = a; let c = a`
@@ -1918,7 +1918,7 @@ resumed by R4-M86 (2026-10-20).
   amended by R7-M117: it also carries a Refuted Contract answer's selected conformance, the R fact, and EndProof pops a scope's slot;
 amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L);
 amended by R7-C5 r3 (PLAN G207): a conformance's own parts (CheckConformance with its ancestors, R7-M258) are one scope, whose limits settle at
-its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split lands with its first reader, Owned's summary of an owner-proven argument (c15), mapped exactly since G201's fix (R7-M220); F3, F4, the core reduction, ExcludesTransferable and the PairU site stay Transferable's (2b-4) under R4's Q1. This corrects a statement already wrong before R7-C6 b: an owner-proven projection or pair target already mapped to itself, so the site was reachable for Owned on valid programs (R7-C6 b's c13n and c15p))
+its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split lands with its first reader, Owned's summary of an owner-proven argument (c15), mapped exactly since G201's fix (R7-M220); F3, F4, the core reduction, ExcludesTransferable and the PairU site stay Transferable's (2b-4) under R4's Q1; amended by R7-M642 (PLAN G124): a summary is one per intrinsic, whose parts are propositions `X is K`, so Transferable is a row beside Owned, with the PairU site, and there is no ExcludesTransferable. This corrects a statement already wrong before R7-C6 b: an owner-proven projection or pair target already mapped to itself, so the site was reachable for Owned on valid programs (R7-C6 b's c13n and c15p))
   (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `docs/archive/Sketches/A5 Step
   2/ComponentSummaryPrototype.md` revision 3; PLAN G174; DEC Q6 form 1) The per-declaration component summary is a canonical component
   (`Binding/Binding.ComponentSummaries.cs`, its contract at the file's head): for each struct or enum, what its storage adds, in its
@@ -23153,6 +23153,8 @@ Closure row of `MirCases.Branch`).
     three records at D's base clause).
   - Closes BU-65's Open N3; BU-141 stands.
 - **R7-M233 The Owned summary graph has a node per associated binding and remaining steps; a projection is read, never expanded (PLAN G369)** (Front, 2026-12-04; R7-C6 c commit c-3; Major, B; Q-1056, D-1636; design `artifacts/units/r7-c6c/design.md` r2 N1, N2, P, S, V, H with r2.1 S', N1', P', D', H'; F's rulings C6C-9 to C6C-14; the owner's 「O-642 は (i)」) SPEC 15.3.5 Fixed points, 8.3.3, 8.6.3, 8.8.2, 15.2.3, 6.2.
+  - Amended by R7-M642 (PLAN G124): the key is `ComponentNode(Intrinsic, Declaration, Path, Identity, Steps)`, a node per intrinsic asked; a
+    part is a proposition `X is K`, and a binder's layer `s/X` can be one.
   - Representation: Binding.ComponentSummaries keys a node by `OwnedNode(Declaration, Path, Identity, Steps)`: a struct or enum declaration, or
     an associated binding by its conformance path and identity with the read projection's later steps applied to its binding (an interned
     projection in the path's formals; none when no step remains). A projection whose root is constructed is read by its innermost step
@@ -34031,6 +34033,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rows.** `RetentionTest.ABorrowWithinAnObjectItsViewDoesNotShowWholeKeepsTheArgument` (13; 8 fail before), `InheritedObjectCallTest.AVirtualResultProtectsTheFieldsItsViewHides` (3; 2 fail before).
   - **Left.** `MirTypes.HoldsRaw` (SPEC 8.11.2: a base-object view counts as hidden `rc` or raw content) has its own walk and answers no for `obj/Shape`; no program reaches it today, since an
     immutable static of a handle Type is `Unsupported_Kd` (`static` initializers). The unit that supports such statics reads this entry there.
+    Closed by R7-M642: `HoldsRaw` is gone, and Transferable refutes a base-object view.
 - **R7-M398 A layer over an unresolved projection relates the projection's stored Origins as one (PLAN G2264)** (Back, 2026-12-16; class 1, native; Major, an acceptance mover, invalid accepted to rejected with named valid losses; Q-1293, D-1943; `claude/b-g2264`@6cb35e69d; `artifacts/units/g2264/`) SPEC 15.2.3 (Unresolved projections), 15.6.1, 15.3.5, 15.3.7, 8.5.4.
   - **Defect.** The stored walk took an unresolved projection's Origin arguments, and the Origins of its subject and its Contract reference, as Origins that the projection stores. So a layer `ref/P.(K).X(y) during b` in a signature became the premise `y outlives b`, which reverses 15.2.3's implication.
     - Native leaks on dev: 22 programs of `g2264/p/`, 14 older twins, and the leak generator's 203.
@@ -41921,3 +41924,37 @@ current plan's prefix (R7-M* during R7).
     bytes for the nine parts of a `RetentionKey`: it is asked with no Subst and in no case, so these three fix the rest.
   - **Rejected.** No overlap scope within one reference, one-object mappings first, disjoint facts first: each loses or doubles a limit's record
     that stands today. A second table for callees alone: 0.25 % of one program for a second store of one concept.
+- **R7-M642 `T is Transferable` is judged over Owned's components, and A4 asks it of an immutable static (PLAN G124)** (2026-12-24; the
+  Front's design, the Middle; Major; Q-1567; design `artifacts/units/g124-2b4/design-1224.md`) SPEC 15.2.4, 8.11.2, 15.2.3, 15.3.5, 8.7.1.
+  - **Rule.** Transferable is one more row of the capability engine. Two columns of `IntrinsicContract` say what the engine asked by
+    `== Owned`: `Components` (Owned, Transferable: K is judged over the components whose OwnedOrigins a Type has) and `StaticOrigins` (Owned
+    alone: each Origin of those components is `static`), so Transferable reads no Origin. An `rc` or raw layer and a common Function Type
+    refute it. An object layer needs its target Transferable and Sealed: one rule for a concrete and an abstract target, by which a
+    base-object view refutes.
+  - **Summaries.** A summary node is keyed by its intrinsic too: `ComponentNode(Intrinsic, Declaration, Path, Identity, Steps)`. What it leaves
+    to its reader is a list of propositions `X is K`, so a stored `arc/T` leaves `T is Transferable` and `T is Sealed`. A declaration's node
+    skips a part that is its own formal under its own intrinsic, which every reader asks; a binding's node maps every part. A binder's layer
+    `s/X` is a part for every X; of a concrete X one layer per binder and Sealed answer stands for the others, so a growing recursion ends.
+  - **Exempt storage.** `EntryFlags.RawExempt` (BU-305's column) marks `UniqSlice` and the six iterators of Array and Dictionary that hold a
+    raw pointer: Transferable does not walk their storage, and their Type arguments answer.
+  - **Limits.** A located `Unsupported_Kd` at the stored Type: Owned's (BU-22), a component's binder layer under an unknown outer Semantics,
+    and a binder's layer over a projection of a constructed Type, over a projection past the bound, or over another layer.
+  - **A static's access.** `TyCtxt.Transferable(field)` proves the static's Type under its Container's premises. A4 asks it where a body accesses an
+    immutable static, a write or an exclusive borrow through its value included (`MirEffects.ImmutableAccess`): Proven adds nothing, Refuted is Environment, every other answer is Derived. The MIR carries nothing of
+    it: `MirTypes.HoldsRaw` and its walk, `MirStatic.RawHolding` and `MirEffect.RawStaticRead` are gone.
+  - **Until P42.** Derived accepts nothing: the collector refuses each static that is no Scalar or lies in a generic Container
+    (`InstanceCollector.CheckStatic`), in every module of the graph, and `KimiLibraryShapeTest.TheLibraryCollectsWithoutRecords` holds the
+    library to the same. A4 combines the proof no further, so an answer that rests on a summary's limit is Error there, with no record of its
+    own; Unknown is an unproven Type of a generic Container, or a height refusal after the pass. The unit that removes `CheckStatic`'s row
+    changes both: Unknown is Environment, asked at the read's own Type (R4-M103) and under the reading definition's premises, and a limit is a located one at the obligation.
+  - **Amends** R7-M233 (the key), BU-22 (no `ExcludesTransferable`) and R4-M89 (a generic static's unproven verdict is Derived until P42, not
+    Limit; the rest of its package stands).
+  - **Rejected.** `ExcludesTransferable` bits beside `ExcludesOwned`, a second half of each summary; an object layer's obligation in a table of
+    its own; the verdict stored in the MIR by the builder; Environment for an unproven static before P42, a Language error on the valid direct read of
+    `Cache<i32>`'s static, which the MIR names by its declared Type (a read by its own group's function is invalid: SPEC 15.6.4 computes one
+    summary for the function, under its own premises).
+  - **Moves.** A written `T is Transferable` turns from `UnresolvedBinding_Kd` to its verdict. No verdict moves by the static's
+    access: a `confined` witness that reads a static holding a view or a Function value, or that writes or borrows exclusively through a raw
+    pointer of one, gains `IncompatibleContractImplementation_Kd` beside the static's `Unsupported_Kd`, and a valid read of a static of a growing
+    Type, of one deeper than 32 levels, or of UniqSlice or a raw-holding iterator over such Types loses it, as does one beside a part that rests on a rejected
+    declaration, whose own record stands.
