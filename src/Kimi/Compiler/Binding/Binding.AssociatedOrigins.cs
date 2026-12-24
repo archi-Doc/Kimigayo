@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -169,8 +170,7 @@ public sealed partial class Binding
                     // The parser's recovery parameter keeps the family's count (ValidateAssociatedParameters); its unnamed atom keeps the
                     // family's Origin arguments complete, no name resolves to it, and the binder rests on the rejected parameter.
                     parameters[i] = this.OriginAtom(node, OriginKind.Parameter, i);
-                    this.AddPrerequisite(node, syntax);
-                    this.Record(node, BindingFailure.InvalidOrigin, this.FailedInput(syntax) is { } input ? [input] : []);
+                    this.Record(node, BindingRequirement.InvalidOrigin, this.FailedInput(syntax) is { } input ? [input] : []);
                     continue;
                 }
 
@@ -182,14 +182,14 @@ public sealed partial class Binding
                         enclosing.OriginSets?.ContainsKey(name.IdentifierName) == true ||
                         this.originDeclarations.GetValueOrDefault(enclosing.Owner)?.Set(name.IdentifierName) is not null)
                     {
-                        this.RecordNumbered(node, BindingFailure.Duplicate, []);
+                        this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                     }
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(name.IdentifierName, origin))
                 {
-                    this.RecordNumbered(node, BindingFailure.Duplicate, []);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
 
                 Complete(syntax, BoundType.Unit);
@@ -204,15 +204,16 @@ public sealed partial class Binding
     private BoundType? BindAssociatedApplication(OriginApplicationKoto application, BindingScope scope)
     {
         var target = UnwrapTransparentType(application.Type)!;
-        var frame = this.BeginConsultation(target);
+        var frame = this.BeginSite(target);
+        Koto? recorded = null;
         BoundType? projection;
         try
         {
-            projection = target is MemberAccessKoto member ? this.FormAssociatedProjection(member, scope, out _, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
+            projection = target is MemberAccessKoto member ? this.FormAssociatedProjection(member, scope, out recorded, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
         }
         finally
         {
-            this.EndConsultation(target, frame);
+            this.EndSite(frame);
         }
 
         var count = application.ArgumentNodes.Count;
@@ -232,7 +233,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (projection is null && (this.HasFailureCauses(target) ? target : this.UntypedPart(target)) is { } untyped)
+            if (projection is null && (this.FailedRead(recorded) ?? this.FailedRead(target) ?? this.UntypedPart(target)) is { } untyped)
             {
                 return this.CompleteDependent(application, untyped);
             }
@@ -240,7 +241,7 @@ public sealed partial class Binding
             if (projection?.Kind != BoundTypeKind.AssociatedProjection || projection.Symbol is not { } associated ||
                 this.AssociatedParameters(associated.Declaration).Length != count || count == 0)
             {
-                return this.Record(application, BindingFailure.InvalidAssociatedType, []);
+                return this.Record(application, BindingRequirement.InvalidAssociatedType, []);
             }
 
             if (failedArgument is not null)
@@ -337,7 +338,7 @@ public sealed partial class Binding
                 }
                 else if (formed == OriginEntailment.Unproven)
                 {
-                    this.Record(node, BindingFailure.InvalidOrigin, []);
+                    this.Record(node, BindingRequirement.InvalidOrigin, []);
                     // Derived when the specified occurrence's own formation fails, at the Definition deadline (UnformedInput).
                 }
             }
@@ -357,7 +358,7 @@ public sealed partial class Binding
             }
             else if (formed == OriginEntailment.Unproven)
             {
-                this.Record(use, BindingFailure.InvalidOrigin, []);
+                this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
         }
     }

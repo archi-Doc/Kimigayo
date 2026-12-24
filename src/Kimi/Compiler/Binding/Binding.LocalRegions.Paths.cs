@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 // Path regions (SPEC 14.8.3, 15.4.4, 15.6.5; DECISIONS R8-M56, BU-273; PLAN G922 U2): a written Origin name outside a `let` local's
 // body that selects a region the local's opening merged reads the region at its slot path.
 // Responsibility: the selection such a name reads (UnmergedSelection): the path region (PathRegion), or the located Unsupported_Kd.
-// Inputs: the selected Origin (SelectedOrigin's result), the use and the selecting symbol, and published facts only: the BoundMatch
+// Inputs: the selected Origin (SelectedOrigin's result), the use and the selecting symbol, and published facts only: the PatternPlan
 // plan's positions (Parent, Element, Case, ImplicitFollows over MatchedType, AccessMode), the Subject acquisition (SubjectType,
 // SubjectBorrow), NextPathStep and the owner's opened Type (its symbol's Type).
 // Outputs: the path region `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R as its value, which the publisher reads
@@ -138,13 +138,13 @@ public sealed partial class Binding
 
         return null;
 
-        static BoundMatch? PatternPlanOf(Binding binding, Koto node)
+        static PatternPlan? PatternPlanOf(Binding binding, Koto node)
         {
             for (var current = node; current is not null; current = current.Parent)
             {
                 if (current is MatchKoto match)
                 {
-                    return BoundMatch.Of(binding, match);
+                    return PatternPlan.Of(binding, match);
                 }
 
                 if (current is ForKoto)
@@ -160,7 +160,7 @@ public sealed partial class Binding
     // The node a plan position selects: its parent's element (a Tuple element i is `c<i>`; a Case payload whose declared Type is the
     // enum's Type parameter k is `c<k>`, any other payload no root), the root's the Subject's, then each implicit follow over a safe
     // layer of its matched Type `c0` (a pair layer: no root).
-    private PathNode? PositionNode(BoundMatch plan, int index, Koto owner)
+    private PathNode? PositionNode(PatternPlan plan, int index, Koto owner)
     {
         var position = plan.Positions[index];
         PathNode? node;
@@ -191,7 +191,7 @@ public sealed partial class Binding
     // P's, its Borrow's own layer above it where the Borrow is a shared borrow of P's Type (the Owner, Obj, Rc and Arc arm; BU-270),
     // and P's own where it Reborrows or Copies P's stored layer (SubjectRegion re-Originates it); a pair-layer Place and any other value
     // Subject have no root (a call's result positions are its own, SPEC 10.8).
-    private PathNode? SubjectNode(BoundMatch plan, Koto owner)
+    private PathNode? SubjectNode(PatternPlan plan, Koto owner)
     {
         var expression = KotoHelper.UnwrapParentheses(plan.Syntax.Expression);
         if (plan.SubjectType is not { } subject)

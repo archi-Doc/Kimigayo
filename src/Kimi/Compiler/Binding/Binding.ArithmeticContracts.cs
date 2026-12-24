@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -63,7 +64,7 @@ public sealed partial class Binding
                 new(ProblemFactKind.Related, related, 0),
                 type is null ? default : new(ProblemFactKind.Instance, related, this.report.Keep(this.ArithmeticReference(id, type).Type!)),
             ];
-            this.Record(path.Use, BindingFailure.ArithmeticConformance, type is null ? facts[..2] : facts);
+            this.Record(path.Use, BindingRequirement.ArithmeticConformance, type is null ? facts[..2] : facts);
             return false;
         }
     }

@@ -53,14 +53,15 @@ internal ref struct RecordKeys
     /// <param name="node">The node.</param>
     internal void Walk(Koto node)
     {
-        this.donor = node.CodeContext;
+        var context = node.CodeContext;
+        this.donor = context;
         this.transfer = null;
         this.resolved = false;
-        var recovery = this.Key(this.donor.RecoveryCause(node));
+        var recovery = this.Key(context.RecoveryCause(node));
         node.ForEachRecordKey(ref this);
         if (recovery is { } key && this.target is { } target)
         {
-            target.RecordRecovery(node, key);
+            target.RecordRecovery(node, key, context.BreaksList(node));
         }
     }
 

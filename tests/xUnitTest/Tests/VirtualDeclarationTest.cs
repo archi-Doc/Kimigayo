@@ -94,8 +94,8 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
     // Nor does it read the declaration's own premise error (SPEC 8.2.3, at its clause: v1, its cycle v1c, two groups at two clauses v1two)
     // or a Contract's it names (v2, at the Contract; beside an own group, v2sup): the declaration's frame is its premise error's own
     // check, never its reader (R7-C3 C3d).
-    // A declaration that held its failure before a later frame read a failed input keeps the limit too (PLAN G1141; the consultation
-    // frame's one rule): a consulted unresolved parameter Type (tw), a rejected #LibraryImport (d4).
+    // A declaration that held its failure before a later check read a failed input keeps the limit too (PLAN G1141): an
+    // unresolved parameter Type that was read (tw), a rejected #LibraryImport (d4).
     [Theory]
     [InlineData("d1", "struct S\n    public virtual func f(self: objuniq/Self) => ()", "InvalidVirtualDeclaration_Kd: public virtual func f(self: objuniq/Self) => () | Unsupported_Kd: public virtual func f(self: objuniq/Self) => ()")]
     [InlineData("d1t", "struct S\n    public virtual func f(self: objref/Self) => ()", "InvalidVirtualDeclaration_Kd: public virtual func f(self: objref/Self) => ()")]

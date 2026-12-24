@@ -110,7 +110,7 @@
 // the library store grows once per body that joins the list, bounded by the library's range, once per library segment (PLAN G951 U2-K).
 // Must not: read syntax, HIR or plans; depend on the MIR analyses' problems (it reads A2's table only: DropTargets, Holds for its stops
 // and LibraryHolds for a body's template store) or edit their driver; decide acceptance or publish its records (Compilation does); prove
-// anything on an erased value; add an IntrinsicId or BindingFailure (PD21); make a limit use outside its round (MirReport.Limit); replay
+// anything on an erased value; add an IntrinsicId or BindingRequirement (PD21); make a limit use outside its round (MirReport.Limit); replay
 // a body A2's table does not hold.
 
 using Kimi.Compiler.Mir;

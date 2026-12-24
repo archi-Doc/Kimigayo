@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -35,7 +36,7 @@ public sealed partial class Binding
         }
 
         var inherited = this.InheritsObjectErasure(operand, source, out var entry);
-        if (entry is { BindingFailure: not BindingFailure.None })
+        if (entry is not null && this.RecordedFailure(entry) != BindingRequirement.None)
         {
             this.CompleteDependent(use, entry);
             return false;
@@ -226,12 +227,12 @@ public sealed partial class Binding
 
             if (HirTables.Symbol(KotoHelper.UnwrapParentheses(conversion.Left))?.Kind == BindingSymbolKind.PatternCandidate)
             {
-                return this.Record(conversion, BindingFailure.InvalidAssignment, []);
+                return this.Record(conversion, BindingRequirement.InvalidAssignment, []);
             }
 
             if (this.IsBarePlace(conversion.Left) && this.ProveCopy(actual, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
             {
-                return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingFailure.TransferRequired, conversion.Left);
+                return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingRequirement.TransferRequired, conversion.Left);
             }
 
             result = target;
@@ -249,7 +250,7 @@ public sealed partial class Binding
                 if (!this.CheckTypeUse(result, target, conversion, OriginVariance.Covariant, out var failure))
                 {
                     return failure.IsCondition ? this.RecordMismatch(conversion, conversion, result, target, failure)
-                        : this.Record(conversion, BindingFailure.InvalidAssignment, []);
+                        : this.Record(conversion, BindingRequirement.InvalidAssignment, []);
                 }
 
                 result = target;

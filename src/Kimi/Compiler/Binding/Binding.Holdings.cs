@@ -246,7 +246,7 @@ public sealed partial class Binding
             SemanticsKind.Uniq or SemanticsKind.ObjUniq => (HoldStep.Exclusive, HoldFlags.None),
             SemanticsKind.Obj => (HoldStep.Own, HoldFlags.None),
             SemanticsKind.Rc or SemanticsKind.Arc => (HoldStep.Own, HoldFlags.ReadOnly),
-            SemanticsKind.Raw => (HoldStep.Exclusive, HoldFlags.Raw), // A pair's raw case, unstepped until U3b: no dereference.
+            SemanticsKind.Raw => (HoldStep.Exclusive, HoldFlags.Raw), // A pair's raw case, unstepped until PLAN G416 U3b: no dereference.
             _ => throw new InvalidOperationException($"Semantics {semantics} has no layer row (InternalInvariant; PLAN G147 D-940)."),
         };
         var derived = (semantics.ToMask() & (SemanticsMask.Object | SemanticsMask.ObjectBorrow)) != 0 && target.Symbol?.Declaration is { } core && IsOpenStruct(core);

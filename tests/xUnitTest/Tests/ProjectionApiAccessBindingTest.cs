@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -16,7 +17,7 @@ public class ProjectionApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze($"{contractAccess} contract C\n    associate Element\n{typeAccess} struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose(value: S.(C).Element) => ()");
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node is FunctionKoto { Name: "expose" } && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node is FunctionKoto { Name: "expose" } && x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -57,7 +58,7 @@ public class ProjectionApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze("contract Parent\n    associate Element\npublic contract Child: Parent\npublic struct S\n    Self is Child\n    associate Child.Element is i32\npublic group Api\n    public func expose(value: S.(Child).Element) => ()");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node is ContractKoto { Name: "Child" } && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node is ContractKoto { Name: "Child" } && x.Node.FailureOf() == BindingRequirement.Access);
     }
 
     [Theory]
@@ -84,7 +85,7 @@ public class ProjectionApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze("struct Hidden\npublic contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is Hidden\npublic group Api\n    public func expose(value: S.(C).Element) => ()");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -115,7 +116,7 @@ public class ProjectionApiAccessBindingTest
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(KotoHelper.Replace(function, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(BindingFailure.Access, function.FailureOf());
+        Assert.Equal(BindingRequirement.Access, function.FailureOf());
     }
 
     [Trait("Purpose", "Allocation")]
@@ -143,7 +144,7 @@ public class ProjectionApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node is FunctionKoto { Name: "expose" } && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node is FunctionKoto { Name: "expose" } && x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(c.Generate(TextWriter.Null));
     }
 }

@@ -1428,7 +1428,7 @@ public sealed partial class Binding
     // The bindings are the components EnvironmentType interns, read here because PublishClosure forms EnvironmentType from them only after
     // the receiver is classified and the result published. Before classification ρ is pending (DECISIONS R4-M133), so a relation naming
     // it is a row (DECISIONS R7-M66) and no edge is needed; a Borrow of a binding, `env_i`, resolves to ρ at its use (PremiseNode).
-    private void AddReceiverPremises(OriginPremiseEnvironment environment, FunctionKoto literal, BoundClosure closure)
+    private void AddReceiverPremises(OriginPremiseEnvironment environment, FunctionKoto literal, ClosureDef closure)
     {
         var receiver = closure.Classified && closure.Receiver != SemanticsKind.Owner
             ? this.PremiseNode(environment, this.OriginAtom(literal, OriginKind.Projection, ClosureValueSlot)) : -1;

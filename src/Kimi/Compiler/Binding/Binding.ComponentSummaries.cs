@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -177,7 +178,7 @@ public sealed partial class Binding
         for (var i = 0; this.capabilityMode == BindingMode.Final && i < this.neededSites.Count; i++)
         {
             var use = this.neededSites[i].Use;
-            this.Record(use, BindingFailure.Unsupported, this.FailedInput(this.UnresolvedPart(use)) is { } input ? [input] : []);
+            this.Record(use, BindingRequirement.Unsupported, this.FailedInput(this.UnresolvedPart(use)) is { } input ? [input] : []);
         }
     }
 

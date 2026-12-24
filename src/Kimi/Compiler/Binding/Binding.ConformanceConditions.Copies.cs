@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -15,8 +16,8 @@ namespace Kimi.Compiler;
 // - Must not: judge Copy (the capability engine's) or decide an acquisition (the Adjust rule's).
 public sealed partial class Binding
 {
-    // The nodes bound in a body of the pass with that body, kept while a conformance of the pass may publish a condition (NoteBound).
-    private readonly List<(Koto Node, ExecutableBody Body)> boundInBody = [];
+    // The body each node bound in one was last bound in, kept while a conformance of the pass may publish a condition (NoteBound).
+    private readonly Dictionary<SourceRef, ExecutableBody> boundInBody = [];
 
     private static bool Copies(HirAdjust adjust) => adjust.Acquire is HirAcquire.Copy or HirAcquire.ByCase;
 
@@ -24,7 +25,7 @@ public sealed partial class Binding
     {
         if (this.publishesConditions != false && this.formingBody.IsBody)
         {
-            this.boundInBody.Add((node, this.formingBody));
+            this.boundInBody[SourceRef.Of(node)] = this.formingBody;
         }
     }
 
@@ -51,17 +52,11 @@ public sealed partial class Binding
         }
 
         this.PublishPass();
-        var bodies = new Dictionary<Koto, ExecutableBody>(ReferenceEqualityComparer.Instance);
-        foreach (var (node, body) in this.boundInBody)
-        {
-            bodies[node] = body;
-        }
-
         foreach (var node in this.nodes)
         {
             if ((Copies(HirTables.AdjustOf(node)) || Copies(HirTables.PlanOf(node).Adjust)) && HirTables.TypeOf(node) is var type && this.CopyRests(type))
             {
-                var saved = this.EnterBody(bodies.TryGetValue(node, out var body) ? body
+                var saved = this.EnterBody(this.boundInBody.TryGetValue(SourceRef.Of(node), out var body) ? body
                     : throw new InvalidOperationException($"The Place `{node}` is Copied in no known body (InternalInvariant; PLAN G2242)."));
                 this.OweCopy(type!, node);
                 this.formingBody = saved;
@@ -72,9 +67,9 @@ public sealed partial class Binding
     }
 
     // SPEC 7.7.2: each capture that the creation of `function` Copies, at the literal, in the body that creates it.
-    private void OweCaptures(FunctionKoto function, BoundClosure plan)
+    private void OweCaptures(FunctionKoto function, ClosureDef plan)
     {
-        if (this.publishesConditions != true || function.BindingFailure != BindingFailure.None)
+        if (this.publishesConditions != true || this.RecordedFailure(function) != BindingRequirement.None)
         {
             return;
         }

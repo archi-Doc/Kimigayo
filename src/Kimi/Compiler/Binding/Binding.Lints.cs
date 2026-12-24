@@ -6,7 +6,7 @@
 // Input: the Final pass's bound tree and facts: Types and adaptations, call plans, Copy proofs, InfersUnit, structural
 // completion (ResultStructure), FailureCauses and the parser's recoveries.
 // Output: the pass's lint records (node, row, completion root), cleared by ResetPass and published by ReportDiagnostics at a
-// Final pass as Binding records: requirement Binding with BindingFailure.None and the row as condition, so a lint never shares
+// Final pass as Binding records: requirement Binding with BindingRequirement.None and the row as condition, so a lint never shares
 // a check key with Binding's own warnings (condition 0). A row that reads Binding's result at a node Binding failed, or rests
 // on syntax a recovery guessed, records nothing when its code is a warning and is derived from those causes when it is an Error.
 // GuessedCompletionNodes, the guess rule's nodes for the MIR builder's require rows (DECISIONS R5-M186), whose causes are
@@ -412,7 +412,7 @@ public sealed partial class Binding
     private void ReportLints()
     {
         this.lints.Sort(CompareLints);
-        var requirement = DiagnosticRequirement.Binding(BindingFailure.None);
+        var requirement = DiagnosticRequirement.Binding(BindingRequirement.None);
         for (var i = 0; i < this.lints.Count; i++)
         {
             var (node, row, root) = this.lints[i];
