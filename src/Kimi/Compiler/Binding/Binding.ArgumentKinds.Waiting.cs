@@ -213,6 +213,17 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.5.4 ("Header arity and Types may filter candidates"), 10.8: stops at a waiting anonymous function whose written header S's
+    // closed parts refute (ClosedPartsRefuted), S open or complete; any other difference is the Callable Constraint's, proven on the bound
+    // Closure after selection.
+    private readonly ref struct WrittenHeaders(in SlotSolution solution) : IWaitingTaker
+    {
+        private readonly SlotSolution solution = solution;
+
+        public bool Take(Koto part, BoundType position, BoundType slot)
+            => PartCore(part) is not FunctionKoto literal || this.solution.CallSignature(slot) is not { } required || !this.solution.ClosedPartsRefuted(required, literal, null);
+    }
+
     private ref partial struct SlotSolution : IWaitingTaker
     {
         // Completes a waiting callable at F: where other evidence binds F, at its position's Type under the solution, where it is

@@ -48,7 +48,8 @@ public sealed partial class Binding
             contract = substituted is null ? contract : this.BoundContractReference(substituted);
         }
 
-        return subject is null || (constraint.RequiredType is not null && required is null) ? this.InternConstraint(new(incomplete ? ConstraintKind.Unresolved : ConstraintKind.Error)) : this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
+        // SPEC 10.8: `F is Callable<S>` keeps its subject and receiver mode while S holds an unbound slot (JudgeConstraintAtom).
+        return subject is null || (constraint.RequiredType is not null && required is null && !(incomplete && constraint.Kind == ConstraintKind.Callable)) ? this.InternConstraint(new(incomplete ? ConstraintKind.Unresolved : ConstraintKind.Error)) : this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
     }
 
     // R7-C3 (F's C2 rulings 271 (3), 273): a clause list judged at a use reads its declaration's clauses, each a premise of that
