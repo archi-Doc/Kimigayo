@@ -1870,9 +1870,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // that the region itself does not satisfy stays the call's (region-i, finite-i), and one that no premise gives the conversion's
     // (bound-i). At one layer the conversion needs no more (layer). Labels from SPEC before the runs:
     // `artifacts/units/root-relations/rr1c1/labels.md`, blocks 24 to 27. Fail first: result-v was rejected.
+    // many-v (SPEC 15.3.6: `c outlives a` proves `c outlives (a and b)`) asks result-v's question after eight more inputs, each a
+    // Function Type of its own. Each takes two premise environments, its comparison's and its requirement's alone, so together the sixteen
+    // that a session holds (Binding's OriginPremiseSession.Kept): the comparison's own is formed again, by the request for the meet's
+    // operand, and still reads what the conversion owes. Fail first: 54f71d873a rejected it. A larger Kept needs more inputs.
     public static TheoryData<string, string, string> LiteralArguments => new()
     {
         { "result-v", "func run(g: (Option<ref/(ref/i32 during u) during v>) -> Option<ref/(ref/i32 during u) during v>, x: ref/i32 during u, y: ref/i32 during v) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32) -> i32 => run(func [] (w: Option<ref/(ref/i32 during a) during b>) => w, a, b)\n", string.Empty },
+        { "many-v", ResultAfterSignatures(8), string.Empty },
         { "both-v", LiteralArgument("    origin b outlives e\n    origin d outlives e\n", ".Some(d)"), string.Empty },
         { "region-i", LiteralArgument("    origin b outlives e\n", ".Some(d)"), "UnprovenOriginRelation_Kd: " + LiteralCall(".Some(d)") },
         { "bound-i", LiteralArgument("    origin d outlives e\n", ".Some(d)"), "UnprovenOriginContract_Kd: " + LiteralCall(".Some(d)") },
@@ -2934,6 +2939,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private static string LiteralArgument(string body, string waiting)
         => "func run(g: (Option<ref/(ref/i32 during u) during v>) -> i32, o: Option<ref/i32 during v>, x: ref/i32 during u, y: ref/i32 during v) -> i32 => 0\n" +
             $"func k(a: ref/i32, b: ref/i32, d: ref/i32, e: ref/i32) -> i32\n{body}    {LiteralCall(waiting)}\n";
+
+    // LiteralArguments' result-v, whose literal takes `count` more inputs, each a Function Type of its own, and then a meet at its shorter end.
+    private static string ResultAfterSignatures(int count)
+    {
+        return $"func run(g: (Option<ref/(ref/i32 during u) during v>, {Signatures(string.Empty, "u", "v")}ref/i32 during t) -> Option<ref/(ref/i32 during u) during v>, x: ref/i32 during u, y: ref/i32 during v, z: ref/i32 during t) -> i32 => 0\n" +
+            "func k(a: ref/i32, b: ref/i32, c: ref/i32) -> i32\n    origin c outlives a\n" +
+            $"    return run(func [] (w: Option<ref/(ref/i32 during a) during b>, {Signatures("h", "a", "b")}m: ref/i32 during (a and b)) => w, a, b, c)\n";
+
+        string Signatures(string name, string inner, string outer)
+            => string.Concat(Enumerable.Range(1, count).Select(i => $"{(name.Length == 0 ? name : $"{name}{i}: ")}(ref/(ref/[{i} of i64] during {inner}) during {outer}) -> i32, "));
+    }
 
     // The source from a span's start to the end of its line, at most 20 characters.
     private static string At(string source, SourceSpan? span)

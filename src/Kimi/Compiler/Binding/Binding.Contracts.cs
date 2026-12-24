@@ -173,6 +173,7 @@ public sealed partial class Binding
         this.associatedApplications.Clear();
         this.ambiguousAssociatedMatches?.Clear();
         this.memberSelections.Clear();
+        this.receiverOperations.Clear();
         this.requirementCursor = 0;
     }
 

@@ -102,9 +102,9 @@ public class ArchitectureRulesTest
         "Binding.VirtualOverrides.cs=3";
 
     // R7-N1e2-1R (LookupEntriesStayAtTheirSites): the evaluation entries and their sites, the use entries and theirs (the census).
-    private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootPath|ResolveAdaptationTarget|ProbePath|ReadAgain|PublishPath|EvaluateUse|EvaluateName";
+    private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootPath|ResolveAdaptationTarget|ProbePath|PublishPath|EvaluateUse|EvaluateName";
 
-    private const string NameEvaluationSites = "Binding.BaseLayers.cs=3;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=27;" +
+    private const string NameEvaluationSites = "Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=25;" +
         "Binding.Types.cs=2";
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
@@ -112,7 +112,7 @@ public class ArchitectureRulesTest
     // Binding.Constraints.cs=4 (G2187, DECISIONS R7-M372, O-785; F's implementation review approves the row): the clause order query's two
     // sites, the Semantics row's subject lookup and NamesContract's requirement-leaf lookup, add no resolution. Under BU-144 a use's first
     // NamePath call evaluates and publishes its lookup in the use's own row, and every later read, BindConstraintClause's or
-    // BindRequirement's where they look the use up, reads it. Both go with those rows at R7-D2 d3, and the row returns to 2.
+    // BindRequirement's where they look the use up, reads it. Both stay with those rows (DECISIONS R7-M640, Q39).
     private const string UseLookupSites = "Binding.Aliases.cs=1;Binding.AssociatedInference.Discovery.cs=1;Binding.AssociatedTypes.cs=3;" +
         "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=4;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
         "Binding.Conversions.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;" +
@@ -283,6 +283,7 @@ public class ArchitectureRulesTest
         "Binding.Attributes.cs:HasNoCCounterpart=1 kind",
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
+        "Binding.BaseLayers.cs:Moved=1 unchanged", // DECISIONS Q38: one clause's or alias target's Type of this run against the kept Type, the run before's (interned): "unchanged" is the run's input here; the same Type written otherwise counts as a move, a false limit at worst, no acceptance
         "Binding.BoundContracts.cs:BoundContractReference=1 declared",
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: InferExpectedResult's `ref/U` read, moved
@@ -341,9 +342,8 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.Rows.cs:Add=1 key",
         "Binding.ContractSolver.Rows.cs:DropClassKeys=1 key",
         "Binding.ContractSolver.Rows.cs:EnumerateClosed=1 key",
-        "Binding.ContractSolver.Rows.cs:FirstRows=1 key",
         "Binding.ContractSolver.Rows.cs:IndexClassKeys=1 key",
-        "Binding.ContractSolver.Rows.cs:PremiseRefines=1 key",
+        "Binding.ContractSolver.Rows.cs:ReadKept=1 key",
         "Binding.ContractSolver.cs:Ask=2 key",
         "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
@@ -527,6 +527,7 @@ public class ArchitectureRulesTest
         "Binding.TypeRelations.Walk.cs:Relate=1 formed",
         "Binding.TypeRelations.cs:CompatibleResult=1 kind",
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
+        "Binding.TypeRelations.cs:RequiredResult=1 unchanged",
         "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
         "Binding.Unification.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
@@ -829,7 +830,7 @@ public class ArchitectureRulesTest
     // number is reached, its holder and a member returning it included:
     // - a scope's view serial and the chain state it names: declared in BindingModel and read by ContractSolver's SerialOf, whose callers
     //   compare the serial for equality only (ContractSolver, its Rows and TypeIdentity's memo; Contracts.Expansion's T(G) read, G563,
-    //   hands it to GroundsOf's keep test). From PLAN G949 S1-1 the library pass
+    //   hands it to GroundsOf's keep test; Q-1562 p3: AtOwnView names the asking scope's own entry). From PLAN G949 S1-1 the library pass
     //   settles every library scope's serial before the freeze (SettleViewSerials) and the dump compares it by value, so w1 sees a later
     //   step's write to a library scope's (G949 ruling 205 C2);
     // - a slot property work's Consumer mark: read by SlotProperties' edge collection; compared by value from S1-1 too, since a
@@ -840,7 +841,7 @@ public class ArchitectureRulesTest
     // - a component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
     //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
-    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=3;Binding/Binding.ContractSolver.cs=12;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=4;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
+    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=4;Binding/Binding.ContractSolver.cs=12;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=4;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
     [InlineData("Readers of a slot property work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.SlotProperties.cs=2")]
     [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=7;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
@@ -1016,8 +1017,7 @@ public class ArchitectureRulesTest
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
-    // exceptions, each publishing nothing: BaseLayers' DirectBase read of a clause not yet bound and its second run's knownBases (R7-M9: a
-    // read that saw a clause not ready stores nothing; both go at R7-D2 d3), BaseLayers' early-read check (it evaluates again by design),
+    // exceptions, each publishing nothing: BaseLayers' DirectBase read of a clause not yet bound,
     // Qualification's repair probe of a Container's own name, Constraints' Container question and Calls' question whether a length
     // argument's spelling also names a Type (questions about another reading, not the use's lookup), Lengths' question whether a static's
     // initializer is written in a constant's forms (MayBeConstant, SPEC 4.2: before the initializer is bound; its own binding looks the names

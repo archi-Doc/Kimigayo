@@ -233,15 +233,14 @@ public partial class KimiLibraryShapeTest
     public void TheLibraryDeclaresNoBoundedCallableClause()
         => Assert.Empty(KotoTree.Walk(Bound(string.Empty).Library.Kotonoha.RootKoto).OfType<IsKoto>().Where(static x => x.EffectBounds.Count != 0).Select(static x => Line(x)));
 
-    // PLAN G949 S1-r1b (v7; s1r1-design M6): the library binds in one run. The empty program's Final Bind leaves no known base and no
-    // second run, so a restart's second run of the library pass (secondRun true) repeats the library's one run (v2's r1b clause:
+    // PLAN G949 S1-r1b (v7; s1r1-design M6): the library binds in one run. The empty program's Final Bind leaves no known base, so no
+    // second run: a restart's second run of the library pass repeats the library's one run (v2's r1b clause:
     // TheLibraryLayerAfterARestartIsTheEmptyPrograms). A precondition, true today; a library base clause that names a projection fails
     // here first.
     [Fact]
     public void TheLibraryBindsInOneRun()
     {
         var c = Bound(string.Empty);
-        Assert.False((bool)typeof(Binding).GetField("secondRun", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!);
         Assert.False(HirTables.In(c.Library.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext()); // R7-N5 B5a: the kept family's rows.
         Assert.False(HirTables.In(c.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext());
     }
