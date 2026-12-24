@@ -186,7 +186,8 @@ public class TestAttributeCertificateBindingTest
         Assert.False(Definition(restored).IsVerified);
     }
 
-    // Product excludes a Test body; Test mode also reaches virtual pending, whose Unsupported record closes to the marker.
+    // Product excludes a Test body; Test mode also reaches virtual pending, whose limit reads no marker: its record stands beside the
+    // marker's (SPEC 6.4.1, 23.1.2).
     [Theory]
     [InlineData("", false, nameof(BindingFailure.Unsupported), "Unsupported_Kd", "virtual")]
     [InlineData("", true, nameof(BindingFailure.Unsupported), "Unsupported_Kd", "virtual")]
@@ -206,7 +207,7 @@ public class TestAttributeCertificateBindingTest
             Assert.False(c.Bind().IsComplete);
             Assert.Equal(marker.Length == 0 ? BindingState.Unresolved : BindingState.Invalid, function.StateOf());
             Assert.Equal(expectedFailure, function.FailureOf());
-            Assert.Equal(marker.Length != 0 && expectedFailure != BindingFailure.None, c.Binding.DerivedIssues.Any(x => ReferenceEquals(x.Node, function)));
+            Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
             var key = Assert.Single(c.Binding.FailureCauses(function)!);
             if (expectedFailure == BindingFailure.None)
             {
@@ -218,9 +219,8 @@ public class TestAttributeCertificateBindingTest
             }
 
             function.ReportDerived(DiagnosticRequirement.Startup, [key]);
-            var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
-            Assert.Equal(code, error.Code);
-            Assert.Equal(text, error.Text);
+            (string Code, string Text)[] records = marker.Length != 0 && expectedFailure != BindingFailure.None ? [(code, text), ("Unsupported_Kd", "virtual")] : [(code, text)];
+            Assert.Equal(records, CompilationTestHelper.BindingErrors(c).Select(x => (x.Code, x.Text)));
         }
     }
 
@@ -273,14 +273,13 @@ public class TestAttributeCertificateBindingTest
             Assert.False(c.Bind().IsComplete);
             Assert.Equal(BindingState.Unresolved, function.StateOf());
             Assert.Equal(BindingFailure.Unsupported, function.FailureOf());
-            Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
+            Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function)); // The limit reads no result Type.
             var key = Assert.Single(c.Binding.FailureCauses(function)!);
             Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(BindingFailure.Unsupported)), key);
             function.ReportDerived(DiagnosticRequirement.Startup, [key]);
-            var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
-            Assert.Equal("UnresolvedBinding_Kd", error.Code);
-            Assert.Equal("Missing", error.Text);
-            Assert.Equal(function.ReturnType!.Span, error.Span);
+            var errors = CompilationTestHelper.BindingErrors(c);
+            Assert.Equal([("Unsupported_Kd", "virtual"), ("UnresolvedBinding_Kd", "Missing")], errors.Select(x => (x.Code, x.Text)));
+            Assert.Equal(function.ReturnType!.Span, errors[1].Span);
         }
     }
 

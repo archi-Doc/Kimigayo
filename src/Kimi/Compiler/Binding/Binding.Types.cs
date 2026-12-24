@@ -212,6 +212,7 @@ public sealed partial class Binding
         var frame = this.BeginConsultation(syntax);
         var parts = this.formingParts;
         this.formingParts = this.withheldTypes;
+        var (uses, applied) = (this.projectionUses.Count, this.associatedApplications.Count);
         var owner = OriginOwner(syntax);
         var saved = this.EnterBody(this.FormingBodyOf(owner));
         try
@@ -240,7 +241,7 @@ public sealed partial class Binding
                 if (FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
-                    return this.Record(syntax, BindingFailure.Unsupported, []);
+                    return this.Record(syntax, BindingFailure.Unsupported, this.ProjectionCauses(syntax, uses, applied));
                 }
 
                 this.withheldTypes++;
@@ -441,6 +442,32 @@ public sealed partial class Binding
         recorded = path.Recorded;
         return path.End is PathEnd.Unresolved or PathEnd.Refused && StoppedAtQualifier(path.Use, syntax) ? path.Use
             : syntax is GenericsKoto generic ? generic.Identifier : syntax;
+    }
+
+    // SPEC 23.1.2: a withheld Type's inputs, each judged after the bodies: the associated projections it holds (their conformance) and their
+    // applications to Origins (their formation). `uses`, `applied`: where the two lists stood when its binding began.
+    private ProblemFact[] ProjectionCauses(Koto syntax, int uses, int applied)
+    {
+        List<ProblemFact> causes = [];
+        for (; uses < this.projectionUses.Count; uses++)
+        {
+            Name(this.projectionUses[uses].Use);
+        }
+
+        for (; applied < this.associatedApplications.Count; applied++)
+        {
+            Name(this.associatedApplications[applied].Use);
+        }
+
+        return [.. causes];
+
+        void Name(Koto use)
+        {
+            if (IsWithin(use, syntax))
+            {
+                causes.Add(this.Cause(use));
+            }
+        }
     }
 
     // SPEC 23.1.2: the part a written Type that formed no Type rests on: the site its lookup failed at (UnselectedTypeSite), else its first

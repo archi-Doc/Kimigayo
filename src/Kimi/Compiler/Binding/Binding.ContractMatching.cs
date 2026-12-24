@@ -544,7 +544,7 @@ public sealed partial class Binding
                 else
                 {
                     this.AddPendingPrerequisite(conformance.Use, limit.Use); // a pending part: its state is read at publication
-                    proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, [.. this.InferenceFacts(limit.Identity, limit.Binding), Cause(limit.Use)]), true);
+                    proof = CombineProof(proof, Invalid(BindingFailure.AssociatedInference, [.. this.InferenceFacts(limit.Identity, limit.Binding), this.Cause(limit.Use)]), true);
                 }
             }
             else if (specification is { } specified)
@@ -554,7 +554,7 @@ public sealed partial class Binding
             else if (failedRequirement is not null)
             {
                 this.Rest(conformance.Use, RestRole.Part, failedRequirement);
-                proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [Cause(failedRequirement)]), true);
+                proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [this.Cause(failedRequirement)]), true);
             }
 
             proof = UnsupportedProof(conformance, proof);
@@ -629,14 +629,11 @@ public sealed partial class Binding
         {
             this.Rest(conformance.Use, RestRole.Part, clause);
             (this.specificationLinks ??= new()).Add(conformance.Use);
-            return Invalid(BindingFailure.InvalidAssociatedType, requirement is null ? [Cause(clause)] : [Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0), Cause(clause)]);
+            return Invalid(BindingFailure.InvalidAssociatedType, requirement is null ? [this.Cause(clause)] : [Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0), this.Cause(clause)]);
         }
 
         // The requirement an own check failed (Related, role 1), so each failed requirement is its own record (RecordNumbered).
         ProblemFact Rel(Koto requirement) => new(ProblemFactKind.Related, this.FactSite(requirement), 1);
-
-        // The part a rest names as its cause, never shown (Diagnostics.cs's ConstraintCause row).
-        ProblemFact Cause(Koto part) => new(ProblemFactKind.Cause, this.FactSite(part), -1);
     }
 
     // Whether the conformance's use holds its component's one inference-limit record (DecideAtLimit: a Resource binding's ProblemDetail;

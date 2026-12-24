@@ -233,7 +233,7 @@ public sealed partial class Binding
                 // value path is not evaluated first (BU-117's remainder, PLAN's row: until a member access's value Type is evaluated
                 // before publication).
                 this.Record(member.Left, BindingFailure.Unsupported, []);
-                this.Record(member, BindingFailure.Unsupported, []);
+                this.CompleteDependent(member, member.Left);
                 recorded = member;
                 return null;
             case LeftReading.Ambiguous:
@@ -443,7 +443,7 @@ public sealed partial class Binding
             {
                 // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse); the miss records.
                 this.ReadForFailure(member, qualifier?.Declaration);
-                recorded = null;
+                recorded = qualifier is null && this.ReadFailed(member.Left) ? member.Left : null; // A failed receiver is the miss's input.
             }
 
             return null;

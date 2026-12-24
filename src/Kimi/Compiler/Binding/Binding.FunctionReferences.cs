@@ -170,7 +170,9 @@ public sealed partial class Binding
                 // is one located Unsupported_Kd, whatever the other candidates (SPEC 10.1's unproven candidate). Its erasure's Owned
                 // proof reads only its bound Type arguments, so it is still judged (FailUnformedOwned), and a reference resting on a
                 // failed argument is no record of its own (SPEC 23.1.2).
-                return erase && this.FailUnformedOwned(use, required, count == 1 ? frames[0] : null) ? null : this.Record(use, BindingFailure.Unsupported, []);
+                var unowned = erase ? this.FailUnformedOwned(use, required, count == 1 ? frames[0] : null) : null;
+                return unowned is null ? this.Record(use, BindingFailure.Unsupported, [])
+                    : ReferenceEquals(unowned, use) ? null : this.CompleteDependent(use, unowned);
             }
 
             if (pendingProof)

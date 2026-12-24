@@ -170,7 +170,12 @@ public sealed partial class Binding
     // SPEC 23.1.2 (PLAN G1141): a part a check read as its problem's input, a Cause fact, where the part failed (not resolved, or a
     // recovery); none where it holds, so a Stated problem names only its failed inputs (InputsOf).
     private ProblemFact? FailedInput(Koto? part)
-        => part is not null && this.IsUnresolvedPrerequisite(part) ? new(ProblemFactKind.Cause, this.FactSite(part), -1) : null;
+        => part is not null && this.IsUnresolvedPrerequisite(part) ? this.Cause(part) : null;
+
+    // SPEC 23.1.2: a part a check read as its problem's input whatever the part's state is now, since a later check of the pass judges it: a
+    // projection use, whose conformance is checked after the bodies (DECISIONS BU-61), a specification's clause, an erasure's held
+    // cause. The problem is derived only where the part's record is reported at publication (IsDerived).
+    private ProblemFact Cause(Koto part) => new(ProblemFactKind.Cause, this.FactSite(part), -1);
 
     // SPEC 23.1.2 (PLAN G1141): a node that takes another node's failure code (ConstraintValidation's implementing Type over its invalid
     // conformance clause, Properties' signature-less setter over its re-bound Type syntax) records it with that node as its one input, at

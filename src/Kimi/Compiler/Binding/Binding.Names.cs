@@ -23,7 +23,7 @@ public sealed partial class Binding
             this.BindUnknownChildren(reference, scope);
             return HirTables.State(name) == BindingState.Resolved
                 ? this.Record(reference, BindingFailure.NoApplicableCandidate, [])
-                : this.RecordPending(reference, BindingFailure.Unsupported, []);
+                : this.RecordPending(reference, BindingFailure.Unsupported, this.FailedInput(name) is { } input ? [input] : []);
         }
 
         // SPEC 23.1.2, 10.5 (R7-N6, G535): every explicit Type argument binds; the reference rests on the first failed one.

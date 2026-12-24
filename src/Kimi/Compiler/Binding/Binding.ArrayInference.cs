@@ -358,11 +358,17 @@ public sealed partial class Binding
         this.CloseOwnTypes(own);
         if (kind == ComparisonFailureKind.None && cause is null)
         {
-            // SPEC 4.3.1, 10.5.1: a part with no own Type (an empty literal or `null`: `[([], 1)]`) leaves a place formed by nothing. The
-            // parts stay unbound, and the miss is the literal's own record, pending.
+            // SPEC 4.3.1, 10.5.1, 23.1.2: a part with no own Type (an empty literal or `null`, `[([], 1)]`) may leave a place formed by
+            // nothing: the miss names the first such part, and rests on the record that part gets.
             if (type is null)
             {
-                return this.RecordPending(literal, BindingFailure.MissingType, []);
+                Koto? untyped = null;
+                for (var i = 0; i < count && untyped is null; i++)
+                {
+                    untyped = LiteralPart(literal, i, out _) is var part && HirTables.TypeOf(part) is null ? part : null;
+                }
+
+                return this.RecordPending(literal, BindingFailure.MissingType, this.FailedInput(untyped) is { } input ? [input] : []);
             }
 
             Span<BoundType> places = [type.Components[0], type.Components[type.Components.Count - 1]]; // An Array's one place, a Dictionary's two.

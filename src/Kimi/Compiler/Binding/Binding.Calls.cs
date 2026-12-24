@@ -542,7 +542,7 @@ public sealed partial class Binding
         {
             if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
             {
-                return this.RecordPending(call, BindingFailure.MissingType, []);
+                return this.RecordPending(call, BindingFailure.MissingType, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
         }
 

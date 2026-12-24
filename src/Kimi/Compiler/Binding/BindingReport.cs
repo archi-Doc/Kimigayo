@@ -273,6 +273,17 @@ internal sealed class BindingReport
         return added;
     }
 
+    /// <summary>Names one more cause of a problem: an input that failed after the check that read it (SPEC 23.1.2).</summary>
+    /// <param name="problem">The problem's index.</param>
+    /// <param name="input">The failed input.</param>
+    internal void AddCause(int problem, SourceRef input)
+    {
+        var row = this.rows[problem];
+        this.rows[problem] = row with { Start = this.facts.Count, Count = row.Count + 1 }; // The problem's facts move to the end with the new one.
+        this.facts.AddRange(this.facts.GetRange(row.Start, row.Count));
+        this.facts.Add(new(ProblemFactKind.Cause, input));
+    }
+
     /// <summary>Unlinks a subject's problems: the attempt that found them is retried.</summary>
     /// <param name="subject">The subject.</param>
     /// <returns>Its chain, which <see cref="Restore"/> links back, or <see cref="NoChain"/>.</returns>

@@ -122,7 +122,7 @@ public sealed partial class Binding
             }
             else if (this.duplicateDeclarations[node].Next is { } later)
             {
-                this.RecordNumbered(node, BindingFailure.Duplicate, [new(ProblemFactKind.Cause, this.FactSite(later), -1)]);
+                this.RecordNumbered(node, BindingFailure.Duplicate, [this.Cause(later)]);
             }
         }
     }

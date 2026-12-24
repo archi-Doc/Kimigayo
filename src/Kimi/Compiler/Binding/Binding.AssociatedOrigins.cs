@@ -232,9 +232,9 @@ public sealed partial class Binding
                 }
             }
 
-            if (projection is null && this.HasFailureCauses(target))
+            if (projection is null && (this.HasFailureCauses(target) ? target : this.UntypedPart(target)) is { } untyped)
             {
-                return this.CompleteDependent(application, target);
+                return this.CompleteDependent(application, untyped);
             }
 
             if (projection?.Kind != BoundTypeKind.AssociatedProjection || projection.Symbol is not { } associated ||

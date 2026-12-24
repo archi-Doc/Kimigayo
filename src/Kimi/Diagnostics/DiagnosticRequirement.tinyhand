@@ -427,12 +427,12 @@
 
   + Name="Binding.MissingName"
     Description="a Name or member resolves to a declaration"
-    Inputs="Node"
+    Inputs="Stated"
     Code="UnresolvedBinding_Kd"
 
   + Name="Binding.MissingType"
     Description="the Type is established"
-    Inputs="Node"
+    Inputs="Stated"
     Code="UnresolvedBinding_Kd"
 
   + Name="Binding.NoInit"
@@ -483,7 +483,7 @@
 
   + Name="Binding.Unsupported"
     Description="the form lies inside the implemented subset"
-    Inputs="Node"
+    Inputs="Stated"
     Code="Unsupported_Kd"
 
   + Name="Binding.Internal"

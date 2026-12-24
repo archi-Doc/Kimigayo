@@ -181,6 +181,17 @@ public sealed class BindingReportTest
             "2*ExpectedSyntax_Kd 1*InvalidAssociatedType_Kd",
             DiagnosticCorpus.RecordProfile("contract R\n    func r(self: ref/Self) -> i32\ncontract Q\n    associate B(b, _) is i32\ncontract P : R\n    associate A(a, _) is i32\ncontract K : P, Q\n    associate C(step)\nstruct S\n    Self is K\n    public func r(self: ref/Self) -> i32 => 1\n"));
 
+    // SPEC 23.1.2 (R7-E5 c2-rw): a check names the failed input that it read, so its record goes where that input's is reported: a loop's
+    // limit over its ambiguous entry call (SPEC 14.6.2), an omitted parameter Type over the failed call that expects its closure, and an
+    // Expected-target conversion over its target's limit. An omitted capture list's limit reads no failed input, so it stays (SPEC 7.7.2).
+    [Theory]
+    [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("func f()\n    var y = 1\n    missing(y, func (a) => a)\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("func f() -> ()\n    let x = (return)@objref\n", "1*Unsupported_Kd")]
+    [InlineData("contract C\n    associate X\nfunc c<T, U>(x: T.(C).X, u: ref/U) -> i32\n    T is C\n    U is C\n    U.(C).X is i32\n    T.(C).X is Copy\n    let g = func () -> i32\n        let k = x@ref\n        return 0\n    return g()\n", "1*InvalidCaptureBinding_Kd 1*Unsupported_Kd")]
+    public void ARecordGoesWhereItsNamedInputIsReported(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
     // An abandoned attempt (PropertyTypeVisitor's snapshot): the chain comes back with its index, and what the attempt recorded goes.
     [Fact]
     public void AnAbandonedAttemptGivesTheSubjectItsChainBack()
