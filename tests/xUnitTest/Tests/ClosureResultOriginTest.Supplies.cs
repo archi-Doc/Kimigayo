@@ -23,6 +23,7 @@ public partial class ClosureResultOriginTest
     // G3045). Each row is one body in two programs: as written, refused at the caller's use, which needs `b outlives o`, and with
     // that clause, valid. The region alone (region, region-call) gets the verdict of the meet that names it (result, call). The stated rows hold the same
     // relation, which a Type "only states", and hand out o's value alone: valid in both.
+    // capture, let, supplied-meet, own-store: the record at `let w` is one too many (PLAN G__f; one failure, at the return: SPEC 15.8.2, 23.1.2).
     [Theory]
     [InlineData("region", "ref/i32", "", "h.s", "return func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
     [InlineData("region-call", "ref/i32", "", "h.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
@@ -34,8 +35,8 @@ public partial class ClosureResultOriginTest
     [InlineData("option", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return Option.Some(w(b))", "return un(f@move(), o)", "UnprovenOriginRelation_Kd: return un(f@move(), o)")]
     [InlineData("tuple", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return (w(b), 1)", "let g = f@move()|return g.0", "UnprovenOriginRelation_Kd: return g.0")]
     [InlineData("struct", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|return D.init(w(b))", "let g = f@move()|return g.v", "UnprovenOriginRelation_Kd: return g.v")]
-    [InlineData("capture", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return func [x] () => x", "let g = f@move()|return g()", "UnprovenOriginRelation_Kd: return g()")]
-    [InlineData("let", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("capture", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return func [x] () => x", "let g = f@move()|return g()", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z | UnprovenOriginRelation_Kd: return g()")]
+    [InlineData("let", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|let x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z | UnprovenOriginRelation_Kd: return f@move()")]
     [InlineData("var", "ref/i32", "", "(h.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|var x: ref/i32 = o|x = w(b)|return x", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
     [InlineData("two-steps", "ref/i32", "", "(h.s and o)", "let w1 = func [e] (z: ref/i32 during b) -> ref/i32 during c.s => z|let w2 = func [e] (z: ref/i32 during c.s) -> ref/i32 during (h.s and o) => z|return w2(w1(b))", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
     [InlineData("called-below", "ref/i32", "", "(h.s and o)", "let m = func [e, b] ()|    let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z|    return w(b)|return m()", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
@@ -270,7 +271,7 @@ public partial class ClosureResultOriginTest
     [InlineData("supplied-var-D", "var hh: Option<D{h}>", "b", "h.s", ".None", "")]
     [InlineData("led-var-D", "var hh: Option<D{h}>", "o", "", ".Some(o)", "")]
     [InlineData("led-short-var-D", "var hh: Option<D{h}>", "o", "", ".Some(b)", "UnprovenOriginRelation_Kd: return g(.Some(b))")]
-    [InlineData("supplied-meet", "var hh: Option<C{h}>", "o", "(h.s and o)", ".None", "UnprovenOriginRelation_Kd: return func [o] (y: Option<ref/i32 during h.s>) -> ref/i32 during o => o")]
+    [InlineData("supplied-meet", "var hh: Option<C{h}>", "o", "(h.s and o)", ".None", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (h.s and o) => z | UnprovenOriginRelation_Kd: return func [o] (y: Option<ref/i32 during h.s>) -> ref/i32 during o => o")]
     public void WhatLeadsToAnInputAloneIsWhatItPublishes(string form, string local, string leads, string supplied, string argument, string records)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-n", Program(string.Empty), records);
