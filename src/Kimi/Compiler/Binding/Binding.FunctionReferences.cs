@@ -569,7 +569,7 @@ public sealed partial class Binding
 
         public readonly int First(int stage) => stage * count;
 
-        public bool Read(Binding binding, int source, ref SlotSet open)
+        public bool Read(Binding binding, int source, int began, ref SlotSet open)
         {
             // DECISIONS BU-240 with rule W (BU-79; C-359 E2): each parameter and the result is a part of the check a split search
             // judges. One whose own Type or match formed no Type is unknown, and the next part is judged, so that a part

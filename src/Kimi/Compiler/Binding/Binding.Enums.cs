@@ -704,7 +704,7 @@ public sealed partial class Binding
 
         var unsolved = this.RentSlotSet(CallSlotCount(solution.Binder));
         var left = this.RentSlotSet(CallSlotCount(solution.Binder));
-        var sources = this.RentSlotSet(solution.First(3)); // The sources still open (SettleSources).
+        var sources = this.RentSlotSet(solution.First(5)); // The sources still open (SettleSources).
         (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
         try
         {

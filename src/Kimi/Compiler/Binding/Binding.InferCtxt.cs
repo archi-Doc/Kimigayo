@@ -10,9 +10,9 @@ namespace Kimi.Compiler;
 //   seeding leaves open and the bindings and lengths its seeding fixes before any evidence: a call candidate's, one per candidate, a Case
 //   construction's, a fixed construction's re-check, an implicit constructor's, a function reference's), held privately, with each pair
 //   slot's selector evidence (SPEC 8.1.2, 10.8: the first source's Type, whose outer Semantics every other source of the slot's binder
-//   must have; none for a slot fixed before any evidence) and the solve's node; their writes, each logged while a snapshot is open;
-//   Snapshot and Rollback. A frame lives as long as its solve, so its bindings, judgments, open marks, fixed bindings and selectors are
-//   that solve's alone (R7-M40).
+//   must have; none for a slot fixed before any evidence; and the stage that gave it, SlotFrame.Since) and the solve's node; their writes,
+//   each logged while a snapshot is open; Snapshot and Rollback. A frame lives as long as its solve, so its bindings, judgments, open
+//   marks, fixed bindings and selectors are that solve's alone (R7-M40).
 // - Inputs: Rent, with the solve's node and the scope of the use the solve judges (no default: each Rent site gives its own), and
 //   Return from the solve that owns a frame; writes through a SlotFrame (SetType, SetLength, AddBinding, SetEnvironmentJudgment, SetOpen,
 //   SetFixedType, SetFixedLength, SetSelector, ClearTypes, ClearLengths) from the unifier (Infer, InferLength,
@@ -83,6 +83,12 @@ public sealed partial class Binding
         internal Koto Node => this.store.Node(this.id);
 
         internal int Id => this.id;
+
+        // SPEC 10.5.1, 10.8: while a stage of own Types is read, 1 + the slots fixed when it began (SettleSources); 0 elsewhere. A binder
+        // that one of its sources fixes forms no other layer in that stage (Selector).
+        internal int Since { get; init; }
+
+        internal bool Holds(int slot) => this.Since != 0 && this.store.FixedSince(this.id, slot) >= this.Since;
 
         // SPEC 10.8, 15.3.6 (J2, G1128 R1.3 (f)): whether every binding of the slot in this solve is at a covariant position.
         internal bool BindsCovariantly(int slot) => this.store.BindsCovariantly(this.id, slot);
@@ -155,7 +161,7 @@ public sealed partial class Binding
 
         internal void SetLength(int slot, BoundLength? value) => this.store.SetLength(this.id, slot, value);
 
-        internal void SetSelector(int slot, BoundType value) => this.store.SetSelector(this.id, slot, value);
+        internal void SetSelector(int slot, BoundType value) => this.store.SetSelector(this.id, slot, value, this.Since);
 
         internal void ClearTypes(int count) => this.store.ClearTypes(this.id, count);
 
@@ -170,6 +176,7 @@ public sealed partial class Binding
         private BoundType?[][] types = new BoundType?[8][];
         private BoundLength?[][] lengths = new BoundLength?[8][];
         private BoundType?[][] selectors = new BoundType?[8][];
+        private int[][] since = new int[8][]; // SlotFrame.Since at each selector evidence's write, read beside it alone.
         private Koto?[] nodes = new Koto?[8];
         private object?[][] marks = new object?[8][];
         // Typed, so outside the object?[] log: written only with no snapshot open (asserted).
@@ -206,6 +213,7 @@ public sealed partial class Binding
                     Array.Resize(ref this.types, this.frameCount * 2);
                     Array.Resize(ref this.lengths, this.frameCount * 2);
                     Array.Resize(ref this.selectors, this.frameCount * 2);
+                    Array.Resize(ref this.since, this.frameCount * 2);
                     Array.Resize(ref this.nodes, this.frameCount * 2);
                     Array.Resize(ref this.marks, this.frameCount * 2);
                     Array.Resize(ref this.environments, this.frameCount * 2);
@@ -223,6 +231,7 @@ public sealed partial class Binding
                 this.types[id] = [];
                 this.lengths[id] = [];
                 this.selectors[id] = [];
+                this.since[id] = [];
                 this.marks[id] = [];
                 this.environments[id] = [];
                 this.open[id] = [];
@@ -237,6 +246,7 @@ public sealed partial class Binding
                 this.types[id] = new BoundType?[Math.Max(capacity, 4)];
                 this.lengths[id] = new BoundLength?[Math.Max(capacity, 4)];
                 this.selectors[id] = new BoundType?[Math.Max(capacity, 4)];
+                this.since[id] = new int[Math.Max(capacity, 4)];
                 this.marks[id] = new object?[Math.Max(capacity, 4)];
                 this.environments[id] = new PendingJudgment?[Math.Max(capacity, 4)];
                 this.open[id] = new bool[Math.Max(capacity, 4)];
@@ -313,6 +323,8 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundLength?> Lengths(int id) => this.lengths[id];
 
         internal ReadOnlySpan<BoundType?> Selectors(int id) => this.selectors[id];
+
+        internal int FixedSince(int id, int slot) => this.since[id][slot];
 
         internal Koto Node(int id) => this.nodes[id]!;
 
@@ -421,11 +433,11 @@ public sealed partial class Binding
             frame[slot] = value;
         }
 
-        internal void SetSelector(int id, int slot, BoundType value)
+        internal void SetSelector(int id, int slot, BoundType value, int since)
         {
             var frame = this.selectors[id];
             this.Push(frame, slot);
-            frame[slot] = value;
+            (frame[slot], this.since[id][slot]) = (value, since);
         }
 
         // A solve's Type slots are cleared with their bindings (the marks column's heads) and selector evidence: each describes the slot

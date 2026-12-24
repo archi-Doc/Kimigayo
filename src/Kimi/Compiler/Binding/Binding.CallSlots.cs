@@ -138,9 +138,10 @@ public sealed partial class Binding
         => inferred && slot < owner.GenericParameterNodes.Count && constructed.Components[slot] is { Kind: BoundTypeKind.Parameter } open &&
             ReferenceEquals(open.Symbol?.Scope.Owner, owner);
 
-    // SPEC 8.1.2, 10.8: what forms the applications of pair slot `slot`'s binder: the slot's binding, else its selector evidence.
+    // SPEC 8.1.2, 10.8: what forms the applications of pair slot `slot`'s binder: the slot's binding, else its selector evidence; none while
+    // the stage that is read holds that evidence back (SlotFrame.Since).
     private static BoundType? Selector(SlotFrame frame, int slot)
-        => slot < frame.Types.Length ? frame.Types[slot] ?? frame.Selectors[slot] : null;
+        => slot < frame.Types.Length && (frame.Selectors[slot] is null || !frame.Holds(slot)) ? frame.Types[slot] ?? frame.Selectors[slot] : null;
 
     // The slots a source has fixed: bound, or a pair binder known by its selector evidence. No reading unbinds one within its solve, so the
     // count is SettleSources' measure of progress.
@@ -165,8 +166,8 @@ public sealed partial class Binding
         // The first source of `stage`, whose sources end where the next stage's begin.
         int First(int stage);
 
-        // One reading of a source; false when it fails. It opens the sources that it finds.
-        bool Read(Binding binding, int source, ref SlotSet open);
+        // One reading of a source, in a stage that began with `began` slots fixed; false when it fails. It opens the sources that it finds.
+        bool Read(Binding binding, int source, int began, ref SlotSet open);
     }
 
     // SPEC 10.8 (the owner's readings O-263 (a), O-338 (a), O-340 (a)): whether an application is an exact source of its binder, as an
@@ -237,9 +238,10 @@ public sealed partial class Binding
     // SPEC 10.8 ("Once `s` is bound ... such a layer is formed"; "Traversal order ... never"; the owner's O-263 (a)): the one owner of the
     // second reading. A source that met an application whose binder nothing has fixed (SlotFrame.OpenLayers) stays in `open` and is read
     // again while a round fixes a slot (SourcedSlots), stage by stage: a stage is read when those before it are at rest, and one that
-    // fixed a slot sends the settle back to the first. So neither the order of the sources nor their number of rounds decides, and the
-    // rounds are linear in the slots. What a source is, how it is read and what its failure means are its solve's (ISolveSources). False
-    // at a source that fails, `failed`, which has left `open`, so that the settle can be called again for the others.
+    // fixed a slot sends the settle back to the first. Typed evidence is compared, so its order decides nothing; an own Type (SPEC 10.5.1
+    // bullet 2) binds only what nothing else bound, so its stage reads the binders as the stage found them (SlotFrame.Since), and a layer
+    // that it opens is read by the typed evidence first. What a source is, how it is read and what its failure means are its solve's
+    // (ISolveSources). False at a source that fails, `failed`, which has left `open`, so that the settle can be called again for the others.
     private bool SettleSources<T>(ref T sources, ref SlotSet open, out int failed)
         where T : ISolveSources, allows ref struct
     {
@@ -267,7 +269,7 @@ public sealed partial class Binding
                     read = true;
                     open.Remove(failed = source);
                     var met = sources.Frame.OpenLayers;
-                    if (!sources.Read(this, source, ref open))
+                    if (!sources.Read(this, source, began, ref open))
                     {
                         return false;
                     }
@@ -581,7 +583,7 @@ public sealed partial class Binding
     private bool FormedUnder(SlotFrame frame, int slot, BoundType target, BoundOrigin? origin, out BoundType? formed)
     {
         formed = null;
-        if (slot >= frame.Types.Length)
+        if (Selector(frame, slot) is not { } evidence)
         {
             return false;
         }
@@ -590,11 +592,6 @@ public sealed partial class Binding
         {
             formed = this.ApplySemantics(binding, target, origin);
             return true;
-        }
-
-        if (frame.Selectors[slot] is not { } evidence)
-        {
-            return false;
         }
 
         var saved = this.EnterEvidence(frame);
@@ -619,11 +616,13 @@ public sealed partial class Binding
 
         var target = pattern.Components[0];
         formed = null;
-        if (IsExactSource(pattern, function, frame) && !this.IsSource(frame, slot, actual, target))
+        var exact = IsExactSource(pattern, function, frame);
+        if (exact && !this.IsSource(frame, slot, actual, target))
         {
             return false;
         }
 
+        frame = exact ? frame with { Since = 0 } : frame; // An exact source forms its own layer at once.
         return !this.FormedUnder(frame, slot, target, pattern.Origin, out formed) || formed is not null; // Unformed (BU-240): the part fails and the call is Unsupported.
     }
 

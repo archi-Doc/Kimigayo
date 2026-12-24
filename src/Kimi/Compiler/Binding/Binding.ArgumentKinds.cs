@@ -206,8 +206,8 @@ public sealed partial class Binding
     // unsolved take their own Types (SlotSolution.DefaultArguments), each step over the slots the steps before it left
     // unsolved: the literals' defaults, then the waiting nested calls (constructions included) typed by the defaults of the literals
     // inside them, then the others, each resolved alone where those left its slot unsolved; calls of one step do not feed each other. The late
-    // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
-    // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered). A join's formation
+    // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266), each kind a stage of its settle
+    // (SlotSolution.First): the literals' defaults, then the call steps' own Types (ownTypes, SlotSolution.InferGathered). A join's formation
     // takes the same order by structure, with no slot (R7-M221): its literals' defaults first (DefaultsType), then, where they form
     // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes).
     private static readonly OwnTypeRow[] OwnTypeSteps = [new(PartKind.Literal), new(PartKind.Call, Defaults: true), new(PartKind.Call)];

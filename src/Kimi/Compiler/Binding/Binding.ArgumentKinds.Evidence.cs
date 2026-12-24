@@ -65,30 +65,34 @@ public sealed partial class Binding
     {
         readonly SlotFrame ISolveSources.Frame => this.Frame;
 
-        readonly int ISolveSources.Stages => 3;
+        readonly int ISolveSources.Stages => 5;
 
         // SPEC 10.8, 10.1 steps 3 and 4: the sources of a solve of n arguments, in stages (SettleSources): four of argument i, by kind (kind * n
-        // + i): its typed parts and headers (0) and its known call signature (1); in the late step its literals and the parts that await their
-        // position (2) and the nested calls' own Types that their reading gathers (3), so after every literal's default (SPEC 10.5.1
-        // bullet 2). Then the literals and joins that slots take whole (4n), which an argument's reading opens; then the expected result
-        // (4n + 1), which fills only what the others leave unbound.
-        public readonly int First(int stage) => stage == 0 ? 0 : (4 * this.Mapping.Length) + stage - 1;
+        // + i): its typed parts and headers (0) and its known call signature (1), one stage; in the late step its literals and the parts that
+        // await their position (2), a stage, and the nested calls' own Types that their reading gathers (3), the next (SPEC 10.5.1 bullet
+        // 2). Then the literals and joins that slots take whole (4n), which an argument's reading opens; then the expected result (4n + 1),
+        // which fills only what the others leave unbound.
+        public readonly int First(int stage)
+            => stage == 0 ? 0 : stage < 3 ? (stage + 1) * this.Mapping.Length : (4 * this.Mapping.Length) + stage - 3;
 
-        public bool Read(Binding binding, int source, ref SlotSet open)
+        public bool Read(Binding binding, int source, int began, ref SlotSet open)
         {
             this.Start = binding.EvidenceMark;
-            if (source < this.First(1))
+            if (source < this.First(3))
             {
                 var (kind, i) = Math.DivRem(source, this.Mapping.Length);
-                return kind switch
+                this.Frame = this.Frame with { Since = kind < 2 ? 0 : began + 1 };
+                var read = kind switch
                 {
                     1 => this.InferCallableSignature(i),
                     3 => this.InferGathered(i),
                     _ => this.InferArgument(i, late: kind == 2, ref open),
                 };
+                this.Frame = this.Frame with { Since = 0 };
+                return read;
             }
 
-            if (source == this.First(1))
+            if (source == this.First(3))
             {
                 // An argument that stays open records its wholes at each reading: their misfit is reported once.
                 var reported = this.WholesMisfit;
@@ -161,7 +165,7 @@ public sealed partial class Binding
             var inferred = this.InferArgument(this.Pattern(this.Binding.ParameterOf(this.Signature, this.Mapping[i])!), PartAt(this.Call, i), late);
             if (wholes.Count != before.Item1)
             {
-                open.Add(this.First(1));
+                open.Add(this.First(3));
             }
 
             if (ownTypes.Count != before.Item2)

@@ -125,7 +125,7 @@ public sealed partial class Binding
     {
         while (!this.SettleSources(ref solution, ref open, out var failed))
         {
-            if (failed < solution.First(1) && Math.DivRem(failed, solution.Mapping.Length) is (not 1, var i))
+            if (failed < solution.First(3) && Math.DivRem(failed, solution.Mapping.Length) is (not 1, var i))
             {
                 var part = PartAt(solution.Call, i);
                 var type = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
@@ -351,7 +351,7 @@ public sealed partial class Binding
         var origins = solution.Origins;
         var inputs = solution.Inputs;
         var declaringType = solution.DeclaringType;
-        var sources = this.RentSlotSet(solution.First(3)); // The sources still open (SettleSources).
+        var sources = this.RentSlotSet(solution.First(5)); // The sources still open (SettleSources).
         var open = this.RentSlotSet(PartCount(call));
         var openSignatures = this.RentSlotSet(PartCount(call));
         var unboundSlots = this.RentSlotSet(CallSlotCount(function));
@@ -461,7 +461,7 @@ public sealed partial class Binding
             {
                 solution.ResultPattern = this.CallMemberPattern(returned, declaringType);
                 solution.Expected = this.ExpectedResultRead(solution, solution.ResultPattern, expected);
-                sources.Add(solution.First(2));
+                sources.Add(solution.First(4));
             }
 
             // Established input types cannot change; expectations only fill unresolved slots.
@@ -897,7 +897,7 @@ public sealed partial class Binding
 
         // SPEC 10.8, 10.2.1: the defaults bind what no evidence bound (the owner's O-343 (a), O-347 (a)); an argument formed only now is read
         // now. The expected result reads no more: it fills at step 4 alone.
-        sources.Remove(solution.First(2));
+        sources.Remove(solution.First(4));
         solution.OpenArguments(ref sources, 2, solution.Unknown);
         this.SettleTrial(ref solution, ref sources, ref refused);
         if (refused is not null)

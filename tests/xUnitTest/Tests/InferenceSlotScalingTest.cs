@@ -195,9 +195,9 @@ public class InferenceSlotScalingTest
         }
     }
 
-    // SPEC 10.8 (G812 ruling 147): the waiting inputs and the wholes settle each other (SettleSources): a Tuple literal at `y: s/T` fixes
-    // `s` through its whole's meet, and the n waiting inputs `x: s/(ref/X during b)` it held then settle in the next round (two rounds at
-    // every n), so the settle's walks (TermWalkWork: each Type HasOpenApplication and FormedApplication enter) grow linearly in n
+    // SPEC 10.8 (G812 ruling 147): the arguments and the wholes that slots take settle each other (SettleSources): a Tuple literal at
+    // `y: s/T` fixes `s` through its whole's meet, and the n arguments at `x: s/(ref/X during b)`, open until then, are read once more
+    // whatever n is, so the settle's walks (TermWalkWork: each Type HasOpenApplication and FormedApplication enter) grow linearly in n
     // (n = 30, 60, 120) and the call binds.
     [Fact]
     public void WaitingInputsAWholeSettlesTakeWorkLinearInTheirCount()

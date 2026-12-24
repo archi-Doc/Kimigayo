@@ -447,6 +447,41 @@ public partial class PairAnnotationBindingTest
     public void ALateSourceIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
         => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
 
+    // SPEC 10.5.1 bullet 2, 10.8 ("Traversal order ... never"; PLAN G886): the literals' defaults, then the nested calls' own Types, each read
+    // the binders as their stage found them, so typed evidence reads a layer that one of them opens before the next own Type does, in every
+    // order of the arguments, of a Tuple literal's parts and of a Case's payloads. `p` gives X = i64 before `5` takes its default (typed);
+    // `5` gives X = i32 before `wrap(6)` is read, which does not fit there (own), also where the call's Type fixes one binder and waits for
+    // another (both).
+    [Theory]
+    [InlineData("typed", "s/T, X", "s/(ref/X during c) during c|s/Option<X> during c|s/T during c", "5|p@move|7", true)]
+    [InlineData("typed-two", "s/T, u/V, X", "s/(ref/X during c) during c|u/Option<X> during c|s/T during c|u/V during c", "5|p@move|7|8", true)]
+    [InlineData("own", "s/T, X", "s/(ref/X during c) during c|s/(ref/X during c) during c|s/T during c", "5|wrap(6)|same(7)", false)]
+    [InlineData("both", "s/T, u/V, X", "u/(ref/X during c) during c|(s/Option<X> during c, u/V during c)|s/T during c", "5|mk(6)|same(7)", false)]
+    public void AStageOfOwnTypesReadsTheBindersAsItFoundThem(string form, string slots, string types, string arguments, bool fits)
+    {
+        const string Head = "func stop() -> Never => $abort(\"stop\")\nfunc same<A>(v: A) -> A => v@move\n" +
+            "func wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\n" +
+            "func mk<A>(v: A) -> (Option<Wrapping<A>>, i64)\n    A is PrimitiveInteger\n    return stop()\n";
+        var binders = string.Concat(slots.Split(", ").Where(static slot => slot.Contains('/')).Select(static slot => $"    {slot[0]} is owner or ref\n"));
+        var (written, given) = (types.Split('|'), arguments.Split('|'));
+        foreach (var order in Orders(written.Length))
+        {
+            var (layers, values) = (order.Select(i => written[i]).ToArray(), string.Join(", ", order.Select(i => given[i])));
+            Check("call", $"func f<{slots}>({string.Join(", ", layers.Select(static (type, i) => $"a{i}: {type}"))}) -> i32\n{binders}    return 0\nfunc use(p: Option<i64>) -> i32 => f({values})\n", "NoApplicableOverload_Kd");
+            Check("tuple", $"func f<{slots}>(a: ({string.Join(", ", layers)})) -> i32\n{binders}    return 0\nfunc use(p: Option<i64>) -> i32 => f(({values}))\n", "NoApplicableOverload_Kd");
+            Check("case", $"enum F<{slots}> {{c}}\n{binders}    P({string.Join(", ", layers)})\nfunc use(p: Option<i64>) -> i32\n    let e = F.P({values})\n    return 0\n", "TypeMismatch_Kd");
+
+            void Check(string shape, string source, string refusal)
+            {
+                var name = $"{form} {shape} {string.Concat(order)}";
+                Assert.Equal((name, fits ? "clean" : $"1*{refusal}"), (name, DiagnosticCorpus.RecordProfile(Head + source)));
+            }
+        }
+
+        static IEnumerable<int[]> Orders(int count)
+            => count == 0 ? [[]] : Orders(count - 1).SelectMany(order => Enumerable.Range(0, count).Select(i => (int[])[.. order[..i], count - 1, .. order[i..]]));
+    }
+
     // SPEC 8.1.1, 10.5.1 bullet 2, 10.8, 12.3.1 (PLAN G1266; DECISIONS BU-207; F's ruling G1266-2): the late evidence walk takes
     // the own Types in OwnTypeSteps' order, each literal's default first and the call step's own Types after every literal, and a
     // literal at an exact source whose pattern fixes its target binds a still-unbound pair binder to owner there. A nested call's
