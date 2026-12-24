@@ -16,8 +16,9 @@ public sealed partial class Binding
         internal const byte Limit = 1; // R7-C2c2 c2-4: the binding grounds' closure limit (PremiseClosureLimit), below every error state
         internal const byte Unsupported = 2;
         internal const byte Unproven = 3;
-        internal const byte Cyclic = 4;
-        internal const byte Conflict = 5;
+        internal const byte Structure = 4; // Function Types of other quantification structures: a compared attribute known to differ, no head (SPEC 8.2.3, 8.9.1 step 3)
+        internal const byte Cyclic = 5;
+        internal const byte Conflict = 6; // known heads or constant lengths differ
 
         private readonly Dictionary<BoundType, int> node = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<int, int> signatures = new();
@@ -562,7 +563,7 @@ public sealed partial class Binding
                 this.reading--;
             }
 
-            var refuted = meet == Conflict;
+            var refuted = meet >= Structure;
             for (var i = start; !refuted && i < this.parts.Count; i++)
             {
                 refuted = this.Refuted(this.parts[i].A, this.parts[i].B);
@@ -1762,7 +1763,7 @@ public sealed partial class Binding
                     return One;
                 }
 
-                return !paired ? Conflict : x.IsAbstractType || y.IsAbstractType ? Unsupported : this.CorrespondPair(x, y);
+                return !paired ? Structure : x.IsAbstractType || y.IsAbstractType ? Unsupported : this.CorrespondPair(x, y);
             }
 
             if (!SameHead(binding.types, x, y))
@@ -1810,7 +1811,7 @@ public sealed partial class Binding
             var (a, someA) = this.Slot(x);
             var (b, someB) = this.Slot(y);
             var meet = this.Pair(a, b);
-            return meet == Conflict && (someA || someB) ? Unproven : meet;
+            return meet == Structure && (someA || someB) ? Unproven : meet;
         }
 
         private (BoundOrigin? Slot, bool SomeCases) Slot(BoundType layer)
@@ -1828,7 +1829,7 @@ public sealed partial class Binding
         {
             if (Quantifies(a) != Quantifies(b))
             {
-                return Conflict;
+                return Structure;
             }
 
             if (!Quantifies(a))
@@ -1857,11 +1858,11 @@ public sealed partial class Binding
 
             if (quantified != 0)
             {
-                return Conflict;
+                return Structure;
             }
 
             var meet = count == OperandCount(b) ? One : Unproven;
-            for (var i = 0; i < count && meet != Conflict; i++)
+            for (var i = 0; i < count && meet != Structure; i++)
             {
                 var x = Operand(a, i);
                 if (!Quantifies(x))
@@ -1871,7 +1872,7 @@ public sealed partial class Binding
                 }
 
                 var y = this.Partner(x) ?? this.Unpaired(b);
-                meet = y is null || !HasOperand(b, y) ? Conflict : Math.Max(meet, this.PairOne(x, y));
+                meet = y is null || !HasOperand(b, y) ? Structure : Math.Max(meet, this.PairOne(x, y));
             }
 
             return meet;
@@ -1924,7 +1925,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(p, a) || ReferenceEquals(q, b))
                 {
-                    return ReferenceEquals(p, a) && ReferenceEquals(q, b) ? One : Conflict; // One Origin paired with two: the structures differ.
+                    return ReferenceEquals(p, a) && ReferenceEquals(q, b) ? One : Structure; // One Origin paired with two: the structures differ.
                 }
             }
 

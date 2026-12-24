@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   of the chain's written projection facts and a head scope's Types (ConstraintEnvironment.HeadTypes; O-639 (e) A1a r1.5) seeded as
 //   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
-//   Unsupported, Unproven, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
+//   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
