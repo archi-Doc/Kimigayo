@@ -875,9 +875,9 @@ public class ArchitectureRulesTest
     // The identity limit's contract (SPEC 8.3.3; G1406-64, G1406-65; Binding.TypeIdentity's ReadIdentityLimit): only a judgment's
     // record writer refuses, over the reading its own answer read, a judge in the proof channel, and a requirement's own judge outside a
     // proof (ContractAgreement's KeyRefused: no node, no frame open, so the refusal settles at once at the declaration as that requirement's
-    // record); no reader or search step does, except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b) and, below
-    // every reader, a supply cut at LinkRowLimit (RefuseCut). RefuseProof's callers are ReadIdentityLimit, RefuseCut and the validation step (R7-C2c3), TypeHeightLimit and ContractTypeCore's
-    // closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
+    // record); no reader or search step does, except HandedSignatures' in-pass verdict over a Limited reading (Retention, G1406-65 11b) and
+    // the walk below every reader, where it is cut at LinkRowLimit: it refuses whatever its reader answers (RefuseCut). RefuseProof's callers
+    // are ReadIdentityLimit, RefuseCut, TypeHeightLimit and ContractTypeCore's closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
     // O-639 (e) A2 (the owner's O-652 (a)): ContractTypes 0 -> 1, ContractTypeCore's Member arm refuses through RefuseProof at the query's scope
     // where its closed table's own-selection read passed PremiseClosureLimit (no table to record the limit; ReadIdentityLimit's third exception).
     // O-639 (e) A1b (F's review, OE-193 item 4): ContractAgreement 1 -> 4 (VerifyCollisions, ValidateBoundConformanceAgreement's pair
@@ -889,9 +889,8 @@ public class ArchitectureRulesTest
     // R7-E5 c2-call (its implementation review's C1): Calls 3 -> 2, BindCallCore's miss arm is the FailMissing call, whose ReadIdentityLimit
     // the Diagnostics row already counts.
     // PLAN G2646: ContractSolver.Rows 1 -> 2, PremiseRefinesDeclaration, the question by declaration that PremiseRefines no longer answers.
-    // R7-C2c3: ContractSolver.Rows 2 -> 3, RefuseCut, for a walk cut at LinkRowLimit and a closure filed over one: one place for every reader, a
-    // hit's as well as a miss's. ConstraintValidation 0 -> 1, the validation step, whose judgments are proofs, which leave a cut that they need not read.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.ConstraintValidation.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=3;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    // R7-C2c3: ContractSolver.Rows 2 -> 3, RefuseCut, for a walk cut at LinkRowLimit: one place for every reader, a hit's as well as a miss's.
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=3;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // SPEC 8.6.1 (PLAN G2242; Binding.ConformanceConditions): who asks whether a Type has a conformance. A caller that then uses the
     // conformance as evidence owes its Origin conditions (OweEvidence); one that only asks, or whose judgment another site's use rests on,
     // owes nothing. A further caller fails here until it is read as one of these.

@@ -90,8 +90,8 @@
 //   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
 //   Limited closure is filed for the publication as a Complete one is. A link of any walk holds at most LinkRowLimit rows (a Contract
 //   over its own argument, `A is K<Self, Option<B>>`, supplies without end): past it every supply of the request ends, the request walks
-//   once more over the listed facts alone, and the walk, as each read of a closure filed over it, refuses its declaration (RefuseCut: at once
-//   outside every proof, whatever its reader finds, as the proof's limit inside one). It is Limited: a reader of rows gets the Limited twin of its table
+//   once more over the listed facts alone, and the walk refuses its declaration at once, whatever its reader finds, inside a proof or a
+//   candidate trial too (RefuseCut). It is Limited: a reader of rows gets the Limited twin of its table
 //   (CutClasses), so it writes no Language record for a miss, a closure is filed Limited, and nothing formed over the walk is kept
 //   (LinkCuts). Each reading reads one table, R(A) (Binding.TypeIdentity's
 //   ReadingOf: the grounds, the use supply and its asked closures' pair rows and E's rows, G1406-16 B1 as amended by R7-C2c3 Dec), Limited

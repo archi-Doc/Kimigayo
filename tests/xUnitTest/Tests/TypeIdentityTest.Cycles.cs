@@ -853,7 +853,7 @@ public partial class TypeIdentityTest
 
     // R7-C2c3 (SPEC 8.3.3 Limits and Finality, 23.1.1): a link past Binding.LinkRowLimit premises ends every supply of its request, which
     // walks once more over the listed facts, so its declaration has the limit's one record whatever the order of its clauses and of its
-    // uses: in these rows no acceptance of an invalid program, nor a Language record a dropped premise answers. fan-*: a finite chain of Contracts
+    // uses: never an acceptance of an invalid program, nor a Language record a dropped premise answers. fan-*: a finite chain of Contracts
     // (Fan), the largest supply within the limit (in: its answers stand) and one level more (out, and every other row); recursive-*: a
     // Contract over its own argument, which supplies without end (before the limit: no end, or TypeHeightLimit_Kd). Labels: -v valid (refused
     // at the limit, which 8.3.3 allows), the others invalid.
@@ -920,7 +920,7 @@ public partial class TypeIdentityTest
         {
             var small = cut ? string.Empty : "-small";
             var call = $"    let x = make<{Below}>()\n    let v: i64 = 1\n    {Use}\n";
-            rows.Add($"signature{small}-i", Three(cut, Picks + Other, Listed, Behind, call), (cut ? "AnalysisLimit_Kd: func f<T>() -> i32 | " : string.Empty) + $"AmbiguousBinding_Kd: {Use}");
+            rows.Add($"signature{small}-i", Three(cut, Picks + Other, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"AmbiguousBinding_Kd: {Use}");
             rows.Add($"signature-alone{small}-v", Three(cut, Picks, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : string.Empty);
             rows.Add($"signature-alone{small}-i", Three(cut, Picks, Listed, string.Empty, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"NoApplicableOverload_Kd: {Use}");
             rows.Add($"joined{small}-i", Joined(cut, "    V is S2\n"), cut ? Declared : "AmbiguousBinding_Kd: return x.show()");
@@ -930,9 +930,39 @@ public partial class TypeIdentityTest
         return rows;
     }
 
+    // Contradictory evidence for a queried proposition (SPEC 8.3.2, 8.2.3) whose second half lies behind the cut: the proof is Proven by the
+    // first half, so the limit is the declaration's whatever a proof answers (RefuseCut). `lost` asks by a candidate that loses (10.4 step 4),
+    // `nested` by one in an argument of an overloaded call. One valid twin (-v), whose third chain states nothing more.
+    public static TheoryData<string, string, string> CutContradictionRows()
+    {
+        var rows = new TheoryData<string, string, string>();
+        foreach (var cut in new[] { true, false })
+        {
+            foreach (var (name, clause) in new[] { ("copy", "Copy"), ("payload", "ObjectPayload"), ("contract", "G"), ("callable", "Callable<ref, () -> i32>") })
+            {
+                Add($"{name}-i", clause, "not " + clause, "return need(x@ref)");
+            }
+
+            Add("copy-v", "Copy", string.Empty, "return need(x@ref)");
+            Add("lost-i", "Copy", "not Copy", "return pick(x@ref)");
+            Add("nested-i", "Copy", "not Copy", "return wrap(pick(x@ref))");
+
+            void Add(string row, string first, string last, string use)
+            {
+                var asks = $"contract G\nfunc need<Z>(z: ref/Z) -> i32\n    Z is {first}\n    return 0\nfunc pick<Z>(z: ref/Z, c: i32 = 0) -> i32\n    Z is {first}\n    return 1\n" +
+                    "func pick<Z>(z: ref/Z) -> i32\n    return 2\nfunc wrap(a: i32) -> i32 => a\nfunc wrap(a: i32, b: i32 = 0) -> i32 => a\n";
+                var records = cut ? $"AnalysisLimit_Kd: {use}" : last.Length == 0 ? string.Empty : $"InvalidConstraint_Kd: func f<T>() -> i32 | InvalidConstraint_Kd: {use}";
+                rows.Add(cut ? row : "small-" + row, Three(cut, asks, first, last, $"    let x = make<{Below}>()\n    {use}\n"), records);
+            }
+        }
+
+        return rows;
+    }
+
     [Theory(Timeout = 120000)]
     [MemberData(nameof(LinkRowRows))]
     [MemberData(nameof(OneCandidateRows))]
+    [MemberData(nameof(CutContradictionRows))]
     public async Task ALinkPastItsRowsIsItsDeclarationsLimit(string row, string source, string records)
         => await Task.Run(() => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records), TestContext.Current.CancellationToken);
 

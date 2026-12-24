@@ -269,7 +269,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.10, 10.5: the one call signature of a callable value. Distinct Callable signatures on one F are call candidates
-    // (`several`); with them there is no single signature S, nor with one found over a cut supply (RefuseCut). A Closure Type's
+    // (`several`); with them there is no single signature S, nor with one found over a cut supply (LinkRowLimit). A Closure Type's
     // signature and receiver are its definition's (BoundClosure.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
     // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
     // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its

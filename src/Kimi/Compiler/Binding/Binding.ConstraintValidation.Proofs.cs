@@ -70,7 +70,8 @@ public sealed partial class Binding
     // SPEC 10.1, 8.3.3 (the owner's O-335 (a)): the first refusal a candidate trial read while a selection evaluates its candidates
     // (candidateTrials), held unsettled (Refusal.Settle), so the trial's judgment is the Unknown 10.1 ranks; the trial frame carries it
     // to its selection as its other facts (CloseTrial), which takes it per candidate (TakeTrialRefusal) and settles only the selected
-    // candidate's, whose Unknown judgments are its obligations (SettleSelected). A cause, not payload: it decides the call's failure.
+    // candidate's, whose Unknown judgments are its obligations (SettleSelected). A cause, not payload: it decides the call's failure. A cut
+    // supply's is the declaration's and not held back (RefuseCut).
     private (Refusal Held, long Epoch)? trialRefusal;
 
     // The innermost open frame's epoch (0: none) and the monotonic counter that issues them, never reused (design-r2 Amendment 5), and
@@ -513,8 +514,8 @@ public sealed partial class Binding
     // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
     // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
     // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, RefuseCut (a supply
-    // cut at LinkRowLimit) and the validation step over such a one, TypeHeightLimit and ContractTypeCore's closed read past
-    // PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
+    // cut at LinkRowLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit and ContractTypeCore's closed
+    // read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
     private Koto? RefuseProof(BindingScope scope, BindingFailure limit)
     {
         if (!this.producing)
@@ -549,7 +550,10 @@ public sealed partial class Binding
     // an after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer), and the record a held agreement's limited
     // answer rests on (HeldAgreementAnswer; O-639 (e) A4-2, DECISIONS R7-M275). The library holds no row.
     private Koto? RecordedRefusal(BindingScope scope, BindingFailure limit)
-        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit) is { Recorded: true } refusal ? refusal.Use : null;
+        => RefusalOf(scope, limit) is { Recorded: true } refusal ? refusal.Use : null;
+
+    private static Refusal? RefusalOf(BindingScope scope, BindingFailure limit)
+        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit);
 
     // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
     // (its row, read here too; AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or
@@ -744,9 +748,15 @@ public sealed partial class Binding
                 return false;
             }
 
+            this.Record();
+            return true;
+        }
+
+        // The record at Use, whatever the proof in progress answers and whichever candidate is selected (RefuseCut).
+        internal void Record()
+        {
             binding.Fail(this.Use, limit);
             this.recorded = binding.storageVersion;
-            return true;
         }
     }
 }

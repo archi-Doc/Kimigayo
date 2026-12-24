@@ -305,9 +305,8 @@ public sealed partial class Binding
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
         // of a pair is judged.
         this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
-        var (state, cuts) = (HirTables.State(scope.Owner), this.LinkCuts);
+        var state = HirTables.State(scope.Owner);
         var contradictions = this.ValidateArithmeticDirections(scope);
-        changed |= state != HirTables.State(scope.Owner);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
         // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
         var site = this.OpenQuerySite(scope.Owner);
@@ -339,16 +338,7 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
-        // SPEC 8.3.3 Limits: the step's judgments are proofs, and one that the listed facts prove leaves a cut supply's refusal unread
-        // (RefuseCut), with what the missing rows would contradict, so the declaration of these premises reaches the limit whatever its
-        // own judgments found, which stand.
-        if (this.LinkCuts != cuts)
-        {
-            state = HirTables.State(scope.Declaration);
-            this.RefuseProof(scope, BindingFailure.AnalysisLimit);
-            changed |= state != HirTables.State(scope.Declaration);
-        }
-
+        changed |= state != HirTables.State(scope.Owner); // a direction's record, or the limit a judgment's walk reached (RefuseCut)
         this.validationStep = null;
         return changed;
     }

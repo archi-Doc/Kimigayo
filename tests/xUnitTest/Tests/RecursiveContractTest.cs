@@ -859,8 +859,8 @@ public sealed partial class RecursiveContractTest
     // it Unknown). `or` and `not` are one condition; 8.3.1's `and` split gives each conjunct its role, so a closed conjunct stays the
     // declaration's obligation, never its own premise (mx-st-u). A closed obligation is judged at its declaration, and a use rests on
     // it (cp-n). A Contract's own premise that feeds itself at a closed subject ends at the row limit (Binding.LinkRowLimit, 8.3.3 Limits),
-    // and what the listed premises decide stands: ex-v keeps its Language records (PLAN G1672), bl-cyc has the limit's at the Contract. A
-    // declaration's premise refuted for every binding (ex-v, sc-v2, st-x, both-v) waits on PLAN G1671.
+    // the Contract's record: ex-v has it alone (its Language records wait on PLAN G1672), and bl-cyc's Struct keeps its own. A declaration's
+    // premise refuted for every binding (ex-v, sc-v2, st-x, both-v) waits on PLAN G1671.
     [InlineData("G1418", "cl-v1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
     [InlineData("G1418", "cl-n1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
     [InlineData("G1418", "or-v", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
@@ -889,7 +889,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "both-u-i", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is D<S>")]
     [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: Self is D<S> | InvalidConstraint_Kd: contract D<U>")]
     [InlineData("G1418", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
-    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "InvalidConstraint_Kd: Q is D<Option<U>> | InvalidConstraint_Kd: contract D<U>")]
+    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "AnalysisLimit_Kd: contract D<U>")]
     [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "AnalysisLimit_Kd: contract D<U> | InvalidConstraint_Kd: Self is D<S>")]
     [InlineData("G1418", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
     [InlineData("G1418", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]

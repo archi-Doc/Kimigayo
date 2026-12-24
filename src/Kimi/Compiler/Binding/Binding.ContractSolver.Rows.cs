@@ -501,14 +501,19 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.3 Limits: the one refusal of a supply cut at LinkRowLimit, by the walk that is cut (EnumerateClosed) and by each read of a
-    // closure filed over one (CloseAsked). Outside every proof a found answer rests on the missing rows as a miss does ("the only
-    // candidate"), so the declaration is refused; inside one it is the proof's limit, which a proof from other evidence leaves. A losing
-    // trial drops it (SettleSelected), so no answer that decides applicability there may rest on it unread (TryCallable's `several`).
+    // SPEC 8.3.3 Limits ("reported once ... at the declaration that reaches it"): the one refusal of a supply cut at LinkRowLimit, by the
+    // walk that is cut (EnumerateClosed). It is the declaration's and no answer's, so it is recorded at once, at the request's site, while
+    // the pass produces: whatever the reader found (the only candidate), inside a proof that ends Proven (the missing rows may contradict
+    // it, SPEC 8.3.2) and inside a candidate trial, whoever wins (a losing candidate's Constraint is queried too). So the pass of an
+    // accepted program met no cut. An Unknown of the proof in progress, and a call whose trial met it, rest on the record.
     private void RefuseCut(BindingScope scope)
     {
         this.LinkCuts++;
         this.RefuseProof(scope, BindingFailure.AnalysisLimit);
+        if (this.producing)
+        {
+            RefusalOf(scope, BindingFailure.AnalysisLimit)!.Record();
+        }
     }
 
     // R7-C2c2 c2-3b, c2-5b, c2-5b2: SPEC 8.3.2's Exact assumption over the rows, Supply's one rows reader, for a proposition about S
