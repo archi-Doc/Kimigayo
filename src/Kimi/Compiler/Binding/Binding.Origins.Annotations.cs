@@ -407,7 +407,8 @@ public sealed partial class Binding
         }
         else if (target is not null && first is { } input)
         {
-            if (this.OriginCandidate(read!, syntax, scope, out _, out var type, out var repeated) is true)
+            var found = this.OriginCandidate(read!, syntax, scope, out _, out var type, out var repeated);
+            if (found is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
                 if (failedOperand is not null)
@@ -435,12 +436,23 @@ public sealed partial class Binding
                         HirTables.WriteMeaning(target, result);
                     }
                 }
-                else if (type?.Symbol is { Schema: not null } symbol)
+                else if (failedOperand is null)
                 {
-                    // SPEC 15.3.2: a slot the Type does not declare, with the Type's declaration related (role 1, "header" or "type").
-                    this.Record(syntax, BindingFailure.InvalidOrigin, [new(ProblemFactKind.Related, this.FactSite(symbol.Declaration!), 1)]);
+                    // SPEC 15.2.1, 15.3.2: the projection's own failure: a slot the Type does not declare, with the Type's declaration
+                    // related (role 1, "header" or "type"), a Type without slots, a scalar Origin (`a.z`), which has no Type, or a value
+                    // without a Type whose source has no record to rest on (FailedTypeSource).
+                    this.Record(syntax, BindingFailure.InvalidOrigin, type?.Symbol is { Schema: not null } symbol ? [new(ProblemFactKind.Related, this.FactSite(symbol.Declaration!), 1)] : []);
                 }
             }
+            else if (found is false)
+            {
+                this.Record(syntax, BindingFailure.InvalidOrigin, []); // SPEC 15.3.4: `input` names no Origin, value or set.
+            }
+        }
+        else
+        {
+            // The parser builds no other form (ParseOriginAtom, AsConstraintSubject); an ErrorKoto is a recovery, answered above.
+            throw new InvalidOperationException("A written Origin has none of SPEC 15.3.1's forms (InternalInvariant).");
         }
 
         if (result is not null)
@@ -452,11 +464,16 @@ public sealed partial class Binding
 
         if (result is null || !OriginVisible(result, syntax))
         {
-            // A null result rests on a failed input (an operand, or a named value's failed Type source, FailedTypeSource). Otherwise,
-            // Transitional, R7-E5 (E4c, B1): it reads BindOriginName's, OriginCandidate's DuplicateBinding_Kd or the absent slot's record at
-            // this node, or the operand's (OriginCandidate's InvalidOrigin or DuplicateBinding_Kd, its MissingOrigin, an absent slot's), so
-            // it keeps `Fail`, which adds no record there, until R7-E5's per-problem inputs; only an invisible Origin is its own failure.
-            _ = failedOperand is null ? this.Fail(syntax, BindingFailure.InvalidOrigin) : this.CompleteDependent(syntax, failedOperand);
+            // SPEC 23.1.2 (rule W): a failed operand's record, or that of a named value's failed Type source, is the cause. Without one, a
+            // null result has the outcome its branch left at this node, and an Origin that is not visible here is the node's own failure.
+            if (failedOperand is not null)
+            {
+                this.CompleteDependent(syntax, failedOperand);
+            }
+            else if (result is not null)
+            {
+                this.Record(syntax, BindingFailure.InvalidOrigin, []);
+            }
         }
 
         return result;
