@@ -25,6 +25,8 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string Container = "struct Holder<V>\n    public let v: V\n    public init(v: V) => self.v = v@move\n    public func conv<W>(a: V, b: W) -> () => ()\n";
     // Two generic functions of which neither is better at an input `(i32, i32)`; at `(i64, i32)` the first alone fits, at `string` none.
     private const string Tie = "func choose<T>(value: (T, i32)) -> () => ()\nfunc choose<T>(value: (i32, T)) -> () => ()\n";
+    // The same tie at an input `(ref/i32, i32)` whose Origin is `use`'s, which `apply`'s S takes from `h`'s own input.
+    private const string TieOfAnOrigin = "func g<T>(a: (T, i32)) -> () => ()\nfunc g<T>(a: (ref/i32 during o, T)) -> () => ()\nfunc h(a: ref/i32) -> () => ()\nlet z = 1\nfunc use(r: ref/i32) -> () => apply(g, h)\n";
     private const string TieOfResults = "func pick<T>(value: (T, i32)) -> i32 => 0\nfunc pick<T>(value: (i32, T)) -> i64 => 1\n";
 
     private const string TwoRuns = "func run<T>(p: {0}, x: T) -> () => ()\nfunc run(p: {1}, x: i32) -> () => ()\n";
@@ -161,9 +163,10 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
 
     // SPEC 10.5.1 ("ambiguous at that expected Type does not check there"; PLAN G1747): at a closed S the reference is selected under each
     // outer candidate, and one where no function fits or none is best drops the outer candidate, wherever the reference stands (an argument,
-    // a literal's part, a join's arm, a Case's payload, an initializer's argument). A row's records are the ones after the outer selection;
-    // before, every row but the guards was AmbiguousBinding_Kd (result-closed-by-context NoApplicableOverload_Kd). Guards: selects,
-    // selects-reverse, open-one-shape-i, both-best-i, payload-let-i, payload-unset-i, late-join-i.
+    // a literal's part, a join's arm, a Case's payload, an initializer's argument), and where S takes an Origin of the call (origin-*). A
+    // row's records are the ones after the outer selection; before, every row but the guards was AmbiguousBinding_Kd
+    // (result-closed-by-context NoApplicableOverload_Kd). Guards: selects, selects-reverse, open-one-shape-i, both-best-i, payload-let-i,
+    // payload-unset-i, late-join-i.
     [Theory]
     [InlineData("tie-one", Tie + "func apply(action: ((i32, i32)) -> ()) -> () => ()\nfunc apply(action: ((i64, i32)) -> ()) -> () => ()\napply(choose)\n", "")]
     [InlineData("tie-one-reverse", Tie + "func apply(action: ((i64, i32)) -> ()) -> () => ()\nfunc apply(action: ((i32, i32)) -> ()) -> () => ()\napply(choose)\n", "")]
@@ -175,6 +178,8 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("payload", Tie + "func apply(action: Option<((i32, i32)) -> ()>) -> () => ()\nfunc apply(action: Option<((i64, i32)) -> ()>) -> () => ()\napply(.Some(choose))\n", "")]
     [InlineData("initializer", Tie + "struct Holder\n    public var tag: i32\n    public init(action: ((i32, i32)) -> ()) => self.tag = 1\n    public init(action: ((i64, i32)) -> ()) => self.tag = 2\nlet h = Holder.init(choose)\n", "")]
     [InlineData("result-closed-by-context", Tie + "func mk<T>(action: ((i32, i32)) -> T) -> T => $abort(\"unused\")\nfunc mk(action: ((i64, i32)) -> ()) -> () => ()\nfunc outer(v: ()) -> () => ()\nouter(mk(choose))\n", "")]
+    [InlineData("origin", TieOfAnOrigin + "func apply<V>(p: ((V, i32)) -> (), q: (V) -> ()) -> () => ()\nfunc apply<V>(p: ((V, bool)) -> (), q: (V) -> ()) -> () => ()\n", "")]
+    [InlineData("origin-i", TieOfAnOrigin + "func apply<V>(p: ((V, i32)) -> (), q: (V) -> ()) -> () => ()\n", "NoApplicableOverload_Kd: func use(r: ref/i32) -> () => apply(g, h)")]
     [InlineData("tie-single-i", Tie + "func apply(action: ((i32, i32)) -> ()) -> () => ()\napply(choose)\n", "NoApplicableOverload_Kd: apply(choose)")]
     [InlineData("tie-single-tuple-i", Tie + "func apply(a: (((i32, i32)) -> (), i32)) -> () => ()\napply((choose, 1))\n", "NoApplicableOverload_Kd: apply((choose, 1))")]
     [InlineData("tie-both-i", "func choose<T>(a: T, b: T) -> i32 => 0\nfunc choose<T, U>(a: T, b: U) -> i32 => 1\nfunc apply(action: (i32, i32) -> i32) -> () => ()\nfunc apply(action: (i64, i64) -> i32) -> () => ()\napply(choose)\n", "NoApplicableOverload_Kd: apply(choose)")]
