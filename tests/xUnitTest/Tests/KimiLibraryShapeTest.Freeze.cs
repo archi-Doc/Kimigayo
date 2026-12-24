@@ -548,7 +548,7 @@ public partial class KimiLibraryShapeTest
         Assert.Contains(nodes, static x => x is IfKoto or MatchKoto or DoKoto or LoopKoto);
         Assert.Contains(nodes, static x => x is IndexKoto { Right: RangeKoto });
         Assert.All(nodes, x => Assert.Null(families.ResultContexts.Get(x.SyntaxId, c.Binding)));
-        Assert.All(nodes, x => Assert.Null(families.ReceiverOperations.Get(x.SyntaxId, c.Binding).Source));
+        Assert.All(nodes, x => Assert.Equal(0, families.ReceiverOperations.Get(x.SyntaxId, c.Binding)));
         Assert.All(nodes, x => Assert.Null(families.RequirementGroups.Get(x.SyntaxId, c.Binding)));
         Assert.All(nodes, x => Assert.False(families.ResolvedSlices.Get(x.SyntaxId, c.Binding)));
         var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().Single();
