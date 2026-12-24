@@ -384,19 +384,22 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 3.5.2, 8.6.1, 15.6.4 (PLAN G3105; `g3105/p/nr-{tup,arr,opt}-i`, 91 for 7 before): so does the record of a requirement whose own clause asks the Copy of a Type that
-    // no declaration judges: Cs<S2<@A>{b}> is Copy owes `a outlives b`, by which put writes x to o.
+    // no declaration judges: Cs<S2<@A>{b}> is Copy owes `a outlives b`, by which put writes x to o. The clause may ask it of an associated Type, which the conformance
+    // alone gives (PLAN G3192; `g3105/p/nt-{tup,dec}-i`, 91 for 7 before).
     [Theory]
-    [InlineData("(#, i32)")]
-    [InlineData("[2 of #]")]
-    [InlineData("Option<(#, i32)>")]
-    public void AHandedRequirementOwesWhatTheCopyOfItsArgumentsPartsRestsOn(string argument)
+    [InlineData("(#, i32)", false)]
+    [InlineData("[2 of #]", false)]
+    [InlineData("Option<(#, i32)>", false)]
+    [InlineData("(#, i32)", true)]
+    [InlineData("#", true)]
+    public void AHandedRequirementOwesWhatTheCopyOfItsArgumentsPartsRestsOn(string argument, bool associated)
     {
         string At(string a, string b) => argument.Replace("#", $"Cs<S2<ref/i32 during {a}> during {b}>", StringComparison.Ordinal);
         var source = "contract K\n    associate Out\n    func mk(self: ref/Self) -> Self.Out\nstruct S2<A> {b}\n    Self is K\n    public let x: Option<A>\n    public let y: Option<ref/i32 during b>\n    public func mk(self: ref/Self) -> Option<ref/A during b> => .None\n" +
-            "struct Cs<X>\n    Self is Copy when X is K\n    public let n: i32\ncontract Tg<A, B, D>\n    func put(self: ref/Self, o: uniq/B, x: A)\n        D is Copy\n" +
-            $"struct Wd {{a, b}}\n    Self is Tg<ref/i32 during a, ref/i32 during b, {At("a", "b")}>\n    public let v: Option<ref/i32 during a>\n    public let w: Option<ref/i32 during b>\n" +
+            $"struct Cs<X>\n    Self is Copy when X is K\n    public let n: i32\ncontract Tg<A, B, D>\n    associate E\n    func put(self: ref/Self, o: uniq/B, x: A)\n        {(associated ? "Self.E" : "D")} is Copy\n" +
+            $"struct Wd {{a, b}}\n    Self is Tg<ref/i32 during a, ref/i32 during b, {At("a", "b")}>\n    associate Tg<ref/i32 during a, ref/i32 during b, {At("a", "b")}>.E is {At("a", "b")}\n    public let v: Option<ref/i32 during a>\n    public let w: Option<ref/i32 during b>\n" +
             "    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a)\n        origin a outlives b\n        o@follow = x\n" +
-            "func give<V, P, Q, D>(h: ref/V, o: uniq/Q, x: P, d: Option<D>)\n    V is Tg<P, Q, D>\n    D is Copy\n    h.put(o@move, x@move)\n" +
+            $"func give<V, P, Q, D>(h: ref/V, o: uniq/Q, x: P, d: Option<D>)\n    V is Tg<P, Q, D>\n    D is Copy\n{(associated ? "    V.E is Copy\n" : string.Empty)}    h.put(o@move, x@move)\n" +
             "func g(s: ref/Wd{t}, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n    var r: ref/i32 during q = m\n" +
             $"    let d: Option<{At("p", "q")}> = .None\n    give(s, r@uniq, c@follow@ref, d@move)\n";
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = 5", Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));

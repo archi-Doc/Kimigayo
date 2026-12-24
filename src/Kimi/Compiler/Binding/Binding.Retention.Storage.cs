@@ -1203,7 +1203,7 @@ public sealed partial class Binding
 
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192): a Type of a contract's instance with each projection whose Self declares the conformance in the form that its associated Type has there.
     // The call proves `Self is reference`, which makes the two references one, but the instance may name other Origins in the projection's (TyCtxt.NumberedInstance),
-    // so that no complete Type selects the conformance (KnownConformance).
+    // so that no complete Type selects the conformance (ConformanceReference).
     private BoundType KnownForm(BoundType type)
     {
         if (!type.NamesAssociatedProjection)
@@ -1213,8 +1213,8 @@ public sealed partial class Binding
 
         var parts = new KnownRewrite(this);
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
-        return form is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } && this.KnownConformance(self, reference, out _) is { } known
-            ? this.ContractType(this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, known.Reference], originArguments: [.. form.OriginArguments]), this.ConstraintScope(owner.Declaration))
+        return form is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } && this.ConformanceReference(self, reference) is { } stated
+            ? this.ContractType(this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, stated], originArguments: [.. form.OriginArguments]), this.ConstraintScope(owner.Declaration))
             : form;
     }
 
