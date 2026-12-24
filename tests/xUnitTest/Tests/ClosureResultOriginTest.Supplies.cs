@@ -13,6 +13,11 @@ public partial class ClosureResultOriginTest
         "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
         "func un(e: Option<ref/i32 during a>, d: ref/i32 during a) -> ref/i32 during a\n    match e\n        .Some(let x) => return x\n        .None => return d\n";
 
+    // Ou's clause is that of a Container of the Type that converts (container-clause).
+    private const string ContainerTypes = "struct Ou<F, A, Q, W>\n    F is Callable<(A, uniq/Q, W) -> ()>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n" +
+        "    public func mk(self: Self) -> Ou<F, A, Q, W>.In => Ou<F, A, Q, W>.In.init(self.f@move)\n    public struct In\n        Self is Go<A, Q, W>\n        public let f: F\n        public init(f: F) => self.f = f@move\n" +
+        "        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n";
+
     // A nested body that captures e assumes `c.s outlives` the name (15.6.5) and reads c.s as its candidate b, so it hands out b's value there while no
     // relation of f's own body leads from b to h.s: `f` published o alone, and safe code read a freed value through it (`call`, O0 and O2; PLAN
     // G3045). Each row is one body in two programs: as written, refused at the caller's use, which needs `b outlives o`, and with
@@ -127,7 +132,6 @@ public partial class ClosureResultOriginTest
     [InlineData("handed-function-type", "let h4: (ref/i32 during b, uniq/(ref/i32 during t.s), Option<ref/(ref/i32 during b) during t.s>) -> () = take\n            app(h4@ref, z, y@uniq, g)")]
     [InlineData("handed-to-a-conformance", "let h5 = Hg.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
     [InlineData("handed-to-a-nested-conformance", "let h5 = Hn.init(Hg.init(take, z@ref, y@ref, g@ref), z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
-    [InlineData("handed-to-a-type", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
     [InlineData("type-clause", "let h5 = Hu.init(Hg.init(take, z@ref, y@ref, g@ref), z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
     [InlineData("contract-clause", "let h4 = Hg.init(take, z@ref, y@ref, g@ref)\n            let h5 = Hw.init(Hv.init(Hg.init(take, z@ref, y@ref, g@ref), z@ref, y@ref, g@ref), h4@ref, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
     [InlineData("written-argument", "let h5 = Hq.init(Hk.init(z@ref, y@ref, g@ref), z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
@@ -148,21 +152,20 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    origin b outlives o\n", call), string.Empty);
     }
 
-    // The same by the clause of a Container that encloses the Type, also where no other path of the program names a Callable (Binding.publishesConditions).
-    [Fact]
-    public void WhatAContainersClauseMayCallIsSupplied()
+    // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). The -v forms are
+    // VALID (PLAN G3229), refused since landing II; the record owed for -i is the relation at the return.
+    [Theory]
+    [InlineData("handed-to-a-type", "", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)")]
+    [InlineData("container-clause", ContainerTypes, "let h5 = Ou.init(take, z@ref, y@ref, g@ref).mk()")]
+    public void WhatATypesClauseMayCallIsRefusedAtTheCall(string form, string types, string local)
     {
-        const string Call = "let h5 = Ou.init(take, z@ref, y@ref, g@ref).mk()\n            run(h5@ref, z, y@uniq, g)";
-        CompilationTestHelper.AssertRecordsAtLines("i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
-        CompilationTestHelper.AssertRecordsAtLines("v", Program("    origin b outlives o\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
 
-        static string Program(string premise)
+        string Program(string premise)
         {
-            var program = CalleeProgram(premise, Call);
-            var others = program.IndexOf("struct Hg<", StringComparison.Ordinal);
-            return program[..others] + "struct Ou<F, A, Q, W>\n    F is Callable<(A, uniq/Q, W) -> ()>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n" +
-                "    public func mk(self: Self) -> Ou<F, A, Q, W>.In => Ou<F, A, Q, W>.In.init(self.f@move)\n    public struct In\n        Self is Go<A, Q, W>\n        public let f: F\n        public init(f: F) => self.f = f@move\n" +
-                "        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" + program[program.IndexOf("func run<", StringComparison.Ordinal)..];
+            var program = CalleeProgram(premise, local + "\n            run(h5@ref, z, y@uniq, g)");
+            return types.Length == 0 ? program : program[..program.IndexOf("struct Hg<", StringComparison.Ordinal)] + types + program[program.IndexOf("func run<", StringComparison.Ordinal)..];
         }
     }
 
