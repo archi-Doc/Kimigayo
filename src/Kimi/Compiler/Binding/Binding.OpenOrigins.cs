@@ -299,6 +299,11 @@ public sealed partial class Binding
         var region = this.OpenOrigin(core, (variance == OriginVariance.Invariant ? PlaceVariableKey : PartRegionKey) - index);
         this.JoinRow(region, RegionRow.Of(variance));
         this.WrittenRegion(region).Place = place;
+        if (IsPlaceRegion(place))
+        {
+            this.WrittenRegion(place).Place = place; // The typed parts differ: a part that asks early names that region, whichever of them stands first.
+        }
+
         return region;
     }
 

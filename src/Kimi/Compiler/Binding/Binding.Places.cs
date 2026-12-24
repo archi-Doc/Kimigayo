@@ -56,7 +56,7 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2, 15.4.4: whether `origin` is a place's region that its end valued by one of its lower bounds. The region of the whole statement could
     // take one more, so where the value does not have a relation that asks one, the relation is not decided (A5's located limit).
-    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G9999).
+    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G<n>).
     internal bool AsksPlace(BoundOrigin origin)
         => IsPlaceRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call, Published: [{ Lower: true }, ..] };
 
