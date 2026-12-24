@@ -47,7 +47,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
         }
         else
         {
-            this.ParseMembers(ref reader, parseTypeConstraints: false, parseDeclarationContainers: true);
+            this.ParseMembers(ref reader, parseDeclarationContainers: true);
         }
     }
 

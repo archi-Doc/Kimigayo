@@ -410,7 +410,7 @@ public class Solution
 
         List<string>? notes = null;
         var file = ConfigurationText.Read<SolutionFile>(utf8, SolutionFile.Settings, "solution file", ref notes);
-        if (file?.LangVersion is { } version && !Compilation.SupportsLanguageVersion(version))
+        if (file?.LangVersion is { } version && !Compilation.IsSupportedLanguageVersion(version))
         {
             (notes ??= []).Add(DiagnosticEntries.TryGet(DiagnosticCode.UnsupportedLanguageVersion_Kd, out var entry) ?
                 entry.FormatMessage(version, Compilation.CurrentLanguageVersion) : throw new InvalidOperationException("The catalog has no UnsupportedLanguageVersion_Kd."));
