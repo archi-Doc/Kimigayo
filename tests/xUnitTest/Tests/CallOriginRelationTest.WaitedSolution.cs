@@ -705,7 +705,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 10.8, 15.6.1, 15.3.6, 8.15.2 (PLAN G2456: c1b-3 commit 2's class-1 leak; `artifacts/units/rs-7/c1b3/land/leak-gen1/`): a call variable
     // that a waiting position names (Ph.init(), whose Type slot only the expected parameter Type binds) and that an argument bounds in every case
-    // (E, p's e) is case-limited like any other (CollectCaseLimits' WaitsWithoutE): the instantiated parameter Type `Ph<ref/(Sp<s/U>.(Sr).Item)
+    // (E, p's e) is solved in each case like any other (SolveCall): the instantiated parameter Type `Ph<ref/(Sp<s/U>.(Sr).Item)
     // during z>` publishes `s/U outlives z`, the pair's borrow only where s is ref, so z's value there is `e and s'` and the result's
     // `z outlives e` is Unknown in that case. No fit records an input premise's limit, so J2's opening alone lost it (accepted, and natively a
     // read of dead storage). The generated route (a001, the finding; a method, a004; a Type function, a005), its use in an anonymous function
