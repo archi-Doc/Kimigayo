@@ -593,10 +593,12 @@ public sealed partial class Binding
 
             for (var i = 0; i < summary.Parts.Count; i++)
             {
-                if (summary.Parts[i] is ({ Kind: BoundTypeKind.SemanticsApplication } kept, var asked) && asked == intrinsic && ReferenceEquals(kept.Symbol, layer.Symbol) &&
-                    this.TryLeafCapability(kept.Components[0], IntrinsicKind.Sealed, out var other) && other == complete)
+                if (summary.Parts[i] is ({ Kind: BoundTypeKind.SemanticsApplication } kept, var asked) && asked == intrinsic && ReferenceEquals(kept.Symbol, layer.Symbol))
                 {
-                    return;
+                    if (this.TryLeafCapability(kept.Components[0], IntrinsicKind.Sealed, out var other) && other == complete)
+                    {
+                        return;
+                    }
                 }
             }
         }
@@ -669,6 +671,9 @@ public sealed partial class Binding
     // at a pair target or laid by a binder, met through projections and such layers: the Subject's argument for that pair maps exactly where
     // owner-proven in its declaring scope (OuterSemanticsUnknown); at the walking binding node's own formal it maps untested and stays that
     // node's part, its reader deciding at its own Subject; else the obligation is not recorded and the reading node's site is the limit.
+    // The summary is a kept fact, so its mapping belongs to no trial that walks it first: a formation that forms none under a layer
+    // (DECISIONS BU-240; `s/Box<t/X>` at an unknown `t`) counts no write there and reads no case of an open search (InSplitCase). The walk
+    // of the layer's target meets the same `t/X`, whose site is the limit.
     private void MapPart(ComponentSummary summary, (BoundType Type, IntrinsicKind Intrinsic) part, BoundType subject, int stored, uint query)
     {
         for (var pair = part.Type; ; pair = pair.Components[0])
@@ -687,7 +692,11 @@ public sealed partial class Binding
             }
         }
 
-        if (this.StoredType(part.Type, subject) is { } mapped)
+        var trial = (this.splitOpen, this.unformedWrites);
+        this.splitOpen = false;
+        var mapped = this.StoredType(part.Type, subject);
+        (this.splitOpen, this.unformedWrites) = trial;
+        if (mapped is not null)
         {
             this.Walk(summary, mapped, part.Intrinsic, stored, query);
         }

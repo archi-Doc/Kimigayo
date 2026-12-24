@@ -247,7 +247,9 @@ public class ComponentSummaryTest
     // P < U < L < R < E (DECISIONS BU-22): a limit is a value of the proofs that combine it, the connectives, a clause list and a
     // candidate's applicability; only where the verdict is no longer combined and is L does it answer Error resting on the site, whose
     // one record a failing check takes (its own derived); an exact refutation or proof elsewhere decides. Readers that record their own
-    // failure, such as a common Function conversion, rest on it too (SPEC 23.1.2). An unread family raises nothing.
+    // failure, such as a common Function conversion, rest on it too (SPEC 23.1.2). An unread family raises nothing. A mapping that forms no
+    // Type under a binder's layer writes into no trial (u1, u2: the calls and the declarations in both orders): the limit has the stored
+    // Type's one place whichever call walks the summary first.
     [Theory]
     [InlineData("a1", "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: (TreeNode<U>, Text.FixedBuffer during a))\n    U is OTree\n    reject(x@move)", "")]
     [InlineData("a2", "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree\n    reject(x@move)", Site)]
@@ -265,6 +267,8 @@ public class ComponentSummaryTest
     [InlineData("h1", Need + "func inspect<U>(x: FoldR<U>)\n    U is RHas and Owned\n    need(x@move)", "Unsupported_Kd Option<obj/FoldR<P2<T>>>")]
     [InlineData("ot", "func need<T>(x: T)\n    T is Owned and Transferable\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree and Transferable\n    need(x@move)", Site)]
     [InlineData("two", Need + "func inspect<U>(a: TreeNode<U>)\n    U is OTree\n    need(a@move)\nfunc again<U>(a: TreeNode<U>)\n    U is Tree and Owned\n    need(a@move)", Site)]
+    [InlineData("u1", "func ask<T>() -> i32\n    T is Transferable\n    return 0\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nfunc q0() -> i32 => ask<H<Q>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q2() -> i32 => ask<Option<H<Q>>>()", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
+    [InlineData("u2", "func q2() -> i32 => ask<Option<H<Q>>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q0() -> i32 => ask<H<Q>>()\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\nstruct Q\n    Self is K\n    associate K.B is i32\ncontract K\n    associate B\nfunc ask<T>() -> i32\n    T is Transferable\n    return 0", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
     public void ALimitIsSettledWhereItsVerdictIsNoLongerCombined(string id, string source, string records)
     {
         var c = CompilationTestHelper.ParseSuccess(Prelude + source);
