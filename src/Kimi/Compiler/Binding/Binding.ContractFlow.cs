@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -51,6 +52,12 @@ internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] 
 /// <param name="Node">The meet's or the atom's node.</param>
 /// <param name="Slots">The slots' nodes, two or more of a meet.</param>
 internal readonly record struct StoredMeet(short Node, short[] Slots);
+
+/// <summary>What a contract shows of a callable (SPEC 15.6.4).</summary>
+/// <param name="Nodes">The contract's nodes that its signature names.</param>
+/// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
+/// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
+internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
@@ -111,19 +118,21 @@ public sealed partial class Binding
         }
 
         var known = new List<HandedCallable>();
+        var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
-            if (callables[i].Nodes.Count >= 2 && handed[i].Row == HandedRow.Erased)
+            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
             {
-                flow.AddUnseen(CollectionsMarshal.AsSpan(callables[i].Nodes), CollectionsMarshal.AsSpan(callables[i].Takers));
+                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i].Nodes, taker.Above, taker.Into));
+                unseen.Add((handed[i], callables[i]));
             }
-            else if (callables[i].Nodes.Count >= 2)
+            else if (callables[i].Nodes.Length >= 2)
             {
                 known.Add(handed[i]);
             }
         }
 
-        flow.Unread = known.Count == 0 ? null : ([.. known], view);
+        flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
         var use = callee is null ? view.Premises!.Owner : OriginBinder(callee);
         OriginPremiseEnvironment? environment = null;
         try
@@ -163,7 +172,7 @@ public sealed partial class Binding
 
             // SPEC 15.3.4, 15.6.1: a nested signature's result is judged where it occurs and is no premise: it holds by the inputs', or passes nothing.
             this.OwnPremises(environment, callee, inputs, callee is null ? null : result, types?.Declaring);
-            this.AddClausePremises(environment, callee is null ? null : use, types);
+            this.AddClausePremises(environment, callee is null ? types?.Target.Declaration : use, types); // A signature's too, asked as a requirement's (TyCtxt.ChosenAt).
             this.AddInstancePremises(environment, callee, types);
             if (callee is { IsRequirement: true } && types is { Self.HasAbstractPart: false, Declaring: not null })
             {
@@ -438,13 +447,14 @@ public sealed partial class Binding
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters
     // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
-    // it. What the body gives the callable may have a part at a meet too. Takers: those of the nodes that take a Loan. SPEC 15.6: the
+    // it. What the body gives the callable may have a part at a meet too. Takers: where a Loan may be left. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
     // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
-    // past a shared layer. Each node is a taker if the callable gives a value at an Origin that each call chooses.
-    private (List<short> Nodes, List<short> Takers) CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
+    // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do;
+    // the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
-        var (nodes, takers) = (new List<short>(), new List<short>());
+        var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
         var functions = this.types.HandedCallables(callable.Signature, out _);
         for (var f = 0; f < functions.Length; f++)
@@ -459,6 +469,8 @@ public sealed partial class Binding
             for (var i = 0; i <= inputs.Length; i++)
             {
                 var type = i < inputs.Length ? inputs[i] : function.Components[1];
+                var (first, ends) = (meets.Count, new List<short>());
+                past |= !inner && this.PastPositionLimit(type);
                 foreach (ref readonly var place in this.Positions(type))
                 {
                     if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable.Member, origin))
@@ -468,18 +480,32 @@ public sealed partial class Binding
 
                     var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
+                    var taken = leaves || (keeps && (inner || !place.PastShared));
+                    if (leaves && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
+                    {
+                        chosen.Add(origin);
+                    }
+
                     if (at >= 0 && !nodes.Contains(at))
                     {
                         nodes.Add(at);
                     }
 
-                    if (at >= 0 && (leaves || (keeps && (inner || !place.PastShared))) && !takers.Contains(at))
+                    if (at >= 0 && taken && !ends.Contains(at))
                     {
-                        takers.Add(at);
+                        ends.Add(at);
                     }
                 }
 
                 this.AddStoredMeets(type, Stated, meets);
+                var stored = meets[first..];
+                takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
+                for (var end = 0; end < ends.Count; end++)
+                {
+                    ends.AddRange(stored.Where(x => x.Slots.Contains(ends[end])).Select(static x => x.Node).Except(ends).ToArray());
+                }
+
+                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
             }
 
             short Stated(BoundOrigin origin)
@@ -497,7 +523,8 @@ public sealed partial class Binding
             }
         }
 
-        return (nodes, this.Gives(callable.Signature, callable.Binder, callable.Member) ? nodes : takers);
+        takers.AddRange(past ? [([], [.. nodes])] : []);
+        return new([.. nodes], takers, chosen);
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
@@ -670,7 +697,7 @@ internal sealed class ContractFlow
     private readonly int words;
     private readonly ulong[] outlives;
     private readonly (short Input, short Position, bool Many)[] exclusive;
-    private readonly List<ulong> unseen = new(); // Per group, its nodes, then its takers.
+    private readonly List<ulong> unseen = new(); // StatedUnseen.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
     /// <param name="types">The Type of each input, then the result's.</param>
@@ -701,23 +728,23 @@ internal sealed class ContractFlow
     /// <summary>Gets the rows of <see cref="Proven"/>, for <see cref="Tie"/>.</summary>
     internal ReadOnlySpan<ulong> Rows => this.outlives;
 
-    /// <summary>Gets the number of words that a group of <see cref="StatedUnseen"/> has: its nodes, a bit for each, then in as many words those of them that
-    /// its callable may leave a Loan at.</summary>
-    internal int GroupWords => 2 * this.words;
+    /// <summary>Gets the number of words that an entry of <see cref="StatedUnseen"/> has, three times a bit for each node.</summary>
+    internal int GroupWords => 3 * this.words;
 
     /// <summary>Gets the number of words that a row of <see cref="Rows"/> has, a bit for each node.</summary>
     internal int Words => this.words;
 
-    /// <summary>Gets the groups, one after another: each the nodes of a callable that the contract hands its body, or of the callee itself,
-    /// whose own contract no one knows here. What it relates is decided per call.</summary>
+    /// <summary>Gets what the callables may do that the contract hands its body, or the callee itself, whose own contract no one knows here (SPEC 15.6.4): entries,
+    /// each the nodes of one, its group; the nodes to whose meet a Loan must come, none where these are not known; and the nodes that it comes to then. Which
+    /// of the group lead to the meet is decided per call.</summary>
     internal ReadOnlySpan<ulong> StatedUnseen => CollectionsMarshal.AsSpan(this.unseen);
 
     /// <summary>Gets the function, or the Closure's definition, whose contract it is; null for a Function value's.</summary>
     internal BindingSymbol? Callee { get; init; }
 
-    /// <summary>Gets or sets the callables that the contract hands its body whose own contract is known, as its Types name them, with the
+    /// <summary>Gets or sets the callables that the contract hands its body, as its Types name them, those whose own contract is known apart, with the
     /// reading they are in, until they are asked for (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
-    internal (Binding.HandedCallable[] Callables, Binding.RetentionView View)? Unread { get; set; }
+    internal (Binding.HandedCallable[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
 
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];
@@ -734,16 +761,31 @@ internal sealed class ContractFlow
     /// <summary>Gets or sets what the graph is worth.</summary>
     internal FlowState State { get; set; }
 
-    /// <summary>Adds a group to a list of them, unless one of it has all its nodes and takers.</summary>
-    /// <param name="groups">The groups, one after another.</param>
-    /// <param name="group">The group, in <see cref="GroupWords"/>.</param>
+    /// <summary>Adds an entry to a list of them (<see cref="StatedUnseen"/>), unless it brings no node to another, or one of the list says as much.</summary>
+    /// <param name="groups">The entries, one after another.</param>
+    /// <param name="group">The entry.</param>
     /// <returns>Whether it was added.</returns>
     internal static bool AddGroup(List<ulong> groups, ReadOnlySpan<ulong> group)
     {
+        var words = group.Length / 3;
+        var (from, to, all) = (0, 0, 0);
+        for (var word = 0; word < words; word++)
+        {
+            from += BitOperations.PopCount(group[word]);
+            to += BitOperations.PopCount(group[(2 * words) + word]);
+            all += BitOperations.PopCount(group[word] | group[(2 * words) + word]);
+        }
+
+        if (from == 0 || to == 0 || all < 2)
+        {
+            return false;
+        }
+
         for (var start = 0; start < groups.Count; start += group.Length)
         {
+            var has = CollectionsMarshal.AsSpan(groups).Slice(start, group.Length);
             var word = 0;
-            while (word < group.Length && (group[word] & ~groups[start + word]) == 0)
+            while (word < group.Length && (word / words == 1 ? group[word] == has[word] : (group[word] & ~has[word]) == 0))
             {
                 word++;
             }
@@ -825,28 +867,29 @@ internal sealed class ContractFlow
     /// <param name="to">The node outlived.</param>
     internal void Relate(int from, int to) => this.outlives[(from * this.words) + (to >> 6)] |= 1UL << to;
 
-    /// <summary>Adds the group of a callable whose own contract is not known (<see cref="StatedUnseen"/>), once.</summary>
-    /// <param name="nodes">Its nodes.</param>
-    /// <param name="takers">Those of them that it may leave a Loan at; with none it relates nothing.</param>
-    internal void AddUnseen(ReadOnlySpan<short> nodes, ReadOnlySpan<short> takers)
+    /// <summary>Adds what a callable may do whose own contract is not known (<see cref="StatedUnseen"/>), where each node of its group takes what leads to it.</summary>
+    /// <param name="nodes">Its group.</param>
+    internal void AddUnseen(short[] nodes) => Array.ForEach(nodes, node => this.AddUnseen(nodes, [node], [node]));
+
+    /// <summary>Adds what a callable may do whose own contract is not known (<see cref="StatedUnseen"/>).</summary>
+    /// <param name="nodes">Its group.</param>
+    /// <param name="above">The nodes to whose meet a Loan must come.</param>
+    /// <param name="into">The nodes that it comes to then.</param>
+    internal void AddUnseen(ReadOnlySpan<short> nodes, ReadOnlySpan<short> above, ReadOnlySpan<short> into)
     {
-        if (takers.IsEmpty)
-        {
-            return;
-        }
-
         Span<ulong> group = new ulong[this.GroupWords];
-        foreach (var node in nodes)
-        {
-            group[node >> 6] |= 1UL << node;
-        }
-
-        foreach (var node in takers)
-        {
-            group[this.words + (node >> 6)] |= 1UL << node;
-        }
-
+        Fill(nodes, group);
+        Fill(above, group[this.words..]);
+        Fill(into, group[(2 * this.words)..]);
         AddGroup(this.unseen, group);
+
+        static void Fill(ReadOnlySpan<short> nodes, Span<ulong> bits)
+        {
+            foreach (var node in nodes)
+            {
+                bits[node >> 6] |= 1UL << node;
+            }
+        }
     }
 
     /// <summary>Finds the relations of a call that last (SPEC 15.6): each edge of its graph from one exclusive position of an input or of the result

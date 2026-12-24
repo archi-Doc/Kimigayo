@@ -9,8 +9,8 @@ namespace Kimi.Compiler.Mir;
 // Output: the pairs of a group's members of which a Loan at the one may come to the other.
 // Invariants: a Loan comes along the class's edges and the formed ones. All Fixed Origins of the body count as one, for no one here sees what relates them.
 // A meet, or an atom with a value in the class, is as the longer end every operand and as the shorter end one of them, as Related reads it
-// (MirOrigins.Flows.cs): it leads where each of its operands does, and where its own edges do. A group of n members takes one walk each, up from the
-// member, and the view one more, up from all Fixed nodes. What a recorded failure leaves open is yes.
+// (MirOrigins.Flows.cs): it leads where each of its operands does, and where its own edges do, and a member of several Origins is their meet. A group takes
+// one walk for each taker, up from it, and the view one more, up from all Fixed nodes. What a recorded failure leaves open is yes.
 // Must not: judge, record, or prove: a pair is what may be, never what holds.
 internal sealed partial class MirOrigins
 {
@@ -80,9 +80,9 @@ internal sealed partial class MirOrigins
         this.aboveFixed.AddRange(this.reachQueue.AsSpan(0, count));
     }
 
-    /// <summary>Adds each two members of a group of which a Loan at the first may come to the second in the view that <see cref="BeginReaches"/> read.</summary>
+    /// <summary>Adds each giver and taker of a group of which a Loan at the first may come to the second in the view that <see cref="BeginReaches"/> read.</summary>
     /// <param name="group">What each member stands for, one or more Origins, a member's one after another; null for one that the call leaves its
-    /// callee, which may be any.</param>
+    /// callee, which may be any. A taker's number is below 0.</param>
     /// <param name="site">A site in the body, which locates a broken contract.</param>
     /// <param name="pairs">What receives the pairs.</param>
     internal void Reaches(ReadOnlySpan<(short Member, BoundOrigin? Origin)> group, SourceRef site, List<(short From, short To)> pairs)
@@ -104,6 +104,17 @@ internal sealed partial class MirOrigins
                 }
             }
 
+            if (!any && this.heldNodes.Count > first + 1)
+            {
+                var whole = this.heldNodes[first];
+                for (var j = first + 1; j < this.heldNodes.Count; j++)
+                {
+                    whole = types.MeetAtom(this.key, whole, this.heldNodes[j], site);
+                }
+
+                this.heldNodes.Insert(first, whole); // The body may relate the meet itself.
+            }
+
             var own = this.heldNodes.Count;
             for (var j = first; !any && j < this.heldNodes.Count; j++)
             {
@@ -116,6 +127,11 @@ internal sealed partial class MirOrigins
         this.ReadNodes(site);
         foreach (var taker in this.reachEnds)
         {
+            if (taker.Member >= 0)
+            {
+                continue;
+            }
+
             if (!taker.Any)
             {
                 this.BeginWalk();
@@ -130,7 +146,7 @@ internal sealed partial class MirOrigins
 
             foreach (var giver in this.reachEnds)
             {
-                if (giver.Member != taker.Member && (giver.Any || taker.Any || this.Arrives(giver)))
+                if (giver.Member >= 0 && (giver.Any || taker.Any || this.Arrives(giver)))
                 {
                     pairs.Add((giver.Member, taker.Member));
                 }
@@ -155,16 +171,16 @@ internal sealed partial class MirOrigins
         return read.Kind == OriginAtomKind.Dependent;
     }
 
-    // Whether the last walk, up from another member, met each Origin of this one.
+    // Whether the last walk, up from a taker, met this giver: its one node, or of several their meet, which is the first, or each other one.
     private bool Arrives(in ReachEnd giver)
     {
-        var arrives = true;
-        for (var i = giver.First; arrives && i < giver.Own; i++)
+        var met = giver.Own - 1;
+        while (met > giver.First && this.reachStamps[this.heldNodes[met]] == this.reachStamp)
         {
-            arrives = this.reachStamps[this.heldNodes[i]] == this.reachStamp;
+            met--;
         }
 
-        return arrives;
+        return (met == giver.First && giver.Own > giver.First + 1) || this.reachStamps[this.heldNodes[giver.First]] == this.reachStamp;
     }
 
     // Reads each node that is new since BeginReaches began, as a group's Origin or an operand may be: whether it is Fixed, and what it holds.

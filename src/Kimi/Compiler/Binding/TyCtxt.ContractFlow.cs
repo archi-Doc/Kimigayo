@@ -96,7 +96,7 @@ internal sealed partial class TyCtxt
     /// <returns>The calls that its body may make of them; one through which two of its nodes cannot meet is left out.</returns>
     internal ReadOnlySpan<HandedCall> Handed(ContractFlow flow)
     {
-        if (flow.Unread is var (callables, view))
+        if (flow.Unread is var (callables, unseen, view))
         {
             var handed = new HandedCall[callables.Length]; // No lambda: it would cost every later question.
             for (var i = 0; i < handed.Length; i++)
@@ -105,6 +105,21 @@ internal sealed partial class TyCtxt
             }
 
             (flow.Handed, flow.Unread) = (handed, null);
+            foreach (var (callable, places) in unseen)
+            {
+                foreach (var origin in places.Chosen)
+                {
+                    var (known, above, into) = this.ChosenAt(flow, callable, origin, view);
+                    if (known)
+                    {
+                        flow.AddUnseen(places.Nodes, above, into);
+                    }
+                    else
+                    {
+                        flow.AddUnseen(places.Nodes);
+                    }
+                }
+            }
         }
 
         return flow.Handed;
@@ -258,7 +273,7 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
-        this.TakeChosen(flow, callable.Signature, chosen, places, view);
+        this.TakeChosen(flow, callable, chosen, places, view);
         return new(own, [.. places], []);
 
         short Stated(BoundOrigin origin)
@@ -273,49 +288,64 @@ internal sealed partial class TyCtxt
         }
     }
 
-    // SPEC 15.6.4, 15.3.7: the places at Origins that the asked signature chooses per call, numbered after the contract's nodes. The callable's contract was
-    // compared with the signature for each choice, so what comes to such an Origin comes to each node that the body may choose there: one to which every Origin
-    // leads that the signature has above it. The first ones of these stand for all, since the rows are closed. What is given there leads on by the
-    // signature's own premises alone, which the contract has.
-    private void TakeChosen(ContractFlow flow, BoundType signature, List<BoundOrigin> chosen, List<HandedPlace> places, Binding.RetentionView view)
+    // SPEC 15.6.4, 15.3.7: the places at Origins that the asked signature chooses per call, numbered after the contract's nodes: what is left there comes to
+    // each node that the body may choose (ChosenAt), and what is given there leads on by the signature's own premises alone, which the contract has.
+    private void TakeChosen(ContractFlow flow, in Binding.HandedCallable callable, List<BoundOrigin> chosen, List<HandedPlace> places, Binding.RetentionView view)
     {
         var count = flow.Origins.Length;
-        if (chosen.Count == 0 || !places.Exists(x => x.Given && x.Node < count))
-        {
-            places.RemoveAll(x => x.Node >= count);
-            return;
-        }
-
-        var asked = this.ValueContract(signature, signature, view.Premises!, view.Cases);
+        var gives = places.Exists(x => x.Given && x.Node < count);
         for (var i = places.Count - 1; i >= 0; i--)
         {
             var place = places[i];
-            if (place.Node < count)
+            if (place.Node >= count)
             {
-                continue;
-            }
-
-            places.RemoveAt(i);
-            if (!place.Taken)
-            {
-                continue;
-            }
-
-            var at = asked.Node(chosen[place.Node - count]); // With none, nothing is known above it, and each node may be chosen.
-            var above = Enumerable.Range(0, asked.Origins.Length).Where(x => at >= 0 && asked.Proven(x, at)).Select(x => flow.Node(asked.Origins[x])).Where(x => x >= 0).ToArray();
-            var open = Enumerable.Range(0, count).Where(x => Array.TrueForAll(above, y => flow.Proven(y, x))).ToArray();
-            foreach (var node in open)
-            {
-                if (!Array.Exists(open, x => x != node && flow.Proven(x, node) && (x < node || !flow.Proven(node, x))))
+                places.RemoveAt(i);
+                foreach (var into in gives && place.Taken ? this.ChosenAt(flow, callable, chosen[place.Node - count], view).Into : [])
                 {
-                    places.Add(new((short)node, place.Own, Given: false, Taken: true));
+                    places.Add(new(into, place.Own, Given: false, Taken: true));
                 }
             }
         }
     }
 
-    // The graph of a callable value under the premises its Types are read in (Premises, RecordOf's rule for one that is handed over).
-    private ContractFlow ValueContract(BoundType callee, BoundType signature, BindingScope premises, ReadOnlySpan<PairCase> view)
+    // SPEC 15.6.4, 15.3.7: what a callable leaves at an Origin that its signature chooses per call. Its contract was compared with the signature for every
+    // choice, so a Loan comes there only from what outlives the meet of all that the signature has above it (Above, the contract's nodes; with none, nothing
+    // does), and goes on to each node that the body may choose there, one that all of these outlive (Into: the first ones, which stand for all, since the rows
+    // are closed). A requirement's signature has its own clauses, whose relations the contract has too; what its evidence owes the contract has not, so that
+    // is not asked here. The contract that the callable is itself has a node for the Origin. What is above is not Known where a hidden part stands there that
+    // names an Origin which the signature chooses, for the contract has no node for it, and what it stores may be what the contract relates (PLAN G3332 ends
+    // this): a callable that no one sees then takes at each node of its group what leads there, and a known one leaves at Into, by those above that have a
+    // node. A signature that chooses more Origins than a graph has nodes (FlowBound) has none, while the contract is whole without them: with none given
+    // above, every node may be chosen and has every Loan.
+    private (bool Known, short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin, Binding.RetentionView view)
+    {
+        var signature = callable.Signature;
+        var itself = flow.Node(origin) >= 0 && (callable.Member is null || ReferenceEquals(callable.Member, flow.Instance));
+        var asked = itself ? flow : this.ValueContract(signature, signature, view.Premises!, view.Cases, callable.Function);
+        var (at, above) = (asked.Node(origin), new List<short>());
+        var whole = at >= 0 && asked.State == FlowState.Whole;
+        for (var x = 0; whole && x < asked.Origins.Length; x++)
+        {
+            var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder);
+            if (!own && asked.Proven(x, at))
+            {
+                above.Add((short)flow.Node(asked.Origins[x]));
+            }
+        }
+
+        var known = above.RemoveAll(static x => x < 0) == 0;
+        if (whole && known && (itself || above.Count == 0))
+        {
+            return (known, [.. above], above.Count == 0 ? [] : [(short)at]);
+        }
+
+        var open = Enumerable.Range(0, flow.Origins.Length).Where(x => above.TrueForAll(y => flow.Proven(y, x))).ToArray();
+        return (known, [.. above], [.. open.Where(x => !Array.Exists(open, y => y != x && flow.Proven(y, x) && (y < x || !flow.Proven(x, y)))).Select(static x => (short)x)]);
+    }
+
+    // The graph of a callable value under the premises its Types are read in (Premises, RecordOf's rule for one that is handed over); `member`: the
+    // requirement that a signature is of, whose clauses it has, null for a value's.
+    private ContractFlow ValueContract(BoundType callee, BoundType signature, BindingScope premises, ReadOnlySpan<PairCase> view, Subst? member = null)
     {
         if (Binding.CallableCore(callee) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } function } item)
         {
@@ -328,14 +358,14 @@ internal sealed partial class TyCtxt
         }
 
         var bounded = this.BoundedReceiver(callee);
-        var key = this.ContractKey(null, signature, null, new(premises, this.CasesOf(callee, signature, view)), bounded: bounded);
+        var key = this.ContractKey(null, signature, member, new(premises, this.CasesOf(callee, signature, view)), bounded: bounded);
         if (!this.contracts.TryGetValue(key, out var flow))
         {
             var inputs = this.InputsInView(bounded is null ? Inputs(signature) : [bounded, .. Inputs(signature)], key.View);
             var result = binding.InView(signature.Components[1], key.View);
             this.retentionBounds.Clear();
             this.retentionSubjects.Clear();
-            flow = binding.FormContract(null, inputs, result, null, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder, bounded is null ? signature : null), key.View), key.View);
+            flow = binding.FormContract(null, inputs, result, member, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder, bounded is null ? signature : null), key.View), key.View);
             this.contracts.Add(key, flow);
         }
 
