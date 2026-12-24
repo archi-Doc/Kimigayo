@@ -173,7 +173,7 @@ public sealed partial class Binding
             while (!(borrows = borrows.Next(varying)).IsNone);
 
             this.readsUnboundedRegion |= held;
-            return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
+            return rests is null ? ConstraintProof.Proven : this.ErrorFrom(rests);
         }
 
         if (this.readsUnboundedRegion)

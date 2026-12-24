@@ -27,9 +27,6 @@ public sealed class RangeKoto : ExpressionKoto
     /// <summary>Gets a value indicating whether the end endpoint is included.</summary>
     public bool IsInclusive { get; private set; }
 
-    /// <summary>Gets a value indicating whether neither endpoint was specified.</summary>
-    public bool IsFull => this.Start is null && this.End is null;
-
     /// <summary>Initializes a new instance of the <see cref="RangeKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="operatorRange">The <c>..</c> or <c>..=</c> token span.</param>

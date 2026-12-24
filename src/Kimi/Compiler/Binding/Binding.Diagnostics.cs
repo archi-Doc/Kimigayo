@@ -887,14 +887,14 @@ public sealed partial class Binding
     private Koto? ConstraintCause(Koto node)
     {
         var problem = this.report.Count == 0 ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(BindingFailure.InvalidConstraint), 0);
-        return problem >= 0 && this.FactOf(problem, ProblemFactKind.Cause) is { } cause ? this.compilation.SyntaxOf(cause.Site) : null;
+        return problem >= 0 && this.report.Causes(problem) is [var cause, ..] ? this.compilation.SyntaxOf(cause.Site) : null;
     }
 
-    // R7-M62 (F's C2 ruling 306): an Error outcome's record whose one fact names its cause (FailConstraint's record, a requirement's named
+    // R7-M62 (F's C2 ruling 306): an Error outcome's record whose one cause is named (FailConstraint's record, a requirement's named
     // part, Constraints.Requirements) is derived from that cause when the cause's own record is missing information: that cause; null for
     // any other problem. IsDerived reads it for a Node row after the node's inputs, and DerivedKeys keys such a record by it.
     private Koto? MissingInformationCause(in BindingIssue issue)
-        => issue.Failure == BindingFailure.InvalidConstraint && issue.Problem >= 0 && this.report.Facts(issue.Problem) is [{ Kind: ProblemFactKind.Cause } named] &&
+        => issue.Failure == BindingFailure.InvalidConstraint && issue.Problem >= 0 && this.report.Causes(issue.Problem) is [var named] &&
             this.compilation.SyntaxOf(named.Site) is { } cause && this.IsMissingInformation(cause) ? cause : null;
 
     // The adapter's InvalidConstraint row (F's C2 ruling 306), a direct record (a missing-information cause's derived record is

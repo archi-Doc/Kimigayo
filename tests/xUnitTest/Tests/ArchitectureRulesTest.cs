@@ -80,7 +80,7 @@ public class ArchitectureRulesTest
         "Binding.Capabilities.cs=5;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
-        "Binding.ConditionalConformances.cs=2;" +
+        "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConstraintValidation.cs=8;" +
         "Binding.Constraints.Substitution.cs=2;" +
         "Binding.Constraints.cs=8;" +
@@ -166,6 +166,12 @@ public class ArchitectureRulesTest
         @"\bHelperNeed[s]\b|\bUtf8(?:Buffer|Format)Runtim[e]\b|\bCompilerFunctio[n](?:Kind|Effect)?\b|\bIntrinsicDispositio[n]\.(?:Of|Effect)\b|" +
         @"\bKimiLibraryContaine[r]\b|\bIs(?:Storage|Raw)Operatio[n]\b|\bIsUnsource[d]\b|\bRuntimeAb[i]\.(?:TextWriter|WriteLine)\b|" +
         @"\bFormattin[g](?:Helper)?Row\b|\bForma[t](?:Estimate|Fixed|Heap)\b|\bIntrinsicWriter\.Unproduce[d]\b|Transitional\(""R[8]""";
+
+    // R9's deleted entries (its units F1, F2, F4 and B1): the three item loops, the four Type entries beside ParseType, the two helper
+    // classes folded into their owners and the IR's symbol reader. A letter in brackets keeps the pattern from matching its source.
+    private const string DeletedByR9 =
+        @"\bParse(?:ExecutableItem|MemberItem|RootItem)[s]\b|\bParse(?:DeclarationTyp|ContainerReferenc|DelimitedTyp)[e]\b|\bParseTypeArgumen[t]\b|" +
+        @"\bSymbolFromNam[e]\b|\b(?:Compiler|UnicodeIdentifier)Helpe[r]\b";
 
     // The same for the seven names R8 deleted that tests still use (DECISIONS R8-M11, R8-M19, R8-M24, R8-M30, R8-M44, R8-M48): six in
     // fail-before and history comments, one as the label of FunctionCodegenTest's first FormattingPrograms row, a live test name. Only the
@@ -603,6 +609,11 @@ public class ArchitectureRulesTest
     [InlineData("Source references to R8's deleted components", "src", "*.cs", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Project references to R8's deleted components", "src/Kimi", "*.csproj", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Test references to R8's deleted components", "tests", "*.cs", DeletedByR8, 0)]
+    // R9-X1b: the same for R9's deleted entries. No declaration is exempt from a structure limit (plan §10.3): CodeRuleException, the one
+    // way to state an exemption, has no user.
+    [InlineData("Source references to R9's deleted components", "src", "*.cs", DeletedByR9, 0)]
+    [InlineData("Test references to R9's deleted components", "tests", "*.cs", DeletedByR9, 0)]
+    [InlineData("Structure-limit exemptions", "src", "*.cs", @"\[CodeRuleException\b", 0)]
     // The same for R7's deleted names already at 0 (R7-X1a), over the sources, the project file and the tests as R8's rows.
     [InlineData("Source references to R7's deleted components", "src", "*.cs", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
     [InlineData("Project references to R7's deleted components", "src/Kimi", "*.csproj", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
@@ -707,6 +718,10 @@ public class ArchitectureRulesTest
     // the library witness rows' own slots.
     [InlineData("Type-namespace reads", "src/Kimi/Compiler/Binding", @"\.Types\.(?:GetValueOrDefault|TryGetValue)\(", "Binding.Aliases.cs=1;Binding.LibraryWitnesses.cs=1;Binding.Modules.cs=2;Binding.ResolvePath.cs=2;Binding.Types.cs=1")]
     [InlineData("Writes of a use's imported environment", "src/Kimi/Compiler/Binding", @"\.importedContainers\[", "Binding.ResolvePath.cs=1")]
+    // R9-X1b: one loop reads every item list (Parser.ParseItems over an IItemList: a container's members, a document's root items or a
+    // body's), and one entry every Type (Parser.ParseType, whose TypeContext is the Type's position).
+    [InlineData("Lists of the one item loop", "src/Kimi/Compiler/Parsing", @"\bIItemList\b", "Koto/Declarations/DeclarationContainers/DeclarationContainerKoto.cs=1;Koto/Declarations/DeclarationContainers/GroupKoto.cs=1;Parser.Blocks.cs=6")]
+    [InlineData("The one Type grammar entry", "src/Kimi/Compiler/Parsing", @"\bstatic\s+\S+\s+ParseType\(", "Parser.Types.cs=1")]
     // PLAN G647: a walk of one Type's parts has no count of its own, so a depth or count compared with a literal stays at the census's
     // sites, over the whole compiler (Mir/Build and Mir/Analysis are in scope and have none): Origin-term nesting (FunctionTypes'
     // inner Origin), a record path's length (TypeRelations.Walk) and sizes that bound no walk
@@ -938,6 +953,8 @@ public class ArchitectureRulesTest
     // DependencyLock.Validate. The row counts only the contiguous spelling, so review reads the other spellings: the reversed order, an
     // || form, two typed catches and a copy followed by "or X".
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
+    // The R7-R9 plan's §10.1 item 2 (the owner's O-617 (a)): the gap's one report is a group-static Closure's, until P42 keys that storage.
+    [InlineData("Uses of P42's capability gap", "src/Kimi/Compiler", @"\bCapabilityGap\.EnclosingInstance\b", "Backend/Capability.cs=1;Backend/Instances/InstanceCollector.Admit.cs=1")]
     public void SourcePatternStaysAtItsSites(string rule, string directory, string regex, string sites)
     {
         var expression = new Regex(regex);
@@ -1143,14 +1160,16 @@ public class ArchitectureRulesTest
                     key.GetFields(Fields).Any(x => ReachesNode(x.FieldType, seen)));
     }
 
-    // G949 D2b-d's d13 (DECISIONS BU-220): NodeColumns holds Binding's private node families, read and written only through each
-    // family's accessor, so no source file outside Compiler/Binding names it.
-    [Fact]
-    public void NodeColumnsIsNamedOnlyInBinding()
+    // A name that only its owner's folders of src/Kimi may spell: NodeColumns holds Binding's private node families, read and written only
+    // through each family's accessor (DECISIONS BU-220); UnwrapParentheses is Syntax's and Binding's (COMPILER_ARCHITECTURE, R7).
+    [Theory]
+    [InlineData("NodeColumns", "Compiler/Binding")]
+    [InlineData("UnwrapParentheses", "Compiler/Binding;Compiler/Parsing")]
+    public void ANameStaysInItsFolders(string name, string folders)
     {
-        var binding = Path.Combine(Repository.Root, "src", "Kimi", "Compiler", "Binding") + Path.DirectorySeparatorChar;
-        var name = new Regex(@"\bNodeColumns\b");
-        Assert.DoesNotContain(SourceFiles("src", "*.cs"), x => !x.StartsWith(binding, StringComparison.OrdinalIgnoreCase) && name.IsMatch(File.ReadAllText(x)));
+        var inside = folders.Split(';').Select(static x => Path.Combine(Repository.Root, "src", "Kimi", x.Replace('/', Path.DirectorySeparatorChar)) + Path.DirectorySeparatorChar).ToArray();
+        var word = new Regex($@"\b{name}\b");
+        Assert.DoesNotContain(SourceFiles("src", "*.cs"), x => !inside.Any(y => x.StartsWith(y, StringComparison.OrdinalIgnoreCase)) && word.IsMatch(File.ReadAllText(x)));
     }
 
     // PLAN G949 S1-b2 (d11; DECISIONS BU-220): every Type carries the dense id its maker gave it, so only TyCtxt, which numbers each Type it
@@ -1219,20 +1238,24 @@ public class ArchitectureRulesTest
             static x => Assert.Equal("false", x.ArgumentList.Arguments[3].Expression.ToString()));
     }
 
-    // G668-R c5 (DECISIONS R7-M130; the owner's O-555 (a), 2026-11-28): Mir keeps COMPILER_ARCHITECTURE's code rules at zero findings
-    // with no baseline, a subset of the rules the analyzer CR-R1 removed checked (KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010,
-    // KR3002 and KR3003), read by Roslyn from the syntax alone (CodeRuleFindings), so comments and strings do not count. Each finding is
-    // `File:line rule`. Not seen, so review reads them: an attribute's argument and every area outside Mir.
-    [Fact]
-    public void MirKeepsTheCodeRules()
+    // G668-R c5 (DECISIONS R7-M130; the owner's O-555 (a), 2026-11-28): Mir, and since R9-X1a the folders R9 moved (Build,
+    // Documentation), keep COMPILER_ARCHITECTURE's code rules at zero findings with no baseline, a subset of the rules the analyzer CR-R1
+    // removed checked (KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010, KR3002 and KR3003), read by Roslyn from the syntax alone
+    // (CodeRuleFindings), so comments and strings do not count. Each finding is `File:line rule`. Not seen, so review reads them: an
+    // attribute's argument and every other area.
+    [Theory]
+    [InlineData("src/Kimi/Compiler/Mir")]
+    [InlineData("src/Kimi/Build")]
+    [InlineData("src/Kimi/Documentation")]
+    public void FolderKeepsTheCodeRules(string folder)
     {
-        var root = Path.Combine(Repository.Root, "src/Kimi/Compiler/Mir");
+        var root = Path.Combine(Repository.Root, folder);
         var options = new CSharpParseOptions(LanguageVersion.Preview);
-        var findings = SourceFiles("src/Kimi/Compiler/Mir", "*.cs")
+        var findings = SourceFiles(folder, "*.cs")
             .SelectMany(file => CodeRuleFindings(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, cancellationToken: TestContext.Current.CancellationToken).GetRoot(TestContext.Current.CancellationToken))
                 .Select(x => $"{Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/')}:{x}"))
             .Order(StringComparer.Ordinal).ToArray();
-        Assert.True(findings.Length == 0, $"Mir's code rules: {string.Join("; ", findings)}.");
+        Assert.True(findings.Length == 0, $"{folder}'s code rules: {string.Join("; ", findings)}.");
     }
 
     // R7-C3 C3c (RP6; DECISIONS R7-M24, R7-M63; the Front's C3 design §3 and §7 item 2): SPEC 8.2.3's identity of two Types in a view
@@ -1347,7 +1370,7 @@ public class ArchitectureRulesTest
         };
     }
 
-    // MirKeepsTheCodeRules' findings in one file, each `line rule` (the analyzer's definitions: draft/Changes/2026-10-11 Code Rules
+    // FolderKeepsTheCodeRules' findings in one file, each `line rule` (the analyzer's definitions: draft/Changes/2026-10-11 Code Rules
     // Analyzer.md §4.2-4.3):
     // - params>6, out>1, bool>1, default>2: a method's, constructor's, operator's, local function's, indexer's or delegate's parameters (a
     //   primary constructor's are data, not counted): over 6 (a constructor's count has no limit, CR-R2), over 1 `out`, over 1 by-value

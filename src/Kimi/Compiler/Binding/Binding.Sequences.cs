@@ -217,7 +217,9 @@ public sealed partial class Binding
         var proof = this.ProveConstraint(proposition, scope, source);
         if (proof == ConstraintProof.Proven)
         {
-            return this.Record(source, BindingFailure.Unsupported, []);
+            // SPEC 23.1.2: the boundary's input is the entry or step call that did not bind.
+            var input = this.FailedInput(HirTables.EntryCall(source)) ?? this.FailedInput(HirTables.Iteration(source)!.Next);
+            return this.Record(source, BindingFailure.Unsupported, input is { } failed ? [failed] : []);
         }
 
         // SPEC 4.6.4: a range Subject's record relates its selected entry (role 2, "entry") and keeps the proposition, whose boundary Types

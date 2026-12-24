@@ -378,7 +378,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 
     // SPEC 8.3.3 Recursion, Unbounded Types (DECISIONS BU-50): a conformance binding revisited while it is being resolved, directly
     // (`A.Item is A.Item`), through another binding (A and B) or with a growing argument (`G<T> { Item is G<G<T>>.Item }`, A<T> and B<T>),
-    // names no Type. Each specification on the cycle and its projection keep their InvalidConstraint_Kd records, as each use of the
+    // names no Type. The cycle's first conformance has its InvalidAssociatedType_Kd (SPEC 23.1.2: the others rest on it, none on its own
+    // record), and each specification on the cycle and its projection keep their InvalidConstraint_Kd records, as each use of the
     // conformance (a parameter's Type, a call's) and the call's NoApplicableOverload_Kd do, and normalizing or storing an instance whose
     // Field projects through it ends; the growing forms overflowed the stack before (ContractTypeCore at the call, KeptType in the MIR).
     // A Field whose projection names no Type does not substitute (null), so the instance's storage is Rejected, a dependent of the
@@ -397,7 +398,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(source);
         var use = $"InvalidConstraint_Kd HA<{subject}>";
         Assert.Equal(
-            [.. specifications.Split(',').SelectMany(static x => (string[])[$"InvalidConstraint_Kd associate HasItem.Item is {x}", $"InvalidConstraint_Kd {x}"]),
+            ["InvalidAssociatedType_Kd Self is HasItem", .. specifications.Split(',').SelectMany(static x => (string[])[$"InvalidConstraint_Kd associate HasItem.Item is {x}", $"InvalidConstraint_Kd {x}"]),
                 use, $"NoApplicableOverload_Kd HA<{subject}>.init(null)", use],
             c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.Empty(c.Problems);
@@ -425,7 +426,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         var use = $"InvalidConstraint_Kd HA<{subject}>";
         var derived = derivations.Split(':', ',');
         string[] records = specification.Length == 0 ? [] :
-            [$"InvalidConstraint_Kd associate HasItem.Item is {specification}", $"InvalidConstraint_Kd {specification}",
+            ["InvalidAssociatedType_Kd Self is HasItem", $"InvalidConstraint_Kd associate HasItem.Item is {specification}", $"InvalidConstraint_Kd {specification}",
                 .. derived.Chunk(2).Select(static x => $"InvalidConstraint_Kd {x[1]}"), use];
         Assert.Equal(records, c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.Empty(c.Problems);
