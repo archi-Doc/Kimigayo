@@ -314,7 +314,7 @@ public sealed partial class Binding
     // it (CaseStrongest), and what its row forms from two such ends is not published (one is: RecordedLower), so it stands there as itself and a failing
     // relation over it is not decided (A5's located limit). A fixed bound, a region of a body around its own among them (RegionIn), shares no cycle: with one
     // that gives nothing the row forms nothing.
-    // Temporary: goes when what a row forms from more than one such end is published too (PLAN G834-b, ReadInCase).
+    // Temporary: goes when what a row forms from more than one such end is published too (PLAN G3055, ReadInCase).
     internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows)
     {
         for (var k = 0; k < origin.Operands.Count; k++)

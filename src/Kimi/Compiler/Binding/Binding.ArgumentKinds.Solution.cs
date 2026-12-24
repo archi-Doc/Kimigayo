@@ -516,8 +516,8 @@ public sealed partial class Binding
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
         // an Origin parameter or per-call input (SPEC 15.3.4), a variable of the solve, is published to it (OriginInference.OpensRegion),
-        // which writes it as its evidence candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`,
-        // SPEC 15.3.6's candidate with the region for the bounds not known yet, and E is kept in the candidate's openings
+        // which writes it as its evidence candidate met with the call's region (CallRegion), or as the region alone where that candidate differs by case or is none (WriteCallValues).
+        // Otherwise the solution is `(E and region)`, SPEC 15.3.6's candidate with the region for the bounds not known yet, and E is kept in the candidate's openings
         // (OriginInference.Opened), which start empty at its first solve. A candidate without a waiting position (HasWaitingPosition, the rows CollectPositionNames
         // reads) reads nothing more. The Origin parameters' half runs
         // before the solve (OpenWaited), the Type slots' half after it, over the slots' values once the solve's values replaced their
