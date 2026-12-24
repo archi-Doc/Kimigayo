@@ -569,9 +569,6 @@ public class ArchitectureRulesTest
     // (AddPremiseEdge, bu20's C0d).
     [InlineData("Mir reads of an Origin's slot, binder or forming body", "src/Kimi/Compiler/Mir", "*.cs", @"(\b[Oo]rigin|[Aa]tom)\w*\??\.(Slot|Binder|Body)\b|\.DeclaringBody\b", 0)]
     [InlineData("Premise edges written outside the premise catalog's writer", "src/Kimi/Compiler", "*.cs", @"(?<!this)\.AddEdge\(", 1)]
-    // DECISIONS BU-105 (R7-D1): BindingSymbol.Resolving is the variable binding's own Running flag until R7-D2 d4 makes the variable
-    // binding a declaration query; the header's use of it went to Binding.DeclQuery. A property pattern reads it too.
-    [InlineData("Binding reads and writes of BindingSymbol.Resolving (0 at R7-D2 d4)", "src/Kimi/Compiler/Binding", "*.cs", @"\.Resolving\b|\bResolving\s*:", 5)]
     // DECISIONS BU-111 (amended by G478): a Binding failure fact records typed parts, and its explanation text is formed only by the
     // diagnostics adapter. None is left: R7-E3 E3b-1 records the unbound slot as a related location (UnboundSlotFact.Note went).
     [InlineData("String explanations in Binding failure facts", "src/Kimi/Compiler/Binding", "*.cs", @"\bstring (?:Condition|Reason|Note)\b(?=[,)])", 0)]
@@ -618,12 +615,12 @@ public class ArchitectureRulesTest
     // reviewed. An implementer lists IMirUses in its base list after any other; a generic constraint (where T : struct, IMirUses) is none.
     [InlineData("Readers of MirUses", "src/Kimi", @"(?<!\bwhere\s+\w+\s*):\s*(?:[\w.<>]+\s*,\s*)*IMirUses\b", "Compiler/Backend/Instances/InstanceCollector.Layouts.cs=1;Compiler/Mir/Analysis/MirBorrows.Accesses.cs=1;Compiler/Mir/Analysis/MirBorrows.Liveness.cs=1;Compiler/Mir/Analysis/MirEffects.cs=1;Compiler/Mir/Analysis/MirInit.cs=1;Compiler/Mir/Analysis/MirMoveData.cs=1;Compiler/Mir/MirValidator.Diverged.cs=1;Compiler/Mir/MirValidator.cs=1")]
     // DECISIONS BU-105: a declaration query's state has one writer, Binding.DeclQuery's transitions (R7-D2 d2's FailQuery the fourth),
-    // and is read outside the component only at its interim: BindVariableCore's guard (Variables, until d4). PLAN G949 S1-1 (B4): the
+    // and no reader outside the component (R7-D2 d4 took the last, BindVariableCore's guard). PLAN G949 S1-1 (B4): the
     // freeze's verify half reads the library's states in the component (LibraryQueryFault, three reads); CompleteQuery and FailQuery
     // read the prior state, QueryRecord the failed answer, HeaderRunningOrFailed the frame fact (G812 rulings 174, 176: TypedByHeader's),
     // QueryNotStarted the not-started state a lookup that demands nothing reads (EnvironmentPending, PLAN G2497).
     [InlineData("Writes of a declaration query's state", "src/Kimi/Compiler", @"\.SetQueryState\(", "Binding/Binding.DeclQuery.cs=4")]
-    [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=11;Binding/Binding.Variables.cs=1")]
+    [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=11")]
     // R7-V1 (PLAN G375): a declared signature's walk is the row's, computed at the row and outside it, for a requirement's call and (PLAN
     // G949 S1-r2, DECISIONS BU-120's line) a demand before the gate; the walk's declaration is the third count. All three go at R7-C2
     // (PLAN G375). A conformance computes none (the owner's O-44).

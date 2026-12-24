@@ -92,8 +92,8 @@ public sealed partial class Binding
             return this.CompleteDependent(variable, directive);
         }
 
-        // Interim until R7-D2 d4 (Binding.DeclQuery): the variable binding and the header read each other's Running state.
-        if (symbol.Resolving || this.QueryState(symbol, DeclQueryKind.Signature) == DeclState.Running)
+        // The Variable kind's re-entry rule (Binding.DeclQuery; SPEC 9): pending, withdrawn where the interrupted binding completes the declaration.
+        if (this.BeginQuery(symbol, DeclQueryKind.Variable) == DeclState.Running)
         {
             return this.RecordPending(variable, BindingFailure.Cycle, []);
         }
@@ -112,8 +112,6 @@ public sealed partial class Binding
             signaturesWait = SignaturesWaitForType(symbol.Property); // The header left them to the publication below.
             this.CheckCaseBound(variable);
         }
-
-        symbol.Resolving = true;
 
         // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) and its
         // initializer's written set Types' (BindOriginSetTypes; SPEC 15.4.4) among them. Its initializer's close (ResolveInitializerOrigins) and
@@ -160,7 +158,7 @@ public sealed partial class Binding
                 inferred = this.StoredInitializerType(stored, inferred);
             }
 
-            symbol.Resolving = false;
+            this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: nothing past it re-enters the binding (the Variable row).
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.
