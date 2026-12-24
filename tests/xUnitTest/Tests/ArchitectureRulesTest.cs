@@ -384,7 +384,6 @@ public class ArchitectureRulesTest
         "Binding.Expressions.cs:BindNodeCore=1 kind",
         "Binding.Expressions.cs:IsIntegerLiteralOnly=1 kind",
         "Binding.Expressions.cs:NumericLiteralDefault=2 kind",
-        "Binding.FunctionReferences.cs:ExplicitReferenceAgrees=1 sufficient",
         "Binding.FunctionReferences.cs:SolveOmittedOrigins=1 sufficient",
         "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient",
         "Binding.FunctionTypes.cs:SameExceptOmittedOrigins=1 sufficient",
