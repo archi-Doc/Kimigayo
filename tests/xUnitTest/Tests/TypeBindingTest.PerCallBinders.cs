@@ -2336,7 +2336,8 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // fr-i (invalid, SPEC 10.5, 15.3.4; PLAN G2248): a generic reference whose slot would hold the nested signature's own per-call Origin.
+        // fr-i (invalid, SPEC 10.5, 15.3.4, 15.6.1; PLAN G2248, G379 (b)): a generic reference whose slot would hold the nested signature's own
+        // per-call Origin: it fits in structure, so it is selected and its contract fails.
         {
             "fr-i",
             """
@@ -2352,7 +2353,7 @@ public partial class TypeBindingTest
             func k()
                 let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = pull
             """,
-            "TypeMismatch_Kd pull"
+            "UnprovenOriginContract_Kd pull"
         },
         // fr-v (valid, SPEC 10.5, 15.3.7; PLAN G2248): a generic reference whose slot is the nested signature.
         {

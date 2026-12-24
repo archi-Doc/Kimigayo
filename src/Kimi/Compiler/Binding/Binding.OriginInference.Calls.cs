@@ -1388,8 +1388,8 @@ public sealed partial class Binding
 
     // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
     // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept. Any
-    // other, and one that another value or a part bound at it names (callNamed), is its region with an entry for each case that has a value: such a region "is in every case what that case solves", and a
-    // case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
+    // other, and one that another value or a part bound at it names (callNamed) or that several Origins fix (FixedBySeveral), is its region with an entry for each case that has a value: such a region "is in
+    // every case what that case solves", and a case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
         for (var node = 0; node < this.callSolved; node++)
@@ -1416,7 +1416,7 @@ public sealed partial class Binding
             {
                 solved = this.Meet(inference.Open(region, one!), region);
             }
-            else if (!alike || waits || (one is not null && this.callNamed.Contains(node)))
+            else if (!alike || waits || (one is not null && (this.callNamed.Contains(node) || this.FixedBySeveral(inference, variable))))
             {
                 solved = region;
                 for (var i = start; i < entries.Count; i++)
@@ -1649,6 +1649,70 @@ public sealed partial class Binding
         }
 
         return region is null ? meet ?? exact : exact ?? region;
+    }
+
+    // SPEC 15.3.6, 10.8, 8.3 (the owner's O-1183 (B)): whether several Origins, each final here and not all proven equal, fix `variable` (Partners) of a callee
+    // with a Constraint. It equals none of them while the Constraint is judged: it stands by its region, whose one value (Fixed) is recorded once the candidate
+    // is selected (RecordOpenings), so a Constraint that needs the value is Unknown before. A partner that has no final value (FinalValue) takes no part.
+    private bool FixedBySeveral(OriginInference inference, BoundOrigin variable)
+    {
+        var (binder, owner) = (inference.Binder, CallSlotOwner(inference.Binder));
+        if (inference.Statics.ContainsKey(variable) || (CandidateClauses(binder, owner, 0) is not { Count: > 0 } && CandidateClauses(binder, owner, 1) is not { Count: > 0 }))
+        {
+            return false;
+        }
+
+        BoundOrigin? first = null;
+        foreach (var (member, partner) in inference.Partners)
+        {
+            if (ReferenceEquals(member, variable) && this.FinalValue(partner) is { } value && !this.EqualAtUse(inference, first ??= value, value, RegionCases.Every))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 15.3.6, 15.2.2, 15.4.3: what `origin` gives where no later line, of this body or an enclosing one, changes it: the meet of the Origins that it leads
+    // to, through a meet's operands and the values published on a region. Each is fixed by the contract or a Projection that is not pending: a Borrow's of a
+    // Place, a classified Closure's receiver or its call result. A fixed one outlives a Borrow's without a premise (15.6.5), so that the Borrow's alone is their
+    // meet. A deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's record), and `origin` stands as itself where a value is one of
+    // some cases alone. Anything else gives nothing (null): a `var` local's region while its body is open (RegionBounded), which a later line may still change, a
+    // region without a candidate, an Origin that a local's initializer still infers (15.4.4), an unclassified Closure's own atom, a raw Borrow's anchor, which the
+    // body's relations order (15.6.5), or one that rests on a failure. Regions may name each other, so each is read once.
+    private BoundOrigin? FinalValue(BoundOrigin origin)
+    {
+        var (work, start, value, one, final) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, true, true);
+        var body = IsLocalRegion(origin) ? origin.Body : this.formingBody;
+        work.Add(origin);
+        for (var i = start; final && i < work.Count; i++)
+        {
+            var at = work[i];
+            if (at.Kind == OriginKind.Intersection)
+            {
+                work.AddRange(at.Operands);
+            }
+            else if (!IsLocalRegion(at))
+            {
+                var read = this.DeferredIn(at) is null ? at : BoundOrigin.Static;
+                final = FixedOrigin(read) || (read.Kind == OriginKind.Projection && !PendingAtom(read));
+                value = value is null || RefutesOriginRelation(read, value, body) ? read : RefutesOriginRelation(value, read, body) ? value : this.Meet(value, read);
+            }
+            else if (work.IndexOf(at, start) == i)
+            {
+                var row = this.Region(at);
+                final = row is { Published.IsEmpty: false, GivesNothing: false } && this.RegionBounded(at);
+                foreach (var entry in final ? row!.Published : [])
+                {
+                    one &= entry.Cases.IsEvery;
+                    work.Add(entry.Origin);
+                }
+            }
+        }
+
+        work.RemoveRange(start, work.Count - start);
+        return !final ? null : one ? value : origin;
     }
 
     // Writes OriginInference.Fixed and Partners from the variables whose partners are apart, each class once.

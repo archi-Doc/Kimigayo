@@ -113,15 +113,15 @@ public sealed partial class Binding
     // that a region had so far (ClauseFact.SoFar: `not` of a Proven that a later line may take away), the clause is owed: it must refute the
     // candidate still at Final (JudgeRefutation). Nothing is owed where the winner is better whatever the clause says (SPEC 10.4), nor
     // where another clause refuted the candidate for good, which its fact names first (ClauseFact.Rank). A reference's candidates all have
-    // S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations (`stride` 0).
-    private void OweRefutations(Koto use, ReadOnlySpan<EvaluatedCandidate> candidates, int winner, BoundArgumentOperation[] operations, int stride)
+    // S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations (`stride` 0); `required` is S.
+    private void OweRefutations(Koto use, ReadOnlySpan<EvaluatedCandidate> candidates, int winner, BoundArgumentOperation[] operations, int stride, BoundType? required = null)
     {
         for (var i = 0; i < candidates.Length; i++)
         {
             if (candidates[i] is { State: CandidateApplicability.Inapplicable, ConstraintFailure: { SoFar: true } refuted } &&
                 !this.BetterCandidate(candidates[winner], candidates[i], Row(winner), Row(i)))
             {
-                this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Discharge: OriginDischarge.Refutation) { Refuted = refuted });
+                this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Type: required, Discharge: OriginDischarge.Refutation) { Refuted = refuted, Dropped = candidates[i].Symbol });
             }
         }
 

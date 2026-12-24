@@ -44,8 +44,9 @@ public sealed partial class Binding
 
         var text = clause.CodeContext.SourceDocument is { } document && clause.Span.Start + clause.Span.Length <= document.SourceText.Length
             ? document.SourceText.Substring(clause.Span.Start, clause.Span.Length) : "the Callable Constraint";
-        var evidence = new object?[] { DiagnosticTypeName(subject), DiagnosticText.Bound(text).Text, contract.Member, contract.Equality ? "==" : "outlives", longer, shorter };
-        var relation = $"{contract.Member} requires {Phrase(longer)} {(contract.Equality ? "==" : "outlives")} {Phrase(shorter)}";
+        var member = MemberText(node, contract.Member);
+        var evidence = new object?[] { DiagnosticTypeName(subject), DiagnosticText.Bound(text).Text, member, contract.Equality ? "==" : "outlives", longer, shorter };
+        var relation = $"{member} requires {Phrase(longer)} {(contract.Equality ? "==" : "outlives")} {Phrase(shorter)}";
 
         if (receiver is not null)
         {
