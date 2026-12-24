@@ -266,7 +266,7 @@ public sealed partial class Binding
         // Copy alone admits borrow Types, whose normalized targets select Borrow rather than identity.
         if (!this.CanSelectIdentity(type, scope, conversion))
         {
-            return this.Fail(conversion, BindingFailure.UnprovenConstraint);
+            return this.Fail(conversion, BindingFailure.UnprovenConstraint); // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         }
 
         var fits = this.FitsResult(ConversionBinding.Identity, source, type, conversion.Left, out var failure);
@@ -402,7 +402,7 @@ public sealed partial class Binding
                 return Complete(conversion, pairTarget);
             }
 
-            return this.Fail(conversion, BindingFailure.TypeMismatch);
+            return this.Fail(conversion, BindingFailure.TypeMismatch); // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         }
 
         if (targetOperation == Constants.RawKeyword)

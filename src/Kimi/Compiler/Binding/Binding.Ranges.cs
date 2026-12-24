@@ -504,6 +504,7 @@ public sealed partial class Binding
         }
 
         var offset = this.BindPositionKey(node.Operand, scope);
+        // Bare (SPEC 23.1.2): rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         return offset is null || ReferenceEquals(offset, BoundType.Never) || this.IsIntegerOperand(offset, scope, node) ? offset : this.Fail(node, BindingFailure.TypeMismatch);
     }
 

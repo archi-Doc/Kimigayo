@@ -96,7 +96,7 @@ public sealed partial class Binding
             // the formation failure.
             var failed = element is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
                 : length is null && HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
-            return failed is not null ? this.CompleteDependent(fill, failed) : this.Fail(fill, BindingFailure.InvalidTypeFormation);
+            return failed is not null ? this.CompleteDependent(fill, failed) : this.Record(fill, BindingFailure.InvalidTypeFormation, []);
         }
 
         if (this.ProveCopy(element, this.ConstraintScope(fill), this.CopySite(fill, fill.Elements[0])) is not ConstraintProof.Proven and var copyProof)
@@ -177,7 +177,7 @@ public sealed partial class Binding
 
         if (expected.Kind == BoundTypeKind.FixedArray && (expected.LengthExpression is not null || (expected.Length >= 0 && expected.Length != literal.Elements.Count)))
         {
-            return this.Fail(literal, BindingFailure.TypeMismatch);
+            return this.Record(literal, BindingFailure.TypeMismatch, []);
         }
 
         return Complete(literal, complete ? this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length) : null);
@@ -358,12 +358,11 @@ public sealed partial class Binding
         this.CloseOwnTypes(own);
         if (kind == ComparisonFailureKind.None && cause is null)
         {
-            // Transitional, R7-E5 (FailUnselected's reason): a part with no own Type (an empty literal or `null`, SPEC 4.3.1, 10.5.1:
-            // `[([], 1)]`) may leave a place formed by nothing; the parts stay unbound and the miss keeps the slot's Fail, a Record would
-            // publish a dependent miss beside it.
+            // SPEC 4.3.1, 10.5.1: a part with no own Type (an empty literal or `null`: `[([], 1)]`) leaves a place formed by nothing. The
+            // parts stay unbound, and the miss is the literal's own record, pending.
             if (type is null)
             {
-                return this.Fail(literal, BindingFailure.MissingType, true);
+                return this.RecordPending(literal, BindingFailure.MissingType, []);
             }
 
             Span<BoundType> places = [type.Components[0], type.Components[type.Components.Count - 1]]; // An Array's one place, a Dictionary's two.

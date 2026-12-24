@@ -458,7 +458,7 @@ public sealed partial class Binding
                     ResetAccessor(bound.Setter, property.GetAccessor(PropertyAccessorKind.Set), property.DeclarationKind == PropertyDeclarationKind.Var || property.GetAccessor(PropertyAccessorKind.Set) is not null);
                     if (!bound.IsStored && getter is null)
                     {
-                        this.Fail(property, BindingFailure.InvalidTypeFormation);
+                        this.Record(property, BindingFailure.InvalidTypeFormation, []);
                     }
                 }
 
@@ -712,7 +712,7 @@ public sealed partial class Binding
                 {
                     if (symbol.ReceiverIndex >= 0)
                     {
-                        this.Fail(function, BindingFailure.InvalidTypeFormation);
+                        this.RecordNumbered(function, BindingFailure.InvalidTypeFormation, []);
                     }
 
                     symbol.ReceiverIndex = p;
