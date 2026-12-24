@@ -255,7 +255,7 @@ public sealed partial class Binding
             this.ClearCapabilityResults();
             this.ValidateBaseDeclarations(mode);
             this.ValidateProperties(mode);
-            this.ValidateConformances(mode, true);
+            this.ValidateConformances(mode);
         }
 
         this.ClearCapabilityResults();

@@ -25,7 +25,7 @@ namespace Kimi.Compiler;
 //   (InternalInvariant: a library fact completed in a program pass). The same holds for every declaration of the frozen library table,
 //   stamped or not (B6: SetQueryState refuses by the declaration's table). Each kind's answer for a Frozen state that is not Done is its
 //   row's "Frozen" clause.
-// - The headers gate, a not-ready answer a kind's row cites: a demand of that kind before the first ValidateConformances' step
+// - The headers gate, a not-ready answer a kind's row cites: a demand of that kind before the proof gate opens
 //   (contractHeadersReady) does not enter the row, so no Running is set and no Done is read; SignatureVerdict forms the signature
 //   outside the row at each such read (CheckSignatureTypeConstraints, counted as a walk).
 // - Kinds (one row each): Signature. Re-entry: a Property's whose Type is not yet formed is CyclicBinding_Kd at the declaration and

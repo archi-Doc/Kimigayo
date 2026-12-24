@@ -361,7 +361,7 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal bool Current => this.Stamp == this.store.Pass;
 
-    // Whether the path is the program part's (ImplTable's overlay, by its store rule), the part ValidateConformances' final pass judges
+    // Whether the path is the program part's (ImplTable's overlay, by its store rule), the part ValidateConformances judges
     // again (Binding.ResolveConformance reads it, R7-E3 E3e ruling 20).
     internal bool InProgram => !this.store.IsBase;
 
