@@ -187,7 +187,7 @@ public partial class SyntaxIdTest
         Assert.Equal(row, kept);
         Assert.Same(Kept(row), Kept(kept));
 
-        static object? Kept(object? row) => row is ITuple known ? known[0] : row; // KnownBases' row holds its Type beside the correction's bit.
+        static object? Kept(object? row) => row is ITuple known ? known[0] : row; // KnownBases' row holds its Type beside its state.
         object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
     }
 

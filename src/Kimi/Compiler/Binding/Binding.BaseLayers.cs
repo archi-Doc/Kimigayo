@@ -23,10 +23,10 @@ namespace Kimi.Compiler;
 //   of them: two for a program whose lines name no base through another, n + 1 for a chain of n in which each line's Name is found in the
 //   base before it. A known base that moves after its correction is a located limit, Unsupported_Kd at its clause: one that depends on
 //   itself, or whose line names bases that different runs corrected. So is any that moves once an alias that opened late (lateAliases) has
-//   answered a lookup of the declarations (NoteAnswer): the alias's target may rest on that base, and opening it must leave the answer
-//   (SPEC 9.5; the owner's O-1171 (A)). If none has, the runs are those of the program without these aliases. A later Bind
-//   of the source and mode unchanged (knownMode, set as a Bind completes) starts from the last run's bases, runs once and reports what it
-//   reported. An edit empties them (Invalidate).
+//   answered a lookup of the declarations (NoteAnswer), a base that a plain clause names too (KnownBase.Named): the alias's target may rest
+//   on that base, and opening it must leave the answer (SPEC 9.5; the owner's O-1171 (A)). If none has, the runs are those of the program
+//   without these aliases. A later Bind of the source and mode unchanged (knownMode, set as a Bind completes) starts from the last run's
+//   bases, runs once and reports what it reported. An edit empties them (Invalidate).
 // - Ends: a chain follows values final in the run, each a function of the declaration, so it is periodic and BaseWalk ends it; a parameter
 //   or a projection through one is no struct and ends it. A recursion among a name's evaluation, Accessible and LookupMember passes
 //   DirectBase, Running at most once per struct on the stack, or BindType, resolvingTypes at most once per syntax.
@@ -36,6 +36,14 @@ namespace Kimi.Compiler;
 // - Prohibited: a guard, depth bound or visited set in a reader; a judgment of a base here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
 {
+    // What a row of knownBases says of its Type.
+    internal enum KnownBase : byte
+    {
+        Named, // A run reads the base by its clause's name; the Type is the last run's, only to be compared (LearnBases).
+        Known, // Learned at a run's end, read by the next.
+        Corrected, // Known, and corrected since.
+    }
+
     private readonly KnownBaseRows knownBases;
     private readonly List<(BoundType Type, BindingSymbol Evidence, BindingScope Scope, Koto Use)> heldSupplies = new(); // SupplyUse, SupplyHeld.
     private readonly List<AliasKoto> lateAliases = new(); // Those whose target an earlier run missed (LearnBases); kept with knownBases.
@@ -155,33 +163,35 @@ public sealed partial class Binding
     private BaseChain BaseLayers(StructKoto structure) => new(this, HirTables.Symbol(structure)!);
 
     // True when the declarations run again: this run read a base before its clause's Type could answer (DirectBase's Error), or by a known
-    // Type that its clause's binding now corrects, once for a base and none once an alias that opened late has answered a lookup of the
-    // declarations (lateAnswer).
+    // Type that its clause's binding now corrects, once for a base. Once an alias that opened late has answered a lookup of the declarations
+    // (lateAnswer), no base moves, whatever its clause: Named rows show it, kept where another run follows with such an alias.
     private bool LearnBases()
     {
         var again = false;
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is not StructKoto { BaseClause: { } clause } structure || HirTables.TypeOf(clause) is not { Symbol.Declaration: StructKoto } type)
+            if (this.nodes[i] is not StructKoto structure || NamedBase(structure) is not { } type)
             {
                 continue;
             }
 
-            var (known, corrected) = this.knownBases.Row(structure);
-            var symbol = HirTables.Symbol(structure)!;
-            if (ReferenceEquals(known, type) || (known is null && this.QueryRecord(symbol, DeclQueryKind.DirectBase) is null))
+            var (last, state) = this.knownBases.Row(structure);
+            var moved = last is not null && !ReferenceEquals(last, type);
+            var next = state != KnownBase.Named ? KnownBase.Corrected
+                : this.QueryRecord(HirTables.Symbol(structure)!, DeclQueryKind.DirectBase) is null ? KnownBase.Named : KnownBase.Known;
+            if (!moved && next != KnownBase.Known)
             {
                 continue;
             }
 
-            if (known is not null && (corrected || this.lateAnswer))
+            if (moved && (state == KnownBase.Corrected || this.lateAnswer))
             {
-                this.RecordPending(clause, BindingFailure.Unsupported, []); // Pending: of an Invalid clause storage holds no base (Substitute), and names still read its Type.
+                this.RecordPending(structure.BaseClause!, BindingFailure.Unsupported, []); // Pending: of an Invalid clause storage holds no base (Substitute), and names still read its Type.
                 continue;
             }
 
-            this.knownBases[structure] = (type, known is not null);
-            again = true;
+            this.knownBases[structure] = (type, next);
+            again |= next != KnownBase.Named;
         }
 
         if (again)
@@ -195,9 +205,20 @@ public sealed partial class Binding
                     this.lateAliases.Add(alias);
                 }
             }
+
+            for (var i = 0; this.lateAliases.Count > 0 && i < this.nodes.Count; i++)
+            {
+                if (this.nodes[i] is StructKoto structure && this.knownBases.Row(structure).Type is null && NamedBase(structure) is { } type)
+                {
+                    this.knownBases[structure] = (type, KnownBase.Named);
+                }
+            }
         }
 
         return again;
+
+        // The struct's Type that the run's binding of its base clause gave.
+        static BoundType? NamedBase(StructKoto structure) => structure.BaseClause is { } clause && HirTables.TypeOf(clause) is { Symbol.Declaration: StructKoto } type ? type : null;
     }
 
     // An alias answers a lookup, one of several choices too.
@@ -255,23 +276,23 @@ public sealed partial class Binding
     }
 
     /// <summary>The `knownBases` family's one accessor (DECISIONS BU-220): a kept family, the Type of a struct's base clause that a run
-    /// read too early, learned at the run's end (LearnBases), and whether a later run corrected it, in the struct's module's NodeColumns at its SyntaxId and kept for the runs after
+    /// read too early, learned at the run's end (LearnBases), and its state (KnownBase), in the struct's module's NodeColumns at its SyntaxId and kept for the runs after
     /// it and the later Binds of the source and mode; emptied over the latest pass's modules by a Bind that does not start from it (StartRuns)
     /// and by an edit (Invalidate). Its members keep the names its readers use.</summary>
     private readonly struct KnownBaseRows(Binding binding)
     {
-        // Whether the latest pass's modules hold a known base.
-        internal bool Any => new FamilyRows<(BoundType? Type, bool Corrected)>(binding, static (table, _) => HirTables.In(table).Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
+        // Whether the latest pass's modules hold a known base: a Named row stands only beside one (LearnBases).
+        internal bool Any => new FamilyRows<(BoundType? Type, KnownBase State)>(binding, static (table, _) => HirTables.In(table).Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
 
-        internal (BoundType Type, bool Corrected) this[StructKoto structure]
+        internal (BoundType Type, KnownBase State) this[StructKoto structure]
         {
             set => HirTables.Of(structure).Families.KnownBases.Ref(structure.SyntaxId) = value;
         }
 
-        internal BoundType? GetValueOrDefault(StructKoto structure) => this.Row(structure).Type;
+        internal BoundType? GetValueOrDefault(StructKoto structure) => this.Row(structure) is { State: not KnownBase.Named } row ? row.Type : null;
 
-        // A struct's known base and whether a run has corrected it.
-        internal (BoundType? Type, bool Corrected) Row(StructKoto structure) => structure.SyntaxOwner is { } table ? HirTables.In(table).Families.KnownBases.Get(structure.SyntaxId) : default;
+        // Absent: (null, Named).
+        internal (BoundType? Type, KnownBase State) Row(StructKoto structure) => structure.SyntaxOwner is { } table ? HirTables.In(table).Families.KnownBases.Get(structure.SyntaxId) : default;
 
         internal void Empty()
         {
