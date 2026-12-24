@@ -113,21 +113,23 @@ public class ErasureOwnedDiagnosticTest
     // A let annotation, a default, a call argument, a Case payload (PLAN G381: was the construction's TypeMismatch_Kd), a captured
     // reference value and a join's arm give the same record at the converted value;
     // of two failing captures the body-local borrow is named, whatever their order, and in a nested closure the enclosing body's borrow
-    // is fixed while the body's own is local (R4-M161).
+    // is fixed while the body's own is local (R4-M161). A failed condition of the contract is its own record beside it (`beside`; SPEC
+    // 23.1.2, PLAN G379): f's result, which also borrows from its call receiver, is no `ref/i32` of `() -> ref/i32`, whatever n@uniq is.
     [Theory]
     [InlineData(Main + "    let text = \"a\"\n    let f: () -> () = func [text@ref] () => ()\n    f()\n", "func [text@ref] () => ()", "text", "text@ref", "text@ref")]
     [InlineData("func runH(text: string, action: () -> () = func [text@ref] () => ()) -> () => action()\n\n" + Main + "    runH(\"a\")\n", "func [text@ref] () => ()", "text", "text@ref", "text@ref")]
     [InlineData("func call(action: (i32) -> i32, x: i32) -> i32\n    return action(x)\n\n" + Main + "    let y: i32 = 2\n    require call(func [y@ref] (n) => n + y@follow, 1) == 3 else => $abort(\"k1\")\n", "func [y@ref] (n) => n + y@follow", "y", "y@ref", "y@ref")]
     [InlineData("enum E\n    A(() -> i32)\n    B\n\n" + Main + "    let v = 1\n    let r = v@ref\n    let e = E.A(func [r] () -> i32 => 0)\n", "func [r] () -> i32 => 0", "r", "v@ref", "v@ref")]
-    [InlineData(Main + "    var n = 7\n    let view = n@uniq\n    let f = func [view] () => view@follow@ref\n    let e: () -> ref/i32 = f@move\n", "f@move", "view", "n@uniq", "n@uniq")]
+    [InlineData(Main + "    var n = 7\n    let view = n@uniq\n    let f = func [view] () => view@follow@ref\n    let e: () -> ref/i32 = f@move\n", "f@move", "view", "n@uniq", "n@uniq", "UnprovenOriginContract_Kd f@move: the result requires (view and call receiver) outlives static, which is not proven")]
     [InlineData(Main + "    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n    let g: (i32) -> i32 = f\n", "f", "y", "y@ref", "y@ref")]
     [InlineData(Join + "    let v = 1\n    let r = v@ref\n    let g: () -> i32 = if c => func [r] () -> i32 => 0 else => func [] () -> i32 => 1\n    return 0\n", "func [r] () -> i32 => 0", "r", "v@ref", "v@ref")]
     [InlineData(Main + "    let a = 1\n    require k(a@ref) == 0 else => $abort(\"p1\")\n\nfunc k(x: ref/i32) -> i32\n    let v = 1\n    let r = v@ref\n    let g: () -> i32 = func [x, r] () -> i32 => 0\n    return 0\n", "func [x, r] () -> i32 => 0", "r", "v@ref", "v@ref")]
     [InlineData(Main + "    require m() == 0 else => $abort(\"p5\")\n\nfunc m() -> i32\n    let w = 1\n    let mr = w@ref\n    let k = func [mr] () -> i32\n        let v = 1\n        let kr = v@ref\n        let g: () -> i32 = func [mr, kr] () -> i32 => 0\n        return 0\n    return k()\n", "func [mr, kr] () -> i32 => 0", "kr", "v@ref", "v@ref")]
-    public void ACaptureOverABorrowIsAnUnsatisfiedConstraint(string source, string text, string member, string origin, string related)
+    public void ACaptureOverABorrowIsAnUnsatisfiedConstraint(string source, string text, string member, string origin, string related, string beside = "")
     {
         var output = DiagnosticCorpus.Check(source);
-        var error = Assert.Single(output.Diagnostics);
+        var error = Assert.Single(output.Diagnostics, static x => x.Code == nameof(DiagnosticCode.UnsatisfiedConstraint_Kd));
+        Assert.Equal(beside, string.Join(" | ", output.Diagnostics.Where(x => !ReferenceEquals(x, error)).Select(x => $"{x.Code} {Text(source, x.Span)}: {x.Label}")));
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), DiagnosticCategory.Language, text), (error.Code, error.Category, Text(source, error.Span)));
         Assert.Equal(related, Text(source, Assert.Single(error.Related!, static x => x.Role == "origin").Span));
         Assert.Contains($"the capture {member} depends on the borrow {origin}, which is not static", error.Note, StringComparison.Ordinal);

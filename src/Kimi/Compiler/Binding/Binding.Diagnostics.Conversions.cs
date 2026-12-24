@@ -95,10 +95,10 @@ public sealed partial class Binding
         return new(at, member, longerEnd, shorterEnd, failure.Equality, LongerNode: this.StandInNode(longerEnd), ShorterNode: this.StandInNode(shorterEnd));
     }
 
-    // SPEC 10.7, 15.6.1: the record of an erasure that failed only its signature's fit (ErasesToFunction's Condition part, whose
-    // comparison's structure holds): a condition is the comparison's one record at its use (RecordErasure); a structural difference is
-    // left to the consumer's Type mismatch (even where the walk met an Origin first), a limit is the located Unsupported_Kd (design-r2
-    // A1), and no fact a broken contract (design-r2 §2).
+    // SPEC 10.7, 15.6.1: the record of an erasure that failed its signature's fit (DecideErasure's Condition part, or a condition beside
+    // its Owned part; the comparison's structure holds): a condition is the comparison's one record at its use (RecordErasure); a
+    // structural difference is left to the consumer's Type mismatch (even where the walk met an Origin first), a limit is the located
+    // Unsupported_Kd (design-r2 A1), and no fact a broken contract (design-r2 §2).
     private void RecordCondition(Koto node, in ComparisonFailure failure)
     {
         if (failure.IsCondition)

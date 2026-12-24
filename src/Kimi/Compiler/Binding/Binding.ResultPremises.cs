@@ -23,7 +23,7 @@ public sealed partial class Binding
     // function (SPEC 15.3.4). Repeated invariant occurrences and declared conditions constrain the same solution. A required signature
     // over an open evidence region (SPEC 10.8) is compared the same way, under the same premises, row sink and well-formedness proof, for
     // both definitions (board D-822's B1: no premise-free known-signature comparison beside it). None of its readers reads the definition's
-    // signature verdict, so every part is compared, one that failed where written too (no wildcard; DECISIONS Q13 rule W, ContractFits).
+    // signature verdict, so every part is compared, one that failed where written too (DECISIONS Q13 rule W).
     internal OwedContract DefinitionContractFits(BoundType item, BoundType required, Koto use, List<BindingObligation>? rows)
     {
         if (item.Kind is not (BoundTypeKind.FunctionItem or BoundTypeKind.Closure) || item.Symbol is not { Declaration: FunctionKoto function } symbol)
@@ -37,20 +37,7 @@ public sealed partial class Binding
             return OwedContract.Refused;
         }
 
-        var origins = this.originScratch.Rent(function.Origins.Count);
-        var inputCount = InputOriginCount(function);
-        var inputs = this.originScratch.Rent(inputCount);
-        Array.Clear(origins, 0, function.Origins.Count);
-        Array.Clear(inputs, 0, inputCount);
-        try
-        {
-            return this.ContractFits(use, symbol, this.ContractComparison(required, rows, item), null, item, null, default, origins, inputs, 0);
-        }
-        finally
-        {
-            this.originScratch.Return(inputs, clearArray: true);
-            this.originScratch.Return(origins, clearArray: true);
-        }
+        return this.ContractFits(use, symbol, this.ContractComparison(required, rows, item), null, item, null);
     }
 
     // With `discover`, a signature Origin that no bound mentions yet is known too, and becomes a variable (BoundOrigins).

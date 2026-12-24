@@ -37,7 +37,10 @@ public sealed partial class Binding
                 var item = this.types.Intern(BoundTypeKind.FunctionItem, member, SemanticsKind.Owner, [group.Self, contract.Type!]);
                 var signature = this.FunctionItemSignature(item);
                 signatures[i] = signature is null ? null : this.ContractType(signature, scope);
-                if (required is not null && (signatures[i] is null || this.DefinitionContractFits(item, required, use, null).Proof != ConstraintProof.Proven))
+
+                // SPEC 10.5.3, 15.6.1: a member applies by its signature's structure; the selected one's Origins are judged by the erasure below,
+                // at an `F` by its Callable proof.
+                if (required is not null && (signatures[i] is null || !this.ErasureSignatureFits(item, required, use)))
                 {
                     continue;
                 }
@@ -91,18 +94,7 @@ public sealed partial class Binding
             return null; // A requirement member is never `#Unsupported` (KimiLibraryShapeTest L11).
         }
 
-        if (erase && required is not null)
-        {
-            if (!this.ErasesToFunction(use, selected, required, out var failure))
-            {
-                return this.FailMismatch(use, use, selected, required, failure);
-            }
-
-            HirTables.WriteErasedType(use, required);
-            return required;
-        }
-
-        return selected;
+        return !erase || required is null ? selected : this.ErasePart(use, selected, required) ? required : null;
     }
 
     // SPEC 10.5.3, 7.3.4 (R7-M221): whether BindRequirementItem selects among a requirement reference's members by an expected Type
