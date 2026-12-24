@@ -23199,11 +23199,11 @@ Closure row of `MirCases.Branch`).
     before; a non-Invalid one stays BU-75's InternalInvariant_Kd at SettleDerivedUses); a missing-information syntax stays Unresolved
     there (BU-76's settle).
 
-    **Exception, temporary; removed by G1181's fix and A1's trace:** NominalCopy keeps the no-Type half of its stored loop. A stored node
+    **Exception, temporary; removed by G1181's fix:** NominalCopy keeps the no-Type half of its stored loop. A stored node
     with no Type of its own that FailedStoredType does not take is Unknown with no cause, before the opt-in is read, as before. Such a
-    node is an inferred Property its cycle left Unresolved with a published Type (G1181), a Provisional unresolved node, or an Unvisited
-    stored syntax (A1: an arity-failed generic Field Type, untraced). The loop's Invalid half goes. Until A1 is traced, the removing unit
-    re-measures IntrinsicCapabilityTest's `pa` row and the twins tw-b-fa / ga / na / pa / ba.
+    node is an inferred Property its cycle left Unresolved with a published Type (G1181), or a Provisional unresolved node. The
+    loop's Invalid half goes. The third form, an Unvisited stored syntax (A1), ended with R7-E5 c4-node 1: such a syntax rests on its failed
+    part, and `FailedStoredType` takes it.
 
     Moves (Q13, class 4, rejected programs only): UnprovenConstraint_Kd −1 at a Copy opt-in over a stored Type that is missing
     information, direct, nested, in a payload or in an inferred Property's initializer, and the use's record over that Type's Copy −1
@@ -23548,6 +23548,9 @@ Closure row of `MirCases.Branch`).
     **c4-node 1 (F; Q-1550).** `Complete` publishes a Type and takes no null; `CompleteUntyped(node, reads)` ends a node without one,
     which rests on the first of its check's reads that failed; a node that holds a failure or rests on one keeps it. The frames' reads
     still replace the name until c4-node 2.
+    **c4-node 1c (F).** `FailedRead` answers for a part that no check has bound: a call and a literal are asked for their own parts, and a
+    result that waits names its sources. A join at a written reference ends with its Type as a literal does (PLAN G3274), and a join held
+    twice rests on its failed child (PLAN G1839).
   - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
     Four declaration checks read a published input in place of the node's first failure (rule W; SPEC 23.1.2). (1) An override's result
     comparison (`CheckVirtualOverrideSignature` returns its verdict) and Origin completion record nothing over a failed premise of the
@@ -23630,11 +23633,12 @@ Closure row of `MirCases.Branch`).
     direction check judges each pair once per pass: a scope whose judgment met a pair is judged no more in the pass; a scope that met none is
     judged again and meets no pair twice. Each pair up to identity (one ordinary Contract over operands the identity judge proves one,
     `MetPair`; spellings that only a supply forms included, R7-M301) is its own ArithmeticDirection record at the owner, beside any other failure
-    of it (RecordNumbered; SPEC 13.3.4, 8.2.3, 23.1.2). The scope's judgment that records is its one of the pass (`directionRecorded`, emptied
-    by ResetPass), so a later walk never meets a recorded pair again through another derivation of its rows (the Contract's own Self row, k2n;
-    a supply of a pair the scope also writes, k2w). The step fails every written premise of every pair met (FailDirectionPairs).
-    ArithmeticDiagnostics' slot read before the record (c2-decl-a's S15 stop) goes. `directionRecorded` is a temporary structure
-    (Transitional) until R7-E5 a1 publishes the step's premise errors at a scope in one per-pass table, KeepsPremiseErrorContext's input.
+    of it (RecordNumbered; SPEC 13.3.4, 8.2.3, 23.1.2). The scope's judgment that records is its one of the pass: an ArithmeticDirection
+    record at the scope's owner says that it was made (`BindingReport.Find`), so a later walk never meets a recorded pair again through
+    another derivation of its rows (the Contract's own Self row, k2n; a supply of a pair the scope also writes, k2w). The step fails every
+    written premise of every pair met (FailDirectionPairs). ArithmeticDiagnostics' slot read before the record (c2-decl-a's S15 stop) goes.
+    The temporary set `directionRecorded` went with R7-E5 a1's third commit (e8dbf926c2): the report itself answers, so no per-pass table
+    replaces it.
     Census B (an instrumented scratch tree; design §4): the skip of a recorded scope loses no pair, 0 pairs lost (B-LOST 0 of 134 re-met pairs at 291 skips; C 0) over the whole suite and the twins.
     **Kept limit (PLAN G2172):** MetPair separates two spellings of one operand whose identity class is erroneous (IdentityProven proves
     nothing there): idsplit gives 2 ArithmeticDirection_Kd, label 1 (SPEC 8.2.3); the judge's answer for separating readers (E5-84 item 2;
