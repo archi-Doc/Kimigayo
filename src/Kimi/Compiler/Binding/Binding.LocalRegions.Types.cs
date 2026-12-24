@@ -387,13 +387,13 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 steps 2-3, 15.3.6 (PLAN G2947): a place's Type as the form a waited part of `core` is checked against (PlaceWaited): its
-    // structure, with regions of the part's own in place of its Origins (PartForm).
-    private BoundType FormOfPlace(BoundType place, Koto core)
+    // structure, with regions of the part's own in place of its Origins (PartForm). `whole`: the place's site.
+    private BoundType FormOfPlace(BoundType place, Koto core, PlaceSite whole)
     {
         var query = this.partForms.Begin(this.storageVersion);
         try
         {
-            return new PartForm(this, core, query).Part(place, OriginVariance.Covariant);
+            return new PartForm(this, core, whole.Root, query).Part(place, OriginVariance.Covariant);
         }
         finally
         {
@@ -946,15 +946,15 @@ public sealed partial class Binding
         }
     }
 
-    // FormOfPlace's opening for the waited part `core`: each Origin position takes the part's next region (PartRegion), but a contravariant one, which
-    // keeps the place's Origin: a place forms no contravariant candidate yet (PlaceCandidate's Limit), so a region there would turn a fit judged
-    // today into that limit.
-    private struct PartForm(Binding binding, Koto core, uint query) : IPartRewrite
+    // FormOfPlace's opening for the waited part `core`: each Origin position takes the part's next region (PartRegion), but a contravariant one of
+    // nobody's place (`root` null), which keeps the place's Origin: no candidate is formed there (PlaceCandidate's Limit), so a region would turn a
+    // fit judged today into that limit.
+    private struct PartForm(Binding binding, Koto core, Koto? root, uint query) : IPartRewrite
     {
         private int next;
 
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
-            => row == OriginVariance.Contravariant ? origin : binding.PartRegion(core, this.next++, row);
+            => row == OriginVariance.Contravariant && root is null ? origin : binding.PartRegion(core, this.next++, row);
 
         // The regions of a part met again merge its paths, as a `let` local's do (LocalOpening; PLAN G2951).
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);
@@ -962,13 +962,13 @@ public sealed partial class Binding
 
     // CandidateOfPart's reading of the bound part `core`: each region of the part's own at a covariant position (PartRegion) as its
     // candidate, the meet of the bounds recorded on it (CandidateMeet), as the common Type of a join of typed sources names their Origins; one
-    // without a bound, or with a bound of some Semantics cases alone, stays the region.
+    // without a bound, or with a bound of some Semantics cases alone, stays the region, as one at a contravariant position does, which its solve valued.
     private readonly struct PartCandidate(Binding binding, Koto core, uint query) : IPartRewrite, IOriginImage
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             var image = this;
-            return binding.MeetImage(origin, ref image, out _);
+            return row == OriginVariance.Contravariant ? origin : binding.MeetImage(origin, ref image, out _);
         }
 
         public BoundOrigin Of(BoundOrigin atom)

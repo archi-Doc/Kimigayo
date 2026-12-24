@@ -4765,6 +4765,10 @@ public sealed partial class Binding
             {
                 regions.Work.Add(origin);
             }
+            else if (IsPlaceRegion(origin) && this.Region(origin) is { BelowCount: not 0 } && HirTables.TypeOf(origin.Binder!) is not null && !this.placeRoots[SourceRef.Of(origin.Binder!)].Ended)
+            {
+                this.Record(origin.Binder!, BindingFailure.Internal, []); // Its root has a Type that nobody ended (EndPlace).
+            }
         }
 
         var ended = bodies is null ? null : new HashSet<BoundOrigin>();

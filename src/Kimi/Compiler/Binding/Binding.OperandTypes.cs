@@ -82,7 +82,7 @@ public sealed partial class Binding
     // SPEC 13.3.4: binds a waiting operand at the Type it takes alone; null where it does not wait or takes none.
     private BoundType? BindAlone(Koto operation, Koto operand, BindingScope scope)
         => this.Deferred(operand) && this.OperandsType(operation, operand, null) is { } type
-            ? this.BindNode(operand, scope, this.OriginsAside(operand, type)) : null;
+            ? this.BindAside(operand, scope, type) : null;
 
     // SPEC 13.3.1, 13.4, 14.9.2 steps 2-3: the Type operands without one take as the sources of a selection without an expected Type do
     // (one operand, alone, as its one source): the Type their parts form (FormRoot), the waiting calls typed by their own literals'
@@ -108,6 +108,10 @@ public sealed partial class Binding
         this.CloseOwnTypes(own);
         return type;
     }
+
+    // SPEC 13.4, 14.9.2 step 2: binds a waiting operand at the Type it takes beside `terminal` (OriginsAside), the root of whose place it is (EndPlace).
+    private BoundType? BindAside(Koto operand, BindingScope scope, BoundType? terminal)
+        => this.EndPlace(PartCore(operand), this.BindNode(operand, scope, this.OriginsAside(operand, terminal)));
 
     // SPEC 13.4: the Type an operand without one is checked against beside a counterpart of terminal Type `terminal`, Origins aside: the
     // Types of its typed parts stand at their places wherever they agree with `terminal` in structure (PlaceType).
@@ -168,13 +172,13 @@ public sealed partial class Binding
         common ??= together ? this.OperandsType(operation, waiting, other) : null;
         if (leftWaits)
         {
-            left = this.ReadReferent(first, this.BindNode(first, scope, this.OriginsAside(first, decision.Counterpart ?? common)));
+            left = this.ReadReferent(first, this.BindAside(first, scope, decision.Counterpart ?? common));
             decision = this.CompleteDecision(operation, left, right, scope, decision);
         }
 
         if (rightWaits)
         {
-            right = this.ReadReferent(second!, this.BindNode(second!, scope, this.OriginsAside(second!, decision.Counterpart ?? common)));
+            right = this.ReadReferent(second!, this.BindAside(second!, scope, decision.Counterpart ?? common));
             decision = this.CompleteDecision(operation, left, right, scope, decision);
         }
 

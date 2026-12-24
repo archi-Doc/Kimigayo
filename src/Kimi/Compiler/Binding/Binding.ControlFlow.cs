@@ -480,7 +480,7 @@ public sealed partial class Binding
             return this.CompleteUntyped(node);
         }
 
-        return type is { } formed ? Complete(node, formed) : this.CompleteUntyped(node, context);
+        return this.EndPlace(node, type) is { } formed ? Complete(node, formed) : this.CompleteUntyped(node, context);
     }
 
     // SPEC 23.1.2 (rule W): a result target's end without a Type: it rests on its cause, else on its first failed source. A join's cause

@@ -757,9 +757,15 @@ public sealed partial class Binding
     }
 
     // Whether a relation of the Type that `owner` takes from `value` is held, so stated elsewhere (FormInferredType's list), in the case whose borrows are `inCase`.
-    // Whether an anchor's reader states it is asked as that reader asks it (EndsAtAnchor), of every case at once.
+    // Whether an anchor's reader states it is asked as that reader asks it (EndsAtAnchor), of every case at once. One whose end as written is a region
+    // of `owner` is its own, so not held, whatever value that region has by now (EndPlace).
     private bool HeldByValue(BoundOrigin longer, BoundOrigin shorter, Koto owner, Koto value, BorrowPattern inCase)
     {
+        if (HoldsOpenFrom(longer, owner) || HoldsOpenFrom(shorter, owner))
+        {
+            return false;
+        }
+
         var (read, end) = (this.ReadInCase(longer, BodyOwner(value), inCase), this.ReadInCase(shorter, BodyOwner(value), inCase));
         return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
 

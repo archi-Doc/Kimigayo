@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -48,6 +49,9 @@ public sealed partial class Binding
     private const int PartRegionKey = DeclaringSlotKey - MaxSlotVariables;
     private const int MaxPartRegions = 1 << 24;
     private const int PlaceVariableKey = PartRegionKey - MaxPartRegions;
+
+    // SPEC 14.9.2 step 2 (PLAN G1421): the top of the keys of a place's own regions (PlaceRegion), below PlaceVariable's range, one for each path of its root.
+    private const int PlaceRegionKey = PlaceVariableKey - MaxPartRegions;
 
     // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
     // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
@@ -113,6 +117,9 @@ public sealed partial class Binding
 
     // Whether an Origin is a waited part's region at a covariant position (PartRegion), which every bound of the part has reached once it is bound.
     private static bool IsPartRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PartRegionKey and > PartRegionKey - MaxPartRegions;
+
+    // Whether an Origin is a place's own region (PlaceRegion).
+    private static bool IsPlaceRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceRegionKey and > PlaceRegionKey - MaxPartRegions;
 
     // G1128 R1.3 (e) 1: a slot variable's index in its solve's span, whose width is the count measured at the slot step; an index past
     // it is a broken contract (Release check).
@@ -291,6 +298,16 @@ public sealed partial class Binding
     {
         var region = this.OpenOrigin(core, (variance == OriginVariance.Invariant ? PlaceVariableKey : PartRegionKey) - index);
         this.JoinRow(region, RegionRow.Of(variance));
+        return region;
+    }
+
+    // SPEC 14.9.2 step 2, 15.3.6 (PLAN G1421): the region of the position `site` of a root's place, where the parts' Origins differ and none of them is the
+    // place's: the same one in every walk. Each part's fit bounds it, and EndPlace, which its root owes from here on, fixes it.
+    private BoundOrigin PlaceRegion(PlaceSite site, OriginVariance variance)
+    {
+        var region = this.OpenOrigin(site.Root!, PlaceRegionKey - site.At);
+        this.JoinRow(region, RegionRow.Of(variance));
+        CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, SourceRef.Of(site.Root!), out _).Minted = true;
         return region;
     }
 

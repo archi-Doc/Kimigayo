@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -32,9 +34,10 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // The paths of a root's places (ChildOf): the number of each (root, the number of the path above, the part), from 1 in each root, and each root's count of
-    // them. Emptied with the regions' rows (ResetLocalRegions), so a number is a function of the questions asked of that root in the pass alone.
+    // them, with whether it has a region (PlaceRegion) and its end (EndPlace). Emptied with the regions' rows (ResetLocalRegions), so a number is a function
+    // of the questions asked of that root in the pass alone.
     private readonly Dictionary<(SourceRef Root, int Above, int Part), int> placePaths = new();
-    private readonly Dictionary<SourceRef, int> placeRoots = new();
+    private readonly Dictionary<SourceRef, PlaceRoot> placeRoots = new();
 
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
     // among literal defaults; a standing Type's disagreement with a place below it (Standing: SPEC 4.3.1 Places, PlaceType's); or a failed
@@ -75,17 +78,40 @@ public sealed partial class Binding
         var root = SourceRef.Of(node);
         if (!this.placePaths.TryGetValue((root, site.At, part), out var at))
         {
-            at = this.placeRoots.GetValueOrDefault(root) + 1;
-            if (at == MaxPartRegions)
+            ref var row = ref CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, root, out _);
+            if (row.Paths == MaxPartRegions - 1)
             {
                 return site.Site;
             }
 
-            this.placeRoots[root] = at;
+            at = ++row.Paths;
             this.placePaths.Add((root, site.At, part), at);
         }
 
         return new(site.Site, node, at);
+    }
+
+    // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions
+    // that it names are fixed as a call's are (FixCallRegions), and the relations it owes over them are stated at the root (FormInferredType).
+    private BoundType? EndPlace(Koto root, BoundType? type)
+    {
+        ref var row = ref CollectionsMarshal.GetValueRefOrNullRef(this.placeRoots, SourceRef.Written(root));
+        if (type is null || Unsafe.IsNullRef(ref row) || !row.Minted)
+        {
+            return type;
+        }
+
+        row.Ended = true;
+        foreach (var node in this.SummaryOf(type).Nodes)
+        {
+            if (IsPlaceRegion(node) && ReferenceEquals(node.Binder, root))
+            {
+                this.FixCallRegions(root, type, null, [], []);
+                return this.FormInferredType(type, root, root);
+            }
+        }
+
+        return type;
     }
 
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
@@ -500,6 +526,12 @@ public sealed partial class Binding
         ArrayLiteralKoto => this.types.Intern(BoundTypeKind.Array, this.Library.DynamicArray, SemanticsKind.Owner, [children[0]]),
         _ => this.types.Intern(BoundTypeKind.Dictionary, this.Library.GetSymbol(KimiDeclarationId.Dictionary), SemanticsKind.Owner, [children[0], children[1]]),
     };
+
+    /// <summary>A root's places in the pass (placeRoots).</summary>
+    /// <param name="Paths">The count of its paths (ChildOf).</param>
+    /// <param name="Minted">Whether a position has a region (PlaceRegion).</param>
+    /// <param name="Ended">Whether its end has fixed them (EndPlace).</param>
+    private record struct PlaceRoot(int Paths, bool Minted, bool Ended);
 
     /// <summary>A place whose parts' common Type is asked (SPEC 14.9.2 step 2, 4.3.1), at the site of the judgment that needs the answer: who owns the
     /// place's Origins, and which position of its Type is asked. A site or a node alone is a place that nobody owns.</summary>

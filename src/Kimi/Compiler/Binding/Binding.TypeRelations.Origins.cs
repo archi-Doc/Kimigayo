@@ -230,11 +230,16 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
     // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
-    // contravariant one whose Origins differ, the Limit (null).
+    // contravariant one whose Origins differ, the place's own region (PlaceRegion), and the Limit (null) at nobody's place.
     private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, ref ComparisonFailure failure)
     {
         if (polarity == OriginVariance.Contravariant && !ReferenceEquals(left, right))
         {
+            if (site.Root is not null)
+            {
+                return this.PlaceRegion(site, polarity);
+            }
+
             failure = new(ComparisonFailureKind.Limit, left, right, false, default);
             return null;
         }

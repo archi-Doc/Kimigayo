@@ -705,7 +705,7 @@ public sealed partial class Binding
     {
         own = null;
         var core = PartCore(part);
-        if (this.BindWaiting(part, this.FormOfPlace(place, core)) is not { } bound)
+        if (this.BindWaiting(part, this.FormOfPlace(place, core, whole)) is not { } bound)
         {
             return null;
         }

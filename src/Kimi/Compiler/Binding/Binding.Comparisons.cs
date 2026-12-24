@@ -94,9 +94,10 @@ public sealed partial class Binding
         {
             if (this.CommonOriginType(left, right, binary, out _) is not { } common)
             {
-                // The operand the other gave its Type is the one that does not fit.
-                return ReferenceEquals(decision.ExpectedOperand, binary.Left) ? this.FailMismatch(binary, binary.Left, left, right, failure)
-                    : this.FailMismatch(binary, binary.Right, right, left, failure);
+                // The operand the other gave its Type is the one that does not fit. Two that differ in Origins alone are the located limit (SPEC 13.4).
+                var (misfit, actual, other) = ReferenceEquals(decision.ExpectedOperand, binary.Left) ? (binary.Left, left, right) : (binary.Right, right, left);
+                return this.SameStructuralPart(left, right) && this.RestedFit(binary, other, failure) is null ? this.Record(binary, BindingFailure.Unsupported, [])
+                    : this.FailMismatch(binary, misfit, actual, other, failure);
             }
 
             left = common;
