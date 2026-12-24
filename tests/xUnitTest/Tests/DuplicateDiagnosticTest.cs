@@ -62,12 +62,12 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     // SPEC 6.1.2, 9.1, 18.4.1, 23.1.2 (R7-E2 E2-4b's gate, ruling 2): a declaration whose further Duplicate problem is recorded before the
     // group step keeps it beside the group's, each at its own key, never a compiler defect: a Semantics name repeating a Type parameter
     // beside a repeated target (d3c: M1, the Semantics name's record was lost), two Contracts named as an inherited Type member (d1c2) and
-    // two root Contracts named `Kimi` (d2c2). The Contract pair's later has no record of its own on dev and here alike (an open issue,
-    // not the group step's). Each record is its code and its related locations' labels, in result order.
+    // two root Contracts named `Kimi` (d2c2). A Contract pair has one record, at its first declaration (R7-E5 b2-else: beside that one's
+    // inherited Name too); its later has none (PLAN G1297). Each record is its code and its related locations' labels, in result order.
     [Theory]
     [InlineData("func f<T, T/U, U>() -> () => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d3c
     [InlineData("func f<T, U>() -> () => ()\n", "")] // d3t
-    [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    contract N\n    contract N\n    public init(): base() => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d1c2
+    [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    contract N\n    contract N\n    public init(): base() => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d1c2
     [InlineData("contract Kimi\ncontract Kimi\n", "DuplicateBinding_Kd")] // d2c2
     public void AFurtherDuplicateProblemKeepsItsOwnKey(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics.Select(static x => x.Code + string.Concat(x.Related?.Select(static r => ", " + r.Label) ?? []))));

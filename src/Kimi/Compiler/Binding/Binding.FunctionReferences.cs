@@ -102,7 +102,7 @@ public sealed partial class Binding
         var group = this.GroupOf(use, symbol);
         if (UnsupportedGroup(group, unbound, declaring))
         {
-            return this.Fail(use, BindingFailure.Unsupported);
+            return this.Record(use, BindingFailure.Unsupported, []);
         }
 
         Debug.Assert(this.candidateTrials == 0, "A reference is bound outside every candidate's trial, so what its selection owes is recorded.");
@@ -128,7 +128,7 @@ public sealed partial class Binding
                 this.TryReferenceRow(use, ref row, required, scope, QuerySite.Owing(use, use), operations.AsSpan(index * stride, stride - 1), frames[index]);
                 if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
                 {
-                    return this.Fail(use, BindingFailure.Unsupported); // G1128 R1.3 (h): the located limit, the reference's one record.
+                    return this.Record(use, BindingFailure.Unsupported, []); // G1128 R1.3 (h): the located limit, the reference's one record.
                 }
 
                 resting |= row.State == CandidateApplicability.Pending;
@@ -161,12 +161,7 @@ public sealed partial class Binding
                 // is one located Unsupported_Kd, whatever the other candidates (SPEC 10.1's unproven candidate). Its erasure's Owned
                 // proof reads only its bound Type arguments, so it is still judged (FailUnformedOwned), and a reference resting on a
                 // failed argument is no record of its own (SPEC 23.1.2).
-                if (erase)
-                {
-                    this.FailUnformedOwned(use, required, count == 1 ? frames[0] : null);
-                }
-
-                return this.Fail(use, BindingFailure.Unsupported);
+                return erase && this.FailUnformedOwned(use, required, count == 1 ? frames[0] : null) ? null : this.Record(use, BindingFailure.Unsupported, []);
             }
 
             if (applicable == 0 && failedSignature is not null)

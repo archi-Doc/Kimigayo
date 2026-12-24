@@ -186,7 +186,7 @@ internal partial struct HirTables
     internal static void WriteConstraint(IsKoto test, BoundConstraint? constraint) => PlanFor(test, constraint is not null).Plan = constraint;
 
     // SPEC 8.6, 23.1.2 (G1141-B2): a conformance clause's own verdict failed in this pass, written only where the clause's own record is
-    // and cleared at the clause's registration (Binding.RegisterConformances, BindConditionalDeclarations); the plan row outlives the pass.
+    // and cleared at the clause's registration (Binding.RegisterConformances, RegisterConditionalConformance); the plan row outlives the pass.
     internal static bool ClauseFailed(IsKoto clause) => PlanOf(clause).Flag;
 
     internal static void WriteClauseFailed(IsKoto clause, bool failed) => PlanFor(clause, failed).Flag = failed;

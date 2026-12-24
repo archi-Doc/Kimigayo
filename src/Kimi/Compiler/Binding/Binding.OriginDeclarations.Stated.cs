@@ -40,7 +40,7 @@ public sealed partial class Binding
             return this.originDeclarations.GetValueOrDefault(signature);
         }
 
-        this.Fail(use, BindingFailure.Unsupported);
+        this.Record(use, BindingFailure.Unsupported, []);
         return null;
     }
 

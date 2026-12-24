@@ -173,7 +173,7 @@ public sealed partial class Binding
         this.conformancesDecided = false;
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         this.heldSupplies.Clear();
-        this.impls.Begin(this.storageVersion, this.pass); // Every identity and path is stale (DECISIONS BU-220); the pass view and step are the pass's.
+        this.impls.Begin(this.storageVersion, this.pass); // Every identity and path is stale (DECISIONS BU-220); the pass view is the pass's.
 
         this.projectionUses.Clear();
         this.userIterations.Clear();
@@ -393,15 +393,8 @@ public sealed partial class Binding
                 {
                     var site = this.UnselectedTypeSite(name, out var recorded);
                     this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType, null, recorded);
-                    if (!ReferenceEquals(name, site))
-                    {
-                        this.CompleteDependent(name, site);
-                    }
-
-                    if (!ReferenceEquals(syntax, name))
-                    {
-                        this.CompleteDependent(syntax, name); // A transparent wrapper rests on its Name.
-                    }
+                    RestOnInner(name, site);
+                    RestOnInner(syntax, name);
                 }
                 else
                 {
@@ -435,9 +428,9 @@ public sealed partial class Binding
 
             if (parent is null)
             {
-                // SPEC 23.1.2: BindContractReference failed the reference first (its arity or an Origin argument, SPEC 9.7.1) and formed
-                // nothing, which this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe a1).
-                this.Fail(syntax, BindingFailure.InvalidConstraint);
+                // SPEC 23.1.2: the reference holds its failure, its own record or a part's (BindContractReference); the parent, which only
+                // reads it, adds none.
+                RestOnInner(syntax, name);
                 valid = false;
                 continue;
             }
@@ -526,6 +519,15 @@ public sealed partial class Binding
 
         this.CompleteQuery(shape.Symbol, DeclQueryKind.Refinement);
         return true;
+
+        // SPEC 23.1.2: a written layer rests on the one below it that failed: a transparent wrapper on its Name, a Name on its path's step.
+        void RestOnInner(Koto outer, Koto inner)
+        {
+            if (!ReferenceEquals(outer, inner))
+            {
+                this.CompleteDependent(outer, inner);
+            }
+        }
 
         void AddRequirement(BoundRequirement requirement)
         {
@@ -721,7 +723,7 @@ public sealed partial class Binding
         this.DropConsultation(frame);
         if (final && conformance.InheritedFrom is null)
         {
-            this.Fail(conformance.Use, BindingFailure.Unsupported); // SPEC 12.7, 23.1.1: the limit's one location
+            this.RecordConstraint(conformance.Use, BindingFailure.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }

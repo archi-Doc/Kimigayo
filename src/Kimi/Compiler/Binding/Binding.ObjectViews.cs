@@ -191,7 +191,7 @@ public sealed partial class Binding
         {
             if (parent.Symbol is { } symbol && HirTables.State(symbol.Declaration) == BindingState.Invalid)
             {
-                Complete(conversion, null);
+                this.CompleteUntyped(conversion, symbol.Declaration);
                 return false;
             }
 

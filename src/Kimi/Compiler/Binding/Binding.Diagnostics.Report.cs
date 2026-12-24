@@ -49,9 +49,8 @@ public sealed partial class Binding
         => receiver switch { SemanticsKind.Ref => "Shared calls only", SemanticsKind.Uniq => "Shared and Exclusive calls only", _ => "every call" };
 
     // The limit a Resource record of Binding names (SPEC 8.3.3 Limits, 23.1.1): each implementation limit Binding records at a node is a row;
-    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument. A
-    // failure without facts is the premise closure's (RefuseProof's, the identity table's Limit class); a problem names its bound by its
-    // Reason fact (ReportProblem).
+    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument: a
+    // problem's Reason fact names it, and one without facts is the premise closure's (RefuseProof's, the identity table's Limit class).
     private static (long Limit, string? Bound)? ImplementationLimit(BindingFailure failure)
         => failure switch
         {
@@ -144,21 +143,9 @@ public sealed partial class Binding
         {
             // Its facts are the record (Binding.Problems).
         }
-        else if (issue.Failure == BindingFailure.Unsupported)
-        {
-            // SPEC 23.1.1: a form outside the implemented subset is located only: at the part its check recorded, a function at its
-            // signature.
-            var span = this.LocatedPart(issue.Problem) ??
-                (issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
-            issue.Node.ReportIn(store, requirement, issue.Code, condition: this.ConditionOf(issue.Problem), span: span);
-        }
         else if (ImplementationLimit(issue.Failure) is { } limit)
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
-        }
-        else if (issue.Code == DiagnosticCode.DuplicateBinding_Kd && issue.Node is TypeSemanticsKoto { BindingSetName: { } reusedSet } bindingSet)
-        {
-            this.ReportDuplicateBindingSet(bindingSet, store, reusedSet, requirement, issue.Code);
         }
         else if (issue.Code == DiagnosticCode.TypeMismatch_Kd && issue.Problem >= 0)
         {
