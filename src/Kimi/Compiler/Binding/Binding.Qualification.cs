@@ -198,11 +198,22 @@ public sealed partial class Binding
     // stopped at a declaration requiring qualification (QualificationStop) fails as QualificationRequired, with the stop's facts
     // (QualificationFacts); any other miss fails unresolved as given. It records only where nothing is recorded (R7-M239): `recorded`,
     // the lookup's statement of what it recorded elsewhere (DECISIONS R7-M231), is null, and the site holds no failure (RecordedFailure:
-    // a check inside the lookup failed it there, and the miss is that failure's dependent, SPEC 23.1.2).
-    // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a); as RecordSelection): otherwise the slot's Fail, fact-less (a first-failure drop at the
-    // site, a dependent's slot at another node), until R7-E5's per-problem inputs decide the dependent's record.
+    // a check inside the lookup failed it there, and the miss is that failure's dependent, SPEC 23.1.2). SPEC 23.1.2 rule W (R7-E5 b2-sel):
+    // a site with no failure whose lookup recorded at another node with a reported record (FailureReported: its own, or one it rests on)
+    // reads that failed input, so it rests on it (Complete's state; no slot) and joins the open frame as Fail's read did.
+    // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a); as RecordSelection): otherwise the slot's Fail, fact-less, which expects a failed site
+    // (a first-failure drop, until R7-E5 a1) or another node with no reported record when the miss is decided (a dependent's slot judged at
+    // publication, as Member's projection exit gives; until R7-E5 a1 at the latest), or the site itself where it only rests on a limit's
+    // refusal (a projection's miss, ReadIdentityLimit).
     private BoundType? FailUnselected(Koto name, BindingFailure missing, Koto? recorded)
     {
+        if (recorded is not null && !ReferenceEquals(recorded, name) && this.RecordedFailure(name) == BindingFailure.None && this.FailureReported(recorded))
+        {
+            this.CompleteDependent(name, recorded);
+            this.Consulted(name);
+            return null;
+        }
+
         var stop = missing is BindingFailure.MissingName or BindingFailure.MissingType ? this.QualificationStop(name) : null;
         if (recorded is not null || this.RecordedFailure(name) != BindingFailure.None)
         {
