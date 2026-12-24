@@ -486,7 +486,7 @@ public sealed partial class Binding
 
         if (failure != BindingFailure.None)
         {
-            this.Fail(member, failure);
+            this.Record(member, failure, []);
             return null;
         }
 

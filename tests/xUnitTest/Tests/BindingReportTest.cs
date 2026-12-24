@@ -223,6 +223,10 @@ public sealed class BindingReportTest
     [InlineData("struct Holder {source}\n    let loan: Loan<i32>\n    let target: ref/i32 during source\n", "InvalidTypeFormation_Kd", true)]
     [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
     [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
+    [InlineData("func f(pairs: ref/[2 of i32]) -> ()\n    for (a, b) in pairs => ()\n", "TypeMismatch_Kd", true)]
+    [InlineData("enum E\n    let x: i32\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("struct S {a, a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]
+    [InlineData("func f(a: ref/[3 of i32]) -> isize => a.capacity\n", "UnresolvedBinding_Kd", true)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);

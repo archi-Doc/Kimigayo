@@ -84,7 +84,7 @@ public sealed partial class Binding
         };
         if (!valid)
         {
-            result = this.Fail(source, BindingFailure.MissingName, false);
+            result = this.Record(source, BindingFailure.MissingName, []);
             return true;
         }
 
@@ -335,7 +335,7 @@ public sealed partial class Binding
                 this.CallOf(iteration.Next) is { } next &&
                 !(this.SelectsWitness(call.Target, subject, entry) && this.SelectsWitness(next.Target, iterator, this.Library.LendingIterator)))
             {
-                this.Fail(loop, BindingFailure.Ambiguous);
+                this.Record(loop, BindingFailure.Ambiguous, []);
             }
         }
     }
