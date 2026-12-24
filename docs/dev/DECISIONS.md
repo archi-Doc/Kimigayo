@@ -18339,6 +18339,7 @@ Closure row of `MirCases.Branch`).
   - Superseded in part by R7-M119 (R7-E4 E4c, Q-807, 2026-11-26): two E4c checks, TypeOrigins' static-Origin check and
     FailTypeRole's guard over a use that already holds a record (L11's meet), keep a node's first record until PLAN G1442
     (R7-M119's "Departs" line).
+    Both ended: R7-M304 and R7-M240's c2-org line; the Rule holds there again.
   - **E4e** (Q-820, 2026-11-27): R7-M123, the Owned conversion and Callable Origin-only records through `RecordConstraint`; the
     ratchet reaches Binding 1 → 0 (R7-N5's exit).
   - **R7-P9 U10b commit 2** (D-1573, 2026-12-0x; PLAN G453 (remainder) (c), (d); F's P9-F8). E4a-4's rule holds for object
@@ -19563,15 +19564,9 @@ Closure row of `MirCases.Branch`).
     (read, not shown).
   - **Removes** perCallSlots, absentSlotProjections, pairCaseRows, PerCallOrigins, PhantomRawOrigins and InvalidStaticOriginSlots
     (NodeKeyedTableSites Binding 5 -> 3 after E4b).
-  - **Departs from R7-M95's Rule** at two checks, for E4c's sites only, each with an R7-E5 Transitional naming PLAN G1442. R7-M95
-    says a check that reads none of the node's failed inputs "records beside the node's earlier failure"; these two keep the
-    node's first record by a first-failure read spelled at the site. (1) TypeOrigins' static-Origin check records a site's first
-    failing uniq slot and stops: a further slot reads the same Type at the same site, not a failed input. (2) FailTypeRole records
-    no Language cause where the use already holds a record (`RecordedFailure(use) == None`): the occurrence's Origin row
-    (L11's meet) or any earlier failure at the use, although the formation cause is independent; a CheckBound recheck of the
-    same problem takes the same arm and records nothing new. Reason: E4c moves 0 records, and dev reports neither; a Record
-    would add a record under the other code, and under the same code a Defect. Removal: RecordNumbered per failure, with the
-    added records labelled under Q13 (PLAN G1442).
+  - **Departed from R7-M95's Rule** at two checks until R7-E5: TypeOrigins' static-Origin check, which kept a site's first failing
+    uniq slot (its slot case and this departure went with R7-M304), and `FailTypeRole`, which kept a use's first record (ended by
+    R7-M240's c2-org line, N3: `RecordNumbered`). R7-M95's Rule holds at every check of E4c.
   - **Moves (Q13).** None, apart from L11's named text change, which zero programs reach (T1 is valid; no test or snapshot row
     reaches it).
   - **Rejected.** E4a-2's case-index mask (CaseText's union is not a product, and the mask names no slot); seven 9-bit rows packed
@@ -23472,11 +23467,15 @@ Closure row of `MirCases.Branch`).
   - **c2-org, its first half (B; the first half of Q-1536, W1 and W2).** `BindOrigin` records a form's own failure in the branch that finds it: a
     projection whose input names no Origin candidate, or that selects none (an undeclared slot, a Type without slots, a scalar Origin, a value
     without a Type and without a reported source); an Origin that is not visible there. Its tail rests on a failed operand or on a named
-    value's failed Type source, and writes nothing else. An alias whose parent slot no binding set names records its own failure (SPEC
-    18.2.1). A further failing static slot is N3's.
+    value's failed Type source, and writes nothing else. An alias whose parent slot no binding set names records its own failure (SPEC 18.2.1).
     **Its second half (F; Q-1536, W3).** `BindContractReference` consults in a frame of its own (`FormContractReference`): a null
     answer has left the reference's outcome at its node, a record of its own or a rest on its failed parts, and a reader asks the node
     (`FailureReported`).
+    **Its last piece (F; N3; Q-1557; 02278d7935).** `FailTypeRole` records a formation's missing slot through `RecordNumbered`,
+    beside whatever the use already holds: a failure of another kind stays its own record, and a recheck's equal one adds none
+    (`BindingReport.Condition`). No first-failure read is spelled at this record any more; the arm of the role alone keeps a use's
+    first failure until f8's piece 2 decides it. Census over the whole suite (64,141 tests): 18 first records, 6 equal rechecks,
+    none beside another record; beside a reached limit it adds the use's own `MissingOriginBinding_Kd` (SPEC 8.1.2).
   - **b1 (R; Q-1125, D-1731; design-b1 r1.2 accepted by F's E5-48, E5-50, E5-51 and E5-53).** A check fails a node through `Record` (Invalid)
     or `RecordPending` (Unresolved), each site by its own verdict (B6's census: pending is per site), at condition 0; `RecordNumbered` and
     `RecordNumberedPending` number a requirement found again with other facts (BindingReport.Condition); `RecordAtOrdinal` takes a part's
