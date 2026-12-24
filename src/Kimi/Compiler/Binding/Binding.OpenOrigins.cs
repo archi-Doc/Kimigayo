@@ -53,8 +53,8 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 2 (PLAN G1421): the top of the keys of a place's own regions (PlaceRegion), below PlaceVariable's range, one for each path of its root.
     private const int PlaceRegionKey = PlaceVariableKey - MaxPartRegions;
 
-    // SPEC 10.8, 4.3.1 (PLAN G1421): the keys of a call's variables for the positions of the places of its evidence (PlaceEvidence), one for each path of
-    // the place, below every key of a signature's Origin.
+    // SPEC 10.8, 4.3.1 (PLAN G1421): the keys of a call's variables for the positions of the places of its evidence (PlaceEvidence), one for each number of a
+    // position (PlaceCommonType), below every key of a signature's Origin.
     private const int PlaceEvidenceKey = int.MinValue;
 
     // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
@@ -583,7 +583,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 4.3.1 Places, 15.3.6 (PLAN G1421): the variable of the call's solve `solve` at the contravariant position `site` of a place of its evidence,
-    // the same one in every walk (a slot variable, OfSkeleton), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
+    // the same one for the same parts (a slot variable, OfSkeleton), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
     // `layer`'s outer slot; every case for an Origin argument.
     private BoundOrigin PlaceEvidence(PlaceSite site, OriginInference solve, BoundType? layer, BoundOrigin left, BoundOrigin right)
     {

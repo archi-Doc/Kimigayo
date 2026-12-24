@@ -38,6 +38,7 @@ public sealed partial class Binding
     // of the questions asked of that root in the pass alone.
     private readonly Dictionary<(SourceRef Root, int Above, int Part), int> placePaths = new();
     private readonly Dictionary<SourceRef, PlaceRoot> placeRoots = new();
+    private readonly Dictionary<(int Tuple, OriginVariance Polarity), BoundType> placeTypes = new(); // One walk's, of a call's evidence (PlaceCommonType).
     private int placeAsks; // PlaceEnd's answers so far, which PlaceWaited reads for its part.
 
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
@@ -74,7 +75,7 @@ public sealed partial class Binding
     }
 
     // The place of `part` in the place `site`: 0 its outer Origin, then PartsOf's one numbering, its Origin arguments and its components. Nobody's where
-    // `site` is, and past MaxPartRegions paths of one root.
+    // `site` is, and past MaxPartRegions paths of one root. Below 0, a Type by its Id, the next of a tuple (PlaceCommonType).
     private PlaceSite ChildOf(PlaceSite site, int part)
     {
         if (site.Root is not { } node)

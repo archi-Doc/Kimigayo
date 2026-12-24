@@ -380,6 +380,32 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // SPEC 4.3.1 Places, 10.8 (PLAN G1421): two parts of a place in an argument, each a Tuple doubled n times (2^n leaves, n distinct parts), whose Origins
+    // differ at a covariant, a contravariant and an invariant position: a call's place has one position per distinct pair of parts, so its variables,
+    // which it takes at a contravariant position alone, do not grow with n, and the walks over them grow linearly. The argument's fit over the
+    // literal's DAG part stays PLAN G1152's, so its relation walks are not counted here.
+    [Theory]
+    [InlineData("covariant", "    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n")]
+    [InlineData("contravariant", "    public let f: Option<(ref/i32 during s) -> i32>\n    public init(f: Option<(ref/i32 during s) -> i32>) => self.f = f@move\n")]
+    [InlineData("invariant", "    public let v: ref/i32 during s\n    public let f: Option<(ref/i32 during s) -> i32>\n    public init(v: ref/i32 during s, f: Option<(ref/i32 during s) -> i32>)\n        self.v = v\n        self.f = f@move\n")]
+    public void APlacesDagPartsHaveOnePositionPerDistinctPair(string position, string members)
+    {
+        var (w4, v4) = Work(4);
+        var (w8, v8) = Work(8);
+        var (w12, v12) = Work(12);
+        Assert.Equal((v4, v4, position == "contravariant"), (v8, v12, v4 > 0));
+        Assert.True(w8 - w4 == w12 - w8, $"{position}: walks {w4} {w8} {w12}");
+
+        (int Walks, int Variables) Work(int depth)
+        {
+            string Doubled(string leaf) => string.Concat(Enumerable.Repeat("dup(", depth)) + leaf + "@move" + new string(')', depth);
+            var c = CompilationTestHelper.BindSuccess($"struct E {{s}}\n{members}func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc whole<T>(t: T) -> T => t@move\n" +
+                "func f(a: E{p}, b: E{q}, x: ref/i32) -> i32\n    origin x outlives p.s\n    origin x outlives q.s\n    origin p.s == q.s\n" +
+                $"    let t = {Doubled("a")}\n    let u = {Doubled("b")}\n    let r = whole([t@move, u@move])\n    return 0\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
+        }
+    }
+
     // PLAN G2000 (SPEC 10.8, 15.3.6): n covariant bindings `(p and r and q_i)` that hold one region r another call opened give one slot
     // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`.
     [Fact]

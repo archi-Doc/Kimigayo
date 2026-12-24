@@ -50,7 +50,7 @@ public sealed partial class Binding
     /// <param name="scope">The join's view, which forms the sources and supplies read-Type Constraints.</param>
     /// <param name="site">The place, at the site of the judgment that needs the answer (PlaceSite).</param>
     /// <param name="failure">The join's failure where no single supplied Type accepts all sources, else None (SPEC 14.9.2 step 2,
-    /// 15.6.1): Shape where a source's structural part differs from the first source's, else the first failing pair's kind.</param>
+    /// 15.6.1): Shape where a source's structural part differs from the first source's, else the kind of the walk over them.</param>
     /// <returns>The common Type, or null when none is supplied or the sources conflict.</returns>
     internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, PlaceSite site, out ComparisonFailureKind failure)
     {
@@ -93,42 +93,21 @@ public sealed partial class Binding
         // Origins unstated: each source's fit to it forms its relations with that source's premises; a contravariant difference is Limit,
         // the located Unsupported_Kd, at nobody's place alone (PlaceCandidate). This does not search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape
         // exactly where a source's structural part differs from the first source's (SPEC 15.6.1, SameStructuralPart, symmetric, so
-        // independent of order), judged from the first failing pair on; otherwise the first failing pair's kind.
-        BoundType? first = null, common = null;
-        for (var i = 0; i < types.Count; i++)
+        // independent of order); otherwise the one of the walk over them.
+        types.RemoveAll(static type => ReferenceEquals(type, BoundType.Never));
+        var difference = default(ComparisonFailure);
+        var common = types.Count == 0 ? null : this.PlaceCommonType(CollectionsMarshal.AsSpan(types), site, out difference);
+        if (common is null && accepted is null)
         {
-            var type = types[i];
-            if (ReferenceEquals(type, BoundType.Never))
+            // No common base is searched; unrelated sources require an annotation.
+            failure = difference.Kind;
+            foreach (var type in types)
             {
-                continue;
-            }
-
-            if (first is null)
-            {
-                first = common = type;
-                continue;
-            }
-
-            if (failure == ComparisonFailureKind.None)
-            {
-                if ((common = this.PlaceCommonType(common!, type, site, out var pair)) is not null)
-                {
-                    continue;
-                }
-
-                failure = pair.Kind;
-            }
-
-            if (!this.SameStructuralPart(first, type))
-            {
-                failure = ComparisonFailureKind.Shape;
-                break;
+                failure = this.SameStructuralPart(types[0], type) ? failure : ComparisonFailureKind.Shape;
             }
         }
 
-        // No common base is searched; unrelated sources require an annotation.
-        (failure, common) = failure != ComparisonFailureKind.None && accepted is not null ? (ComparisonFailureKind.None, accepted) : (failure, common);
-        return failure == ComparisonFailureKind.None ? common : null;
+        return common ?? accepted;
     }
 
     /// <summary>Gets whether Binding inferred Unit for a result target that no declaration, construct rule or expected Type
