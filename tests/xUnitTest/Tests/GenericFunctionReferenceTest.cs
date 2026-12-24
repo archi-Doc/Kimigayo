@@ -256,7 +256,6 @@ public class GenericFunctionReferenceTest
     [Theory]
     [InlineData(Identity + "let h: (ref/i32) -> ref/i32 during static = identity", "identity", "expected (ref/i32) -> ref/i32, found (T) -> T")]
     [InlineData(Identity + "func outer(x: ref/i32) -> i32\n    let h: (ref/i32) -> ref/i32 during x = identity\n    return 0", "identity", "expected (ref/i32) -> ref/i32, found (T) -> T")]
-    [InlineData(Identity + "let f: (ref/i32) -> ref/i32 = identity<ref/i32 during static>", "identity<ref/i32 during static>", "expected (ref/i32) -> ref/i32, found (T) -> T")]
     [InlineData(FirstOf + "let f: (ref/i32, ref/i64) -> ref/i32 = firstOf", "firstOf", "expected (ref/i32, ref/i64) -> ref/i32, found (T, ref/i32) -> T")]
 
     // A slot no position binds is no substituted signature, whether or not its contract would fit (InternalInvariant_Kd and
@@ -272,6 +271,34 @@ public class GenericFunctionReferenceTest
         Assert.Equal(nameof(DiagnosticCode.TypeMismatch_Kd), error.Code);
         Assert.Equal((reference, label, (string?)null), (error.Text, error.Label, error.Note));
     }
+
+    // SPEC 10.8, 15.4.4, 15.6.1 (PLAN G379 (b)): a written Type argument is kept and agrees with S in structure alone; at each place where it
+    // omits an Origin it takes S's. Its Origins are judged after the selection, as a function without slots is (ctl-*): by the contract at the
+    // reference (explicit-i) once the Item is Owned (expl-part2-i, expl-res-i: SPEC 7.7.4). Before, explicit-i, expl-part*, expl-res-*,
+    // expl-nest-v and inf-res2-v were TypeMismatch_Kd at the reference. Guards: expl-omit-*, ctl-*, fn-two-*, never-*, mixed-i.
+    [Theory]
+    [InlineData("explicit-i", "func identity<T>(v: T) -> T => v@move\nfunc host() -> i32\n    let f: (ref/i32) -> ref/i32 = identity<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 3:35")]
+    [InlineData("explicit-v", "func identity<T>(v: T) -> T => v@move\nfunc host() -> i32\n    let f: (ref/i32 during static) -> ref/i32 during static = identity<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("expl-omit-i", "func idt<T>(v: T) -> i32 => 0\nfunc host() -> i32\n    let f: (ref/i32) -> i32 = idt<ref/i32>\n    return 0\npublic func main() => ()\n", "MissingOriginBinding_Kd 3:31")]
+    [InlineData("expl-omit-v", "func idt<T>(v: T) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    origin p outlives static\n    let f: (ref/i32 during p) -> i32 = idt<ref/i32>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("expl-part-v", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref/(ref/i32 during p) during q) -> i32\n    origin p outlives static\n    origin q outlives static\n    let f: (ref/(ref/i32 during p) during q) -> i32 = idt<ref/(ref/i32 during static)>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("expl-part-i", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref/(ref/i32 during p) during q) -> i32\n    origin q outlives static\n    let f: (ref/(ref/i32 during p) during q) -> i32 = idt<ref/(ref/i32 during static)>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("expl-part2-i", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref/(ref/i32 during p) during q) -> i32\n    let f: (ref/(ref/i32 during p) during q) -> i32 = idt<ref/(ref/i32 during static)>\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 3:55")]
+    [InlineData("expl-res-v", "func con<T>(a: ref/i32) -> Option<T> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref/i32> = con<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("expl-res-i", "func con<T>(a: ref/i32) -> Option<T> => .None\nfunc host(p: ref/i32) -> i32\n    let f: (ref/i32) -> Option<ref/i32 during static> = con<ref/i32 during p>\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 3:57")]
+    [InlineData("expl-nest-v", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc sk<T>(a: Sink<T>) -> i32 => 0\nfunc host() -> i32\n    let f: (Sink<ref/i32>) -> i32 = sk<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("inf-res2-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (ref/i32, ref/i32 during static) -> ref/i32 = fst<ref/i32 during static>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("ctl-res-v", "func con(a: ref/i32) -> Option<ref/i32 during static> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref/i32> = con\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("ctl-res-i", "func con(a: ref/i32) -> Option<ref/i32> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref/i32 during static> = con\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 3:57")]
+    [InlineData("ctl-res2-v", "func fst(a: ref/i32, b: ref/i32 during static) -> ref/i32 during static => b\nfunc host() -> i32\n    let f: (ref/i32, ref/i32 during static) -> ref/i32 = fst\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("ctl-nest-v", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc sk(a: Sink<ref/i32 during static>) -> i32 => 0\nfunc host() -> i32\n    let f: (Sink<ref/i32>) -> i32 = sk\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("fn-two-v", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host() -> i32\n    let g: ((ref/i32) -> i32, (ref/i32) -> i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("fn-two-i", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host() -> i32\n    let g: ((ref/i32) -> i32, (i32) -> i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd 3:54")]
+    [InlineData("never-in-i", "func f(a: i32) -> i32 => 0\nfunc host() -> i32\n    let g: (Never) -> i32 = f\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd 3:29")]
+    [InlineData("never-two-v", "func run(g: (Never) -> i32, n: i32) -> i32 => 0\nfunc run(g: (i32) -> i32, n: i64) -> i32 => 1\nfunc f(a: i32) -> i32 => 0\nfunc f(a: string) -> i32 => 0\nfunc host() -> i32\n    return run(f, 1)\npublic func main() => ()\n", "")]
+    [InlineData("mixed-i", "func f<T, U>(a: T, b: T, c: U) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    let g: (ref/i32 during p, ref/i32 during q, ref/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "MissingOriginBinding_Kd 3:67")]
+    public void AWrittenTypeArgumentAgreesInStructure(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
     // G1128 R1.3 (h) (SPEC 10.5.3, 10.8; F's G147 ruling 16): a reference has no late solve, so a slot whose bindings from S differ in
     // Origins that would be slot variables is the located Unsupported_Kd at the reference, its one record; dev's TypeMismatch_Kd (a

@@ -10,13 +10,11 @@ namespace Kimi.Compiler;
 //   anonymous function's (FormNestedResult; SPEC 15.3.4, DECISIONS R4-M162); the shape of a signature's per-call inputs (SignatureOwner,
 //   InputOrigins); the erasure of a Closure or Function Item to a common
 //   Function Type (ErasesToFunction, and ErasureSignatureFits, its signature part that applicability reads); and the solved
-//   comparison of a named function's contract with a required signature (ContractFits), of every part but the wildcards its caller
-//   gives (SPEC 23.1.2, DECISIONS Q13 rule W: the parts that failed where written, RefutedSignatureParts), which only a function-group
-//   reference gives, since it reads the candidate's signature verdict itself; an erasure, a requirement Item's fit and a Callable
-//   proof give none and compare every part.
+//   comparison of a named function's contract with a required signature (ContractFits), of every part, one that failed where written
+//   too: none of its readers reads the signature's own verdict (SPEC 23.1.2, DECISIONS Q13 rule W).
 // - Inputs: the Types compared, the use whose premises the comparison reads, the Type relation (Binding.TypeRelations) and, for a
 //   Closure's erasure, its call's retention (TyCtxt.Retains).
-// - Outputs: the verdicts and, for ContractFits, the argument operations.
+// - Outputs: the verdicts.
 // - Invariants: an erasure's Shared receiver (SharedReceiver), the structural part of its signature and its environment
 //   (ErasedArgumentsEnvironment: an Owned part the engine or the forming body refutes, or a result that depends on its receiver,
 //   ReceiverIndependence) decide applicability, and a part decided only once the body is bound (Final) or a retention past its limits is
@@ -466,8 +464,6 @@ public sealed partial class Binding
     // result fits the required one, and its conditions are proven for the solution. The implementation's Types are its members within
     // `container` with `arguments` bound, or those of `item`, a Function Item or a Closure (its signature). `comparison` is the query
     // (ContractComparison): the required signature and the row sink that takes the region conjuncts its premises leave unproven.
-    // `wildcards` (SPEC 23.1.2, DECISIONS Q13 rule W) are the implementation's parts its caller does not compare: those that failed where
-    // written (RefutedSignatureParts), given only by a reader that reads the signature's verdict itself; every other caller gives none.
     // The verdict is the comparison's token (ContractRelations.CompareContracts, Unsolved).
     private OwedContract ContractFits(
         Koto use,
@@ -475,9 +471,7 @@ public sealed partial class Binding
         CallableInstance comparison,
         BoundType? container,
         BoundType? item,
-        SlotFrame? frame,
-        Span<BoundArgumentOperation> operations,
-        ulong wildcards)
+        SlotFrame? frame)
     {
         // PLAN G1082: the comparison's proof requests share one premise environment of its use and comparison (Binding.OriginPremises.cs).
         var session = this.OpenPremiseSession();
@@ -544,8 +538,8 @@ public sealed partial class Binding
             }
 
             // SPEC 10.7, 15.6.1 (RR-1 c2 design 0.1, 2.1, 2.3): the implementation's signature under the solution, each part formed as a part
-            // of its own (DECISIONS BU-240), a part that failed where written (rule W) and a `Never` result (SPEC 10.7: it fits the required
-            // result, which stays a premise) in the required part's place; then the walk's Function arm fits the members and owes the rows
+            // of its own (DECISIONS BU-240), a `Never` result (SPEC 10.7: it fits the required result, which stays a premise) in the
+            // required result's place; then the walk's Function arm fits the members and owes the rows
             // (ContractRelations.Owe): no Origin relation is formed where the structure fails, and every owed row reads the rows of all members.
             var count = function.Parameters.Count;
             var images = this.RentTypes(count);
@@ -560,15 +554,13 @@ public sealed partial class Binding
                         return OwedContract.Rests;
                     }
 
-                    var place = i < count ? parameters.Components[i] : required.Components[1];
-                    image = RefutedPart(wildcards, i) ? place : i < count ? image : CompatibleResult(image, place);
                     if (i < count)
                     {
                         images[i] = image;
                     }
                     else
                     {
-                        result = image;
+                        result = CompatibleResult(image, required.Components[1]);
                     }
                 }
 
@@ -578,15 +570,6 @@ public sealed partial class Binding
                 if (owed.Proof != ConstraintProof.Proven)
                 {
                     BlameMisfit(owed.Failure);
-                    return owed;
-                }
-
-                for (var i = 0; !operations.IsEmpty && i < count; i++)
-                {
-                    // Compare the same substituted contract that established applicability. In particular, independently named per-call
-                    // Origins are fixed to the required signature before ranking. References insert no adaptations and use no defaults;
-                    // results never rank candidates. A wildcard has none.
-                    operations[i] = RefutedPart(wildcards, i) ? default : new(null, null, images[i], ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                 }
 
                 return owed;
