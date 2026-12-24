@@ -313,8 +313,8 @@ public sealed partial class Binding
         // SPEC 14.9.2: a result target that waited for its position takes the Type that position supplies, or the outcome its root gave it.
         // SPEC 10.2 row 2, 14.9.2 step 3 (PLAN G924 rule B): a value at ref/U (Materialization: a literal, or a value join waited or not)
         // is bound as its owner temporary at U, which the common adaptation below borrows once. Its Type is U also where it rests on a
-        // failed part (a join, SPEC 23.1.2: no record of its own), so the value its kept sources build still takes the borrow its
-        // position needs.
+        // failed part (a join or a literal, SPEC 23.1.2: no record of its own), so the value its kept parts build still takes the borrow
+        // its position needs.
         BoundType? actual;
         var temporary = this.Materialization(node, expected, scope);
         if (this.WaitedResult(node) is { } waited)
@@ -536,7 +536,7 @@ public sealed partial class Binding
 
                 return Complete(node, HirTables.Symbol(container)?.Type ?? BoundType.Unit);
             case FunctionKoto function:
-                return function.IsAnonymous ? this.BindClosure(function, scope, expected) : this.BindNamedFunction(function, scope);
+                return function.IsAnonymous ? this.BindClosure(function, scope, expected) : this.BindFunction(function, scope);
             case VariableKoto variable:
                 return this.BindVariable(variable, scope);
             case NoInitKoto directive:

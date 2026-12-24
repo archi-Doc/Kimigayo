@@ -61,7 +61,7 @@ public sealed class BoundContract
     internal bool HoldsIdentity { get; set; }
 
     /// <summary>Gets or sets a value indicating whether a premise <c>A is K</c> supplies <c>A is Owned</c> in one step (SPEC 8.3.2 Contract
-    /// refinement, 8.7.1, 15.2.3; DECISIONS R7-M&lt;q&gt;): this Contract, or one of its Ancestors, is the library's Owned or holds a clause
+    /// refinement, 8.7.1, 15.2.3; DECISIONS R7-M424): this Contract, or one of its Ancestors, is the library's Owned or holds a clause
     /// whose supplied part is <c>Self is Owned</c> with the declaring Contract's own Self. Published once per pass by
     /// Binding.PublishIdentityClauses, beside HoldsIdentity, with no round, before any supply or premise reader; its one reader is an
     /// environment's Owned premise (Binding.AddConstraintPremises), which never asks the judge. It never reads a requirement member's
@@ -361,7 +361,7 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal bool Current => this.Stamp == this.store.Pass;
 
-    // Whether the path is the program part's (ImplTable's overlay, by its store rule), the part ValidateConformances' final pass judges
+    // Whether the path is the program part's (ImplTable's overlay, by its store rule), the part ValidateConformances judges
     // again (Binding.ResolveConformance reads it, R7-E3 E3e ruling 20).
     internal bool InProgram => !this.store.IsBase;
 

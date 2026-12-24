@@ -61,9 +61,6 @@ public sealed partial class Binding
     // re-walks included (DECISIONS R7-M233).
     internal int SummaryWalks { get; private set; }
 
-    // A stored Type's own Type: a Field's annotation, or an inferred Property's.
-    private static BoundType? StoredTypeOf(Koto stored) => HirTables.TypeOf(stored) ?? (stored is PropertyKoto ? HirTables.Symbol(stored)?.Type : null);
-
     // Whether `argument` is a formal of the walking binding node's subject declaration (P'): its reader decides option 2 there.
     private static bool OwnFormal(ComponentSummary summary, BoundType argument)
         => summary.Path is { } path && (argument.Kind == BoundTypeKind.Semantics ? argument.Components[0] : argument) is { Kind: BoundTypeKind.Parameter, Symbol: { } formal } &&
@@ -179,7 +176,8 @@ public sealed partial class Binding
     {
         for (var i = 0; this.capabilityMode == BindingMode.Final && i < this.neededSites.Count; i++)
         {
-            this.Record(this.neededSites[i].Use, BindingFailure.Unsupported, []);
+            var use = this.neededSites[i].Use;
+            this.Record(use, BindingFailure.Unsupported, this.FailedInput(this.UnresolvedPart(use)) is { } input ? [input] : []);
         }
     }
 
@@ -282,7 +280,7 @@ public sealed partial class Binding
             var types = summary.Declaration!.Adt!.Types;
             for (var t = 0; t < StoredCount(summary); t++)
             {
-                if (HirTables.State(types[t]) != BindingState.Invalid && StoredTypeOf(types[t]) is { } stored)
+                if (HirTables.State(types[t]) != BindingState.Invalid && HirTables.TypeOf(types[t]) is { } stored)
                 {
                     var query = this.scannedParts.Begin(this.storageVersion);
                     try
@@ -452,7 +450,7 @@ public sealed partial class Binding
             var types = declaration.Adt!.Types;
             for (var t = 0; t < StoredCount(summary); t++)
             {
-                this.WalkStored(summary, types[t], StoredTypeOf(types[t]), t, query);
+                this.WalkStored(summary, types[t], HirTables.TypeOf(types[t]), t, query);
             }
         }
         finally

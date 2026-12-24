@@ -51,9 +51,12 @@
 // one Reason (verified | required << 8 | reference << 16), a root party from another module with a Related of role 9 after it, whose
 // reference is 0 for `Kimi` or one more than its name's ordinal among the use module's reference names; a path cause (TypePath,
 // ValuePath) packs its cause alone and has no party; read by position (R7-M239).
-// Must not carry message text or a phase's structure, or decide which problem a fact belongs to or whether it is kept (MirReport's).
+// Must not carry message text or a phase's structure, or decide which problem a fact belongs to or whether it is kept (the reports'), but
+// for a problem's causes, whose merge over its reports is this file's one rule (MergeCauses).
 
 #pragma warning disable SA1402 // The fact vocabulary and its record belong together.
+
+using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler;
 
@@ -102,4 +105,56 @@ internal enum ProblemFactKind : byte
 /// <param name="Value">A Relation fact's row index in the body's C1-F4 view, -1 for a containment edge; a storage limit's bytes, byte limit or
 /// arena; a Cause's problem index (in Merged's facts, its merged problem's); a kept value's index; a form's row and count; a located part; a
 /// related location's role ordinal; a stated count; a reason's row; -1 for a kind that names no value.</param>
-internal readonly record struct ProblemFact(ProblemFactKind Kind, SourceRef Site, long Value = -1);
+internal readonly record struct ProblemFact(ProblemFactKind Kind, SourceRef Site, long Value = -1)
+{
+    /// <summary>Gets the number of causes in a problem's facts, their tail. A cause says why a problem may be omitted, never which requirement
+    /// failed, so neither report tells two problems apart by it (R4-M132).</summary>
+    /// <param name="facts">The facts of a problem.</param>
+    /// <returns>The number.</returns>
+    internal static int Causes(ReadOnlySpan<ProblemFact> facts)
+    {
+        var count = 0;
+        while (count < facts.Length && facts[^(count + 1)].Kind == ProblemFactKind.Cause)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>Merges the causes of a problem's second report into its first's facts (R4-M132): none where either report has none, since the
+    /// failure stands by itself there; else the union, the facts moved to the storage's end before the first cause they lack.</summary>
+    /// <param name="facts">The report's storage.</param>
+    /// <param name="held">The first report's facts in it.</param>
+    /// <param name="reported">The second report's facts.</param>
+    /// <returns>The problem's facts in the storage.</returns>
+    internal static (int Start, int Count) MergeCauses(List<ProblemFact> facts, (int Start, int Count) held, ReadOnlySpan<ProblemFact> reported)
+    {
+        var (start, count) = held;
+        var causes = Causes(CollectionsMarshal.AsSpan(facts).Slice(start, count));
+        var arriving = Causes(reported);
+        if (causes == 0 || arriving == 0)
+        {
+            return (start, count - causes);
+        }
+
+        foreach (var cause in reported[^arriving..])
+        {
+            if (CollectionsMarshal.AsSpan(facts).Slice(start + count - causes, causes).IndexOf(cause) >= 0)
+            {
+                continue;
+            }
+
+            if (start + count != facts.Count)
+            {
+                facts.AddRange(facts.GetRange(start, count));
+                start = facts.Count - count;
+            }
+
+            facts.Add(cause);
+            (count, causes) = (count + 1, causes + 1);
+        }
+
+        return (start, count);
+    }
+}

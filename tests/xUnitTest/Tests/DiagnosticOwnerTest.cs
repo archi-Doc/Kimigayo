@@ -303,8 +303,8 @@ public sealed partial class DiagnosticOwnerTest
         // MissingImplementation and ArithmeticConformance Stated, 82 since B4b turned InvalidWrapConversion and NonCopyOperand Stated, 81 since
         // B4a turned Ambiguous Stated, 80 since B3 turned UnprovenOverrideCondition Stated, 78 since B5a turned UnsatisfiedConstraint and
         // UnprovenConstraint Stated, 77 since R7-I2 g-1a's correction turned NonExhaustiveMatch Stated, 76 since G2981 turned Access
-        // Stated): the Node rows only fall, each commit by the rows it turns Stated; a new Binding row is Stated or Declared.
-        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 76);
+        // Stated, 73 since R7-E5 c4-node turned MissingName, MissingType and Unsupported Stated, 1 since c2-rw turned every other but InvalidConstraint Stated): the Node rows only fall, each commit by the rows it turns Stated; a new Binding row is Stated or Declared.
+        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 1);
         var text = """
               + Name="Syntax"
                 Description="a"

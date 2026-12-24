@@ -59,7 +59,7 @@ public sealed partial class Binding
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
         => this.premiseFailures != 0 && clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
             scope.Constraints is { } environment && environment.IsFailed(fact) && !this.AvailableConstraintFact(environment, fact, out _)
-            ? environment.CauseOf(fact) : null;
+            ? environment.FailedPremise : null;
 
     // R7-C3 (SPEC 8.2.3 "never again at uses", 23.1.2; DECISIONS R7-M63 "its uses rest", R7-M286; G2200f, F rulings 6, 8 and 15): a use
     // whose clause list failed only on failed inputs rests on the failed node the channel's PremiseFailure names, whatever node that is,
@@ -107,68 +107,73 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (bound is null)
-            {
-                // PLAN G2497's residue (review-f R1): a clause of a document-local function whose pass its step has not begun
-                // (UnreachedClause) is a located limit, decided at this read: every reader rests on the clause, whose one Unsupported_Kd
-                // Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite). Any other unbound clause is
-                // an Error with no cause.
-                if (binder is FunctionKoto callee && this.UnreachedClause(callee, constraint))
-                {
-                    _ = this.ReadVerdict(ConstraintProof.Error, new ComponentSite(this.neededSites) { Use = constraint }, null);
-                }
-
-                result = CombineProof(result, ConstraintProof.Error, true);
-                best = FirstAtVerdict(best, new(constraint, null, ConstraintProof.Error, Limit: false) { Order = i });
-                continue;
-            }
-
-            var substituted = this.SubstituteConstraint(bound, substitution, incomplete);
-
             // Associated identities also need normalization for calls without a receiver.
-            substituted = this.ContractConstraint(substituted, scope, null);
-            var unknown = this.ScopeReads.Unknown;
-            this.ScopeReads.Unknown = null; // The clause's own, taken below.
-            var limit = this.ScopeReads.Limit;
-            this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
-            var compared = false; // Whether the clause is Unknown on its comparison's limit (CallableUnknown.OnLimit).
-            var unbounded = this.readsUnboundedRegion;
-            this.readsUnboundedRegion = false; // The clause's own, taken below (ClauseFact.SoFar).
-            var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
-            var soFar = this.readsUnboundedRegion;
-            this.readsUnboundedRegion |= unbounded;
-            var conformance = this.ScopeReads.Conformance;
-            this.ScopeReads.Conformance = null;
-            if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !bound.HasUnresolved)
-            {
-                proof = ConstraintProof.Proven;
-                this.ScopeReads.Unknown = unknown; // A clause that is not judged contributes no U fact.
-            }
-            else
-            {
-                // SPEC 8.3.3 Limits: the list's U fact is its first that is no comparison's limit, else its first.
-                compared = this.ScopeReads.Unknown is { OnLimit: true };
-                if (this.ScopeReads.Unknown is { } fact)
-                {
-                    fact.Clause = constraint; // The outermost clause list's stamp is the last (design-r2 Amendment 4).
-                }
-
-                this.ScopeReads.Unknown = unknown is null || (unknown.OnLimit && this.ScopeReads.Unknown is { OnLimit: false }) ? this.ScopeReads.Unknown : unknown;
-            }
-
-            var outcome = bound.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
-            if (outcome != ConstraintProof.Proven)
-            {
-                var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Compared = compared, Conformance = conformance, Order = i, SoFar = soFar });
-            }
-
-            result = CombineProof(result, outcome, true);
+            var substituted = bound is null ? null : this.ContractConstraint(this.SubstituteConstraint(bound, substitution, incomplete), scope, null);
+            var judged = this.JudgeClause(constraint, bound, substituted, scope, skipUnresolved);
+            best = FirstAtVerdict(best, judged with { Order = i });
+            result = CombineProof(result, judged.Outcome, true);
         }
 
         var verdict = this.EndProof(result);
         this.LeaveClause(best, result);
         return verdict;
+    }
+
+    // SPEC 8.3.2: the one step of a clause list (CheckConstraints; a conditional declaration's conditions, ProveConditionalPremises): what the
+    // clause says in `scope`, as the fact the list keeps where it is not Proven (FirstAtVerdict). `written` is its bound Constraint, none
+    // for a clause that is not bound, and `substituted` the same under the list's own substitution. The step joins into the list's scope the
+    // clause's limit or cause and the list's U fact, and hands on no R fact. `skipUnresolved`: CheckConstraints'.
+    private ClauseFact JudgeClause(IsKoto clause, BoundConstraint? written, BoundConstraint? substituted, BindingScope scope, bool skipUnresolved = false)
+    {
+        if (written is null || substituted is null)
+        {
+            return new(clause, null, this.UnboundClause(clause), Limit: false);
+        }
+
+        var unknown = this.ScopeReads.Unknown;
+        this.ScopeReads.Unknown = null; // The clause's own, taken below.
+        var limit = this.ScopeReads.Limit;
+        this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
+        var unbounded = this.readsUnboundedRegion;
+        this.readsUnboundedRegion = false; // The clause's own, taken below (ClauseFact.SoFar).
+        var proof = this.FailedClauseRead(clause, written) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
+        var soFar = this.readsUnboundedRegion;
+        this.readsUnboundedRegion |= unbounded;
+        var conformance = this.ScopeReads.Conformance;
+        this.ScopeReads.Conformance = null;
+        if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !written.HasUnresolved)
+        {
+            this.ScopeReads.Unknown = unknown; // A clause that is not judged contributes no U fact.
+            return new(clause, substituted, ConstraintProof.Proven, Limit: false);
+        }
+
+        // SPEC 8.3.3 Limits: the list's U fact is its first that is no comparison's limit, else its first.
+        // The clause stamps a copy: every clause that asks one capability reads the same kept fact (CapabilityWork.Fact).
+        var own = this.ScopeReads.Unknown is { } fact ? new CallableUnknown(fact.Proposition, fact.Failure) { Clause = clause } : null;
+        this.ScopeReads.Unknown = unknown is null || (unknown.OnLimit && own is { OnLimit: false }) ? own : unknown;
+        var outcome = written.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
+        var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
+        return new(clause, substituted, outcome, onLimit) { Compared = own is { OnLimit: true }, Conformance = conformance, SoFar = soFar };
+    }
+
+    // What a clause list says of a clause that is not bound. A condition of a conditional declaration is not bound yet, since that
+    // declaration's failure is read before its list (ReadFailedDeclaration): Unknown. A clause of any other declaration is Error: it
+    // failed, or is in binding (a cycle keeps its path, DECISIONS R7-M456). It has no cause but where its function's pass has not begun
+    // (UnreachedClause; PLAN G2497's residue, review-f R1): a located limit decided at this read, so every reader rests on the clause,
+    // whose one Unsupported_Kd Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite).
+    private ConstraintProof UnboundClause(IsKoto clause)
+    {
+        if (clause.Parent is SyntaxFormKoto)
+        {
+            return ConstraintProof.Unknown;
+        }
+
+        if (clause.Parent is FunctionKoto callee && this.UnreachedClause(callee, clause))
+        {
+            _ = this.ReadVerdict(ConstraintProof.Error, new ComponentSite(this.neededSites) { Use = clause }, null);
+        }
+
+        return ConstraintProof.Error;
     }
 
     // SPEC 10.5, 8.3: whether a clause that no unbound slot leaves unresolved is Unknown. Such a proof waits on no argument, so it proves

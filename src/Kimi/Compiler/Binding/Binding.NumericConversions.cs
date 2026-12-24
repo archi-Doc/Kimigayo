@@ -160,7 +160,7 @@ public sealed partial class Binding
         var number = KotoHelper.SignedNumber(operand, out var negative);
         if (operation != Constants.WrapOperation)
         {
-            return this.BindBitConversion(conversion, scope, target, number, negative);
+            return this.BindBitConversion(conversion, scope, argument, target, number, negative);
         }
 
         if (target is not null && number is { IsInteger: true } && this.IsArithmeticInteger(target, scope, conversion))
@@ -180,7 +180,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null || target is null)
         {
-            return this.CompleteUntyped(conversion, conversion.Left, conversion.Right);
+            return this.CompleteUntyped(conversion, argument, conversion.Left); // The target is bound first.
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -222,7 +222,7 @@ public sealed partial class Binding
 
     // SPEC 13.5.4: E@bits<U> reinterprets the bits between a floating-point Type and an integer or wrapping integer Type of
     // the same fixed width, in either direction, without a check; a direct literal is converted at compile time.
-    private BoundType? BindBitConversion(ConversionKoto conversion, BindingScope scope, BoundType? target, NumberLiteralKoto? number, bool negative)
+    private BoundType? BindBitConversion(ConversionKoto conversion, BindingScope scope, Koto argument, BoundType? target, NumberLiteralKoto? number, bool negative)
     {
         if (target is not null && number is not null)
         {
@@ -262,7 +262,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null || target is null)
         {
-            return this.CompleteUntyped(conversion, conversion.Left, conversion.Right);
+            return this.CompleteUntyped(conversion, argument, conversion.Left); // The target is bound first.
         }
 
         if (ReferenceEquals(source, BoundType.Never))

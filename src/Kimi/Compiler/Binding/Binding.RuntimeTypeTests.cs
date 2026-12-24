@@ -81,7 +81,7 @@ public sealed partial class Binding
         var associated = HirTables.Symbol(test.Right)?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
-            return this.RecordPending(test, BindingFailure.Unsupported, []);
+            return this.RecordPending(test, BindingFailure.Unsupported, this.FailedInput(test.Right) is { } input ? [input] : []);
         }
 
         if (associated || !IsRuntimeStructCore(target))
@@ -108,7 +108,7 @@ public sealed partial class Binding
                 operand.Semantics is not (SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq) ||
                 !IsRuntimeStructCore(operand.Components[0]))
             {
-                return this.Fail(test, BindingFailure.TypeMismatch);
+                return this.Record(test, BindingFailure.TypeMismatch, []);
             }
         }
 

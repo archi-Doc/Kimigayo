@@ -49,7 +49,7 @@ public sealed partial class Binding
 
             // A question, not the argument's lookup (R7-N1e2-1R): whether its spelling also names a Type, in a Type position's row.
             // It publishes nothing: the argument is then looked up once, as a length (a value) or by its BindType.
-            if (isLength && this.ProbePath(argumentName, scope, UseRow(argumentName), 0) is not null)
+            if (isLength && this.ProbePath(argumentName, scope, UseRow(argumentName), 0).Symbol is not null)
             {
                 var typeSlot = false;
                 var lengthSlot = false;
@@ -245,7 +245,6 @@ public sealed partial class Binding
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
     // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, a pinned one at a null pin Symbol, above).
-    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? SelectFromGroup(InvocationKoto call, Koto? callee, GenericsKoto? generic, in CallTarget target, in FunctionGroup candidates, bool unknownArgument, BindingScope scope, BoundType? expected)
     {
         var group = target.Symbol!;
@@ -253,12 +252,12 @@ public sealed partial class Binding
         var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
 
         // SPEC 6.3.4, 7.3.2-7.3.3: a group with a receiver shape acquires the call's Receiver Expression whole, a use that a special
-        // receiver's row without Whole never permits (BindReference rejects its other uses). The record is at the receiver, and the
-        // call's own judgments continue: its adaptations and verdict read the failed receiver (RefusedReceiver). Fail, not Record: the
-        // method's Transitional (R7-E5).
+        // receiver's row without Whole never permits (BindReference rejects its other uses). The record is at the receiver, beside its
+        // own failure (the use reads the receiver's row, not its verdict), and the call's own judgments continue: its adaptations and
+        // verdict read the failed receiver (RefusedReceiver).
         if (shape.Receiver && target.Receiver is { } callReceiver && Receiver(callReceiver) is { Whole: false })
         {
-            this.Fail(callReceiver, BindingFailure.InvalidAssignment);
+            this.Record(callReceiver, BindingFailure.InvalidAssignment, []);
         }
 
         // A written callee's publication; a pinned call has none (DECISIONS R7-M210).
@@ -317,7 +316,7 @@ public sealed partial class Binding
                 // SPEC 10.1 makes before inference, which read no argument's Type: the shape contracts and the explicit Type arguments'
                 // own records above, and NoApplicable below when no candidate passes step 1's count and kinds and step 2's matching;
                 // every other outcome rests on the part.
-                return this.CompleteUntyped(call, this.FirstFailedPart(call));
+                return this.CompleteUntyped(call);
             }
 
             if (selection == CallSelection.FailedSignature)
@@ -354,10 +353,8 @@ public sealed partial class Binding
             if (selection == CallSelection.Unproven)
             {
                 // SPEC 8.3.3: an Unknown premise that can affect the selection defers it. Omitted header Types rest on the call. The located
-                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides. Before
-                // the proof gate, the closed gate's located limit, final (EarlyInferredBody).
-                return this.EarlyInferredBody ? this.Record(call, BindingFailure.Unsupported, [])
-                    : evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
+                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides.
+                return evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
                     : evaluation.PendingCount == 1 && evaluation.CallableLimits == 0 && evaluation.ConstraintFailure is { } constraint ? this.FailPendingConstraint(call, constraint)
                     : evaluation.PendingCount == 1 && evaluation.PendingJudgment is { } judgment ? this.FailPendingJudgment(call, judgment)
                     : evaluation.PendingCount != 0 && evaluation.CallableLimits == evaluation.PendingCount ? this.FailWaitingSelection(call, BindingFailure.Unsupported)
@@ -478,7 +475,7 @@ public sealed partial class Binding
             // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed part's
             // Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
             this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults);
-            this.CompleteUntyped(call, this.FirstFailedPart(call));
+            this.CompleteUntyped(call);
             return false;
         }
 
@@ -542,7 +539,7 @@ public sealed partial class Binding
         {
             if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
             {
-                return this.RecordPending(call, BindingFailure.MissingType, []);
+                return this.RecordPending(call, BindingFailure.MissingType, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
         }
 
@@ -618,7 +615,7 @@ public sealed partial class Binding
         var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults);
         if (!completed)
         {
-            return this.CompleteUntyped(call, this.FirstFailedPart(call));
+            return this.CompleteUntyped(call);
         }
 
         if (!formed)
@@ -781,6 +778,11 @@ public sealed partial class Binding
 
             var receivers = evaluated[i].ClosureReceiver is { } closure ? (closure.Actual, closure.Required, closure.Parameter) : ((SemanticsKind, SemanticsKind, int)?)null;
             this.CandidateFacts((FunctionKoto)evaluated[i].Symbol!.Declaration, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
+        }
+
+        if (GuessedPart(call) is { } guess)
+        {
+            this.candidateFacts.Add(this.Cause(guess)); // No candidate takes the arguments as they were read.
         }
 
         return this.FailWaitingSelection(call, failure);

@@ -394,7 +394,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "g159an", FlowSources + "    first(if c => (x, identity(5)) else => (stop(), true))\n    return 0\n", "*: first(if c => (x, identity(5)) else => (stop(), true)) | ...")]
     [InlineData("guard", "g159bn", FlowSources + "    applyArg(if c => (func [] (v) => v, identity(5)) else => (stop(), true))\n    return 0\n", "*: applyArg(if c => (func [] (v) => v, identity(5)) else => (stop(), true)) | ...")]
 
-    // SPEC 14.9.2 step 2, 10.5.1 (PLAN G152): a typed source beside a literal is independently typable. x13o (PLAN G540): a Case takes the typed
+    // SPEC 14.9.2 step 2, 10.5.1 (PLAN G152): a typed source beside a literal is independently typable. x13o: a Case takes the typed
     // source's Type (step 3).
     [InlineData("guard", "g152a", FieldSource + "    let t = keep(if c => p.x else => 2)\n    return 0\n", "")]
     [InlineData("guard", "g152b", FieldSource + "    let t: i64 = keep(if c => p.x else => 2)\n    return 0\n", "")]
@@ -402,7 +402,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "g152m", FieldSource + "    let t = keep(match c\n        true => p.x\n        false => 2\n    )\n    return 0\n", "")]
     [InlineData("guard", "g152n", FieldSource + "    let t: bool = keep(if c => p.x else => 2)\n    return 0\n", "*: let t: bool = keep(if c => p.x else => 2) | ...")]
     [InlineData("guard", "g152f", FieldSource + "    let t = keep(if c => p.x else => 2.5)\n    return 0\n", "*: let t = keep(if c => p.x else => 2.5) | ...")]
-    [InlineData("I2", "x13o", "func k(c: bool, w: ref/i32) -> i32\n    let j = if c => Option.Some(w) else => Option.None\n    return 0\n", "", Explicit = true)]
+    [InlineData("guard", "x13o", "func k(c: bool, w: ref/i32) -> i32\n    let j = if c => Option.Some(w) else => Option.None\n    return 0\n", "")]
 
     // SPEC 10.5.1, 10.8: a nested call with two candidates waits, is no evidence, and is checked at the Type another argument binds.
     [InlineData("guard", "na1", NestedCalls + "    return g(inner(1))\n", "*: return g(inner(1)) | ...")]
@@ -468,8 +468,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r-ttm", OriginResult + "    let j = match c\n        true => (y, u)\n        false => (y, v)\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
     [InlineData("guard", "r-sc", OriginResult + "    let j = if c => u else => v\n    return (y, j)\n", "UnprovenOriginRelation_Kd: return (y, j)")]
 
-    // SPEC 14.9.2 steps 2-4 (PLAN G540): x13o's other order, and its invalid twin, where no source supplies a Type.
-    [InlineData("I2", "x13r", "func k(c: bool, w: ref/i32) -> i32\n    let j = if c => Option.None else => Option.Some(w)\n    return 0\n", "", Explicit = true)]
+    // SPEC 14.9.2 steps 2-4: x13o's other order, and its invalid twin, where no source supplies a Type.
+    [InlineData("guard", "x13r", "func k(c: bool, w: ref/i32) -> i32\n    let j = if c => Option.None else => Option.Some(w)\n    return 0\n", "")]
     [InlineData("guard", "x13n", "func k(c: bool) -> i32\n    let j = if c => Option.None else => Option.None\n    return 0\n", "*: let j = if c => Option.None else => Option.None | ...")]
     // SPEC 10.5.1, 14.9.2 step 2, 10.2 (PLAN G729): a join formed part by part, at a call, is fitted as a Tuple literal argument: each
     // position's typed parts are one control-flow argument, adapted at the candidate's Type (value reads, borrows, a shared reference
@@ -546,6 +546,12 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U3", "j20w", "func fw(p: ((ref/i32 during a, ref/i32 during a), i32)) -> bool => true\nfunc fw(p: (ref/(ref/i32 during a, ref/i32 during a) during b, i32)) -> i32 => 0\n" + JoinPositions + "    let q = fw(if c => ((n, m), 1) else => ((m, n), 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => ((m, n), 2))")]
     [InlineData("R7-I2 d2 U3", "j20s", "func fws(p: (ref/(ref/i32 during a, ref/i32 during a) during b, i32)) -> i32 => p.1\n" + JoinPositions + "    let q2 = (n, m)\n    return fws(if c => ((n, m), 1) else => (q2, 2))\n", "ComparisonLoanConflict_Kd: return fws(if c => ((n, m), 1) else => (q2, 2))")] // S-j (I2D2-47 item 3): U3's T3 path; the Tuple is a temporary that ends with its source (SPEC 3.6), as with the join's Type written (PLAN G2947).
     [InlineData("R7-I2 d2 U3", "j20s-v", "func fws(p: (ref/(ref/i32 during a, ref/i32 during a) during b, i32)) -> i32 => p.1\n" + JoinPositions + "    let q1 = (n, m)\n    let q2 = (m, n)\n    return fws(if c => (q1, 1) else => (q2, 2))\n", "")]
+    // SPEC 14.2.1 (PLAN G1856): its two lines. A join read by value beside a reference is valid; lent on, the call's temporary ends with its source.
+    [InlineData("guard", "s1421v", "func identity<T>(value: T) -> T => value@move\nfunc takeWide(value: i64) => ()\nfunc passWide(value: ref/i64) -> ref/i64 => value\nfunc k(ready: bool, wideRef: ref/i64)\n    takeWide(if ready => passWide(identity(1)) else => wideRef)\n", "")]
+    [InlineData("guard", "s1421i", "func identity<T>(value: T) -> T => value@move\nfunc inspectWide(value: ref/i64) => ()\nfunc passWide(value: ref/i64) -> ref/i64 => value\nfunc k(ready: bool, wideRef: ref/i64)\n    inspectWide(if ready => passWide(identity(1)) else => wideRef)\n", "ComparisonLoanConflict_Kd: inspectWide(if ready => passWide(identity(1)) else => wideRef)")]
+    // SPEC 10.2, 14.9.2 (PLAN G1857): a declared binding's join of two Places borrows neither Place's `let`; a source's temporary ends with the source.
+    [InlineData("guard", "jl-decl-v", "func k(c: bool, v: i32) -> i32\n    let q2 = (v, v)\n    let q3 = (v, 2)\n    let q: (ref/(i32, i32), i32) = if c => (q2, 1) else => (q3, 2)\n    return q.1\n", "")]
+    [InlineData("guard", "jl-decl", "func k(c: bool, v: i32) -> i32\n    let q2 = (v, v)\n    let q: (ref/(i32, i32), i32) = if c => ((v, 1), 1) else => (q2, 2)\n    return q.1\n", "ComparisonLoanConflict_Kd: let q: (ref/(i32, i32), i32) = if c => ((v, 1), 1) else => (q2, 2)")]
     // SPEC 14.9.2 step 2 (PLAN G729, finding I1): a position holding literals beside safe reference layers over a read Type has that Type,
     // the references value-read, as a join's own sources do (BesideLiterals): no temporary, at a call (j21, j22 the overload it decides, j24
     // nested, j25 with no Loan after the call) and at a let (j23; j23n its twin, the position's i32 at bool).

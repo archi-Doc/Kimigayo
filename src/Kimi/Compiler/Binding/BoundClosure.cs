@@ -11,8 +11,7 @@
 //   (Storage and Carried), Binding.ClosureReceivers (the receiver facts), Binding.ClosureInstances (Slots, SlotOf),
 //   Binding.Indexing (the pass's reset, ResetPass). The evaluating body is the literal's symbol's (BindingSymbol.DeclaringBody,
 //   written by the index walk, DECISIONS BU-258's rule).
-// - Outputs: InfersResult for Binding's static readers, the discard rule (Binding.DiscardsFunctionBody) and the header typing of a
-//   Property's frame (Binding.TypedByHeader; DECISIONS BU-275); Receiver for acquisition and every receiver reader (value calls,
+// - Outputs: InfersResult for Binding's static readers, the discard rule (Binding.DiscardsFunctionBody); Receiver for acquisition and every receiver reader (value calls,
 //   candidate selection and Callable proofs, effects and the MIR builder); the cause for the write record; for a view of one admitted
 //   case, that case's
 //   receiver: CaseFreeReceiver unless it is Shared, else Exclusive where a capture with BareReborrows has an exclusive layer as its
