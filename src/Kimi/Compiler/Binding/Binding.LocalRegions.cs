@@ -6454,7 +6454,7 @@ public sealed partial class Binding
     // annotated outer region included) is solved once more where it has no value yet, over the bounds that its body has recorded on it, those of J2's evidence
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
     // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
-    // RecordLocalRegionBound, RecordRegionBound's Solved). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
+    // RecordLocalRegionBound, RecordRegionBound's Solved), and one that was recorded on it before it had a value goes on to that value (HandBounds). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
     // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
@@ -6487,7 +6487,9 @@ public sealed partial class Binding
             {
                 if (this.Region(region) is { FixedBy: RegionFixing.CaseLimits } or { FixedBy: RegionFixing.None, Published.IsEmpty: false } or { FixedBy: RegionFixing.None, Parents.Count: not 0 })
                 {
-                    this.FixAtCall(region, this.WrittenRegion(region), RegionFixing.Call);
+                    var row = this.WrittenRegion(region);
+                    this.FixAtCall(region, row, RegionFixing.Call);
+                    this.HandBounds(region, row, row.Published);
                 }
             }
         }

@@ -115,7 +115,12 @@ public partial class ResultPremiseTest
 
     private const string Stores = "func mk(p: ref/i32, q: ref/i32, slot: uniq/(ref/i32 during q)) -> Option<D{r}>\n    origin r.a == p\n    origin r.b == q\n    slot@follow = p\n    return .None\n";
 
+    // Stores beside a second invariant slot, which fixes p.
+    private const string StoresHeld = "func mk(p: ref/i32, q: ref/i32, slot: uniq/(ref/i32 during q), held: uniq/(ref/i32 during p)) -> Option<D{r}>\n    origin r.a == p\n    origin r.b == q\n    slot@follow = p\n    return .None\n";
+
     private const string Converted = "let f: (ref/i32 during e, ref/i32 during c, uniq/(ref/i32 during c)) -> Option<D> = mk";
+
+    private const string ConvertedHeld = "let f: (ref/i32 during e, ref/i32 during c, uniq/(ref/i32 during c), uniq/(ref/i32 during e)) -> Option<D> = mk";
 
     private const string Give = "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n";
 
@@ -410,7 +415,8 @@ public partial class ResultPremiseTest
     // another conformance's, conditional or not (published-other, published-later, published-conditional), nor a child Contract's, which a
     // use through the parent does not owe (child). A pair binder's layer is the layer its binding forms (SPEC 8.1.2; PLAN G2249: pair).
     // An equality of the result's Type is solved as one that the definition states (equality-stated-v): q is c by the invariant slot, so p is c too, which e
-    // outlives (equality-v; SPEC 15.3.6, "connected by a cycle"; the owner's O-802 (A); blind .82, .85, equality-i .94, 1225ek). Labels from SPEC before the runs:
+    // outlives (equality-v; SPEC 15.3.6, "connected by a cycle"; the owner's O-802 (A); blind .82, .85, equality-i .94, 1225ek); where a second invariant slot
+    // fixes p at e, the clause needs both directions (equality-both; blind .93, 1225el). Labels from SPEC before the runs:
     // `artifacts/units/root-relations/rr1c1/labels.md`. Fail first: every `-i` row was accepted.
     public static TheoryData<string, string, string> ComparedResultRows => new()
     {
@@ -419,6 +425,8 @@ public partial class ResultPremiseTest
         { "equality-v", EqualClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
         { "equality-stated-v", EqualClause.Replace("    origin a == b\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    origin p == q\n    slot@follow", StringComparison.Ordinal) + Reference("    origin e outlives c\n"), string.Empty },
         { "equality-i", EqualClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
+        { "equality-both-v", EqualClause + StoresHeld + Reference("    origin e == c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
+        { "equality-both-i", EqualClause + StoresHeld + Reference("    origin e outlives c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), "UnprovenOriginContract_Kd: " + ConvertedHeld },
         { "method-i", ClauseConformance(string.Empty, "d"), "IncompatibleContractImplementation_Kd: Self is K" },
         { "method-v", ClauseConformance("    origin a outlives b\n", "d"), string.Empty },
         { "set-aside-v", ClauseConformance("    origin a outlives b\n", "b"), string.Empty },
