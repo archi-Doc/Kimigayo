@@ -23,7 +23,7 @@ public partial class ClosureResultOriginTest
     // G3045). Each row is one body in two programs: as written, refused at the caller's use, which needs `b outlives o`, and with
     // that clause, valid. The region alone (region, region-call) gets the verdict of the meet that names it (result, call). The stated rows hold the same
     // relation, which a Type "only states", and hand out o's value alone: valid in both.
-    // capture, let, supplied-meet, own-store: the record at `let w` is one too many (PLAN G__f; one failure, at the return: SPEC 15.8.2, 23.1.2).
+    // capture, let, supplied-meet, own-store: the record at `let w` is one too many (PLAN G3235; one failure, at the return: SPEC 15.8.2, 23.1.2).
     [Theory]
     [InlineData("region", "ref/i32", "", "h.s", "return func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
     [InlineData("region-call", "ref/i32", "", "h.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
