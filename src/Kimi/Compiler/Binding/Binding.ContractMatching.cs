@@ -622,14 +622,15 @@ public sealed partial class Binding
         }
 
         // SPEC 23.1.2: the conformance rests on a specification that did not bind or failed. It may fail only later, as its formation
-        // at the Definition deadline, so the link is kept whatever its state is now and settled at publication; the failure is derived
-        // only when the specification has failed (IsDerived). Where nothing it reads failed (SPEC 8.5.1: the specified Type does not
+        // at the Definition deadline, or fail in its specified Type alone (PLAN G1405), so both are causes whatever their states are now, read
+        // at publication; the failure is derived only when one of them has failed (IsDerived). Where nothing it reads failed (SPEC 8.5.1: the specified Type does not
         // satisfy the requirement), the record is the conformance's own: the requirement (Related, role 1) and the clause (role 0).
         ConstraintProof RestOnSpecification(IsKoto clause, Koto? requirement)
         {
             this.Rest(conformance.Use, RestRole.Part, clause);
             (this.specificationLinks ??= new()).Add(conformance.Use);
-            return Invalid(BindingFailure.InvalidAssociatedType, requirement is null ? [this.Cause(clause)] : [Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0), this.Cause(clause)]);
+            ReadOnlySpan<ProblemFact> causes = clause.Right is { } type ? [this.Cause(clause), this.Cause(type)] : [this.Cause(clause)];
+            return Invalid(BindingFailure.InvalidAssociatedType, requirement is null ? causes : [Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0), .. causes]);
         }
 
         // The requirement an own check failed (Related, role 1), so each failed requirement is its own record (RecordNumbered).

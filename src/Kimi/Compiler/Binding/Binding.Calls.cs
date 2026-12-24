@@ -783,6 +783,11 @@ public sealed partial class Binding
             this.CandidateFacts((FunctionKoto)evaluated[i].Symbol!.Declaration, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
         }
 
+        if (GuessedPart(call) is { } guess)
+        {
+            this.candidateFacts.Add(this.Cause(guess)); // No candidate takes the arguments as they were read.
+        }
+
         return this.FailWaitingSelection(call, failure);
     }
 

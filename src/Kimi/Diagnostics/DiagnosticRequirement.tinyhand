@@ -422,7 +422,7 @@
 
   + Name="Binding.QualificationRequired"
     Description="the Name has an explicit receiver or qualifier"
-    Inputs="Node"
+    Inputs="Stated"
     Code="QualificationRequired_Kd"
 
   + Name="Binding.MissingName"
@@ -437,12 +437,12 @@
 
   + Name="Binding.NoInit"
     Description="the noinit declaration has an explicit fixed-array Type with a proven owner Scalar element"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidNoInit_Kd"
 
   + Name="Binding.ArrayAnnotationInference"
     Description="the initializer establishes every written fixed-array hole consistently"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ArrayAnnotationInference_Kd"
 
   + Name="Binding.Ambiguous"
@@ -463,22 +463,22 @@
 
   + Name="Binding.TypeMismatch"
     Description="the value has the required Type"
-    Inputs="Node"
+    Inputs="Stated"
     Code="TypeMismatch_Kd"
 
   + Name="Binding.NotCallable"
     Description="the selected value is callable"
-    Inputs="Node"
+    Inputs="Stated"
     Code="NotCallable_Kd"
 
   + Name="Binding.NoApplicableCandidate"
     Description="an overload applies to the arguments"
-    Inputs="Node"
+    Inputs="Stated"
     Code="NoApplicableOverload_Kd"
 
   + Name="Binding.Cycle"
     Description="Type inference has no cyclic dependency"
-    Inputs="Node"
+    Inputs="Stated"
     Code="CyclicBinding_Kd"
 
   + Name="Binding.Unsupported"
@@ -488,17 +488,17 @@
 
   + Name="Binding.Internal"
     Description="the binder keeps its invariants"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InternalInvariant_Kd"
 
   + Name="Binding.InvalidAssignment"
     Description="the target permits assignment"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidAssignment_Kd"
 
   + Name="Binding.InvalidLiteral"
     Description="the literal fits its Type"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidNumericLiteral_Kd"
 
   + Name="Binding.Access"
@@ -508,17 +508,17 @@
 
   + Name="Binding.Capture"
     Description="the binding may cross this function boundary"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidCaptureBinding_Kd"
 
   + Name="Binding.InvalidOrigin"
     Description="the Origin binding is valid in this position"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidOriginBinding_Kd"
 
   + Name="Binding.MissingOrigin"
     Description="the Origin is bound"
-    Inputs="Node"
+    Inputs="Stated"
     Code="MissingOriginBinding_Kd"
 
   + Name="Binding.InvalidTypeFormation"
@@ -533,12 +533,12 @@
 
   + Name="Binding.InvalidSelfClause"
     Description="the Self clause is well formed"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidSelfClause_Kd"
 
   + Name="Binding.NotObjectPayload"
     Description="the Type can be an object target or payload"
-    Inputs="Node"
+    Inputs="Stated"
     Code="NotObjectPayload_Kd"
 
   + Name="Binding.UnprovenConstraint"
@@ -558,22 +558,22 @@
 
   + Name="Binding.IncompatibleImplementation"
     Description="the implementation satisfies the Contract"
-    Inputs="Node"
+    Inputs="Stated"
     Code="IncompatibleContractImplementation_Kd"
 
   + Name="Binding.AssociatedInference"
     Description="declaration evidence uniquely determines the omitted associated Type"
-    Inputs="Node"
+    Inputs="Stated"
     Code="AssociatedTypeInferenceFailed_Kd"
 
   + Name="Binding.InvalidAssociatedType"
     Description="the associated Type binding is valid"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidAssociatedType_Kd"
 
   + Name="Binding.InvalidPattern"
     Description="the Pattern fits the matched Type"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidPattern_Kd"
 
   + Name="Binding.NonExhaustiveMatch"
@@ -583,62 +583,62 @@
 
   + Name="Binding.InvalidTestDefinition"
     Description="the Test definition is valid"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidTestDefinition_Kd"
 
   + Name="Binding.InvalidLayoutAttribute"
     Description="the Layout Attribute is valid"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidLayoutAttribute_Kd"
 
   + Name="Binding.ConflictingLayout"
     Description="the struct fragments agree on their Layout"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ConflictingLayout_Kd"
 
   + Name="Binding.InvalidLibraryImport"
     Description="the LibraryImport is well formed"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidLibraryImport_Kd"
 
   + Name="Binding.MissingNativeRequirement"
     Description="the native requirement is configured"
-    Inputs="Node"
+    Inputs="Stated"
     Code="MissingNativeRequirement_Kd"
 
   + Name="Binding.InvalidImportSignature"
     Description="the imported signature is valid"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidImportSignature_Kd"
 
   + Name="Binding.ConflictingImportSignature"
     Description="the imports of one symbol agree on their signature"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ConflictingImportSignature_Kd"
 
   + Name="Binding.ConflictingRuntimeSymbol"
     Description="the runtime symbol import matches the reserved supply"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ConflictingRuntimeSymbol_Kd"
 
   + Name="Binding.ConflictingImportSupply"
     Description="the imports of one symbol agree on their providing library"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ConflictingImportSupply_Kd"
 
   + Name="Binding.DirectCallFunctionValue"
     Description="the function that supports direct calls only is not used as a value"
-    Inputs="Node"
+    Inputs="Stated"
     Code="DirectCallFunctionValue_Kd"
 
   + Name="Binding.UnavailableReservedImport"
     Description="the reserved import is available"
-    Inputs="Node"
+    Inputs="Stated"
     Code="UnavailableReservedImport_Kd"
 
   + Name="Binding.SplitCLayoutStorage"
     Description="the C-layout storage lies in one fragment"
-    Inputs="Node"
+    Inputs="Stated"
     Code="SplitCLayoutStorage_Kd"
 
   + Name="Binding.InvalidInlineLayout"
@@ -648,76 +648,76 @@
 
   + Name="Binding.TransferRequired"
     Description="the transfer is written explicitly"
-    Inputs="Node"
+    Inputs="Stated"
     Code="TransferRequired_Kd"
 
   + Name="Binding.ExclusiveBorrowRequired"
     Description="the exclusive borrow is written explicitly"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ExclusiveBorrowRequired_Kd"
 
   + Name="Binding.SharedBindingAssignment"
     Description="the shared binding permits the assignment"
-    Inputs="Node"
+    Inputs="Stated"
     Code="SharedBindingAssignment_Kd"
 
   + Name="Binding.ExclusiveBindingAssignment"
     Description="the exclusive binding permits the assignment"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ExclusiveBindingAssignment_Kd"
 
   + Name="Binding.SharedPathAccess"
     Description="the path grants the requested capability"
-    Inputs="Node"
+    Inputs="Stated"
     Code="SharedPathAccess_Kd"
 
   + Name="Binding.ExclusivePathTake"
     Description="the path grants Take"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ExclusivePathTake_Kd"
 
   + Name="Binding.OwningLayerBorrow"
     Description="no exclusive borrow names an owning raw layer's Place"
-    Inputs="Node"
+    Inputs="Stated"
     Code="OwningLayerBorrow_Kd"
 
   + Name="Binding.ReceiverShapeMismatch"
     Description="the functions of one Name share a receiver shape"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ReceiverShapeMismatch_Kd"
 
   + Name="Binding.AccessorReceiverShape"
     Description="the accessor receiver has the shape of its operation"
-    Inputs="Node"
+    Inputs="Stated"
     Code="AccessorReceiverShape_Kd"
 
   + Name="Binding.ParameterShapeMismatch"
     Description="the functions of one Name acquire corresponding parameters of overlapping Types in one mode"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ParameterShapeMismatch_Kd"
 
   + Name="Binding.UnboundTypeArgument"
     Description="every required Type parameter of a referenced or selected function is bound by explicit Type arguments or evidence"
-    Inputs="Node"
+    Inputs="Stated"
     Code="UnboundTypeArgument_Kd"
 
   + Name="Binding.BoundMethodValue"
     Description="a method is referenced as a value only through its Type, as an unbound reference"
-    Inputs="Node"
+    Inputs="Stated"
     Code="BoundMethodValue_Kd"
 
   + Name="Binding.OriginRelation"
     Description="the Origin relation of a fit holds"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.OriginContract"
     Description="the implementation's Origin contract admits every call of the required one"
-    Inputs="Node"
+    Inputs="Stated"
     Code="UnprovenOriginContract_Kd"
 
   + Name="Binding.BareOwningShorthand"
     Description="an owner target names a complete Type"
-    Inputs="Node"
+    Inputs="Stated"
     Code="BareOwningShorthand_Kd"
 
   + Name="Binding.NonCopyOperand"
@@ -727,22 +727,22 @@
 
   + Name="Binding.NonNumericOperand"
     Description="the operand of an arithmetic, bitwise, shift or sign operator is numeric"
-    Inputs="Node"
+    Inputs="Stated"
     Code="NonNumericOperand_Kd"
 
   + Name="Binding.NonIntegerOperand"
     Description="the operand of %, a bitwise or shift operator is an integer or wrapping integer"
-    Inputs="Node"
+    Inputs="Stated"
     Code="NonIntegerOperand_Kd"
 
   + Name="Binding.OperatorNotDefined"
     Description="The operator must be defined for the operand Type."
-    Inputs="Node"
+    Inputs="Stated"
     Code="OperatorNotDefined_Kd"
 
   + Name="Binding.InvalidShiftCount"
     Description="the count of a shift is an integer Type"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidShiftCount_Kd"
 
   + Name="Binding.InvalidWrapConversion"
@@ -752,42 +752,42 @@
 
   + Name="Binding.InvalidBitConversion"
     Description="the @bits operand and target are a floating-point Type and a same-width integer Type"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidBitConversion_Kd"
 
   + Name="Binding.GenericBitConversion"
     Description="the @bits operand and target Types are fixed"
-    Inputs="Node"
+    Inputs="Stated"
     Code="GenericBitConversion_Kd"
 
   + Name="Binding.MissingSpecializationTarget"
     Description="a generic function matches the specialization"
-    Inputs="Node"
+    Inputs="Stated"
     Code="MissingSpecializationTarget_Kd"
 
   + Name="Binding.SpecializationInputMismatch"
     Description="the specialization matches its generic function"
-    Inputs="Node"
+    Inputs="Stated"
     Code="SpecializationInputMismatch_Kd"
 
   + Name="Binding.DuplicateDictionaryKey"
     Description="the Dictionary literal keys are distinct"
-    Inputs="Node"
+    Inputs="Stated"
     Code="DuplicateDictionaryKey_Kd"
 
   + Name="Binding.ClosedContractConformance"
     Description="only the Types the language designates conform to the closed Contract"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ClosedContractConformance_Kd"
 
   + Name="Binding.ArithmeticSelection"
     Description="the fixed arithmetic provider has one structurally fitting proven requirement"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ArithmeticSelection_Kd"
 
   + Name="Binding.ArithmeticDirection"
     Description="published arithmetic premises agree on one provider direction for each operand pair"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ArithmeticDirection_Kd"
 
   + Name="Binding.ArithmeticConformance"
@@ -797,12 +797,12 @@
 
   + Name="Binding.NotIndexable"
     Description="the receiver can be indexed by the key"
-    Inputs="Node"
+    Inputs="Stated"
     Code="NotIndexable_Kd"
 
   + Name="Binding.InvalidEffectBound"
     Description="the effect item declares a bound"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidEffectBound_Kd"
 
   + Name="Startup"
@@ -867,22 +867,22 @@
 
   + Name="Binding.CaseLimit"
     Description="the Semantics cases of the definition stay within the implementation bound"
-    Inputs="Node"
+    Inputs="Stated"
     Code="OwnershipCaseLimit_Kd"
 
   + Name="Binding.TypeHeightLimit"
     Description="every Type the program forms stays within the implementation's height limit"
-    Inputs="Node"
+    Inputs="Stated"
     Code="TypeHeightLimit_Kd"
 
   + Name="Binding.AnalysisLimit"
     Description="every analysis Binding bounds stays within its implementation limit"
-    Inputs="Node"
+    Inputs="Stated"
     Code="AnalysisLimit_Kd"
 
   + Name="Binding.ResolutionWorkLimit"
     Description="the resolution of every call stays within the implementation's limit of checked arguments"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ResolutionWorkLimit_Kd"
 
   + Name="Emission"
@@ -890,12 +890,12 @@
 
   + Name="Binding.UnprovenAcquisitionCorrelation"
     Description="the whole resolved function group preserves its declared acquisition correlations before applicability filtering"
-    Inputs="Node"
+    Inputs="Stated"
     Code="UnprovenAcquisitionCorrelation_Kd"
 
   + Name="Binding.ConstructorSelectionChanged"
     Description="fixing inferred construction arguments preserves the same unique constructor and waiting contexts"
-    Inputs="Node"
+    Inputs="Stated"
     Code="ConstructorSelectionChanged_Kd"
 
   + Name="Syntax.VirtualModifier"
@@ -904,27 +904,27 @@
 
   + Name="Binding.VirtualDeclaration"
     Description="the virtual or override declaration has no rejected header or admission, the parser's records its slot matching rests on"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidVirtualDeclaration_Kd"
 
   + Name="Binding.MissingOverrideTarget"
     Description="an accessible inherited virtual slot matches the override inputs"
-    Inputs="Node"
+    Inputs="Stated"
     Code="MissingOverrideTarget_Kd"
 
   + Name="Binding.AmbiguousOverrideTarget"
     Description="the override inputs identify exactly one original virtual slot"
-    Inputs="Node"
+    Inputs="Stated"
     Code="AmbiguousOverrideTarget_Kd"
 
   + Name="Binding.OverrideContractMismatch"
     Description="the override preserves the selected original slot's public contract"
-    Inputs="Node"
+    Inputs="Stated"
     Code="OverrideContractMismatch_Kd"
 
   + Name="Binding.DuplicateOverride"
     Description="the derived Type supplies at most one implementation of each bound virtual slot"
-    Inputs="Node"
+    Inputs="Stated"
     Code="DuplicateOverride_Kd"
 
   + Name="Binding.UnprovenOverrideCondition"
@@ -934,7 +934,7 @@
 
   + Name="Binding.BaseCall"
     Description="base names a direct instance call using the lexical derived receiver"
-    Inputs="Node"
+    Inputs="Stated"
     Code="InvalidBaseCall_Kd"
 
   + Name="Binding.TryOperand"

@@ -127,16 +127,17 @@ public sealed partial class Binding
         var premise = this.IdentityPremiseErrorRead(this.ConstraintScope(node), failure.Actual ?? actual.Type, failure.Expected ?? expected.Type)?.Use;
         if (premise is not null)
         {
-            this.AddPrerequisite(node, premise); // SPEC 8.2.3: a premise error is never reported again at uses (IsDerived).
+            this.AddPrerequisite(node, premise); // For the walks from the node, until R7-E5's log goes.
         }
 
-        var requirement = ValueMismatch(node);
         var site = this.FactSite(at);
         var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
         var wanted = this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected);
-        // A Stated row names the input it rests on; a Node row's is the node's part, judged at publication (RestsOnNodeInputs).
-        var rests = DiagnosticRequirements.Inputs(requirement) == RequirementInputs.Stated && premise is not null && this.RestsMismatch(node, premise, DiagnosticRequirements.Code(requirement));
-        return this.RecordNumbered(node, requirement, rests && this.FailedInput(premise) is { } input ? [read, wanted, input] : [read, wanted]);
+        // SPEC 8.2.3: a premise error is never reported again at uses. Where the parser recovered in an `if`'s condition, what its branches
+        // are is its guess.
+        premise ??= (node as IfKoto)?.Branches.FirstOrDefault(branch => this.RestsMismatch(branch.Condition))?.Condition;
+        var input = premise is not null && this.RestsMismatch(premise) ? this.FailedInput(premise) : null;
+        return this.RecordNumbered(node, ValueMismatch(node), input is { } named ? [read, wanted, named] : [read, wanted]);
     }
 
     // A side's fact: a Type's kept index, or a form's row with, above its byte, its count plus one (ProblemFact.cs).

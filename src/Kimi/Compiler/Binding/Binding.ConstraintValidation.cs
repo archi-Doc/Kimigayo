@@ -1028,8 +1028,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2: a call or fit that reads a Field whose declared pair occurrence failed with a Language cause rests on that failure:
-    // the Field's Type, completed only at the Definition deadline, is what the read could not use. Returns that occurrence.
+    // SPEC 23.1.2: the written Type a failed check read whose formation failed only after it, at the Definition deadline: an associated Type
+    // clause's specified Type, whose Origins its formation left open, and a Field's that a call or fit reads (UnformedFieldRead).
+    private Koto? UnformedInput(Koto node) => node switch
+    {
+        IsKoto { IsAssociatedConstraint: true, BindingFailure: BindingFailure.InvalidOrigin, Right: { } specified } => this.formationCauses.ContainsKey(specified) ? specified : null,
+        { BindingFailure: BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch } => this.UnformedFieldRead(node),
+        _ => null,
+    };
+
+    // The declared pair occurrence, failed with a Language cause, of a Field that a call or fit reads: the Field's Type is what the read
+    // could not use.
     private Koto? UnformedFieldRead(Koto node)
     {
         var causes = this.formationCauses.Values.In(this.pass);

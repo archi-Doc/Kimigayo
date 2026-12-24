@@ -170,7 +170,7 @@ public sealed partial class Binding
                     // family's Origin arguments complete, no name resolves to it, and the binder rests on the rejected parameter.
                     parameters[i] = this.OriginAtom(node, OriginKind.Parameter, i);
                     this.AddPrerequisite(node, syntax);
-                    this.Record(node, BindingFailure.InvalidOrigin, []);
+                    this.Record(node, BindingFailure.InvalidOrigin, this.FailedInput(syntax) is { } input ? [input] : []);
                     continue;
                 }
 
@@ -338,10 +338,7 @@ public sealed partial class Binding
                 else if (formed == OriginEntailment.Unproven)
                 {
                     this.Record(node, BindingFailure.InvalidOrigin, []);
-                    if (node is IsKoto { Right: { } specified })
-                    {
-                        this.Rest(node, RestRole.Part, specified); // Derived when the specified occurrence's own formation fails (IsDerived).
-                    }
+                    // Derived when the specified occurrence's own formation fails, at the Definition deadline (UnformedInput).
                 }
             }
         }
