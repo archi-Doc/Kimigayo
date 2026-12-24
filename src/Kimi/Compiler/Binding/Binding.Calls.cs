@@ -214,7 +214,7 @@ public sealed partial class Binding
 
         if (group is null)
         {
-            if (ReferenceEquals(recorded, callee) && this.RecordedFailure(callee) == BindingFailure.None && this.FailureReported(callee))
+            if (ReferenceEquals(recorded, callee) && this.OnlyRests(callee))
             {
                 // SPEC 12.5.2, 23.1.2 rule W (R7-E5 b2-sel): a callee that only rests on a reported record, bound as a value (`(missing)(1)`)
                 // or a construction whose omitted base selection failed (FailConstructorAbsence), is the call's failed input: the call

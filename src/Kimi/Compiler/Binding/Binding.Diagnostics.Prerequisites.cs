@@ -936,6 +936,9 @@ public sealed partial class Binding
     // (CompleteOnSplit) read it of a part, and a record's derivation (RestsOnReported) of each of its inputs; nothing is allocated.
     private bool FailureReported(Koto node) => this.ReportedRecord(node) is not null;
 
+    // Whether a node has no failure of its own and rests on a reported record (FailureReported): a reader of it rests on it (rule W).
+    private bool OnlyRests(Koto node) => this.RecordedFailure(node) == BindingFailure.None && this.FailureReported(node);
+
     // The node whose record explains an input's failure: the input, a recovery or holding its own record, else the first such node
     // its prerequisites reach, directly or through failures resting on them (the records PrerequisiteKeys names); null for an input
     // that reaches only parts without a record, which rests on what is not decided yet.

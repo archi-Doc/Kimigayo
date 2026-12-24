@@ -462,6 +462,10 @@ public class QualificationRequiredTest
     [InlineData("struct F<T>\n    Self is T.(Nope).X\n    public init() => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // self-pq
     [InlineData("contract K\n    associate X\nstruct F<T>\n    Self is K\n    associate X is T.(Nope).X\n    public init() => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // assoc-pq
     [InlineData("struct S<T>\n    public init() => ()\nstruct F<T>\n    Self is S<Missing>\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-ctl-arg (`S<Missing>` only rests)
+    [InlineData("struct S<T>\n    public init() => ()\nstruct F<T>\n    Self is ((S<Missing>))\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-sm-gg (a group records what its operand records: self-sm-gg to ass-sm-g)
+    [InlineData("contract Mark\ncontract Box<T>\n    T is Mark\nstruct F<T>\n    Self is (Box<Missing>)\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-boxmiss-g (a Contract Reference that formed nothing)
+    [InlineData("func f<T>(x: ref/T) -> i32\n    T is (Callable<ref, (Missing) -> i32>)\n    return 0\n", "", "UnresolvedBinding_Kd Missing", "")] // req-call-g
+    [InlineData("contract K\n    associate X\nstruct S<T>\n    public init() => ()\nstruct F<T>\n    Self is K\n    associate X is (S<Missing>)\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // ass-sm-g (the conformance reads the group, which rests)
     [InlineData("func f<T>(v: T) -> i32 => T.(Nope).X.mk()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // tpx
     [InlineData("func f<T>(v: T) -> i32\n    let x = T.(Nope).X.mk()\n    return 0\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // tpx-let
     [InlineData("struct S<T>\n    public init() => ()\nstruct F\n    Self is Copy\n    var a: S<Missing>\n    public init(v: S<Missing>) => self.a = v\nfunc use(x: F) -> i32\n    let y = x\n    let z = x\n    return 0\n", "", "UnprovenConstraint_Kd Self is Copy; UnresolvedBinding_Kd Missing; UnresolvedBinding_Kd Missing", "")] // copy-arg (no TransferRequired_Kd at the uses, as over a stored Type `Missing`)
