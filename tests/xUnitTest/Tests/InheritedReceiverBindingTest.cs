@@ -497,6 +497,30 @@ public class InheritedReceiverBindingTest
         Assert.Equal(0, call.CallOf()!.Target.ReceiverIndex);
     }
 
+    // A base's method, an inherited Field and an own one on one receiver, read and written: a later pass, warm or after an edit, forms the
+    // receiver operations again, each at its own use, so every operation and every published adjustment is the first Bind's.
+    [Fact]
+    public void ARebindFormsEveryReceiverOperationAgainAtItsUse()
+    {
+        var c = CompilationTestHelper.ParseSuccess(
+            "open struct Base\n    public var item: i32 = 3\n    public init() => ()\n    public func peek(self: ref/Self) -> i32 => self.item + 1\n" +
+            "struct Derived: Base\n    public var own: i32 = 7\n    public init() : base() => ()\n" +
+            "func all(d: ref/Derived) -> i32 => d.peek() * 100 + d.item * 10 + d.own\nfunc put(d: uniq/Derived) -> ()\n    d.item = 5\n    d.own = 9");
+        var first = Bound();
+        Assert.True(first.Count(static x => x.Source is not null) > 2);
+        Assert.Contains(first, static x => x.Adjust.Adaptation == HirAdaptation.BaseBorrow);
+        Assert.Contains(first, static x => x.Adjust.Adaptation == HirAdaptation.StorageProjection);
+        Assert.Equal(first, Bound());
+        c.NoteSyntaxEdit(c.Kotonoha.RootKoto);
+        Assert.Equal(first, Bound());
+
+        (HirAdjust Adjust, Koto? Source, ArgumentOperationKind Kind)[] Bound()
+        {
+            Assert.True(c.Bind().IsComplete, Describe(c));
+            return [.. KotoTree.Walk(c.Kotonoha.RootKoto).Select(x => (HirTables.AdjustOf(x), c.Binding.TryGetReceiverOperation(x, out var operation) ? operation.Source : null, operation.Kind))];
+        }
+    }
+
     [Fact]
     public void RebindReplacesBaseTypeSubstitutions()
     {

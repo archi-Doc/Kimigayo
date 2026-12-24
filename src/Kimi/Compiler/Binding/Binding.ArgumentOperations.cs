@@ -738,18 +738,38 @@ public sealed partial class Binding
     }
 
     /// <summary>The `receiverOperations` family's one accessor (DECISIONS BU-220): a working-state family, the receiver or storage
-    /// operation selected for a call or member access, kept in its node's module's NodeColumns at its SyntaxId (a selected operation always
-    /// has its Source, so the column's default is none). The HIR publisher reads it at its pass's publication and TryGetReceiverOperation
-    /// refuses a frozen node, so no reader reads a library row after the library pass, and the freeze releases them (NodeColumns.Freeze).
-    /// Its members keep the names its readers use.</summary>
+    /// operation selected for a call or member access, kept in its node's module's NodeColumns at its SyntaxId: the column's slot is the
+    /// row's index in the pass's rows plus 1 (0 absent), as MemberSelectionRows' is and for its reason (about one use per page, and a row
+    /// is 64 bytes). The HIR publisher reads it at its pass's publication and TryGetReceiverOperation refuses a frozen node, so no reader
+    /// reads a library row after the library pass, and the freeze releases them (NodeColumns.Freeze). A refused library's columns are not
+    /// released, so its slots name rows that are gone and TryGetReceiverOperation at one of its nodes throws; no caller asks there. Its
+    /// members keep the names its readers use.</summary>
     private readonly struct ReceiverOperationRows(Binding binding)
     {
+        private readonly List<BoundArgumentOperation> rows = []; // The pass's, in first-selection order; emptied and kept as MemberSelectionRows' are.
+
         internal BoundArgumentOperation this[Koto use]
         {
-            set => HirTables.Of(use).Families.ReceiverOperations.Ref(use.SyntaxId, binding) = value;
+            set
+            {
+                ref var slot = ref HirTables.Of(use).Families.ReceiverOperations.Ref(use.SyntaxId, binding);
+                if (slot == 0)
+                {
+                    this.rows.Add(default);
+                    slot = this.rows.Count;
+                }
+
+                this.rows[slot - 1] = value;
+            }
         }
 
         internal bool TryGetValue(Koto use, out BoundArgumentOperation operation)
-            => (operation = use.SyntaxOwner is { } table ? HirTables.In(table).Families.ReceiverOperations.Get(use.SyntaxId, binding) : default).Source is not null;
+        {
+            var slot = use.SyntaxOwner is { } table ? HirTables.In(table).Families.ReceiverOperations.Get(use.SyntaxId, binding) : 0;
+            operation = slot > 0 ? this.rows[slot - 1] : default;
+            return slot > 0;
+        }
+
+        internal void Clear() => this.rows.Clear();
     }
 }
