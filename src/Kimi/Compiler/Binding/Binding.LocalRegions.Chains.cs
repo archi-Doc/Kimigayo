@@ -1183,6 +1183,19 @@ public sealed partial class Binding
         return this.endSets[set];
     }
 
+    // SPEC 15.3.6: the regions of a body that outlive each other in every case are one variable (ChainSet's members), a clause attached to a local included: the least
+    // of them names it where it has no candidate. Any other Origin is its own name.
+    private BoundOrigin VariableName(BoundOrigin origin)
+    {
+        var set = IsLocalRegion(origin) ? this.ChainsOf(origin, origin, this.RegionBody(origin), BorrowPattern.None) : default;
+        for (var i = 0; set.Conditions.IsNone && i < set.MemberCount; i++)
+        {
+            origin = CompareOrigins(this.endMembers[set.Members + i], origin) < 0 ? this.endMembers[set.Members + i] : origin;
+        }
+
+        return origin;
+    }
+
     // ChainsOf's walk: Tarjan's strongly connected sets from `node` over the relations present in the case between inner nodes, each closed as a
     // set (CloseChains). Each region is visited once per case and graph, counted (CandidateSteps). Returns the low link, a endStack
     // position.

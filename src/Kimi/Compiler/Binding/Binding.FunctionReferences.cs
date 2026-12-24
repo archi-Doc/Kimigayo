@@ -430,13 +430,22 @@ public sealed partial class Binding
         var read = this.typeScratch.Rent(function.GenericArguments.Count);
         try
         {
-            var (slots, holdsInput) = this.PlaceReferenceSlots(use, function, frame, required, read);
-            proof = this.ReferenceArgumentProof(function, read, scope, container, site, frame.Lengths);
-            if (slots.Owes && this.HoldClause(null) is { } clause)
+            var (slots, holdsInput, holder) = this.PlaceReferenceSlots(use, function, container, frame, required, read);
+            Debug.Assert(!slots.Open || this.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeRefutation).");
+            proof = this.ReferenceArgumentProof(function, slots.Open ? frame.Types[..function.GenericArguments.Count] : read, scope, slots.Open ? container : holder, site, frame.Lengths);
+            if (slots.Open && proof is ConstraintProof.Refuted or ConstraintProof.Unknown)
             {
-                // The value that a place has by a region's bounds so far refutes nothing for good: owed (OweRefutations), else no answer.
-                this.LeaveClause(clause with { SoFar = true }, proof);
-                proof = proof == ConstraintProof.Refuted && site.Owed is null ? ConstraintProof.Unknown : proof;
+                // SPEC 10.1, 15.3.6: a later line decides the slots' values, and their names do not hold the Constraints, so the candidate falls here and Final asks it
+                // whole (OweRefutations, JudgeRefutation); at a site that owes nothing, the common Types of the bindings answer (MeetReferenceSlots).
+                if (site.Owed is null)
+                {
+                    proof = this.MeetReferenceSlots(use, function, frame, read) ? this.ReferenceArgumentProof(function, read, scope, container, site, frame.Lengths) : ConstraintProof.Refuted;
+                }
+                else if (this.HoldClause(null) is { } clause)
+                {
+                    this.LeaveClause(clause with { SoFar = true }, clause.Outcome);
+                    proof = ConstraintProof.Refuted;
+                }
             }
 
             // At a contravariant place another Type than the bindings' may meet the clause: an Unknown over theirs is no answer, but the limit.
@@ -450,14 +459,20 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.8, 15.3.6, G1128 R1.3 (h) (PLAN G379 (b)): the slots of a reference once S is matched: each Origin of a slot that S binds to Types of distinct
-    // Origins takes its candidate over all of them (OwnPlaceType), at their recorded polarity (bindings of two are placed as upper bounds), in the frame as the
-    // contract reads it, in `read` as the Constraints do. `HoldsInput`: a slot holds an input Origin of S (InputOrigins), in its place or in a binding of an
-    // equality; SPEC 10.8's rule judges it, not the limit.
-    private (ReferenceSlots Slots, bool HoldsInput) PlaceReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required, Span<BoundType?> read = default)
+    // SPEC 10.8, 15.3.6, G1128 R1.3 (h) (PLAN G379 (b)): the slots of a reference once S is matched: each Origin of a slot that S binds takes its candidate over
+    // all of its bindings at their recorded polarity (OwnPlaceType), in the frame as the contract reads it. `read` and `Holder`: the slots and the container as the
+    // Constraints do, in a candidate that S binds one slot apart in; in any other the names. `HoldsInput`: a slot holds an input Origin of S (InputOrigins), in
+    // its place or in a binding of an equality; SPEC 10.8's rule judges it, not the limit.
+    private (ReferenceSlots Slots, bool HoldsInput, BoundType? Holder) PlaceReferenceSlots(Koto use, FunctionKoto function, BoundType? container, SlotFrame frame, BoundType required, Span<BoundType?> read = default)
     {
         var comparison = this.ContractComparison(required, null);
-        var (slots, strongest, holdsInput, inputs) = (new ReferenceSlots(this, use, comparison), OriginVariance.Unused, false, comparison.Expected!.Components[0]);
+        var (slots, strongest, holdsInput, inputs, apart) = (new ReferenceSlots(this, use, comparison), OriginVariance.Unused, false, comparison.Expected!.Components[0], false);
+        for (var i = 0; !apart && i < function.GenericArguments.Count; i++)
+        {
+            apart = frame.BindsDistinctTypes(i);
+        }
+
+        slots.Query = apart ? this.partForms.Begin(this.storageVersion) : 0;
         for (var i = 0; i < function.GenericArguments.Count; i++)
         {
             if (frame.Types[i] is not { } place)
@@ -465,29 +480,26 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (perCall, foreign, head) = (0UL, false, frame.BindsDistinctTypes(i) ? frame.Bindings(i) : null);
-            var polarity = head?.Polarity ?? 1;
+            var (perCall, foreign, head, start, value) = (0UL, false, apart ? frame.Bindings(i) : null, this.columnTypes.Count, place);
             for (var node = head; node is not null; node = node.Next)
             {
-                polarity = node.Polarity == polarity ? polarity : 1;
+                this.columnTypes.Add((node.Next is null ? place : node.Type, node.Polarity == 0 ? OriginVariance.Invariant : node.Polarity == 1 ? OriginVariance.Covariant : OriginVariance.Contravariant));
             }
 
-            for (var round = 0; round < 3; round++)
+            (slots.Differs, slots.Equates) = (OriginVariance.Unused, false);
+            if (head is not null)
             {
+                this.columnTypes.Reverse(start, this.columnTypes.Count - start); // The slot's own Type, its first binding's, first.
+                (place, value) = this.OwnPlaceType(start, use, ref slots);
                 frame.SetType(i, place);
-                (slots.Differs, slots.Equates, slots.Round) = (OriginVariance.Unused, false, round);
-                for (var node = head; node is not null; node = node.Next)
-                {
-                    place = this.OwnPlaceType(place, node.Type, polarity == 0 ? OriginVariance.Invariant : polarity == 1 ? OriginVariance.Covariant : OriginVariance.Contravariant, use, ref slots);
-                }
             }
 
             if (!read.IsEmpty)
             {
-                read[i] = place;
+                read[i] = apart && head is null ? slots.Part(value, OriginVariance.Invariant) : value; // A written argument is one equality.
             }
 
-            InputOrigins(frame.Types[i]!, inputs, use, false, ref perCall, ref foreign);
+            InputOrigins(place, inputs, use, false, ref perCall, ref foreign);
             for (var node = slots.Equates ? head : null; node is not null; node = node.Next)
             {
                 InputOrigins(node.Type, inputs, use, false, ref perCall, ref foreign);
@@ -498,7 +510,32 @@ public sealed partial class Binding
             strongest = slots.Differs > strongest && (!holds || slots.Differs == OriginVariance.Invariant) ? slots.Differs : strongest;
         }
 
-        return (slots with { Differs = strongest }, holdsInput);
+        container = apart && container is not null ? slots.Part(container, OriginVariance.Invariant) : container;
+        if (apart)
+        {
+            slots.End();
+        }
+
+        return (slots with { Differs = strongest }, holdsInput, container);
+    }
+
+    // SPEC 15.6.1: the answer of a site that owes nothing (SelectReferenceAt) for a candidate whose slots' values a later line decides: each slot in `read` the common
+    // Type of its bindings, in the order of S's parts; false where some slot has none. Temporary, until the outer selection owes what it drops (PLAN G379 (b)).
+    private bool MeetReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, Span<BoundType?> read)
+    {
+        for (var i = 0; i < function.GenericArguments.Count; i++)
+        {
+            read[i] = frame.Bindings(i) is { } newest ? Common(newest) : frame.Types[i];
+            if (read[i] is null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        BoundType? Common(SlotBinding node)
+            => node.Next is null ? node.Type : Common(node.Next) is { } before ? this.CommonOriginType(before, node.Type, use, out _) : null;
     }
 
     // SPEC 9.7.1 (selfcall F1): a reference's container slots, after its own, fixed to its container occurrence's arguments as a call's
@@ -701,7 +738,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            _ = this.PlaceReferenceSlots(use, function, frame, required); // Its contract below judges every Origin of a slot.
+            _ = this.PlaceReferenceSlots(use, function, null, frame, required); // Its contract below judges every Origin of a slot.
             fromResult.ClearTypes(FrameWidth(function));
             fromResult.ClearLengths(FrameWidth(function));
             this.SeedReferenceContainer(function, container, fromResult);
@@ -711,7 +748,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            _ = this.PlaceReferenceSlots(use, function, fromResult, required);
+            _ = this.PlaceReferenceSlots(use, function, null, fromResult, required);
             (int Slot, ulong Parameters)? slot = null;
             for (var i = 0; i < count; i++)
             {

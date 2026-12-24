@@ -1,17 +1,29 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
 // The Origin part of the Type relation (SPEC 8.1.2, 15.6.1): the common Type of a place's parts (PlaceCommonType, StatedPlaceType), the
-// solution of a function reference's slots over their bindings (OwnPlaceType, ReferenceSlots), the common supertype of two Types that
+// solution of a function reference's slots over their bindings and what its Constraints read (OwnPlaceType, ReferenceSlots), the common supertype of two Types that
 // differ only in Origins (CommonOriginType) and the one decision on the outer Origins of a fit (FitOuterOrigins).
 // Contract (PLAN G1379): the place's common Type is decided here once; its readers (the array, Dictionary and element hole places, a
 // waiting part's default) record its failure at the part and fit each part to it, and none decides an Origin of it. Only Origins are
 // met: no Core conversion or common base search is introduced, and the walk forms no relation and no record.
 public sealed partial class Binding
 {
+    // SPEC 15.3.6: a column's order: equalities, upper bounds, lower bounds, and in each row CompareOrigins, so what is formed over it is a function of the set.
+    private static readonly Comparison<(BoundOrigin Origin, OriginVariance At, bool Every)> ColumnOrder =
+        static (a, b) => a.At == b.At ? CompareOrigins(a.Origin, b.Origin) : a.At == OriginVariance.Invariant ? -1 : b.At == OriginVariance.Invariant ? 1 : a.At.CompareTo(b.At);
+
+    private readonly List<(BoundType Type, OriginVariance At)> columnTypes = new(); // OwnPlaceType's bindings of a part, a range per part.
+
+    // OwnPlaceOrigin's and ReferenceSlots' entries, a range per question; `Every` false: an Origin of some Semantics cases alone (BoundValue).
+    private readonly List<(BoundOrigin Origin, OriginVariance At, bool Every)> columnWork = new();
+
+    private readonly List<BoundOrigin> columnNames = new(); // ReferenceSlots.Named's Origins, a range per candidate.
+
     // SPEC 4.3.1 Places, 14.9.2 step 2, 10.8, 15.3.6: the common Type of two parts whose structural parts agree. Its Origins are the place's
     // variables, each taking its candidate: the meet of the parts' Origins at a covariant position and at an invariant one (a bound a
     // part's fit gives is no proven equality, so the invariant variable takes the covariant candidate), where a part's own region is that
@@ -155,101 +167,299 @@ public sealed partial class Binding
         static BoundOrigin? Stated(BoundOrigin? origin) => origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? null : origin;
     }
 
-    // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot whose place so far is `own`, over its binding `other`, which agrees with it
-    // in structure: each Origin its candidate (OwnPlaceOrigin). Two Function Types quantify the same inputs (SPEC 15.3.4), so `other` is read with
-    // `own`'s. A raw layer is the place's (CommonRawOrigin, over the layer that states none: PairBinding); a Type with an open slot is `own` as it is.
-    private BoundType OwnPlaceType(BoundType own, BoundType other, OriginVariance polarity, Koto use, ref ReferenceSlots slots)
+    // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot over its bindings, columnTypes from `start`, each at its polarity, as the
+    // contract reads it (Place) and as the Constraints do (Read). They agree in structure with the first, and each Origin position takes the two over its column
+    // (OwnPlaceOrigin). Function Types quantify the same inputs (SPEC 15.3.4), so each is read with the first one's. A raw layer is the one they all state
+    // (CommonRawOrigin, over the layer that states none: PairBinding). A part with an open slot in some binding is the first one's, and one that every binding
+    // has is its own place, read once for each variance (ReferenceSlots.Part). The range leaves the list.
+    private (BoundType Place, BoundType Read) OwnPlaceType(int start, Koto use, ref ReferenceSlots slots)
     {
-        if (ReferenceEquals(own, other) || own.ContainsOpenSlot || other.ContainsOpenSlot)
+        var (column, end) = (this.columnTypes, this.columnTypes.Count);
+        var (own, at) = column[start];
+        var (settled, open) = (true, own.ContainsOpenSlot);
+        for (var i = start + 1; i < end; i++)
         {
-            return own;
+            var (type, variance) = column[i];
+            at = at == variance ? at : OriginVariance.Invariant;
+            if (!ReferenceEquals(type, own))
+            {
+                type = own is { Kind: BoundTypeKind.Function, Binder: { } inputs } && type.Binder is not null ? this.RestatedSignature(type, inputs, 0) : type;
+                (column[i], settled, open) = ((type, variance), false, open || type.ContainsOpenSlot);
+            }
         }
 
-        other = own is { Kind: BoundTypeKind.Function, Binder: { } inputs } && other.Binder is not null ? this.RestatedSignature(other, inputs, 0) : other;
-        var (fit, slot, otherSlot) = this.FitOuterOrigins(own, other, null, use, default);
-        var outer = own.IsPointer ? CommonRawOrigin(own, other)
-            : fit == OuterOriginFit.Relation && this.OwnPlaceOrigin(slot, otherSlot, polarity, ref slots) is var met && !ReferenceEquals(met, slot) ? met : own.Origin;
-        var (parts, others) = (this.PartsOf(own), this.PartsOf(other));
-        var (components, origins) = (this.RentTypes(parts.Types.Count), this.originScratch.Rent(parts.Origins.Count));
+        if (settled || open)
+        {
+            column.RemoveRange(start, end - start);
+            return (own, slots.Part(own, at));
+        }
+
+        var from = this.columnWork.Count;
+        var (outer, value) = (own.Origin, own.Origin);
+        if (this.OuterOrigin(own) is { } slot)
+        {
+            for (var i = start; i < end; i++)
+            {
+                var (fit, _, other) = this.FitOuterOrigins(own, column[i].Type, null, use, default);
+                if (fit == OuterOriginFit.Relation || ReferenceEquals(own.Origin, column[i].Type.Origin))
+                {
+                    this.columnWork.Add((fit == OuterOriginFit.Relation ? other : slot, column[i].At, true));
+                }
+            }
+
+            (outer, value) = this.OwnPlaceOrigin(from, ref slots);
+            (outer, value) = (ReferenceEquals(outer, slot) ? own.Origin : outer, ReferenceEquals(value, slot) ? own.Origin : value);
+        }
+        else if (own.IsPointer)
+        {
+            for (var i = start; i < end && (i == start || outer is not null); i++)
+            {
+                outer = CommonRawOrigin(own, column[i].Type);
+            }
+
+            value = outer;
+        }
+
+        var parts = this.PartsOf(own);
+        var (places, reads) = (this.RentTypes(parts.Types.Count), this.RentTypes(parts.Types.Count));
+        var (origins, values) = (this.originScratch.Rent(parts.Origins.Count), this.originScratch.Rent(parts.Origins.Count));
         try
         {
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OwnPlaceType(parts.Types[i], others.Types[i], ComposeVariance(polarity, this.PartVariance(own, i, this, null, default)), use, ref slots);
+                var variance = this.PartVariance(own, i, this, null, default);
+                for (var k = start; k < end; k++)
+                {
+                    column.Add((this.PartsOf(column[k].Type).Types[i], ComposeVariance(column[k].At, variance)));
+                }
+
+                (places[i], reads[i]) = this.OwnPlaceType(end, use, ref slots);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.OwnPlaceOrigin(parts.Origins[i], others.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(own, i)), ref slots);
+                var variance = this.OriginArgumentVariance(own, i);
+                for (var k = start; k < end; k++)
+                {
+                    this.columnWork.Add((this.PartsOf(column[k].Type).Origins[i], ComposeVariance(column[k].At, variance), true));
+                }
+
+                (origins[i], values[i]) = this.OwnPlaceOrigin(from, ref slots);
             }
 
-            return this.RebuildParts(own, this.types.Rebuild(this.types.PairBinding(own), components.AsSpan(0, own.Components.Count), outer, origins.AsSpan(0, own.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count));
+            return (Rebuilt(places, outer, origins), Rebuilt(reads, value, values));
         }
         finally
         {
+            column.RemoveRange(start, end - start);
+            this.originScratch.Return(values, clearArray: true);
             this.originScratch.Return(origins, clearArray: true);
-            this.typeScratch.Return(components, clearArray: true);
+            this.typeScratch.Return(reads, clearArray: true);
+            this.typeScratch.Return(places, clearArray: true);
         }
+
+        BoundType Rebuilt(BoundType[] types, BoundOrigin? origin, BoundOrigin[] arguments)
+            => this.RebuildParts(own, this.types.Rebuild(this.types.PairBinding(own), types.AsSpan(0, own.Components.Count), origin, arguments.AsSpan(0, own.OriginArguments.Count)), types.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
     }
 
-    // SPEC 15.3.6: OwnPlaceType's Origin at a place of variance `at`, by the table's row. Upper bounds: the meet. Lower bounds: the one proven to outlive every
-    // other, a region of the body giving none (Lower bounds in an executable body), else no candidate. Equalities: the first that has a value, all proven
-    // equal, else no candidate (the owner's O-1183 (B)). A place without one keeps the meet, or the equality that outlives the others, else the first, for the contract, which asks all.
-    // `Differs`: the strongest place, in OriginVariance's order, that they leave open.
-    private BoundOrigin OwnPlaceOrigin(BoundOrigin own, BoundOrigin other, OriginVariance at, ref ReferenceSlots slots)
+    // SPEC 15.3.6: OwnPlaceType's Origin at one position, over columnWork from `start`: what the bindings have there, each at its variance; a function of the set
+    // (ColumnOrder). Place, for the contract, which asks every binding against it: a name of the first row that has one, no region of the body where another
+    // name stands (PlaceVariable), the lower bounds' meet where none outlives every other. Read, for the Constraints: ReferenceSlots.Read. `Differs`: the
+    // strongest row, in OriginVariance's order, whose names the place leaves apart. The range leaves the list.
+    private (BoundOrigin Place, BoundOrigin Read) OwnPlaceOrigin(int start, ref ReferenceSlots slots)
     {
-        if (ReferenceEquals(own, other) || (at == OriginVariance.Contravariant && slots.Outlives(own, other)))
+        var (column, row, named) = (this.columnWork, start, false);
+        CollectionsMarshal.AsSpan(column)[start..].Sort(ColumnOrder);
+        for (var i = column.Count - 1; i > start; i--)
         {
-            return own;
+            if (column[i] == column[i - 1])
+            {
+                column.RemoveAt(i);
+            }
         }
 
-        var (ownRegion, region) = (this.PlaceVariable(own, slots.Body), this.PlaceVariable(other, slots.Body));
-        if (at == OriginVariance.Invariant)
+        var (end, at) = (column.Count, column[start].At);
+        for (; row < end && column[row].At == at; row++)
         {
-            var (first, second) = (slots.Value(own), slots.Value(other));
-            var one = first is null || second is null || ReferenceEquals(first, second) || (slots.Outlives(first, second) && slots.Outlives(second, first));
-            (slots.Equates, slots.Differs) = (true, one || ownRegion || region ? slots.Differs : at);
-            return first is null || (!one && slots.Round < 2 && slots.Outlives(second!, first)) ? other : one || slots.Round < 2 ? own : slots.None();
+            named |= at != OriginVariance.Covariant && !this.PlaceVariable(column[row].Origin, slots.Body);
         }
 
-        slots.Differs = at > slots.Differs ? at : slots.Differs;
-        return at == OriginVariance.Covariant || (slots.Round == 1 && ownRegion == region) ? this.CandidateMeet(own, other)
-            : slots.Round == 2 && ownRegion == region ? slots.None() : ownRegion || (!region && slots.Outlives(other, own)) ? other : own;
+        for (var i = start; i < row; i++)
+        {
+            if (!named || !this.PlaceVariable(column[i].Origin, slots.Body))
+            {
+                column.Add(column[i]);
+            }
+        }
+
+        var (place, one) = this.RowOrigin(end, at, ref slots);
+        place = at == OriginVariance.Contravariant && !one ? this.RowOrigin(end, OriginVariance.Covariant, ref slots).Best : place;
+        column.RemoveRange(end, column.Count - end);
+        var apart = at == OriginVariance.Invariant ? named && !one : at == OriginVariance.Covariant && row - start > 1;
+        for (var i = start; at == OriginVariance.Contravariant && !apart && i < row; i++)
+        {
+            apart = !slots.Outlives(place!, column[i].Origin);
+        }
+
+        (slots.Equates, slots.Differs) = (slots.Equates || (at == OriginVariance.Invariant && end - start > 1), apart && at > slots.Differs ? at : slots.Differs);
+        var read = slots.Read(start);
+        column.RemoveRange(start, end - start);
+        return (place!, read);
     }
 
-    // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots), in rounds over the bindings: the lower
-    // bounds' candidates are found, then only asked of every binding, and last (2) the places are the Constraints'. `Body`: whose regions are variables, the one
-    // bound or at Final (JudgeRefutation) the use's. `Equates`: an equality binds two Origins. `Owes`: a region was read by its bounds so far.
-    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance comparison)
+    // SPEC 15.3.6: the one former of a row's Origin, over columnWork from `start`, a function of the set (ColumnOrder): upper bounds' meet, the lower bound proven
+    // to outlive every other, an equality's least; none without an entry that stands in every case. `One`: every entry agrees with it.
+    private (BoundOrigin? Best, bool One) RowOrigin(int start, OriginVariance at, ref ReferenceSlots slots)
+    {
+        var column = this.columnWork;
+        BoundOrigin? best = null;
+        CollectionsMarshal.AsSpan(column)[start..].Sort(ColumnOrder);
+        for (var i = start; i < column.Count; i++)
+        {
+            var (next, _, every) = column[i];
+            best = !every ? best : best is null ? next : at == OriginVariance.Covariant ? this.CandidateMeet(best, next)
+                : at == OriginVariance.Contravariant && slots.Outlives(next, best) && !slots.Outlives(best, next) ? next : best;
+        }
+
+        var one = best is not null;
+        for (var i = start; one && i < column.Count; i++)
+        {
+            var entry = column[i].Origin;
+            one = (at == OriginVariance.Contravariant || slots.Outlives(entry, best!)) && (at == OriginVariance.Covariant || slots.Outlives(best!, entry));
+        }
+
+        return (best, one);
+    }
+
+    // SPEC 15.3.6 (PLAN G379 (b); the owner's O-1183 (B)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots), and the one
+    // reading of every Type that the Constraints read where two parts of S bind one slot apart (Part). `Body`: whose regions are variables, the one bound or at
+    // Final the use's. `Equates`: an equality binds two Origins. `Open`: a region without an answer yet was met, so nothing read here is an answer.
+    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance comparison) : IPartRewrite
     {
         internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.JudgedBody(binding.ConstraintScope(use));
         internal OriginVariance Differs;
-        internal int Round;
         internal bool Equates;
-        internal bool Owes;
+        internal bool Open;
+        internal uint Query; // The live query of partForms that Part reads.
+        private readonly int names = binding.columnNames.Count;
         private int nones;
+
+        // A Type as the Constraints read it at `variance`, each distinct part once for each variance: the outer Origin of a pair layer as OpenPart has it, and
+        // every other part whole, a Function Type's and a projection's too.
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
+        {
+            if (current.Kind == BoundTypeKind.Parameter && binding.OuterOrigin(current) is { } outer)
+            {
+                return this.Origin(outer, variance) is var read && ReferenceEquals(read, outer) ? current
+                    : binding.types.Rebuild(current, (BoundType[])current.Components, read, (BoundOrigin[])current.OriginArguments);
+            }
+
+            if (!current.CarriesOrigin)
+            {
+                return current;
+            }
+
+            if (!binding.partForms.TryGet((current, variance), this.Query, out var form))
+            {
+                form = binding.RebuildEachPart(current, variance, ref this);
+                binding.partForms.Set((current, variance), this.Query, form);
+            }
+
+            return form;
+        }
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
+        {
+            var start = binding.columnWork.Count;
+            binding.columnWork.Add((origin, row, true));
+            var read = this.Read(start);
+            binding.columnWork.RemoveAt(start);
+            return read;
+        }
 
         // No candidate: a rigid Origin of the reference for the place alone (InputSlot), which no premise names, so a Constraint that needs its value is Unknown.
         internal BoundOrigin None() => binding.OriginAtom(use, OriginKind.Input, BoundOrigin.InputSlot(1, this.nones++));
 
-        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter) => binding.ProvesOriginOutlives(longer, shorter, use, this.Body, comparison);
+        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter)
+            => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, comparison);
 
-        // SPEC 15.2.3, 15.3.6: what an equality gives its place: a region of the body its candidate, by the bounds so far while the body is bound, null where
-        // it has none; any other Origin itself.
-        internal BoundOrigin? Value(BoundOrigin origin)
+        // What the Constraints read at a position, whose column is columnWork from `start` in ColumnOrder: the Origin of the first row that gives something
+        // (Give); where none does, the first row's as recorded (SPEC 15.3.6, "No candidate"), but lower bounds none. None() where its entries do not agree.
+        internal BoundOrigin Read(int start)
         {
-            var held = binding.readsUnboundedRegion;
-            var value = binding.ValueIn(origin, BodyOwner(use), BorrowPattern.None).Read;
-            binding.readsUnboundedRegion = held;
-            var met = RegionIn(value, this.Body) ? null : value;
-            var open = met is null && binding.NoAnswerYet(value);
-            this.Owes |= open;
-            foreach (var source in open ? binding.LocalRegionSources(value) : [])
+            var (column, end, at) = (binding.columnWork, binding.columnWork.Count, binding.columnWork[start].At);
+            for (var i = start; i < end && (column.Count == end || column[i].At == at); i++)
             {
-                met = met is null ? source.Origin : binding.CandidateMeet(met, source.Origin);
+                at = column[i].At;
+                this.Give(column[i].Origin, at);
             }
 
-            return met;
+            var (best, one) = binding.RowOrigin(end, at, ref this);
+            if (best is null && column[start].At != OriginVariance.Contravariant)
+            {
+                at = column[start].At;
+                column.RemoveRange(end, column.Count - end);
+                for (var i = start; i < end && column[i].At == at; i++)
+                {
+                    column.Add((this.Open ? column[i].Origin : binding.VariableName(column[i].Origin), at, true));
+                }
+
+                (best, one) = binding.RowOrigin(end, at, ref this);
+            }
+
+            column.RemoveRange(end, column.Count - end);
+            return one ? this.Named(best!) : this.None();
+        }
+
+        // Ends what Part and Named keep for the candidate.
+        internal readonly void End()
+        {
+            binding.partForms.End(this.Query);
+            binding.columnNames.RemoveRange(this.names, binding.columnNames.Count - this.names);
+        }
+
+        // SPEC 15.6.5, 8.2.3: Origins that the premises prove equal are one, so each is read in every slot by the first of them read, and two Types over them are one Type.
+        private readonly BoundOrigin Named(BoundOrigin origin)
+        {
+            var names = binding.columnNames;
+            for (var i = this.names; i < names.Count; i++)
+            {
+                if (this.Outlives(names[i], origin) && this.Outlives(origin, names[i]))
+                {
+                    return names[i];
+                }
+            }
+
+            names.Add(origin);
+            return origin;
+        }
+
+        // SPEC 15.3.6: what one entry gives its row: its value (BoundValue), an upper bound's meet each operand's.
+        private void Give(BoundOrigin origin, OriginVariance at)
+        {
+            if (at == OriginVariance.Contravariant && IsLocalRegion(origin) &&
+                binding.ReadTarget(origin, binding.RegionBody(origin), BorrowPattern.None) is var node && IsLocalRegion(node) && !binding.FixedAtCall(node))
+            {
+                // "Lower bounds in an executable body": no bound. Where it leads on, its end is one, which no answer here reads; a later line may lead it on.
+                this.Open |= binding.formingBody.IsBody;
+                if (!this.Open && binding.ChainsOf(node, node, binding.RegionBody(node), binding.PairMask(node)) is { Count: > 0 } or { Conditions.IsNone: false })
+                {
+                    binding.columnWork.Add((this.None(), at, true));
+                }
+
+                return;
+            }
+
+            var operands = at == OriginVariance.Covariant ? origin.Operands.Count : 0;
+            for (var i = 0; i == 0 || i < operands; i++)
+            {
+                var (value, every, open) = binding.BoundValue(operands == 0 ? origin : origin.Operands[i], this.Body);
+                this.Open |= open;
+                if (value is not null)
+                {
+                    binding.columnWork.Add((value, at, every));
+                }
+            }
         }
     }
 
