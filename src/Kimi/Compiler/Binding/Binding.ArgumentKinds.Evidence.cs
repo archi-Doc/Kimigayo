@@ -254,6 +254,12 @@ public sealed partial class Binding
             return inference;
         }
 
+        // SPEC 10.8, 4.3.1 Places (PLAN G1421): the place of a position whose first part is `first` in the call's evidence, its variables the call's solve's
+        // (PlaceEvidence), which is begun where no evidence has begun it; KeepPlace keeps it so once the place's Type is formed, if the place has a variable.
+        internal readonly PlaceSite EvidencePlace(Koto first) => new(first, first, 0, this.OriginInference ?? this.Binding.BeginOriginInference(this.KeptInference()));
+
+        internal void KeepPlace(PlaceSite place) => this.OriginInference ??= place.Solve is { SlotVariableCount: > 0 } solve ? solve : null;
+
         // SPEC 10.5.1, 10.2.1: before its default applies, a Literal fits a position that holds an unbound slot only by the slot-free
         // structure its default would have; it binds no slot, and it is no evidence, so it meets the position as its default will
         // (FittedPattern of the Literal part: every pair layer whose binder evidence fixed formed; the owner's O-294 (b)). `met` is
@@ -529,8 +535,9 @@ public sealed partial class Binding
                 }
             }
 
-            var (scope, site) = (binding.ConstraintScope(binding.positionParts[start].Location), binding.positionParts[start].Location);
-            var common = binding.SelectCommonType(adapted, scope, site, out var failure);
+            var (scope, place) = (binding.ConstraintScope(binding.positionParts[start].Location), this.EvidencePlace(binding.positionParts[start].Node!));
+            var common = binding.SelectCommonType(adapted, scope, place, out var failure);
+            this.KeepPlace(place);
             if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
             {
                 common = FirstSource(adapted); // SPEC 15.6.1 (C1): the first adapted part is the evidence by structure; Origins unknown.
@@ -539,7 +546,7 @@ public sealed partial class Binding
 
             adapted.Clear();
             common = literal && pattern.Kind == BoundTypeKind.Parameter && binding.NamesOpenSlot(pattern, this.Fixed, default)
-                ? binding.BesideLiterals(common, scope, site) : common;
+                ? binding.BesideLiterals(common, scope, place.Site) : common;
             return common is not null && this.InferFrom(pattern, common, new(null, Relations: false));
         }
 

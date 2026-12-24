@@ -193,7 +193,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < leftParts.Origins.Count; i++)
             {
-                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i)), ChildOf(1 + i), ref failure) is not { } met)
+                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i)), ChildOf(1 + i), null, ref failure) is not { } met)
                 {
                     return null;
                 }
@@ -209,8 +209,10 @@ public sealed partial class Binding
             this.typeScratch.Return(components, clearArray: true);
         }
 
-        // The Origins of a callable's signature and of a projection are those of a contract (OpenPart), so no place owns a position below one.
-        PlaceSite ChildOf(int part) => left.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection ? site.Site : this.ChildOf(site, part);
+        // The Origins of a callable's signature and of a projection are those of a contract (OpenPart), so no root owns a position below one; a call's
+        // evidence has its variable there too, as a slot's bindings do (SlotSkeleton).
+        PlaceSite ChildOf(int part)
+            => site.Solve is null && left.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection ? site.Site : this.ChildOf(site, part);
     }
 
     // SPEC 8.1.2, 15.6.1: a place's outer Origin by the fit's one decision (FitOuterOrigins; a pair layer's slot, the original's implicit `o`
@@ -221,7 +223,7 @@ public sealed partial class Binding
         var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site.Site, default);
         if (fit == OuterOriginFit.Relation)
         {
-            return this.PlaceCandidate(longer, shorter, polarity, site, ref failure);
+            return this.PlaceCandidate(longer, shorter, polarity, site, left, ref failure);
         }
 
         failure = fit == OuterOriginFit.Mismatch ? ComparisonFailure.Shape : failure;
@@ -230,14 +232,15 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
     // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
-    // contravariant one whose Origins differ, the place's own region (PlaceRegion), and the Limit (null) at nobody's place.
-    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, ref ComparisonFailure failure)
+    // contravariant one whose Origins differ, the place's own region (PlaceRegion), in a call's evidence its solve's variable (PlaceEvidence), and the
+    // Limit (null) at nobody's place. `layer`: the Type whose outer Origin the position is; null for an Origin argument.
+    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, BoundType? layer, ref ComparisonFailure failure)
     {
         if (polarity == OriginVariance.Contravariant && !ReferenceEquals(left, right))
         {
             if (site.Root is not null)
             {
-                return this.PlaceRegion(site, polarity);
+                return site.Solve is { } solve ? this.PlaceEvidence(site, solve, layer, left, right) : this.PlaceRegion(site, polarity);
             }
 
             failure = new(ComparisonFailureKind.Limit, left, right, false, default);

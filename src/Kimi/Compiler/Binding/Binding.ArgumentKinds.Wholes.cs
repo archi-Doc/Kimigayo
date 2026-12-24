@@ -176,7 +176,9 @@ public sealed partial class Binding
                 }
 
                 var conflict = ComparisonFailureKind.None;
-                var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, first, ref conflict);
+                var site = this.EvidencePlace(first);
+                var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, site, ref conflict);
+                this.KeepPlace(site);
                 binding.ClosePosition(place);
                 var alone = conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
                 this.OriginsAlone |= alone;

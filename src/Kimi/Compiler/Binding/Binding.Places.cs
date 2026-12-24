@@ -63,7 +63,7 @@ public sealed partial class Binding
             end = target;
         }
 
-        return end is FunctionKoto ? root : new PlaceSite(root, root, 0);
+        return end is FunctionKoto ? root : new PlaceSite(root, root, 0, null);
     }
 
     // The place of `part` in the place `site`: 0 its outer Origin, then PartsOf's one numbering, its Origin arguments and its components. Nobody's where
@@ -88,7 +88,7 @@ public sealed partial class Binding
             this.placePaths.Add((root, site.At, part), at);
         }
 
-        return new(site.Site, node, at);
+        return site with { At = at };
     }
 
     // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions
@@ -532,15 +532,16 @@ public sealed partial class Binding
     /// <param name="Site">The site of the judgment.</param>
     /// <param name="Root">The node that introduces the place, or null.</param>
     /// <param name="At">The position's number among the root's paths (ChildOf), 0 at the root itself.</param>
-    internal readonly record struct PlaceSite(QuerySite Site, Koto? Root, int At)
+    /// <param name="Solve">The call's solve that takes the place's variables (PlaceEvidence); null for the root's own regions (PlaceRegion).</param>
+    internal readonly record struct PlaceSite(QuerySite Site, Koto? Root, int At, OriginInference? Solve)
     {
         /// <summary>A place that nobody owns, at a judgment's site.</summary>
         /// <param name="site">The site.</param>
-        public static implicit operator PlaceSite(QuerySite site) => new(site, null, 0);
+        public static implicit operator PlaceSite(QuerySite site) => new(site, null, 0, null);
 
         /// <summary>A place that nobody owns, at a judgment's node.</summary>
         /// <param name="node">The node.</param>
-        public static implicit operator PlaceSite(Koto node) => new(node, null, 0);
+        public static implicit operator PlaceSite(Koto node) => new(node, null, 0, null);
     }
 
     /// <summary>A root's places in the pass (placeRoots).</summary>
