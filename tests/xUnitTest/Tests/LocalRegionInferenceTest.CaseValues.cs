@@ -13,7 +13,8 @@ public partial class LocalRegionInferenceTest
 
     private const string NamedByAType = "func h(v: ref/i64 during c) -> ref/i64 during c => v\nfunc pick<s/V>(u: s/V during a, w: ref/i64 during a) -> ref/i64 during a\n    s is owner or ref\n    return w\n" +
         "func call(g: (ref/i64 during c) -> ref/i64 during c, v: ref/i64 during c) -> ref/i64 during c => g(v)\nfunc turned(v: ref/i64 during c, g: (ref/i64 during c) -> ref/i64 during c) -> ref/i64 during c => g(v)\n" +
-        "func both(g: (ref/i64 during c) -> ref/i64 during c, k: (ref/i64 during c) -> ref/i64 during c, v: ref/i64 during c) -> ref/i64 during c => k(g(v))\n";
+        "func both(g: (ref/i64 during c) -> ref/i64 during c, k: (ref/i64 during c) -> ref/i64 during c, v: ref/i64 during c) -> ref/i64 during c => k(g(v))\n" +
+        "func generic<T>(g: (T) -> T, v: T) -> T => g(v@move)\n";
 
     private const string InCases = "func k<s/T>(f0: ref/i32 during f, g0: ref/i32 during g, h0: ref/i32 during h, n: ref/i32, q0: ref/i32 during q, m0: s/i32 during h) -> i32\n    s is owner or ref\n";
 
@@ -40,7 +41,9 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6 ("outside a contract comparison made there, a bound that is that region is instead its candidate"): x, y and p are one Origin to a call but in a comparison, so the call's
     // region is the slot that a Function Type names, whichever argument stands first (one-*, order-*), and p where two Types name two slots, which no comparison proves equal (two-*). In a
-    // comparison p outlives x and x does not outlive p (up-v, down-i: the located limit of the owner's O-400 (b)). at-*: x is q where s is owner and `p and q` where it is ref.
+    // comparison p outlives x and x does not outlive p (up-v, down-i: the located limit of the owner's O-400 (b)). at-*: x is q where s is owner and `o and q` where it is ref. An argument
+    // y with such a value stands above the class as the slot, x that a Type `(x) -> x` names on both sides (arg-*; slot-v: through a Type slot).
+    // Labels: blind for arg-* (`artifacts/units/r7-start/labels-b1225ek.tsv`: x-xyr-v .92, x-xyt-v .92, x-xyr-i .94), the others the author's.
     [Theory]
     [InlineData("one-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "")]
     [InlineData("one-i", "", "p", "    let w = q\n    let x = p\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, w)\n", "UnprovenOriginRelation_Kd: return call(f@move, w)")]
@@ -52,6 +55,10 @@ public partial class LocalRegionInferenceTest
     [InlineData("down-i", "", "p", "    let x = p\n    let f: (ref/i64 during p) -> ref/i64 during x = h\n    return call(f@move, p)\n", "Unsupported_Kd: return call(f@move, p)")]
     [InlineData("at-v", "    origin o outlives q\n", "q", "    let x = pick(v@move, q)\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "")]
     [InlineData("at-i", "", "q", "    let x = pick(v@move, q)\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "UnprovenOriginRelation_Kd: return call(f@move, x)")]
+    [InlineData("arg-v", "", "(o and q)", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, y)\n", "")]
+    [InlineData("arg-turned-v", "", "(o and q)", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return turned(y, f@move)\n", "")]
+    [InlineData("arg-i", "", "q", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, y)\n", "UnprovenOriginRelation_Kd: return call(f@move, y)")]
+    [InlineData("slot-v", "", "(o and q)", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return generic(f@move, y)\n", "")]
     public void ACallsRegionThatASlotFixesIsTheSlotsName(string form, string premise, string result, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, NamedByAType + "func outer<s/V>(v: s/V during o, p: ref/i64, q: ref/i64) -> ref/i64 during " + result + "\n    s is owner or ref\n" + premise + body + "public func main() => ()\n", records);
 
