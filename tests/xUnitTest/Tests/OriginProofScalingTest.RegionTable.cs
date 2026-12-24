@@ -51,8 +51,9 @@ public partial class OriginProofScalingTest
             // A call's region, the call-fixed column's row (rs-6g/build-prep/labels.md §2; R7-M369, rs-6g ruling (i)): g5's call region has
             // the source p (Input0) in every case and lv where s is ref, lv read in turn as m (Parameter0). Over the owner case's up-set lv is
             // not proven to outlive p where it appears, so the region is no Origin of its sources there and its Value is the region itself
-            // (its k-read, p, before G2175's rule reached the column); the ref case alone is their meet.
-            { "cnf-v", "call", "call", "(Parameter0 and Input0)" },
+            // (its k-read, p, before G2175's rule reached the column); the ref case alone is their meet, in which lv stands by its name (SPEC 15.3.6:
+            // "a bound that is another variable stays that variable, whose own candidate is read in turn").
+            { "cnf-v", "call", "call", "(Input0 and lv)" },
         };
 
         // SPEC 15.6.5, 15.3.6 (the owner's O-730 (A); labels: rs-3/impl-c4/labels.md): the floor of the region of the local `region` in the
@@ -103,11 +104,11 @@ public partial class OriginProofScalingTest
             // C-a (rs-6g ruling 03:0x item 4): a row of the call-fixed column with no published value is read by a floor proof where a source has a
             // Condition. ca-two-v's call region has the source p in every case and lv where s is ref, read in turn as m, and the premise
             // `m outlives p` at its use holds where t is ref alone, so its value over the owner case's up-set needs both binders. ca-pre-v's has one
-            // source v, in every case, through the `var` local c, whose bounds its body still gives, so its call publishes no value (DECISIONS
-            // R7-M395) and no floor is proven: none, though hv's `v outlives w` holds where s is ref only. ca-pub-v passes v itself: the call
+            // source, the `var` local c's region, which the call's published value names and which is read in turn, as let-var-v's: that region's,
+            // under which hv's `v outlives w` holds where s is ref only. ca-pub-v passes v itself: the call
             // publishes its value v, whose entry has no Condition.
             { "ca-two-v", "call", "0.1" },
-            { "ca-pre-v", "call", string.Empty },
+            { "ca-pre-v", "call", "0" },
             { "ca-pub-v", "call", string.Empty },
             // cnf-v with a third kind: lv is a source where s is ref, so the row's value over the up-set of `owner` is the region itself and over that
             // of `raw`, above which s is no borrow, p: both numbers of s, `0o` the one of its other kinds.
@@ -207,23 +208,23 @@ public partial class OriginProofScalingTest
             Assert.Equal(Label(c.Binding.Table.At(row!, new(BorrowPattern.None, BorrowPattern.All))), owner);
         }
 
-        // RS-6b c2a rv4 R1 and PLAN G2175 (SPEC 15.3.6, 15.6.5, 15.4.4; labels rs-6b/q13-c2a/labels.md addendum 2, rs-6b/rv4/design.md §3):
-        // x.s (h's) has the lower bound t, fixed at g6's call from cc, whose sources join ha where v is ref; m5x2-v adds the bound w (V),
-        // m5x11-i assigns cc = p after t (I). The up-set of the owner case publishes as its ceiling t's read there (y, or the meet of y and
-        // p), the Origin its exact test proves above x.s in each case, and as its Value t itself, read in turn per case: t's read with every
-        // borrow, with ha, is not proven to outlive that read, so it is no Origin x.s outlives in every case. c2a published no ceiling for
-        // m5x2-v; R1 alone published the k-read as both.
+        // SPEC 15.3.6, 15.6.5 (RS-6b c2a rv4 R1, PLAN G2175; labels rs-6b/q13-c2a/labels.md addendum 2, rs-6b/rv4/design.md §3): over every case, the
+        // value of x.s (h's), which reads its lower bounds, and its ceiling, the Origin that its exact test proves above x.s in each case. x.s outlives t, g6's
+        // result over the `var` cc: "it gives neither itself nor its candidate". So m5x2-v's is the other bound w, and m5x11-i's, which has none, is none (I).
+        // As "an operand of a meet alone" cc gives itself: meet-v's value is `(ha and cc)` as recorded, and its ceiling that meet with cc read in turn as y;
+        // where v is ref meet-case-v's cc is `(ha and y)`, so no one read stands above x.s in each case and the ceiling is none.
         [Theory]
-        [InlineData("m5x2-v", "Input3")]
-        [InlineData("m5x11-i", "(Input3 and Input0) or (Input0 and Input3)")]
-        public void AnUpSetsCeilingIsTheReadItProvesAboveEachCase(string program, string ceiling)
+        [InlineData("m5x2-v", "Input1", "Input1")]
+        [InlineData("m5x11-i", "-", "-")]
+        [InlineData("meet-v", "(Input0 and cc)", "(Input0 and Input1)")]
+        [InlineData("meet-case-v", "(Input0 and cc)", "-")]
+        public void AnUpSetsCeilingIsTheReadItProvesAboveEachCase(string program, string value, string ceiling)
         {
             var c = Read(program);
             var row = Array.Find(Regions(c.Binding), static x => Label(x) == "h");
             Assert.True(row is not null, string.Join(", ", Regions(c.Binding).Select(Label)));
-            var (value, every, _) = c.Binding.Table.Request(row!, RegionCases.Every);
-            Assert.Contains(Label(every), ceiling.Split(" or "));
-            Assert.True(value is { Kind: not OriginKind.Intersection } && !ReferenceEquals(value, every), Label(value));
+            var (at, every, _) = c.Binding.Table.Request(row!, RegionCases.Every);
+            Assert.Equal((value, ceiling), (Label(at), Label(every)));
         }
 
         [Theory]
@@ -393,6 +394,10 @@ public partial class OriginProofScalingTest
                 "lr-leak2-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives w\n    var kk: Option<C{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let a1: Option<s/(ref/i32 during k.s) during tt> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
                 "pv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(v: ref/i32, w: ref/i32, zz: ref/i32, hv: Option<s/(ref/i32 during v) during w>, hz: Option<s/(ref/i32 during w) during zz>) -> i32\n    s is owner or ref\n    origin w outlives v\n    var h: Option<C{x}> = .None\n    let k1: Option<ref/(ref/i32 during x.s) during v> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
                 "ta5-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f<s/T, v/U>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, z0: ref/i32, p: ref/i32, m: ref/i32, up: raw/i32, hq: Option<s/(ref/i32 during q0) during tt>, hz: Option<v/(ref/i32 during q0) during z0>) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives ha\n    origin z0 outlives tt\n    origin z0 outlives y\n    origin p outlives w\n    origin w outlives m\n    origin tt outlives p\n    origin y outlives p\n    let ty = g6(.Some(y))\n    let e0 = p\n    var h: Option<C{x}> = .None\n    unsafe\n        let u = (*up)@ref\n        let c0: Option<ref/(ref/i32 during tt) during u> = .None\n        let c1: Option<s/(ref/i32 during ha) during u> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during x.s) during e0> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and ty)> = .None\n        let b1: Option<v/(ref/i32 during x.s) during u> = .None\n        let b2: Option<v/(ref/i32 during x.s) during z0> = .None\n        let d = func [h@move] (zq: ref/i32 during q0) -> ref/i32 during x.s => zq\n    return 0\n",
+                "meet-v" or "meet-case-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                    (program == "meet-v" ? "func f(ha: ref/i32, y: ref/i32) -> i32\n    var cc = y\n" :
+                    "func f<v/U>(ha: ref/i32, y: ref/i32, z: v/U during m) -> i32\n    v is owner or ref\n    var cc = y\n    let u1: Option<v/(ref/i32 during ha) during cc> = .None\n") +
+                    "    var h: Option<C{x}> = .None\n    let k3: Option<ref/(ref/i32 during x.s) during (cc and ha)> = .None\n    return 0\n",
                 "m5x2-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
                     "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return match x@move\n        .Some(let vv) => vv\n        .None => $abort(\"no\")\n" +
                     "func f<v/U>(p: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, z: v/U during m) -> i32\n    v is owner or ref\n    origin p outlives w\n" +

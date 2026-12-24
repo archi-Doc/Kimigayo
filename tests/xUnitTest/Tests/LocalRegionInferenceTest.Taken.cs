@@ -106,26 +106,27 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 8.15.2, 15.3.6, 15.6.4 step 3: such a relation is asked of the one value a0 has for every case. Asking it of each Origin that bounds a0, in the cases where
     // it does, loses a debt: `y outlives a` leaves y, or a chain up to it, out of that value, and where s is an owner y owes to outlive the callee's m.input, or z, the
-    // whole of a0 there (wf, value, equal, result: native leaks, 91). The debt may come from a second variable or a later call (late), and a0 may be held by the
-    // result or an argument (result, uniq). The twins that state it are valid and refused too (PLAN G834-b).
+    // whole of a0 there (wf, value, equal, result: native leaks, 91). a0 may be held by the result too (result). The twins that state it are valid and refused too (PLAN G834-b).
     [Theory]
-    [InlineData("wf", "wy: ref/i32 during w0", "ref/i32 during m.input", "", "", "return sink(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("value", "wy: ref/i32 during w0", "ref/i32 during m.input", "", "", "let k = sink<s/i32>\n    return k(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("equal", "wp: ref/i32 during p0", "ref/i32 during m.input", "    origin p0 outlives h.i\n", "", "return sink(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("turn", "wl: u2/X during x0, wq: v2/W during x0", "u2/X during m.input", "    origin a0 outlives x0\n    origin x0 outlives m.input\n", "", "return sink(z, wl@move, wq@move, wa@move, g@move, wd@move)")]
-    [InlineData("result", "wq: ref/i32", "Conv{r}", "    origin r.i == a0\n    origin r.o == m.input\n", "", "let k = sink(z, z@follow, wa@move, g@move, wd@move)\n    let c = k.call@ref\n    return c@follow(y)", "return c@follow(y)")] // SPEC 15.3.6: r.i is a0, wa's a where s is a borrow, and z's own bound where not, so the call holds and y fails where it is given to c (blind .88, 1225dz)
-    [InlineData("late", "wk: uniq/Cell{t}", "i32", "    origin t.r outlives a0\n", "    origin y outlives c.input\n", "var e = Cell.init()\n    let n = sink(z, e@uniq, wa@move, g@move, wd@move)\n    let n0 = tie(d@uniq, e@uniq)\n    let c = d.call@ref\n    return c@follow(y)")]
-    [InlineData("uniq", "wk: uniq/Conv{j}", "i32", "    origin j.i outlives a0\n", "    origin y outlives c.input\n", "let n = sink(z, d@uniq, wa@move, g@move, wd@move)\n    let c = d.call@ref\n    return c@follow(y)")]
-    public void ARelationIsAskedOfAFoldedVariablesWholeValue(string name, string input, string result, string relations, string premise, string body, string at = "(z, ")
+    [InlineData("wf", "wy: ref/i32 during w0", "ref/i32 during m.input", "", "return sink(z, y, wa@move, g@move, wd@move)")]
+    [InlineData("value", "wy: ref/i32 during w0", "ref/i32 during m.input", "", "let k = sink<s/i32>\n    return k(z, y, wa@move, g@move, wd@move)")]
+    [InlineData("equal", "wp: ref/i32 during p0", "ref/i32 during m.input", "    origin p0 outlives h.i\n", "return sink(z, y, wa@move, g@move, wd@move)")]
+    [InlineData("turn", "wl: u2/X during x0, wq: v2/W during x0", "u2/X during m.input", "    origin a0 outlives x0\n    origin x0 outlives m.input\n", "return sink(z, wl@move, wq@move, wa@move, g@move, wd@move)")]
+    [InlineData("result", "wq: ref/i32", "Conv{r}", "    origin r.i == a0\n    origin r.o == m.input\n", "let k = sink(z, z@follow, wa@move, g@move, wd@move)\n    let c = k.call@ref\n    return c@follow(y)", "return c@follow(y)")] // SPEC 15.3.6: r.i is a0, wa's a where s is a borrow, and z's own bound where not, so the call holds and y fails where it is given to c (blind .88, 1225dz)
+    public void ARelationIsAskedOfAFoldedVariablesWholeValue(string name, string input, string result, string relations, string body, string at = "(z, ")
+        => CompilationTestHelper.AssertRecordsAtLines(name, FoldedVariable(name == "turn", input, result, relations, string.Empty, body), $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains(at, StringComparison.Ordinal)).Trim()}");
+
+    // SPEC 15.3.6, 15.6.5: a region of the `var` d (uniq), or of e, which a later call ties to d's (late), is an upper bound of a0 too. It has the candidate c.input, and in a0 it "stays
+    // that variable, whose own candidate is read in turn", so what y owes to a0 "for each choice of one fixed or finite Origin per operand" it owes to a meet that holds c.input. The
+    // premise that y outlives c.input proves it (-v); without the premise the read through d is not proven where s is an owner (-i). Labels, blind (b1225eg): late VALID .85,
+    // uniq VALID .86, the twins INVALID .93.
+    [Theory]
+    [InlineData("late", "wk: uniq/Cell{t}", "    origin t.r outlives a0\n", "var e = Cell.init()\n    let n = sink(z, e@uniq, wa@move, g@move, wd@move)\n    let n0 = tie(d@uniq, e@uniq)\n    let c = d.call@ref\n    return c@follow(y)")]
+    [InlineData("uniq", "wk: uniq/Conv{j}", "    origin j.i outlives a0\n", "let n = sink(z, d@uniq, wa@move, g@move, wd@move)\n    let c = d.call@ref\n    return c@follow(y)")]
+    public void AFoldedVariablesValueReadsAVarRegionsCandidateInTurn(string name, string input, string relations, string body)
     {
-        var turn = name == "turn";
-        var program = $"{ToldTypes}struct Cell {{r}}\n    public var v: Option<ref/i32 during r>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{j}}, wt: uniq/Cell{{t}}) -> i32\n    origin j.i outlives t.r\n    return 1\n" +
-            $"func sink<s2/U{(turn ? ", u2/X, v2/W" : string.Empty)}>(wz: ref/(ref/i32 during w0) during a0, {input}, wa: s2/U during a0, wb: Conv{{h}}, wd: Hook{{m}}) -> {result}\n    s2 is owner or ref\n{(turn ? "    u2 is owner or ref\n    v2 is owner or ref\n" : string.Empty)}" +
-            $"    origin h.o == a0\n    origin a0 outlives m.input\n{relations}    return $abort(\"no\")\n" +
-            $"func f<s/T{(turn ? ", u/X, v/W" : string.Empty)}>(z: ref/(ref/i32 during w), y: ref/i32, wa: s/i32 during a, wm: Option<s/(ref/i32 during a) during c.input>, wd: Hook{{c}}{(turn ? ", wl: u/i32 during l, wq: v/i32 during static" : string.Empty)}) -> " +
-            $"{(turn ? "u/i32" : "ref/i32")} during c.input\n    s is owner or ref\n{(turn ? "    u is owner or ref\n    v is owner or ref\n    origin l outlives a\n" : string.Empty)}    origin z outlives c.input\n    origin y outlives a\n{premise}" +
-            $"    let g = idc()\n    var d = idc()\n    {body}\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines(name, program, $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains(at, StringComparison.Ordinal)).Trim()}");
+        CompilationTestHelper.AssertRecordsAtLines($"{name}-v", FoldedVariable(false, input, "i32", relations, "    origin y outlives c.input\n", body), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{name}-i", FoldedVariable(false, input, "i32", relations, string.Empty, body), "UnprovenOriginRelation_Kd: return c@follow(y) | ...");
     }
 
     // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"), 15.6.5: xx.s is the meet of d's region and w's,
@@ -183,4 +184,13 @@ public partial class LocalRegionInferenceTest
             $"    let i2: Option<C during y.s> = .None\n    let j2: Option<{both}> = .None\n    let t2: (Option<C{{x2}}>, Option<{bothSlot}>) = (i2@move, j2@move)\n    let e0: Option<ref/(ref/i32 during x2.s) during a> = .None\n    return 1\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
+
+    // A generic f that calls sink, whose a0 bounds its w0 and is outlived by its m.input, with y's borrow, which outlives a alone.
+    private static string FoldedVariable(bool turn, string input, string result, string relations, string premise, string body)
+        => $"{ToldTypes}struct Cell {{r}}\n    public var v: Option<ref/i32 during r>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{j}}, wt: uniq/Cell{{t}}) -> i32\n    origin j.i outlives t.r\n    return 1\n" +
+            $"func sink<s2/U{(turn ? ", u2/X, v2/W" : string.Empty)}>(wz: ref/(ref/i32 during w0) during a0, {input}, wa: s2/U during a0, wb: Conv{{h}}, wd: Hook{{m}}) -> {result}\n    s2 is owner or ref\n{(turn ? "    u2 is owner or ref\n    v2 is owner or ref\n" : string.Empty)}" +
+            $"    origin h.o == a0\n    origin a0 outlives m.input\n{relations}    return $abort(\"no\")\n" +
+            $"func f<s/T{(turn ? ", u/X, v/W" : string.Empty)}>(z: ref/(ref/i32 during w), y: ref/i32, wa: s/i32 during a, wm: Option<s/(ref/i32 during a) during c.input>, wd: Hook{{c}}{(turn ? ", wl: u/i32 during l, wq: v/i32 during static" : string.Empty)}) -> " +
+            $"{(turn ? "u/i32" : "ref/i32")} during c.input\n    s is owner or ref\n{(turn ? "    u is owner or ref\n    v is owner or ref\n    origin l outlives a\n" : string.Empty)}    origin z outlives c.input\n    origin y outlives a\n{premise}" +
+            $"    let g = idc()\n    var d = idc()\n    {body}\npublic func main() => ()\n";
 }

@@ -149,6 +149,7 @@ public sealed partial class Binding
         this.BeginCallSolve(call, null);
         try
         {
+            var asks = false;
             foreach (var region in regions.Work)
             {
                 if (this.Region(region) is { } open && !this.StandInEach(open.Published, this.BodyFunction(this.formingBody), RegionCases.Every))
@@ -159,7 +160,13 @@ public sealed partial class Binding
                     }
 
                     this.AddCallNode(region, open.Row, false, true);
+                    asks |= Asks(open);
                 }
+            }
+
+            if (!asks)
+            {
+                return;
             }
 
             this.callSolved = this.callNodes.Count;
@@ -202,6 +209,31 @@ public sealed partial class Binding
         finally
         {
             this.EndCallSolve();
+        }
+
+        // Whether the region may have a value now that the call's first solve did not give it: it has none at all, or none in a case where it has a position or an upper bound.
+        // Where no region has one, that solve has answered the call. Where one has, each takes part, for what one is reads the others.
+        bool Asks(LocalRegion open)
+        {
+            var (numbers, borrows, body) = (Leaving(open.Published) | open.Row.Covariant.Binders | open.Row.Contravariant.Binders, BorrowPattern.None, this.BodyFunction(this.formingBody));
+            foreach (var bound in open.Parents)
+            {
+                numbers |= bound.Cases.Numbers;
+            }
+
+            var asks = open.Published.IsEmpty;
+            do
+            {
+                var bounded = open.Row.ExistsIn(borrows);
+                foreach (var bound in open.Parents)
+                {
+                    bounded |= bound.Cases.In(borrows);
+                }
+
+                asks |= bounded && !this.StandsAt(open.Published, body, borrows);
+            }
+            while (!asks && !(borrows = borrows.Next(numbers)).IsNone);
+            return asks;
         }
 
         CallEnd Recorded(BoundOrigin origin) => new(this.ResolveReceiver(this.CompletedOrigin(origin)));
