@@ -30,7 +30,9 @@ public partial class CallOriginRelationTest
     private const string OneByClauses = "struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
         "func both<s2/U>(p: Option<E{h}>, q: Option<ref/i32 during b1>, w: s2/U during a0) -> ref/i32 during b1\n    s2 is owner or ref\n    origin b1 outlives h.s\n    origin h.s outlives a0\n    origin a0 outlives h.s\n" +
         "    return $abort(\"no\")\nfunc f<s/T>(x: ref/i32, z: ref/i32, v: s/i32 during a) -> i32\n    s is owner or ref\n";
+
     private const string InInitializer = "    let t = both<s/i32>(Option<E{y}>.None, Option<ref/i32 during y.s>.None, v@move)\n";
+
     private const string BoxedAtB = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pickc<s2/U>(p: Option<D{h}>, w: s2/U during a0, q: ref/i32 during b) -> ref/i32 during b\n    s2 is owner or ref\n    origin h.s outlives b\n    origin a0 outlives b\n    return q\n" +
         "func f<s/T>(x: ref/i32, v: s/i32 during a, z: ref/i32) -> i32\n    s is owner or ref\n";
 
