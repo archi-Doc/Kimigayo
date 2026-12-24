@@ -1671,13 +1671,16 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.6, 15.2.2, 15.4.3: what `origin` gives where no later line, of this body or an enclosing one, changes it: the meet of the fixed Origins that it leads
-    // to, through a meet's operands and the values published on a region; a deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's
-    // record), and `origin` stands as itself where a value is one of some cases alone. Null where it leads to a region without an answer (RegionBounded: a
-    // `var` local's) or without a candidate. Regions may name each other, so each is read once.
+    // SPEC 15.3.6, 15.2.2, 15.4.3: what `origin` gives where no later line, of this body or an enclosing one, changes it: the meet of the Origins that it leads
+    // to, through a meet's operands and the values published on a region. Each is fixed by the contract or a Borrow's of a Place, which a fixed one outlives
+    // without a premise (15.6.5), so that the Borrow's alone is their meet; a deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's
+    // record), and `origin` stands as itself where a value is one of some cases alone. Null where it leads to anything else: a region without an answer
+    // (RegionBounded: a `var` local's) or without a candidate, an Origin that a local's initializer still infers (15.4.4), an unclassified Closure's own atom, a
+    // raw Borrow's anchor, which the body's relations order (15.6.5), or one that rests on a failure. Regions may name each other, so each is read once.
     private BoundOrigin? FinalValue(BoundOrigin origin)
     {
         var (work, start, value, one, final) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, true, true);
+        var body = IsLocalRegion(origin) ? origin.Body : this.formingBody;
         work.Add(origin);
         for (var i = start; final && i < work.Count; i++)
         {
@@ -1689,7 +1692,8 @@ public sealed partial class Binding
             else if (!IsLocalRegion(at))
             {
                 var read = this.DeferredIn(at) is null ? at : BoundOrigin.Static;
-                value = value is null ? read : this.Meet(value, read);
+                final = FixedOrigin(read) || (read.Kind == OriginKind.Projection && !PendingAtom(read));
+                value = value is null || RefutesOriginRelation(read, value, body) ? read : RefutesOriginRelation(value, read, body) ? value : this.Meet(value, read);
             }
             else if (work.IndexOf(at, start) == i)
             {

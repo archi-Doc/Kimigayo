@@ -254,8 +254,12 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.3.6, 15.4.3 rule 4, 10.8 (the owner's O-1183 (B)): a partner that a later line may still change takes no part. A `var` local's candidate counts each
     // assignment of its body: v, static so far, ends at q1 (end, loop, uniq, closure), x at q (function: a callee without a Constraint, whose Function Type holds no
-    // region of the call). A deferred slot's atom reads as `static` (deferred), so beside q1 it is a second value (deferred-q).
-    // Labels: deferred, blind .79; the rest the review's and the rule's own. Red while such a partner counted: each but deferred-q.
+    // region of the call). A deferred slot's atom reads as `static` (deferred), so beside q1 it is a second value (deferred-q). No part either: an Origin that a
+    // local's initializer still infers (15.4.4; omitted), a Borrow through a capture before the Closure is classified (15.6.5; captured: q1 once the call consumes
+    // it) and a raw Borrow's anchor, which the body's relations order (raw). A Borrow's own Origin is fixed (borrow), as p1 and q1 are (omitted-pq), and its meet
+    // with q1 is it (borrow-met: q1 outlives it without a premise, 15.6.5).
+    // Labels: deferred, blind .79; borrow-met, blind .82; omitted, blind .78 to .80; the rest the reviews' and the rule's own. Red while such a partner counted: each
+    // but deferred-q, omitted-pq and borrow.
     [Theory]
     [InlineData("end-kl", "    var v = s\n    let r = f(Inv<ref/i32 during v>.init(), Inv<ref/i32 during q1>.init(), Inv<ref/i32 during q1>.init())\n    v = q\n    return r\n", "")]
     [InlineData("end-lk", "    var v = s\n    let r = f(Inv<ref/i32 during q1>.init(), Inv<ref/i32 during v>.init(), Inv<ref/i32 during q1>.init())\n    v = q\n    return r\n", "")]
@@ -265,14 +269,24 @@ public partial class CallOriginRelationTest
     [InlineData("deferred", "    var v = s\n    let d: (Option<ref/i32 during v>) -> EI<i32> = func [] (x: Option<ref/i32 during v>) -> EI<i32> during static => EI<i32>.init()\n    let r = e(own(), d(.None), own())\n    v = s\n    return r\n", "")]
     [InlineData("deferred-q", "    var v = s\n    let d: (Option<ref/i32 during v>) -> EI<i32> = func [] (x: Option<ref/i32 during v>) -> EI<i32> during static => EI<i32>.init()\n    let r = e(y@move, d(.None), z@move)\n    v = s\n    return r\n", "AmbiguousBinding_Kd: let r = e(y@move, d(.None), z@move)")]
     [InlineData("function", "    var x = p\n    let w = q\n    let h: (ref/i32 during w) -> ref/i32 during w = idr\n    let t: ref/i32 during x = call(h@move, x)\n    return 0\n", "")]
+    [InlineData("omitted", "    let r = f(Inv<ref/i32 during q1>.init(), Inv<ref/i32>.init(), Inv<ref/i32 during q1>.init())\n    return r\n", "")]
+    [InlineData("omitted-nested", "    let r = same(f(Inv<ref/i32 during q1>.init(), Inv<ref/i32>.init(), Inv<ref/i32 during q1>.init()))\n    return r\n", "")]
+    [InlineData("omitted-call", "    let r = f(Inv<ref/i32 during q1>.init(), mk<ref/i32>(), Inv<ref/i32 during q1>.init())\n    return r\n", "")]
+    [InlineData("omitted-annotation", "    let r: Inv<ref/i32> = ask(func (x) => f(Inv<ref/i32 during q1>.init(), x@move, Inv<ref/i32 during q1>.init()))\n    return 0\n", "")]
+    [InlineData("omitted-pq", "    let r = f(Inv<ref/i32 during p1>.init(), Inv<ref/i32 during q1>.init(), Inv<ref/i32>.init())\n    return r\n", "AmbiguousBinding_Kd: let r = f(Inv<ref/i32 during p1>.init(), Inv<ref/i32 during q1>.init(), Inv<ref/i32>.init())")]
+    [InlineData("captured", "    let m = Inv<i32>.init()\n    let r = func [u, m@move] () -> i32\n        _ = m@move\n        return f(Inv<ref/i32 during q1>.init(), wrap(u@follow@ref), Inv<ref/i32 during q1>.init())\n    return (r@move)()\n", "")]
+    [InlineData("raw", "    var r = 0\n    unsafe\n        r = f(Inv<ref/i32 during q1>.init(), wrap((*o)@ref), Inv<ref/i32 during q1>.init())\n    return r\n", "")]
+    [InlineData("borrow", "    let n = 1\n    let r = f(Inv<ref/i32 during q1>.init(), wrap(n@ref), Inv<ref/i32 during q1>.init())\n    return r\n", "AmbiguousBinding_Kd: let r = f(Inv<ref/i32 during q1>.init(), wrap(n@ref), Inv<ref/i32 during q1>.init())")]
+    [InlineData("borrow-met", "    let n = 1\n    let b = n@ref\n    let e = if c => b else => q\n    let r = f(wrap(b), wrap(e), wrap(b))\n    return r\n", "")]
     public void APartnerThatALaterLineMayChangeTakesNoPart(string form, string body, string records)
     {
         var program = "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nstruct EI<W> {a}\n    public let f: Option<(ref/i32 during a) -> ref/i32 during a>\n    public init() => self.f = .None\n" +
-            "func own() -> EI<i32> => EI<i32>.init()\nfunc idr(v: ref/i32 during c) -> ref/i32 during c => v\nfunc call(h: (ref/i32 during c) -> ref/i32 during c, v: ref/i32 during c) -> ref/i32 during c => h(v)\n" +
+            "func own() -> EI<i32> => EI<i32>.init()\nfunc mk<X>() -> Inv<X> => Inv<X>.init()\nfunc wrap<T>(x: T) -> Inv<T> => Inv<T>.init()\nfunc same(x: i32) -> i32 => x\nfunc ask<T>(h: (Inv<T>) -> i32) -> Inv<T> => Inv<T>.init()\n" +
+            "func idr(v: ref/i32 during c) -> ref/i32 during c => v\nfunc call(h: (ref/i32 during c) -> ref/i32 during c, v: ref/i32 during c) -> ref/i32 during c => h(v)\n" +
             "func f<T, U>(a: T, b: T, c: U) -> i32\n    T is not U\n    return 0\nfunc f<A, B, C>(a: Inv<ref/A during oa>, b: Inv<ref/B during ob>, c: Inv<ref/C during oc>) -> i32 => 1\n" +
             "func g<T, U>(a: uniq/T, b: uniq/T, c: Inv<U>) -> i32\n    T is not U\n    return 0\nfunc g<A, B, C>(a: uniq/(ref/A during oa), b: uniq/(ref/B during ob), c: Inv<ref/C during oc>) -> i32 => 1\n" +
             "func e<T, U>(a: T, b: T, c: U) -> i32\n    T is not U\n    return 0\nfunc e<A, B, C>(a: EI<A>{oa}, b: EI<B>{ob}, c: EI<C>{oc}) -> i32 => 1\n" +
-            $"func host(s: ref/i32 during static, p: ref/i32 during p1, q: ref/i32 during q1, y: EI<i32>{{m}}, z: EI<i32>{{n}}, c: bool) -> i32\n    origin p1 outlives q1\n    origin m.a == q1\n    origin n.a == q1\n{body}";
+            $"func host(s: ref/i32 during static, p: ref/i32 during p1, q: ref/i32 during q1, y: EI<i32>{{m}}, z: EI<i32>{{n}}, c: bool, u: uniq/i32 during q1, o: raw/i32) -> i32\n    origin p1 outlives q1\n    origin m.a == q1\n    origin n.a == q1\n{body}";
         CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
     }
 }
