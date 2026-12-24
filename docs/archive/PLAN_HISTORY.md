@@ -1159,3 +1159,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G383** (BU-80's staged removal; Back) the old argument paths beside revision B. The old path went with R7-M314; `ClassifiedByCall`, `ConflictWaits` and `PartDefault` are the one rule (R7-M212, R7-M314, R7-M342) and stay by the owner's O-1169 (A), DECISIONS Q39.
 - **G1296** merged into G1278 (one rule, further places).
 - **G1375** (class 4; Front) a binding set's reused name related the function. Closed by 99621d5221 (R7-E5 b2-set, Q-1549): it relates the binding its check hit, a parameter at its name; the verdict was O-578 (B), DECISIONS BU-298.
+- **G239** (class 4; Back) a record that names an open stand-in had no related location at the call. Closed by 4800434a84 (Q-1552, DECISIONS R7-M645): an unnamed Origin is related at the node that shows it, and an Owned record relates its capture or Borrow beside it.

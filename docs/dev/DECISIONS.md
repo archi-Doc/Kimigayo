@@ -25284,7 +25284,8 @@ Closure row of `MirCases.Branch`).
     unnamed Origin occurs, as BU-28 reads a local's declaration); text built in Binding (the adapter owns the words; the two Note
     copies, `Binding.CallableProofs.Phrase` and `Binding.Diagnostics.Conversions.OriginText`, go with E5, R7-M87); keeping the
     catch-all (it hides an Origin no row displays).
-  - Open: a stand-in's related location (SE-1 point 4, with E5's files); g239-b accepted and g239-a's location-only `Unsupported_Kd`
+  - Closed by R7-M645: a stand-in's related location (SE-1 point 4).
+  - Open: g239-b accepted and g239-a's location-only `Unsupported_Kd`
     (an I program each: SE-2's Binding inference row, F's next design).
 - **R7-M147 An adaptation target's omitted Origins outside a local come from the operand; an Origin undecided at the use is the
   located Unsupported_Kd** (2026-11-28; Back, Binding; R7-P9 U3a, PLAN G203; Major, an acceptance mover; the owner's O-559 (a), with
@@ -41670,3 +41671,14 @@ current plan's prefix (R7-M* during R7).
     `conformancesRegistered` (G621's located limit, O-1163 (A)); the verification of the conformances before the bodies (the
     publication reads its witnesses, PLAN G3021; without it `c5-impl-i` and `c5-req-i`, both invalid, are accepted). Rejected: C2, a
     demand of a declaration's own clauses (a false `UnresolvedBinding_Kd`, an answer that follows the clauses' order).
+- **R7-M645 An unnamed Origin is related at the one node that shows it (PLAN G239; R7-O3)** (2026-12-24; Back's design, Middle;
+  Binding, records; Q-1552) SPEC 23.1; DIAGNOSTICS, "Origin relations".
+  - **Rule.** `OmittedAt(origin, node)` alone names the node of an unnamed Origin, for the display and for the related location: its
+    Type occurrence; the Subject whose Place it is of (`SubjectOf`); the name of the local or Pattern binding whose region it is
+    (`IsRegionOwner`); or, for an open stand-in, the node its fact names, else its Binder; null for an Origin that has a name. `node`
+    has no default value, so no caller can leave it out. `OriginDisplay` asks it too, and its arm for stand-ins went.
+  - An Owned record relates that node beside the capture entry or the Borrow that supplies the value, unless the node is the record's
+    own span.
+  - **Moves** (diagnostic data alone): of 1,929 programs 58 records gain 63 related `origin` places, each the text that the record
+    shows; no verdict, code, primary place, label, Note or Reason moves. `ACapturedLetViewIsNamedAsItsRegion` now asserts the place
+    that DIAGNOSTICS gives.
