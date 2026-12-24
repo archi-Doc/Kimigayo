@@ -306,7 +306,7 @@ public sealed partial class Binding
             this.CloseQuerySite(site);
             if (pending)
             {
-                this.Fail(function, BindingFailure.Unsupported, true);
+                this.RecordPending(function, BindingFailure.Unsupported, []);
                 continue;
             }
 

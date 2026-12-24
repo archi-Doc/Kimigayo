@@ -578,7 +578,7 @@ public sealed partial class Binding
 
                     // No Mod marker registry exists yet; selection does not recognize an unknown marker.
                     this.ClearFailure(attribute);
-                    this.Fail(attribute, BindingFailure.Unsupported, unresolved: true);
+                    this.RecordPending(attribute, BindingFailure.Unsupported, []);
                     this.nodes.Add(attribute);
                 }
             }

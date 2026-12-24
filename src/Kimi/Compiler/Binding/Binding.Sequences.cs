@@ -216,7 +216,7 @@ public sealed partial class Binding
         var proof = this.ProveConstraint(proposition, scope, source);
         if (proof == ConstraintProof.Proven)
         {
-            return this.Fail(source, BindingFailure.Unsupported);
+            return this.Record(source, BindingFailure.Unsupported, []);
         }
 
         // SPEC 4.6.4: a range Subject's record relates its selected entry (role 2, "entry") and keeps the proposition, whose boundary Types

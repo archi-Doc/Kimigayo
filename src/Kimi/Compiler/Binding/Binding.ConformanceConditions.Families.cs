@@ -142,7 +142,7 @@ public sealed partial class Binding
                 }
                 else if (path.InheritedFrom is null && path.Use.BindingFailure == BindingFailure.None && !this.ProvesPlaced(path, at, row))
                 {
-                    this.Fail(path.Use, BindingFailure.Unsupported);
+                    this.Record(path.Use, BindingFailure.Unsupported, []);
                 }
             }
         }

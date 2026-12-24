@@ -93,7 +93,7 @@ public sealed partial class Binding
                 // Type reaches none: CollectionBelowLayers), an implementation limit, as MIR's Place keeps the receiver's own Type; any
                 // other receiver, including a range key on an Indexable Type, cannot be indexed by the key. A Dictionary terminal never
                 // reaches here (its arm above).
-                return this.Fail(source, IsSequence(terminal) ? BindingFailure.Unsupported : BindingFailure.NotIndexable);
+                return this.Record(source, IsSequence(terminal) ? BindingFailure.Unsupported : BindingFailure.NotIndexable, []);
             }
 
             if (ReferenceEquals(receiver, BoundType.Never))

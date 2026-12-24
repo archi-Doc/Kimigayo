@@ -103,7 +103,7 @@ public sealed partial class Binding
             return selected;
         }
 
-        this.Fail(name, BindingFailure.Unsupported, unresolved: true);
+        this.RecordPending(name, BindingFailure.Unsupported, []);
         return null;
     }
 
@@ -115,7 +115,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Fail(name, BindingFailure.Unsupported, unresolved: true);
+        this.RecordPending(name, BindingFailure.Unsupported, []);
         return false;
     }
 }

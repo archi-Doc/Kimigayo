@@ -240,7 +240,7 @@ public sealed partial class Binding
                 if (FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
-                    return this.Fail(syntax, BindingFailure.Unsupported);
+                    return this.Record(syntax, BindingFailure.Unsupported, []);
                 }
 
                 this.withheldTypes++;
