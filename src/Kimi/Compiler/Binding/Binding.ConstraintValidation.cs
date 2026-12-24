@@ -1304,16 +1304,17 @@ public sealed partial class Binding
                 return true;
             }
         }
-        else if (type.Kind is not (BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection))
+        else if (type.Kind != BoundTypeKind.TargetProjection)
         {
+            // SPEC 8.1.1, 8.5.1: only a pair's target needs evidence; an associated Type denotes a complete Type, as every other one does.
             return true;
         }
         else if (this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
         {
-            // SPEC 8.7.3: ObjectPayload proves a complete owner value Type, including a pair's target.
+            // SPEC 8.7.3: ObjectPayload proves the pair's target a complete owner value Type.
             return true;
         }
-        else if (type.Kind == BoundTypeKind.TargetProjection && type.Symbol?.WholeType is { } whole && this.HasSemanticsRole(whole, SemanticsMask.Owner | SemanticsMask.ValueBorrow | SemanticsMask.Raw, scope))
+        else if (type.Symbol?.WholeType is { } whole && this.HasSemanticsRole(whole, SemanticsMask.Owner | SemanticsMask.ValueBorrow | SemanticsMask.Raw, scope))
         {
             return true;
         }
