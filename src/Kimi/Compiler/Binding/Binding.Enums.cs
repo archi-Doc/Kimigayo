@@ -155,7 +155,7 @@ public sealed partial class Binding
         }
 
         HirTables.WriteSymbol(qualifier, symbol);
-        return type is { } formed ? Complete(qualifier, formed) : this.CompleteUntyped(qualifier); // Its failed part is named by the next commit of c4-node, which moves a dependent record.
+        return type is { } formed ? Complete(qualifier, formed) : this.CompleteUntyped(qualifier, this.UntypedPart(qualifier));
     }
 
     // SPEC 6.5.2 step 2, 9.7.1 (PLAN G924 AF-3b, design-casepath 1): the enum Type a qualified Case construction's qualifier fixes at an

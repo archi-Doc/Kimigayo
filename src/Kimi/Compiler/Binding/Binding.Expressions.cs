@@ -278,7 +278,8 @@ public sealed partial class Binding
         // reference awaiting its call is completed outside BindNode, PrepareArgument). A decision is a use, bound in an executable body
         // (formingBody); a declaration's own syntax, bound with no body (a clause, a declared Property Type), asks nothing here: its
         // occurrences are judged after the declaration checks they read (ValidateConstraintUses), a Property's at its certificate.
-        if (this.formingBody.IsBody && node.BindingFailure == BindingFailure.None && this.FailedWrittenType(node) is { } failedType)
+        // One without a Type that rests on a failure already keeps that rest.
+        if (this.formingBody.IsBody && node.BindingFailure == BindingFailure.None && this.FailedWrittenType(node) is { } failedType && (type is not null || !this.FailureReported(node)))
         {
             type = this.CompleteDependent(node, failedType);
         }
