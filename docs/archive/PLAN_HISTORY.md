@@ -1158,3 +1158,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G536** (class 3; Back) a valid generic function with an Origin clause converted to `(p, p) -> p` was refused (u2gn): `artifacts/units/r7-p4t2/p/u2gn-v` and `u2gr-v` are accepted, `u2gn-i` and `u2gr-i` refused. Found closed at 7434a9bd7.
 - **G383** (BU-80's staged removal; Back) the old argument paths beside revision B. The old path went with R7-M314; `ClassifiedByCall`, `ConflictWaits` and `PartDefault` are the one rule (R7-M212, R7-M314, R7-M342) and stay by the owner's O-1169 (A), DECISIONS Q39.
 - **G1296** merged into G1278 (one rule, further places).
+- **G1375** (class 4; Front) a binding set's reused name related the function. Closed by 99621d5221 (R7-E5 b2-set, Q-1549): it relates the binding its check hit, a parameter at its name; the verdict was O-578 (B), DECISIONS BU-298.

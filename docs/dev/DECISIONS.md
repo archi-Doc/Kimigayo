@@ -12079,10 +12079,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - **Rejected: (A)** "a later parameter is invisible in a default, so the set may repeat its name". It gives one spelling, `z`,
     two answers in one default: a fresh set name in a `let`'s Type, but an error in a `during` clause by D-1236 (A). A reader would
     also have to work out which parameters precede a default (Principle 2, Local Reasoning).
-  - **Open (class 4, separate; not fixed now under plan revision 69).** The duplicate's related location names the function (5:6),
-    not the parameter, because `Binding.ContainerReferences.cs:232` reads a parameter's `Declaration`, which is its function. The
-    fix at the cause (`reader.md` §4): `BeginOriginDeclaration` records the binding it hit as the Related fact, and
-    `EarlierBindingName` goes. PLAN G1375 keeps that half.
+  - **Closed** by R7-E5 b2-set (Q-1549): `BeginOriginDeclaration` records the binding it hit, a parameter at its name, and `EarlierBindingName` went.
 - **BU-299 A construct's Subject Place keeps the Type its binding read (PLAN G1076's late remainder)** (2026-12-01; Front, Binding
   with one MIR hunk the Middle read; Major; design `artifacts\units\g1076l\design.md` §3 as F's G1076L-2 (items 2-3) and G1076L-3
   revised it; the independent review `review.md` (B1, B2 taken); the Middle's read of R2 `m-read\read.md`, SOUND WITH CONDITIONS,
@@ -23526,6 +23523,13 @@ Closure row of `MirCases.Branch`).
     Span fact at the node itself (the node's own span).
     **b2-rest 1 (F; Q-1546).** A reached implementation limit is a problem of its node like every failure; its record names the bound
     by the Reason fact, the premises' closure without one.
+    **b2-set (B's design, F; related places only; Q-1549; PLAN G1375).** The check that finds a binding set's reused name records the
+    binding it hit (`RecordReusedName`): the set that the set repeats in its declaration, else in its local's block
+    (`PrepareOriginDeclarations`); else the innermost scope's binding of the name, an Origin, then a value, then a set
+    (`BeginOriginDeclaration`, `ScopeBinding`). An omitted capture list declares no name (SPEC 7.7.2), so an unwritten capture relates
+    the variable that it holds; a written one relates its entry. A Related fact, role 2 for an Origin slot, else role 1, with a Span
+    fact where the binding is a part of its node (a slot, a parameter's name). The report's own walk went. Rejected: the walk at the
+    check with a followed role (two encodings of 15.3.4); a row keyed by the node; a record without facts.
   - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
     Four declaration checks read a published input in place of the node's first failure (rule W; SPEC 23.1.2). (1) An override's result
     comparison (`CheckVirtualOverrideSignature` returns its verdict) and Origin completion record nothing over a failed premise of the
