@@ -147,12 +147,12 @@ public sealed partial class Binding
 
     private ref partial struct SlotSolution
     {
-        // SPEC 10.5.1, 10.8 Solving: at the end of a pass, each slot's wholes recorded since `mark` and the slot's binding from the other
-        // evidence meet once (PlaceType) and bind the slot where no place is a hole; false when they disagree in structure (the candidate
-        // is inapplicable). Removes the wholes it read.
-        internal bool BindWholes(int mark, bool late)
+        // SPEC 10.5.1, 10.8 Solving: at the end of a pass, each slot's wholes that the solve recorded (WholesFrom) and the slot's binding from
+        // the other evidence meet once (PlaceType) and bind the slot where no place is a hole; false when they disagree in structure (the
+        // candidate is inapplicable). Removes the wholes it read.
+        internal bool BindWholes()
         {
-            var binding = this.Binding;
+            var (binding, mark, late) = (this.Binding, this.WholesFrom, this.Late);
             var wholes = binding.wholes;
             var bound = true;
             for (var i = mark; i < wholes.Count; i++)

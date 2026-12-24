@@ -605,49 +605,54 @@ public sealed partial class Binding
 
         this.SeedReferenceContainer(function, container, frame);
 
-        // SPEC 10.8 (two phases): a structured application of a pair binder is formed after the binder's exact sources, wherever S
-        // writes them, so the signature is matched again while a pass that met an open application fixed something.
-        var parameters = required.Components[0];
-        var binder = new SolveBinder(function);
-        ulong? wildcards = null; // The parts that failed where written (RefutedSignatureParts), asked at the first misfit.
-        int sourced;
-        bool open; // A part held an application of a pair binder that nothing had told.
-        do
+        var count = function.Parameters.Count + (result ? 1 : 0);
+        var sources = new ReferenceSources(signature, function, required, container, frame, count);
+        var open = this.RentSlotSet(count);
+        for (var i = 0; i < count; i++)
         {
-            open = false;
-            sourced = SourcedSlots(frame);
-            for (var i = 0; i < function.Parameters.Count + (result ? 1 : 0); i++)
-            {
-                // DECISIONS BU-240 with rule W (BU-79; C-359 E2): each parameter and the result is a part of the check a split search
-                // judges. One whose own Type or match formed no Type is unknown, and the next part is judged, so that a part
-                // which reads no unformed formation still fails by itself.
-                var last = i == function.Parameters.Count;
-                this.EnterSplitPart();
-                if ((last ? signature.Result : this.ParameterOf(signature, i)) is not { } written)
-                {
-                    if (this.SplitPartUnknown())
-                    {
-                        continue;
-                    }
-
-                    return false;
-                }
-
-                // SPEC 23.1.2 (rule W): a part whose own written Type failed is a wildcard: its misfit fails nothing; the reference reads the
-                // candidate's verdict after its comparison (FunctionReferenceApplicability).
-                var part = this.CallMemberPattern(written, container);
-                open |= this.HasOpenApplication(part, binder.SlotOwner, frame);
-                if (!this.InferReferencePart(part, last ? RequiredResult(part, required.Components[1]) : parameters.Components[i], binder, frame) &&
-                    !RefutedPart(wildcards ??= this.RefutedSignatureParts(function), i))
-                {
-                    return false;
-                }
-            }
+            open.Add(i);
         }
-        while (open && SourcedSlots(frame) != sourced);
 
-        this.EnterJointSplitPart(); // What follows the parts (the written arguments' agreement, the proof, the contract) reads them all.
-        return true;
+        var matched = this.SettleSources(ref sources, ref open, out _);
+        this.ReturnSlotSet(open);
+        if (matched)
+        {
+            this.EnterJointSplitPart(); // What follows the parts (the written arguments' agreement, the proof, the contract) reads them all.
+        }
+
+        return matched;
+    }
+
+    // The sources of a reference's solve (SPEC 10.5, 10.8; InferReferenceSlots): each parameter of its signature beside S's, then its
+    // result, where it is one, beside S's.
+    private struct ReferenceSources(FnSig signature, FunctionKoto function, BoundType required, BoundType? container, SlotFrame frame, int count) : ISolveSources
+    {
+        private ulong? wildcards; // The parts that failed where written (RefutedSignatureParts), asked at the first misfit.
+
+        public readonly SlotFrame Frame => frame;
+
+        public readonly int Stages => 1;
+
+        public readonly int First(int stage) => stage * count;
+
+        public bool Read(Binding binding, int source, int began, ref SlotSet open)
+        {
+            // DECISIONS BU-240 with rule W (BU-79; C-359 E2): each parameter and the result is a part of the check a split search
+            // judges. One whose own Type or match formed no Type is unknown, and the next part is judged, so that a part
+            // which reads no unformed formation still fails by itself.
+            var last = source == function.Parameters.Count;
+            binding.EnterSplitPart();
+            if ((last ? signature.Result : binding.ParameterOf(signature, source)) is not { } written)
+            {
+                return binding.SplitPartUnknown();
+            }
+
+            // SPEC 23.1.2 (rule W): a part whose own written Type failed is a wildcard: its misfit fails nothing; the reference reads the
+            // candidate's verdict after its comparison (FunctionReferenceApplicability).
+            var part = binding.CallMemberPattern(written, container);
+            return binding.InferReferencePart(part, last ? RequiredResult(part, required.Components[1]) : required.Components[0].Components[source], new(function), frame) ||
+                RefutedPart(this.wildcards ??= binding.RefutedSignatureParts(function), source);
+        }
     }
 
     // SPEC 10.5, 10.8: one part of a reference's signature matched against its part of S (InferReferenceSlots), as a part of the
