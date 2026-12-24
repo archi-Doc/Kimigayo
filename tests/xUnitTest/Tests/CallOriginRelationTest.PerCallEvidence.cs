@@ -7,6 +7,17 @@ namespace XunitTest;
 // The Origins of an argument that are no evidence for its callee's: those a Function Type it holds quantifies per call.
 public partial class CallOriginRelationTest
 {
+    // SPEC 10.8's `slotInResult`: `Inv` holds T invariantly, `take` asks an Inv's outer Origin to be its second argument's.
+    private const string SlotInResult = "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n" +
+        "func take(w: ref/Inv<ref/(ref/i32 during c) during z>, y: uniq/(ref/i32 during z)) -> i32 => 0\n";
+
+    private const string OpenHeader = "func [] (p: ref/(ref/i32 during b)) -> i32 => 0";
+
+    // A known signature and a header at one contravariant slot: T's outer Origin is e by the header's lower bound, so T needs `b outlives e`.
+    private const string Eat = "func eat(w: Option<ref/(ref/i32 during p) during q>) -> i32 => 0\n";
+
+    private const string EatAndHeader = "eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0";
+
     // SPEC 10.8 ("A per-call Origin never solves an Origin inside a slot"), 15.3.4, 15.3.6 (DECISIONS BU-221; PLAN G269 (C)): `(ref/i32) ->
     // i32` fits `(ref/i32 during c) -> i32` for every c, so the argument's own per-call Origin gives c no value, at any depth and by any
     // route to the callee. With no other candidate c is a region of the call, which the premise `c outlives x` bounds from below alone; an
@@ -146,6 +157,22 @@ public partial class CallOriginRelationTest
     [InlineData("cyc-hangr-i", "func cyc<T, U>(f: (T) -> U, g: (U) -> T, e: (T) -> i32) -> Option<(U) -> i32> => .None\nfunc k(h2: (ref/i32) -> ref/i32, g2: (ref/i32) -> ref/i32, x: ref/i32, z: ref/i32) -> i32\n    var v = x\n    let n = cyc(h2@move, g2@move, func [] (y: ref/i32 during v) -> i32 => 0)\n    let d: Option<(ref/i32 during z) -> i32> = n@move\n    let q: Option<ref/i32 during x> = .Some(v)\n    return 0\n", "UnprovenOriginRelation_Kd v")] // its invalid twin: z leads through the slots and v into x, at the last relation
     [InlineData("cyc-hangu-v", "func cyc<U, T>(g: (U) -> T, f: (T) -> U, e: (T) -> i32) -> Option<U> => .None\nfunc k(h2: (ref/i32) -> ref/i32, g2: (ref/i32) -> ref/i32, x: ref/i32, z: ref/i32) -> i32\n    var v = x\n    let n = cyc(h2@move, g2@move, func [] (y: ref/i32 during v) -> i32 => 0)\n    let d: Option<ref/i32 during z> = n@move\n    v = x\n    return 0\n", "")] // `v` is only an inner node below the slots: it gives them neither itself nor x
     public void ASlotsOccurrencesShareOneValueInEitherOrder(string form, string body, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+
+    // SPEC 10.8 ("each binding places it at the polarity of its position"; "That the slot also appears in the result Type gives these Origins no
+    // further position or polarity"), 15.3.6: the Origins inside a slot have the positions of the slot's bindings alone, here contravariant ones,
+    // whatever else of the signature names the slot: a result that holds it invariantly (s2, b-init), a parameter given `.None` (d-func), both
+    // (s4). So an open one takes its value from the later use, and one with a lower bound is that bound; without the premise each -i has the one
+    // relation that T's own layer needs, told where that value is known: at the use or at the call.
+    [Theory]
+    [InlineData("s2-slot-v", SlotInResult + "func inSlot<T>(f: (T) -> i32, g: (T) -> i32) -> Inv<T> => Inv<T>.init()\nfunc k(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32\n    origin b outlives e\n    let w = inSlot(" + OpenHeader + ", " + OpenHeader + ")\n    return take(w@ref, y)\n", "")]
+    [InlineData("s2-slot-i", SlotInResult + "func inSlot<T>(f: (T) -> i32, g: (T) -> i32) -> Inv<T> => Inv<T>.init()\nfunc k(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32\n    let w = inSlot(" + OpenHeader + ", " + OpenHeader + ")\n    return take(w@ref, y)\n", "UnprovenOriginRelation_Kd w@ref")]
+    [InlineData("s4-slot-v", SlotInResult + "func inSlot<T>(h: Option<T>, f: (T) -> i32, g: (T) -> i32) -> Inv<T> => Inv<T>.init()\nfunc k(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32\n    origin b outlives e\n    let w = inSlot(.None, " + OpenHeader + ", " + OpenHeader + ")\n    return take(w@ref, y)\n", "")]
+    [InlineData("b-init-noh-v", Eat + "struct N<T>\n    public let n: i32\n    public init(f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    let r = N.init(" + EatAndHeader + ")\n    return 0\n", "")]
+    [InlineData("b-init-noh-i", Eat + "struct N<T>\n    public let n: i32\n    public init(f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    let r = N.init(" + EatAndHeader + ")\n    return 0\n", "UnprovenOriginRelation_Kd N.init(" + EatAndHeader + ")")]
+    [InlineData("d-func-none-v", Eat + "func n<T>(h: Option<T>, f: (T) -> i32, g: (T) -> i32) -> i32 => 0\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    let r = n(.None, " + EatAndHeader + ")\n    return 0\n", "")]
+    [InlineData("d-func-none-i", Eat + "func n<T>(h: Option<T>, f: (T) -> i32, g: (T) -> i32) -> i32 => 0\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    let r = n(.None, " + EatAndHeader + ")\n    return 0\n", "UnprovenOriginRelation_Kd n(.None, " + EatAndHeader + ")")]
+    public void AnOriginInsideASlotHasItsBindingsPositionsAlone(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
     // SPEC 10.8 ("A per-call Origin cannot itself be the solution of an Origin inside a slot. Bounds obtained through its instantiation
