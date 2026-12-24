@@ -46,8 +46,8 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 7.7.4: the erasure decided which part failed and which member explains it (ErasesToFunction), which records an Owned
     // failure here at the converted value; a recorded mismatch of a Closure or Item against a Function Type always follows its erasure, so
-    // a missing outcome is a broken contract. A consumer reporting the same value, or a second binding of it (an inferred Field's
-    // initializer in PrepareStorage), judges it again; RecordConstraint keeps the use's first failure (R7-M95: the use's slot is not this
+    // a missing outcome is a broken contract. A consumer reporting the same value, or a second binding of it, judges it
+    // again; RecordConstraint keeps the use's first failure (R7-M95: the use's slot is not this
     // check's input). An Owned failure that no work judged returned on its subject's failed operand context (RequestCapability). The
     // member is a capture of a closure or a bound Type argument of an Item.
     private bool FailOwnedConversion(BoundType implementation, BoundType required, Koto at, Koto use)

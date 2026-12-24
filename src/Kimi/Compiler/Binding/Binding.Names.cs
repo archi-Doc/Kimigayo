@@ -161,7 +161,7 @@ public sealed partial class Binding
             this.QueryValueType(symbol);
             if (symbol.Type is null && variable is PropertyKoto)
             {
-                this.Consulted(this.QueryRecord(HirTables.Symbol(variable)!, DeclQueryKind.Signature) ?? variable.TypeKoto ?? variable.InitializerKoto ?? variable);
+                this.Consulted(this.QueryRecord(HirTables.Symbol(variable)!, DeclQueryKind.Signature) ?? variable.TypeKoto!);
             }
         }
 

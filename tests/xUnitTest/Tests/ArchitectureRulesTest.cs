@@ -678,7 +678,7 @@ public class ArchitectureRulesTest
     // DECISIONS BU-105: a declaration query's state has one writer, Binding.DeclQuery's transitions (R7-D2 d2's FailQuery the fourth),
     // and no reader outside the component (R7-D2 d4 took the last, BindVariableCore's guard). PLAN G949 S1-1 (B4): the
     // freeze's verify half reads the library's states in the component (LibraryQueryFault, three reads); CompleteQuery and FailQuery
-    // read the prior state, QueryRecord the failed answer, HeaderRunningOrFailed the frame fact (G812 rulings 174, 176: TypedByHeader's),
+    // read the prior state, QueryRecord the failed answer, QueryOpen the open state after a demand (StateClauses),
     // QueryNotStarted the not-started state a lookup that demands nothing reads (EnvironmentPending, PLAN G2497).
     [InlineData("Writes of a declaration query's state", "src/Kimi/Compiler", @"\.SetQueryState\(", "Binding/Binding.DeclQuery.cs=4")]
     [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=11")]

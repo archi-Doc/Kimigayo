@@ -44,8 +44,8 @@ public sealed partial class Binding
         return type;
     }
 
-    // A stored Property's parts, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type (PLAN
-    // G2426: no body binds before the formations are published): the bodies its header left and its accessors' bodies.
+    // A stored Property's accessor bodies, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type
+    // (PLAN G2426: no body binds before the formations are published).
     private void BindStoredParts(Koto member, BindingScope scope)
     {
         if (member is PropertyKoto property && HirTables.Symbol(property)?.Property is { IsStored: true })
@@ -55,14 +55,12 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is its
-    // header's or its initializer's, SPEC 11.4, 11.6), nor of the bodies its header left (G812 ruling 174, SPEC 10.5, 10.5.4), so they
-    // are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
+    // header's, SPEC 11.4, 11.6), so they are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
     private void BindPropertyParts(PropertyKoto property, BindingScope scope)
     {
         var consultation = this.SuspendConsultation();
         try
         {
-            this.BindLeftBodies(HirTables.Symbol(property)!.Property!);
             for (var i = 0; i < property.Accessors.Count; i++)
             {
                 this.BindNode(property.Accessors[i], scope);
@@ -101,15 +99,13 @@ public sealed partial class Binding
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
         // the pass, even where the computation the re-entry interrupted formed its Type: the declaration rests at that record and records
         // nothing more but its case bound (CheckCaseBound: the count reads the binders, not the header; SPEC 8.15.2, 23.1.2); its Type
-        // stays the header's and it is not completed, while its parts are still bound (the initializer, the bodies its header left
-        // and the accessor bodies), so their independent records stay visible.
+        // stays the header's and it is not completed, while its parts are still bound (the initializer and the accessor bodies), so their
+        // independent records stay visible.
         var rests = false;
-        var signaturesWait = false;
         if (symbol.Property is not null)
         {
             this.BindHeader(symbol);
             rests = this.QueryRecord(symbol, DeclQueryKind.Signature) is not null;
-            signaturesWait = SignaturesWaitForType(symbol.Property); // The header left them to the publication below.
             this.CheckCaseBound(variable);
         }
 
@@ -150,14 +146,6 @@ public sealed partial class Binding
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
-            // SPEC 15.3.2, 11.6 (StoredInitializerType): an inferred stored Type the header did not publish, because the header rested, its
-            // query failed, or its own check failed the initializer. The last is load-bearing: a failed node keeps its Type, so BindExpected
-            // returns the region's Type again, which `declared ?? inferred` below would publish; asked again, the same record is kept once.
-            if (symbol.Property is not null && variable.TypeKoto is null && declared is null && variable.InitializerKoto is { } stored)
-            {
-                inferred = this.StoredInitializerType(stored, inferred);
-            }
-
             this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: in a valid program nothing past it re-enters the binding (the Variable row).
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
@@ -221,32 +209,13 @@ public sealed partial class Binding
         }
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
-        symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
+        symbol.Type = variable.TypeKoto is null ? declared ?? inferred : declared;
         Debug.Assert(symbol.Type is null || !this.NamesReplacedOrigin(symbol.Type, variable), "A local's Type names an Origin that the local's declaration replaced (InferLocalOrigins).");
         HirTables.WriteSymbol(variable.NameKoto, symbol);
         Complete(variable.NameKoto, symbol.Type);
-        if (variable is PropertyKoto property)
+        if (variable is PropertyKoto property && !symbol.Property!.IsStored)
         {
-            // The accessor signatures the header left wait for the Type (SignaturesWaitForType) and are bound outside the Property's frame
-            // (BindPropertyParts' reason); its parts are bound here for a computed Property, and with the bodies for a stored one
-            // (BindStoredParts, PLAN G2426: a stored Property's Type may be bound before the formations are published).
-            var consultation = this.SuspendConsultation();
-            try
-            {
-                if (signaturesWait)
-                {
-                    this.BindAccessorSignatures(symbol.Property!);
-                }
-            }
-            finally
-            {
-                this.ResumeConsultation(consultation);
-            }
-
-            if (!symbol.Property!.IsStored)
-            {
-                this.BindPropertyParts(property, scope);
-            }
+            this.BindPropertyParts(property, scope); // A stored one's are bound with the bodies (BindStoredParts, PLAN G2426).
         }
 
         if (symbol.Type is null && variable.BindingFailure == BindingFailure.None)

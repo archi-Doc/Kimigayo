@@ -275,10 +275,7 @@ public sealed partial class Binding
     // null), rests on, as published, the proof channel's cause (ReadVerdict): the environment that emptied a set on the judgment's scope
     // chain (EmptyingEnvironment), else the definition's failure: its CaseLimit, a Resource record whose dependent the use becomes
     // (ProofRestsOnLimit), when CheckCaseBound ran, else the earlier failure that kept it from running (a repeated Signature). A judgment
-    // that precedes the bound (an inferred Property's initializer bound at its header) demands it, decided once, so the definition has a
-    // failure here, never a cause-less Error. The one remaining gap: an emptied set demanded before SettlePremiseFailures fails the
-    // definition with InternalInvariant_Kd in CheckCaseBound, which an inferred Property's initializer in a struct whose clauses empty a
-    // pair binder's set reaches (pre-existing; an open PLAN issue).
+    // that precedes the bound demands it, decided once, so the definition has a failure here, never a cause-less Error.
     private PremiseFailure NoCaseCause(Koto definition, BindingScope scope)
     {
         if (this.EmptyingEnvironment(scope) is { } emptied)

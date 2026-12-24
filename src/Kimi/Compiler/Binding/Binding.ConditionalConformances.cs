@@ -532,7 +532,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
-    // proves it and an inferred header's walk follows it (DemandPremiseHeaders).
+    // proves it.
     private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope)
         => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, type) : null;
 }
