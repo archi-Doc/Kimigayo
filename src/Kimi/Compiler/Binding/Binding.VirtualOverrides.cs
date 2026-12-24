@@ -27,13 +27,6 @@ public sealed partial class Binding
     // rebind of a rejected program reuses it.
     private readonly List<ProblemFact> overrideFacts = [];
 
-    // SPEC 6.4.2: a duplicate override (DuplicateOverride_Kd, PrepareVirtualOverrides) selected its slot, but the slot's entry index
-    // (OverrideEntryRows, this pass's) names another implementation. A row always has its Type symbol (PrepareVirtualOverrides adds none
-    // without it).
-    [Transitional("R7", Reason = "A duplicate override gets no premises (SettleVirtualOverridePremises) and its containing condition is not judged (ValidateVirtualOverrideConditions), though SPEC 6.4.2 step 3 gives it its slot's premises: under them its receiver's Type occurrence would publish a dependent InvalidConstraint_Kd over a refuted inherited premise (dup3; PLAN G1141), until G1141-B5b turns InvalidConstraint Stated, so that record derives, and drops RecordConstraint's slot rule, so the duplicate's own premise record stands. B5b then prepares a duplicate's premises and judges its condition (o4's and dup2's records at the duplicate); the signature check and the Origin completion that follow in Settle take their own decision for a duplicate (PLAN G1141's duplicate contract check, dup4).")]
-    private static bool SkipsDuplicateOverride(FunctionKoto function, VirtualSlot slot)
-        => !OverrideEntryRows.TryGetValue((HirTables.Symbol(HirTables.Symbol(function)!.Scope.Owner)!, slot.Original), out var entry) || !ReferenceEquals(entry, function);
-
     // The virtual and override functions among members in member order, a conditional-conformance Block's in its place, added to `into`.
     private static void AddSlotMembers(IReadOnlyList<Koto> members, List<FunctionKoto> into)
     {
@@ -414,10 +407,9 @@ public sealed partial class Binding
     // since the slot never exists for that instance (SPEC 6.4.3), and no premise; a Proven or Unknown one is the body's
     // premise. The override's signature check reads those premises (its result names complete through them:
     // `U.Element` under the slot's `T is First`), so it and the Origin completion run here, after them, and the dispatch tables,
-    // which read the overrides' failures, are filled last. Every override that selected its slot but a duplicate
-    // (SkipsDuplicateOverride) inherits its premises (SPEC 6.4.2 step 3), one over an incomplete slot signature included, since its
-    // containing condition is proved from them (ValidateVirtualOverrideConditions); the slot's entry over a complete signature is checked
-    // and completed, once per pass.
+    // which read the overrides' failures, are filled last. Every override that selected its slot inherits its premises (SPEC 6.4.2
+    // step 3), a duplicate and one over an incomplete slot signature included, since its containing condition is proved from them
+    // (ValidateVirtualOverrideConditions); one over a complete signature is checked and completed, once per pass.
     private void SettleVirtualOverridePremises()
     {
         // D2b-d's d8 order: the source modules by ordinal, then the library, each by ascending id (the walk's order on a cold compile).
@@ -425,11 +417,6 @@ public sealed partial class Binding
         {
             var (function, implementation) = ((FunctionKoto)rows.Node, rows.Current);
             var (slot, self) = (implementation.Slot, implementation.ImplementingType);
-            if (SkipsDuplicateOverride(function, slot))
-            {
-                continue;
-            }
-
             var frame = this.BeginSite(function); // A site frame: the override's premises are its facts.
             this.PrepareVirtualOverridePremises(function, slot);
             this.ResumeConsultation(frame);
@@ -556,8 +543,8 @@ public sealed partial class Binding
     }
 
     // SPEC 6.4.3 (PLAN G1141, G1141-B3): an override's containing condition follows from its premises (every override that selected
-    // its slot but a duplicate has them, SettleVirtualOverridePremises; a duplicate's is not judged yet, SkipsDuplicateOverride), judged
-    // whatever else failed the override, since no other check's failure is an input of its proof. Its record names the inputs the check
+    // its slot has them, SettleVirtualOverridePremises), judged whatever else failed the override, since no other check's failure is an
+    // input of its proof. Its record names the inputs the check
     // read (UnprovenOverrideCondition is Stated, DECISIONS R7-M243): a condition its block does not hold as a valid premise (no
     // Constraint, or Failed by the block's own premise error, SPEC 8.2.3) names the block; an Error proof names the failed premise it
     // consulted (the channel's cause), and records nothing where that premise is the override's own (FailRefuted), a same-node input
@@ -568,7 +555,7 @@ public sealed partial class Binding
         for (var rows = this.virtualOverrides.Values.In(this.pass); rows.MoveNext();)
         {
             var (function, implementation) = ((FunctionKoto)rows.Node, rows.Current);
-            if (HirTables.Symbol(function)!.ConditionalDeclaration is not { } block || SkipsDuplicateOverride(function, implementation.Slot))
+            if (HirTables.Symbol(function)!.ConditionalDeclaration is not { } block)
             {
                 continue;
             }
