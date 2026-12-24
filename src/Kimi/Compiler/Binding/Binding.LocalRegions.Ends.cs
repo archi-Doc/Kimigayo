@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 // - Outputs: EndCases; the bounds of LocalRegion.MeetParents; what TakenBounds takes from them.
 // - Invariants: the answer reads no candidate, no existence and no proof, so it does not depend on who asks. A region without a value in a case, as each `var` region is, is itself there.
 //   A counted bound gives no region a candidate: Giving answers the region alone, which has one without it.
-// - Prohibitions: a meet that the relation itself names bounds no operand, whatever each gives ("a meet on the right is never split"); no relation is recorded from the source to the
+// - Prohibitions: a meet that the relation itself names bounds no operand in a case where it is one, whatever each gives ("a meet on the right is never split"); no relation is recorded from the source to the
 //   operand (its source's side is the meet's, which says less); no bound counts before the region's body has ended, as a later statement may give the other operand a candidate.
 public sealed partial class Binding
 {
@@ -105,15 +105,16 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("What a bound gives"), 15.6.5: `bound`, an upper bound in `body` of a slot whose value is the meet `meet`, on the row of each region of the body that the meet is or names
-    // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoLaterBound), as each region that its declaration or its call fixed, has none.
-    private void RecordOperands(in RegionBound bound, BoundOrigin meet, ExecutableBody body)
+    // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoLaterBound), as each region that its declaration or its call fixed, has none,
+    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone.
+    private void RecordOperands(in RegionBound bound, BoundOrigin meet, BoundOrigin named, ExecutableBody body)
     {
         var (ends, start, entries, first) = (this.endCases, this.endCases.Count, this.caseEntries, this.caseEntries.Count);
         var varying = this.EndsByCase(meet, ends);
         for (var i = start; i < ends.Count; i++)
         {
             var (end, beside, cases) = ends[i];
-            if (!FollowedIn(end, body) || ReferenceEquals(end, bound.Origin) || this.TakesNoLaterBound(end))
+            if (!FollowedIn(end, body) || ReferenceEquals(end, bound.Origin) || this.TakesNoLaterBound(end) || (beside is not null && named.Kind == OriginKind.Intersection))
             {
                 continue;
             }
