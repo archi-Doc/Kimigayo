@@ -305,11 +305,6 @@ public sealed partial class Binding
                 return this.WithClassPremises(concrete, type, intrinsic, scope);
             }
 
-            if (this.inferringHeader && !derivation)
-            {
-                this.DemandContainedHeaders(type, intrinsic.Intrinsic, scope); // SPEC 11.6: a fact about a Type containing the Property
-            }
-
             return ConstraintProof.Unknown;
         }
 
@@ -799,9 +794,8 @@ public sealed partial class Binding
         }
 
         // Temporary (DECISIONS R7-M233's G2204 line), removed by G1181's fix: a stored node with no Type of its own that FailedStoredType
-        // does not take is Unknown with no cause before the opt-in is read, as before: an inferred Property its cycle left Unresolved
-        // with a published Type (PLAN G1181), or a Provisional unresolved node. Every other stored read is the derivation's
-        // (StoredCapability).
+        // does not take is Unknown with no cause before the opt-in is read, as before: a Provisional unresolved node. Every other stored read
+        // is the derivation's (StoredCapability).
         for (var i = 0; i < shape.Types.Count; i++)
         {
             if (HirTables.TypeOf(shape.Types[i]) is null && this.FailedStoredType(shape.Types[i], null) is null)
@@ -1027,9 +1021,9 @@ public sealed partial class Binding
     // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
     // Type failed, the one test of Copy's derivation (StoredCapability) and Owned's summary walk (WalkStored): its syntax when Invalid,
     // or when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record, `S<Missing>`:
-    // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved (an inferred Property its cycle left Unresolved holds none
-    // and is read as before); else the failed operand context its Type names (InvalidOperandContext, an Invalid node: DECISIONS BU-75).
-    // Null where it formed, or where a Provisional pass may still resolve it; a binding node's Type has no syntax.
+    // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved; else the failed operand context its Type names
+    // (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass may still resolve it; a
+    // binding node's Type has no syntax.
     private Koto? FailedStoredType(Koto? syntax, BoundType? type)
         => syntax is not null && HirTables.State(syntax) is var state && (state == BindingState.Invalid ||
             (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && this.IsMissingInformation(syntax))) ? syntax

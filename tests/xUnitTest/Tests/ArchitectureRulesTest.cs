@@ -104,7 +104,7 @@ public class ArchitectureRulesTest
     // R7-N1e2-1R (LookupEntriesStayAtTheirSites): the evaluation entries and their sites, the use entries and theirs (the census).
     private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootPath|ResolveAdaptationTarget|ProbePath|ReadAgain|PublishPath|EvaluateUse|EvaluateName";
 
-    private const string NameEvaluationSites = "Binding.BaseLayers.cs=3;Binding.Calls.cs=1;Binding.Qualification.cs=2;Binding.ResolvePath.cs=27;" +
+    private const string NameEvaluationSites = "Binding.BaseLayers.cs=3;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=27;" +
         "Binding.Types.cs=2";
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
@@ -677,14 +677,13 @@ public class ArchitectureRulesTest
     // DECISIONS BU-105: a declaration query's state has one writer, Binding.DeclQuery's transitions (R7-D2 d2's FailQuery the fourth),
     // and no reader outside the component (R7-D2 d4 took the last, BindVariableCore's guard). PLAN G949 S1-1 (B4): the
     // freeze's verify half reads the library's states in the component (LibraryQueryFault, three reads); CompleteQuery and FailQuery
-    // read the prior state, QueryRecord the failed answer, HeaderRunningOrFailed the frame fact (G812 rulings 174, 176: TypedByHeader's),
+    // read the prior state, QueryRecord the failed answer, QueryOpen the open state after a demand (StateClauses),
     // QueryNotStarted the not-started state a lookup that demands nothing reads (EnvironmentPending, PLAN G2497).
     [InlineData("Writes of a declaration query's state", "src/Kimi/Compiler", @"\.SetQueryState\(", "Binding/Binding.DeclQuery.cs=4")]
     [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=11")]
-    // R7-V1 (PLAN G375): a declared signature's walk is the row's, computed at the row and outside it, for a requirement's call and (PLAN
-    // G949 S1-r2, DECISIONS BU-120's line) a demand before the gate; the walk's declaration is the third count. All three go at R7-C2
-    // (PLAN G375). A conformance computes none (the owner's O-44).
-    [InlineData("Computes of a declared signature", "src/Kimi/Compiler", @"\bFormSignature\(", "Binding/Binding.ConstraintValidation.Formation.cs=3")]
+    // R7-V1 (PLAN G375): a declared signature's walk is the row's, computed at the row alone; the walk's declaration is the second count. Both
+    // go at R7-C2 (PLAN G375). A conformance computes none (the owner's O-44).
+    [InlineData("Computes of a declared signature", "src/Kimi/Compiler", @"\bFormSignature\(", "Binding/Binding.ConstraintValidation.Formation.cs=2")]
     // AllocationMeasurement's contract: every allocation window of the tests goes through Measure, MeasureOnce for one run that cannot
     // repeat, or MeasureHops for a compile-stack hop (DECISIONS R4-M178), which retire the thread's allocation context first; a window
     // that reads the thread's counter itself can be charged a runtime pause's unused context tail (up to ~8 KB) under load. Benchmarks
@@ -1002,10 +1001,11 @@ public class ArchitectureRulesTest
     // exceptions, each publishing nothing: BaseLayers' DirectBase read of a clause not yet bound and its second run's knownBases (R7-M9: a
     // read that saw a clause not ready stores nothing; both go at R7-D2 d3), BaseLayers' early-read check (it evaluates again by design),
     // Qualification's repair probe of a Container's own name, Constraints' Container question and Calls' question whether a length
-    // argument's spelling also names a Type (questions about another reading, not the use's lookup), and Types' semantics parameter name
-    // (a first lookup). A use is looked up only through NamePath, at the census's
-    // sites: its first call resolves and publishes the use, every later one reads it in the same row (HirTables.Lookups). A further site
-    // fails here until its row is reviewed. Roslyn reads the invocations on any receiver, so comments and strings do not count.
+    // argument's spelling also names a Type (questions about another reading, not the use's lookup), Lengths' question whether a static's
+    // initializer is written in a constant's forms (MayBeConstant, SPEC 4.2: before the initializer is bound; its own binding looks the names
+    // up; the owner's O-1164 (A)), and Types' semantics parameter name (a first lookup). A use is looked up only through NamePath, at the
+    // census's sites: its first call resolves and publishes the use, every later one reads it in the same row (HirTables.Lookups). A further
+    // site fails here until its row is reviewed. Roslyn reads the invocations on any receiver, so comments and strings do not count.
     [Theory]
     [InlineData("Evaluations of a written name", NameEvaluations, NameEvaluationSites)]
     [InlineData("Lookups of a Type-name use", UseLookups, UseLookupSites)]
