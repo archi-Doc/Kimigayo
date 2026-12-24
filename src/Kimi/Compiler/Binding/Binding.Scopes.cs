@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   and index, declared (DeclareParameter) and read (ParameterSymbol); the `symbols` and `scopes` families' accessors (DeclaredSymbols,
 //   KeptScopes), the order of any node family's rows over the modules (FamilyRows) and the kept families' values (KeptValues).
 // - Inputs: the indexing walk and the declaration steps that declare a symbol. Outputs: scopes, symbols, each declaring node's
-//   BoundSymbol, Duplicate failures.
+//   symbol row, Duplicate failures.
 // - Invariants: scopes and symbols are kept across passes in their key's module's NodeColumns and reset by ResetPass (DECISIONS
 //   BU-220): a symbol at its declaration's SyntaxId, a parameter's in the composite column at its function's id by index; a scope at its
 //   node's SyntaxId, a document's execution scope in the composite column at its module root's id by document, the module the one that

@@ -94,7 +94,7 @@ public sealed partial class Binding
                 this.ValidateConditionalBlock(syntax);
                 this.BindConstraint(target, outer);
                 // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-                if (container.BoundSymbol!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
+                if (HirTables.Symbol(container)!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
                 {
                     this.Record(syntax, BindingFailure.InvalidConstraint, []);
                     continue;
@@ -108,7 +108,7 @@ public sealed partial class Binding
                 var contract = head.Contract!;
                 HirTables.WriteClauseFailed(target, false); // G1141-B2: the target clause's own verdict in this pass
 
-                if (this.IsClosedContractGrant(contract, container.BoundSymbol!))
+                if (this.IsClosedContractGrant(contract, HirTables.Symbol(container)!))
                 {
                     this.Record(target, BindingFailure.ClosedContractConformance, []); // SPEC 8.7: the conforming Types of a closed Contract are fixed.
                 }
@@ -118,7 +118,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RegisterConformanceDeclaration(container.BoundSymbol!, contract, target, scope, premises);
+                    this.RegisterConformanceDeclaration(HirTables.Symbol(container)!, contract, target, scope, premises);
                     if (ReferenceEquals(contract, this.Library.Copy))
                     {
                         this.RegisterCopy(target, container, scope, premises);
@@ -128,7 +128,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var valid = syntax.BindingState != BindingState.Invalid;
+            var valid = HirTables.State(syntax) != BindingState.Invalid;
             // Bind ordinary parameter facts before projections, independent of clause order.
             for (var pass = 0; pass < 2; pass++)
             {
@@ -153,7 +153,7 @@ public sealed partial class Binding
 
                     this.AddPrerequisite(syntax, condition);
                     this.AddPrerequisite(target, condition);
-                    var subject = HirTables.Constraint(condition)?.Subject ?? condition.Left.BoundType;
+                    var subject = HirTables.Constraint(condition)?.Subject ?? HirTables.TypeOf(condition.Left);
                     while (subject?.Kind == BoundTypeKind.AssociatedProjection)
                     {
                         subject = subject.Components[0];
@@ -161,7 +161,7 @@ public sealed partial class Binding
 
                     // A pending subject (BindConstraint) is judged by its root, the base its projection chain published.
                     valid &= HirTables.Constraint(condition) is { } requirement && PositiveRequirement(requirement) &&
-                        (subject?.Symbol ?? SubjectBase(condition.Left).BoundSymbol) is { } parameter && ContainerSlot(container, parameter) >= 0;
+                        (subject?.Symbol ?? HirTables.Symbol(SubjectBase(condition.Left))) is { } parameter && ContainerSlot(container, parameter) >= 0;
                 }
 
                 this.ExpandScopeContractPremises(scope);
@@ -180,27 +180,11 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.3.3, 8.6.1: the declared conformances of a Type to a bound Contract reference, and the path that gives a Proven one. What no
+    // declaration states is ConformanceEvidence's, this member's one judging caller: a built-in Type is Unknown here.
     private ConstraintProof ResolveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         evidence = null;
-
-        // SPEC 13.3.3, 13.4.1, 4.6.1, 8.7, 22.1: the built-in row of the Type and the reference's Contract (BuiltinConformance); a
-        // composed comparison holds by its parts (R7-C9's Prove).
-        if (this.contractHeadersReady && this.BuiltinConformance(type, contract, scope, site) is { Kind: not ImplTable.BuiltinKind.None } builtin)
-        {
-            return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error
-                : builtin.Kind == ImplTable.BuiltinKind.Absent ? ConstraintProof.Refuted
-                : builtin.Kind == ImplTable.BuiltinKind.Composed ? this.ComparisonProof(type, contract, scope, site, false, out _) : ConstraintProof.Proven;
-        }
-
-        // SPEC 8.3: a primitive's conformances are its intrinsic capabilities and the built-in comparison and formatting
-        // conformances above; no declaration can add another (SPEC 8.7.1), so its fixed environment refutes the rest. Never
-        // has none of the built-in ones (SPEC 3.1.3).
-        if (this.contractHeadersReady && this.capabilityMode == BindingMode.Final && type.Kind == BoundTypeKind.Primitive &&
-            contract.Intrinsic == IntrinsicKind.None)
-        {
-            return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : ConstraintProof.Refuted;
-        }
 
         // SPEC 22.1: the standard collections declare their conformances in Kimigayo behind their compiler-managed kinds.
         if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is not { } symbol)
@@ -548,7 +532,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
-    // proves it and an inferred header's walk follows it (DemandPremiseHeaders).
+    // proves it and an inferred header's walk follows it (DemandPremiseHeaders). A Type's clause writes no Contract's Self, so one in it here
+    // is of `type`'s arguments, the Self of the Contract around `scope`, never `type` (PLAN G2956).
     private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope)
-        => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, type) : null;
+        => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, null) : null;
 }

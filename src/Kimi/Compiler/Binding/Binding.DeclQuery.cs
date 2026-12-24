@@ -6,10 +6,10 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // DeclQuery (R7-D1; DECISIONS BU-105): the state of a declaration query, a fact Binding computes at most once per pass for one
-// declaration and kind, which every step that needs it demands.
+// declaration and kind, which every step that needs it demands (but Variable, which holds no answer and may run again: its row).
 // - Inputs: the declaration's own BindingSymbol (its identity, kept across passes) and a DeclQueryKind; the pass stamp storageVersion.
-// - Outputs: the state, NotStarted, Running, Done or Error, valid in the pass that set it, two bits per kind in BindingSymbol's ushort,
-//   room for eight kinds; a ninth kind fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
+// - Outputs: the state, NotStarted, Running, Done or Error, valid in the pass that set it, two bits per kind in BindingSymbol's uint,
+//   room for sixteen kinds; a seventeenth fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
 //   it (Signature, owned by BindHeader: the symbol's and its parameters' Types). Error is a failed query's answer: its kind's rule
 //   recorded the failure at the declaration (SPEC 23.1.2), and each reader of the failed answer its row names rests on that record
 //   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167).
@@ -17,10 +17,10 @@ namespace Kimi.Compiler;
 //   in any of the 2^32 - 1 passes before a read aliases one 2^32 passes old (about 4.3 * 10^9 Binds of one Binding). NotStarted
 //   becomes Running only through BeginQuery, which answers the prior state (the caller computes only on NotStarted); Running becomes
 //   Done (CompleteQuery), Error (FailQuery: the kind's rule recorded at the declaration) or NotStarted (AbandonQuery: the output waits
-//   on a fact not yet published). Done and Error are final in the pass: CompleteQuery keeps an Error, so the computation a re-entry
-//   interrupted completes without clearing it. A demand of a Running query is a re-entry, answered by its kind's rule, never by
-//   computing again; only a kind whose row names an Error writer writes Error. A state stamped Frozen (PLAN G949
-//   S1-1's freeze of the library pass's declarations; DECISIONS BU-105 as BU-219 amends it) reads as set in every pass and is never
+//   on a fact not yet published, or the one end a Variable has, its row). Done and Error are final in the pass: CompleteQuery keeps an
+//   Error, so the computation a re-entry interrupted completes without clearing it. A demand of a Running query is a re-entry, answered
+//   by its kind's rule, never by computing again; only a kind whose row names an Error writer writes Error. A state stamped Frozen (PLAN
+//   G949 S1-1's freeze of the library pass's declarations; DECISIONS BU-105 as BU-219 amends it) reads as set in every pass and is never
 //   written: BeginQuery answers it and writes nothing, AbandonQuery writes nothing, and CompleteQuery on it is a broken contract
 //   (InternalInvariant: a library fact completed in a program pass). The same holds for every declaration of the frozen library table,
 //   stamped or not (B6: SetQueryState refuses by the declaration's table). Each kind's answer for a Frozen state that is not Done is its
@@ -72,12 +72,25 @@ namespace Kimi.Compiler;
 //   statement and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header Running, in a body an input or the
 //   result without a Type, which each demand binds again: HeaderTyped): not Done, which gives a reader none (StatedClauses) and a use that
 //   owes them its located limit (OwedClauses). Error none. Frozen: never asked (complete with the library pass).
-// - Interims (removal stages): BindHeader's guard reads the variable binding's Resolving and BindVariableCore's guard reads
-//   Signature's Running state (its CyclicBinding_Kd, a variable binding re-entered, is the variable binding's) until R7-D2 d4 makes the
-//   variable binding a kind. This is the only read of a state outside this file. SignatureVerdict's not-ready path and its exclusion of a
-//   requirement's call go at R7-C2, where a failed answer is final (PLAN G375).
+//   Variable (Binding.Variables' BindVariableCore; R7-D2 d4): output a variable's binding: its Type on its symbol, with its initializer and its
+//   parts. Demanded by its statement or its container's walk (BindNodeCore), by a length that names it (EvaluateLength) and, for a local that
+//   the pass has not bound yet, by a use or an Origin name (QueryValueType) or a capture (Capture). Re-entry: CyclicBinding_Kd at the
+//   declaration, pending, which the interrupted binding withdraws where it completes the declaration (SPEC 9). Its one fact is Running, from
+//   the binding's guard until its initializer is bound; the run then goes back to NotStarted (AbandonQuery) though it waits on nothing:
+//   whether the declaration is bound is its node's recorded state, which each demander reads before it asks, so a declaration left without
+//   its Type is bound again at its statement. No Done, no Error. Frozen: never asked (no program pass binds a library declaration).
+//   Refinement (Binding.Contracts' BuildContract; SPEC 8.4.3; R7-D2 d1): output a Contract declaration's shape on its own BoundContract: its
+//   ancestors, requirements, associated Types and clauses, its parents' first. Demanded by PrepareContracts in declaration order and by the
+//   build of a Contract that refines it. Re-entry: the refinement cycle, CyclicBinding_Kd at the declaration, read as a failed parent; the
+//   query stays Running, for the build that it interrupts ends it. Error: a parent or a member failed, InvalidConstraint_Kd at the
+//   declaration (after an earlier failure, a cycle's among them, the slot keeps the first); its reader, the refining build, fails its own declaration. Not ready: none
+//   (a missing parent in Provisional mode is HasUnresolvedParents, and the shape completes). Frozen: Done (the library pass builds every
+//   library Contract; LibraryQueryFault). A bound Contract reference's shape is no query: a derived instance, current by its pass stamp
+//   (BoundContract.Version).
+// - Interims (removal stages): SignatureVerdict's not-ready path and its exclusion of a requirement's call go at R7-C2, where a failed
+//   answer is final (PLAN G375).
 // - Prohibitions: no output, record or message here; no per-symbol reset; no second pass stamp; no mode or bool parameter; no
-//   allocation in a query (the freeze's one domain set per compilation aside); no write of a state outside this file
+//   allocation in a query (the freeze's one domain set per compilation aside); no read and no write of a state outside this file
 //   (BindingSymbol.SetQueryState, and FreezeQueries' stamp).
 
 /// <summary>A declaration query's kind: a fact Binding computes once per pass for one declaration (Binding.DeclQuery).</summary>
@@ -104,7 +117,13 @@ internal enum DeclQueryKind : byte
     /// <summary>A named function's or an accessor's clauses, complete: its written ones, its domains and its conformances' conditions (Binding.StateClauses).</summary>
     Clauses,
 
-    /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a ninth kind fails its compile-time check.</summary>
+    /// <summary>A variable's binding with its initializer; its one fact is Running (Binding.BindVariableCore).</summary>
+    Variable,
+
+    /// <summary>A Contract declaration's shape with what its parents give it (Binding.BuildContract); a bound reference's is a stamped instance.</summary>
+    Refinement,
+
+    /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a seventeenth kind fails its compile-time check.</summary>
     Count,
 }
 
@@ -159,7 +178,7 @@ public sealed partial class Binding
         }
     }
 
-    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry its row names).
+    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry or a failed computation, as its row names).
     private void FailQuery(BindingSymbol symbol, DeclQueryKind kind)
     {
         Debug.Assert(this.QueryState(symbol, kind) == DeclState.Running, "Only a running query fails.");
@@ -250,7 +269,7 @@ public sealed partial class Binding
 
     // The freeze's verify half for DeclQuery: the first library symbol whose states the freeze would not keep as the library pass's: one
     // set in an earlier run (a thrown pass's residue, which Frozen would revive), a Running query, a Contract declaration (a symbol with
-    // its own shape, the `#Lang` markers no node holds included; never a bound reference) whose EffectBounds is not Done (R7-M164), a
+    // its own shape, the `#Lang` markers no node holds included; never a bound reference) whose Refinement (SPEC 8.4.3) or EffectBounds (R7-M164) is not Done, a
     // header DeclQuery binds (a Function or Property declared at a node of the pass: the header loop's set, G949 ruling 167 Q5) whose
     // Signature is not Done, or a struct whose InheritedConformances is not Done. Null when every state is complete.
     private BindingSymbol? LibraryQueryFault(HashSet<BindingSymbol> symbols)
@@ -261,7 +280,7 @@ public sealed partial class Binding
             for (var kind = DeclQueryKind.Signature; kind < DeclQueryKind.Count; kind++)
             {
                 var state = this.QueryState(symbol, kind);
-                if (!symbol.QueriesFrom(this.storageVersion) || state == DeclState.Running || (declaresShape && kind == DeclQueryKind.EffectBounds && state != DeclState.Done))
+                if (!symbol.QueriesFrom(this.storageVersion) || state == DeclState.Running || (declaresShape && kind is DeclQueryKind.Refinement or DeclQueryKind.EffectBounds && state != DeclState.Done))
                 {
                     return symbol;
                 }

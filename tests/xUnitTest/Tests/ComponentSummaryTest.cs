@@ -536,8 +536,8 @@ public class ComponentSummaryTest
     // premises prove owner (ObjectPayload, Sealed) is its own target, so Owned's summary maps a stored projection of the pair target exactly:
     // a formal asked from a call (c15) or first from D's assertion (c15d), a projection (c15p) and a pair target under `t is owner` (c13n);
     // an unproven mapped projection is the call's own record (c16). Where D's premises leave the outer Semantics unknown, D's Field is
-    // rejected (c15w, c17), whoever asks Owned of D (c15mg, c15mng: a call inside D's member). c15mq4 keeps dev's InvalidConstraint_Kd at
-    // the assertion, which follows the asker (PLAN G1550).
+    // rejected (c15w, c17), whoever asks Owned of D (c15mg, c15mng: a call inside D's member). c15mq4, asked by the
+    // assertion itself, rests on the Field's record too (R7-E5 b2-sel; PLAN G1550).
     [InlineData("C6", "c15", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
     [InlineData("C6", "c15d", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    Self is Owned when X is Owned, X.(Has).Out is Owned\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
     [InlineData("C6", "c15s", StoredPair + Need + "struct DP2s<X>\n    X is Has and Sealed\n    let e: EP2<X>\nfunc inspects<U>(d: DP2s<U>)\n    U is Has and Sealed and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
@@ -548,7 +548,7 @@ public class ComponentSummaryTest
     [InlineData("guard", "c15mg", StoredPair + "group Kq\n    public func need<T>(x: T)\n        T is Owned\n        ()\nstruct DP2m<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\n    public func m(self: ref/Self, d: DP2m<X>) -> ()\n        X is ObjectPayload and Owned\n        X.(Has).Out is Owned\n        Kq.need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
     [InlineData("guard", "c15mng", StoredPair + "group Kq\n    public func need<T>(x: T)\n        T is Owned\n        ()\nstruct DP2n<X>\n    X is Has\n    let e: EP2<X>\n    public func m(self: ref/Self, d: DP2n<X>) -> ()\n        X is ObjectPayload and Owned\n        X.(Has).Out is Owned\n        Kq.need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
     [InlineData("guard", "c17", "contract Has\n    associate Out\n" + Need + "struct EP3<s/T>\n    T is Has\n    let v: T.(Has).Out\nstruct DP3<X>\n    X is Has\n    let e: EP3<X>\nfunc inspect3<U>(d: DP3<U>)\n    U is Has\n    U.(Has).Out is Owned\n    need(d@move)\n", "UnprovenConstraint_Kd: let e: EP3<X>")]
-    [InlineData("guard", "c15mq4", StoredPair + "struct DP2m<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\n    public func m(self: ref/Self) -> () => ()\n", "InvalidConstraint_Kd: Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned | UnprovenConstraint_Kd: let e: EP2<X>")]
+    [InlineData("guard", "c15mq4", StoredPair + "struct DP2m<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\n    public func m(self: ref/Self) -> () => ()\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
 
     // SPEC 15.2.3, 8.3.2: `contract Deep: Owned` proves every step of a stored projection of the formal; without it the step is Unknown.
     [InlineData("C6", "g208-2", "contract Deep: Owned\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next\n" + Need + InspectWide, "")]

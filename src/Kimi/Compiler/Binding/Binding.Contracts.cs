@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -38,7 +39,8 @@ public sealed partial class Binding
     public BoundConformance? GetConformanceDefinition(BoundType type, BindingSymbol contract)
         => type.Symbol is { } symbol ? this.ConformanceOf(symbol, contract) : null;
 
-    /// <summary>Proves use-site availability and returns a definition-verified evidence path.</summary>
+    /// <summary>Proves a declared conformance's use-site availability and returns a definition-verified evidence path. A conformance that
+    /// no declaration states (SPEC 13.3.3, 13.4.1, 22.1) has no path and is Unknown here: <see cref="Prove(BoundConstraint, Koto)"/> judges it.</summary>
     /// <param name="type">The actual Type, including its generic arguments.</param>
     /// <param name="contract">The required Contract identity.</param>
     /// <param name="context">The use site supplying lexical proof assumptions.</param>
@@ -162,11 +164,6 @@ public sealed partial class Binding
 
     private void ResetContracts()
     {
-        foreach (var bound in this.boundContracts.Values)
-        {
-            bound.Contract!.State = 0; // The running pass's own entries (PassPart.BoundContracts): a pass never resets another's.
-        }
-
         this.ResetAssociatedInference();
         this.failedCause = null;
         this.dependence = int.MaxValue;
@@ -196,7 +193,6 @@ public sealed partial class Binding
             }
 
             var shape = HirTables.Symbol(contract)!.Contract ??= new(HirTables.Symbol(contract)!);
-            shape.State = 0;
             shape.HasUnresolvedParents = false;
             shape.AncestorStorage.Clear();
             shape.RequirementStorage.Clear();
@@ -348,18 +344,17 @@ public sealed partial class Binding
     private bool BuildContract(BoundContract shape)
     {
         var contract = (ContractKoto)shape.Symbol.Declaration;
-        if (shape.State != 0)
+        Debug.Assert(!IsBoundContractReference(shape.Symbol), "A bound reference's shape is BoundContractReference's.");
+        if (this.BeginQuery(shape.Symbol, DeclQueryKind.Refinement) is var state and not DeclState.NotStarted)
         {
-            if (shape.State == 1)
+            if (state == DeclState.Running)
             {
-                this.Record(contract, BindingFailure.Cycle, []);
-                return false;
+                this.Record(contract, BindingFailure.Cycle, []); // SPEC 8.4.3: a refinement cycle (Binding.DeclQuery, the Refinement row's re-entry).
             }
 
-            return shape.State == 2;
+            return state == DeclState.Done;
         }
 
-        shape.State = 1;
         var valid = HirTables.State(contract) != BindingState.Invalid;
         for (var i = 0; i < contract.Bases.Count; i++)
         {
@@ -509,7 +504,6 @@ public sealed partial class Binding
         // Every ancestor has fewer ancestors than any of its descendants. This gives
         // conformance verification one order in which inherited proofs are available.
         shape.AncestorStorage.Sort(static (left, right) => left.Contract!.Ancestors.Count.CompareTo(right.Contract!.Ancestors.Count));
-        shape.State = valid ? (byte)2 : (byte)3;
         for (var i = 0; i < shape.Requirements.Count; i++)
         {
             var member = shape.Requirements[i];
@@ -526,9 +520,12 @@ public sealed partial class Binding
             // SPEC 23.1.2: invalid over a failed refinement or its own cycle, which it reads: the slot's first failure keeps it derived (no
             // record of its own beside them) until R7-E5's per-problem inputs (D-924; probe c1).
             this.Fail(contract, BindingFailure.InvalidConstraint);
+            this.FailQuery(shape.Symbol, DeclQueryKind.Refinement);
+            return false;
         }
 
-        return valid;
+        this.CompleteQuery(shape.Symbol, DeclQueryKind.Refinement);
+        return true;
 
         void AddRequirement(BoundRequirement requirement)
         {
@@ -575,19 +572,42 @@ public sealed partial class Binding
 
         this.ConformanceInput(ref type, ref contract, scope);
 
-        // SPEC 8.7.4: a proven PrimitiveInteger supplies PrimitiveIntegerSupplies; Wrapping<T> over it has the comparison
-        // conformances of its argument but is never a Position (SPEC 3.1.1). Its Utf8Format is the witness table's WrappingFormat
-        // row, for an abstract T too (Binding.WitnessGroup, R8-S2d1), which ResolveConformance below proves.
+        // SPEC 8.7.4: a proven PrimitiveInteger supplies PrimitiveIntegerSupplies. Wrapping<T>'s comparison and Utf8Format conformances are
+        // built-in rows, for an abstract T too, which ConformanceEvidence reads; it is never a Position (SPEC 3.1.1).
         var premise = contract.LibraryDeclaration is { } supplied && Array.IndexOf(PrimitiveIntegerSupplies, supplied) >= 0 && this.IsGenericInteger(type, scope, site);
-        premise |= contract.LibraryDeclaration is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable && this.IsGenericWrapping(type, scope, site);
 
         // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, the refinement row's one predicate).
         premise = premise || this.PremiseRefines(type, contract, scope);
 
         // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity). The
         // closed world hides no Failed premise that speaks to the proposition (R7-C3, F's C2 ruling 278: the one rule at this exit too).
-        var verdict = PremiseJoin(premise, this.ResolveConformance(type, contract, scope, site, out _));
+        var verdict = PremiseJoin(premise, this.ConformanceEvidence(type, contract, scope, site));
         return this.SpokenConformance(type, contract, scope, verdict);
+    }
+
+    // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
+    // declared conformances (ResolveConformance). The first is the built-in row (ImplTable.Builtin, read by BuiltinConformance; SPEC 13.3.3,
+    // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and a primitive's fixed environment: its conformances are its
+    // intrinsic capabilities and its rows, and no declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as
+    // an Absent row is; Never has no row (SPEC 3.1.3).
+    private ConstraintProof ConformanceEvidence(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
+    {
+        if (this.contractHeadersReady)
+        {
+            var row = this.BuiltinConformance(type, contract, scope, site).Kind;
+            if (row != ImplTable.BuiltinKind.None ||
+                (this.capabilityMode == BindingMode.Final && type.Kind == BoundTypeKind.Primitive && contract.Intrinsic == IntrinsicKind.None))
+            {
+                return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : row switch
+                {
+                    ImplTable.BuiltinKind.None or ImplTable.BuiltinKind.Absent => ConstraintProof.Refuted,
+                    ImplTable.BuiltinKind.Composed => this.ComparisonProof(type, contract, scope, site, operators: false, out _),
+                    _ => ConstraintProof.Proven,
+                };
+            }
+        }
+
+        return this.ResolveConformance(type, contract, scope, site, out _);
     }
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)
@@ -596,7 +616,7 @@ public sealed partial class Binding
         return this.ContractConstraint(constraint, scope, self, normalize, reference, ref completion);
     }
 
-    // W4: `completion` meets each part's (InstantiatedContract; the reference's substitution and ContractTypeAnswer for each Type).
+    // W4: `completion` meets each part's (InstantiatedContract, InstantiatedType).
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
     {
         if (constraint.Kind == ConstraintKind.Not)
@@ -616,18 +636,9 @@ public sealed partial class Binding
             return constraint;
         }
 
-        var subject = Instantiate(constraint.Subject, ref completion);
-        var required = constraint.RequiredType is { } stated ? Instantiate(stated, ref completion) : null;
+        var subject = this.InstantiatedType(constraint.Subject, scope, self, normalize, reference, ref completion);
+        var required = constraint.RequiredType is { } stated ? this.InstantiatedType(stated, scope, self, normalize, reference, ref completion) : null;
         return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
-
-        BoundType Instantiate(BoundType type, ref Completion met)
-        {
-            var substituted = met;
-            var bound = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted);
-            var (image, formed) = this.ContractTypeAnswer(bound, scope, self, normalize);
-            met = Meet(met, Meet(substituted, formed));
-            return image;
-        }
     }
 
     private void ValidateConformances(BindingMode mode, bool final)

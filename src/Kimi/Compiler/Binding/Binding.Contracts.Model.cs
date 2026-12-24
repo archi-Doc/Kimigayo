@@ -74,7 +74,9 @@ public sealed class BoundContract
 
     internal Dictionary<string, List<BoundRequirement>> MembersByName { get; } = new(StringComparer.Ordinal);
 
-    internal byte State { get; set; }
+    /// <summary>Gets or sets the pass whose formation filled a bound Contract reference's shape (Binding.BoundContractReference; read through
+    /// Binding.Current), Frozen from the library's freeze; 0 on a Contract declaration's own shape, whose state is DeclQueryKind.Refinement.</summary>
+    internal ulong Version { get; set; }
 
     internal bool HasUnresolvedParents { get; set; }
 

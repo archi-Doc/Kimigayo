@@ -999,14 +999,18 @@ public sealed partial class Binding
 
     // The keys a derived problem rests on (ReportDerived), by its requirement's Inputs as IsDerived reads them: a Stated problem's
     // subject's syntax record, else its inputs' (InputsOf); a Node problem's node's (PrerequisiteKeys over InputPart), or, where only its
-    // missing-information cause derives it (R7-M62), that cause's slot key, the adapter row's key until R7-E5 a1.
+    // missing-information cause derives it (R7-M62), that cause's own key, or those of the records it only rests on.
     private DiagnosticKey[] DerivedKeys(in BindingIssue issue)
     {
         if (DiagnosticRequirements.Inputs(issue.Failure) != RequirementInputs.Stated)
         {
-            return this.MissingInformationCause(issue) is { } cause && !this.RestsOnNodeInputs(issue.Node, issue)
-                ? [cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(cause.BindingFailure))]
-                : this.PrerequisiteKeys(issue.Node, issue.Failure, this.InputPart(issue.Node, issue));
+            if (this.MissingInformationCause(issue) is not { } cause || this.RestsOnNodeInputs(issue.Node, issue))
+            {
+                return this.PrerequisiteKeys(issue.Node, issue.Failure, this.InputPart(issue.Node, issue));
+            }
+
+            this.prerequisitePending.Push(cause);
+            return Published(this.AddPendingKeys(issue.Node));
         }
 
         if (RestsOnSyntaxRecord(issue.Node, issue.Failure, out var own))

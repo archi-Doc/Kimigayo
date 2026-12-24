@@ -644,11 +644,11 @@ internal enum AnalysisBound : byte
 /// <summary>A stable in-memory declaration identity, shared by all resolved references.</summary>
 public sealed class BindingSymbol
 {
-    // Two bits per DeclQueryKind in a ushort: a ninth kind fails this constant's conversion at compile time.
-    private const byte QueryRoom = (byte)(8 - DeclQueryKind.Count);
+    // Two bits per DeclQueryKind in a uint: a seventeenth kind fails this constant's conversion at compile time.
+    private const byte QueryRoom = (byte)(16 - DeclQueryKind.Count);
 
     // The declaration queries' states (Binding.DeclQuery), valid in the pass queryPass names.
-    private ushort queries;
+    private uint queries;
 
     private uint queryPass;
 
@@ -753,8 +753,6 @@ public sealed class BindingSymbol
 
     internal BindingSymbol? Next { get; set; }
 
-    internal bool Resolving { get; set; }
-
     /// <summary>Gets or sets a declaration container's published closed-clause check (Binding.SourceStates): Unknown while pending or under check.</summary>
     internal ConstraintProof SourceState { get; set; }
 
@@ -821,7 +819,7 @@ public sealed class BindingSymbol
         }
 
         var shift = (int)kind * 2;
-        this.queries = (ushort)((this.queries & ~(3 << shift)) | ((int)state << shift));
+        this.queries = (this.queries & ~(3u << shift)) | ((uint)state << shift);
     }
 }
 

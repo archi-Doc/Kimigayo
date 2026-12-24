@@ -165,4 +165,51 @@ public class BuiltinComparisonTest
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code.ToString() == "NoApplicableOverload_Kd");
     }
+
+    // SPEC 3.1.1, 8.7.4: Wrapping<T> under `T is PrimitiveInteger` has the comparison conformances of T, by its head as its arithmetic
+    // (ImplTable.Builtin's Entailed rows), and is no Position.
+    [Theory]
+    [InlineData("Equatable", true)]
+    [InlineData("Comparable", true)]
+    [InlineData("Position", false)]
+    public void AGenericWrappingHasTheComparisonsOfItsArgument(string contract, bool valid)
+    {
+        var c = MinimalEmissionTest.Analyze($"func need<U>(x: ref/U)\n    U is {contract}\n    ()\nfunc f<T>(w: ref/Wrapping<T>)\n    T is PrimitiveInteger\n    need(w)");
+        Assert.Equal(valid, c.Binding.Result.IsComplete);
+    }
+
+    // SPEC 3.1.1, 23.1.2: `T is PrimitiveInteger` is the formation of Wrapping<T>: where it is unproven, its record is the only one.
+    [Theory]
+    [InlineData("Equatable")]
+    [InlineData("Comparable")]
+    [InlineData("Addable<U>")]
+    public void AnUnprovenArgumentIsTheOneRecordOfAWrappingsConformance(string contract)
+        => Assert.Equal("1*UnprovenConstraint_Kd", DiagnosticCorpus.RecordProfile(
+            $"func need<U>()\n    U is {contract}\n    ()\nfunc f<T>()\n    need<Wrapping<T>>()\n"));
+
+    [Fact]
+    public void GenericWrappingComparisonsRunTheScalarOfTheInstance()
+    {
+        const string Source = """
+            func equal<U>(left: ref/U, right: ref/U) -> bool
+                U is Equatable
+                return left.equals(right)
+            func order<U>(left: ref/U, right: ref/U) -> i32
+                U is Comparable
+                return left.compare(right)
+            func check<T>(a: ref/Wrapping<T>, b: ref/Wrapping<T>) -> bool
+                T is PrimitiveInteger
+                return equal(a, a) and not equal(a, b) and order(a, b) < 0 and (a, 1) != (b, 1)
+            func same<U, T>(a: ref/U, b: ref/U) -> bool
+                T is PrimitiveInteger
+                U is Wrapping<T>
+                U is Equatable
+                return U.equals(a, b)
+            let first: Wrapping<u8> = 1
+            let last: Wrapping<u8> = 255
+            require check(first@ref, last@ref) else => $abort("wrapping")
+            require same<Wrapping<u8>, u8>(last@ref, last@ref) and not same<Wrapping<u8>, u8>(first@ref, last@ref) else => $abort("premise")
+            """;
+        ScalarEmissionTest.EmitFixture("ComparisonBuiltinGenericWrapping", Source, string.Empty);
+    }
 }
