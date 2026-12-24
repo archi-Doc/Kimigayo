@@ -475,8 +475,17 @@ public sealed partial class Binding
     // Right it is (the part's one mover, SettleSpecificationLinks in Binding.AssociatedInference, moves a specification rest's part from
     // the clause to its Right).
     private bool NamesPart(int problem, Koto part)
-        => this.FactOf(problem, ProblemFactKind.Cause) is { } cause && this.compilation.SyntaxOf(cause.Site) is { } named &&
-            (ReferenceEquals(named, part) || (named is IsKoto { Right: var specified } && ReferenceEquals(specified, part)));
+    {
+        foreach (var cause in this.report.Causes(problem))
+        {
+            if (this.compilation.SyntaxOf(cause.Site) is { } named && (ReferenceEquals(named, part) || (named is IsKoto { Right: var specified } && ReferenceEquals(specified, part))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // A dependent takes Complete's state for no Type; a node of a module the pass does not bind takes it in its entry and keeps its
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
@@ -1053,10 +1062,10 @@ public sealed partial class Binding
     // be its input (R7-M62), and a Declared row's, Duplicate's later, is read by the render alone.
     private void InputsOf(in BindingIssue issue, Stack<Koto> inputs)
     {
-        ReadOnlySpan<ProblemFact> facts = issue.Problem < 0 ? [] : this.report.Facts(issue.Problem);
-        for (var i = facts.Length - 1; i >= 0; i--)
+        ReadOnlySpan<ProblemFact> causes = issue.Problem < 0 ? [] : this.report.Causes(issue.Problem);
+        for (var i = causes.Length - 1; i >= 0; i--)
         {
-            if (facts[i].Kind == ProblemFactKind.Cause && this.compilation.SyntaxOf(facts[i].Site) is { } input && !ReferenceEquals(input, issue.Node))
+            if (this.compilation.SyntaxOf(causes[i].Site) is { } input && !ReferenceEquals(input, issue.Node))
             {
                 inputs.Push(input);
             }

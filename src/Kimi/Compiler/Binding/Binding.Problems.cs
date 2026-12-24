@@ -289,7 +289,7 @@ public sealed partial class Binding
             case BindingFailure.BaseCall when this.FactOf(index, ProblemFactKind.Reason) is { } cause:
                 ReportBaseCallFailure(node, store, problem, (BaseCallCause)cause.Value);
                 break;
-            case BindingFailure.InvalidConstraint when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause }]: // An Error outcome's direct record (RecordConstraint)
+            case BindingFailure.InvalidConstraint when this.report.Facts(index).IsEmpty: // An Error outcome's direct record (RecordConstraint)
                 this.ReportConstraint(node, store, problem.Requirement, problem.Code, problem.Condition);
                 break;
             case BindingFailure.InvalidTypeFormation when this.FactOf(index, ProblemFactKind.Count) is not null:
@@ -323,7 +323,7 @@ public sealed partial class Binding
             case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { } first:
                 ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site));
                 break;
-            case BindingFailure.Duplicate when this.FactOf(index, ProblemFactKind.Cause) is { } later:
+            case BindingFailure.Duplicate when this.report.Causes(index) is [var later]:
                 node.ReportDerivedIn(store, problem.Requirement, [this.compilation.SyntaxOf(later.Site).KeyIn(this.compilation.StoreOf(this.compilation.SyntaxOf(later.Site)), problem.Requirement)], problem.Condition);
                 break;
             case BindingFailure.ParameterShapeMismatch when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }: // Role 0: the conflicting parameter, then its parties.
@@ -360,9 +360,9 @@ public sealed partial class Binding
                 node.ReportIn(store, problem.Requirement, problem.Code, related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null)], condition: problem.Condition);
                 break;
             case BindingFailure.InvalidAssociatedType
-                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification, { Kind: ProblemFactKind.Cause }]:
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification]:
                 // Role 1, "requirement", and role 0, "specification": a specified Type its binding does not form (RestOnSpecification's own
-                // record, VerifyConformance, R7-N6); the Cause is never shown.
+                // record, VerifyConformance, R7-N6).
                 node.ReportIn(
                     store,
                     problem.Requirement,
@@ -487,7 +487,7 @@ public sealed partial class Binding
             case BindingFailure.Unsupported: // SPEC 23.1.1: a form outside the implemented subset, its location only (UnsupportedSpan).
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition, span: this.UnsupportedSpan(node, index));
                 break;
-            case var _ when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause, Value: -1 }]: // A never-shown cause is no shown fact (a rest's record).
+            case var _ when this.report.Facts(index).IsEmpty:
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);
                 break;
             default:

@@ -151,6 +151,36 @@ public sealed class BindingReportTest
         Assert.Equal([second], Chain(report, Subject));
     }
 
+    // SPEC 23.1.2 (R7-E5 c2-rw; R4-M132): a problem's causes are no part of its identity: a report over another cause is the first's problem,
+    // numbered as it, never a defect, and its causes are the union; a report without one leaves none, whichever came first.
+    [Theory]
+    [InlineData(true, true, 2)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    [InlineData(false, false, 0)]
+    public void AProblemsCausesAreNoPartOfItsIdentity(bool first, bool second, int causes)
+    {
+        var report = new BindingReport();
+        ProblemFact part = new(ProblemFactKind.Span, Subject, 1);
+        ProblemFact[] recorded = first ? [part, new(ProblemFactKind.Cause, Other, -1)] : [part];
+        ProblemFact[] again = second ? [part, new(ProblemFactKind.Cause, Subject, -1)] : [part];
+        var kept = report.Add(Problem(Subject, Mismatch), recorded);
+        Assert.Equal(0, report.Condition(Problem(Subject, Mismatch), again));
+        Assert.Equal(kept, report.Add(Problem(Subject, Mismatch), again));
+        Assert.Equal(1, report.Count);
+        Assert.Equal([part], report.Facts(kept).ToArray());
+        Assert.Equal(causes, report.Causes(kept).Length);
+        Assert.Equal(1, report.Condition(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2), .. again[1..]])); // Another part is another problem.
+    }
+
+    // SPEC 8.5.1, 8.5.5, 23.1.2 (R7-E5 c2-rw): the associated Type C that S never specifies is S's own record beside the failed
+    // associated declarations of K's ancestors, whose one record names both (the use's part is the last of them).
+    [Fact]
+    public void AnOwnRecordStaysBesideOneThatNamesTwoCauses()
+        => Assert.Equal(
+            "2*ExpectedSyntax_Kd 1*InvalidAssociatedType_Kd",
+            DiagnosticCorpus.RecordProfile("contract R\n    func r(self: ref/Self) -> i32\ncontract Q\n    associate B(b, _) is i32\ncontract P : R\n    associate A(a, _) is i32\ncontract K : P, Q\n    associate C(step)\nstruct S\n    Self is K\n    public func r(self: ref/Self) -> i32 => 1\n"));
+
     // An abandoned attempt (PropertyTypeVisitor's snapshot): the chain comes back with its index, and what the attempt recorded goes.
     [Fact]
     public void AnAbandonedAttemptGivesTheSubjectItsChainBack()
