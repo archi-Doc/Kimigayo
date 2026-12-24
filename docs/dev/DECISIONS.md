@@ -17130,7 +17130,8 @@ Closure row of `MirCases.Branch`).
     stays stated, not shown: an R7-E5 candidate, as RecordSelection's read): Calls' receiver InvalidAssignment (the receiver node's own
     failure) and the MissingType after JudgeSelected (the call's clause records), both on `BindCallCore`; BindValueCall's structural
     misfit (the call's NoApplicableCandidate from an earlier part) and AcquireValueCallPart's per-argument misfit (the same from an
-    earlier argument). R3: the Error outcome keeps two recorders (FailConstraint at RequireConstraint, a fact-less record elsewhere),
+    earlier argument); the receiver's and both misfits record since R7-E5 b2-else part B (R7-M240). R3: the Error outcome keeps two
+    recorders (FailConstraint at RequireConstraint, a fact-less record elsewhere),
     staged to R7-E5. Deleted: `rejectedCandidates`, `rejectedRows`, `RejectedCandidate`, `ObjectClone`, `callableSelectionFailures`
     with its parties, `unboundSlots` (UnboundSlotFact), `callInferenceFailures` (CallInferenceFailure, its accessor and ReportIssue
     arm); three NodeColumns columns; ratchets on the tree merged with dev f227e33ce (1a9afdc79): node-keyed tables 12, string
@@ -23530,6 +23531,17 @@ Closure row of `MirCases.Branch`).
     beside a failed length argument, 7.3, 8.13, or beside the function's Duplicate, 9.1). **Closes two defects of dev**
     (InternalInvariant_Kd, one key with two sets of facts): `struct S<length N>: Missing`, and `sp4`, `specialize func f<(-1)>(self: i32,
     ..)`. Rejected: a guard at a site that keeps such a record away (a second copy of the slot's rule).
+    **b2-else, part B (B, named moves; Q-1555).** The other 22 checks of the four families, by part A's rule of choice: TypeMismatch at a
+    tuple element behind a reference, a Case construction (five), an interpolated write, a dereference, a range (three), a runtime Type
+    test and a join (`FailJoin`); InvalidTypeFormation at `base` without a base; at a value Access, UnprovenConstraint (three),
+    InvalidAssignment, NoApplicableCandidate (two) and MissingName. The three checks of a construction's payloads are numbered, since its
+    fit records a mismatch with facts at the same node. The Transitionals of `SelectFromGroup`, `BindValueCall` and
+    `AcquireValueCallPart` went: two equal problems without facts are one, so a call with two misfits has one record. `ReportIssue`'s
+    TypeMismatch arm is `ReportProblem`'s row for a mismatch with its two sides, whatever facts follow them. **Moves (SPEC 23.1.2, Q13
+    class 4 (+), each on a rejected program, each a requirement of its own that dev's first-failure slot hid):**
+    NoApplicableOverload_Kd at a value call whose argument misfits, beside another argument that lacks its `@move` (10.2,
+    15.1.5; `va3_bad`, `vt1`, `vt2`, `vt5`, `vt6`); TypeMismatch_Kd at a function literal whose returns have no common Type, beside a name
+    that its capture list repeats (14.9.2, 7.7.2; `ct2`), as dev reports where an inner `if` holds the conflict.
     **b2-int (R; Q-1544).** Each of the 31 checks that find Binding's own contract broken, with no failed input to explain it, records its own
     `InternalInvariant_Kd` instead of a slot without a problem. Rejected: a `RecordInternal` wrapper; a guard at the sites.
     **b2-unsup-1 (F; Q-1548).** The limits of calls, selections and conversions (23 lines) record their own Unsupported problem,
