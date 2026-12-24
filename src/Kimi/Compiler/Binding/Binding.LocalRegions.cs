@@ -2581,52 +2581,6 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives: the meet of all fixed Origins that it leads
-    // to, null where it leads to none. A meet leads to its operands; a region to its value in the body that declares it, or, while that has no answer yet
-    // (`Open`: a later line may change it), to its bounds so far; each is read once, so regions that name each other end. It is `origin` itself where a value or
-    // a bound is not one in every Semantics case.
-    private (BoundOrigin? Value, bool Open) BoundValue(BoundOrigin origin)
-    {
-        var (work, start, value, open, one, held) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, false, true, this.readsUnboundedRegion);
-        work.Add(origin);
-        for (var i = start; i < work.Count; i++)
-        {
-            var at = work[i];
-            if (work.IndexOf(at, start) < i)
-            {
-                continue;
-            }
-
-            var waits = this.NoAnswerYet(at);
-            open |= waits;
-            if (!IsLocalRegion(at))
-            {
-                value = at.Kind == OriginKind.Intersection ? value : value is null ? at : this.Meet(value, at);
-                work.AddRange(at.Operands);
-                continue;
-            }
-
-            var body = this.RegionBody(at);
-            var (read, cased) = this.ValueIn(at, body, BorrowPattern.None);
-            var varying = cased ? this.VaryingBinders(body) ?? BorrowPattern.None : BorrowPattern.None;
-            for (var borrows = BorrowPattern.None.Next(varying); one && !borrows.IsNone; borrows = borrows.Next(varying))
-            {
-                one = ReferenceEquals(this.ValueIn(at, body, borrows).Read, read);
-            }
-
-            work.Add(read);
-            foreach (var bound in waits && ReferenceEquals(read, at) ? this.LocalRegionSources(at) : [])
-            {
-                one &= bound.Cases.IsEvery;
-                work.Add(bound.Origin);
-            }
-        }
-
-        work.RemoveRange(start, work.Count - start);
-        this.readsUnboundedRegion = held;
-        return (one ? value : origin, open);
-    }
-
     // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
     // carried by none (CarriedIn reads an enclosing body's).
     private (BoundOrigin Read, bool Cased) ReadValueIn(BoundOrigin origin, Koto? function, BorrowPattern request)

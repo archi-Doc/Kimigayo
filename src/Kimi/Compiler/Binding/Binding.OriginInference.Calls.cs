@@ -1648,19 +1648,63 @@ public sealed partial class Binding
         return region is null ? meet ?? exact : exact ?? region;
     }
 
-    // SPEC 15.3.6 (the owner's O-1183 (B)): whether several Origins, not all proven equal, fix `variable` (Partners), each as what a bound at it gives (BoundValue).
-    // It equals none of them while a Constraint is judged: it stands by its region, whose one value (Fixed) is recorded once the candidate is selected
-    // (RecordOpenings), so a Constraint that needs the value is Unknown before.
+    // SPEC 15.3.6, 10.8, 8.3 (the owner's O-1183 (B)): whether several Origins, each final here and not all proven equal, fix `variable` (Partners) of a callee
+    // with a Constraint. It equals none of them while the Constraint is judged: it stands by its region, whose one value (Fixed) is recorded once the candidate
+    // is selected (RecordOpenings), so a Constraint that needs the value is Unknown before. A partner that has no final value (FinalValue) takes no part.
     private bool FixedBySeveral(OriginInference inference, BoundOrigin variable)
     {
-        var (first, several) = ((BoundOrigin?)null, false);
-        foreach (var (member, partner) in inference.Partners)
+        var (binder, owner) = (inference.Binder, CallSlotOwner(inference.Binder));
+        if (inference.Statics.ContainsKey(variable) || (CandidateClauses(binder, owner, 0) is not { Count: > 0 } && CandidateClauses(binder, owner, 1) is not { Count: > 0 }))
         {
-            var value = ReferenceEquals(member, variable) ? this.BoundValue(partner).Value : null;
-            several |= value is not null && !this.EqualAtUse(inference, first ??= value, value, RegionCases.Every);
+            return false;
         }
 
-        return several && !inference.Statics.ContainsKey(variable);
+        BoundOrigin? first = null;
+        foreach (var (member, partner) in inference.Partners)
+        {
+            if (ReferenceEquals(member, variable) && this.FinalValue(partner) is { } value && !this.EqualAtUse(inference, first ??= value, value, RegionCases.Every))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 15.3.6, 15.2.2, 15.4.3: what `origin` gives where no later line, of this body or an enclosing one, changes it: the meet of the fixed Origins that it leads
+    // to, through a meet's operands and the values published on a region; a deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's
+    // record), and `origin` stands as itself where a value is one of some cases alone. Null where it leads to a region without an answer (RegionBounded: a
+    // `var` local's) or without a candidate. Regions may name each other, so each is read once.
+    private BoundOrigin? FinalValue(BoundOrigin origin)
+    {
+        var (work, start, value, one, final) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, true, true);
+        work.Add(origin);
+        for (var i = start; final && i < work.Count; i++)
+        {
+            var at = work[i];
+            if (at.Kind == OriginKind.Intersection)
+            {
+                work.AddRange(at.Operands);
+            }
+            else if (!IsLocalRegion(at))
+            {
+                var read = this.DeferredIn(at) is null ? at : BoundOrigin.Static;
+                value = value is null ? read : this.Meet(value, read);
+            }
+            else if (work.IndexOf(at, start) == i)
+            {
+                var row = this.Region(at);
+                final = row is { Published.IsEmpty: false, GivesNothing: false } && this.RegionBounded(at);
+                foreach (var entry in final ? row!.Published : [])
+                {
+                    one &= entry.Cases.IsEvery;
+                    work.Add(entry.Origin);
+                }
+            }
+        }
+
+        work.RemoveRange(start, work.Count - start);
+        return !final ? null : one ? value : origin;
     }
 
     // Writes OriginInference.Fixed and Partners from the variables whose partners are apart, each class once.
