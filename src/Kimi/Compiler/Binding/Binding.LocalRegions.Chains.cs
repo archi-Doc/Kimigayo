@@ -643,7 +643,8 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("determined without own relations"): whether `region`, read by its lower bounds in the case, has a candidate (HasCandidateByRow: one that
     // has it by its upper bounds and is read here is on a ring, by an own relation as an edge, whose only bounds outside are lower ones), asked where its walk
     // met an own relation (ChainSet.Own), or a region read as less than its row records (ChainSet.Less): such a value may leave out this very region ("a lower bound
-    // that shares a reading cycle with the variable it bounds gives that variable's candidate nothing"). Where it met neither, the ends that it has are the answer.
+    // that shares a reading cycle with the variable it bounds gives that variable's candidate nothing"); so may a choice of an operand of a meet, which "gives none"
+    // where an operand has no choice (15.6.5). Where it met none of these, the ends that it has are the answer.
     private bool LowersExist(BoundOrigin region, Koto? body, BorrowPattern borrows)
         => this.ChainsOf(region, region, body, borrows) is { Own: false, Less: false } || this.HasCandidateByRow(region, borrows);
 
@@ -1246,6 +1247,7 @@ public sealed partial class Binding
                 if ((node & RelationNode.End) != 0)
                 {
                     Add(read, 1);
+                    less |= read.Kind == OriginKind.Intersection && ComparedLater(read);
                 }
                 else if (!inner)
                 {
@@ -1340,6 +1342,6 @@ public sealed partial class Binding
     // the first end met that rests on a failure, the Conditions of every relation met from it, present in its case or not, the regions of
     // the variable it is (the range of endMembers; EndsIn's exclusion), and whether a relation met from it is an own one (Own), it passes a
     // call's region that a later relation may still bound (Open; RegionBounded), whose value is then read in the region's place (CallEnds),
-    // or a region that is read as less than its row records (Less; LowersExist).
+    // or a region that is read as less than its row records, or ends in a meet that names a region of the body, whose choices are read later (Less; LowersExist).
     private readonly record struct ChainSet(int Start, int Count, int Gathered, BoundOrigin? Resting, BorrowPattern Conditions, int Members, int MemberCount, bool Own, bool Open, bool Less);
 }
