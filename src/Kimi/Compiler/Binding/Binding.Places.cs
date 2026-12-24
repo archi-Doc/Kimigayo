@@ -527,12 +527,6 @@ public sealed partial class Binding
         _ => this.types.Intern(BoundTypeKind.Dictionary, this.Library.GetSymbol(KimiDeclarationId.Dictionary), SemanticsKind.Owner, [children[0], children[1]]),
     };
 
-    /// <summary>A root's places in the pass (placeRoots).</summary>
-    /// <param name="Paths">The count of its paths (ChildOf).</param>
-    /// <param name="Minted">Whether a position has a region (PlaceRegion).</param>
-    /// <param name="Ended">Whether its end has fixed them (EndPlace).</param>
-    private record struct PlaceRoot(int Paths, bool Minted, bool Ended);
-
     /// <summary>A place whose parts' common Type is asked (SPEC 14.9.2 step 2, 4.3.1), at the site of the judgment that needs the answer: who owns the
     /// place's Origins, and which position of its Type is asked. A site or a node alone is a place that nobody owns.</summary>
     /// <param name="Site">The site of the judgment.</param>
@@ -548,4 +542,10 @@ public sealed partial class Binding
         /// <param name="node">The node.</param>
         public static implicit operator PlaceSite(Koto node) => new(node, null, 0);
     }
+
+    /// <summary>A root's places in the pass (placeRoots).</summary>
+    /// <param name="Paths">The count of its paths (ChildOf).</param>
+    /// <param name="Minted">Whether a position has a region (PlaceRegion).</param>
+    /// <param name="Ended">Whether its end has fixed them (EndPlace).</param>
+    private record struct PlaceRoot(int Paths, bool Minted, bool Ended);
 }
