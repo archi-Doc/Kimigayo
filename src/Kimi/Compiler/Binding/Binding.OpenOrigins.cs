@@ -285,9 +285,14 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 steps 2-3, 15.3.6 (PLAN G2947): region `index` of the waited part `core` in the form of its place's Type (PartForm), the part its
-    // binder as a call is its regions'; at an `invariant` position the place's own variable (IsPlaceVariable). IsCallRegion holds, so what the part is
-    // made of bounds it and FixCallRegions fixes it when the part is bound.
-    private BoundOrigin PartRegion(Koto core, int index, bool invariant) => this.OpenOrigin(core, (invariant ? PlaceVariableKey : PartRegionKey) - index);
+    // binder as a call is its regions'; at an invariant position the place's own variable (IsPlaceVariable). IsCallRegion holds, so what the part is
+    // made of bounds it and FixCallRegions fixes it when the part is bound. Its row is its position's `variance` (SPEC 15.3.6), joined at each.
+    private BoundOrigin PartRegion(Koto core, int index, OriginVariance variance)
+    {
+        var region = this.OpenOrigin(core, (variance == OriginVariance.Invariant ? PlaceVariableKey : PartRegionKey) - index);
+        this.JoinRow(region, RegionRow.Of(variance));
+        return region;
+    }
 
     // SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5 (R1-a, PLAN G2334, G2369; Binding.LocalRegions' RegionBounded reads it): whether a call's region
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the

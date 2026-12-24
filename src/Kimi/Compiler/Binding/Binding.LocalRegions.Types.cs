@@ -954,7 +954,7 @@ public sealed partial class Binding
         private int next;
 
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
-            => row == OriginVariance.Contravariant ? origin : binding.PartRegion(core, this.next++, row == OriginVariance.Invariant);
+            => row == OriginVariance.Contravariant ? origin : binding.PartRegion(core, this.next++, row);
 
         // The regions of a part met again merge its paths, as a `let` local's do (LocalOpening; PLAN G2951).
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);
