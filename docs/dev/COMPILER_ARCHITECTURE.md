@@ -319,11 +319,6 @@ is restricted to Parsing/Binding.
   - G621's, removed in the phase of repairs, when conformance declarations are read by demand (DECISIONS BU-140, Q37):
     `earlyProjections` and `VerifyEarlyProjections` (`Binding.Contracts.Registration`; `BindAssociatedProjection` notes a read), an
     unqualified projection over a declared Type read before the conformance declarations register, read again after they do;
-  - G586's, removed with RegionSolution's LocalRegion meet, R7-O2's successor (DECISIONS BU-156; R7-M267, 'What stays (R7-O2)'): `Binding.BindWaitedSources`' row that records the located
-    `Unsupported_Kd` at a late source differing from a step-2 Target Result Type in Origins alone;
-  - R7-M191's, removed with G443's last arm and G886 (DECISIONS R7-M191, BU-86, BU-240): `SlotSolution.OriginsAlone`,
-    `PendingJudgmentKind.OriginsAlone` and `CallSelection.OriginsAlone`; what they mark: a call trial whose slots differ from the expected
-    Type in Origins alone, recorded as one located `Unsupported_Kd` at the call;
   - BU-240's (G886-p3), removed with PLAN G886 (R), the representation of a selector-less abstract binding's split: the open formed
     Type `BoundTypeKind.Open` (with `BoundType.ContainsOpen` and `TyCtxt.Open`; the owner's O-428 (a), 2026-11-19), formed only by a
     split call's completion (`Binding.OpenForm`, `OpenMarked`) and never a node's published Type. Its readers: `RestsAtOpenPosition`

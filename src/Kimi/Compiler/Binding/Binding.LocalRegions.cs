@@ -3622,8 +3622,8 @@ public sealed partial class Binding
 
     // CycleSet's walk: Tarjan's strongly connected sets from the node of `region` over the bounds read in turn at the borrows `borrows`
     // (SPEC 15.3.6), between the nodes of its completion time: the variables waiting open in the pass (FixWaiting's visits; joined membership,
-    // as the reading-cycle sets) where `variable`, the region's, is one, else the body's (CycleNode) and, without a variable, the regions that
-    // stand (Stands), each "an inner node of the chains through it" (SPEC 15.6.5): as an operand it gives its own ends (OwnEnds), so a ring
+    // as the reading-cycle sets) where `variable`, the region's, is one, else the body's (CycleNode) and, without a variable, the regions
+    // without a candidate (HasNoChoice), each "an inner node of the chains through it" (SPEC 15.6.5): as an operand it gives its own ends (OwnEnds), so a ring
     // closes through it as through any other. Each member's edges by its case variable's direction there
     // (CaseLowers, the one direction answer): its Parents where it reads its upper bounds; where it reads its lower bounds, a waiting
     // member's Targets, any other's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
@@ -3683,7 +3683,7 @@ public sealed partial class Binding
                     Edge(member, new(atoms[a].Origin));
                     for (var i = 0; i < atoms[a].Origin.Operands.Count; i++)
                     {
-                        if (this.Stands(atoms[a].Origin.Operands[i], member.Body, borrows))
+                        if (this.HasNoChoice(atoms[a].Origin.Operands[i], member.Body, borrows))
                         {
                             Link(atoms[a].Origin.Operands[i], null);
                         }
@@ -4766,9 +4766,9 @@ public sealed partial class Binding
             {
                 regions.Work.Add(origin);
             }
-            else if (IsPlaceRegion(origin) && this.Region(origin) is { BelowCount: not 0 } && HirTables.TypeOf(origin.Binder!) is not null && !this.placeRoots[SourceRef.Of(origin.Binder!)].Ended)
+            else if (IsPlaceRegion(origin) && this.Region(origin) is { BelowCount: not 0 } && !this.placeRoots[SourceRef.Of(origin.Binder!)].Ended && HirTables.TypeOf(origin.Binder!) is { } type && this.SummaryOf(type).Nodes.Contains(origin))
             {
-                this.Record(origin.Binder!, BindingRequirement.Internal, []); // Its root has a Type that nobody ended (EndPlace).
+                this.Record(origin.Binder!, BindingRequirement.Internal, []); // Its root's Type names it, and nobody ended the place (EndPlace).
             }
         }
 
@@ -5821,6 +5821,7 @@ public sealed partial class Binding
         this.waitedRegions.Clear();
         this.placePaths.Clear();
         this.placeRoots.Clear();
+        this.placeParts.Clear();
     }
 
     // O-799 (P): once every body of the pass is bound, no `let` close waits, nor a call (SolveWaitedCalls): each body binder called CompletePendingCloses.

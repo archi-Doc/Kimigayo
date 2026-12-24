@@ -65,8 +65,8 @@ namespace Kimi.Compiler;
 // and every write of every row. The key (RegionTableKey) is the region graph's version, the published values and the completed defaults (the
 // rows store completed Origins); once no body is being bound nothing else that a row reads changes. While a body is being bound it is also
 // that body (RegionBounded), the Origin state's version (the premises) and two step counts, which move at each other change of what a row
-// reads, by what moved (M's revision, 12-21): the row steps (regionSteps: a node bound (its Type, its failure), a region's positions or its
-// fixing, a close's start and end) and the waiting steps (waitingSteps: a close's visit of a variable, WaitsAt; a pending member,
+// reads, by what moved (M's revision, 12-21): the row steps (regionSteps: a node bound (its Type, its failure), a region's positions, its
+// fixing or that its call gives it nothing, a close's start and end) and the waiting steps (waitingSteps: a close's visit of a variable, WaitsAt; a pending member,
 // AddPendingMember; a closing region, ClosePending). Each store says which parts its rows read: every store reads both, but the existence rows and TakenBounds' lists,
 // which read the waiting only through Waiting and say whether they did (reachWaits): a waiting step alone leaves them where they did not.
 // A stored row reads only state its key versions: a run's adds, closes and removals of members (OutlivesCycles, EndOutlivesRun) are no
