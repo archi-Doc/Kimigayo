@@ -303,8 +303,8 @@ public sealed partial class Binding
     // may ask less. So the index owes what the requirement's signature at this Self asks of these arguments: the key's fit into `ref/Key`,
     // whatever the form of its operation, and Key and Element well formed. The receiver is the member's own `ref/Self`, and the premises
     // are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.
-    // Temporary, until PLAN G2242's second commit: the last two, once a conformance publishes the conditions of a specification that stands
-    // in a `when` block or in a Contract.
+    // Temporary (PLAN G2242 (g)): the last two, whose conditions a conformance publishes now, `when` blocks and Contracts included (R7-M460). They still
+    // refuse valid programs, and their removal also takes a record from refused ones, so it is a unit of its own.
     private void OweStatement(InvocationKoto call, BoundType? element, BindingScope scope)
     {
         var (plan, argument) = (this.CallOf(call)!, call.Arguments[0]);
