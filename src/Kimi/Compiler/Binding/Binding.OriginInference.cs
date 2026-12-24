@@ -594,6 +594,7 @@ public sealed partial class Binding
     // candidate's runs; cleared at its first solve) and the failure (reset at a comparison's solve).
     private OriginInference BeginOriginInference(OriginInference inference)
     {
+        inference.AsksPlace = false;
         inference.Bounds.Clear();
         inference.Variables.Clear();
         inference.WellFormed.Clear();
@@ -1067,6 +1068,9 @@ public sealed partial class Binding
         // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). The selected candidate's
         // are the region graph's records (RecordOpenings); step five reads a trial's (CaseValue).
         internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)> Opened { get; } = new();
+
+        // Whether the run formed a candidate with an Origin of the place that its call is a part of (PlaceEnd).
+        internal bool AsksPlace { get; set; }
 
         // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
         // the openings' reset (OpenWaited, the one writer).

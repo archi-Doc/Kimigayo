@@ -177,7 +177,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 8.3: whether a clause that no unbound slot leaves unresolved is Unknown. Such a proof waits on no argument, so it proves
-    // neither applicability nor negation even while a waiting argument is still open.
+    // neither applicability nor negation even while a waiting argument is still open. One over a Type with a region that has no value yet is none of these:
+    // that argument may bound the region (15.3.6), and the selected call's obligation asks it again (10.1 step 5).
     private bool ResolvedClauseUnknown(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site)
     {
         for (var i = 0; i < clauses.Count; i++)
@@ -189,12 +190,14 @@ public sealed partial class Binding
 
             var substituted = this.SubstituteConstraint(bound, substitution, true);
 
-            if (!substituted.HasUnresolved && this.ProveConstraint(this.ContractConstraint(substituted, scope, null), scope, site) == ConstraintProof.Unknown)
+            if (!substituted.HasUnresolved && this.ProveConstraint(this.ContractConstraint(substituted, scope, null), scope, site) == ConstraintProof.Unknown && !Waits(substituted))
             {
                 return true;
             }
         }
 
         return false;
+
+        bool Waits(BoundConstraint? of) => of is not null && ((of.Subject is { } subject && this.HasLocalRegion(this.RegionValuesAt(subject, JudgedAt(scope)))) || Waits(of.Left) || Waits(of.Right));
     }
 }

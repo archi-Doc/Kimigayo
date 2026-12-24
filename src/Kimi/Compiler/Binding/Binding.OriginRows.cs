@@ -189,8 +189,8 @@ public sealed partial class Binding
             }
 
             var supplier = longer; // As formed (R4-M133): the adapter shows its Borrow (OriginRow.Supplier).
-            longer = this.OriginAtUse(longer, obligation);
-            shorter = this.OriginAtUse(shorter, obligation);
+            longer = this.AsksPlace(longer) ? longer : this.OriginAtUse(longer, obligation); // Its end's value alone cannot tell that one more bound was asked.
+            shorter = obligation.Equality && this.AsksPlace(shorter) ? shorter : this.OriginAtUse(shorter, obligation);
             if (!ReferenceEquals(longer, shorter))
             {
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;

@@ -38,6 +38,7 @@ public sealed partial class Binding
     // of the questions asked of that root in the pass alone.
     private readonly Dictionary<(SourceRef Root, int Above, int Part), int> placePaths = new();
     private readonly Dictionary<SourceRef, PlaceRoot> placeRoots = new();
+    private int placeAsks; // PlaceEnd's answers so far, which PlaceWaited reads for its part.
 
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
     // among literal defaults; a standing Type's disagreement with a place below it (Standing: SPEC 4.3.1 Places, PlaceType's); or a failed
@@ -52,6 +53,12 @@ public sealed partial class Binding
         Failed = 2,
         Standing = 4,
     }
+
+    // SPEC 14.9.2 step 2, 15.4.4: whether `origin` is a place's region that its end valued by one of its lower bounds. The region of the whole statement could
+    // take one more, so where the value does not have a relation that asks one, the relation is not decided (A5's located limit).
+    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G9999).
+    internal bool AsksPlace(BoundOrigin origin)
+        => IsPlaceRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call, Published: [{ Lower: true }, ..] };
 
     // SPEC 14.9.2 step 2, 4.3.1 Places: the place that `root`, a join or a literal, forms its Type at. A function's inferred result is a contract
     // (15.8.2), whose place nobody owns: `root` a function, or an expression whose value is its result.
@@ -92,7 +99,9 @@ public sealed partial class Binding
     }
 
     // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions
-    // that it names are fixed as a call's are (FixCallRegions), and the relations it owes over them are stated at the root (FormInferredType).
+    // that it names are fixed as a call's are (FixCallRegions), then those of the waited parts fitted to them, and the relations it owes over them are stated at
+    // the root (FormInferredType). Where a waited part took the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to
+    // outlive is the located limit.
     private BoundType? EndPlace(Koto root, BoundType? type)
     {
         ref var row = ref CollectionsMarshal.GetValueRefOrNullRef(this.placeRoots, SourceRef.Written(root));
@@ -102,16 +111,37 @@ public sealed partial class Binding
         }
 
         row.Ended = true;
+        var (owns, asked) = (false, row.Asked);
         foreach (var node in this.SummaryOf(type).Nodes)
         {
             if (IsPlaceRegion(node) && ReferenceEquals(node.Binder, root))
             {
-                this.FixCallRegions(root, type, null, [], []);
-                return this.FormInferredType(type, root, root);
+                if (!owns)
+                {
+                    this.FixCallRegions(root, type, null, [], []);
+                    owns = true;
+                }
+
+                var place = this.Region(node)!;
+                for (var i = 0; i < place.Parents.Count + place.BelowCount; i++)
+                {
+                    var end = i < place.Parents.Count ? place.Parents[i].Origin : place.Below(i - place.Parents.Count).Origin;
+                    if (IsPartRegion(end))
+                    {
+                        this.FixCallRegions(end.Binder!, HirTables.TypeOf(end.Binder!), null, [], []);
+                    }
+
+                    end = this.RegionValueAtUse(end, root, RegionCases.Every);
+                    if (asked && i >= place.Parents.Count && !HasLocalRegion(end) && !this.ProvesOriginOutlives(place.Place!, end, root, this.formingBody, default))
+                    {
+                        this.Record(root, BindingFailure.Unsupported, []);
+                        asked = false;
+                    }
+                }
             }
         }
 
-        return type;
+        return owns ? this.FormInferredType(type, root, root) : type;
     }
 
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
@@ -530,5 +560,6 @@ public sealed partial class Binding
     /// <param name="Count">The count of its paths (ChildOf).</param>
     /// <param name="Minted">Whether a position has a region (PlaceRegion).</param>
     /// <param name="Ended">Whether its end has fixed them (EndPlace).</param>
-    private record struct PlaceRoot(int Count, bool Minted, bool Ended);
+    /// <param name="Asked">Whether a waited part's candidate was formed with an Origin of the place before its end (PlaceEnd).</param>
+    private record struct PlaceRoot(int Count, bool Minted, bool Ended, bool Asked);
 }

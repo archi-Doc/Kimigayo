@@ -827,7 +827,7 @@ public sealed partial class Binding
         if (!inferred)
         {
             this.wholes.RemoveRange(wholes, this.wholes.Count - wholes);
-            this.RecordNumbered(use, BindingFailure.TypeMismatch, []);
+            this.RecordNumbered(use, BindingFailure.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
             return false;
         }
 

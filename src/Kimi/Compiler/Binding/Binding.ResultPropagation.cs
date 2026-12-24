@@ -654,7 +654,7 @@ public sealed partial class Binding
     // then taking part in step 2 as a typed source's does; with no Type, alone (BindWithoutType). Returns the Type every source is fitted to.
     private BoundType? BindWaited(Koto node, ResultContext context, BoundType? type)
     {
-        var failed = context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
+        var (typed, failed) = (type, context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent);
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (context.Sources[i] is not null || context.SourceNodes[i] is not { } source)
@@ -678,7 +678,7 @@ public sealed partial class Binding
             {
                 this.BindWaiting(source, type);
             }
-            else if (this.PlaceWaited(source, type, PlaceAt(node), out var own) is { } formed)
+            else if (this.PlaceWaited(source, typed!, type, PlaceAt(node), out var own) is { } formed)
             {
                 type = formed;
                 context.Sources[i] = own; // A Type of its own, fitted as a typed source's is.
@@ -697,21 +697,26 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 steps 2-3, 4.3.1 Places, 6.5.2, 15.3.6 (PLAN G2947): a waited part of `whole`, whose places form its Type, bound at its
-    // place: the place's Type so far is what the part's form is checked against, and the Origins of the part's Type are regions of the part's
-    // own (FormOfPlace), bounded by what it is made of, as a typed part's are its own. `own`: that Type, each such region read as its candidate
-    // (CandidateOfPart). Returns the place's Type formed over it too, as step 2 forms it over typed parts (SelectCommonType); null for a part that
-    // fails, or whose Type forms none with the place's, which its fit reports. Only a part that waits is asked (WaitsUnbound).
-    private BoundType? PlaceWaited(Koto part, BoundType place, PlaceSite whole, out BoundType? own)
+    // place: `typed`, the Type that the place has from its typed parts, is what the part's form is checked against, whatever another waited one gave
+    // the place's Type so far (`place`; "independently of source order"), and the Origins of the part's Type, `own`, are regions of the part's
+    // own (FormOfPlace), bounded by what it is made of, as a typed part's are its own. Returns the place's Type formed over it too, as step 2 forms it
+    // over typed parts (SelectCommonType); null for a part that fails, or whose Type forms none with the place's, which its fit reports. Only a part
+    // that waits is asked (WaitsUnbound).
+    private BoundType? PlaceWaited(Koto part, BoundType typed, BoundType place, PlaceSite whole, out BoundType? own)
     {
-        own = null;
-        var core = PartCore(part);
-        if (this.BindWaiting(part, this.FormOfPlace(place, core, whole)) is not { } bound)
+        var (core, asks) = (PartCore(part), this.placeAsks);
+        own = this.BindWaiting(part, this.FormOfPlace(typed, core, whole));
+        if (own is null)
         {
             return null;
         }
 
+        if (this.placeAsks != asks && whole.Root is { } root)
+        {
+            this.placeRoots[SourceRef.Of(root)] = this.placeRoots.GetValueOrDefault(SourceRef.Of(root)) with { Asked = true };
+        }
+
         this.FixCallRegions(core, HirTables.TypeOf(core), null, [], []);
-        own = this.CandidateOfPart(bound, core);
         this.resultTypes.Clear();
         this.resultTypes.Add(place);
         this.resultTypes.Add(own);

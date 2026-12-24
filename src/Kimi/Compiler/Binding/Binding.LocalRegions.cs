@@ -5789,7 +5789,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.StaticClause, region.Taken, region.AtCall) = (null, null, 0, null);
+            (region.Solved, region.StaticClause, region.Taken, region.AtCall, region.Place) = (null, null, 0, null, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -6480,7 +6480,7 @@ public sealed partial class Binding
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
     // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
     // RecordLocalRegionBound, RecordRegionBound's Solved), and one that was recorded on it before it had a value goes on to that value (HandBounds). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
-    // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A value may name a region of
+    // binder is that call), or an unformed call's. A value may name a region of
     // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
@@ -6529,7 +6529,7 @@ public sealed partial class Binding
         {
             foreach (var node in type is null ? [] : this.SummaryOf(type).Nodes)
             {
-                if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && !IsPlaceVariable(node) && scratch.Index.TryAdd(node, 0))
+                if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && scratch.Index.TryAdd(node, 0))
                 {
                     scratch.Work.Add(node);
                 }
@@ -6845,6 +6845,10 @@ public sealed partial class Binding
         // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-1): E, the pair binders an exact row's entries (LetEntries) are told apart by, each standing exactly
         // where a case's bits of E are its Condition; None for any other row. Written with Published.
         internal BorrowPattern Exact { get; private set; }
+
+        // SPEC 14.9.2 step 3, 15.3.6: of a waited part's region (PartRegion), the Origin at its position of the Type that its place has from its typed parts;
+        // of a place's own region (PlaceRegion), the one that the place had first; null for any other.
+        internal BoundOrigin? Place { get; set; }
 
         // SPEC 15.3.6, 15.4.4 ("a `let` local's region has only the candidate its declaration fixes"): whether the declaration that published this region, or
         // published one whose value names it, a call's, found that no entry of the value gives a candidate anything in any case (KeepGiving), reading no
