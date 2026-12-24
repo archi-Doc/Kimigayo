@@ -183,4 +183,27 @@ public partial class CallOriginRelationTest
     [InlineData("static-class-i", ResultPremiseTest.Convs + "func sink<s2/U>(wa: s2/U during a0, wb: Conv{h}) -> i32\n    s2 is owner or ref\n    origin h.o == a0\n    origin a0 == static\n    return 7\nfunc f<s/T>(wa: s/i32 during a#) -> i32\n    s is owner or ref\n    let gc = idc()\n    return sink(wa@move, gc@move)\n", "", "UnprovenOriginRelation_Kd: return sink(wa@move, gc@move)")]
     public void AnEqualityClassHasOneCandidateInEachCase(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
+
+    // SPEC 15.3.6, 10.8, 8.3 (the owner's O-1183 (B)): Origins that equalities bind to one variable and that are not all proven equal give it no value while a
+    // Constraint is judged, whatever their order: `T is not Owned` is Unknown and the call ambiguous. Each is read as a bound is: a `var` local's region as its
+    // candidate so far, and one without a candidate gives nothing. swap: a call that needs no value stays as it is.
+    // The rule's own labels (the owner's answer); red before it: param-pq, var-pq, var-later.
+    [Theory]
+    [InlineData("param-pq", "a: Inv<ref/i32 during p>, b: Inv<ref/i32 during q>", "    return f(a@move, b@move)\n", "AmbiguousBinding_Kd: return f(a@move, b@move)")]
+    [InlineData("param-qp", "a: Inv<ref/i32 during q>, b: Inv<ref/i32 during p>", "    return f(a@move, b@move)\n", "AmbiguousBinding_Kd: return f(a@move, b@move)")]
+    [InlineData("param-equal", "a: Inv<ref/i32 during p>, b: Inv<ref/i32 during static>", "    return f(a@move, b@move)\n", "")]
+    [InlineData("none", "a: Inv<ref/i32 during p>", "    let b = Inv<ref/i32>.init()\n    return f(a@move, b@move)\n", "")]
+    [InlineData("var-pq", "x: ref/i32 during p, y: ref/i32", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "AmbiguousBinding_Kd: return g(a@uniq, b@uniq)")]
+    [InlineData("var-qp", "x: ref/i32, y: ref/i32 during p", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "AmbiguousBinding_Kd: return g(a@uniq, b@uniq)")]
+    [InlineData("var-later", "x: ref/i32 during p, y: ref/i32", "    var a = x\n    var b = y\n    let r = g(a@uniq, b@uniq)\n    b = x\n    return r\n", "AmbiguousBinding_Kd: let r = g(a@uniq, b@uniq)")]
+    [InlineData("var-equal", "x: ref/i32 during p, y: ref/i32 during static", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "")]
+    [InlineData("swap", "x: ref/i32 during p, y: ref/i32", "    var a = x\n    var b = y\n    return swap(a@uniq, b@uniq)\n", "")]
+    public void AVariableThatSeveralOriginsFixHasNoValueWhileAConstraintIsJudged(string form, string inputs, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n" +
+            "func f<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 0\nfunc f<U, V>(a: Inv<ref/U during x>, b: Inv<ref/V during y>) -> i32 => 1\n" +
+            "func g<T>(a: uniq/T, b: uniq/T) -> i32\n    T is not Owned\n    return 0\nfunc g<U, V>(a: uniq/(ref/U during x), b: uniq/(ref/V during y)) -> i32 => 1\n" +
+            $"func swap<T>(a: uniq/T, b: uniq/T) -> i32\n    T is Copy\n    return 1\nfunc host({inputs}) -> i32\n    origin p outlives static\n{body}" + Main,
+            records);
 }

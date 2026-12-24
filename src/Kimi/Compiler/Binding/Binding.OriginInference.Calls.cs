@@ -1385,8 +1385,8 @@ public sealed partial class Binding
 
     // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
     // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept. Any
-    // other, and one that another value or a part bound at it names (callNamed), is its region with an entry for each case that has a value: such a region "is in every case what that case solves", and a
-    // case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
+    // other, and one that another value or a part bound at it names (callNamed) or that several Origins fix (FixedBySeveral), is its region with an entry for each case that has a value: such a region "is in
+    // every case what that case solves", and a case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
         for (var node = 0; node < this.callSolved; node++)
@@ -1413,7 +1413,7 @@ public sealed partial class Binding
             {
                 solved = this.Meet(inference.Open(region, one!), region);
             }
-            else if (!alike || waits || (one is not null && this.callNamed.Contains(node)))
+            else if (!alike || waits || (one is not null && (this.callNamed.Contains(node) || this.FixedBySeveral(inference, variable))))
             {
                 solved = region;
                 for (var i = start; i < entries.Count; i++)
@@ -1646,6 +1646,28 @@ public sealed partial class Binding
         }
 
         return region is null ? meet ?? exact : exact ?? region;
+    }
+
+    // SPEC 15.3.6 (the owner's O-1183 (B)): whether several Origins, not all proven equal, fix `variable` (Partners), each read as a bound is: a region of the
+    // body as its candidate so far, and nothing where it has none. It equals none of them while a Constraint is judged: it stands by its region, whose one
+    // value (Fixed) is recorded once the candidate is selected (RecordOpenings), so a Constraint that needs the value is Unknown before.
+    private bool FixedBySeveral(OriginInference inference, BoundOrigin variable)
+    {
+        var (first, several, held) = ((BoundOrigin?)null, false, this.readsUnboundedRegion);
+        foreach (var (member, partner) in inference.Partners)
+        {
+            var read = ReferenceEquals(member, variable) ? this.ValueIn(partner, BodyOwner(inference.Use), BorrowPattern.None).Read : null;
+            var value = read is not null && RegionIn(read, this.formingBody) ? null : read;
+            foreach (var source in read is not null && value is null && this.NoAnswerYet(read) ? this.LocalRegionSources(read) : [])
+            {
+                value = value is null ? source.Origin : this.CandidateMeet(value, source.Origin);
+            }
+
+            several |= value is not null && !this.EqualAtUse(inference, first ??= value, value, RegionCases.Every);
+        }
+
+        this.readsUnboundedRegion = held;
+        return several && !inference.Statics.ContainsKey(variable);
     }
 
     // Writes OriginInference.Fixed and Partners from the variables whose partners are apart, each class once.
