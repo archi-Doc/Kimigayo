@@ -138,8 +138,8 @@ public sealed partial class Binding
     // then the Semantics cases a step five judged per case found the clause under (ClauseFact.Cases; G944), a Reason case mask over
     // Cases(use), as an acquisition's moving cases (BU-84). Recorded always (E2-5b) but at a use that already holds its judged
     // proposition (G1782, a same-node input), outside RecordConstraint's read: its callers RequireClauses (whose own test of the clause
-    // fact stays), FailPendingConstraint and FunctionReferences' single inapplicable candidate (B1 none by reading: each earlier failure
-    // returns).
+    // fact stays), FailPendingConstraint and FunctionReferences' single inapplicable candidate and selected Unknown one (B1 none by
+    // reading: each earlier failure returns, and the selected one owes no clause after its record).
     private BoundType? FailClauseRecord(Koto use, ReferenceConstraintFailure clause, BindingState state)
     {
         if (this.HoldsJudgedProposition(use, clause.Constraint))

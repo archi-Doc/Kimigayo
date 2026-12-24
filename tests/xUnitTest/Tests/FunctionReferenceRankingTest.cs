@@ -221,6 +221,16 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     public void AnOriginDropsNoFunctionBesideAnUnknownConstraint(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
+    // SPEC 10.1, 23.1.2 (PLAN G1745): a reference selected with an Unknown Constraint has that record and owes nothing after it: neither a
+    // clause that the bounds of the body refute later, its own (later-two-i) or a dropped candidate's (sofar-two-i), nor its clause again at
+    // the node within its parentheses (par-F-i). Before, the first two had an InternalInvariant_Kd beside the record, the third two records.
+    [Theory]
+    [InlineData("later-two-i", "func g<T, U>(t: T, u: U) -> i32\n    T is Owned\n    U is Copy\n    return 0\nfunc use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc host<X>(x: X, s: ref/i32 during static, b: ref/i32 during b1) -> i32\n    var v = s\n    let r = use(v, g, x@move)\n    v = b\n    return r\npublic func main() => ()\n", "UnprovenConstraint_Kd 10:20")]
+    [InlineData("sofar-two-i", "struct Bx<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\nstruct Cp<T>\n    Self is Copy when T is Copy\n    public let v: T\n    public init(v: T) => self.v = v@move\nfunc sel<T, U>(t: Bx<T>, u: Bx<Cp<U>>) -> i32\n    T is not Owned\n    return 1\nfunc sel<T, U>(t: Bx<ref/T during q>, u: Bx<U>) -> i32\n    U is Copy\n    return 2\nfunc use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc host<X>(x: Bx<Cp<X>>, s: ref/i32 during static, b: ref/i32 during b1) -> i32\n    var v = s\n    let r = use(Bx.init(v), sel, x@move)\n    v = b\n    return r\npublic func main() => ()\n", "UnprovenConstraint_Kd 19:29")]
+    [InlineData("par-F-i", "func use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc g<T, U>(a: T, w: U) -> i32\n    U is Copy\n    return 0\nfunc host<X>(x: X, k: ref/i32 during p) -> i32\n    return use(k, (g), x@move)\npublic func main() => ()\n", "UnprovenConstraint_Kd 8:19")]
+    public void AReferenceWithAnUnknownConstraintOwesNothing(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
+
     // SPEC 10.5.3 (PLAN G1747): an S that holds an open slot, in a parameter Type (parameter-*) or in its result (result-*), is not ranked:
     // a reference of which a function fits there waits, a tie (result-tie) and one best function (result-best) alike, and is judged at the
     // closed S after selection, where a tie or a misfit refuses the call. The direct argument and a Tuple literal's part answer alike in

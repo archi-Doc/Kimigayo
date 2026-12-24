@@ -246,7 +246,8 @@ public sealed partial class Binding
             }
 
             // SPEC 10.1 (PLAN G1745): an Unknown Constraint of the selected candidate, its own or its container's, is judged here: no later
-            // check of a reference proves it. The slots and the contract, which do not read its verdict, are judged beside it (SPEC 23.1.2).
+            // check of a reference proves it. The slots and the contract, which do not read its verdict, are judged beside it (SPEC 23.1.2),
+            // and a reference that has failed owes, solves and forms nothing; at an `F` the call rests on it.
             var unproven = evaluated[winner].PremiseUnknown;
             if (unproven)
             {
@@ -257,6 +258,16 @@ public sealed partial class Binding
             if (target.GenericArguments.Count != 0 && this.FailReferenceSlots(use, selected, target, required, scope, frames[winner]))
             {
                 return null; // Before the selection owes, solves or forms anything: no Item holds an Origin that S binds at each call.
+            }
+
+            if (unproven)
+            {
+                if (erase && this.ReferenceContract(use, selected, required, this.ReferenceContainer(use, selected), frames[winner]).Failure is { IsCondition: true } condition)
+                {
+                    this.RecordOrigin(use, new(null, this.ContractFact(use, condition, use)));
+                }
+
+                return null;
             }
 
             this.OweRefutations(use, evaluated.AsSpan(0, count), winner, [], 0);
@@ -277,12 +288,12 @@ public sealed partial class Binding
                 }
 
                 var item = this.CompleteFunctionItem(use, selected, frame.Types[..target.GenericArguments.Count], this.ReferenceContainer(use, selected), frame.Lengths[..target.GenericArguments.Count]);
-                return item is null || (erase && !this.ErasePart(use, item, required)) || unproven ? null : erase ? required : item;
+                return item is null || (erase && !this.ErasePart(use, item, required)) ? null : erase ? required : item;
             }
 
             // The reference is its Function Item; at a common Function Type that Item is erased (SPEC 7.7.4), whatever syntax names it.
             var concrete = this.CompleteFunctionItem(use, selected, default, this.ReferenceContainer(use, selected));
-            return concrete is null || (erase && !this.ErasePart(use, concrete, required)) || unproven ? null : erase ? required : concrete;
+            return concrete is null || (erase && !this.ErasePart(use, concrete, required)) ? null : erase ? required : concrete;
         }
         finally
         {
@@ -292,12 +303,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.6, 15.3.6, 15.6.1 (PLAN G379 (b)): the slots of the selected function, whose Origins decided no candidate's applicability: an
+    // SPEC 10.8, 15.3.6, 15.6.1 (PLAN G379 (b)): the slots of the selected function, whose Origins decided no candidate's applicability: an
     // input Origin that S binds at each call never becomes part of a bound argument. Whether a slot holds one, its failure recorded: the
     // slot that only per-call Origins of S would satisfy (PerCallReferenceSlot); any other by the condition that the contract fails with it,
-    // else as a missing Origin, or by the Unknown Constraint already recorded, which no Origin of the slot would prove (SPEC 10.6 asks the
-    // Constraints Proven). A written argument's slot holds the written Type (ExplicitReferenceAgrees): where it holds none of S's, the
-    // erasure judges it against S, or at an `F` the call's Callable proof.
+    // else as a missing Origin, which has no record yet beside an Unknown Constraint (PLAN: `slot-two-i`). A written argument's slot
+    // holds the written Type (ExplicitReferenceAgrees): where it holds none of S's, the erasure judges it against S, or at an `F` the
+    // call's Callable proof.
     private bool FailReferenceSlots(Koto use, BindingSymbol selected, FunctionKoto function, BoundType required, BindingScope scope, SlotFrame frame)
     {
         var inputs = this.OpenedSignature(required, null).Components[0];
