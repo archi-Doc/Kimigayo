@@ -579,6 +579,11 @@ public sealed partial class Binding
         // step (the table keeps each form), so every branch below, a decomposition and a first binding included, reads formed evidence.
         actual = this.ClassForm(actual, frame.View, out _);
         var arguments = frame.Types;
+
+        // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
+        // binding too: its first and every later one that differs in its Origins (the met branch below), so the reference's limit
+        // reads its distinct bindings (VariableReferenceSlot). A later one of the same normalized Type is that binding (SPEC 10.8).
+        var reference = structural && !relateLater && evidence is null;
         if (pattern.Kind == BoundTypeKind.AssociatedProjection)
         {
             // An associated Type is not an injective constructor: infer its receiver from
@@ -692,11 +697,6 @@ public sealed partial class Binding
                 return true;
             }
 
-            // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
-            // binding too: its first and every later one that differs in its Origins (the met branch below), so the reference's limit
-            // reads its distinct bindings (VariableReferenceSlot). A later one of the same normalized Type is that binding (SPEC 10.8).
-            var reference = structural && !relateLater && evidence is null;
-
             // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
             // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
             actual = reference ? actual : this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
@@ -730,12 +730,14 @@ public sealed partial class Binding
 
                 // Binding.OpenSlots (SPEC 10.8 Solving; K's D-1132, ArgFlow ruling 154): the expected result's match fills a slot with
                 // the structure its fills agree in (FillOpenSlots), so no traversal order keeps the first atom met; fills that still meet
-                // an atom against a part agree in none, and the match fails.
-                if (!structural && inferOrigins && !relateLater && evidence is null && (previous.ContainsOpenSlot || actual.ContainsOpenSlot))
+                // an atom against a part agree in none, and the match fails. A function reference's match at an open S fills alike, but
+                // there two distinct atoms hold: no reader keeps its fills, S is only compared, and the reference binds its slots again
+                // from the closed S after selection (SPEC 10.5.3; PLAN G1747).
+                if (inferOrigins && !relateLater && evidence is null && (previous.ContainsOpenSlot || actual.ContainsOpenSlot))
                 {
                     var kept = this.FillOpenSlots(previous, actual);
                     var met = this.FillOpenSlots(actual, previous);
-                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || apart))
+                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || (apart && !reference)))
                     {
                         return false;
                     }
@@ -881,8 +883,9 @@ public sealed partial class Binding
 
         // A local annotation's length hole (a negative Length, above) supplies no evidence for a callee's length slot. SPEC 10.8 Solving,
         // Binding.OpenSlots (ArgFlow rulings 166, 167): a length slot's bindings agree by the Type slot's rule above: the first is kept and an
-        // equal one agrees; evidence held against a fill's atom waits; in the expected result's match a length atom takes the closed length
-        // its fill meets, and two distinct atoms agree in none. InferLength keeps the length-specific forms.
+        // equal one agrees; evidence held against a fill's atom waits; in the expected result's match and a function reference's a length atom
+        // takes the closed length its fill meets, and two distinct atoms agree in none in the first, but hold in the second. InferLength
+        // keeps the length-specific forms.
         bool InferLengthSlot(BoundLength required, BoundLength supplied)
         {
             var holds = this.InferLength(required, supplied, binder.SlotOwner, frame, out var slot);
@@ -902,12 +905,12 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (structural || !inferOrigins || previous.ContainsOpenSlot == supplied.ContainsOpenSlot)
+            if (!inferOrigins || (previous.ContainsOpenSlot == supplied.ContainsOpenSlot && !(reference && previous.ContainsOpenSlot)))
             {
                 return false;
             }
 
-            if (previous.ContainsOpenSlot)
+            if (!supplied.ContainsOpenSlot)
             {
                 frame.SetLength(slot, supplied);
             }

@@ -19,6 +19,12 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string Broad = "func choose<F>(value: F) -> i32 => 0\n";
     private const string Narrow = "func choose(value: (i32) -> Never) -> i32 => 42\n";
 
+    // Generic functions whose slot a signature meets at one place, or at two.
+    private const string OneSlot = "func f<U>(a: U) -> U => a@move\n";
+    private const string TwoOfOneSlot = "func f<U>(a: U, b: U) -> () => ()\n";
+    private const string Container = "struct Holder<V>\n    public let v: V\n    public init(v: V) => self.v = v@move\n    public func conv<W>(a: V, b: W) -> () => ()\n";
+    private const string Lengths = "func f<length N>(a: ref/[N of i32], b: ref/[N of i32]) -> () => ()\nfunc same<length K, E>(a: [K of E]) -> [K of E] => a@move\n";
+
     // SPEC 10.4 step 3: of two fitting references, the one with no generic parameters of its own is selected, in either declaration order,
     // at an erasure and for a Callable bound, by value and borrowed.
     [Theory]
@@ -87,6 +93,39 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
             Assert.Equal(result.Diagnostics.Length, sent.Length);
             Assert.Contains(sent, x => x.Message.Contains("Results do not rank candidates", StringComparison.Ordinal));
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
+        }
+    }
+
+    // SPEC 10.5.3 ("against the closed parts"), 10.8 (Unbound slots), Binding.OpenSlots (PLAN G1747): while candidates are compared, a slot of
+    // S that the outer candidate leaves unbound holds against any part of a referenced function, whatever else binds that function's slot: a
+    // second parameter or the result (same-*), a written argument (expl-*), the container's (container), another unbound slot (atoms-*), a
+    // length (length-*). The reference is matched again once S is closed, so slots bound to different Types or lengths fail there (*-i;
+    // apart-i has two unbound slots at one place, `i32` and `f64` by their defaults). Each program passes the reference directly and as a
+    // Tuple literal's part. Before, the Tuple form of every valid row had no applicable candidate.
+    [Theory]
+    [InlineData("same-res", OneSlot, "T", "(i32) -> T", "x: T", "f", "1", true)]
+    [InlineData("same-ti", TwoOfOneSlot, "T", "(T, i32) -> ()", "x: T", "f", "1", true)]
+    [InlineData("same-it", TwoOfOneSlot, "T", "(i32, T) -> ()", "x: T", "f", "1", true)]
+    [InlineData("same-late-i", TwoOfOneSlot, "T", "(T, i64) -> ()", "x: T", "f", "1", false)]
+    [InlineData("expl", TwoOfOneSlot + "func f<U>(a: U) -> () => ()\n", "T", "(T) -> ()", "x: T", "f<i32>", "1", true)]
+    [InlineData("expl-i", TwoOfOneSlot + "func f<U>(a: U) -> () => ()\n", "T", "(T) -> ()", "x: T", "f<i64>", "1", false)]
+    [InlineData("expl-opt", "func f<U>(a: Option<U>) -> () => ()\nfunc f<U>(a: string, b: U) -> () => ()\n", "T", "(Option<T>) -> ()", "x: T", "f<i32>", "1", true)]
+    [InlineData("container", Container, "T", "(T, T) -> ()", "x: T", "Holder<i32>.conv", "1", true)]
+    [InlineData("container-i", Container, "T", "(T, T) -> ()", "x: T", "Holder<bool>.conv", "1", false)]
+    [InlineData("atoms-2", TwoOfOneSlot, "T, R", "(T, R) -> ()", "x: T, y: R", "f", "1, 2", true)]
+    [InlineData("atoms-in", TwoOfOneSlot, "T, R", "((T, i32), (i32, R)) -> ()", "x: T, y: R", "f", "1, 2", true)]
+    [InlineData("apart-i", TwoOfOneSlot, "T, R", "(T, R) -> ()", "x: T, y: R", "f", "1, 2.0", false)]
+    [InlineData("apart-res-i", OneSlot, "T, R", "(T) -> R", "x: T, y: R", "f", "1, 2.0", false)]
+    [InlineData("length", Lengths, "length M, E", "(ref/[M of E], ref/[2 of i32]) -> ()", "x: [M of E]", "f", "same([1, 2])", true)]
+    [InlineData("length-i", Lengths, "length M, E", "(ref/[M of E], ref/[2 of i32]) -> ()", "x: [M of E]", "f", "same([1, 2, 3])", false)]
+    [InlineData("length-2", Lengths, "length M, length K, E", "(ref/[M of E], ref/[K of E]) -> ()", "x: [M of E], y: [K of E]", "f", "same([1, 2]), same([3, 4])", true)]
+    [InlineData("length-2-i", Lengths, "length M, length K, E", "(ref/[M of E], ref/[K of E]) -> ()", "x: [M of E], y: [K of E]", "f", "same([1, 2]), same([3])", false)]
+    public void AnUnboundSlotOfTheExpectedSignatureHoldsAgainstAnyPart(string form, string functions, string slots, string signature, string parameters, string reference, string arguments, bool valid)
+    {
+        foreach (var (type, argument) in new[] { (signature, reference), ($"({signature}, i32)", $"({reference}, 1)") })
+        {
+            var use = $"run({argument}, {arguments})";
+            CompilationTestHelper.AssertRecordsAtLines(form, $"{functions}func run<{slots}>(p: {type}, {parameters}) -> () => ()\n{use}\n", valid ? string.Empty : "NoApplicableOverload_Kd: " + use);
         }
     }
 
