@@ -17,6 +17,7 @@ namespace Kimi.Compiler.Mir;
 // and the replay, since a chain or a join refills it without Settle; another leaves only when End finds none in it; the only reset is Initial.
 internal sealed partial class MirBorrows
 {
+    [Transitional("PLAN G3360", Reason = "The run without names goes when the origin judge has the relations of SPEC 15.6.4 that MirBorrows.Outliving names.")]
     private bool naming; // Whether a projection stands, at a callee that no one sees, for each Origin that it names too (AddGroupEnds).
     private int chainHead = -1; // The chain that is carried: its head and first block.
     private int chainFirst;

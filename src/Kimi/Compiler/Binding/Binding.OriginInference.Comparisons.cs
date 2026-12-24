@@ -18,7 +18,7 @@ public sealed partial class Binding
 {
     // The trials' requests share a premise session (PLAN G778). The local functions that read or write the solution take its spans as parameters: a local
     // function cannot capture a span. False where a variable that a bound names stays without a value.
-    [Transitional("PLAN G2962", Reason = "a contract comparison is solved once for all cases")]
+    [Transitional("PLAN G2962", Reason = "A contract comparison is solved once for all cases.")]
     private bool SolveComparison(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
     {
         Debug.Assert(InComparison(inference.Comparison), "A call is solved in each Semantics case alone (InternalInvariant; SolveCall).");
