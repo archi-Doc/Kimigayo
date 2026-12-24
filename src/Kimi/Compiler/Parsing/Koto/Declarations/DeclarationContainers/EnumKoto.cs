@@ -20,13 +20,13 @@ public sealed class EnumKoto : DeclarationContainerKoto
     public override bool IsInstantiable => true;
 
     /// <inheritdoc/>
-    public override bool SupportsGenerics => true;
+    public override bool TakesGenericParameters => true;
 
     /// <inheritdoc/>
-    public override bool SupportsOrigins => true;
+    public override bool TakesOriginHeader => true;
 
     /// <inheritdoc/>
-    public override bool SupportsTypeConstraints => true;
+    public override bool TakesConstraints => true;
 
     /// <summary>Initializes a new instance of the <see cref="EnumKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
@@ -44,6 +44,6 @@ public sealed class EnumKoto : DeclarationContainerKoto
     /// <inheritdoc/>
     public override void Parse(ref TokenReader reader)
     {
-        this.ParseMembers(ref reader, true, false);
+        this.ParseMembers(ref reader, parseDeclarationContainers: false);
     }
 }

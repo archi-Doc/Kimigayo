@@ -29,8 +29,8 @@ public class KotoHierarchyTest
 
         Assert.True(structure.IsInstantiable);
         Assert.True(enumeration.IsInstantiable);
-        Assert.True(structure.SupportsGenerics);
-        Assert.True(structure.SupportsOrigins);
+        Assert.True(structure.TakesGenericParameters);
+        Assert.True(structure.TakesOriginHeader);
 
         Assert.False(contract.IsInstantiable);
         Assert.False(contract.HasStaticMembersOnly);

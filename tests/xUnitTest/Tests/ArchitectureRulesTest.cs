@@ -618,8 +618,9 @@ public class ArchitectureRulesTest
     [InlineData("Private walks of what a value holds", "src/Kimi/Compiler/Binding", "*.cs", @"\b(?:HeldParts|BorrowShaped|BorrowTarget|PartPlace|HeldPart|Stores)\b(?=\()|\bPartPlace\b", 0)]
     // R7-N4 (RP6): Binding names no attribute by string; AttributeKoto.Classify is the one read of an attribute's Name.
     [InlineData("Attribute Name strings in Binding", "src/Kimi/Compiler/Binding", "*.cs", @"""(?:Layout|LibraryImport|Test|Lang|Intrinsic|CallerLocation|Unsupported)""", 0)]
-    // PLAN G1261 (R7 §10.1 item 2): no Supports* gate in Binding; an unverified adaptation is its table's located Unsupported_Kd.
-    [InlineData("Supports* gates in Binding", "src/Kimi/Compiler/Binding", "*.cs", @"\bSupports[A-Z]\w*", 0)]
+    // PLAN G1261 (R7 §10.1 item 2), G1781, G1820: no Supports* gate or name in the compiler; an unverified adaptation is its table's located
+    // Unsupported_Kd, and a fact of the grammar (TakesConstraints) or of IMPL 20.2.2 (IsSupportedLanguageVersion) is named for what it states.
+    [InlineData("Supports* gates", "src/Kimi", "*.cs", @"\bSupports[A-Z]\w*", 0)]
     // PLAN G2607 (RP6): no reading takes a Contract reference from its scope; the maker of a requirement's image applies it (RequirementPart).
     [InlineData("A scope's Contract reference", "src/Kimi/Compiler/Binding", "*.cs", @"\bConformancePath\??\.Contract\b", 0)]
     public void SourcePatternDoesNotGrow(string rule, string directory, string pattern, string regex, int limit)
