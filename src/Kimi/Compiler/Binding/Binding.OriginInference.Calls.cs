@@ -376,9 +376,9 @@ public sealed partial class Binding
 
                 for (var node = 0; node < this.callSolved; node++)
                 {
-                    // Of a class without a value each variable is still the one region ("equal and solved as one").
+                    // Of a class without a value, or with none yet (`Waits`), each variable is still the one region ("equal and solved as one").
                     var value = this.CallCandidate(this.callClassOf[node]);
-                    value = value == default && this.callClasses[this.callClassOf[node]].Region is { } one && !ReferenceEquals(one, this.callNodes[node].Region) ? new(one) { Recorded = true } : value;
+                    value = value.Origin is null && this.callClasses[this.callClassOf[node]].Region is { } one && !ReferenceEquals(one, this.callNodes[node].Region) ? new(one) { Recorded = true } : value;
                     this.callValues.Add(value with { Later = NamesLater(value.Origin) });
                 }
             }
@@ -805,29 +805,51 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("What a bound gives": "In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"): what `end`, an
-    // upper bound of the class `at`, gives, null for nothing, and only then the end as recorded; neither where the class alone stands in it.
+    // upper bound of the class `at`, gives, null for nothing, and only then the end as recorded; neither where the class alone stands in it. The meet is normalized before it is
+    // read (LeavesMeet).
     private (BoundOrigin? Gives, BoundOrigin? Recorded) ReadCallUpper(CallEnd end, int at)
     {
         var origin = this.CaseEnd(end, at);
-        var parts = this.originScratch.Rent(AtomCount(origin));
-        var (first, last) = (0, AtomCount(origin));
+        var count = AtomCount(origin);
+        var parts = this.originScratch.Rent(2 * count); // What each atom gives, at its place; then what those are read as that give nothing.
+        var (rest, kept, whole) = (count, 0, false);
         try
         {
-            for (var i = 0; i < AtomCount(origin); i++)
+            for (var i = 0; i < count; i++)
             {
-                if (this.ReadCallAtom(AtomAt(origin, i), at) is ({ } read, var gives))
+                var (read, gives) = this.ReadCallAtom(AtomAt(origin, i), at);
+                parts[i] = gives ? read! : null!;
+                if (!gives && read is not null)
                 {
-                    parts[gives ? first++ : --last] = read;
+                    parts[rest++] = read;
                 }
             }
 
-            return first != 0 ? (this.MeetOf(parts.AsSpan(0, first)), null) : last != AtomCount(origin) ? (null, this.MeetOf(parts.AsSpan(last, AtomCount(origin) - last))) : default;
+            var nothing = rest == count ? null : this.MeetOf(parts.AsSpan(count, rest - count));
+            for (var i = 0; i < count; i++)
+            {
+                if (parts[i] is { } read && this.LeavesMeet(AtomAt(origin, i), nothing) is var leaves and not true)
+                {
+                    (parts[kept++], whole) = (read, whole || leaves is null);
+                }
+            }
+
+            var given = kept == 0 ? null : this.MeetOf(parts.AsSpan(0, kept));
+            return given is null ? (null, nothing) : (whole ? this.Meet(given, nothing!) : given, null);
         }
         finally
         {
             this.originScratch.Return(parts, clearArray: true);
         }
     }
+
+    // SPEC 15.2.2 ("removing ... every operand proven to outlive a different remaining operand"): whether `operand`, one of a meet that gives something, leaves it beside
+    // `nothing`, what the operands are read as that give nothing, null for none: `(u and static)` is u. A class of the call stays, read as its candidate alone. A region of
+    // a body around this one is here its candidate (15.6.5), which is known once that body has ended: null before, so that the end stays whole.
+    private bool? LeavesMeet(BoundOrigin operand, BoundOrigin? nothing)
+        => nothing is null || this.callIndex.ContainsKey(operand) ? false
+            : !IsLocalRegion(operand) || !EnclosingAtom(operand, this.formingBody) ? this.OutlivesInCase(operand, nothing)
+            : this.RegionBounded(operand) ? this.OutlivesInCase(this.ValueIn(operand, this.BodyFunction(this.formingBody), this.callAt.Fixed).Read, nothing) : null;
 
     // SPEC 15.3.6 ("What a bound gives"): one atom of an upper bound of the class `at`, and whether it gives the candidate something. Another class is its candidate; it
     // stands by its region, and gives, where it waits or is on the reading cycle of `at`. A region of the body keeps its name: it gives where its value is not known
