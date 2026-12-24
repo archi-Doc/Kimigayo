@@ -155,11 +155,12 @@ public class BaseInputFormationBindingTest
     // of another one or a default. That base is found without the target's alias, and opening the alias must leave the answer: valid alone,
     // through two documents and through a chain of two bases, invalid where the opened members change it (a second Q; in stage 5 before a
     // default alias's; two answers that the aliases' order would choose from). Those with Unsupported_Kd are PLAN G3287's, a cycle due, but the
-    // last thirteen. No base moves once an alias has answered a lookup of the declarations with a target that an earlier run did not give, and
-    // E.H moves D's (valid).
-    // One that only a body uses stops no correction (V's base moves once T's is known; Late.G gives one() alone), here or in another
-    // document. The next three are the ways by which a base rests on such an answer: a line (Other's, an unrelated struct's, so the program
-    // is valid), access (T's base gives it Q's Kn in place of R's: 9.4.2) and a constant's initializer (Kc.n is Names.m, then G.m). In the
+    // last thirteen, of which five are invalid by O-1171 (A), a cycle due there too: access, the constant, the two whose alias gives T's base
+    // and the one whose alias moves with W and gives it. No base moves once an alias has answered a lookup of the declarations with a target
+    // that an earlier run did not give, and E.H moves D's (valid). One that only a body uses stops no
+    // correction (V's base moves once T's is known; Late.G gives one() alone), here or in another document. The next three are the ways by
+    // which a base rests on such an answer: a line (Other's, an unrelated struct's, so the program is valid), access (T's base gives it Q's
+    // Kn in place of R's: 9.4.2) and a constant's initializer (Kc.n is Names.m, then G.m). In the
     // three after them the base that moves is T's, which a plain clause names (Names.Oq, then G.Oq), and none that a projection gives: with
     // the alias opened in the second run and in the third, and valid without it. In the last four W's plain clause moves from Other.K to
     // Plain.K once T's base is known. No run misses the alias R.T.W.G, which moves with W: T's base rests on its answer; valid without it;

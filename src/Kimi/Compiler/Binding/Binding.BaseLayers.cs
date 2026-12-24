@@ -26,8 +26,8 @@ namespace Kimi.Compiler;
 //   that a plain clause names too (KnownBase.Named). A run's inputs are the bases and, through them, the aliases' targets: an answer to a
 //   lookup of the declarations counts if its alias's target is not the one that every earlier run gave, a miss being another (NoteAnswer).
 //   That target may rest on the base that moves, and opening the alias must leave the answer (SPEC 9.5; the owner's O-1171 (A)). If none has
-//   counted, the runs are those of the program without the aliases that moved. A later Bind of the source and mode unchanged (knownMode, set
-//   as a Bind completes) starts from the last run's bases, runs once and reports what it reported. An edit empties them (Invalidate).
+//   counted, the run that stands has no answer from an alias that moved. A later Bind of the source and mode unchanged (knownMode, set as a
+//   Bind completes) starts from the last run's bases, runs once and reports what it reported. An edit empties them (Invalidate).
 // - Ends: a chain follows values final in the run, each a function of the declaration, so it is periodic and BaseWalk ends it; a parameter
 //   or a projection through one is no struct and ends it. A recursion among a name's evaluation, Accessible and LookupMember passes
 //   DirectBase, Running at most once per struct on the stack, or BindType, resolvingTypes at most once per syntax.
@@ -279,7 +279,7 @@ public sealed partial class Binding
     /// and by an edit (Invalidate). Its members keep the names its readers use.</summary>
     private readonly struct KnownBaseRows(Binding binding)
     {
-        // Whether the latest pass's modules hold a known base: a Named row stands only beside one (LearnBases).
+        // Whether the latest pass's modules hold a known base: any other row stands only beside one (LearnBases).
         internal bool Any => new FamilyRows<(BoundType? Type, KnownBase State)>(binding, static (table, _) => HirTables.In(table).Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
 
         internal (BoundType? Type, KnownBase State) this[Koto node]
