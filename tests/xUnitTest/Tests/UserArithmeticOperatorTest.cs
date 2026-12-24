@@ -752,6 +752,8 @@ public class UserArithmeticOperatorTest
     // SPEC 13.3.4 under 8.2.3 (R7-C2 c3-3 b1a): the right's evidence holds for a left that is the counterpart by an identity premise
     // (lp-id-v, lp-id-out-v, generated at i32 by lp-id-run-v) or by structure, its Origins then checked (o1-v, o1-i), as on the ordinary
     // route. The valid rows were UnprovenConstraint_Kd or OperatorNotDefined_Kd unless another premise named the left.
+    // inline-i states today's verdict, not SPEC's: 15.6.5 refuses it as it does the same value in a local (inline-let-i), but no fit reads
+    // the Origins of a literal that its operation bound before its call (PLAN G3250).
     [Theory]
     [InlineData("lp-id-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U>\n    let x = t + v\n    return ()\n" + MainLine, "")]
     [InlineData("lp-id-out-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<T>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\n" + MainLine, "")]
@@ -760,6 +762,9 @@ public class UserArithmeticOperatorTest
     [InlineData("lp-id-two-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U> and LeftAddable<T>\n    let x = t + v\n" + MainLine, "")]
     [InlineData("o1-v", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    origin y outlives z\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "")]
     [InlineData("o1-i", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
+    [InlineData("compound-v", "func f<T, U, V>(t: T, v: ref/V) -> T\n    T is Copy\n    T is U\n    V is LeftAddable<U>\n    V.(LeftAddable<U>).Output is T\n    var a = t\n    a += v\n    return a\n" + MainLine, "")]
+    [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
+    [InlineData("inline-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "")]
     public void TheRightsEvidenceHoldsForTheLeftItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1a]", program, records);
 

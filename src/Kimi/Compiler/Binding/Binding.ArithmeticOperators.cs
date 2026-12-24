@@ -90,8 +90,8 @@ public sealed partial class Binding
         }
 
         // SPEC 13.3.4: the right's Left Contract. A provider on the right needs a built-in numeric or a numeric literal-only left (the
-        // table's third row); any other typed left takes it only by directly applicable evidence, asked at the right. A pair that takes
-        // neither Contract route is the built-in table's (BindBinary).
+        // table's third row); any typed left takes it by directly applicable evidence, asked at the right. A pair that takes neither
+        // Contract route is the built-in table's (BindBinary).
         var reverse = !ordinary && rightCore is not null && (leftCore is not null || NumericLiteralDefault(binary.Left) is not null) &&
             (((leftCore is null || numeric) && UserArithmeticProvider(rightCore)) ||
                 this.ApplicablePremises(rightCore, binary.Left, leftCore, ArithmeticContract(operation, true), scope, binary) > 0);
