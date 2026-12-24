@@ -217,7 +217,7 @@ public sealed partial class Binding
     }
 
     // The position the premises of `signature` (a Closure's call signature, met covariantly) give the Origin `atom` or the Type slot
-    // `slot` (ClosureArgumentOccurrence, HeldSlotPosition), which they join into OccurrenceOf's; no occurrence where they name neither.
+    // `slot` (SlotOf), which they join into OccurrenceOf's; no occurrence where they name neither.
     private RegionPosition PremisePosition(BoundType signature, BoundOrigin? atom, BindingSymbol? slot, Koto use)
     {
         var join = new TargetPremises(atom, slot);

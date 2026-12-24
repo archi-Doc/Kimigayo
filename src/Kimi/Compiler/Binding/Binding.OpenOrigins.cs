@@ -156,7 +156,7 @@ public sealed partial class Binding
 
     // J2: the polarity of Origin argument `index` of `type` at `polarity` (SlotComponentPolarity's), by its variance.
     private static int OriginArgumentPolarity(BoundType type, int index, int polarity, Binding binding)
-        => polarity == EveryPosition ? EveryPosition : ComposePolarity(polarity, binding.OriginArgumentVariance(type, index, binding));
+        => polarity == EveryPosition ? EveryPosition : ComposePolarity(polarity, binding.OriginArgumentVariance(type, index));
 
     // The polarity of a position of `variance` at `polarity` (1, -1 or 0), the one composition of an Origin solve's walks.
     private static int ComposePolarity(int polarity, OriginVariance variance)
@@ -321,7 +321,7 @@ public sealed partial class Binding
         }
 
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
-        return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null, this) switch
+        return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null) switch
         {
             OriginVariance.Covariant => !this.HasRecordedBound(region),
             OriginVariance.Contravariant => row is not { BelowCount: not 0 },
