@@ -21,8 +21,8 @@ namespace Kimi.Compiler;
 // One table says what a node met is to the walk (NodeOf).
 // Must not: record, read the candidate of a region while its set is open (VisitChains forms no value but of an enclosing body's region; a
 // request's bits are read once its walk has closed), take a relation absent in the case, or decide elsewhere than in NodeOf what a met node
-// is to CloseChains. A
-// `let` region's declaration keeps LowerEnds (15.3.6's exception).
+// is to CloseChains. What a
+// `let` region's declaration fixes from lower bounds is no end of this walk: CaseStrongest compares the bounds as recorded (15.3.6's exception).
 public sealed partial class Binding
 {
     // What a node of a body's recorded relations is to the walk for lower bounds (NodeOf): an end (End) and followed (Inner). None: it rests
