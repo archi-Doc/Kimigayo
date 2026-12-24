@@ -103,6 +103,10 @@ public sealed partial class Binding
     // The first clause at the highest rank of a clause list, or of the lists a scope holds (G351a).
     private static ClauseFact? FirstAtVerdict(ClauseFact? best, ClauseFact clause) => clause.Rank > (best?.Rank ?? 0) ? clause : best;
 
+    // The run's refusal of `limit` for `scope`'s declaration (its row), recorded or not; null while none was reached.
+    private static Refusal? RefusalOf(BindingScope scope, BindingFailure limit)
+        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit);
+
     // Opens a proof scope: a connective's operand, a clause list, a disjunction of conformance paths, a conformance's own parts, a
     // capability request; a judgment combining parts is one scope, and each part's scope nests in it. It pushes a clear slot; the
     // enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
@@ -551,9 +555,6 @@ public sealed partial class Binding
     // answer rests on (HeldAgreementAnswer; O-639 (e) A4-2, DECISIONS R7-M275). The library holds no row.
     private Koto? RecordedRefusal(BindingScope scope, BindingFailure limit)
         => RefusalOf(scope, limit) is { Recorded: true } refusal ? refusal.Use : null;
-
-    private static Refusal? RefusalOf(BindingScope scope, BindingFailure limit)
-        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit);
 
     // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
     // (its row, read here too; AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or
