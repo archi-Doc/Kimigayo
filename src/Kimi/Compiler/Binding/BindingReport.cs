@@ -4,6 +4,7 @@
 // (ProblemFact), one problem per check key (Subject, Requirement, Condition).
 // Input: Add calls of Binding's recorder (Binding.Problems.cs), each a problem and its facts; Keep calls, each a Type-, length- or Origin-valued fact's value
 // (KeepChecked a Checked fact's packed one); KeepSlot calls, each the condition of the record that set a subject's slot;
+// Complete calls, each the facts of a problem whose check knew them only later (a duplicate declaration's, once its group is whole);
 // Unlink and Restore calls of a retried or abandoned attempt.
 // Output: a subject's problems in recording order, a problem by its key, a subject's slot problem (FindSlot), its facts, a fact's kept value.
 // Invariants: a linked subject's rows, its slot's condition and the key index agree, Unlink and Restore keeping them in step; a report
@@ -271,6 +272,16 @@ internal sealed class BindingReport
         }
 
         return added;
+    }
+
+    /// <summary>Gives a problem the facts its check knew only after it recorded the problem (a duplicate declaration's, once its group is
+    /// whole), in place of those it was recorded with.</summary>
+    /// <param name="problem">The problem's index.</param>
+    /// <param name="facts">Its facts.</param>
+    internal void Complete(int problem, ReadOnlySpan<ProblemFact> facts)
+    {
+        this.rows[problem] = this.rows[problem] with { Start = this.facts.Count, Count = facts.Length };
+        this.facts.AddRange(facts);
     }
 
     /// <summary>Names one more cause of a problem: an input that failed after the check that read it (SPEC 23.1.2).</summary>

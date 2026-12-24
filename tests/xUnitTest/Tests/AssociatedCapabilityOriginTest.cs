@@ -33,7 +33,7 @@ public class AssociatedCapabilityOriginTest
     // R7-C2c2 c2-2 row (2) (SPEC 8.5.1, 8.5.4: an associated Type's Origin arguments are applied positionally, per use): at depth 2 the
     // clause row of `I.(C).Next is C` is taken at the use's Origins, as row (1) takes a fact's: o2 (the use's `a` for the clause's
     // `step`), rv4 (the use's own Origin spelled `step`: by binder, not by name), rv5 (two Origins, `Pair(b, a)`, by position). Each
-    // with its invalid twin. Until C3 row (1) also reaches o2 through the eager derived facts (design-c22 §7.1).
+    // with its invalid twin. Until the phase of repairs row (1) also reaches o2 through the eager derived facts (design-c22 §7.1).
     [Theory]
     [InlineData("o2", Next + "func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during a\n    I is C\n    return value.get()\n", "")]
     [InlineData("o2n", Next + "func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during b\n    I is C\n    return value.get()\n", "MissingOriginBinding_Kd: func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during b")]
