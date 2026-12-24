@@ -295,6 +295,39 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.6, 8.15.2: once `region`, which waited for its body's end, has its value, each value of the body with an entry that is the region itself is read again
+    // (ValueEntries): the entry stood for the cases in which the region had no value yet, and stands beside none that it has (EntryIn). Each such value's own region is recorded below `region`.
+    private void ReadInPlace(BoundOrigin region)
+    {
+        var row = this.Region(region)!;
+        for (var i = 0; i < row.BelowCount; i++)
+        {
+            var slot = row.Below(i).Origin;
+            if (this.ValueRow(slot, row.Body) is not { AtCall: null } named)
+            {
+                continue;
+            }
+
+            var value = named.Published.ToArray();
+            if (!Array.Exists(value, entry => ReferenceEquals(entry.Origin, region)))
+            {
+                continue;
+            }
+
+            if (IsCallRegion(slot))
+            {
+                var start = this.valueAtoms.Count;
+                this.valueAtoms.AddRange(value);
+                this.PublishCallValue(slot, this.valueAtoms, start, false);
+            }
+            else
+            {
+                var equality = named.Equality;
+                this.PublishRegionValue(slot, value, region.Binder!).Equality |= equality;
+            }
+        }
+    }
+
     // SPEC 15.6.4 step 3: the one publication of the value that a call fixes for its `region`, `entries` from `start` on, which it takes from the list: what the
     // body reads in its place, so an entry that names a region with a value is read through it (ValueEntries). An entry that names a `Pending` region of the body
     // is left out, as that region has its value after this one (O-799 (P)): its cases are read by the region's bounds. Without an entry the row stays open.
@@ -308,6 +341,13 @@ public sealed partial class Binding
         {
             row.AtCall = row.BoundsSoFar();
             (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
+        }
+
+        // Without a lower bound's value, and with no upper bound beside its call's, it is read as their meet already, each in turn (ValueSources): it stays open.
+        if (row is { AtCall: { } call, Published.IsEmpty: true } && !waits && row.Parents.Count == call.Parents.Count && entries.FindIndex(start, static x => x.Lower) < 0)
+        {
+            entries.RemoveRange(start, first - start);
+            return;
         }
 
         for (var i = start; i < first; i++)
@@ -341,6 +381,11 @@ public sealed partial class Binding
             if (unsettled || row.AtCall is not null)
             {
                 this.HandBounds(region, row, published);
+            }
+
+            if (row.AtCall is not null && !waits)
+            {
+                this.ReadInPlace(region);
             }
         }
 
