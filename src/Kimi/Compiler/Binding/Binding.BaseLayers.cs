@@ -4,37 +4,37 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// BaseLayers (R7-N2d; DECISIONS R7-Mnn): a struct's base chain by declaration. SPEC 6.2.2: a struct names at most one direct base.
-// - Responsibility: the one reading of a base clause as the declaration it names (DirectBase, DeclQueryKind.DirectBase), the one walk of
-//   those readings, and the one rule for a read while a clause is not ready.
-// - Inputs: the struct's declaration; its clause's Type, else the clause's name evaluated in the struct's scope, role NoContainer.
-// - Outputs: the clause's Type's Symbol, else AdtDef.DirectBase, a clean read's name or a failed clause's, which BindType's read of the same
-//   name repeats, so a layer and its clause's Type cannot disagree; earlyReads.
-// - In progress: while a clause is read, by this query (Running) or by its BindType (resolvingTypes), its struct's layers read as ended: a
-//   clause resolves without them (SPEC 9.5), its name and arguments alike. A verification evaluates a clause's read the same way.
-// - Ready: a clause with a Type, a clause naming a struct, and from clausesBindable on a failed clause. Before clausesBindable no
-//   associated specification can be read, so a clause is read by its name; from then on a demand binds it, its demander's consultation
-//   frame suspended. A read of a clause not ready ends the chain and counts in notReadyReads; so does a read of one in progress. A read
-//   that moved the count stores nothing: it is read again at the next demand.
-// - Early reads: a Type name's or a value name's lookup (NamePath, Lookup) that saw the count move is noted with what it selected, the
-//   last such read of a use (a use read in both rows is no length when its Type read is taken: IsLengthArgument), and evaluated again
-//   after the first ValidateBaseDeclarations (VerifyEarlyReads). An equal answer stands. On a different one the declarations run once more
-//   with knownBases, the final Types of the clauses that name no struct, read as ready and counted (secondRun). A difference in that run is
-//   Unsupported_Kd at the use. Only a first run fills knownBases, and it starts from none, so they are what a cold Bind of the source and
-//   mode computes; a later Bind of both unchanged (knownMode, set as a Bind completes) starts from them as that cold Bind's second run, runs
-//   once and reports what it reports. An edit empties them (Invalidate).
+// BaseLayers (R7-N2d, R7-D2 d3; DECISIONS Q38, the owner's O-1166 (A)): a struct's base chain by declaration. SPEC 6.2.2: a struct names at
+// most one direct base.
+// - Responsibility: the one reading of a base clause, as the declaration it names (DirectBase, DeclQueryKind.DirectBase) and as its Type
+//   (BaseType), the one walk of the declarations, and the runs that settle them (LearnBases).
+// - Inputs: the struct's declaration; its clause's Type, else its known Type (knownBases), else the clause's name evaluated in the struct's
+//   scope, role NoContainer. A known Type answers only while its clause cannot be bound yet (before clausesBindable) or is being bound;
+//   from clausesBindable on a demand binds the clause (BindBase), so the answer is the run's own.
+// - Outputs: the declaration that Type or name gives; the name's is AdtDef.DirectBase, which BindType's read of the same name repeats, so a
+//   layer and its clause's Type cannot disagree.
+// - A clause's own names resolve without its struct's layers (SPEC 9.5): asked at a site in the clause, while it is evaluated or bound, the
+//   chain ends there. Another declaration's names, bound meanwhile, read them.
+// - Unsure: a clause whose name gives no struct (a projection: its Type needs the program's conformances, premises and inference) and one
+//   that its own evaluation reaches again from another declaration end the chain, and the query is Error.
+// - Runs: the run that stands read every base as it is, so no name's answer follows the declarations' order. A clause left Error whose
+//   binding gives a struct is learned (LearnBases, after ValidateBaseDeclarations) and the declarations run again, reading it from their
+//   start. Each run learns a base or corrects a known one, each base once, so the runs end, at most (bases learned) + (bases corrected) + 1
+//   of them: two for a program whose lines name no base through another, n + 1 for a chain of n in which each line's Name is found in the
+//   base before it. A known base that moves after its correction is a located limit, Unsupported_Kd at its clause: one that depends on
+//   itself, or whose line names bases that different runs corrected. So is any that moves once an alias has opened late (aliasOpenedLate):
+//   the alias's target may rest on that base, and opening it must leave the answer (SPEC 9.5; the owner's O-1171 (A)). A later Bind of
+//   the source and mode unchanged (knownMode, set as a Bind completes) starts from the last run's bases, runs once and reports what it
+//   reported. An edit empties them (Invalidate).
 // - Ends: a chain follows values final in the run, each a function of the declaration, so it is periodic and BaseWalk ends it; a parameter
 //   or a projection through one is no struct and ends it. A recursion among a name's evaluation, Accessible and LookupMember passes
 //   DirectBase, Running at most once per struct on the stack, or BindType, resolvingTypes at most once per syntax.
-// - Removal: clausesBindable, notReadyReads, earlyReads and knownBases with their NodeColumns families EarlyReads and KnownBases,
-//   knownMode, secondRun, verifiedClause, StartRuns, VerifyEarlyReads, Bind's loop and the second PublishInheritedOptOuts go at R7-D2 d3
-//   (plan §5.0, conformances), when a conformance's specification is read by demand; ClausesOpen, with bindingLaterClauses, and its readers
-//   stay (RetainLayerOutlives' deferredLayers, PairSlotCondition's assertion, PairSlotCases' Unsettled, the early object forms and
+// - clausesBindable and ClausesOpen, with bindingLaterClauses, and their readers stay (RetainLayerOutlives' deferredLayers,
+//   PairSlotCondition's assertion, PairSlotCases' Unsettled, the early object forms, the InheritedConformances accessors and
 //   AlsoAssociated's early read; DECISIONS R7-M348, R7-M640, PLAN G2437).
-// - Prohibited: a guard, depth bound or visited set in a reader; a judgment or a record here (ValidateBaseDeclaration owns them).
+// - Prohibited: a guard, depth bound or visited set in a reader; a judgment of a base here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
 {
-    private readonly EarlyReadRows earlyReads;
     private readonly KnownBaseRows knownBases;
     private readonly List<(BoundType Type, BindingSymbol Evidence, BindingScope Scope, Koto Use)> heldSupplies = new(); // SupplyUse, SupplyHeld.
     private bool clausesBindable;
@@ -46,27 +46,23 @@ public sealed partial class Binding
     // environment that such a clause demands).
     private bool ClausesOpen => !this.clausesBindable || (this.bindingLaterClauses && !this.formingBody.IsBody);
 
-    private int notReadyReads;
     private BindingMode? knownMode;
-    private bool secondRun;
-    private Koto? verifiedClause;
+    private bool aliasOpenedLate; // An alias target missed in an earlier run (LearnBases); kept with knownBases.
     private int baseSteps;
-
-    // Name: a value name's (Lookup), read again by name; null for a Type name, read again by its syntax (ReadAgain).
-    internal readonly record struct EarlyRead(BindingScope Scope, LookupRole Role, int Arity, BindingSymbol? Symbol, string? Name);
 
     /// <summary>Gets the steps the walks over BaseLayers took in the latest pass, read by the scaling tests.</summary>
     internal int BaseLayerWork => this.baseSteps;
 
-    // A Bind starts as a second run only from the bases a completed Bind of this mode computed, so no run's result seeds the run after it.
+    // A Bind starts from the known bases only where a completed Bind of this mode left them: it repeats that Bind's last run.
     private void StartRuns(BindingMode mode)
     {
-        this.secondRun = this.knownMode == mode && this.knownBases.Any;
-        this.knownMode = null;
-        if (!this.secondRun)
+        if (this.knownMode != mode || !this.knownBases.Any)
         {
             this.knownBases.Empty();
+            this.aliasOpenedLate = false;
         }
+
+        this.knownMode = null;
     }
 
     private BindingSymbol? DirectBase(StructKoto structure)
@@ -76,10 +72,20 @@ public sealed partial class Binding
             return null;
         }
 
-        if (HirTables.TypeOf(clause) is null ? this.resolvingTypes.Contains(clause) : ReferenceEquals(clause, this.verifiedClause))
+        if (HirTables.TypeOf(clause) is { } type)
         {
-            this.notReadyReads++;
+            return type.Symbol;
+        }
+
+        var open = this.resolvingTypes.Contains(clause);
+        if (open && this.RunsIn(clause))
+        {
             return null;
+        }
+
+        if (this.knownBases.GetValueOrDefault(structure) is { } known)
+        {
+            return (open || !this.clausesBindable ? known : this.BindBase(structure, clause))?.Symbol;
         }
 
         var symbol = HirTables.Symbol(structure)!;
@@ -87,107 +93,101 @@ public sealed partial class Binding
         switch (this.BeginQuery(symbol, DeclQueryKind.DirectBase))
         {
             case DeclState.Done:
-                return HirTables.TypeOf(clause)?.Symbol ?? shape.DirectBase;
-            case DeclState.Running:
-                this.notReadyReads++;
+                return shape.DirectBase;
+            case DeclState.Running when !this.RunsIn(clause):
+                this.FailQuery(symbol, DeclQueryKind.DirectBase);
+                return null;
+            case DeclState.Running or DeclState.Error:
                 return null;
         }
 
+        var frame = this.BeginSite(clause);
+        shape.DirectBase = this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0);
+        this.ResumeConsultation(frame);
+        if (this.QueryRecord(symbol, DeclQueryKind.DirectBase) is null && shape.DirectBase?.Declaration is not StructKoto)
+        {
+            this.FailQuery(symbol, DeclQueryKind.DirectBase);
+        }
+
+        this.CompleteQuery(symbol, DeclQueryKind.DirectBase);
+        return this.QueryRecord(symbol, DeclQueryKind.DirectBase) is null ? shape.DirectBase : null;
+    }
+
+    // Whether the running site lies in a base clause: what is asked now is asked by the clause's own names (SPEC 9.5).
+    private bool RunsIn(Koto clause) => this.runningSite.Node is { } site && IsWithin(site, clause);
+
+    // A base clause's Type: bound; bound here from clausesBindable on; before, known, or bound where it names its struct by itself. Null: too
+    // early, or failed. A clause under binding answers as before clausesBindable, else it is the cycle that BindType reports (SPEC 9.5).
+    private BoundType? BaseType(StructKoto structure, Koto clause)
+    {
+        if (HirTables.TypeOf(clause) is { } bound)
+        {
+            return bound;
+        }
+
+        var open = this.resolvingTypes.Contains(clause);
+        if (!open && this.clausesBindable)
+        {
+            return this.BindBase(structure, clause);
+        }
+
         var scope = this.scopes[structure];
-        var reads = this.notReadyReads;
-        if (this.clausesBindable && HirTables.TypeOf(clause) is null)
-        {
-            var consultation = this.SuspendConsultation(); // The clause is its declaration's, never the demander's prerequisite.
-            try
-            {
-                this.BindType(clause, scope);
-            }
-            finally
-            {
-                this.ResumeConsultation(consultation);
-            }
-        }
-        else if (!this.clausesBindable && HirTables.TypeOf(clause) is null && this.knownBases.GetValueOrDefault(structure) is { } known)
-        {
-            this.AbandonQuery(symbol, DeclQueryKind.DirectBase);
-            this.notReadyReads++;
-            return known.Symbol;
-        }
+        return this.DirectBase(structure) is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(clause, scope) : open ? this.BindType(clause, scope) : null;
+    }
 
-        var named = HirTables.TypeOf(clause)?.Symbol ?? this.ProbePath(clause, scope, UseRow(clause), 0);
-        var failed = this.clausesBindable && clause.BindingFailure != BindingFailure.None;
-        if (HirTables.TypeOf(clause) is not null || failed || (reads == this.notReadyReads && named?.Declaration is StructKoto))
+    // Binds a base clause on demand: it is its declaration's, never the demander's prerequisite.
+    private BoundType? BindBase(StructKoto structure, Koto clause)
+    {
+        var consultation = this.SuspendConsultation();
+        try
         {
-            shape.DirectBase = named;
-            this.CompleteQuery(symbol, DeclQueryKind.DirectBase);
-            return named;
+            return this.BindType(clause, this.scopes[structure]);
         }
-
-        this.AbandonQuery(symbol, DeclQueryKind.DirectBase);
-        if (named?.Declaration is StructKoto)
+        finally
         {
-            return named; // Noted by the read above it, and verified with the clause's own read.
+            this.ResumeConsultation(consultation);
         }
-
-        this.notReadyReads++; // A projected clause names its struct once bound.
-        return null;
     }
 
     private BaseChain BaseLayers(StructKoto structure) => new(this, HirTables.Symbol(structure)!);
 
-    // True when the declarations must run again, with every clause that names no struct known. The walk reads the running pass's early
-    // reads in d8's order and writes none (PagedColumn's Prohibitions: an enumeration is read to its end before a Ref that carves a
-    // page): ReadAgain publishes nothing, and an early read's writers (NamePath, Lookup) publish. No later step reads them: this step runs
-    // once per run, and a rerun's run advances the pass counter.
-    private bool VerifyEarlyReads()
+    // True when the declarations run again: this run read a base before its clause's Type could answer (DirectBase's Error), or by a known
+    // Type that its clause's binding now corrects, once for a base and only where no alias has opened late (aliasOpenedLate).
+    private bool LearnBases()
     {
         var again = false;
-        var reads = this.earlyReads.Values.In(this.pass);
-        while (reads.MoveNext())
-        {
-            var (use, read) = (reads.Node, reads.Current);
-
-            // A clause's own read is evaluated as it was read: without its struct's layers.
-            this.verifiedClause = read.Scope.Owner is StructKoto { BaseClause: { } own } && IsWithin(use, own) ? own : null;
-            var final = this.ReadAgain(use, read);
-            this.verifiedClause = null;
-            var missing = use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType;
-            if (ReferenceEquals(final, read.Symbol) || !(missing || read.Symbol is not null || HirTables.TypeOf(use) is not null))
-            {
-                continue;
-            }
-
-            again |= !this.secondRun;
-            if (!this.secondRun)
-            {
-                continue;
-            }
-
-            if (missing)
-            {
-                this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
-                this.ClearRests(use);
-            }
-
-            _ = missing ? this.RecordPending(use, BindingFailure.Unsupported, []) : this.Record(use, BindingFailure.Unsupported, []);
-        }
-
-        if (!again)
-        {
-            return false;
-        }
-
-        this.secondRun = true;
-        this.knownBases.Empty();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is StructKoto { BaseClause: { } clause } structure && HirTables.TypeOf(clause) is { } type && this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0)?.Declaration is not StructKoto)
+            if (this.nodes[i] is not StructKoto { BaseClause: { } clause } structure || HirTables.TypeOf(clause) is not { Symbol.Declaration: StructKoto } type)
             {
-                this.knownBases[structure] = type;
+                continue;
             }
+
+            var (known, corrected) = this.knownBases.Row(structure);
+            var symbol = HirTables.Symbol(structure)!;
+            if (ReferenceEquals(known, type) || (known is null && this.QueryRecord(symbol, DeclQueryKind.DirectBase) is null))
+            {
+                continue;
+            }
+
+            if (known is not null && (corrected || this.aliasOpenedLate))
+            {
+                this.RecordPending(clause, BindingFailure.Unsupported, []); // No Type settled: what reads the clause rests on it.
+                continue;
+            }
+
+            this.knownBases[structure] = (type, known is not null);
+            again = true;
         }
 
-        return true;
+        if (again)
+        {
+            this.writtenParts.Clear(); // A part read in this run may hold a base that moves (Binding.AsWritten).
+            this.programParts.Clear();
+            this.aliasOpenedLate |= this.aliases.Exists(alias => this.aliasTargets.TryGetValue(alias, out var target) && target is null);
+        }
+
+        return again;
     }
 
     // Brent's test over a walk of declarations: no memory beyond a mark, a cycle found within about three times the walk's distinct steps.
@@ -215,7 +215,8 @@ public sealed partial class Binding
         }
     }
 
-    // The declarations above a struct, nearest first; a non-struct, a clause not ready and a repeat end it.
+    // The declarations above a struct, nearest first; a non-struct, a base neither bound, known nor named and a repeat
+    // end it.
     private struct BaseChain
     {
         private readonly Binding binding;
@@ -240,34 +241,24 @@ public sealed partial class Binding
         }
     }
 
-    /// <summary>The `earlyReads` family's one accessor (DECISIONS BU-220): a pass family, a use's last lookup in the pass that saw a base
-    /// clause not ready, with what it selected, in the use's module's NodeColumns at its SyntaxId; VerifyEarlyReads, its one reader, walks
-    /// the running pass's rows. Its members keep the names its readers use.</summary>
-    private readonly struct EarlyReadRows(Binding binding)
-    {
-        internal FamilyRows<EarlyRead> Values => new(binding, static (table, b) => HirTables.In(table).Families.EarlyReads.Enumerate(b));
-
-        internal EarlyRead this[Koto use]
-        {
-            set => HirTables.Of(use).Families.EarlyReads.Ref(use.SyntaxId, binding) = value;
-        }
-    }
-
-    /// <summary>The `knownBases` family's one accessor (DECISIONS BU-220): a kept family, the final Type of a struct's base clause that names
-    /// no struct, filled by a first run whose early reads differ (VerifyEarlyReads) in the struct's module's NodeColumns at its SyntaxId and
-    /// kept for the second run and the later Binds of the source and mode that start from it; emptied over the latest pass's modules by a
-    /// Bind that does not (StartRuns), before each fill and by an edit (Invalidate). Its members keep the names its readers use.</summary>
+    /// <summary>The `knownBases` family's one accessor (DECISIONS BU-220): a kept family, the Type of a struct's base clause that a run
+    /// read too early, learned at the run's end (LearnBases), and whether a later run corrected it, in the struct's module's NodeColumns at its SyntaxId and kept for the runs after
+    /// it and the later Binds of the source and mode; emptied over the latest pass's modules by a Bind that does not start from it (StartRuns)
+    /// and by an edit (Invalidate). Its members keep the names its readers use.</summary>
     private readonly struct KnownBaseRows(Binding binding)
     {
         // Whether the latest pass's modules hold a known base.
-        internal bool Any => new FamilyRows<BoundType?>(binding, static (table, _) => HirTables.In(table).Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
+        internal bool Any => new FamilyRows<(BoundType? Type, bool Corrected)>(binding, static (table, _) => HirTables.In(table).Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
 
-        internal BoundType this[StructKoto structure]
+        internal (BoundType Type, bool Corrected) this[StructKoto structure]
         {
             set => HirTables.Of(structure).Families.KnownBases.Ref(structure.SyntaxId) = value;
         }
 
-        internal BoundType? GetValueOrDefault(StructKoto structure) => structure.SyntaxOwner is { } table ? HirTables.In(table).Families.KnownBases.Get(structure.SyntaxId) : null;
+        internal BoundType? GetValueOrDefault(StructKoto structure) => this.Row(structure).Type;
+
+        // A struct's known base and whether a run has corrected it.
+        internal (BoundType? Type, bool Corrected) Row(StructKoto structure) => structure.SyntaxOwner is { } table ? HirTables.In(table).Families.KnownBases.Get(structure.SyntaxId) : default;
 
         internal void Empty()
         {

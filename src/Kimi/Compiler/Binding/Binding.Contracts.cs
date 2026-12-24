@@ -22,7 +22,7 @@ public sealed partial class Binding
     // where the gate's Unknown is no proof's: only the initializer of a static that a header's length names (BindLength).
     // A reader that would defer or record on that Unknown records one located Unsupported_Kd instead, final, so no
     // later binding meets it: the Unproven selection, the waiting re-trial's Pending (CheckDefaulted) and the final unproven
-    // requirement (RequireConstraint). An Unknown applicability left to Check records nothing. Removal: R7-D2 d3 (a gate read by demand).
+    // requirement (RequireConstraint). An Unknown applicability left to Check records nothing. Removal: PLAN G2975 (b).
     private bool EarlyInferredBody => !this.contractHeadersReady && this.formingBody.IsBody;
 
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>

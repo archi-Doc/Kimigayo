@@ -226,7 +226,7 @@ public sealed partial class Binding
         }
 
         // SPEC 23.1.2: the repair candidates are no input of the stopped use, which never read them (the stop ended its lookup), so they
-        // are decided with no frame open, as DirectBase binds a clause: a later Container's failed base is not the use's prerequisite.
+        // are decided with no frame open, as BaseType binds a clause: a later Container's failed base is not the use's prerequisite.
         var consultation = this.SuspendConsultation();
         try
         {

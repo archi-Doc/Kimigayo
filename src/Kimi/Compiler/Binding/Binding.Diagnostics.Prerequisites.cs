@@ -1215,7 +1215,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier reads off, as dev's range removal did; its
+    // A step that fails a use again (VerifyEarlyProjections) takes its earlier reads off, as dev's range removal did; its
     // other rests stay. Writes only over a present row, so a node without rests numbers no node, carves no page and makes no foreign entry.
     private void ClearRests(Koto node)
     {

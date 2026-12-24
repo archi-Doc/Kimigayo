@@ -316,7 +316,7 @@ public class PairCaseTypeTest
     // Type argument, a Type requirement, an associated Type, a header a binding set demands) reads settled admitted sets: its binders'
     // Semantics premises, `when` lists included, are bound before any other clause, whatever the order. A set whose slot exists in every
     // case or in none is settled; a mixing one only where no Contract premise or Contract scope on its chain can narrow it later (W),
-    // else the default is the located limit until R7-D2 d3.
+    // else the default is the located limit (DECISIONS R7-M640, Q39).
     [Theory]
     [InlineData("func g<s2/U, V, F>(d: s2/U, v: V, f: F) -> i32\n    s2 is ref or uniq\n    F is Callable<owner, (s2/Option<U>, V) -> ref/i32>\n    return 0\n", "")] // fp-g-v: V, fail-first (CheckFaulted_Kd before): a Callable signature's result default over s2's all-borrow cases (E1)
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is ref or uniq\n    F is Callable<owner, (s/U) -> ref/i32>\n    return 0\n", "")] // sw-orig-v: V, fail-first: the original s/U (E1)

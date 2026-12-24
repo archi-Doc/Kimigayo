@@ -116,7 +116,6 @@ public sealed partial class Binding
         this.formationCauses = new(this);
         this.judgedOccurrences = new(this);
         this.knownBases = new(this);
-        this.earlyReads = new(this);
         this.resolvedSlices = new(this);
         this.matchPlans = new(this);
         this.indexedPatterns = new(this);
@@ -279,7 +278,7 @@ public sealed partial class Binding
     private static bool InRanks(BindingSymbol? symbol, int lowest, int highest)
         => (symbol is null ? DeclarationRank : HeaderRank(symbol)) is var rank && rank >= lowest && rank <= highest;
 
-    // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound. False: run them again (VerifyEarlyReads).
+    // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound. False: run them again (LearnBases).
     private bool BindDeclarations(BindingMode mode)
     {
         // Source guards are all indexed now; a removed guard may have become an arm body.
@@ -293,7 +292,6 @@ public sealed partial class Binding
         this.PrepareContracts();
         this.BindConstraints();
         this.clausesBindable = true;
-        this.PublishInheritedOptOuts();
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
         this.PrepareInheritedScopes(); // SPEC 8.8.2, PLAN G651 a2 (form M): the heir scopes at the end of the registrations.
@@ -307,7 +305,7 @@ public sealed partial class Binding
         this.ValidateVirtualDeclarations();
         this.ValidateLayoutFragments();
         this.ValidateBaseDeclarations();
-        if (this.VerifyEarlyReads())
+        if (this.LearnBases())
         {
             return false;
         }
@@ -379,7 +377,7 @@ public sealed partial class Binding
     // and their ranks are the Index's, so no later step adds one.
     private void BindDeclarationHeaders()
     {
-        this.laterHeaders.Clear(); // A run that VerifyEarlyReads or a throw ended left its own.
+        this.laterHeaders.Clear(); // A run that LearnBases or a throw ended left its own.
         for (var i = 0; i < this.nodes.Count; i++)
         {
             if (HirTables.Symbol(this.nodes[i]) is not { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol || !ReferenceEquals(symbol.Declaration, this.nodes[i]))

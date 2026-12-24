@@ -183,8 +183,9 @@ public partial class SyntaxIdTest
         }
 
         Assert.Same(before, Read<Array>(Column(), "arena"));
-        Assert.Same(row, Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]));
+        Assert.Same(Kept(row), Kept(Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId])));
 
+        static object? Kept(object? row) => row is ITuple known ? known[0] : row; // KnownBases' row holds its Type beside the correction's bit.
         object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
     }
 
@@ -206,7 +207,7 @@ public partial class SyntaxIdTest
     // result checks' of a while loop's condition, the publisher's and the lint walk's of an `if`'s
     // result; the guess rule's is written only after a Bind, by the lint report and MIR:
     // CurrentControlFlowTest.AGuessQueryAskedAgainAnswersTheSameNodes; D-932's
-    // ReachedThroughBorrow, a member read below an owned Array's element; B5a's EarlyReads, j4's reads of a projected base not ready;
+    // ReachedThroughBorrow, a member read below an owned Array's element;
     // B2b-2's ResolvedSlices, a slice selected by a range value; R7-N5 E's Prerequisites (R7-E5's rest row), the read rests of
     // `s == missing`, which read the missed Name; PrerequisiteVisits, the walk of a
     // clause whose subject failed, which IsDerived takes in the Bind; DuplicateDeclarations, a repeated `let`; B1b-1's ResolvingTypes,
@@ -254,7 +255,6 @@ public partial class SyntaxIdTest
     [InlineData("ResultCompletions", "func f(n: i32) -> i32\n    var s = 0\n    while s < n => s = s + 1\n    return s\n")]
     [InlineData("PublishedCompletions", "func f(b: bool) -> i32\n    let x = if b => 1 else => 2\n    return x\n")]
     [InlineData("LintCompletions", "func f(b: bool) -> i32\n    let x = if b => 1 else => 2\n    return x\n")]
-    [InlineData("EarlyReads", BaseInputFormationBindingTest.J4)]
     [InlineData("ResolvedSlices", "let values: [4 of i32] = [1, 2, 3, 4]\nlet inner = 1..^1\nlet part = values[inner]\n")]
     [InlineData("ResolvingTypes", "let x: i32 = 1\n")]
     [InlineData("SynthesizedCalls", "milestone:Milestone23")]
