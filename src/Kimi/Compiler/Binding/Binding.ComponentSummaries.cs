@@ -660,13 +660,13 @@ public sealed partial class Binding
         {
             summary.Unresolved = true;
         }
-        else if (outcome.Subject is not { } subject)
+        else if (outcome.Subject is null)
         {
             this.Walk(summary, this.WithInnermost(projection, later, type), intrinsic, stored, query);
         }
         else
         {
-            this.ReadBinding(summary, outcome.Path!, outcome.Identity, subject, projection, intrinsic, later, stored, query);
+            this.ReadBinding(summary, outcome, projection, intrinsic, later, stored, query);
         }
     }
 
@@ -675,8 +675,9 @@ public sealed partial class Binding
     // (Antisubstitute; none or several is the named limit at the reading node's site; more than ProjectionBound steps, the reading node's
     // family site), read by its parts mapped through the Subject. An inherited path's node is its source's (InheritedBindingSource) under
     // the base clause's instance.
-    private void ReadBinding(ComponentSummary summary, BoundConformancePath path, BoundRequirement identity, BoundType subject, BoundType projection, IntrinsicKind intrinsic, int later, int stored, uint query)
+    private void ReadBinding(ComponentSummary summary, in ProjectionOutcome outcome, BoundType projection, IntrinsicKind intrinsic, int later, int stored, uint query)
     {
+        var (path, identity, subject) = (outcome.Path!, outcome.Identity, outcome.Subject!);
         while (path.InheritedBase is { } inheritedBase)
         {
             if (this.InheritedBindingSource(path, identity, out _) is not { } source || this.StoredType(inheritedBase, subject) is not { } instance)
