@@ -834,7 +834,7 @@ public sealed partial class Binding
                 }
                 else if (cases == SlotPresence.Unsettled)
                 {
-                    // DECISIONS R7-M372 (removed at R7-D2 d3): an input whose cases clause binding has not settled (PairSlotCases) leaves
+                    // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
                     // the default unknown: a located limit, as a specialization argument's below.
                     this.Record(use, BindingFailure.Unsupported, []);
                     return null;

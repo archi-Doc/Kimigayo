@@ -48,8 +48,8 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     }
 
     // SPEC 8.3, 15.6.1 (PLAN G492-a (ii); the owner's O-363 (a), O-385 (a)): a captured `let` view's slot is its region, so a contract
-    // record names the comparison's end as held, the region, with no Borrow related (R4-M133's display is a relation record's), as its
-    // `var view` twin on dev does; CapturedBorrow above keeps the captured Borrow's record.
+    // record names the comparison's end as held, the region, related at the local's name (DIAGNOSTICS, Origin relations) with no Borrow
+    // related (R4-M133's display is a relation record's), as its `var view` twin does; CapturedBorrow above keeps the captured Borrow's record.
     [Fact]
     public void ACapturedLetViewIsNamedAsItsRegion()
     {
@@ -57,7 +57,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
         Assert.Contains("the result requires the omitted Origin of view outlives static", error.Note, StringComparison.Ordinal);
-        Assert.DoesNotContain(error.Related!, static x => x.Role == "origin");
+        Assert.Equal(new SourceSpan(source.IndexOf("view =", StringComparison.Ordinal), 4), Assert.Single(error.Related!, static x => x.Role == "origin").Span);
     }
 
     // SPEC 10.5, 8.3: an Unknown Constraint proves neither applicability nor its negation, so another applicable candidate is not selected;

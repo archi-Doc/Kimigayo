@@ -29,8 +29,8 @@ namespace Kimi.Compiler;
 // - Removal: clausesBindable, notReadyReads, earlyReads and knownBases with their NodeColumns families EarlyReads and KnownBases,
 //   knownMode, secondRun, verifiedClause, StartRuns, VerifyEarlyReads, Bind's loop and the second PublishInheritedOptOuts go at R7-D2 d3
 //   (plan §5.0, conformances), when a conformance's specification is read by demand; ClausesOpen, with bindingLaterClauses, and its readers
-//   go with it (RetainLayerOutlives' deferredLayers, PairSlotCondition's assertion, PairSlotCases' Unsettled, the early object forms and
-//   AlsoAssociated's early read; DECISIONS R7-M348, PLAN G2437).
+//   stay (RetainLayerOutlives' deferredLayers, PairSlotCondition's assertion, PairSlotCases' Unsettled, the early object forms and
+//   AlsoAssociated's early read; DECISIONS R7-M348, R7-M640, PLAN G2437).
 // - Prohibited: a guard, depth bound or visited set in a reader; a judgment or a record here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
 {

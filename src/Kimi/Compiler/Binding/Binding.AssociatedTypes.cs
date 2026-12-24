@@ -363,7 +363,7 @@ public sealed partial class Binding
     // register (VerifyEarlyProjections).
     private void NoteEarlyProjection(MemberAccessKoto use, BoundType type, BindingScope scope, string name, BindingSymbol? qualifier)
     {
-        if (!this.impls.Reached(ImplTable.AdmissionPoint.SelfClauses) && type.Symbol?.Declaration is StructKoto or EnumKoto)
+        if (!this.conformancesRegistered && type.Symbol?.Declaration is StructKoto or EnumKoto)
         {
             this.earlyProjections.Add((use, PathEnd.Projection, type, scope, name, qualifier));
         }
@@ -1823,7 +1823,7 @@ public sealed partial class Binding
     // The binding keyed by an associated identity on a root path, as it was made for that identity.
     private AssociatedBinding? KeyedBinding(BoundConformancePath path, BoundRequirement associated)
     {
-        if (path.AssociatedBindings is { } bindings && this.impls.Admits(path.Type, ImplTable.AdmissionPoint.AssociatedBindings))
+        if (path.AssociatedBindings is { } bindings)
         {
             for (var i = 0; i < bindings.Count; i++)
             {

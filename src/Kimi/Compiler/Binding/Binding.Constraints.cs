@@ -31,8 +31,8 @@ public sealed partial class Binding
 
     // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
     // (None) or after the conformances, or before every other clause as a Semantics premise; and whether its requirement names a
-    // non-intrinsic Contract, read only by PairSlotCases' W. Semantics and NamesContract go at R7-D2 d3 with clausesBindable (DECISIONS
-    // R7-M372).
+    // non-intrinsic Contract, read only by PairSlotCases' W. Semantics and NamesContract stay with clausesBindable (DECISIONS R7-M372,
+    // R7-M640).
     [Flags]
     internal enum ClauseOrder : byte
     {
@@ -462,7 +462,6 @@ public sealed partial class Binding
                 this.RegisterConformances();
                 this.BindCopyDeclarations();
                 this.RegisterConditionalConformances();
-                this.impls.Advance(ImplTable.AdmissionPoint.ConditionalClauses); // Point 2 (rule (a)).
                 this.RegisterInheritedConformances();
             }
         }
@@ -489,9 +488,8 @@ public sealed partial class Binding
         this.ExpandContractPremises();
         this.PublishSourceStates();
         this.PrepareAssociatedBindings();
-        this.impls.Advance(ImplTable.AdmissionPoint.AssociatedBindings); // Point 3 (rule (a)).
-        // SPEC 8.3.3: after point 3, where the arguments' normalization exists ("normalized under K's premises": a binding is admitted
-        // from here). Uses read the failure through the failed-context read, the states through ValidateConformances' publication.
+        // SPEC 8.3.3: after PrepareAssociatedBindings, where the arguments' normalization exists ("normalized under K's premises"). Uses read
+        // the failure through the failed-context read, the states through ValidateConformances' publication.
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess(0);
@@ -675,7 +673,7 @@ public sealed partial class Binding
         => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
             ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
 
-    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; removed at R7-D2 d3 with clausesBindable, when a reader demands the premises it reads): the
+    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; kept: R7-M640): the
     // Semantics premises of every clause list the passes bind, a conditional conformance's premise list included, bind before any other
     // clause, so an admitted set read during clause binding (PairSlotCases) holds them whatever the clause order. Every other clause's
     // order is decided on the way, so W reads each NamesContract row before any clause binds; semanticsBound marks the end. A recovery
@@ -717,8 +715,8 @@ public sealed partial class Binding
 
     // A clause's pre-binding decisions (ClauseOrder), made once per Bind run before any Constraint binds (BindSemanticsPremises asks every
     // clause first). It waits for the conformances when it names an associated projection (SPEC 8.5, 15.3.1), except a conformance
-    // declaration (DeclaresConformance): RegisterConformances registers it after pass 0, so it binds in pass 0 (point 1,
-    // ImplTable.Reached). It is a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
+    // declaration (DeclaresConformance): RegisterConformances registers it after pass 0, so it binds in pass 0. It is
+    // a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
     // else it names a non-intrinsic Contract when a requirement leaf does (NamesContract), never a conformance declaration, which is no
     // premise. Neither is asked of an associate item (a Contract's, whose scope W refuses) or a recovery clause, whose subject
     // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does, and a

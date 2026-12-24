@@ -284,7 +284,7 @@ public sealed partial class Binding
 
         if (operation == ConversionBinding.ObjectCreation)
         {
-            if (this.ObjectPayloadOptOut(source.Symbol) is { } renounced)
+            if (source.Symbol?.ObjectPayloadOptOut is { } renounced)
             {
                 this.FailObjectPayload(conversion, renounced);
                 return false;

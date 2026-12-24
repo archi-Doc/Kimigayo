@@ -21,9 +21,14 @@ public sealed partial class Binding
 
     // Early reads of the conformances (VerifyEarlyProjections), each with the path end its producer formed (End): a Projection over a
     // declared struct or enum that found no associated Type before this pass's conformance declarations registered (NoteEarlyProjection),
-    // and a Selected nested Type whose 9.7.3 judgment found no evidence before the proofs answer (AlsoAssociated). Temporary (G621, G728):
-    // removed when R7-D2 d3 reads conformance declarations by demand.
+    // and a Selected nested Type whose 9.7.3 judgment found no evidence before the proofs answer (AlsoAssociated). They go
+    // with G621's located limit, which stays past R7 (PLAN G621; the owner's O-1163 (A)).
     private readonly List<(MemberAccessKoto Use, PathEnd End, BoundType Type, BindingScope Scope, string Name, BindingSymbol? Qualifier)> earlyProjections = new();
+
+    // Whether this pass's Self clauses have registered: before, a Name that a declared Type's conformances may supply is a projection
+    // (EvaluateMember) and one not found is noted (NoteEarlyProjection). It goes with G621's located limit, as
+    // earlyProjections.
+    private bool conformancesRegistered;
 
     // Object forms over a concrete Type formed before the opt-outs are published (VerifyEarlyObjectForms).
     private List<(Koto Use, BoundType Target)>? earlyObjectForms;
@@ -56,7 +61,7 @@ public sealed partial class Binding
             }
         }
 
-        this.impls.Advance(ImplTable.AdmissionPoint.SelfClauses); // Point 1: this pass's conformance declarations have registered (rule (a)).
+        this.conformancesRegistered = true;
         this.VerifyEarlyProjections();
         this.PublishInheritedOptOuts();
 
@@ -239,7 +244,7 @@ public sealed partial class Binding
     // the form with NotObjectPayload_Kd naming the declaring Type. BindType reads it at formation and VerifyEarlyObjectForms once more.
     private bool RenouncedObjectTarget(Koto form, BoundType target)
     {
-        if (this.ObjectPayloadOptOut(target.Symbol) is not { } renounced)
+        if (target.Symbol?.ObjectPayloadOptOut is not { } renounced)
         {
             return false;
         }
@@ -248,17 +253,11 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.7.3: a Type's ObjectPayload opt-out, its own or inherited, as the running pass reads it, the one read of it: a library Type's
-    // from the Self-clause registrar's step (point 1, rule (a)), where the library's registration published it; a program Type's as its
-    // pass writes it.
-    private BindingSymbol? ObjectPayloadOptOut(BindingSymbol? type)
-        => type is not null && this.impls.Admits(type, ImplTable.AdmissionPoint.SelfClauses) ? type.ObjectPayloadOptOut : null;
-
     private BindingSymbol? InheritedObjectPayloadOptOut(StructKoto structure)
     {
         foreach (var layer in this.BaseLayers(structure))
         {
-            if (this.ObjectPayloadOptOut(layer) is { } optOut)
+            if (layer.ObjectPayloadOptOut is { } optOut)
             {
                 return optOut;
             }
