@@ -109,8 +109,15 @@ internal sealed partial class TyCtxt
             {
                 foreach (var origin in places.Chosen)
                 {
-                    var (above, into) = this.ChosenAt(flow, callable, origin, view);
-                    flow.AddUnseen(places.Nodes, above, into);
+                    var (known, above, into) = this.ChosenAt(flow, callable, origin, view);
+                    if (known)
+                    {
+                        flow.AddUnseen(places.Nodes, above, into);
+                    }
+                    else
+                    {
+                        flow.AddUnseen(places.Nodes);
+                    }
                 }
             }
         }
@@ -305,15 +312,19 @@ internal sealed partial class TyCtxt
     // choice, so a Loan comes there only from what outlives the meet of all that the signature has above it (Above, the contract's nodes; with none, nothing
     // does), and goes on to each node that the body may choose there, one that all of these outlive (Into: the first ones, which stand for all, since the rows
     // are closed). A requirement's signature has its own clauses, whose relations the contract has too; what its evidence owes the contract has not, so that
-    // is not asked here. The contract that the callable is itself has a node for the Origin. Past a limit, or with one above that the contract has no node for,
-    // what is above is not known: with none given, every node may be chosen and has every Loan.
-    private (short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin, Binding.RetentionView view)
+    // is not asked here. The contract that the callable is itself has a node for the Origin. What is above is not Known where a hidden part stands there that
+    // names an Origin which the signature chooses, for the contract has no node for it, and what it stores may be what the contract relates (PLAN G3332 ends
+    // this): a callable that no one sees then takes at each node of its group what leads there, and a known one leaves at Into, by those above that have a
+    // node. A signature that chooses more Origins than a graph has nodes (FlowBound) has none, while the contract is whole without them: with none given
+    // above, every node may be chosen and has every Loan.
+    private (bool Known, short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin, Binding.RetentionView view)
     {
         var signature = callable.Signature;
         var itself = flow.Node(origin) >= 0 && (callable.Member is null || ReferenceEquals(callable.Member, flow.Instance));
         var asked = itself ? flow : this.ValueContract(signature, signature, view.Premises!, view.Cases, callable.Function);
         var (at, above) = (asked.Node(origin), new List<short>());
-        for (var x = 0; at >= 0 && x < asked.Origins.Length; x++)
+        var whole = at >= 0 && asked.State == FlowState.Whole;
+        for (var x = 0; whole && x < asked.Origins.Length; x++)
         {
             var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder);
             if (!own && asked.Proven(x, at))
@@ -322,17 +333,14 @@ internal sealed partial class TyCtxt
             }
         }
 
-        if (at < 0 || asked.State != FlowState.Whole || above.Contains(-1))
+        var known = above.RemoveAll(static x => x < 0) == 0;
+        if (whole && known && (itself || above.Count == 0))
         {
-            above.Clear();
-        }
-        else if (itself || above.Count == 0)
-        {
-            return ([.. above], above.Count == 0 ? [] : [(short)at]);
+            return (known, [.. above], above.Count == 0 ? [] : [(short)at]);
         }
 
         var open = Enumerable.Range(0, flow.Origins.Length).Where(x => above.TrueForAll(y => flow.Proven(y, x))).ToArray();
-        return ([.. above], [.. open.Where(x => !Array.Exists(open, y => y != x && flow.Proven(y, x) && (y < x || !flow.Proven(x, y)))).Select(static x => (short)x)]);
+        return (known, [.. above], [.. open.Where(x => !Array.Exists(open, y => y != x && flow.Proven(y, x) && (y < x || !flow.Proven(x, y)))).Select(static x => (short)x)]);
     }
 
     // The graph of a callable value under the premises its Types are read in (Premises, RecordOf's rule for one that is handed over); `member`: the

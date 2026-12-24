@@ -192,6 +192,21 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses (`Self.View(a)`, `F.Pl(e)`) leaves open what stands above the chosen
+    // Origin. Each node of the group then takes what leads to it, and no other node of the contract: a view by a key keeps nothing of the key, and what C holds may
+    // come out where C stands.
+    [Theory]
+    [InlineData("contract Store<K>\n    associate View(a)\n    func find(self: ref/Self during a, key: ref/K) -> Option<Self.View(a)>\nfunc has<S, K, U>(s: ref/S, key: ref/K, other: U) -> U\n    S is Store<K>\n    match s.find(key)\n        .Some(let v) => return other@move\n        .None => return other@move\nfunc run<S>(s: ref/S, y: uniq/Array<i32> during v) -> i32\n    S is Store<ref/i32 during v>\n    let z = 2\n    let k: ref/i32 during v = y@follow[0]@ref\n    let r = has(s, k@ref, z@ref)\n    y@follow = []\n    return r@follow\n", "")]
+    [InlineData("contract Gp\n    associate Pl(a)\n    func give(self: ref/Self during a) -> Self.Pl(a)\ncontract Vw<F, U>\n    F is Gp\n    func vw(self: ref/Self, i: ref/i32 during e, p: ref/F.Pl(e) during d, u: U) -> ref/i32 during d\nfunc app<C, F, U>(c: ref/C, g: ref/F, t: ref/i32 during z, u: U) -> ref/i32 during z\n    F is Gp\n    C is Vw<F, U>\n    return t\nfunc run<C, F>(c: ref/C, g: ref/F, y: uniq/Array<i32> during v) -> i32\n    F is Gp\n    C is Vw<F, ref/i32 during v>\n    let z = 2\n    let k: ref/i32 during v = y@follow[0]@ref\n    let r = app(c, g, z@ref, k)\n    y@follow = []\n    return r@follow\n", "")]
+    [InlineData("contract Gp\n    associate Pl(a)\n    func give(self: ref/Self during a) -> Self.Pl(a)\ncontract Vw<F, U>\n    F is Gp\n    func vw(self: ref/Self, i: ref/i32 during e, p: ref/F.Pl(e) during d, u: U) -> ref/i32 during d\nfunc app<C, F, U>(c: ref/C during q, f: ref/F, i: ref/i32 during e, p: ref/F.Pl(e) during q, u: U) -> ref/i32 during q\n    F is Gp\n    C is Vw<F, U>\n    return c.vw(i, p, u@move)\nfunc run<C, F>(c: ref/C during q, f: ref/F, i: ref/i32 during e, p: ref/F.Pl(e) during q, y: uniq/Array<i32> during v) -> i32\n    F is Gp\n    C is Vw<F, ref/i32 during v>\n    let k: ref/i32 during v = y@follow[0]@ref\n    let r = app(c, f, i, p, k)\n    y@follow = []\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = []")]
+    public void AHiddenPartThatTheSignatureChoosesLetsItsGroupTake(string program, string records)
+        => Assert.Equal(records, Records(program + "public func main() => ()\n"));
+
+    // SPEC 15.6, 15.6.4: a part that a Type stores at a meet takes only where a slot of the meet does: Two's stand past `ref` alone, whatever stands beside it.
+    [Fact]
+    public void AStoredMeetTakesWhereASlotOfItDoes()
+        => Assert.Equal(string.Empty, Records("struct Two {a, b}\n    public var p: ref/i32 during a\n    public var q: ref/i32 during b\n    public var r: ref/i32 during (a and b)\n    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n        self.r = p\nfunc app<T, V, U>(t: T, v: uniq/V during z, u: U, f: ((T, uniq/V during z), U) -> ()) -> T\n    T is Copy\n    let r = t\n    f((t, v), u@move)\n    return r\nfunc putt(o: (ref/Two{q} during c, uniq/(ref/i32 during k) during m), u: ref/i32 during (q.a and q.b)) => ()\nfunc g(two: ref/Two{o} during v, y: uniq/Array<i32> during w) -> i32\n    origin w outlives (o.a and o.b)\n    var h = two@follow.p\n    let k: ref/i32 during (o.a and o.b) = y@follow[0]@ref\n    let r = app(two, h@uniq, k, putt)\n    y@follow = []\n    return r@follow.p@follow\npublic func main() => ()\n"));
+
     // SPEC 15.6.4: the signature that a requirement is asked at has the requirement's own clauses, so what they set above such an Origin leads there. What a
     // conformance's evidence owes is not among them (AHandedRequirementsOwnRecordHoldsWhatItsEvidenceOwes, the last row).
     [Theory]

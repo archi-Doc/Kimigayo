@@ -449,8 +449,9 @@ public sealed partial class Binding
     // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
     // it. What the body gives the callable may have a part at a meet too. Takers: where a Loan may be left. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
-    // may write, a meet that a Type stores a part at included; what a callable inside the signature gives goes to the function called and is neither. Any other
-    // callable may keep what it is given, but nothing past a shared layer. A signature past the position limit shows no place, so each node takes what any has.
+    // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
+    // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do. A
+    // signature past the position limit shows no place, so each node takes what any has.
     private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
@@ -468,7 +469,7 @@ public sealed partial class Binding
             for (var i = 0; i <= inputs.Length; i++)
             {
                 var type = i < inputs.Length ? inputs[i] : function.Components[1];
-                var (first, takes) = (meets.Count, false);
+                var (first, ends) = (meets.Count, new List<short>());
                 past |= !inner && this.PastPositionLimit(type);
                 foreach (ref readonly var place in this.Positions(type))
                 {
@@ -480,7 +481,6 @@ public sealed partial class Binding
                     var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
                     var taken = leaves || (keeps && (inner || !place.PastShared));
-                    takes |= taken;
                     if (leaves && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
                     {
                         chosen.Add(origin);
@@ -491,14 +491,15 @@ public sealed partial class Binding
                         nodes.Add(at);
                     }
 
-                    if (at >= 0 && taken && !takers.Exists(x => x.Into[0] == at))
+                    if (at >= 0 && taken && !ends.Contains(at))
                     {
-                        takers.Add(([at], [at]));
+                        ends.Add(at);
                     }
                 }
 
                 this.AddStoredMeets(type, Stated, meets);
-                takers.AddRange(takes ? meets[first..].Select(static x => (x.Slots, new[] { x.Node })) : []);
+                takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
+                takers.AddRange(meets[first..].Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
             }
 
             short Stated(BoundOrigin origin)
@@ -859,6 +860,10 @@ internal sealed class ContractFlow
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
     internal void Relate(int from, int to) => this.outlives[(from * this.words) + (to >> 6)] |= 1UL << to;
+
+    /// <summary>Adds what a callable may do whose own contract is not known (<see cref="StatedUnseen"/>), where each node of its group takes what leads to it.</summary>
+    /// <param name="nodes">Its group.</param>
+    internal void AddUnseen(short[] nodes) => Array.ForEach(nodes, node => this.AddUnseen(nodes, [node], [node]));
 
     /// <summary>Adds what a callable may do whose own contract is not known (<see cref="StatedUnseen"/>).</summary>
     /// <param name="nodes">Its group.</param>
