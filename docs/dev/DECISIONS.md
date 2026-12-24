@@ -15472,6 +15472,8 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **Rejected:** a per-row derivation round (a use-supplied row has no canonical round); removing the use supply from the view's
     table for every reader (C3's cutover); re-rooting by a restarted request (`PremiseRefines` over `RefinesFrom`: the history
     re-enters through the view's table).
+  - Amended by PLAN G3285 (2026-12-24; Q-1559): the removal is no unit of R7 any more. Where this entry says "until R7-C3" or "R7-C3
+    removes the syntax-triggered supply", read PLAN G3285 (the phase of repairs).
 - **R7-M45 The class graph's edges are a constructor's components and a projection's Contract arguments** (Front, 2026-11-19;
   R7-C2c2 c2-4b step 1, commit (1), Q-528; Major, an acceptance mover; design `design-c24.md` R2.1, R4.1-R4.11: the design review's
   Revision 4 re-check, F's C2 ruling 186, the implementation review ACCEPT WITH CONDITIONS on 93a1281b9, ruling 200; the owner's
@@ -41780,7 +41782,7 @@ current plan's prefix (R7-M* during R7).
   - **Moves (Q13).** None.
 - **R7-M641 A header binds no body but the initializer of a length's static, where it may be a constant: the code of a header that
   infers a Type is removed, and a length asks its constant's form before it binds it (PLAN G2975 (b1), (b2))** (2026-12-24;
-  Middle; Q-1543; Major; 728a46fc6d) SPEC 11.6, 4.2, 8.3.3.
+  Middle; Q-1543; Major; 5bf9bcf269) SPEC 11.6, 4.2, 8.3.3.
   - G-1. R7-M580 left no header that infers a Type, and its Consequence bullet kept the gate's two arms "until (b) judges the
     initializer's form first": (b) is this entry. The code that served such a header goes: the walk of the headers that a
     request's Type contains, the bodies that a header left to the pass, the header's reading of a literal's body, and the rank of
