@@ -30,7 +30,7 @@ namespace Kimi.Compiler;
 // - Invariants: one compare per check, no table; Binding's walks recurse at most the limit plus a written layer's syntax depth
 //   (BU-112), inside the compile stack's margin (DECISIONS U-D2's entry). Every refusal, not every growth, has an owner, never
 //   a silent null. Outside every site during the run it is, inside a capability work, RefuseProof's at the work scope's
-//   declaration (R7-M38's no-frame rule), else the record beside the binder: it fails no node, the Bind is not complete (CollectIssue),
+//   declaration (R7-M38's no-frame rule), else the record beside the binder: it fails no node, the Bind is not complete (CollectIssues),
 //   and the binder counts as holding a limit (HoldsLimit). Every nearer owner is asked first, so a height record beside a declaration
 //   shows a missing nearer site (a conformance whose reference passes the limit at its Type, whose clause IMPL 21.3.2 names).
 //   After the run a refusal is answered to the innermost after-run owner (PLAN G651 U2b R1): the

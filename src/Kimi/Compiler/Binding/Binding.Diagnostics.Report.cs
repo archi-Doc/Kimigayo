@@ -6,7 +6,8 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // The publication of Binding's diagnostics (ReportDiagnostics), after the final analysis.
-// - Responsibility: each direct issue reported with the facts its check recorded (ReportProblem), each derived issue with its prerequisite keys, the non-failing records and SPEC 23.2.2's fallback for an incomplete pass without an Error.
+// - Responsibility: each direct issue reported with the facts its check recorded (ReportProblem), each derived issue with its
+//   prerequisite keys, the non-failing records and SPEC 23.2.2's fallback for an incomplete pass without an Error.
 // - Inputs: the latest pass's issues, derived issues and explanation tables; a refused library's refusal (LibraryLayer.Refusal), which
 //   Core publishes. Outputs: the Binding partition's records. The library's freeze reports the library pass's records through
 //   the same per-record steps (ReportFailures, ReportNonFailingRecords) while its tables stand.

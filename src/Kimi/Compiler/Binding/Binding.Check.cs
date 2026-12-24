@@ -273,25 +273,27 @@ public sealed partial class Binding
 
     // DIAGNOSTICS 4.3 (SPEC 23.1.2): a node's issues of a Final pass, one for each problem linked to it, in recording order, each derived by
     // what its own check named (IsDerived) or direct. A Resolved node that a problem failed was resolved after it (a pending cycle's
-    // binding): it publishes none. True when a node that no problem failed published one that rejects a part of it (a located limit,
+    // binding): that problem alone is overtaken and stays out; a record beside it (an Origin record, an owning-layer borrow, a located
+    // limit) is not, and may be the program's only one. True when a Resolved node published one that rejects a part of it (a located limit,
     // RecordBeside, or a report's Defect), so the Bind is not complete (BindingResult.LimitedCount); an Origin record or an owning-layer
     // borrow beside its node rejects none (DECISIONS BU-126; SPEC 5.7 J4).
     private bool CollectIssues(Koto node, BindingMode mode)
     {
         var first = mode == BindingMode.Final ? this.FirstProblem(node) : -1;
-        var failed = first >= 0 && this.SlotProblem(node) >= 0;
-        if (failed && this.RecordedState(node) == BindingState.Resolved)
-        {
-            return false;
-        }
-
+        var resolved = first >= 0 && this.RecordedState(node) == BindingState.Resolved;
+        var overtaken = resolved ? this.SlotProblem(node) : -1;
         var limited = false;
         for (var i = first; i >= 0; i = this.report.Next(i))
         {
+            if (i == overtaken)
+            {
+                continue;
+            }
+
             var problem = this.report.Problem(i);
             BindingIssue issue = new(node, problem.Code) { Failure = (BindingFailure)problem.Requirement.Kind, Problem = i };
             (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
-            limited |= !failed && issue.Failure is not (BindingFailure.OriginRelation or BindingFailure.OriginContract or BindingFailure.OwningLayerBorrow);
+            limited |= resolved && issue.Failure is not (BindingFailure.OriginRelation or BindingFailure.OriginContract or BindingFailure.OwningLayerBorrow);
         }
 
         return limited;

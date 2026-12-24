@@ -38,7 +38,7 @@ public sealed partial class Binding
     // An Origin record's one fact: the record, kept, at its node (RecordOrigin; an erasure's condition record, RecordCondition).
     private ProblemFact OriginFact(Koto node, in OriginRecord record) => new(ProblemFactKind.OriginRecord, SourceRef.Of(node), this.report.Keep(record));
 
-    // Records each collected relation at its node; the first fails the node, and the node's slot keeps an earlier failure.
+    // Records each collected relation at its node: the first fails a node that no problem failed before.
     private void PublishCallRelations()
     {
         foreach (var (node, fact) in this.callRelationScratch)

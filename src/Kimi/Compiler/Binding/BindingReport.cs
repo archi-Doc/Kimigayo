@@ -16,6 +16,7 @@
 
 #pragma warning disable SA1402 // The problem and its report belong together.
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 
@@ -116,7 +117,11 @@ internal sealed class BindingReport
     /// <see cref="Restore"/> carry it with the problems.</summary>
     /// <param name="subject">The subject, which the problem linked.</param>
     /// <param name="problem">The problem's index.</param>
-    internal void KeepSlot(SourceRef subject, int problem) => CollectionsMarshal.GetValueRefOrNullRef(this.chains, subject).Slot = problem;
+    internal void KeepSlot(SourceRef subject, int problem)
+    {
+        Debug.Assert(this.problems[problem] is var kept && this.Find(subject, kept.Requirement, kept.Condition) == problem, "A subject's slot is a problem linked at it (InternalInvariant).");
+        CollectionsMarshal.GetValueRefOrNullRef(this.chains, subject).Slot = problem;
+    }
 
     /// <summary>Keeps a Type-valued fact's Type: a reference only, so a warm pass boxes nothing.</summary>
     /// <param name="type">The Type.</param>

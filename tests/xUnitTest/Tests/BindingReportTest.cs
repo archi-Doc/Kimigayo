@@ -104,6 +104,8 @@ public sealed class BindingReportTest
         Assert.Equal(2, report.Condition(Problem(Subject, Mismatch), further));
         Assert.Equal(1, report.Condition(Problem(Other, Mismatch, 1), recorded));
         Assert.Equal(0, report.Condition(Problem(Other, Mismatch), recorded));
+        report.Add(Problem(Other, Mismatch)); // A first failure without facts is a problem too.
+        Assert.Equal(1, report.Condition(Problem(Other, Mismatch), recorded));
         report.Unlink(Subject);
         Assert.Equal(1, report.Condition(Problem(Subject, Mismatch, 1), recorded));
     }
@@ -262,6 +264,7 @@ public sealed class BindingReportTest
     [InlineData("public contract C\npublic contract Marker: Copy\n    string is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("contract Z\n    func z(self: ref/Self) -> i32\ncontract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    i32 is Z\n    public init() => ()\nstruct H\n    Self is C\n    associate C.Item is S\n    public init() => ()\n    public func get(self: ref/Self) -> S => S.init()\nfunc read<T>(t: ref/T) -> T.Item\n    T is C\n    return t.get()\nfunc use(h: ref/H) -> S => read(h)\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("contract A: A\ncontract B: A\n", "1*CyclicBinding_Kd")]
+    [InlineData("func view(x: ref/i32) -> ref/i32 => x\nfunc f(p: ref/i32) -> i32\n    let r: (ref/i32) -> ref/i32 during static = label b: do\n        let z = pick(p)\n        exit to b view\n    func h(v: ref/i32 during r) -> i32 => 0\n    func pick(v: ref/i32 during r) -> i32 => 0\n    return 0\n", "2*InvalidOriginBinding_Kd 1*UnprovenOriginContract_Kd")] // A local read again before its Type stands: its value's Origin record stays.
     [InlineData("contract A\n    func f(self: ref/Self) -> i32\ncontract A: A\ncontract C: A\n", "1*CyclicBinding_Kd 1*DuplicateBinding_Kd")]
     [InlineData("contract K<R>\n    associate X\n    func f(self: ref/Self, x: ref/R) -> Self.X\nstruct Inner<T>\n    let t: T\nstruct S<T>\n    Self is K<i32>\n    associate K<i32>.X is Inner<i32>\n    Self is K<T>\n    associate K<T>.X is Inner<T>\n    public func f(self: ref/Self, x: ref/i32) -> Inner<i32> => $abort(\"x\")\n", "1*DuplicateBinding_Kd")]
     [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\n    public init() => self.next = .None\nstruct S\n    Self is C\n    associate C.Item is Box<S>\n", "1*InvalidInlineLayout_Kd")]

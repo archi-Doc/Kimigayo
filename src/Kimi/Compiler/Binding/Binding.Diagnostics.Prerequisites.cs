@@ -676,7 +676,7 @@ public sealed partial class Binding
         => this.SlotProblem(node) is var problem and >= 0 && IsResource(this.report.Problem(problem).Code);
 
     // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when one of its problems is Resource, whatever its
-    // first record (F's ruling 339, the review's B1). A valid program has no problem and pays the count's test alone.
+    // first record (F's ruling 339, the review's B1). A valid program has no problem and pays IsEmpty alone.
     private bool HoldsLimit(Koto node)
     {
         for (var i = this.FirstProblem(node); i >= 0; i = this.report.Next(i))
@@ -799,10 +799,10 @@ public sealed partial class Binding
     private Koto? ReportedRecord(Koto node)
         => this.RestHolding(node, static (binding, cause) => IsRecovery(cause, out _) || binding.RecordedFailure(cause) != BindingFailure.None);
 
-    // SPEC 23.1.2 (DECISIONS R7-M243): whether the problem judged (CollectIssues) is derived, the one place of
-    // the rule (AGENTS Diagnostics over the problem's own inputs, whatever its failure): derived when its subject rests on the parser's record its requirement reads (RestsOnSyntaxRecord), or when
-    // one of its inputs (InputsOf) has its own record, or the record it rests on, reported (FailureReported: a recovery's, a limit's or
-    // any other).
+    // SPEC 23.1.2 (DECISIONS R7-M243): whether the problem judged (CollectIssues) is derived, the one place of the rule (AGENTS Diagnostics
+    // over the problem's own inputs, whatever its failure): derived when its subject rests on the parser's record its requirement reads
+    // (RestsOnSyntaxRecord), or when one of its inputs (InputsOf) has its own record, or the record it rests on, reported (FailureReported:
+    // a recovery's, a limit's or any other).
     private bool IsDerived(Koto node, in BindingIssue issue)
     {
         if (RestsOnSyntaxRecord(node, issue.Failure, out _))
