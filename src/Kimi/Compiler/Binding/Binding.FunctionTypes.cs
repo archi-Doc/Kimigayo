@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 //   proof give none and compare every part.
 // - Inputs: the Types compared, the use whose premises the comparison reads, the Type relation (Binding.TypeRelations) and, for a
 //   Closure's erasure, its call's retention (TyCtxt.Retains).
-// - Outputs: the verdicts and, for ContractFits, the solved Origins and argument operations.
+// - Outputs: the verdicts and, for ContractFits, the argument operations.
 // - Invariants: an erasure's Shared receiver (SharedReceiver), the structural part of its signature and its environment
 //   (ErasedArgumentsEnvironment: an Owned part the engine or the forming body refutes, or a result that depends on its receiver,
 //   ReceiverIndependence) decide applicability, and a part decided only once the body is bound (Final) or a retention past its limits is
@@ -477,14 +477,17 @@ public sealed partial class Binding
         BoundType? item,
         SlotFrame? frame,
         Span<BoundArgumentOperation> operations,
-        BoundOrigin[] origins,
-        BoundOrigin[] inputs,
         ulong wildcards)
     {
         // PLAN G1082: the comparison's proof requests share one premise environment of its use and comparison (Binding.OriginPremises.cs).
         var session = this.OpenPremiseSession();
         var heldMark = this.heldPairs; // The held sink's mark (RestsOnHeld): a joint check after a held part may rest on it.
         var function = (FunctionKoto)symbol.Declaration;
+        var inputCount = InputOriginCount(function);
+        var origins = this.originScratch.Rent(function.Origins.Count); // The solution.
+        var inputs = this.originScratch.Rent(inputCount);
+        Array.Clear(origins, 0, function.Origins.Count);
+        Array.Clear(inputs, 0, inputCount);
 
         // SPEC 15.3.7, 15.6.1 (PLAN G2224): a comparison made at an anonymous function's own literal judges that function's contract, which is
         // a premise of its body alone (CallableInstance.Literal). A named function's uses keep theirs: one in its own body has the body's premises.
@@ -498,7 +501,6 @@ public sealed partial class Binding
             var required = comparison.Expected!;
             var parameters = required.Components[0];
             var generic = function.GenericArguments.Count;
-            var inputCount = InputOriginCount(function);
             var closure = item is { Kind: BoundTypeKind.Closure } ? this.ClosureSignature(item) : null;
 
             // DECISIONS BU-240 (G812 ruling 103 D1): in a split search each input and the result is a part of the check; a part's structural
@@ -638,11 +640,8 @@ public sealed partial class Binding
                 => declared is null ? null : closure is not null ? this.ContractType(declared, this.ConstraintScope(use)) : Bound(declared);
 
             BoundType? Bound(BoundType type)
-            {
-                var bound = item is not null ? this.ItemType(type, item, function)
-                    : frame is not { } slots ? this.MemberType(type, container) : this.Substitute(type, SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]));
-                return bound is null ? null : this.ContractType(bound, this.ConstraintScope(use));
-            }
+                => item is null ? this.ReferencePart(type, function, container, frame, use)
+                    : this.ItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(use)) : null;
 
             // The solution's images; null where an atom of the function has none (LacksImage).
             BoundType? Substitute(BoundType type)
@@ -652,6 +651,8 @@ public sealed partial class Binding
         finally
         {
             session?.Close();
+            this.originScratch.Return(inputs, clearArray: true);
+            this.originScratch.Return(origins, clearArray: true);
         }
     }
 

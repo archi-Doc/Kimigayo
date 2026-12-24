@@ -37,20 +37,7 @@ public sealed partial class Binding
             return OwedContract.Refused;
         }
 
-        var origins = this.originScratch.Rent(function.Origins.Count);
-        var inputCount = InputOriginCount(function);
-        var inputs = this.originScratch.Rent(inputCount);
-        Array.Clear(origins, 0, function.Origins.Count);
-        Array.Clear(inputs, 0, inputCount);
-        try
-        {
-            return this.ContractFits(use, symbol, this.ContractComparison(required, rows, item), null, item, null, default, origins, inputs, 0);
-        }
-        finally
-        {
-            this.originScratch.Return(inputs, clearArray: true);
-            this.originScratch.Return(origins, clearArray: true);
-        }
+        return this.ContractFits(use, symbol, this.ContractComparison(required, rows, item), null, item, null, default, 0);
     }
 
     // With `discover`, a signature Origin that no bound mentions yet is known too, and becomes a variable (BoundOrigins).

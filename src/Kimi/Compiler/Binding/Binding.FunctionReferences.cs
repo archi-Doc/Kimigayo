@@ -182,18 +182,7 @@ public sealed partial class Binding
 
                 if (count == 1 && evaluated[0].ReferenceFailure.PerCallSlot is { } slot)
                 {
-                    // SPEC 10.6, 15.3.6: the one candidate's slot is left unsolved by a per-call Origin of S: its declaration (role 0),
-                    // the Type parameter's ordinal, dev's parameter mask (a ulong, read by position) and S, the side required.
-                    var at = SourceRef.Of(use);
-                    return this.Record(
-                        use,
-                        BindingFailure.MissingOrigin,
-                        [
-                            new(ProblemFactKind.Related, this.FactSite(evaluated[0].Symbol!.Declaration), 0),
-                            new(ProblemFactKind.Reason, at, slot.Slot),
-                            new(ProblemFactKind.Reason, at, (long)slot.Parameters),
-                            new(ProblemFactKind.Expected, at, this.report.Keep(required)),
-                        ]);
+                    return this.FailPerCallSlot(use, evaluated[0].Symbol!.Declaration, slot, required);
                 }
 
                 // SPEC 10.5.3, 10.7: the one candidate's record reads the signature its trial substituted, its Item over the arguments the
@@ -320,6 +309,22 @@ public sealed partial class Binding
             this.argumentOperationScratch.Return(operations, clearArray: true);
             this.candidateScratch.Return(evaluated, clearArray: true);
         }
+    }
+
+    // SPEC 10.6, 15.3.6: the record of a slot that only per-call Origins of S would satisfy: the function's declaration (role 0), the Type
+    // parameter's ordinal, the parameters of S as bits (a ulong, read by position) and S, the side required.
+    private BoundType? FailPerCallSlot(Koto use, Koto declaration, (int Slot, ulong Parameters) slot, BoundType required)
+    {
+        var at = SourceRef.Of(use);
+        return this.Record(
+            use,
+            BindingFailure.MissingOrigin,
+            [
+                new(ProblemFactKind.Related, this.FactSite(declaration), 0),
+                new(ProblemFactKind.Reason, at, slot.Slot),
+                new(ProblemFactKind.Reason, at, (long)slot.Parameters),
+                new(ProblemFactKind.Expected, at, this.report.Keep(required)),
+            ]);
     }
 
     // SPEC 10.5.1 (PLAN G1747): how a group's own selection at S ends (10.4), asked for each outer candidate: Selected, NoneApplicable or
@@ -740,14 +745,33 @@ public sealed partial class Binding
                 return null;
             }
 
-            var row = new EvaluatedCandidate(symbol, default, null, 0) { Signature = signature };
-            return this.FunctionReferenceApplicability(use, ref row, required, scope, use, boundFrame: frame, presolved: true) == CandidateApplicability.Applicable && !row.PremiseUnknown ? (found.Slot, found.Parameters) : null;
+            return this.ReferenceContract(use, symbol, required, container, frame).Proof == ConstraintProof.Proven && this.CheckSignatureTypeConstraints(function, use) == ConstraintProof.Proven ? found : null;
         }
         finally
         {
             this.infer.Return(fromResult);
             this.infer.Return(frame);
         }
+    }
+
+    // SPEC 10.7, 15.3.7: the whole contract of `symbol`, its slots those of `frame`, against S. No reader forms its region conjuncts (the
+    // erasure forms its own, ErasesToFunction).
+    private OwedContract ReferenceContract(Koto use, BindingSymbol symbol, BoundType required, BoundType? container, SlotFrame frame)
+    {
+        var rows = this.comparisonRows.Count;
+        var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, default, 0);
+        this.DropComparisonRows(rows);
+        return owed;
+    }
+
+    // A declared part of `function`, or a member of one, as a reference to it reads it in the use's view: its slots from `frame`, those of a
+    // function without its own from its container's occurrence.
+    private BoundType? ReferencePart(BoundType? written, FunctionKoto function, BoundType? container, SlotFrame? frame, Koto use)
+    {
+        var generic = function.GenericArguments.Count;
+        var bound = written is null ? null
+            : frame is not { } slots ? this.MemberType(written, container) : this.Substitute(written, SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]));
+        return bound is null ? null : this.ContractType(bound, this.ConstraintScope(use));
     }
 
     // A substitution must be a valid complete Type, and the Constraints hold for it, as for a call (SPEC 8.1.3, 10.1 step 5). The callee's
@@ -800,9 +824,8 @@ public sealed partial class Binding
 
     // EV (SPEC 10.5.3; DECISIONS R7-M132 row 8): a reference row's trial at S. It returns the row's verdict and writes the facts it
     // failed with (ConstraintFailure, ReferenceFailure); its slots are `boundFrame`, the row's own frame. Its contract is not a call's
-    // trial's (no argument, no adaptation: 10.7 compatibility), so it stays the form's own (TryCandidate is a call's). `site` asks its proofs (owing in the reference's own selection, BindFunctionReference). With `presolved`,
-    // `boundFrame` already holds the slots and only the substituted signature is checked against S.
-    private CandidateApplicability FunctionReferenceApplicability(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations = default, SlotFrame? boundFrame = null, bool presolved = false)
+    // trial's (no argument, no adaptation: 10.7 compatibility), so it stays the form's own (TryCandidate is a call's). `site` asks its proofs (owing in the reference's own selection, BindFunctionReference).
+    private CandidateApplicability FunctionReferenceApplicability(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations = default, SlotFrame? boundFrame = null)
     {
         var symbol = row.Symbol!;
         var function = (FunctionKoto)symbol.Declaration;
@@ -819,15 +842,10 @@ public sealed partial class Binding
         var generic = function.GenericArguments.Count;
         var container = this.ReferenceContainer(use, symbol);
         SlotFrame? frame = generic == 0 ? null : boundFrame ?? this.infer.Rent(FrameWidth(function), use, scope);
-        var origins = this.originScratch.Rent(function.Origins.Count);
-        var inputCount = InputOriginCount(function);
-        var inputs = this.originScratch.Rent(inputCount);
-        Array.Clear(origins, 0, function.Origins.Count);
-        Array.Clear(inputs, 0, inputCount);
         try
         {
             var proof = ConstraintProof.Proven;
-            if (frame is { } bound && !presolved && !this.BindReferenceArguments(use, ref row, function, required, bound, scope, site, explicitReference, container, out proof))
+            if (frame is { } bound && !this.BindReferenceArguments(use, ref row, function, required, bound, scope, site, explicitReference, container, out proof))
             {
                 if (proof == ConstraintProof.Proven)
                 {
@@ -847,7 +865,7 @@ public sealed partial class Binding
                 // PLAN G379 (b) compares every row by its structure alone, a row whose own slots' Constraint is Unknown stays where only an
                 // Origin parts it from S (a container's clause is proven after the comparison).
                 var rows = this.comparisonRows.Count;
-                var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
+                var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, operations, this.RefutedSignatureParts(function));
                 this.DropComparisonRows(rows);
                 if (owed.Proof != ConstraintProof.Proven && (proof == ConstraintProof.Proven || owed.Failure.Kind == ComparisonFailureKind.Shape))
                 {
@@ -858,7 +876,7 @@ public sealed partial class Binding
             }
 
             // A bound enclosing Type can supply conditions even when the function has no own slots.
-            if (frame is null && !presolved && (proof = this.ReferenceArgumentProof(function, [], scope, container, site)) is ConstraintProof.Refuted or ConstraintProof.Unknown)
+            if (frame is null && (proof = this.ReferenceArgumentProof(function, [], scope, container, site)) is ConstraintProof.Refuted or ConstraintProof.Unknown)
             {
                 row.ConstraintFailure = ClauseFailure(this.TakeClauseFact(use), null);
             }
@@ -883,8 +901,6 @@ public sealed partial class Binding
         }
         finally
         {
-            this.originScratch.Return(inputs, clearArray: true);
-            this.originScratch.Return(origins, clearArray: true);
             if (frame is { } rented && boundFrame is null)
             {
                 this.infer.Return(rented);
