@@ -258,7 +258,13 @@ public sealed partial class Binding
                     {
                         // Without a value in any case, and none that waits, it has no candidate, and no later relation gives it one (15.3.6, 15.6.4 step 3).
                         var (waits, row) = (this.CallEntries(node, entries), this.WrittenRegion(region));
-                        row.GivesNothing = !waits && entries.Count == start;
+                        var nothing = !waits && entries.Count == start;
+                        if (row.GivesNothing != nothing)
+                        {
+                            row.GivesNothing = nothing;
+                            this.regionSteps++; // Without an entry no publication moves the key (RegionTableKey.Steps).
+                        }
+
                         if (waits && row.AtCall is null)
                         {
                             row.AtCall = row.AsRecorded(this.callNodes[node].Placed);
