@@ -57,7 +57,7 @@ namespace Kimi.Compiler;
 // candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
 // gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists), and the
 // upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds), and what the entries of a region's value give it
-// by them (givenRows: region to its list, null where each gives itself; GivenEntries). A solver call's
+// by them (givenRows: (region, case or every one) to its list, null where each gives itself; GivenEntries). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). A region with no answer yet (NoAnswerYet) has no row: its reads keep that gate inside them.
 // Validity (RS-4b c3b): one table in every context, whose key names all that a row reads there, so a nested body's rows hold while its
@@ -111,7 +111,7 @@ public sealed partial class Binding
     private readonly Dictionary<BoundOrigin, List<RegionBound>> takenRows = new();
 
     // What the entries of a region's value give it (above; Exclusion.cs, GivenEntries).
-    private readonly Dictionary<BoundOrigin, List<RegionEntry>?> givenRows = new();
+    private readonly Dictionary<(BoundOrigin Region, BorrowPattern? Least), List<RegionEntry>?> givenRows = new();
 
     // The published positions' reads (PositionValue, per origin, body, variance, Held and weakest cases; PublishedEnd, per region of a body and case).
     private readonly Dictionary<(BoundOrigin Origin, ExecutableBody Body, OriginVariance At, bool Held, BorrowPattern Binders, bool Zero), (BoundOrigin? Value, bool Exact, bool Differs)> positionValues = new();
