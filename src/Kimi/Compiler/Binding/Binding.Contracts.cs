@@ -824,9 +824,8 @@ public sealed partial class Binding
                 if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint && (this.InaccessibleConstraint(constraint, shape.Symbol) ??
                     (HirTables.TypeOf(shape.ClauseStorage[i].Left) is { } subject ? this.InaccessibleType(subject, shape.Symbol, shape.Symbol) : null)) is { } inaccessible)
                 {
-                    // The clause's own record; the Contract keeps its failure beside it until R7-E5 (ValidateConstraintProjectionAccess' y2).
                     this.RecordAccess(shape.ClauseStorage[i], inaccessible, null);
-                    this.Fail(contract, BindingFailure.Access);
+                    this.RecordAccessOwner(contract, shape.ClauseStorage[i]);
                 }
             }
 

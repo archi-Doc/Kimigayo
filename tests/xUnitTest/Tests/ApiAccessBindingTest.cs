@@ -171,13 +171,24 @@ public class ApiAccessBindingTest
     }
 
     // SPEC 9.4.4, 8.3, 23.1.2 (R7-E2 E2-3b, the Front's y2): a struct's inaccessible constraint clause and its contradicting clauses are two
-    // independent failed requirements, both reported; the owner keeps its own failure beside the clause's record until R7-E5 (no
-    // RestOnPart at an owner with a failure of its own). The twin without the inaccessible clause reports the contradiction alone.
+    // independent failed requirements, both reported: the clause is the cause of the owner's Access record alone, no input of the owner's
+    // other failure (RecordAccessOwner). The twin without the inaccessible clause reports the contradiction alone.
     [Theory]
     [InlineData("internal contract Hidden\npublic struct Box<T>\n    T is Hidden\n    T is i32\n    T is not i32\n", "1*InaccessibleBinding_Kd 1*InvalidConstraint_Kd")]
     [InlineData("public struct Box<T>\n    T is i32\n    T is not i32\n", "1*InvalidConstraint_Kd")]
     public void AnOwnersOwnFailureStaysBesideItsInaccessibleClause(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
+
+    // SPEC 9.4.4, 23.1.2: a declaration's requirements are part of its API signature, so a clause that names a less accessible Contract is
+    // one failed requirement, recorded at the clause. Its owner (a struct, a conformance use whose associated binding exposes it, a
+    // Contract) fails only because of it: the owner's record names the clause as its cause and is derived. The twin is valid.
+    [Theory]
+    [InlineData("internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T>\n    T is Source.(Hidden).Item\n    public init() => ()\n", "InaccessibleBinding_Kd 7:5 T is Source.(Hidden).Item, inaccessible declaration 'Hidden'")] // acc-384s
+    [InlineData("public contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T>\n    T is Source.(Hidden).Item\n    public init() => ()\n", "")] // acc-384s' twin
+    [InlineData("internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic contract Export\n    associate Element\npublic struct S\n    Self is Export\n    associate Export.Element is Source.(Hidden).Item\n    public init() => ()\n", "InaccessibleBinding_Kd 10:15 Export.Element is Source.(Hidden).Item, inaccessible declaration 'Hidden'")] // acc-347
+    [InlineData("internal contract Hidden\npublic contract K<T>\n    T is Hidden\n", "InaccessibleBinding_Kd 3:5 T is Hidden, inaccessible declaration 'Hidden'")] // acc-827
+    public void AnInaccessibleClauseIsItsOwnersOneRecord(string source, string records)
+        => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
 
     // SPEC 9.4.4, 23.1.2, 23.3 (R7-E2 E2-4a): a function's record is located at the part of its own signature that shows the inaccessible
     // Type and relates that Type's declaration (RecordAccess). Two parameters exposing two private Types are two failed requirements, two

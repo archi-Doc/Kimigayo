@@ -428,22 +428,12 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("applyArg(if c => (if c => (func [] (v) => v, x) else => (func [] (w) => w, x)) else => (stop(), x))", "if c => (func [] (v) => v, x) else => (func [] (w) => w, x)")]
     [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())")]
     [InlineData("first(if c => ((if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w), x) else => (stop(), x))", "if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w")]
+    [InlineData("first(if c => (if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x)) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
     public void AHeldJoinsOwnConflictIsReportedAlone(string use, string at)
     {
         var source = ControlFlowDeclarations + use + "\n";
         var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length)));
         Assert.Equal([(nameof(DiagnosticCode.TypeMismatch_Kd), at)], shown);
-    }
-
-    // The same conflict in a join held twice: the call's prerequisite record (PrerequisiteUnavailable_Kd at the call) still stands beside
-    // it, a record SPEC does not give (Q13, counted; PLAN G1839), until a join that waits names its failed source (R7-E5 c4-node 1c).
-    [Theory]
-    [InlineData("first(if c => (if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x)) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
-    public void AConflictHeldTwiceRanksBesideItsCallsPrerequisiteRecord(string use, string at)
-    {
-        var source = ControlFlowDeclarations + use + "\n";
-        var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length)));
-        Assert.Equal([(nameof(DiagnosticCode.PrerequisiteUnavailable_Kd), use), (nameof(DiagnosticCode.TypeMismatch_Kd), at)], shown.Order());
     }
 
     // The same ranking for a closure position whose result mismatches (`true`), and, as an independent failure (SPEC 23.1.2; M's Q13

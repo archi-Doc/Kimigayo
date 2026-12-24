@@ -136,7 +136,7 @@ public sealed partial class Binding
             }
         }
 
-        if (this.RecordedFailure(node) == BindingFailure.None)
+        if (!this.FailureReported(node))
         {
             this.CompleteDependent(node, failure);
         }
