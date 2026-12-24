@@ -55,7 +55,7 @@ namespace Kimi.Compiler;
 //   outside an open evidence and Unknown inside one; O-639 (e) A1e, A4-2; read for exclusion and a failed input only, never as a
 //   selection premise, A4-2), no class form, no collision
 //   verdict, no mode parameter, no second copy of the pattern test, no read of the selected path's own resting, no read inside the walk:
-//   the own-selection reads precede it (BoundContracts calls back into nothing).
+//   the own-selection reads precede it (Unification calls back into nothing).
 // Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M272): HeadScope, the head premises of a
 // scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
 // parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head; every library path's filled by the library
@@ -104,7 +104,7 @@ public sealed partial class Binding
     private int gateReads = int.MaxValue;
 
     // The open walk: projectionReads' count when MatchHead began this head's reads, the Walk of every record its pass makes. The walk
-    // (BoundContracts' collisionReads) and Rests (ReadRests) read only those, so a path's verdict never reads a rival path's reads.
+    // (Unification's collisionReads) and Rests (ReadRests) read only those, so a path's verdict never reads a rival path's reads.
     private int walkReads = int.MaxValue;
 
     private int readFrame = -1; // the read in progress (its entry), -1 for none
@@ -433,7 +433,7 @@ public sealed partial class Binding
     // `headSelf`: the slots of the head scope's Owner (the Type declaration: HeadScope's), own and inherited, are its variables, bound by the member's parts
     // (A1c's binder side); a builtin row's head is the member, with no head scope. Then, in the same substitution, the projection's Contract
     // reference against `headReference` (the head's bound reference at the member's instance; a builtin row's, BuiltinReference), then each identity atom of
-    // the head scope's facts. Excluded: no unifier. Selected: an exact unifier (BoundContracts' collisionExact). A top class matches every term,
+    // the head scope's facts. Excluded: no unifier. Selected: an exact unifier (Unification's collisionExact). A top class matches every term,
     // so both bits are set. Open: neither bit. Selected and Excluded each only grow with the view. Limited: an own-selection read of a head term
     // was past PremiseClosureLimit, a qualifier of the answer that is read with it (OpenOn). Error: the head's failed input (HeadMatch's: its
     // premise error or its Language-failed eligibility's failed path; 8.8.2, 8.3.2: never Selected, and not Excluded by it), read with the
@@ -454,7 +454,7 @@ public sealed partial class Binding
     //   to headTerms in pairs (the projection's reference and `headReference`, then each atom's sides); the caller reads them (Rests) and
     //   removes them.
     // - A projection of no class among them is read as the class of its instances (ReadProjections, before the walk; the walk's records are
-    //   BoundContracts' collisionReads, set for this walk alone).
+    //   Unification's collisionReads, set for this walk alone).
     // - A refused instance (a null `headReference`, or an atom side) adds no equation: Selected needs every term, so the answer is Open or
     //   Excluded, and `pending`.
     // - Limited: a read was past PremiseClosureLimit; the reader of the final answer counts it for a final Open only (OpenOn).
@@ -496,7 +496,7 @@ public sealed partial class Binding
         }
 
         this.collisionReads = int.MaxValue;
-        this.collisionIdentity = null; // the walk's end (BoundContracts' collisionIdentity)
+        this.collisionIdentity = null; // the walk's end (Unification's collisionIdentity)
         pending |= !formed; // a refused instance (StoredType's frame): as a refused binding's (SelectedBindings)
         return ((unifies && formed && this.collisionExact) || this.collisionTop ? HeadMatchKind.Selected : 0) | (!unifies ? HeadMatchKind.Excluded : 0) |
             (readLimited ? HeadMatchKind.Limited : 0);
@@ -505,7 +505,7 @@ public sealed partial class Binding
     // SPEC 8.2.3 Projections (revised (4): "an unresolved projection included, taking part as one variable that every Type identical
     // with it shares"), 8.2.3 grounds (O-639 (e) A4-2 (b)): a head term as MatchHead's walk unifies it, its parts in their read forms
     // (ReadForm), the Type rebuilt (interned) only where one changed, so two terms identical in the view are one Type. The partition with
-    // MeetRead (BoundContracts), which meets a projection the walk read as the class of its instances: a nested part read with one distinct
+    // MeetRead (Unification), which meets a projection the walk read as the class of its instances: a nested part read with one distinct
     // instance is that instance before the walk; a top-level projection read with an instance, and a part read with several, stay for
     // MeetRead (its occurs check, 8.2.3 Cycles, and its several instances). A Type with no abstract part, or of the view's classes, is
     // itself, as ReadProjections leaves it, so the walk is bounded by ReadProjections'; an instance is never walked into.
@@ -812,7 +812,7 @@ public sealed partial class Binding
     // The own-selection read (SPEC 8.2.3 grounds as revised: a projection of no class has the identity its own selection gives; 8.3.3 Recursion and
     // Limits; O-639 (e) A2). Each projection of no class in the view's Type `type` (its parts at any depth, a projection's own parts first, then
     // the instances read) is read once per member it is selected on (ProjectionMember) and per read in progress (its frame): SelectedBindings,
-    // its selected instances moved to readInstances and recorded with its Rests, Pending and Limited for MatchHead's walk (BoundContracts' second
+    // its selected instances moved to readInstances and recorded with its Rests, Pending and Limited for MatchHead's walk (Unification's second
     // identity input) and Rests, which read only the records of their walk's own pass (one path's head: Walk, InWalk). Then the instances' own
     // projections are read under this read, so they find the records its nested gate made under it and copy them into this pass (ReadInFrame's
     // walk copies).
@@ -1502,7 +1502,7 @@ public sealed partial class Binding
         internal bool Candidates { get; init; }
 
         // Whether this is a record of `projection` that the pass of the walk starting at `walk` made (walk copies included): the one test of
-        // what that walk (BoundContracts' MeetRead, ReadInstance) and its path's Rests (ReadRests) read, so they read the same records whichever
+        // what that walk (Unification's MeetRead, ReadInstance) and its path's Rests (ReadRests) read, so they read the same records whichever
         // reads were reused and whichever paths came first.
         public bool InWalk(int walk, BoundType projection) => this.Walk == walk && ReferenceEquals(this.Projection, projection);
 
