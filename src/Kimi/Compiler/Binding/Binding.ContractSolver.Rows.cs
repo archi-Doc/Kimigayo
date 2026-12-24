@@ -112,24 +112,6 @@ public sealed partial class Binding
         return scope;
     }
 
-    // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`. A row's Contract reference and
-    // `contract`'s are one Contract where the request's classes make their Types one Type (SPEC 8.2.3, 8.3.1: `Two<T.A, T.B>` is
-    // `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it (IdentityClasses.Same): the request is J1's form
-    // and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by reference (R7-C2c3 P4).
-    private static bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract, IdentityClasses? classes)
-    {
-        for (var i = 0; rows is not null && i < rows.Count; i++)
-        {
-            if (rows[i] is { Available: true, Symbol: { } row } && (IsRefinement(row, contract) ||
-                (classes is not null && HasArguments(contract) && ReferenceEquals(row.Declaration, contract.Declaration) && classes.Same(row.Type!, contract.Type!))))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // Whether a clause's proposition holds `fact` as itself or as a conjunct (a fact the environment holds of the clause, AddConjuncts).
     private static bool HoldsConjunct(BoundConstraint? root, BoundConstraint fact)
         => ReferenceEquals(root, fact) || (root?.Kind == ConstraintKind.And && (HoldsConjunct(root.Left, fact) || HoldsConjunct(root.Right, fact)));
@@ -167,6 +149,27 @@ public sealed partial class Binding
             => a.ContainsParameter != b.ContainsParameter ? (a.ContainsParameter ? 1 : -1) : Order(a, b);
     }
 
+    // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`. A row's Contract reference and
+    // `contract`'s are one Contract where the request's classes make their Types one Type (SPEC 8.2.3, 8.3.1: `Two<T.A, T.B>` is
+    // `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it (IdentityClasses.Same): the request is J1's form
+    // and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by reference (R7-C2c3 P4).
+    // Outside the class domain no table is the request's, and the same judge answers in the view of `scope` (IdentityProven): two references
+    // that differ in Origins alone, each pair proven equal.
+    private bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract, BindingScope scope, IdentityClasses? classes)
+    {
+        for (var i = 0; rows is not null && i < rows.Count; i++)
+        {
+            if (rows[i] is { Available: true, Symbol: { } row } && (IsRefinement(row, contract) ||
+                (HasArguments(contract) && ReferenceEquals(row.Declaration, contract.Declaration) &&
+                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _)))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 8.3.2's refinement row: the premises of `scope` supply `subject is R` for a refinement R of `contract`, by an available
     // row. The subject is as its reader has it, walked beside its class key in the view (the contract's Identity), over the table its
     // reading reads (RowsRequest: the subject's roots closed at entry, e2-7). A kept hit answers (a kept entry is a closed root's). At a
@@ -178,14 +181,14 @@ public sealed partial class Binding
         var classes = request.Classes;
         if (this.ReadKept(request) is (var kept, var keyed))
         {
-            return RowsRefine(kept, contract, classes) || RowsRefine(keyed, contract, classes);
+            return this.RowsRefine(kept, contract, scope, classes) || this.RowsRefine(keyed, contract, scope, classes);
         }
 
         var (index, keep, enclosing) = this.EnterRows(request);
         try
         {
             var (rows, keyRows, limit) = this.EnumerateClosed(subject, request.Key, scope, request.View, index, this.enumerateMates.Count);
-            var refines = RowsRefine(rows, contract, classes) || RowsRefine(keyRows, contract, classes);
+            var refines = this.RowsRefine(rows, contract, scope, classes) || this.RowsRefine(keyRows, contract, scope, classes);
             if (!refines && this.enumerateDepth == 1)
             {
                 this.ReadIdentityLimit(null, scope, classes);
