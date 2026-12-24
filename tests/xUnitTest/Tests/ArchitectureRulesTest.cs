@@ -218,7 +218,6 @@ public class ArchitectureRulesTest
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
         "Binding.BoundContracts.cs:BoundContractReference=1 declared",
-        "Binding.BoundContracts.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: InferExpectedResult's `ref/U` read, moved
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
@@ -465,6 +464,7 @@ public class ArchitectureRulesTest
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
         "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
+        "Binding.Unification.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
         "Binding.ValueCalls.cs:BindValueCall=1 kind",
         "Binding.ValueCalls.cs:CallableClosure=1 unchanged",
         "Binding.ValueCalls.cs:FormValueCallee=1 unchanged",
