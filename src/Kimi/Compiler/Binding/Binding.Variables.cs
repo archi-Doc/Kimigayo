@@ -158,7 +158,7 @@ public sealed partial class Binding
                 inferred = this.StoredInitializerType(stored, inferred);
             }
 
-            this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: nothing past it re-enters the binding (the Variable row).
+            this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: in a valid program nothing past it re-enters the binding (the Variable row).
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.

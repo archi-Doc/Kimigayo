@@ -6,7 +6,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // DeclQuery (R7-D1; DECISIONS BU-105): the state of a declaration query, a fact Binding computes at most once per pass for one
-// declaration and kind, which every step that needs it demands.
+// declaration and kind, which every step that needs it demands (but Variable, which holds no answer and may run again: its row).
 // - Inputs: the declaration's own BindingSymbol (its identity, kept across passes) and a DeclQueryKind; the pass stamp storageVersion.
 // - Outputs: the state, NotStarted, Running, Done or Error, valid in the pass that set it, two bits per kind in BindingSymbol's ushort,
 //   room for eight kinds; a ninth kind fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
@@ -17,10 +17,10 @@ namespace Kimi.Compiler;
 //   in any of the 2^32 - 1 passes before a read aliases one 2^32 passes old (about 4.3 * 10^9 Binds of one Binding). NotStarted
 //   becomes Running only through BeginQuery, which answers the prior state (the caller computes only on NotStarted); Running becomes
 //   Done (CompleteQuery), Error (FailQuery: the kind's rule recorded at the declaration) or NotStarted (AbandonQuery: the output waits
-//   on a fact not yet published, or the one end a Variable has, its row). Done and Error are final in the pass: CompleteQuery keeps an Error, so the computation a re-entry
-//   interrupted completes without clearing it. A demand of a Running query is a re-entry, answered by its kind's rule, never by
-//   computing again; only a kind whose row names an Error writer writes Error. A state stamped Frozen (PLAN G949
-//   S1-1's freeze of the library pass's declarations; DECISIONS BU-105 as BU-219 amends it) reads as set in every pass and is never
+//   on a fact not yet published, or the one end a Variable has, its row). Done and Error are final in the pass: CompleteQuery keeps an
+//   Error, so the computation a re-entry interrupted completes without clearing it. A demand of a Running query is a re-entry, answered
+//   by its kind's rule, never by computing again; only a kind whose row names an Error writer writes Error. A state stamped Frozen (PLAN
+//   G949 S1-1's freeze of the library pass's declarations; DECISIONS BU-105 as BU-219 amends it) reads as set in every pass and is never
 //   written: BeginQuery answers it and writes nothing, AbandonQuery writes nothing, and CompleteQuery on it is a broken contract
 //   (InternalInvariant: a library fact completed in a program pass). The same holds for every declaration of the frozen library table,
 //   stamped or not (B6: SetQueryState refuses by the declaration's table). Each kind's answer for a Frozen state that is not Done is its
