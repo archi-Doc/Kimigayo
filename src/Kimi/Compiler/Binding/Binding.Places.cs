@@ -13,8 +13,8 @@ namespace Kimi.Compiler;
 //   above stands at here, met without adaptation and never materialized (SPEC 4.3.1; no whole is recorded at a slot the expected
 //   result filled, SlotSolution.Filled); and `late`, whether a literal-only place reads its parts' own Types.
 // - Outputs: the formed Type (FormPlaces), or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict). A
-//   place's Type (PlaceType): its typed parts' common Type where one stands (a literal beside a typed part forms no binding yet: PLAN
-//   G378); else, where no place below is a hole, the Type its literals form, in the skeleton of a Type standing there (SPEC 4.3.1);
+//   place's Type (PlaceType): its typed parts' common Type and, where no place below is a hole, the Type its literals form, in the
+//   skeleton of the Type known there (SPEC 4.3.1), met as a slot's bindings are; the one of the two where only one stands;
 //   else the standing Type; else, at a place with no aggregate part in the late pass, the common Type of its parts' own Types
 //   (PlaceOwnType, SPEC 10.2.1); null for a hole; with its ComparisonFailureKind (Shape where its Types or skeletons disagree in
 //   structure; Position or Limit where they differ only in Origins, R7-P7b-2 C1). A position's typed parts' common Type, literals
@@ -48,11 +48,11 @@ public sealed partial class Binding
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
     // reads only `conflict`'s Shape) (the contract above); `standing` is the Type a part or the slot's binding at a place above stands
     // at here. It and the typed parts' common Type meet the place's Types without adaptation (SPEC 4.3.1, 10.8): no literal here is
-    // materialized. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the skeleton of
-    // `standing`, else `standing`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
-    // Types or skeletons disagree in structure (an aggregate literal at a `ref/U` Type included); Position or Limit when its Types differ
-    // only in Origins (SPEC 15.6.1), the place then taking its first source's structure (R7-P7b-2 C1), whose difference from `standing`
-    // still refuses.
+    // materialized. Its Type is its typed parts' common Type and the Type its literals form in the skeleton of the Type known there, met;
+    // where only one of the two stands, that one; else `standing`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape,
+    // with null, when the place's Types or skeletons disagree in structure (an aggregate literal at a `ref/U` Type included); Position or
+    // Limit when its Types differ only in Origins (SPEC 15.6.1), the place then taking its first source's structure (R7-P7b-2 C1), whose
+    // difference from `standing` still refuses.
     private BoundType? PlaceType(int start, int end, BoundType? standing, bool late, ref ComparisonFailureKind conflict)
     {
         if (start == end)
@@ -87,7 +87,9 @@ public sealed partial class Binding
             return null;
         }
 
-        var known = standing ?? common;
+        // The typed parts' Origins first: a slot's standing binding may be a lower bound (SPEC 10.8), which an empty place must not make an
+        // upper one.
+        var known = common ?? standing;
         if (this.PartsShape(start, end) is not { } shape)
         {
             return common ?? standing ?? (late ? this.PlaceOwnType(start, end, ref conflict) : null); // SPEC 4.3.1: a typed part's Type is the place's
@@ -119,14 +121,30 @@ public sealed partial class Binding
                 children[i] = type!;
             }
 
-            if (common is not null || hole)
+            if (hole)
             {
-                return common ?? standing; // N4: a literal beside a typed part forms no binding yet (PLAN G378)
+                return known;
             }
 
-            // SPEC 4.3.1: a Type standing here fixes the skeleton, a list literal's fixed-array kind included (R1).
+            // SPEC 4.3.1: a Type known here fixes the skeleton, a list literal's fixed-array kind included (R1).
             var parts = children.AsSpan(0, count);
-            return standing is null ? this.ShapeType(fill ?? shape, parts) : this.types.Rebuild(standing, parts, standing.Origin, (BoundOrigin[])standing.OriginArguments);
+            var formed = known is null ? this.ShapeType(fill ?? shape, parts) : this.types.Rebuild(known, parts, known.Origin, (BoundOrigin[])known.OriginArguments);
+            if (common is null)
+            {
+                return formed;
+            }
+
+            // SPEC 4.3.1 Places, 10.8: the Type the literals form meets the typed parts' as two bindings of a slot do; each child place has
+            // judged that they agree in structure. Where they differ at a contravariant Origin that is not the same or `static`, no meet is
+            // formed yet (PlaceCandidate's Limit; the fold reads no premises): the typed parts' Type stands and the literal's fit judges it
+            // (contra-strong-v, contra-v of the unit's programs), until R7-I2 d.
+            var types = this.partTypes;
+            types.Clear();
+            types.Add(common);
+            types.Add(formed);
+            common = this.SelectCommonType(types, scope, this.positionParts[start].Location, out _) ?? common;
+            types.Clear();
+            return common;
         }
         finally
         {

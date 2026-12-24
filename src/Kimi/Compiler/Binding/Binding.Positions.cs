@@ -461,7 +461,7 @@ public sealed partial class Binding
             return new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, this.LayersOf(type) & PositionLayers.Exclusive, TyCtxt.PairBinder(type));
         }
 
-        var at = ComposeVariance(OriginVariance.Covariant, this.OriginArgumentVariance(type, place, this));
+        var at = ComposeVariance(OriginVariance.Covariant, this.OriginArgumentVariance(type, place));
         return new(type.OriginArguments[place], null, at, at == OriginVariance.Invariant, DeclaredSlots(type) is { } schema ? AtSlot(schema.Origins[place].Layers) : PositionLayers.None);
     }
 

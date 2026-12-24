@@ -849,7 +849,7 @@ public sealed partial class Binding
         var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
         if ((atoms & CallAtoms.Foreign) != 0)
         {
-            return this.Fail(call, BindingFailure.Internal); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
+            return this.Record(call, BindingFailure.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
         }
 
         if (ownBinder is null)

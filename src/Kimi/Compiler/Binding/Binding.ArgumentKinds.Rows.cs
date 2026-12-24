@@ -446,7 +446,7 @@ public sealed partial class Binding
         this.positionRows.RemoveRange(first, this.positionRows.Count - first);
         if (!derived)
         {
-            this.Fail(at, BindingFailure.Internal);
+            this.Record(at, BindingFailure.Internal, []);
         }
     }
 

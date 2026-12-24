@@ -55,7 +55,7 @@ public sealed partial class Binding
             this.rewrittenParts.End(query);
         }
 
-        var row = PerCallRows[(int)this.OccurrenceOf(type, this.FixedResultOrigin(function), null, this).Every.Types.One];
+        var row = PerCallRows[(int)this.OccurrenceOf(type, this.FixedResultOrigin(function), null).Every.Types.One];
         function.SetOrigins(row is { } refused && (refused == default || !refused.Meets(this.StandingBounds(resolved, body))) ? SolvedResultOrigins : null);
         return type;
     }
