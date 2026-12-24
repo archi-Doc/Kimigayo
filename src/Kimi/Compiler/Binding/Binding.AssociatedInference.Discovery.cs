@@ -234,7 +234,7 @@ public sealed partial class Binding
     // not). Also in a pass with no inferring definition.
     private void DiscoverAgreements()
     {
-        (this.heldEntryCount, this.overlapCount) = (0, 0);
+        this.heldEntryCount = 0;
         this.heldEntryIndex.Clear();
         this.heldEntriesOf.Clear();
         this.writtenOverlaps.Clear();

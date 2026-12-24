@@ -299,6 +299,9 @@ public sealed class BindingReportTest
     [InlineData("func f(c: bool, a: i32, b: bool) -> ()\n    let x = if c => a else => b\n", "TypeMismatch_Kd", true)] // A join's conflict.
     [InlineData("struct B\n    public init() : base() => ()\n", "InvalidTypeFormation_Kd", true)]
     [InlineData("func f(g: (i32, i32) -> i32) -> i32 => g(true, false)\n", "NoApplicableOverload_Kd", true)] // Two misfits, the call's one record.
+    [InlineData("struct A\n    public init() => ()\nstruct B\n    public init() => ()\nfunc f(g: (A) -> i32, b: B) -> i32 => g(b)\n", "NoApplicableOverload_Kd", true)] // An argument that lacks its `@move` and misfits.
+    [InlineData("func f(a: ref/[3 of i32], x: bool) -> ()\n    let z = a[^x..]\n", "TypeMismatch_Kd", true)]
+    [InlineData("func mk<s/T>(x: s/T) -> s/i32\n    return $abort(\"no\")\nfunc g<V>(v: V) -> ()\n    let r = mk(v@move)\n    let a = r@i32\n", "UnprovenConstraint_Kd", true)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);

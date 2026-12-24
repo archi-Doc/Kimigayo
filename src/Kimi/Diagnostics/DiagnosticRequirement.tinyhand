@@ -451,7 +451,7 @@
     Code="AmbiguousBinding_Kd"
 
 // Declared at every site (E2-3b's census): FailDuplicate's six pairwise sites (Scopes, Aliases, Contracts.Registration twice,
-// Signatures, Specializations; RecordDuplicateGroups records them), a Semantics parameter's name (Indexing), a nested container's
+// Signatures, Specializations; FailDuplicate records them), a Semantics parameter's name (Indexing), a nested container's
 // name and a value member's name over an inherited member (MemberLookup), a repeated special receiver (Structs'
 // IndexSpecialReceiver), `Kimi` and a module's conflicting names (Modules), a capture list's repeat (CaptureDiagnostics), an Origin
 // set's or annotation's repeat (OriginDeclarations, Origins.Annotations, AssociatedOrigins) and Origins.Schemas' three (a container

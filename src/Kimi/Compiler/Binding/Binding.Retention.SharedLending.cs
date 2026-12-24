@@ -5,7 +5,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// SPEC 15.5's one fact of a contract (TyCtxt.SharedLending, memoized beside TyCtxt.Retains under the same key; G2348 r4 R4.2, DECISIONS
+// SPEC 15.5's one fact of a contract (TyCtxt.SharedLending, memoized beside TyCtxt.Retains by its owner; G2348 r4 R4.2, DECISIONS
 // R7-M418), the rows the declaration check judges (Binding.Origins.SharedLending.cs).
 // Responsibility: per exclusive position of the result or of a storage an input's write reaches that the output gives write access to
 // (reads Exclusive, StorageAt.NoAccess false), each input that lends it only past a shared layer where no input lends it through no shared

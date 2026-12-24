@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // its executing function, AccessorFunction, a virtual or overriding function; its own contract, whatever an original declares), each
 // exclusive position of its result or of a storage it may write that only a shared input may lend needs the position's referent Type
 // proven Owned (15.2.3) under the declaration's premises.
-// Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized beside Retains under the contract's key;
+// Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized beside Retains by its owner;
 // Binding.Retention.SharedLending.cs), never the contract: its rows and its limit sites; the Owned proof the erasure uses (ProveOwned,
 // OwnedOrigins).
 // Output: per row not proven, at a Punned position (the referent punnable for every binding, which only PLAN G562's sized punned fit
