@@ -4912,7 +4912,7 @@ public sealed partial class Binding
                     var placed = bound with { Cases = cases[i] };
                     if (meet)
                     {
-                        this.RecordOperands(placed, value, body);
+                        this.RecordOperands(placed, value, region, body);
                     }
                     else
                     {
@@ -6155,14 +6155,15 @@ public sealed partial class Binding
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2: the target's side of `row`'s relation `source outlives target` (RecordRegionParent). A slot
     // that the row reads as its value hands the bound on to that value's entries, each in its own cases (HandBound; the bound stays on the slot too, which has the
     // cases without an entry): one of the use's body (PublishedValueIn), but for one that a comparison keeps as the slot (EqualValue).
-    // One whose value is a meet in every case gives the row that meet, and the bound its operands (RecordOperands); a meet that the relation names itself (`named`, the end as formed) does not.
+    // One whose value is a meet in every case gives the row that meet, and the bound its operands (RecordOperands); a meet that the relation names itself (`named`, the end as formed) only the
+    // region that it is alone in a case (8.15.2: `(t and b)` is b where t is b).
     // So a `var`'s region that a call's value names takes each later bound of the slot, in the cases where the slot is that region alone.
     private void RecordRowParent(in BindingObligation row, RegionBound bound, BoundOrigin target, BoundOrigin named)
     {
         this.RecordRegionParent(bound, target, row.Body);
-        if (target.Kind == OriginKind.Intersection && named.Kind != OriginKind.Intersection && this.BoundableIn(bound.Origin, target, row.Body))
+        if (target.Kind == OriginKind.Intersection && this.BoundableIn(bound.Origin, target, row.Body))
         {
-            this.RecordOperands(bound, target, row.Body);
+            this.RecordOperands(bound, target, named, row.Body);
         }
 
         var slot = this.Region(target);

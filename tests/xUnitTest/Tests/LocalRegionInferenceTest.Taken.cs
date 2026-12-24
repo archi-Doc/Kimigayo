@@ -154,6 +154,27 @@ public partial class LocalRegionInferenceTest
         }
     }
 
+    // SPEC 8.15.2, 15.6.5 ("a relation on the Origin so obtained"): a meet that a relation names itself, `(t and b)`, is b's region alone in a case where t is b, so a later use there bounds b, whatever
+    // the Closure's place (late). -i: n does not outlive e where s is an owner (blind INVALID .88 of `self`); -v says so. The same with `s is owner` alone (one).
+    [Theory]
+    [InlineData("self", "owner or ref", "(t and b)", "n", false)]
+    [InlineData("one", "owner", "(t and b)", "n", false)]
+    [InlineData("slots", "owner or ref", "(t and u)", "n", false)]
+    [InlineData("var", "owner or ref", "(t and b)", "x", false)]
+    [InlineData("late", "owner or ref", "(t and b)", "n", true)]
+    public void AMeetThatIsOneRegionInACaseBoundsItThere(string form, string cases, string meet, string argument, bool late)
+    {
+        const string Closure = "let c = func [b] () -> ref/i32 during e => b";
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {Closure}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin n outlives e\n"), string.Empty);
+
+        string Program(string premise)
+            => "func g<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\n" +
+                $"func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> ref/i32 during e\n    s is {cases}\n    origin p outlives e\n    origin n outlives m\n{premise}    var b = p\n    var x = n\n" +
+                $"{(late ? $"    {Closure}\n" : string.Empty)}    let t = g<s/i32>(.Some(b), z@move)\n    let u = t\n    let h: (ref/i32 during {meet}) -> i32 = use1\n    let r = h({argument})\n" +
+                $"{(late ? string.Empty : $"    {Closure}\n")}    return c()\npublic func main() => ()\n";
+    }
+
     // Where the other operand has a candidate too, "a meet on the right is never split": neither takes the bound, whether a later statement gives it (late, late2) or it is given in the same
     // case (only-v); and where none has one, the meet is read as recorded (none).
     [Theory]
