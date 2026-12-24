@@ -455,12 +455,6 @@ public sealed partial class Binding
                 this.CollectSlotEdges(parts.Types[i], consumer, query);
             }
         }
-
-        // SPEC 15:393 (R7-P7b-3): SlotPropertyPart walks a stored Closure's signature, so the declarations it names are sources too.
-        if (this.StoredClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
-        {
-            this.CollectSlotEdges(signature, consumer, query);
-        }
     }
 
     // SPEC 15.3.5 (DECISIONS BU-44): a conditional slot, the outer Origin of a pair layer of `whole`'s binder, is a use only in that

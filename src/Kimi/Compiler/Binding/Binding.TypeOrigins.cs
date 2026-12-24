@@ -768,6 +768,12 @@ public sealed partial class Binding
 
     private void SlotPropertyPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
     {
+        // SPEC 11.6, 3.2.1: a declaration's stored Types are written, and no written Type names a Closure or a Function Item.
+        if (type.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
+        {
+            throw new InvalidOperationException($"`{type}` stands in a declaration's storage (InternalInvariant).");
+        }
+
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
         {
@@ -778,7 +784,7 @@ public sealed partial class Binding
         // still completing; only the slots the declaration actually owns carry requirements.
         var declared = type.Symbol?.Schema;
 
-        // A part reached through a signature (a nested slot's stored signature, a held part no signature names, a Closure's signature)
+        // A part reached through a signature (a nested slot's stored signature, a held part no signature names)
         // is met at the weaker of Signature and the walk's own position (SPEC 15.3.5, DECISIONS BU-272).
         var inSignature = position < StoragePosition.Signature ? position : StoragePosition.Signature;
         for (var i = 0; i < type.OriginArguments.Count && i < (declared?.Origins.Count ?? 0); i++)
@@ -850,7 +856,7 @@ public sealed partial class Binding
                     BoundTypeKind.Function => StoragePosition.Signature,
                     BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
                     BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
-                        or BoundTypeKind.RestedProjection or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
+                        or BoundTypeKind.RestedProjection or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary => StoragePosition.Stored,
                     _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
                 };
             }
@@ -864,17 +870,6 @@ public sealed partial class Binding
             if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
                 this.SlotPropertyPart(parts.Types[i], schema, sign, at, ref changed, query);
-            }
-        }
-
-        // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
-        // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
-        if (this.StoredClosureSignature(type) is { } signature)
-        {
-            this.SlotLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
-            if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
-            {
-                this.SlotPropertyPart(signature, schema, polarity, inSignature, ref changed, query);
             }
         }
 
