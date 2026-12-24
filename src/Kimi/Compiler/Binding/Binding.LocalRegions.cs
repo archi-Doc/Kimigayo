@@ -1500,10 +1500,11 @@ public sealed partial class Binding
         // is conservative: more limitedRead, a precision loss, never an over-read (rs-6g ruling 08:5x item 5). A row reading its upper
         // bounds is read at its `every`, its value in the least case, which a larger case only shortens: its floor over the request is
         // proven once, against the value that reads it (PositionValue's Weakest, OneValueAbove; rs-6g ruling 13:5x), so a column row's
-        // self value (unfloored against its own value) is not read here; a lower row's At is its floor there already (E3).
+        // self value (unfloored against its own value) is not read here; a lower row's At is its floor there already (E3). A row with a value of its own in
+        // each case (Exact) has none for the request and is read in the least case alone, which PositionValue compares with each larger one (PublishedAbove).
         var top = cases.Fixed.Beside(this.PairMask(origin)).IsNone;
         var table = this.Table;
-        var (one, every, lowers) = table.Request(origin, cases);
+        var (one, every, lowers) = table.Request(origin, this.Region(origin) is { Exact: { IsNone: false } exact } ? cases.And(RegionCases.Exact(cases.Fixed, exact)) : cases);
         var read = !lowers || ReferenceEquals(one, every) || (at == OriginVariance.Contravariant && top) ? every : null;
         this.limitedRead ??= (one is null ? lowers && !top && table.At(origin, new(BorrowPattern.All)) is not null : read is null) ? origin : null;
         return read is null ? null : this.ValueAt(read, cases, at, body);
