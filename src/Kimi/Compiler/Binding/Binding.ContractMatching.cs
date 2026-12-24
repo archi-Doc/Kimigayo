@@ -225,10 +225,7 @@ public sealed partial class Binding
         }
 
         this.conformanceChecks++;
-        conformance.WitnessStorage.Clear();
-        conformance.WitnessMap.Clear();
-        conformance.PropertyWitnessStorage.Clear();
-        conformance.PropertyWitnessMap.Clear();
+        conformance.Stores.Clear();
         var completed = false;
         var recorded = false; // an ancestor path of the clause recorded in this check (FailClause)
         var refuted = false; // a part judged here answered Refuted, a failed requirement with no record of its own (Part, RecordRefuted)

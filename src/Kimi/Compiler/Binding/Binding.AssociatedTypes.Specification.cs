@@ -60,8 +60,9 @@ namespace Kimi.Compiler;
 // scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
 // parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head; every library path's filled by the library
 // pass, CompleteHeads, so no reading compilation writes a frozen path's); JointHeadScope, a pair's two heads
-// and, where two references meet, their collision substitution, kept on the pair's left path, with the joint head scope's Types (both
-// paths' bindings, its connectives' atoms' Types) seeded in its tables (ConstraintEnvironment.HeadTypes, its one writer). No judgment
+// and, where two references meet, their collision substitution, kept on the pair's left path, with the joint head scope's Types (its
+// connectives' atoms' Types and, once its heads may meet, both paths' bindings: SeedBindings) seeded in its tables
+// (ConstraintEnvironment.HeadTypes). No judgment
 // enters a head: a Contract, capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's
 // AssociatedTypesAgree. TypeHeadScope (O-639 (e) A1b; DECISIONS R7-M272): the head scope of a Type's Constraints read by the relation of
 // two of its bound references through a scope of its own per pair (BindingScope.TypeHeads), its Types the pair's two references;
@@ -1264,21 +1265,8 @@ public sealed partial class Binding
 
         this.AddHeadPremises(environment, overlap);
 
-        // The joint head scope's Types (r1.5): both paths' bindings as the head holds them (HeadBinding: stored, or read now inside the pass's
-        // requests; a held one skipped) and the Types of its connective premises' identity atoms, the Types its readings compare
-        // (HeadIdentityProven, HeadIdentityReading), seeded as nodes of its tables, never premises.
-        for (var side = 0; side < 2; side++)
-        {
-            var path = side == 0 ? a : b;
-            foreach (var associated in path.Contract.Contract!.AssociatedStorage)
-            {
-                if (this.HeadBinding(path, associated) is { } type)
-                {
-                    environment.AddHeadType(type);
-                }
-            }
-        }
-
+        // The Types of its connective premises' identity atoms, which its readings compare (HeadIdentityReading), seeded as nodes of its
+        // tables, never premises.
         foreach (var fact in environment.DirectFacts)
         {
             if (fact.Kind is ConstraintKind.Or or ConstraintKind.Not)
@@ -1288,6 +1276,24 @@ public sealed partial class Binding
         }
 
         return scope;
+    }
+
+    // The joint head scope's Types (r1.5): both paths' bindings as the head holds them (HeadBinding: stored, or read now inside the pass's
+    // requests; a held one skipped), which its comparisons read (HeadIdentityProven), seeded as nodes of its tables, never premises, and
+    // only after the heads' own question (HeadsNeverMeet), which reads the paths' premises alone: a sibling key's limit hides no certain
+    // difference (lim-two). Its one caller is AssociatedTypeAgrees.
+    private void SeedBindings(BindingScope joint, BoundConformancePath a, BoundConformancePath b)
+    {
+        foreach (var path in (ReadOnlySpan<BoundConformancePath>)[a, b])
+        {
+            foreach (var associated in path.Contract.Contract!.AssociatedStorage)
+            {
+                if (this.HeadBinding(path, associated) is { } type)
+                {
+                    joint.Constraints!.AddHeadType(type);
+                }
+            }
+        }
     }
 
     // SPEC 8.2.3 Projections (revised (4)), 8.6.1, 8.8.2, 8.3.2, 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; DECISIONS BU-50, R7-M233, R7-M245

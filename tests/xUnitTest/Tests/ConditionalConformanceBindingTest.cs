@@ -150,6 +150,42 @@ public class ConditionalConformanceBindingTest
             "IncompatibleContractImplementation_Kd 10:5 Self is D1 | IncompatibleContractImplementation_Kd 12:5 Self is D2 | IncompatibleContractImplementation_Kd 14:5 Self is D3",
             string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract K\n    associate Item\ncontract P1\ncontract P2\ncontract P3\ncontract D1: K\ncontract D2: K\ncontract D3: K\nstruct W<T>\n    Self is D1 when T is P1\n        associate K.Item is i32\n    Self is D2 when T is P2\n        associate K.Item is i64\n    Self is D3 when T is P3\n        associate K.Item is u8\npublic func main() => ()\n")));
 
+    // SPEC 8.9.2: the mappings of two paths whose references may be one Type (`P<T>` and `P<V>` where T is V) are compared where both paths'
+    // whole conditions can hold there, whichever clause is written first and whichever head's parameter a condition names. `i32` is not Mark, and
+    // it is Copy: that pair meets at T = V = i32 and disagrees.
+    [Theory]
+    [InlineData("V is Mark", "V is i32", "clean")]
+    [InlineData("T is Mark", "V is i32", "clean")]
+    [InlineData("V is string", "V is i32", "clean")]
+    [InlineData("V is Copy", "V is i32", "1*IncompatibleContractImplementation_Kd")]
+    public void TheOrderOfTwoConditionalClausesDecidesNoAgreement(string left, string right, string records)
+    {
+        const string Head = "contract Mark\ncontract P<U>\n    func f(self: ref/Self, u: ref/U) -> i32\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct S<T, V>\n    var value: T\n";
+        var a = $"    Self is A<T> when {left}\n        public func f(self: ref/Self, u: ref/T) -> i32 => 1\n";
+        var b = $"    Self is B<V> when {right}\n        public func f(self: ref/Self, u: ref/V) -> i32 => 2\n";
+        Assert.Equal((records, records), (DiagnosticCorpus.RecordProfile(Head + a + b), DiagnosticCorpus.RecordProfile(Head + b + a)));
+    }
+
+    // SPEC 8.9.2, 23.1.2: `Bad`'s failed conformance decides whether two conditions can meet, so the pair's mappings rest on it; the associated
+    // Types are compared where the heads meet, whatever the conditions, so their disagreement is recorded beside it at both clauses.
+    [Theory]
+    [InlineData("associate X", "", "        associate P.X is i32\n", "        associate P.X is string\n", "IncompatibleContractImplementation_Kd: Self is A when V is Show | IncompatibleContractImplementation_Kd: Self is B when V is Bad | MissingContractImplementation_Kd: Self is Show")]
+    [InlineData("func f(self: ref/Self) -> i32", "    public func f(self: ref/Self) -> i32 => 1\n", "", "", "InvalidConstraint_Kd: Self is A when V is Show | MissingContractImplementation_Kd: Self is Show")]
+    public void AFailedConditionLeavesTheAssociatedTypesCompared(string requirement, string member, string left, string right, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            requirement,
+            $"contract Show\n    func show(self: ref/Self) -> i32\ncontract P\n    {requirement}\ncontract A: P\ncontract B: P\nstruct Bad\n    Self is Show\nstruct S<V>\n    var value: V\n{member}    Self is A when V is Show\n{left}    Self is B when V is Bad\n{right}public func main() => ()\n",
+            records);
+
+    // SPEC 8.9.2, 23.1.2: the same rest across two references: `Bad`'s record alone, in either order.
+    [Theory]
+    [InlineData("A<T>", "Show", "T", "B<V>", "Bad", "V")]
+    [InlineData("B<V>", "Bad", "V", "A<T>", "Show", "T")]
+    public void AFailedConditionRestsTheMappingsOfTwoReferences(string first, string condition, string input, string second, string other, string otherInput)
+        => Assert.Equal("1*MissingContractImplementation_Kd", DiagnosticCorpus.RecordProfile(
+            "contract Show\n    func show(self: ref/Self) -> i32\ncontract P<U>\n    func f(self: ref/Self, u: ref/U) -> i32\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct Bad\n    Self is Show\nstruct S<T, V>\n    var value: T\n" +
+            $"    Self is {first} when V is {condition}\n        public func f(self: ref/Self, u: ref/{input}) -> i32 => 1\n    Self is {second} when V is {other}\n        public func f(self: ref/Self, u: ref/{otherInput}) -> i32 => 2\n"));
+
     // SPEC 15.3.7, 15.6.1, 15.6.5 (PLAN G831): an implementation input's pair layer is a borrow layer in its binder's borrow cases, so the
     // comparison proves its well-formedness as the definition assumes it: the solve makes `p` at most `j` and `k` and `q` the required
     // `q2`, and `p outlives q` needs `k outlives q2` in the `ref` case (accepted before G831), also below a borrow layer, when every

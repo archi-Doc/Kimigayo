@@ -204,10 +204,7 @@ public sealed partial class Binding
         this.BeginVerification(path, out var held);
         this.conformanceChecks++;
         path.RejectedSelfSignature = null;
-        path.WitnessStorage.Clear();
-        path.WitnessMap.Clear();
-        path.PropertyWitnessStorage.Clear();
-        path.PropertyWitnessMap.Clear();
+        path.Stores.Clear();
         var completed = false;
         try
         {
