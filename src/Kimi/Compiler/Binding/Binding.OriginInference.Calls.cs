@@ -376,9 +376,9 @@ public sealed partial class Binding
 
                 for (var node = 0; node < this.callSolved; node++)
                 {
-                    // Of a class without a value each variable is still the one region ("equal and solved as one").
+                    // Of a class without a value, or with none yet (`Waits`), each variable is still the one region ("equal and solved as one").
                     var value = this.CallCandidate(this.callClassOf[node]);
-                    value = value == default && this.callClasses[this.callClassOf[node]].Region is { } one && !ReferenceEquals(one, this.callNodes[node].Region) ? new(one) { Recorded = true } : value;
+                    value = value.Origin is null && this.callClasses[this.callClassOf[node]].Region is { } one && !ReferenceEquals(one, this.callNodes[node].Region) ? new(one) { Recorded = true } : value;
                     this.callValues.Add(value with { Later = NamesLater(value.Origin) });
                 }
             }
