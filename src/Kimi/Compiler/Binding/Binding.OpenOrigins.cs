@@ -289,12 +289,17 @@ public sealed partial class Binding
     // SPEC 14.9.2 steps 2-3, 15.3.6 (PLAN G2947): region `index` of the waited part `core` in the form of its place's Type (PartForm), the part its
     // binder as a call is its regions'; at an invariant position the place's own variable (IsPlaceVariable). IsCallRegion holds, so what the part is
     // made of bounds it and FixCallRegions fixes it when the part is bound. Its row is its position's `variance` (SPEC 15.3.6), joined at each, and `place`, the
-    // Origin that the place's Type has there, what the part's fit to the place relates it to (LocalRegion.Place).
-    private BoundOrigin PartRegion(Koto core, int index, OriginVariance variance, BoundOrigin place)
+    // Origin that the place's Type has there, what the part's fit to the place relates it to (LocalRegion.Place); `root`: the place's, or null.
+    private BoundOrigin PartRegion(Koto core, Koto? root, int index, OriginVariance variance, BoundOrigin place)
     {
         var region = this.OpenOrigin(core, (variance == OriginVariance.Invariant ? PlaceVariableKey : PartRegionKey) - index);
         this.JoinRow(region, RegionRow.Of(variance));
         this.WrittenRegion(region).Place = place;
+        if (root is not null && variance != OriginVariance.Invariant)
+        {
+            this.placeParts.Add((root, region));
+        }
+
         if (IsPlaceRegion(place))
         {
             this.WrittenRegion(place).Place = place; // The typed parts differ: a part that asks early names that region, whichever of them stands first.
@@ -303,13 +308,19 @@ public sealed partial class Binding
         return region;
     }
 
-    // SPEC 14.9.2 step 2, 15.3.6 (PLAN G1421): the region of the position `site` of a root's place, where the parts' Origins differ and none of them is the
-    // place's: the same one in every walk. Each part's fit bounds it, and EndPlace, which its root owes from here on, fixes it.
-    private BoundOrigin PlaceRegion(PlaceSite site, OriginVariance variance, BoundOrigin first)
+    // SPEC 14.9.2 step 2, 15.3.6 (PLAN G1421): the region of the contravariant position `site` of a root's place where the parts' Origins differ, the same one in every
+    // walk. Each part's fit bounds it, a typed part's Origin from here on (a waited part asks before any fit: PlaceEnd), and EndPlace, which its root owes now, fixes it.
+    private BoundOrigin PlaceRegion(PlaceSite site, BoundOrigin left, BoundOrigin right)
     {
         var region = this.OpenOrigin(site.Root!, PlaceRegionKey - site.At);
-        this.JoinRow(region, RegionRow.Of(variance));
-        this.WrittenRegion(region).Place ??= first;
+        this.JoinRow(region, RegionRow.Of(OriginVariance.Contravariant));
+        var row = this.WrittenRegion(region);
+        foreach (var end in ReferenceEquals(row.Place, region) ? [] : (ReadOnlySpan<BoundOrigin>)[left, right])
+        {
+            _ = !ReferenceEquals(end, region) && this.RecordTarget(region, row, new(end));
+        }
+
+        row.Place ??= left;
         CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, SourceRef.Of(site.Root!), out _).Minted = true;
         return region;
     }

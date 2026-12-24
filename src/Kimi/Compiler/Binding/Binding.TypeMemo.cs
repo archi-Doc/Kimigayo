@@ -45,6 +45,9 @@ public sealed partial class Binding
     // FormOfPlace's opened parts (PartForm), each keyed by the variance it stands at too, by which its Origins are regions or the place's own.
     private readonly TypeMemo<(BoundType Part, OriginVariance At), BoundType> partForms = new();
 
+    // PlaceCommonType's Types of two parts of a place, each pair keyed by its variance too: one met again takes the regions of its first position, so both are linear.
+    private readonly TypeMemo<(BoundType Left, BoundType Right, OriginVariance At), BoundType> placeForms = new();
+
     // Viewed's images of a declared Type's parts as its function's body sees them (PLAN G935 c3-2), each keyed by its depth too: the depth
     // bound's cut makes an answer a function of the depth where a premise chain is deeper than StorageBound.
     private readonly TypeMemo<(BoundType Declared, int Depth), BoundType?> viewedParts = new();

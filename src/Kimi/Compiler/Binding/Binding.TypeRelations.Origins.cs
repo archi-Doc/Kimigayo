@@ -22,7 +22,17 @@ public sealed partial class Binding
     // included), Limit for a contravariant position whose Origins differ, whose candidate (a lower bound proven to outlive the others) this
     // search does not form: the located Unsupported_Kd until the place forms it (PLAN's contravariant-candidate row, from G1379).
     internal BoundType? PlaceCommonType(BoundType left, BoundType right, PlaceSite site, out ComparisonFailure failure)
-        => this.PlaceCommonType(left, right, OriginVariance.Covariant, site, out failure);
+    {
+        var query = this.placeForms.Begin(this.storageVersion);
+        try
+        {
+            return this.PlaceCommonType(left, right, OriginVariance.Covariant, site, query, out failure);
+        }
+        finally
+        {
+            this.placeForms.End(query);
+        }
+    }
 
     // SPEC 15.6.1: a common supertype of two Types that differ only in Origins, for a reader that needs one both fit (an equality's
     // operands, a function reference's bindings): the place's common Type, which both must fit, judged once at its root, so an
@@ -152,8 +162,8 @@ public sealed partial class Binding
         static BoundOrigin? Stated(BoundOrigin? origin) => origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? null : origin;
     }
 
-    // The place's common Type at a position of variance `polarity` within the place's Type.
-    private BoundType? PlaceCommonType(BoundType left, BoundType right, OriginVariance polarity, PlaceSite site, out ComparisonFailure failure)
+    // The place's common Type at a position of variance `polarity` within the place's Type: once for each pair of several parts at one variance (`query`, placeForms').
+    private BoundType? PlaceCommonType(BoundType left, BoundType right, OriginVariance polarity, PlaceSite site, uint query, out ComparisonFailure failure)
     {
         failure = default;
         if (ReferenceEquals(left, right))
@@ -169,6 +179,12 @@ public sealed partial class Binding
             return null;
         }
 
+        var (leftParts, rightParts) = (this.PartsOf(left), this.PartsOf(right));
+        if (leftParts.Types.Count > 1 && this.placeForms.TryGet((left, right, polarity), query, out var known))
+        {
+            return known;
+        }
+
         // SPEC 5.7 (Q-O6): differing raw Origins have the unstated common Type, never a meet.
         var origin = left.IsPointer ? (ReferenceEquals(left.RawOrigin, right.RawOrigin) ? left.RawOrigin : null) : this.PlaceOuterOrigin(left, right, polarity, ChildOf(0), ref failure);
         if (failure.Kind != ComparisonFailureKind.None)
@@ -176,14 +192,13 @@ public sealed partial class Binding
             return null;
         }
 
-        var (leftParts, rightParts) = (this.PartsOf(left), this.PartsOf(right));
         var components = this.RentTypes(leftParts.Types.Count);
         var origins = this.originScratch.Rent(leftParts.Origins.Count);
         try
         {
             for (var i = 0; i < leftParts.Types.Count; i++)
             {
-                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), ChildOf(1 + leftParts.Origins.Count + i), out failure) is not { } part)
+                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), ChildOf(1 + leftParts.Origins.Count + i), query, out failure) is not { } part)
                 {
                     return null;
                 }
@@ -201,7 +216,13 @@ public sealed partial class Binding
                 origins[i] = met;
             }
 
-            return this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, leftParts.Types.Count), origins.AsSpan(0, leftParts.Origins.Count));
+            var formed = this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, leftParts.Types.Count), origins.AsSpan(0, leftParts.Origins.Count));
+            if (leftParts.Types.Count > 1)
+            {
+                this.placeForms.Set((left, right, polarity), query, formed);
+            }
+
+            return formed;
         }
         finally
         {
@@ -230,15 +251,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
     // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
-    // contravariant one whose Origins differ, the place's own region (PlaceRegion), and the Limit (null) at nobody's place. So is it that region where one
-    // of them is still open, a waited part's without a candidate or the place's own.
+    // contravariant one whose Origins differ, the place's own region (PlaceRegion), and the Limit (null) at nobody's place.
     private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, PlaceSite site, ref ComparisonFailure failure)
     {
-        if (!ReferenceEquals(left, right) && (polarity == OriginVariance.Contravariant || (polarity == OriginVariance.Covariant && site.Root is not null && (Open(left) || Open(right)))))
+        if (!ReferenceEquals(left, right) && polarity == OriginVariance.Contravariant)
         {
             if (site.Root is not null)
             {
-                return this.PlaceRegion(site, polarity, left);
+                return this.PlaceRegion(site, left, right);
             }
 
             failure = new(ComparisonFailureKind.Limit, left, right, false, default);
@@ -253,8 +273,6 @@ public sealed partial class Binding
         }
 
         return polarity == OriginVariance.Covariant && site.Site.Node is not null ? this.CandidateMeet(left, right) : this.Meet(left, right);
-
-        bool Open(BoundOrigin origin) => (IsPartRegion(origin) || IsPlaceRegion(origin)) && this.Region(origin) is { FixedBy: RegionFixing.None };
     }
 
     // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave

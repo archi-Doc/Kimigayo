@@ -937,20 +937,8 @@ public sealed partial class Binding
             var (lower, waits) = this.CallLower(at);
             return waits ? new(null) { Waits = true } : lower is null ? Form() : new(lower) { Lower = true };
 
-            // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone; a waited part's region, once
-            // its place has ended (EndPlace), as the Origin of each place that the part is fitted to (O-1175 (A)).
-            CallValue Form() => (form ?? Place(position == OriginVariance.Contravariant ? row.Uppers : row.Lowers)) is { } read ? new(read) { Recorded = true } : default;
-
-            BoundOrigin? Place(List<CallEnd> ends)
-            {
-                var place = ends.Count != 0 && IsPlaceRegion(ends[0].Origin) ? ends[0].Origin : null;
-                foreach (var end in ends)
-                {
-                    place = place is not null && this.OutlivesInCase(end.Origin, place) && this.OutlivesInCase(place, end.Origin) ? place : null;
-                }
-
-                return place;
-            }
+            // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone.
+            CallValue Form() => form is null ? default : new(form) { Recorded = true };
         }
     }
 
@@ -1173,25 +1161,29 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 steps 2-3, 15.3.6 (O-1175 (A)): what the typed parts of its place state for `region`, a waited part's (LocalRegion.Place), as one more bound of the class
-    // `at`, for the forming of its candidate alone: only where it is proven to outlive every lower bound of the class; null otherwise. EndPlace checks it.
+    // `at`, for the forming of its candidate alone: only where the candidate that they give the place, the strongest where they differ, is proven to outlive every lower
+    // bound of the class; null otherwise. EndPlace checks it, also where they give none and `region` has no lower bound of its own to take.
     private BoundOrigin? PlaceEnd(BoundOrigin region, int at)
     {
         var place = IsPlaceRegion(this.callClasses[at].Region!) ? null : this.Region(region)?.Place;
+        var candidate = place is null || !IsPlaceRegion(place) ? place : this.StrongestEnd(place, this.BodyFunction(this.formingBody), this.callAt.Fixed).Read;
+        var asks = place is not null && candidate is null && (this.callClasses[at].Lowers.Count == 0 || !ReferenceEquals(region, this.callClasses[at].Region));
         foreach (var end in this.callClasses[at].Lowers)
         {
-            place = place is not null && this.OutlivesInCase(place, end.Origin) ? place : null;
+            candidate = candidate is not null && this.OutlivesInCase(candidate, end.Origin) ? candidate : null;
         }
 
+        asks |= candidate is not null;
         if (this.callInference is { } inference)
         {
-            inference.AsksPlace |= place is not null; // Counts once its candidate is the call's (RecordOpenings).
+            inference.AsksPlace |= asks; // Counts once its candidate is the call's (RecordOpenings).
         }
-        else if (place is not null)
+        else if (asks)
         {
             this.placeAsks++;
         }
 
-        return place;
+        return candidate is null ? null : place;
     }
 
     // SPEC 15.3.6 ("every fixed Origin, finite Origin and meet that the body's relations lead to from it through the inner nodes of a chain"), 15.6.5: the ends of the class
@@ -1449,14 +1441,14 @@ public sealed partial class Binding
     private bool KnownAtCall(BoundOrigin atom)
         => this.Settled(atom, this.formingBody) || (ReferenceEquals(atom.Binder, this.callUse) && this.Region(atom) is { Published.IsEmpty: false });
 
-    // How many atoms of `end` are not known yet: a class that waits, or a region of the body (KnownAtCall). Where some other one is known, an upper bound gives something
-    // whatever these come to.
+    // How many atoms of `end` are not known yet: a class that waits, or a region of the body (KnownAtCall), but for a place's own, which has a candidate whatever its end
+    // gives it (PlaceEnd). Where some other one is known, an upper bound gives something whatever these come to.
     private int WaitingAtoms(BoundOrigin end)
     {
         var waiting = 0;
         for (var i = 0; i < AtomCount(end); i++)
         {
-            waiting += (this.callIndex.TryGetValue(AtomAt(end, i), out var node) ? this.callClasses[this.callClassOf[node]] is { Waits: true } or { Candidate.Waits: true } : !this.KnownAtCall(AtomAt(end, i))) ? 1 : 0;
+            waiting += (this.callIndex.TryGetValue(AtomAt(end, i), out var node) ? this.callClasses[this.callClassOf[node]] is { Waits: true } or { Candidate.Waits: true } : !IsPlaceRegion(AtomAt(end, i)) && !this.KnownAtCall(AtomAt(end, i))) ? 1 : 0;
         }
 
         return waiting;
