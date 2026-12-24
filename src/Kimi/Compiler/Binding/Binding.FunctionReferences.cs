@@ -306,7 +306,7 @@ public sealed partial class Binding
     // SPEC 10.8, 15.3.6, 15.6.1 (PLAN G379 (b)): the slots of the selected function, whose Origins decided no candidate's applicability: an
     // input Origin that S binds at each call never becomes part of a bound argument. Whether a slot holds one, its failure recorded: the
     // slot that only per-call Origins of S would satisfy (PerCallReferenceSlot); any other by the condition that the contract fails with it,
-    // else as a missing Origin, which has no record yet beside an Unknown Constraint (PLAN: `slot-two-i`). A written argument's slot
+    // else as a missing Origin, which has no record yet beside an Unknown Constraint (PLAN G3304). A written argument's slot
     // holds the written Type (ExplicitReferenceAgrees): where it holds none of S's, the erasure judges it against S, or at an `F` the
     // call's Callable proof.
     private bool FailReferenceSlots(Koto use, BindingSymbol selected, FunctionKoto function, BoundType required, BindingScope scope, SlotFrame frame)
